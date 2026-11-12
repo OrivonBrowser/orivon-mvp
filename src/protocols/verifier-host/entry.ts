@@ -15,6 +15,9 @@ import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
 import { installedNamesDescriptor } from '../installed-names.js'
 import { createDirectFetch } from './direct-fetch.js'
+import { guardHostResolvers } from './integration-guard.js'
+import { createLiveNamePaths } from './live-name-paths.js'
+import type { LiveNamePaths } from './live-name-paths.js'
 import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
 import { lookup } from 'node:dns/promises'
 import { Worker } from 'node:worker_threads'
@@ -41,7 +44,7 @@ function post (message: FromHost): void {
 }
 
 /** The names the person asked to resolve outside the tunnel: the system's own resolver, which neither the front nor the proxy setting of this process reaches. */
-const resolveOutside = async (name: string): Promise<readonly string[]> => (await lookup(name, { all: true })).map((entry) => entry.address)
+const resolveOutsideTunnel = async (name: string): Promise<readonly string[]> => (await lookup(name, { all: true })).map((entry) => entry.address)
 
 function main (): void {
   // A rejection nothing observed would end this process, and every `.eth` page with it; each request's own handler catches what it expects.
@@ -49,18 +52,22 @@ function main (): void {
   let host: Promise<RunningHost> | undefined
   const requests = new RequestsInFlight()
   let relayed: RelayedAddresses | undefined
+  // The paths main sent, read by the host's own lookups, which never take a name on the integration path.
+  let paths: LiveNamePaths | undefined
   process.parentPort.on('message', (event) => {
     const message = event.data as ToHost
     if (message.type === 'start') {
       if (host !== undefined) return
       const { front } = message.config
+      paths = createLiveNamePaths(message.config.namePaths, (line) => { console.warn(line) })
       // The same names main routes, so a record naming one is fenced as a `.eth` name is; this process starts once per host.
       BUILTIN_ADDRESSES.mapNamespaces(installedNamesDescriptor(message.config.namespaces ?? []))
       const tunnelFetch = front === undefined ? undefined : createRequestFetch({ net, answer: answerForFront(front) })
       // A name is never resolved on this computer while the tunnel carries the host's requests: the far end resolves it.
-      const resolveHost = front === undefined
+      const own = front === undefined
         ? async (name: string): Promise<readonly string[]> => (await net.resolveHost(name)).endpoints.map((endpoint) => endpoint.address)
         : async (): Promise<readonly string[]> => { throw new Error('a name is resolved at the far end of the tunnel, not on this computer') }
+      const { resolveHost, resolveOutside } = guardHostResolvers(paths, { own, outside: resolveOutsideTunnel })
       relayed = createRelayedAddresses({ post, own: resolveHost })
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
@@ -118,6 +125,7 @@ function main (): void {
       return
     }
     if (message.type === 'name-paths') {
+      paths?.set(message.paths)
       host?.then((running) => { running.namePaths(message.paths) }, () => {})
       return
     }

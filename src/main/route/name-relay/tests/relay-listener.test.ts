@@ -4,6 +4,9 @@
 import { connect as netConnect } from 'node:net'
 import type { Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
+import { NameRouter } from '../../../../protocols/name-router.js'
+import { DIRECT_ROUTE } from '../../../../protocols/route-pace.js'
+import { createFrontCounts } from '../../integration-counts.js'
 import { createRelayFailures } from '../relay-failures.js'
 import type { RefusalWord } from '../relay-failures.js'
 import { startRelayListener } from '../relay-listener.js'
@@ -143,5 +146,33 @@ describe('the listener over the system proxy question Orivon asks everywhere', (
     expect((await connectThrough(listener.port, `${SITE}:443`, authorization)).status).toBe('HTTP/1.1 502 Bad Gateway')
     expect(refused).toEqual(['unsure'])
     expect(proxy.seen).toEqual([])
+  })
+
+  it('hands a host on the integration path to the integration it was given, which dials with the relay\'s own road', async () => {
+    const echo = await startEcho()
+    const proxy = await startConnectProxy({ targets: { [`${ADDRESS}:443`]: echo.port } })
+    const router = new NameRouter()
+    router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const counts = createFrontCounts('relay')
+    const lookups: string[] = []
+    const listener = await startRelayListener({
+      systemAnswer: async () => `PROXY 127.0.0.1:${String(proxy.port)}`,
+      lookup: async (host) => { lookups.push(host); return { addresses: [ADDRESS] } },
+      drop: () => {},
+      lookupDirect: async () => [],
+      failures: createRelayFailures(),
+      integration: {
+        router,
+        counts,
+        pace: DIRECT_ROUTE,
+        open: async (target, route) => await route.dialEngine(target)
+      }
+    }, () => {})
+    closeLater(listener.close)
+    const authorization = `Basic ${Buffer.from(`${listener.username}:${listener.secret}`).toString('base64')}`
+    const { status } = await connectThrough(listener.port, 'shop.orv:443', authorization)
+    expect(status).toBe('HTTP/1.1 200 Connection Established')
+    expect(lookups, 'a name of the engine is looked up through the proxy, as any name the relay carries').toEqual(['shop.orv'])
+    expect(proxy.seen.map((seen) => seen.requestLine)).toEqual([`CONNECT ${ADDRESS}:443 HTTP/1.1`])
   })
 })

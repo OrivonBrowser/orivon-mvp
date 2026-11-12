@@ -109,6 +109,18 @@ function pathIn (sets: Sets, spelling: Spelling): NamePath {
   return sets.engine.has(domain) ? 'engine' : sets.other
 }
 
+/** The sets of domains each path takes, as a process that holds only the table's contents (the verifier host) has them. */
+export interface PathSets {
+  readonly integration: readonly string[]
+  readonly engine: readonly string[]
+  readonly other: NamePath
+}
+
+/** The path of `host` in `paths`, read exactly as `NameRouter.pathOf` reads it. */
+export function pathInSets (paths: PathSets, host: string): NamePath {
+  return pathIn({ integration: new Set(paths.integration), engine: new Set(paths.engine), other: paths.other }, spell(host))
+}
+
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((item) => b.has(item))
 
 export class NameRouter {

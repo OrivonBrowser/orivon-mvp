@@ -59,6 +59,7 @@ export interface RouteControllerDeps {
   readonly systemConfig?: () => RouteProxyConfig
   /** The name relay while one runs: its config, while it has one, is what a session that follows the system is set to instead of `systemConfig`'s, and its listener's proxy challenge is answered. A pinned endpoint's challenge is answered whether or not a relay runs. */
   readonly relay?: () => NameRelayLink | undefined
+  readonly nameFront?: NameRelayLink['credentials']
 }
 
 export interface PrepareOptions {
@@ -397,7 +398,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
   const challengeCredentials: RouteController['challengeCredentials'] = (info) => {
     if (!info.isProxy || info.host !== '127.0.0.1') return undefined
     const temporary = temporaryFronts.get(info.port)
-    return temporary === undefined ? hub.credentialsForPort(info.port) ?? deps.relay?.()?.credentials(info) ?? pinnedCredentials(info) : { username: temporary.username, password: temporary.secret }
+    return temporary === undefined ? hub.credentialsForPort(info.port) ?? deps.relay?.()?.credentials(info) ?? deps.nameFront?.(info) ?? pinnedCredentials(info) : { username: temporary.username, password: temporary.secret }
   }
 
   deps.onLogin((event, info, callback) => {

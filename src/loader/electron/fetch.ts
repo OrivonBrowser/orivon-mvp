@@ -7,6 +7,7 @@ import type { Fetch, FetchResponse } from '../fetch/bundle.js'
 import type { RequestHeaders } from '../fetch/budget.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
+import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
 import { servedByVerifier } from '../fetch/verifier-origin.js'
 import { asOwnRead } from '../fetch/own-read.js'
 import { answerRouteChallenge } from '../../main/route/lookup-session.js'
@@ -66,6 +67,8 @@ export const electronFetch: Fetch = async (url, pinnedAddresses, signal, headers
   // Through the tunnel the far end resolves the name: a lookup here would show it to this computer's resolver, and its answer is not what gets dialled.
   if (ownRouteFor(new URL(url).origin) === 'tunnel' && classifyAddress(hostname) === 'unparseable') return await netFetch(url, signal, headers)
   if (classifyAddress(hostname) === 'unparseable') {
+    // A name on the integration path is dialled by a front, which judges its addresses: this computer's resolver is never asked for it.
+    refuseIntegrationHost(hostname)
     // While the name relay runs it carries this request and looks the name up through the proxy: this computer's resolver is not asked, and the addresses judged are the ones the relay dials.
     const relay = relayLookup()
     const addresses = relay === undefined

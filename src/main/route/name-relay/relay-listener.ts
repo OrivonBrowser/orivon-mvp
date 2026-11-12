@@ -5,7 +5,7 @@
 import { startRouteFront } from '../front.js'
 import type { RelayListener } from './relay-switch.js'
 import { createRelayOpener } from './relay-opener.js'
-import type { DirectLookup } from './relay-opener.js'
+import type { DirectLookup, RelayIntegration } from './relay-opener.js'
 import type { NameLookup, ProxyEntry } from './proxied-lookup.js'
 import type { RefusalWord, RelayFailures } from './relay-failures.js'
 
@@ -19,6 +19,8 @@ export interface RelayListenerDeps {
   readonly failures: RelayFailures
   /** Called with the word of every connection the relay stopped. */
   readonly onRefused?: (word: RefusalWord) => void
+  /** Where a host on the integration path goes; left out, such a host is refused as a name the verifier serves is. */
+  readonly integration?: RelayIntegration
 }
 
 /** Starts a listener on loopback. `onClosed` is called when it stops listening. */
@@ -30,7 +32,7 @@ export async function startRelayListener (deps: RelayListenerDeps, onClosed: () 
       deps.onRefused?.(word)
     }
   }
-  const open = createRelayOpener({ systemAnswer: deps.systemAnswer, lookup: deps.lookup, drop: deps.drop, lookupDirect: deps.lookupDirect, failures })
+  const open = createRelayOpener({ systemAnswer: deps.systemAnswer, lookup: deps.lookup, drop: deps.drop, lookupDirect: deps.lookupDirect, failures, ...(deps.integration === undefined ? {} : { integration: deps.integration }) })
   const front = await startRouteFront({ open, onClosed })
   return { port: front.port, username: front.username, secret: front.secret, stop: front.drain, close: front.close }
 }

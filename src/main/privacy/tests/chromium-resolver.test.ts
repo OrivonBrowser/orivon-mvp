@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { checkConnect } from '../../../broker/policy/connect.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { chromiumResolvers } from '../chromium-resolver.js'
 import type { ChromiumResolveHost } from '../chromium-resolver.js'
 
@@ -130,5 +131,19 @@ describe('chromiumResolvers: a name the verifier serves or is to serve', () => {
     BUILTIN_ADDRESSES.claimNamespaces(undefined)
     expect(await resolveHost(`site.${PENDING}`)).toEqual(['93.184.216.34'])
     expect(asked).toEqual(['example.com', `${PENDING}.example.com`, PENDING, 'eth.example.com', `site.${PENDING}`])
+  })
+})
+
+describe('chromiumResolvers: a name on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is never put to Chromium, and its refusal is the words of a name that does not resolve, for the connect and for the lookup', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const asked: string[] = []
+    const { resolveHost, resolveLookup } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } })
+    await expect(resolveHost('shop.orv')).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve shop.orv' })
+    await expect(resolveLookup('Shop.ORV.')).rejects.toMatchObject({ code: 'unreachable' })
+    expect(asked).toEqual([])
+    expect(await resolveHost('example.com')).toEqual(['93.184.216.34'])
   })
 })

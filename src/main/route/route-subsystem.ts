@@ -68,6 +68,7 @@ import type { RefusalWord } from './name-relay/relay-failures.js'
 import { installRelayCallers } from './name-relay/pinned-endpoint.js'
 import { createRelayLookup } from './name-relay/relay-lookup.js'
 import { startRelayListener } from './name-relay/relay-listener.js'
+import { createIntegrationFronts } from './integration-fronts.js'
 import type { NameRelayLink } from './name-relay/relay-link.js'
 import { createRefusalLog, setNameRelayStatusSource, setRelayReasonSource } from './name-relay/relay-status.js'
 import { createRelaySwitch } from './name-relay/relay-switch.js'
@@ -117,7 +118,10 @@ export const routeSubsystem: Subsystem = {
     let secureDns = readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.secureDns')
     const relayLookups = createProxiedLookup({ makeSession: (partition) => session.fromPartition(partition), secureDns: () => secureDns })
     setNameLookupForgetter(relayLookups.clear)
+    // The fronts that carry a host on the integration path; `relayDirect` is read when a name is first carried, after it is defined.
+    const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, lookupDirect: async (host) => await relayDirect(host) })
     const routes = createRouteService({
+      integrationOpen: integrationFronts.tunnel,
       store,
       isolationSecret,
       savedProxy: readSettingBeforeReady(join(userData, 'settings.json'), 'network.route.proxy'),
@@ -158,6 +162,7 @@ export const routeSubsystem: Subsystem = {
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? { mode: 'system' },
         relay: () => nameRelay,
+        nameFront: integrationFronts.nameFrontCredentials,
         embedPartition: embedPartitionFor,
         allContents: () => webContents.getAllWebContents(),
         onContentsCreated: (listener) => { app.on('web-contents-created', (_event, contents) => { listener(contents) }) },
@@ -266,7 +271,8 @@ export const routeSubsystem: Subsystem = {
         drop: relayLookups.drop,
         lookupDirect: relayDirect,
         failures: relayFailures,
-        onRefused: logRefusal
+        onRefused: logRefusal,
+        integration: integrationFronts.relay
       }, onClosed),
       callers: (on) => {
         installRelayCallers(on
@@ -295,6 +301,8 @@ export const routeSubsystem: Subsystem = {
     setRelayReasonSource(relayFailures.reasonFor)
     // Before the first read, so the first pass already finds the relay waiting for it.
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
+    // Listening from the start, though no session is pointed at it yet.
+    await integrationFronts.start().catch((error: unknown) => { console.error('[route] the name front did not start:', error instanceof Error ? error.message : 'unexpected error') })
     proxyMirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
@@ -450,7 +458,7 @@ export const routeSubsystem: Subsystem = {
     // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
     await mirrorSet
     app.once('will-quit', () => {
-      void Promise.all([routes.hub.dispose(), temporary.dispose(), deadEnd.close()]).catch((error: unknown) => { console.error('[route] stopping the fronts failed:', error) })
+      void Promise.all([routes.hub.dispose(), temporary.dispose(), deadEnd.close(), integrationFronts.dispose()]).catch((error: unknown) => { console.error('[route] stopping the fronts failed:', error) })
     })
   }
 }
