@@ -3,6 +3,9 @@
 // their own.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
+import { pendingNamespaceOf } from '../../pending-namespace-guard.js'
 import type { SystemProxyConfig } from '../../system-follow.js'
 import { ANSWER_EVERY_MS, createProxyMirror, READ_EVERY_MS, SCRIPT_EVERY_MS, SCRIPT_RECHECK_MS } from '../proxy-mirror.js'
 import type { ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
@@ -469,6 +472,39 @@ describe('the copy made of a script', () => {
     await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS)
     expect(wrapped.count).toBe(2)
     expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied' })
+    mirror.stop()
+  })
+})
+
+describe('a namespace an installed resolver claims while the browser runs', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  /** Every spelling of a name under `suffix` that Chromium hands a script. */
+  const namesUnder = (suffix: string): string[] => [`https://name.${suffix}/`, `https://name.${suffix}./`, `https://NAME.${suffix.toUpperCase()}/`]
+
+  it('leaves the copy answering DIRECT for every name the address table routes, whichever claims come and go', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    for (const claims of [['.pendingns'], ['.pendingns', '.otherns'], ['.otherns'], []]) {
+      BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(claims))
+      await mirror.refresh()
+      await vi.advanceTimersByTimeAsync(READ_EVERY_MS)
+      expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied' })
+      for (const suffix of BUILTIN_ADDRESSES.routedSuffixes()) for (const url of namesUnder(suffix)) expect(copied(mirror, url, world), `${url} after claiming ${JSON.stringify(claims)}`).toBe('DIRECT')
+    }
+    mirror.stop()
+  })
+
+  it('is not a routed name: the guard on the sessions holds it, and the copy is not what keeps the script from it', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    const routed = BUILTIN_ADDRESSES.routedSuffixes()
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.pendingns']))
+    expect(BUILTIN_ADDRESSES.routedSuffixes()).toEqual(routed)
+    expect(namesVerifierHost('https://name.pendingns/')).toBe(false)
+    expect(pendingNamespaceOf('https://name.pendingns/', BUILTIN_ADDRESSES)).toBe('.pendingns')
+    expect(pendingNamespaceOf('https://name.pendingns../', BUILTIN_ADDRESSES)).toBe('.pendingns')
+    expect(copied(mirror, 'https://name.pendingns/', world)).toBe('PROXY proxy.test:3128')
     mirror.stop()
   })
 })

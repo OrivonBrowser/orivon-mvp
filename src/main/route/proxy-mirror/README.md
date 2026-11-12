@@ -70,7 +70,9 @@ global `FindProxyForURL`; the wrapper defines it as an accessor that cannot be r
 `this.` or `globalThis.`, in strict mode, through `eval` or `new Function`, inside `with`) hands the setter its function, which is the one
 wrapped. The routed check compares characters by index against both spellings of every routed suffix and calls nothing on the host or on a
 prototype, so a text that replaces `String.prototype` or `Array.prototype` methods changes nothing; it drops every trailing dot of the host
-(Chromium hands a script the host with the root dots kept, in lower case) and treats a host that is not a string as routed. A text that does not
+(Chromium hands a script the host with the root dots kept, in lower case), reads a suffix followed by an empty label (`name.eth..x.`) as routed too (the
+resolver rules refuse that spelling and `namesServedHost` reads it as the verifier's, and the guard puts such a name to the session, so a wrapper that
+left it to the text would run the system's script with it) and treats a host that is not a string as routed. A text that does not
 compile, throws while it loads, defines no function, throws when asked or answers with anything but a string of ASCII answers `DIRECT`,
 as Chromium's own session does for a script that fails (the copy is applied as a mandatory script, which would fail the request itself on
 an answer Chromium cannot read, where the session's own config falls back to `DIRECT`), so a broken text cannot send anything to a proxy
@@ -87,6 +89,13 @@ in Chromium's own context. **A copy can send one host direct where Chromium prox
 variable through `this` throws in the copy, so the copy answers `DIRECT` where Chromium's session answers the proxy. That fails open, for
 ordinary hosts only (a routed name is `DIRECT` before the text runs), and the check cannot see it, since it asks only its canary hosts
 (`example.com` over http and https).
+
+**The suffixes a copy names are the ones the launch mapped, and they cannot change in a run, so a claim rebuilds nothing.** `mapNamespaces` runs once, before Electron is ready
+(`../../verifier/launch-rules.ts`), and the wrapper's suffix list and the manual copy's exceptions are made from `routedSuffixes()`. A namespace an installed resolver claims
+later is in the claimed set and not in that list: Chromium read its resolver rules at launch, so the name opens after the next start, and until then the guard on every
+session (`../pending-namespace-guard.ts`) cancels the request before any lookup and before any proxy or script is asked where it goes. That is why a script is wrapped once
+per text (`built` is keyed on the text alone) and why the copy needs no listener on the claim. A unit test applies a copy, claims namespaces and takes them away, and fails if
+a name the address table routes is ever answered by the system's text or left out of the exceptions, so a table whose routed list could move would show here.
 
 **A text without the literal `FindProxyForURL` is refused by Chromium and run by the wrapper.** Chromium's decider refuses a script that does
 not contain that string anywhere (`LooksLikePacScript` in `net/proxy_resolution/pac_file_decider.cc`, read in Chromium's source; measured in
