@@ -5,6 +5,7 @@
 // config each session was last set to is tracked too, since a session on the system's own config hands a name it is asked
 // about to whatever script the system names. Pure over the session it is handed: no `electron` import.
 
+import { proxySetDelay } from './proxy-set-test-seam.js'
 import { within } from './within.js'
 
 /** The part of a session this needs. */
@@ -62,6 +63,27 @@ interface Setting {
 }
 
 const settings = new WeakMap<object, Setting>()
+const endListeners = new Set<(target: object, ok: boolean) => void>()
+
+/**
+ * Calls `listener` each time a change of a session's proxy made through `trackProxySet` ends, with whether the call went through,
+ * once the session no longer counts as changing for it. The call's own end, not the end of whoever waited for it. Returns what
+ * stops listening.
+ */
+export function onProxySetEnd (listener: (target: object, ok: boolean) => void): () => void {
+  endListeners.add(listener)
+  return () => { endListeners.delete(listener) }
+}
+
+function announceEnd (target: object, ok: boolean): void {
+  for (const listener of [...endListeners]) {
+    try {
+      listener(target, ok)
+    } catch (error) {
+      console.error('[route] a listener for the end of a proxy change failed:', error)
+    }
+  }
+}
 
 function settingOf (target: object): Setting {
   let setting = settings.get(target)
@@ -93,7 +115,7 @@ export async function trackProxyAsk<T> (target: object, ask: () => Promise<T>): 
  * gone through, so `proxyMayRunSystemCode` stays true after one that was meant to reach the system's. A change to the system's
  * config first waits, for up to `PROXY_ASK_DRAIN_MS`, for the questions the session is answering: Chromium resolves them one at
  * a time and restarts a pending one under a new config, so one put while the session held a copy of Orivon's own could otherwise be
- * answered by the system's code.
+ * answered by the system's code. `onProxySetEnd` hears how each change ended.
  */
 export async function trackProxySet<T> (target: object, work: () => Promise<T>, overranMs = PROXY_SETTLE_MS, config?: ProxyConfigKind): Promise<T> {
   const setting = settingOf(target)
@@ -103,11 +125,15 @@ export async function trackProxySet<T> (target: object, work: () => Promise<T>, 
   setting.inFlight += 1
   if (toSystem) setting.towardSystem += 1
   let late = false
+  let ok = false
   const timer = setTimeout(() => { late = true; setting.overran = true }, overranMs)
   try {
     if (toSystem && setting.asking > 0) await within(setting.asked, PROXY_ASK_DRAIN_MS, 'the session still had questions to answer').catch(() => {})
+    const delay = proxySetDelay()
+    if (delay !== undefined) await delay
     const result = await work()
     setting.onSystem = toSystem
+    ok = true
     return result
   } catch (error) {
     setting.onSystem = setting.onSystem || toSystem
@@ -119,6 +145,7 @@ export async function trackProxySet<T> (target: object, work: () => Promise<T>, 
     setting.inFlight -= 1
     noteProxySet(target)
     if (setting.inFlight === 0) setting.release()
+    announceEnd(target, ok)
   }
 }
 

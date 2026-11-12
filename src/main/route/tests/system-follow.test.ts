@@ -1,5 +1,6 @@
-// What a session that follows the system is set to: the system's own config sets nothing, a config supplied later is set once
-// per session, a session that may not be touched is left alone (read inside its turn), and a failed set is tried again.
+// What a session that follows the system is set to: every session is set once, the system's own config included, a config
+// supplied later is set once per session, a session that may not be touched is left alone (read inside its turn), and a failed
+// set is tried again.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createSystemFollow } from '../system-follow.js'
@@ -32,13 +33,40 @@ const flush = async (): Promise<void> => { await new Promise<void>((resolve) => 
 afterEach(() => { vi.restoreAllMocks() })
 
 describe('the system\'s own config', () => {
-  it('sets nothing for a session that was made, however often the sessions are asked about', async () => {
+  it('is set once to a session that was made, however often the sessions are asked about: a new session is not assumed to be on it', async () => {
     const { follow, sets } = setup()
     const one = fake('one')
+    const two = fake('two')
     follow.adopted(one)
     await flush()
-    await follow.changed([one, fake('two')])
+    expect(sets).toEqual(['one:system:'])
+    await follow.changed([one, two])
+    await follow.changed([one, two])
+    expect(sets).toEqual(['one:system:', 'two:system:'])
+  })
+
+  it('is not set to a session that is kept in the turn it was made', async () => {
+    const { follow, sets, kept } = setup()
+    const front = fake('front')
+    kept.add(front)
+    follow.adopted(front)
+    await flush()
     expect(sets).toEqual([])
+  })
+
+  it('is set again to a session whose first set failed, and not again after', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const failing = new Set<Fake>()
+    const { follow, sets } = setup({ failing })
+    const one = fake('one')
+    failing.add(one)
+    follow.adopted(one)
+    await flush()
+    expect(sets).toEqual([])
+    failing.delete(one)
+    expect(await follow.changed([one])).toBe(true)
+    expect(await follow.changed([one])).toBe(true)
+    expect(sets).toEqual(['one:system:'])
   })
 
   it('is what a session leaving a front is put on', async () => {

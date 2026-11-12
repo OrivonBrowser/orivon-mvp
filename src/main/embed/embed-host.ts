@@ -20,6 +20,7 @@ import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hol
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
 import { pendingNamespaceOf } from '../route/pending-namespace-guard.js'
+import { holdUntilSessionSet } from '../route/session-hold.js'
 import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
@@ -114,8 +115,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
       return
     }
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
-    // settings after a restart (sessions/README.md): before the guard, which looks a named host up.
-    holdWhileNetworkServiceRestarts().then(async () => await guestRequestAllowed(
+    // settings after a restart (sessions/README.md) and for its own first proxy setting (route/session-hold.ts): before the guard, which looks a named host up.
+    holdWhileNetworkServiceRestarts().then(async () => { await holdUntilSessionSet(embedSession) }).then(async () => await guestRequestAllowed(
       details.url,
       details.resourceType,
       broker.embed.originsSync(appOrigin),

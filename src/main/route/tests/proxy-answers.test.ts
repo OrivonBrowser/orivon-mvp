@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { configRunsSystemCode, createProxyAnswers, PROXY_ASK_DRAIN_MS, PROXY_ASK_TIMEOUT_MS, PROXY_SETTLE_MS, proxyAnswerFor, proxyEpoch, proxyMayRunSystemCode, proxySetInFlight, proxySetOverran, proxySettled, trackProxySet } from '../proxy-answers.js'
+import { configRunsSystemCode, createProxyAnswers, PROXY_ASK_DRAIN_MS, PROXY_ASK_TIMEOUT_MS, PROXY_SETTLE_MS, proxyAnswerFor, proxyEpoch, proxyMayRunSystemCode, proxySetInFlight, proxySetOverran, proxySettled, onProxySetEnd, trackProxySet } from '../proxy-answers.js'
 
 describe('a session that does not answer', () => {
   it('is given up on after the time allowed, long enough for automatic detection, and asked again by the next request', async () => {
@@ -364,6 +364,73 @@ describe('whether a session may hand a name to the system\'s own code', () => {
       expect(proxyMayRunSystemCode(session)).toBe(false)
     } finally {
       vi.useRealTimers()
+    }
+  })
+})
+
+describe('whoever listens for the end of a change of a session\'s proxy', () => {
+  it('hears of every change that ends, with the session and whether the call went through', async () => {
+    const heard: Array<[object, boolean]> = []
+    const listener = (target: object, ok: boolean): void => { heard.push([target, ok]) }
+    const stop = onProxySetEnd(listener)
+    try {
+      const good = {}
+      const bad = {}
+      await trackProxySet(good, async () => {})
+      await expect(trackProxySet(bad, async () => { throw new Error('refused') })).rejects.toThrow('refused')
+      expect(heard).toEqual([[good, true], [bad, false]])
+    } finally {
+      stop()
+    }
+  })
+
+  it('hears of a change when the call itself ends, not when whoever applied it gave up waiting', async () => {
+    vi.useFakeTimers()
+    const heard: boolean[] = []
+    const stop = onProxySetEnd((_target, ok) => { heard.push(ok) })
+    try {
+      let end: () => void = () => {}
+      const slow = trackProxySet({}, async () => { await new Promise<void>((done) => { end = done }) }, 1_000)
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(heard, 'still under way').toEqual([])
+      end()
+      await slow
+      expect(heard).toEqual([true])
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+  })
+
+  it('hears it after the session counts as settled, so what it then asks of the session sees the new setting', async () => {
+    const session = {}
+    let inFlight: boolean | undefined
+    const stop = onProxySetEnd((target) => { inFlight = proxySetInFlight(target) })
+    try {
+      await trackProxySet(session, async () => {})
+      await Promise.resolve()
+      expect(inFlight).toBe(false)
+    } finally {
+      stop()
+    }
+  })
+
+  it('stops hearing when it is told to, and one that throws does not stop the others or the change', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const heard: boolean[] = []
+    const stopThrowing = onProxySetEnd(() => { throw new Error('a listener failed') })
+    const stopHearing = onProxySetEnd((_target, ok) => { heard.push(ok) })
+    try {
+      await trackProxySet({}, async () => 'done')
+      expect(heard).toEqual([true])
+      expect(error).toHaveBeenCalledTimes(1)
+      stopHearing()
+      await trackProxySet({}, async () => {})
+      expect(heard).toEqual([true])
+    } finally {
+      stopThrowing()
+      stopHearing()
+      error.mockRestore()
     }
   })
 })
