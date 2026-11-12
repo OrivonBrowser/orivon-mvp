@@ -60,6 +60,8 @@ export interface ConfirmExplained {
   readonly more: number
   /** What the provider adds for a person to know before signing, drawn with the details. */
   readonly note?: string
+  /** For a call that makes others to the same contract: the sentence of each of the first `MAX_EXPLAINED_ITEMS`, in order, and how many calls come after them. */
+  readonly items?: { readonly sentences: readonly (readonly ConfirmSentencePart[])[], readonly more: number }
   readonly movesValue: boolean
   readonly grantsPower: boolean
 }
@@ -179,6 +181,7 @@ const MAX_AGENT_WORDS = 160
 const MAX_ROUTE_ID = 32
 /** The parameters a provider-explained call lists (`MAX_PARAM_ROWS` in `src/wallet/eth/explained-draw.ts`, which a test holds equal), the pieces of its sentence and how long each piece or value may be. */
 export const MAX_EXPLAINED_PARAMS = 12
+export const MAX_EXPLAINED_ITEMS = 3
 const MAX_SENTENCE_PIECES = 12
 const MAX_PIECE = 100
 const MAX_EXPLAINED_SIGNATURE = 640
@@ -311,11 +314,26 @@ function cleanPiece (text: unknown, max: number): string {
   return `${/^\s/u.test(text) ? ' ' : ''}${body}${body !== '' && /\s$/u.test(text) ? ' ' : ''}`
 }
 
+function cleanSentence (sentence: readonly ConfirmSentencePart[]): ConfirmSentencePart[] {
+  return sentence.slice(0, MAX_SENTENCE_PIECES).map((piece): ConfirmSentencePart => 'text' in piece ? { text: cleanPiece(piece.text, MAX_PIECE) } : { value: cleanLine(piece.value, MAX_PIECE) })
+}
+
+const saysNothingAt = (sentence: readonly ConfirmSentencePart[]): boolean => sentence.every((piece) => saysNothing('text' in piece ? piece.text : piece.value))
+
+/** The sentences of the calls a call makes, cleaned; null when one says nothing, for a block that left a call unsaid would show the others as the whole. */
+function cleanItems (items: NonNullable<ConfirmExplained['items']>): NonNullable<ConfirmExplained['items']> | null {
+  const sentences = items.sentences.slice(0, MAX_EXPLAINED_ITEMS).map(cleanSentence)
+  if (sentences.some(saysNothingAt)) return null
+  return { sentences, more: Number.isSafeInteger(items.more) ? Math.max(0, Math.min(items.more, 64)) : 0 }
+}
+
 function cleanExplained (explained: ConfirmExplained): ConfirmExplained | undefined {
   const by = cleanLine(explained.by, MAX_PROVIDER)
   const signature = cleanLine(explained.signature, MAX_EXPLAINED_SIGNATURE)
-  const sentence = explained.sentence.slice(0, MAX_SENTENCE_PIECES).map((piece): ConfirmSentencePart => 'text' in piece ? { text: cleanPiece(piece.text, MAX_PIECE) } : { value: cleanLine(piece.value, MAX_PIECE) })
-  if (saysNothing(by) || saysNothing(signature) || sentence.every((piece) => saysNothing('text' in piece ? piece.text : piece.value))) return undefined
+  const sentence = cleanSentence(explained.sentence)
+  if (saysNothing(by) || saysNothing(signature) || saysNothingAt(sentence)) return undefined
+  const items = explained.items === undefined ? undefined : cleanItems(explained.items)
+  if (items === null) return undefined
   const note = explained.note === undefined ? '' : cleanLine(explained.note, MAX_EXPLAINED_NOTE)
   return {
     by,
@@ -324,6 +342,7 @@ function cleanExplained (explained: ConfirmExplained): ConfirmExplained | undefi
     params: explained.params.slice(0, MAX_EXPLAINED_PARAMS).map((param) => ({ name: cleanLine(param.name, MAX_PARAM_NAME), value: cleanLine(param.value, MAX_PIECE) })),
     more: Number.isSafeInteger(explained.more) ? Math.max(0, Math.min(explained.more, 64)) : 0,
     ...(note === '' ? {} : { note }),
+    ...(items === undefined ? {} : { items }),
     movesValue: explained.movesValue === true,
     grantsPower: explained.grantsPower === true
   }
