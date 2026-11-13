@@ -180,9 +180,9 @@ describe('mount of a name (ERC-6821)', () => {
     expect(await rig({ contracts, services: { 'site.zone': web3(`web3://${MAIN}:10`) } }).mount('site.zone')).toMatchObject({ problem: 'unsupported', detail: expect.stringContaining('Optimism') })
   })
 
-  it('refuses a name whose record names EthStorage, never opening it as a contract here', async () => {
-    expect(await rig({ contracts, names: { 'site.eth': { contentcontract: `es-m:${MAIN}` } } }).mount('site.eth')).toMatchObject({ problem: 'unsupported' })
-    expect(await rig({ contracts, services: { 'site.zone': web3(`web3://${MAIN}:es-m`) } }).mount('site.zone')).toMatchObject({ problem: 'unsupported' })
+  it('opens a name whose record names an EthStorage contract as the directory it names on Ethereum, in either record', async () => {
+    expect(await rig({ contracts, names: { 'site.eth': { contentcontract: `es-m:${MAIN}` } } }).mount('site.eth')).toMatchObject({ problem: null })
+    expect(await rig({ contracts, services: { 'site.zone': web3(`web3://${MAIN}:es-m`) } }).mount('site.zone')).toMatchObject({ problem: null })
   })
 })
 

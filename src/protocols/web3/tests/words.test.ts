@@ -79,6 +79,8 @@ describe('how a mount that failed is reported', () => {
     'too-large': 'refused',
     'unsupported-encoding': 'unsupported',
     'chain-unavailable': 'unavailable',
+    'ethstorage-off': 'unsupported',
+    'ethstorage-unavailable': 'unavailable',
     aborted: 'unavailable'
   }
 

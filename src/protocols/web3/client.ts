@@ -6,8 +6,8 @@ import type { Answer } from './answer.js'
 import { canonicalHost } from './canonical.js'
 import type { Web3Chain } from './chain.js'
 import { Web3Error } from './errors.js'
+import type { EthStorage } from './ethstorage/files.js'
 import type { Header } from './headers.js'
-import { describeChain } from './host.js'
 import { LIMITS } from './limits.js'
 import { Web3Mount } from './mount.js'
 import { resolveMode } from './mode.js'
@@ -52,8 +52,8 @@ function checkSlice (offset: number, length: number): void {
   if (!Number.isSafeInteger(length) || length < 0 || length > LIMITS.readBytes) throw new RangeError(`length must be a whole number of bytes from 0 to ${LIMITS.readBytes}`)
 }
 
-export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly names: Web3Names }): Web3Client {
-  const { chain, names } = deps
+export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly names: Web3Names, readonly ethstorage?: EthStorage }): Web3Client {
+  const { chain, names, ethstorage } = deps
 
   async function mountContract (name: string, signal: AbortSignal | undefined): Promise<Web3Mount> {
     const host = canonicalHost(name)
@@ -61,7 +61,6 @@ export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly na
     const contract: Contract = host.hostKind === 'address'
       ? { kind: 'ethereum', address: host.host, via: 'address' }
       : await resolveContentName(names, host.host, block, signal)
-    if (contract.kind === 'ethstorage') throw new Web3Error('unsupported-chain', { ...describeChain('es-m'), source: 'contentcontract' })
     const mode = await resolveMode(openReader(chain, block, signal), contract.address)
     return new Web3Mount(contract.address, block, mode, host.hostKind === 'name' ? host.host : null)
   }
@@ -89,7 +88,7 @@ export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly na
     async read (mount, path, query, offset, length, options = {}) {
       checkSlice(offset, length)
       checkRequest(path, query)
-      const answer: Answer = await abortable(mount.answers.get(`${path.length}|${path}|${query}`, () => buildAnswer(chain, mount, path, query === '' ? null : query)), options.signal)
+      const answer: Answer = await abortable(mount.answers.get(`${path.length}|${path}|${query}`, () => buildAnswer(chain, mount, path, query === '' ? null : query, ethstorage)), options.signal)
       const { bytes, end } = await abortable(answer.slice(offset, length), options.signal)
       return { status: answer.status, headers: answer.headers, size: answer.size, bytes, end }
     }

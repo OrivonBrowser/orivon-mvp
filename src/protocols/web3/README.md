@@ -3,7 +3,8 @@
 **What lives here.** A client for `web3://` addresses (ERC-6860) on Ethereum mainnet: the URL grammar and percent-decoding,
 the three resolve modes (manual, auto, and resource-request of ERC-5219 and ERC-6944), the chunks of ERC-7617, the
 Content-Encoding of ERC-7618 (passed on, never undone), the ABI codec, media types, every limit and the closed list of
-errors. It reaches Ethereum only through the two interfaces it is handed and makes the three operations a protocol row
+errors, and the files a FlatDirectory keeps in EthStorage, read through an interface it is handed and checked against Ethereum
+([`ethstorage/`](ethstorage/README.md)). It reaches Ethereum only through the two interfaces it is handed and makes the three operations a protocol row
 answers: `canonical` (the one spelling of a name), `mount` (what one page load reads: a contract, a block, a mode) and
 `read` (a slice of what a path and query come to, by offset). A row's page puts its own `Web3Chain` and `Web3Names` under it.
 
@@ -16,11 +17,13 @@ answers: `canonical` (the one spelling of a name), `mount` (what one page load r
 | [`read.ts`](read.ts), [`answer.ts`](answer.ts), [`chunks.ts`](chunks.ts), [`headers.ts`](headers.ts), [`encoding.ts`](encoding.ts) | One read into an `Answer`: status, headers, size, and slices of the body, followed through its chunks |
 | [`mount.ts`](mount.ts), [`memo.ts`](memo.ts), [`reader.ts`](reader.ts) | What a mount keeps, shared work that survives a caller giving up, and the pinned view of the chain |
 | [`abi.ts`](abi.ts), [`abi-decode.ts`](abi-decode.ts), [`eth-address.ts`](eth-address.ts), [`bytes.ts`](bytes.ts), [`mime.ts`](mime.ts) | ABI types, encoding and decoding with the budget below; EIP-55; hex and UTF-8; media types and a sniff |
-| [`limits.ts`](limits.ts), [`errors.ts`](errors.ts), [`words.ts`](words.ts) | Every bound; the ten error codes; the words a failure is shown in and the problem a mount reports |
+| [`limits.ts`](limits.ts), [`errors.ts`](errors.ts), [`words.ts`](words.ts) | Every bound; the twelve error codes; the words a failure is shown in and the problem a mount reports |
+| [`ethstorage/`](ethstorage/README.md) | A file kept in EthStorage's blob storage: what Ethereum holds of it, each piece fetched through an injected `fetch` and checked against the hash Ethereum holds |
 
 **Not tied to Electron.** Durable. It is functions over two injected interfaces, and it runs in a page.
 
-**What it depends on.** `@noble/hashes` (keccak-256, hex) and the standard library of a browser page. Nothing else. A test
+**What it depends on.** `@noble/hashes` (keccak-256, SHA-256, hex) and the standard library of a browser page. `ethstorage/kzg-commit.ts`
+alone imports `micro-eth-signer` and `@paulmillr/trusted-setups`, and only a worker script loads it. Nothing else. A test
 may import [`../../standards/`](../../standards/) to run a scheme file against it.
 
 **What it must never import.** `electron`, `src/main/`, any `node:*` module, another protocol's folder, and anything that
@@ -69,9 +72,9 @@ asks for it while it is under way, a failure is forgotten so the next read asks 
 signal. A caller's signal only stops that caller waiting, so a second reader of the same page does not lose the answer the first
 gave up on. `mount.close()` ends what is still under way.
 
-**A name that keeps its files in EthStorage is refused for now.** A record that says `es-m:` ends the mount as another chain
-(`unsupported-chain`), because reading such a contract as an ordinary one would answer with a revert nobody can word. The
-refusal is one line in `mountContract` and stays until those files can be read and checked against Ethereum.
+**A name that keeps its files in EthStorage mounts as the directory it names.** A record that says `es-m:` and an address is a contract on
+Ethereum like any other; what differs is its files, which a node cannot read (see [`ethstorage/README.md`](ethstorage/README.md)). The
+client takes the pieces from an `EthStorage` it is handed, and a page that hands it none, or one that is off, answers `ethstorage-off`.
 
 **The identity of a mount names the contract and the block.** `eip155:1:<address>@<block>`: the block is fixed once, every call
 of the mount goes to it, and a page of one mount never mixes two states of a contract. The identity is what a score provider

@@ -17,6 +17,8 @@ export const WEB3_SCHEME = 'web3'
 export const WEB3_ENTRY = 'index.html'
 /** The one script of the hidden page, as the path it is served at. */
 export const WEB3_SCRIPT_PATH = '/host.js'
+/** The worker script the hidden page starts to hash the pieces of an EthStorage file. */
+export const WEB3_ETHSTORAGE_WORKER_PATH = '/ethstorage-worker.js'
 
 /** The one code the integration reads Ethereum through: every read is made as the call it serves, under the person's order of Ethereum nodes. */
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'

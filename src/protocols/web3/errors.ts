@@ -11,11 +11,13 @@
  * too-large: a bound in limits.ts was passed.
  * unsupported-encoding: the body names an encoding a browser does not undo.
  * chain-unavailable: Ethereum could not be asked.
+ * ethstorage-off: the file is kept in EthStorage and EthStorage files are not turned on, so no server was asked.
+ * ethstorage-unavailable: EthStorage's server did not give a piece of the file: no answer, an error, or too slow.
  * aborted: the read was cancelled.
  */
 export const CODES = [
   'invalid-url', 'unsupported-chain', 'name-not-found', 'no-contract', 'reverted', 'bad-answer', 'too-large',
-  'unsupported-encoding', 'chain-unavailable', 'aborted'
+  'unsupported-encoding', 'chain-unavailable', 'ethstorage-off', 'ethstorage-unavailable', 'aborted'
 ] as const
 
 export type Web3ErrorCode = typeof CODES[number]
@@ -30,6 +32,8 @@ export const STATUS: Readonly<Record<Web3ErrorCode, number>> = Object.freeze({
   'too-large': 413,
   'unsupported-encoding': 501,
   'chain-unavailable': 503,
+  'ethstorage-off': 501,
+  'ethstorage-unavailable': 503,
   aborted: 499
 })
 

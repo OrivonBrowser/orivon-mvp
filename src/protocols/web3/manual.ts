@@ -5,6 +5,8 @@ import { AbiError } from './abi.js'
 import { decode } from './abi-decode.js'
 import { utf8 } from './bytes.js'
 import { Web3Error } from './errors.js'
+import { describeBlobFile, isBlobRevert, readBlobFile } from './ethstorage/files.js'
+import type { EthStorage } from './ethstorage/files.js'
 import { LIMITS } from './limits.js'
 import { manualMime } from './mime.js'
 import { revertError, type Reader } from './reader.js'
@@ -28,9 +30,16 @@ export function decodeBytesAnswer (answer: Uint8Array, step: string): Uint8Array
   }
 }
 
-/** The page and the type its extension declares ('' for none, which the caller sniffs). A revert is the contract refusing the path. */
-export async function readManual (reader: Reader, address: string, path: string, query: string | null): Promise<{ body: Uint8Array, mime: string }> {
-  const answer = await reader.call(address, manualCalldata(path, query))
-  if (!('data' in answer)) throw revertError('call', address, answer.revert, answer.offchainLookup)
-  return { body: decodeBytesAnswer(answer.data, 'call'), mime: manualMime(path) }
+/**
+ * The page and the type its extension declares ('' for none, which the caller sniffs). A revert is the contract refusing the path, except the one a
+ * FlatDirectory gives for a file kept in EthStorage: that file is read from EthStorage's server, each piece checked against Ethereum, when `ethstorage`
+ * is given and on, and is `ethstorage-off` otherwise.
+ */
+export async function readManual (reader: Reader, address: string, path: string, query: string | null, files: { readonly ethstorage?: EthStorage, readonly signal?: AbortSignal } = {}): Promise<{ body: Uint8Array, mime: string }> {
+  const calldata = manualCalldata(path, query)
+  const answer = await reader.call(address, calldata)
+  if ('data' in answer) return { body: decodeBytesAnswer(answer.data, 'call'), mime: manualMime(path) }
+  const info = isBlobRevert(answer.revert) ? await describeBlobFile(reader, address, calldata) : null
+  if (info === null) throw revertError('call', address, answer.revert, answer.offchainLookup)
+  return { body: await readBlobFile(reader, info, files.ethstorage, files.signal), mime: manualMime(path) }
 }

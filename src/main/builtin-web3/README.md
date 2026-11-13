@@ -8,7 +8,7 @@ host is started from that row, and every page it serves is answered through the 
 
 | File | Job |
 |---|---|
-| `assemble.ts` | Names the files (the page and the script) and hands them to the shipped-bundle assembly; the build runs it once |
+| `assemble.ts` | Names the files (the page, its script and the EthStorage worker) and hands them to the shipped-bundle assembly; the build runs it once |
 | `embedded.ts` | The one place the build leaves the bundle: the throw when it left none, and `embeddedWeb3BundleHash`, the hash the row is judged under, which is absent when there is none |
 | `host-spec.ts` | `WEB3_PRINCIPAL`, and `builtinWeb3Spec`: the `HostSpec` of the host, read from its registry row like an installed protocol's |
 | `grants.ts` | `seedWeb3Grant`: the grant of the type and every group of the code it uses, brought up to the declaration this build ships at each start |
@@ -30,8 +30,10 @@ this folder and the line in `builtins/index.ts` that lists the row; `tests/no-pr
 Settings names it, or branches on a protocol row being built in.
 
 **Its host has no network.** An installed protocol that holds its type's grant is started with the browser's sockets (`egress`). This host is
-started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its script names no way to
-reach out. The switch for the type's grant is recorded and drawn as an installed row's is.
+started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its scripts name no way to
+reach out beyond the one `fetch` of its EthStorage reader, which has no socket to use here. So a file kept in EthStorage answers that EthStorage
+files are off until this host can be handed a network the way an installed row's is. The switch for the type's grant is recorded and drawn as an
+installed row's is.
 
 **The grant is recorded at the start, not asked.** The person is not asked about something that comes with the browser, and the record is what
 an install accepted as drawn would write (every group on). When the declaration this build ships differs from the one the record was made for

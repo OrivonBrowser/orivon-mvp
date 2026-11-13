@@ -10,7 +10,7 @@ import { privacyNotice } from './scripts/privacy-notice-plugin.js'
 import { buildCommit } from './scripts/build-commit.js'
 import { CHUNK_CHECK_WORKER_SOURCE, chunkCheckWorkerCode } from './scripts/chunk-check-worker-bundle.js'
 import { BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE, builtinAgentBundle } from './scripts/builtin-agent-bundle.js'
-import { BUILTIN_WEB3_HOST_SOURCE, builtinWeb3Bundle } from './scripts/builtin-web3-bundle.js'
+import { BUILTIN_WEB3_ETHSTORAGE_WORKER_SOURCE, BUILTIN_WEB3_HOST_SOURCE, builtinWeb3Bundle } from './scripts/builtin-web3-bundle.js'
 import { embedBundle } from './scripts/embed-bundle-plugin.js'
 import { AGENT_DECLARATION_ID } from './src/builtin-agent/declaration.js'
 import { WEB3_DECLARATION_ID } from './src/builtin-web3/declaration.js'
@@ -202,7 +202,7 @@ export function chunkCheckWorker (): Plugin {
 function builtinBundles (): Plugin[] {
   return [
     embedBundle(root, { name: 'builtin-agent', placeholder: '__ORIVON_BUILTIN_AGENT_BUNDLE__', file: 'src/main/builtin-agent/embedded.ts', sources: [BUILTIN_AGENT_HOST_SOURCE, BUILTIN_AGENT_PANEL_SOURCE, BUILTIN_AGENT_WORKER_SOURCE], declarationId: AGENT_DECLARATION_ID, make: builtinAgentBundle }),
-    embedBundle(root, { name: 'builtin-web3', placeholder: '__ORIVON_BUILTIN_WEB3_BUNDLE__', file: 'src/main/builtin-web3/embedded.ts', sources: [BUILTIN_WEB3_HOST_SOURCE], declarationId: WEB3_DECLARATION_ID, make: builtinWeb3Bundle })
+    embedBundle(root, { name: 'builtin-web3', placeholder: '__ORIVON_BUILTIN_WEB3_BUNDLE__', file: 'src/main/builtin-web3/embedded.ts', sources: [BUILTIN_WEB3_HOST_SOURCE, BUILTIN_WEB3_ETHSTORAGE_WORKER_SOURCE], declarationId: WEB3_DECLARATION_ID, make: builtinWeb3Bundle })
   ]
 }
 

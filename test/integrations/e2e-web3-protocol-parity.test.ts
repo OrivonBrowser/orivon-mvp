@@ -52,8 +52,8 @@ let app: ElectronApplication | undefined
 beforeAll(async () => {
   chain = await startWeb3Chain()
   const bundle = await builtinWeb3Bundle(ROOT)
-  const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js'] }
-  const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
+  const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js', 'ethstorage-worker.js'] }
+  const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', 'ethstorage-worker.js': bundle.files['/ethstorage-worker.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
   rig = await startRig({ twin: await withDeclaredTree(files) }, {})
 }, 120_000)
 
