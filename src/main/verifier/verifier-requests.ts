@@ -120,8 +120,9 @@ export interface VerifierRequests {
   /**
    * What becomes of the host `host`: the rows of its group walked in the person's order on `route`, the tunnel profile the front that asks travels in (undefined: a front on none,
    * which the host answers on its own road), ending in content the verifier serves, the address of a server, the built-in engine, or a stop. It waits as long as a mount of a name
-   * does on that route, and the host stops the walk when `signal` ends. A host the verifier cannot spell as a name is a stop of `invalid-name`; a verifier that is down rejects.
-   * Nothing is mounted: content is served by the next load of the name.
+   * does on that route. When `signal` ends the host is told to cancel the question: it stops the walk, with the call of each resolver the walk is making, once no other question
+   * waits for it, and keeps no answer of a walk it stopped; the request stays open until the host has said it stopped, or its wait runs out, so the caller's count of walks stays
+   * true. A host the verifier cannot spell as a name is a stop of `invalid-name`; a verifier that is down rejects. Nothing is mounted: content is served by the next load of the name.
    */
   askOutcome: (host: string, route: TunnelRoute | undefined, signal?: AbortSignal) => Promise<NameOutcome>
 }

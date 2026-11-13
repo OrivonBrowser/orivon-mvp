@@ -2,9 +2,9 @@
 // engine by default, asked on the route the front travels, merged while one host's walk is under way, bounded in all, and cancelled when
 // no one waits for it.
 
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
-import { askNameOutcome, MAX_ASKS_IN_FLIGHT, NameOutcomeBusy, pendingNameAsks, setNameOutcomeAsker } from '../name-outcome-asker.js'
+import { askNameOutcome, MAX_ASKS_IN_FLIGHT, NameOutcomeBusy, nameResolversMoved, pendingNameAsks, setNameOutcomeAsker } from '../name-outcome-asker.js'
 
 afterEach(() => { setNameOutcomeAsker(undefined) })
 
@@ -121,12 +121,66 @@ describe('a question whose connection closes', () => {
     second.abort()
     await Promise.all(left.map(async (ask) => await expect(ask).rejects.toThrow()))
     expect(calls[0]?.stopped()).toBe(true)
-    expect(pendingNameAsks()).toBe(0)
     const again = askNameOutcome('shop.orv', 'nym', never())
     expect(calls).toHaveLength(2)
     expect(calls[1]?.stopped()).toBe(false)
     calls[1]?.settle({ kind: 'content' })
     await again
+  })
+
+  it('keeps the place of the walk it stopped until the host has stopped it, so the host\'s walks stay bounded by the number of places', async () => {
+    const calls = held()
+    const closing = Array.from({ length: MAX_ASKS_IN_FLIGHT }, () => new AbortController())
+    const asks = closing.map((closed, index) => askNameOutcome(`n${String(index)}.orv`, undefined, closed.signal))
+    for (const closed of closing) closed.abort()
+    await Promise.all(asks.map(async (ask) => await expect(ask).rejects.toThrow()))
+    expect(pendingNameAsks()).toBe(MAX_ASKS_IN_FLIGHT)
+    await expect(askNameOutcome('over.orv', undefined, never())).rejects.toBeInstanceOf(NameOutcomeBusy)
+    calls[0]?.fail(new Error('stopped'))
+    await vi.waitFor(() => { expect(pendingNameAsks()).toBe(MAX_ASKS_IN_FLIGHT - 1) })
+    const room = askNameOutcome('over.orv', undefined, never())
+    expect(calls).toHaveLength(MAX_ASKS_IN_FLIGHT + 1)
+    calls[MAX_ASKS_IN_FLIGHT]?.settle({ kind: 'content' })
+    await room
+  })
+
+  it('is not joined by a later question for the same host: the walk it stopped has no answer to give', async () => {
+    const calls = held()
+    const closed = new AbortController()
+    const left = askNameOutcome('shop.orv', undefined, closed.signal)
+    closed.abort()
+    await expect(left).rejects.toThrow()
+    const later = askNameOutcome('shop.orv', undefined, never())
+    expect(calls).toHaveLength(2)
+    calls[0]?.settle({ kind: 'engine' })
+    calls[1]?.settle({ kind: 'content' })
+    expect(await later).toEqual({ kind: 'content' })
+  })
+})
+
+describe('a question that comes after the list of name resolvers changed', () => {
+  it('never joins a walk that began before: a revocation, a reorder or a switch is told to the host first, and the walk under way may hold the answer of the old list', async () => {
+    const calls = held()
+    const before = askNameOutcome('shop.orv', undefined, never())
+    nameResolversMoved()
+    const after = askNameOutcome('shop.orv', undefined, never())
+    const alongside = askNameOutcome('shop.orv', undefined, never())
+    expect(calls).toHaveLength(2)
+    calls[0]?.settle({ kind: 'address', addresses: ['93.184.216.34'] })
+    calls[1]?.settle({ kind: 'content' })
+    expect(await before).toEqual({ kind: 'address', addresses: ['93.184.216.34'] })
+    expect(await Promise.all([after, alongside])).toEqual([{ kind: 'content' }, { kind: 'content' }])
+  })
+
+  it('counts the walk begun before against the places until it ends, as any walk', async () => {
+    const calls = held()
+    const before = askNameOutcome('shop.orv', undefined, never())
+    nameResolversMoved()
+    const after = askNameOutcome('shop.orv', undefined, never())
+    expect(pendingNameAsks()).toBe(2)
+    for (const call of calls) call.settle({ kind: 'content' })
+    await Promise.all([before, after])
+    expect(pendingNameAsks()).toBe(0)
   })
 })
 

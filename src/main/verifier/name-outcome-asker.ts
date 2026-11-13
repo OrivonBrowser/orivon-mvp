@@ -1,7 +1,8 @@
 // Where the fronts ask the verifier host what a name answers (`../../protocols/name-outcome.ts`), on the route the front travels. Until the
 // host's side registers its answer the question is refused, which a front words as "could not work out how to reach this name": a front never
 // guesses `content` or `engine` for a name nobody judged. Questions about one host on one route merge into one walk, the walks in flight are
-// bounded, and a walk no one waits for any more is stopped. Electron-free: the host's side is wired in by `name-outcome-subsystem.ts`.
+// bounded, and a walk no one waits for any more is told to stop: it keeps its place until the host has stopped it, so what the host walks never
+// outgrows the bound. Electron-free: the host's side is wired in by `name-outcome-subsystem.ts`.
 
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { TunnelKind } from '../route/route-state.js'
@@ -30,21 +31,34 @@ interface Walk {
 
 let asker: NameOutcomeAsker | undefined
 const walks = new Map<string, Walk>()
+/** The walks that were told to stop and have not ended yet: no question joins one, and each still holds a place, as the host may still be walking. */
+const stopping = new Set<Walk>()
+/** Moves when the list of name resolvers the host walks changes, so that no question joins a walk that began on the list before. */
+let generation = 0
 
 /** Registers the verifier host's answer for every front; `undefined` takes it away. Walks begun under the old one are stopped and fail, since what it was asked is no answer of the new one. */
 export function setNameOutcomeAsker (next: NameOutcomeAsker | undefined): void {
   asker = next
   const gone = new Error(NOT_CONNECTED)
-  for (const walk of walks.values()) {
+  for (const walk of [...walks.values(), ...stopping]) {
     walk.retire(gone)
     walk.stop.abort()
   }
   walks.clear()
+  stopping.clear()
 }
 
-/** How many hosts are being walked now. */
+/**
+ * Called when the list of name resolvers the host walks changed (a revocation, a reorder, a switch), once the host is told: a question asked from now on starts a walk
+ * of its own. A walk under way may already hold the answer of the old list, and the host answers it to the questions it has, never to one that comes after.
+ */
+export function nameResolversMoved (): void {
+  generation += 1
+}
+
+/** How many hosts are being walked now, those the host is still stopping included. */
 export function pendingNameAsks (): number {
-  return walks.size
+  return walks.size + stopping.size
 }
 
 function begin (key: string, host: string, route: TunnelKind | undefined, run: NameOutcomeAsker): Walk {
@@ -53,23 +67,24 @@ function begin (key: string, host: string, route: TunnelKind | undefined, run: N
   const retired = new Promise<never>((_, reject) => { retire = reject })
   const asked = (async () => await run(host, route, stop.signal))()
   const walk: Walk = { done: Promise.race([asked, retired]), stop, retire, waiting: 0 }
-  const over = (): void => { if (walks.get(key) === walk) walks.delete(key) }
+  const over = (): void => { if (walks.get(key) === walk) walks.delete(key); stopping.delete(walk) }
   walk.done.then(over, over)
   return walk
 }
 
 /**
  * What the name chain answers for `host` on `route`: the registered answer, or a rejection while none is. A question for a host being walked on that route
- * waits for the walk under way. `signal` is the connection that asks: when it ends the question is rejected, and the walk is stopped once no question waits.
+ * waits for the walk under way, unless the list of name resolvers changed since it began. `signal` is the connection that asks: when it ends the question is rejected,
+ * and the walk is told to stop once no question waits for it.
  */
 export async function askNameOutcome (host: string, route: TunnelKind | undefined, signal: AbortSignal): Promise<NameOutcome> {
   const run = asker
   if (run === undefined) throw new Error(NOT_CONNECTED)
   signal.throwIfAborted()
-  const key = `${route ?? ''}\n${host}`
+  const key = `${String(generation)}\n${route ?? ''}\n${host}`
   let walk = walks.get(key)
   if (walk === undefined) {
-    if (walks.size >= MAX_ASKS_IN_FLIGHT) throw new NameOutcomeBusy('too many names are being looked up')
+    if (walks.size + stopping.size >= MAX_ASKS_IN_FLIGHT) throw new NameOutcomeBusy('too many names are being looked up')
     walk = begin(key, host, route, run)
     walks.set(key, walk)
   }
@@ -79,7 +94,10 @@ export async function askNameOutcome (host: string, route: TunnelKind | undefine
     const left = (): void => {
       joined.waiting -= 1
       if (joined.waiting === 0) {
-        if (walks.get(key) === joined) walks.delete(key)
+        if (walks.get(key) === joined) {
+          walks.delete(key)
+          stopping.add(joined)
+        }
         joined.stop.abort()
       }
       reject(signal.reason)

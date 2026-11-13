@@ -213,8 +213,8 @@ export class NameRouter {
     return () => { this.#listeners.delete(listener) }
   }
 
-  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. */
-  record (host: string, decision: NameDecision, route?: DecisionRoute): void {
+  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. */
+  record (host: string, decision: NameDecision, route: DecisionRoute): void {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return
     const key = decisionKey(spelling, route)
@@ -228,7 +228,7 @@ export class NameRouter {
   }
 
   /** The decision recorded for `host` by a front on `route` and not yet expired; undefined when none is, which the certificate check reads as content. */
-  decisionOf (host: string, route?: DecisionRoute): NameDecision | undefined {
+  decisionOf (host: string, route: DecisionRoute): NameDecision | undefined {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return undefined
     const key = decisionKey(spelling, route)

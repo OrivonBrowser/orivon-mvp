@@ -125,7 +125,7 @@ describe('what the opener refuses before it asks the chain anything', () => {
     const { open, route, asked, router } = rig()
     await open({ host: 'Shop.ORV', port: 443, url: 'https://Shop.ORV/', signal: new AbortController().signal }, route)
     expect(asked).toEqual(['shop.orv'])
-    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
   })
 })
 
@@ -160,7 +160,7 @@ describe('content and every way the chain ends without something to dial', () =>
     const socket = await open(targetOf('shop.orv'), route)
     expect(tagOf(socket)).toBe('verifier:4443')
     expect(dials).toEqual(['verifier:4443'])
-    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
     expect(counts.reading()).toMatchObject({ content: 1, address: 0, engine: 0, refused: 0 })
   })
 
@@ -170,7 +170,7 @@ describe('content and every way the chain ends without something to dial', () =>
     expect(refused.status).toBe(403)
     expect(refused.reason).toBe(NAME_NEEDS_HTTPS)
     expect(dials).toEqual([])
-    expect(router.decisionOf('shop.orv')).toBeUndefined()
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
     expect(counts.reading().lastRefusal).toBe('no-listener')
   })
 
@@ -198,7 +198,7 @@ describe('an address answer', () => {
     const socket = await open(targetOf('shop.orv', 80), route)
     expect(tagOf(socket)).toBe(`address:${PUBLIC_A}`)
     expect(dials).toEqual([`address:${PUBLIC_A}:80`])
-    expect(router.decisionOf('shop.orv')).toBe('address')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('address')
     expect(counts.reading()).toMatchObject({ address: 1, content: 0 })
   })
 
@@ -218,7 +218,7 @@ describe('an address answer', () => {
     expect(refused.status).toBe(403)
     expect(refused.reason).toBe(NAME_NO_PUBLIC_ADDRESS)
     expect(dials).toEqual([])
-    expect(router.decisionOf('shop.orv')).toBeUndefined()
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
     expect(counts.reading().lastRefusal).toBe('no-public-address')
   })
 
@@ -253,7 +253,7 @@ describe('an engine answer', () => {
     const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' } })
     expect(tagOf(await open(targetOf('shop.orv'), route))).toBe('engine')
     expect(dials).toEqual(['engine:shop.orv:443'])
-    expect(router.decisionOf('shop.orv')).toBe('engine')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
     expect(counts.reading()).toMatchObject({ engine: 1 })
   })
 
@@ -290,7 +290,7 @@ describe('an engine answer for a name the launch maps', () => {
     expect(refused.status).toBe(403)
     expect(refused.reason).toBe(NAME_ENGINE_NOT_OPENED)
     expect(dials).toEqual([])
-    expect(router.decisionOf('shop.orv')).toBeUndefined()
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
     expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'engine-mapped' })
   })
 
@@ -320,7 +320,7 @@ describe('when the chain cannot answer', () => {
     expect(refused.status).toBe(503)
     expect(refused.reason).toBe(NAME_UNDECIDED)
     expect(dials).toEqual([])
-    expect(router.decisionOf('shop.orv')).toBeUndefined()
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
     expect(counts.reading().lastRefusal).toBe('outcome-failed')
   })
 
@@ -434,7 +434,7 @@ describe('the question to the chain', () => {
     const nym = rig({ tunnel: 'nym', outcome: { kind: 'address', addresses: [PUBLIC_A] } })
     await nym.open(targetOf('shop.orv'), nym.route)
     expect(nym.router.decisionOf('shop.orv', 'nym')).toBe('address')
-    expect(nym.router.decisionOf('shop.orv')).toBeUndefined()
+    expect(nym.router.decisionOf('shop.orv', undefined)).toBeUndefined()
     expect(nym.router.decisionOf('shop.orv', 'socks5')).toBeUndefined()
   })
 

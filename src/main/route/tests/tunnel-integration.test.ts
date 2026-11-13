@@ -36,7 +36,7 @@ describe('a host on the integration path through a tunnel', () => {
     const { open, router, counts } = rig({ kind: 'address', addresses: [PUBLIC] }, () => recording(calls))
     await open(target('shop.orv'))
     expect(calls).toEqual([`${PUBLIC}:443`])
-    expect(router.decisionOf('shop.orv')).toBe('address')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('address')
     expect(counts.reading()).toMatchObject({ address: 1 })
   })
 
@@ -45,7 +45,7 @@ describe('a host on the integration path through a tunnel', () => {
     const { open, router, counts } = rig({ kind: 'engine' }, () => recording(calls))
     await open(target('Shop.ORV', 80))
     expect(calls).toEqual(['shop.orv:80'])
-    expect(router.decisionOf('shop.orv')).toBe('engine')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
     expect(counts.reading()).toMatchObject({ engine: 1 })
   })
 

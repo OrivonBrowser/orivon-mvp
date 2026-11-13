@@ -103,7 +103,7 @@ describe('the route the name front asks the chain on', () => {
     const { front, askedOn, router } = await rig({ outcome: { kind: 'content' }, answer: 'DIRECT', verifier: verifier.port })
     await connectThrough(front, 'shop.orv:443')
     expect(askedOn).toEqual([undefined])
-    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
     expect(router.decisionOf('shop.orv', 'nym')).toBeUndefined()
   })
 })
@@ -121,7 +121,7 @@ describe('a name the chain answers with content', () => {
     expect(await echoed(socket)).toBe('ping')
     expect({ proxied: proxy.seen, systemAsked, directAsked }).toEqual({ proxied: [], systemAsked: [], directAsked: [] })
     expect(askedAbout(spy)).not.toContain('shop.orv')
-    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
   })
 
   it('serves the page that says why when the chain stopped, as it does for content', async () => {
@@ -129,7 +129,7 @@ describe('a name the chain answers with content', () => {
     const { front, router } = await rig({ outcome: { kind: 'stop', reason: 'not-found' }, answer: 'DIRECT', verifier: verifier.port })
     const { socket } = await connectThrough(front, 'shop.orv:443')
     expect(await echoed(socket)).toBe('ping')
-    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
   })
 })
 
@@ -148,7 +148,7 @@ describe('a name the chain sends to the engine', () => {
     expect(directAsked, 'no lookup of this computer\'s resolver for a name the proxy carries').toEqual([])
     expect(askedAbout(spy)).not.toContain('shop.orv')
     expect({ engineAsked, systemAsked }, 'the engine asks the computer\'s setting about the name, and no other question is put').toEqual({ engineAsked: ['https://shop.orv/'], systemAsked: [] })
-    expect(router.decisionOf('shop.orv')).toBe('engine')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
   })
 
   it('goes straight when the system says DIRECT, through this computer\'s own resolver, and only to an address a name may reach', async () => {
@@ -201,7 +201,7 @@ describe('a name the chain answers with addresses', () => {
     expect(await echoed(socket)).toBe('ping')
     expect(proxy.seen.map(({ requestLine }) => requestLine)).toEqual([`CONNECT ${PUBLIC}:443 HTTP/1.1`])
     expect(askedAbout(spy)).not.toContain('shop.orv')
-    expect(router.decisionOf('shop.orv')).toBe('address')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('address')
   })
 
   it('refuses 403 and sends nothing when every address is on this computer or its network', async () => {

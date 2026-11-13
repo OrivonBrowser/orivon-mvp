@@ -54,7 +54,7 @@ describe('a host on the integration path', () => {
     const { open, askedOn, router } = await rig({ outcome: { kind: 'content' }, answer: 'DIRECT', verifier: verifier.port })
     keep(await open(targetOf()))
     expect(askedOn).toEqual([undefined])
-    expect(router.decisionOf(NAME)).toBe('content')
+    expect(router.decisionOf(NAME, undefined)).toBe('content')
     expect(router.decisionOf(NAME, 'nym')).toBeUndefined()
   })
 
