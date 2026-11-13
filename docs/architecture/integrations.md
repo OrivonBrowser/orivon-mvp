@@ -534,6 +534,16 @@ the browser's own lead. The loading screen lists "Checking the address" and "Loa
 shows the progress lines the row reports while it works. A row sees a name, a path and a query to load them, the name of the load
 they are for, and one opaque key for the profile space, never the origin of the page asking.
 
+**The trust of a page a claimed scheme serves.** Nothing checks the bytes of such a page, so it is observed at Level 2 and judged by its address, as
+the Web3 Score provider filed `address:<scheme>://<name>`, and it shows no more than the integration that served it is rated: an integration no provider
+rates lends Level 2, one rated Level n lends n, and one rated Level 4 caps nothing. The integration is filed under what every integration is
+([`web3-score-provider.md`](web3-score-provider.md) section Integration identifiers), so a row Orivon ships and a row a site offered, of one declaration,
+get one level, and nothing in the serving, the level, the question or Settings asks whether a row is built in. The Web3 Score page and the site info say "Served by
+<integration>" with a mark at the integration's own rating, the address and what the mount reads, which is evidence beside the level and never in it. A site
+that holds a broad permission it was given while its files were checked is held before the row is asked while the integration is not rated Level 4, with the
+question naming the integration where it names a server; once a provider rates the integration Level 4 the same page loads with no question. While the first
+provider is still asked about the integration the shield shows Level 2 and "still checking", and asks again.
+
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
 `.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`), every
