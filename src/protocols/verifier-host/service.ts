@@ -31,7 +31,7 @@ import { pinGnosisClock } from './light-client/clock.js'
 import { paceOn } from './pace.js'
 import { tunnelOfTable } from './tunnel-words.js'
 import { TunnelLatch } from './tunnel-latch.js'
-import { clampRows, clampServedFrom, sourceOf } from './provenance-limits.js'
+import { clampRows, clampServedFrom, schemeSourceOf, sourceOf } from './provenance-limits.js'
 import type { RoutePace } from '../route-pace.js'
 import { choiceOfRequest } from './serve/load-choice-of.js'
 import { MAX_MOUNTS_PER_PRINCIPAL, Sites } from './serve/sites.js'
@@ -260,14 +260,14 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     })
   })
 
-  /** The source of a mount a claimed scheme's row made: the row is named by its handle and the integration by the name its claim carries. */
-  const schemeSourceOf = (row: string): SiteProvenance['source'] => {
+  /** The source of a mount a claimed scheme's row made: the row is named by its handle and the integration by the name every screen gives it. */
+  const schemeSourceFor = (row: string): SiteProvenance['source'] => {
     const claim = schemeRows.claims().find((candidate) => candidate.by.row === row)
-    return claim === undefined ? undefined : { id: row, name: claim.by.name }
+    return claim === undefined ? undefined : schemeSourceOf(claim.by)
   }
 
   const provenanceOf = (host: string, { site, resolver, mountedAt, candidates, recordTypes, crossCheck }: SiteRecord, of: ProtocolRegistry): SiteProvenance =>
-    ({ host, resolver, ...(site.servedFrom?.source !== undefined && { source: schemeSourceOf(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
+    ({ host, resolver, ...(site.servedFrom?.source !== undefined && { source: schemeSourceFor(site.servedFrom.source) ?? sourceOf(site.servedFrom.source, of.installedRows()) }), ...(site.root !== undefined && { root: site.root }), pointers: site.pointers, ddoc: site.ddoc(), mountedAt, ...(site.servedFrom !== undefined && { servedFrom: clampServedFrom(site.servedFrom) }), rows: clampRows(candidates.map((candidate) => ({ row: candidate.row, record: recordTypeOf(candidate.record) ?? candidate.record.type }))), recordTypes: recordTypes.slice(0, MAX_LOAD_ROWS), ...(crossCheck !== undefined && { crossCheck: crossCheck.report() }) })
 
   const checkpointAsker = createCheckpointAsker(deps.post)
   const testnetSourceOf = testnetSources(config, deps, checkpointAsker)

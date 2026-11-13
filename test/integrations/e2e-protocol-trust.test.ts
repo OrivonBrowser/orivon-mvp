@@ -36,6 +36,8 @@ import { readRows } from './use-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 8 + DEFAULT_ACTION_TIMEOUT_MS * 50 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 9 + HELD_BACK_MS * 4 + 300_000
 const PROVIDER_NAME = 'Protocol trust provider'
+// How a page names the integration a site offered: its name and the site beside it.
+const SERVED_A = `${NAME_A} from ${SITE_A}`
 const HELLO = 'fixproto://hello'
 const HELD = 'fixproto://held'
 const HELD_HOST = 'held.fixproto.orivon'
@@ -136,15 +138,15 @@ it('shows a page an integration served for its scheme no more trust than the int
         await chrome.waitForTimeout(250)
         capped = await shieldNow(chrome)
       }
-      check(`the shield asks again by itself and says the level is capped once the provider answered (${capped.level}, ${capped.label})`, capped.level === '2' && capped.label.includes(`capped by its source (${NAME_A})`) && !capped.label.includes('still checking'))
+      check(`the shield asks again by itself and says the level is capped once the provider answered (${capped.level}, ${capped.label})`, capped.level === '2' && capped.label.includes(`capped by its source (${SERVED_A})`) && !capped.label.includes('still checking'))
       const unrated = await readUntil(live, '2', 'Capped at Level 2')
       check(`the page shows Level 2 (${unrated.level})`, unrated.level === '2' && unrated.heading === 'Website level 2')
-      check(`the Web3 Score page says why (${unrated.text.slice(0, 500).replaceAll('\n', ' | ')})`, unrated.text.includes(`Capped at Level 2: loaded through ${NAME_A}, which is not rated by any Web3 Score provider.`))
-      check(`the shield's label says the level is capped by its source (${unrated.label})`, unrated.label.includes(`capped by its source (${NAME_A})`))
+      check(`the Web3 Score page says why (${unrated.text.slice(0, 500).replaceAll('\n', ' | ')})`, unrated.text.includes(`Capped at Level 2: loaded through ${SERVED_A}, which is not rated by any Web3 Score provider.`))
+      check(`the shield's label says the level is capped by its source (${unrated.label})`, unrated.label.includes(`capped by its source (${SERVED_A})`))
       check('the page was judged by its own address, which the provider was asked for', provider.asked.length > 0 && unrated.text.includes(`Address ${HELLO}`))
       const servedUnrated = await readServedBy(live, chrome, 'protocol-trust-unrated')
-      check(`the Web3 Score page says who served it and that nobody rates it (${servedUnrated.score.text})`, servedUnrated.score.text.includes(`Served by ${NAME_A}`) && servedUnrated.score.text.includes(`${NAME_A} is not rated by any Web3 Score provider, so a page it serves shows at most Level 2.`))
-      check(`the main page of the site info says the same, with the address and what the mount reads (${servedUnrated.main.text})`, servedUnrated.main.text.includes(`Served by ${NAME_A}`) && servedUnrated.main.text.includes(`the address ${HELLO}`))
+      check(`the Web3 Score page says who served it and that nobody rates it (${servedUnrated.score.text})`, servedUnrated.score.text.includes(`Served by ${SERVED_A}`) && servedUnrated.score.text.includes(`${SERVED_A} is not rated by any Web3 Score provider, so a page it serves shows at most Level 2.`))
+      check(`the main page of the site info says the same, with the address and what the mount reads (${servedUnrated.main.text})`, servedUnrated.main.text.includes(`Served by ${SERVED_A}`) && servedUnrated.main.text.includes(`the address ${HELLO}`))
       check(`each page draws one block, and the integration's mark shows no level (${JSON.stringify([servedUnrated.score.count, servedUnrated.main.count, servedUnrated.score.mark, servedUnrated.main.mark])})`, servedUnrated.score.count === 1 && servedUnrated.main.count === 1 && servedUnrated.score.mark === null && servedUnrated.main.mark === null)
 
       // ---- 4. the site that holds a broad grant is held while the integration is not rated Level 4 ----
@@ -154,7 +156,7 @@ it('shows a page an integration served for its scheme no more trust than the int
       check('and the question is on screen', asked !== undefined)
       if (asked !== undefined) {
         const said = await readQuestion(asked)
-        check(`it names the integration where the server is (${said.message})`, said.message.includes(`Orivon cannot check what ${NAME_A} sends`))
+        check(`it names the integration where the server is (${said.message})`, said.message.includes(`Orivon cannot check what ${SERVED_A} sends`))
         await pressHeld(asked, 'Not now')
       }
       await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
@@ -165,8 +167,8 @@ it('shows a page an integration served for its scheme no more trust than the int
       check('the page of the integration loads again', await visit(`${HELLO}/`, 'hello'))
       const level3 = await readUntil(live, '3', 'Capped at Level 3')
       check(`it shows no more than Level 3 (${level3.level})`, level3.level === '3' && level3.heading === 'Website level 3')
-      check(`the Web3 Score page says why (${level3.text.slice(0, 500).replaceAll('\n', ' | ')})`, level3.text.includes(`Capped at Level 3: loaded through ${NAME_A}, which is rated Level 3.`))
-      check(`the shield's label says so (${level3.label})`, level3.label.includes(`capped by its source (${NAME_A})`))
+      check(`the Web3 Score page says why (${level3.text.slice(0, 500).replaceAll('\n', ' | ')})`, level3.text.includes(`Capped at Level 3: loaded through ${SERVED_A}, which is rated Level 3.`))
+      check(`the shield's label says so (${level3.label})`, level3.label.includes(`capped by its source (${SERVED_A})`))
       const servedRated = await readServedBy(live, chrome)
       check(`the integration's mark is drawn at Level 3 (${JSON.stringify([servedRated.score.mark, servedRated.main.mark])})`, servedRated.score.mark === '3' && servedRated.main.mark === '3')
 
@@ -177,7 +179,7 @@ it('shows a page an integration served for its scheme no more trust than the int
       check(`it shows the Level 4 its address was judged (${own.level})`, own.level === '4' && own.heading === 'Website level 4')
       check('and neither its label nor its page speaks of a cap', !own.label.includes('capped') && !own.text.includes('Capped at'))
       const servedOwn = await readServedBy(live, chrome, 'protocol-trust-rated')
-      check(`the Web3 Score page says the integration lowers no page (${servedOwn.score.text})`, servedOwn.score.text.includes(`${NAME_A} is rated Level 4 by ${PROVIDER_NAME}, so it lowers no page it serves.`))
+      check(`the Web3 Score page says the integration lowers no page (${servedOwn.score.text})`, servedOwn.score.text.includes(`${SERVED_A} is rated Level 4 by ${PROVIDER_NAME}, so it lowers no page it serves.`))
       check(`its mark is drawn at Level 4 (${JSON.stringify([servedOwn.score.mark, servedOwn.main.mark])})`, servedOwn.score.mark === '4' && servedOwn.main.mark === '4')
 
       // ---- 7. the site that holds the broad grant loads with no question once the integration is rated Level 4 ----
@@ -222,7 +224,7 @@ it('shows a page an integration served for its scheme no more trust than the int
       check('and the question is on screen', codedAsked !== undefined)
       if (codedAsked !== undefined) {
         const said = await readQuestion(codedAsked)
-        check(`it names the integration where the server is (${said.message})`, said.message.includes(`Orivon cannot check what ${NAME_A} sends`))
+        check(`it names the integration where the server is (${said.message})`, said.message.includes(`Orivon cannot check what ${SERVED_A} sends`))
         const rows = await readRows(codedAsked)
         check(`and lists the grant, by its code (${JSON.stringify(rows.map((row) => [row.tag, row.detail, row.words]))})`, rows.some((row) => `${row.tag} ${row.detail}`.includes('NOSTR_0_1')))
         await pressHeld(codedAsked, 'Not now')

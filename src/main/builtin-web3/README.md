@@ -39,7 +39,7 @@ installed row's is.
 an install accepted as drawn would write (every group on). When the declaration this build ships differs from the one the record was made for
 (a use added or dropped by an update), the next start brings the record up to it as an accepted update would: a use no longer declared is
 dropped, a new one is granted every group, and what the person switched off for a use that remains is kept. A use whose groups the person
-had all turned off reads as a use never granted, so it comes back on once.
+turned all off stays in the record with no group, so it stays off: only a use the declaration newly names arrives on.
 
 **It is judged under its code, as an installed copy of the same files is.** The registry row carries the hash the build pinned the files
 under (`bundleHash`), so the identifier the providers are asked about it is `integration:<bundle hash>#web3`, the one an installed copy of

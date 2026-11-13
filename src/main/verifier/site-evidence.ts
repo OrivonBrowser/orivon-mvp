@@ -6,6 +6,7 @@ import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { integrationLabel } from '../../protocols/scheme-claims.js'
 import type { FetchRoute, HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { canTunnel } from '../route/site-partition.js'
@@ -104,7 +105,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     if (page !== undefined && live !== null && pin === null) {
       const document = tab === undefined ? undefined : inputs.documentServedBy?.(tab, origin)
       const mount = provenanceOfDocument(live, document)
-      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? page.claim.by.name }, Date.now(), kept)
+      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept)
     }
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.

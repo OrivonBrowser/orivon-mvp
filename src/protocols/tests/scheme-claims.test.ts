@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import { ProtocolAddresses } from '../address.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
-import { acceptedClaims } from '../scheme-claims.js'
+import { MAX_CLAIM_LABEL, acceptedClaims, integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -93,6 +93,11 @@ describe('the scheme set of the address table', () => {
     expect(bare.loadingScreenFor('https://vitalik.eth/')?.by).toBeUndefined()
   })
 
+  it('words the screen of a scheme a site offered under its integration from that site, so a name that is the browser\'s own reads as the site\'s', () => {
+    const offered = table(claim('fixproto', { by: { row: 'rfixproto', name: 'Orivon', site: 'evil.example' } }))
+    expect(offered.loadingScreenFor('https://hello.fixproto.orivon/')).toEqual({ title: 'Loading', by: 'Orivon from evil.example' })
+  })
+
   it('shows a name under a top-level domain by a descriptor scheme only, never by a claimed one', () => {
     const addresses = table(claim('fixproto'))
     addresses.learnSchemes(() => 'fixproto')
@@ -157,13 +162,53 @@ describe('acceptedClaims', () => {
     expect(kept.map((each) => [each.scheme, each.loadingScreen])).toEqual([['fixproto', undefined], ['other', undefined], ['third', { title: 'Trimmed', detail: 'ok' }]])
   })
 
-  it('keeps the site an integration came from, so an error page can name the integration with it, and leaves out a site a screen may not show', () => {
-    const kept = acceptedClaims([claim('one', { by: { row: 'r1', name: 'Name', site: 'evil.example' } }), claim('two', { by: { row: 'r2', name: 'Name', site: 'x'.repeat(129) } }), claim('three', { by: { row: 'r3', name: 'Name', site: 'bad\u202esite' } })])
-    expect(kept.map((each) => each.by)).toEqual([{ row: 'r1', name: 'Name', site: 'evil.example' }, { row: 'r2', name: 'Name' }, { row: 'r3', name: 'Name' }])
+  it('keeps the site an integration came from, so every screen can name the integration with it', () => {
+    const kept = acceptedClaims([claim('one', { by: { row: 'r1', name: 'Name', site: 'evil.example' } })])
+    expect(kept.map((each) => each.by)).toEqual([{ row: 'r1', name: 'Name', site: 'evil.example' }])
+  })
+
+  it('refuses a claim whose site a screen may not show, since without it the integration would read as one the browser carries', () => {
+    const lines = dropped([claim('two', { by: { row: 'r2', name: 'Name', site: 'x'.repeat(129) } }), claim('three', { by: { row: 'r3', name: 'Name', site: 'bad\u202esite' } }), claim('four', { by: { row: 'r4', name: 'Name', site: '' } })])
+    expect(lines).toHaveLength(3)
+    expect(acceptedClaims([claim('two', { by: { row: 'r2', name: 'Name', site: 'x'.repeat(129) } })])).toEqual([])
   })
 
   it('drops no field of a claim it keeps, and adds none that says whether a row is built in', () => {
     const [kept] = acceptedClaims([{ ...claim('fixproto'), builtIn: true, extra: 1, by: { row: 'r1', name: 'Name', builtIn: true } }])
     expect(kept).toEqual({ scheme: 'fixproto', followsNames: false, by: { row: 'r1', name: 'Name' } })
+  })
+})
+
+describe('the name a screen gives the integration that serves a scheme', () => {
+  const by = (name: string, site?: string): { name: string, site?: string } => ({ name, ...(site === undefined ? {} : { site }) })
+
+  it('is the name alone for an integration no site offered, and the name from its site for one a site did', () => {
+    expect(integrationLabel(by('web3:// on Ethereum'))).toBe('web3:// on Ethereum')
+    expect(integrationLabel(by('web3:// on Ethereum', 'copy.example'))).toBe('web3:// on Ethereum from copy.example')
+  })
+
+  it('names a site\'s integration that calls itself Orivon as the site\'s', () => {
+    expect(integrationLabel(by('Orivon', 'evil.example'))).toBe('Orivon from evil.example')
+  })
+
+  it('fits the room a screen has by shortening the name and never the site', () => {
+    const label = integrationLabel(by('A long integration name chosen by its site', 'a.example'), 30)
+    expect(label).toHaveLength(30)
+    expect(label.endsWith(' from a.example')).toBe(true)
+    expect(label).toContain('\u2026')
+  })
+
+  it('shortens the whole when the site alone leaves no room for a name', () => {
+    const label = integrationLabel(by('Name', 'a-site-with-a-long-host.example'), 24)
+    expect(label).toHaveLength(24)
+    expect(label.startsWith('Name from a-site')).toBe(true)
+  })
+
+  it('cuts no surrogate pair in half and holds the longest name and site a claim carries', () => {
+    const emoji = '\u{1F600}'
+    expect(integrationLabel(by(emoji.repeat(10), 'a.example'), 25)).toMatch(/^(?:\u{1F600})+\u2026 from a\.example$/u)
+    const longest = integrationLabel(by('n'.repeat(64), 's'.repeat(128)))
+    expect(longest).toHaveLength(MAX_CLAIM_LABEL)
+    expect(longest).toBe(`${'n'.repeat(64)} from ${'s'.repeat(128)}`)
   })
 })

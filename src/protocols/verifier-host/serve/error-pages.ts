@@ -158,7 +158,7 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   const said = says === undefined ? '' : `<p class="says">The integration <strong>${escapeHtml(says.name)}</strong>${from} says: <q>${escapeHtml(says.said)}</q></p>`
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;overflow-wrap:anywhere}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
 <body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${retry}</body></html>
 `
   return { status, html }
