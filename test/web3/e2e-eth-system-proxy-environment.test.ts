@@ -188,7 +188,7 @@ describe.skipIf(!LINUX)('a computer whose environment sets auto_proxy and leaves
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell({ auto_proxy: '', ...proxyEnvironment(proxy.url) })
     const { app, chrome } = running
-    settled = await waitFor(() => mainOutput(app).includes('(environment, detect, detect)'), 60_000)
+    settled = await waitFor(() => mainOutput(app).includes('(environment, detect, copied)'), 60_000)
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     facts = { ordinary, eth, ordinarySessions: await resolved(app, 'https://ordinary.test/'), refusals: refusalLines(app) }
@@ -201,9 +201,10 @@ describe.skipIf(!LINUX)('a computer whose environment sets auto_proxy and leaves
     await proxy.close()
   })
 
-  it('is automatic detection, which beats the manual variables: the proxy they name is never asked, and the report says detection', () => {
-    expect(settled, 'the mirror said it left detection to the system').toBe(true)
-    expect(reported.fact).toMatchObject({ source: 'environment', mode: 'detect', state: 'system', reason: 'detect' })
+  it('is automatic detection, which beats the manual variables: the proxy they name is never asked, and the report says detection and the script made of it', () => {
+    expect(settled, 'the mirror composed the script for a detection that finds none').toBe(true)
+    expect(reported.fact).toMatchObject({ source: 'environment', mode: 'detect', state: 'mirrored', reason: 'copied' })
+    expect(reported.detail).toMatchObject({ config: 'composed', composedFrom: 'direct', check: 'agrees' })
     expect(asked(proxy)).toEqual([])
     for (const kind of Object.keys(facts.ordinarySessions)) expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe('DIRECT')
     expect(facts.ordinary.result).not.toBe('page')
