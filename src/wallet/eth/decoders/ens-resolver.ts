@@ -37,9 +37,12 @@ export const INHERITED_WORDS = 'Its inherited address and records stop applying 
 /** Said when the resolver does not say whether the name has a record of its own. */
 export const MAYBE_INHERITED_WORDS = 'Any inherited address and records stop applying once sent'
 
+/** The two spellings of `setContenthash` this reader matches: by the name's node, and by the name in the DNS wire format. */
+export const SET_CONTENTHASH_SIGNATURES = { node: 'setContenthash(bytes32,bytes)', name: 'setContenthash(bytes,bytes)' } as const
+
 const selectorOf = (signature: string): string => bytesToHex(keccak_256(utf8ToBytes(signature)).subarray(0, 4))
-const NODE_SELECTOR = selectorOf('setContenthash(bytes32,bytes)')
-const NAME_SELECTOR = selectorOf('setContenthash(bytes,bytes)')
+const NODE_SELECTOR = selectorOf(SET_CONTENTHASH_SIGNATURES.node)
+const NAME_SELECTOR = selectorOf(SET_CONTENTHASH_SIGNATURES.name)
 const WORD = 32
 /** The value starts after the two head words. */
 const HEAD = 2 * WORD

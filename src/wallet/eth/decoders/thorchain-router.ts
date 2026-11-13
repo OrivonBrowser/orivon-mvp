@@ -101,9 +101,12 @@ export function parseMemo (text: string): MemoReading {
   return { kind: 'swap', asset, destination, refund, limit: limit.limit, streaming: limit.streaming, affiliate: fields[4] ?? '', affiliateBps }
 }
 
+/** The two deposits of the router this reader matches, with and without an expiry. */
+export const DEPOSIT_SIGNATURES = ['depositWithExpiry(address,address,uint256,string,uint256)', 'deposit(address,address,uint256,string)'] as const
+
 const selectorOf = (signature: string): string => bytesToHex(keccak_256(new TextEncoder().encode(signature)).subarray(0, 4))
-const DEPOSIT_WITH_EXPIRY = selectorOf('depositWithExpiry(address,address,uint256,string,uint256)')
-const DEPOSIT = selectorOf('deposit(address,address,uint256,string)')
+const DEPOSIT_WITH_EXPIRY = selectorOf(DEPOSIT_SIGNATURES[0])
+const DEPOSIT = selectorOf(DEPOSIT_SIGNATURES[1])
 
 const WORD = 32
 
