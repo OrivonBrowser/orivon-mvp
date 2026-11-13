@@ -4,9 +4,11 @@
 // and a series that changes asks again, because a new call prepares and shows its own. The members' nonces are taken through the door a site's own
 // transaction takes its nonce through (`site-transaction.ts`): the first after the payments of the address, the others in a row behind it, and every one stays
 // held until the EthFS node tells how its send ended, so no payment is signed at a nonce of the series and the series is never signed at a payment's.
+// Taking the places and preparing (`prepareSeries`) and signing all or none (`signAll`) are the part a site's series (`sign-series.ts`) shares; its sheet and its checks are its own.
 import { fail } from '../../broker/errors.js'
 import { ETHFS_PRINCIPAL } from '../../broker/policy/principal.js'
-import type { CryptoProvider, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
+import type { AccountRefusal } from '../../wallet/account.js'
+import type { CryptoProvider, CryptoRefusal, PlainValue, PreparedOperation } from '../../wallet/crypto.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import { readEthPlan } from '../../wallet/eth/plan-reading.js'
 import { screenPayload } from '../../wallet/policy/sign-screening.js'
@@ -23,7 +25,7 @@ import { mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
 const CODE = 'ETH_0_1'
-const RANK: readonly ScreeningRisk[] = ['low', 'medium', 'high', 'severe']
+export const RANK: readonly ScreeningRisk[] = ['low', 'medium', 'high', 'severe']
 
 /** The reads of one series made once and answered again to every member, so the members share one chain id and one set of fees and the site is counted for four reads, not four hundred. */
 export function memoized (net: EthNetCall): EthNetCall {
@@ -48,11 +50,79 @@ export interface PlanJob {
   readonly place: (args: readonly unknown[]) => Promise<PlacedTransaction | undefined>
 }
 
-type Prepared = { readonly operation: { readonly name: string, readonly args: readonly PlainValue[] }, readonly ready: PreparedOperation & { readonly ok: true } }
+/** One member of a series once the Crypto prepared it: what it was asked and the request the Account will sign. */
+export interface Member {
+  readonly operation: { readonly name: string, readonly args: readonly PlainValue[] }
+  readonly ready: PreparedOperation & { readonly ok: true }
+}
 
-const refused = (): never => { throw fail('invalid', 'the request was refused') }
+export const refused = (): never => { throw fail('invalid', 'the request was refused') }
 
 const isMember = (member: unknown): member is Record<string, PlainValue> => typeof member === 'object' && member !== null && !Array.isArray(member)
+
+export interface PrepareJob {
+  readonly session: Session
+  readonly context: ProviderContext
+  readonly crypto: CryptoProvider
+  /** The transactions as the Crypto is asked for them, in order, without a nonce. */
+  readonly transactions: readonly Record<string, PlainValue>[]
+  readonly place: PlanJob['place']
+}
+
+export type Prepared = { readonly ok: true, readonly members: readonly Member[] } | { readonly ok: false, readonly reason: CryptoRefusal | 'not-placed' }
+
+/**
+ * Takes a place for each transaction, the first after every payment of its address and the others in a row behind it, and has the Crypto prepare each at its nonce. `placed` holds
+ * each place as it is taken, so that whoever called can let every one go when the series ends unsigned. A series replaces nothing: a nonce that an earlier transaction of the
+ * address, not in a block yet, already uses is one it waits for.
+ */
+export async function prepareSeries (job: PrepareJob, placed: PlacedTransaction[]): Promise<Prepared> {
+  const { session, crypto } = job
+  const members: Member[] = []
+  let first = 0
+  for (const [at, transaction] of job.transactions.entries()) {
+    const taken = await job.place(at === 0 ? [transaction] : [{ ...transaction, nonce: first + at }])
+    if (taken === undefined) return { ok: false, reason: 'not-placed' }
+    placed.push(taken)
+    const nonce = (taken.args[0] as { readonly nonce: number }).nonce
+    if (at === 0) first = nonce
+    else if (taken.replaces) throw addressInTheWay()
+    const operation = { name: 'signTransaction', args: [{ ...transaction, nonce }] as readonly PlainValue[] }
+    const ready = await crypto.prepare(operation, session.source)
+    if (!ready.ok) return { ok: false, reason: ready.reason }
+    members.push({ operation, ready })
+  }
+  return { ok: true, members }
+}
+
+export interface SignJob {
+  readonly session: Session
+  readonly context: ProviderContext
+  readonly crypto: CryptoProvider
+  readonly members: readonly Member[]
+  readonly placed: readonly PlacedTransaction[]
+  /** Judges the bytes signed for the member `at` before they are kept; false ends the signing with nothing sent. */
+  readonly check?: (at: number, raw: Uint8Array) => Promise<boolean>
+}
+
+/** What the Account does once the person confirmed: every member signed in order, or an end with the signed ones left to the caller to let go. */
+export function signAll (job: SignJob): () => Promise<{ readonly ok: true, readonly value: Uint8Array[] } | { readonly ok: false, readonly reason: AccountRefusal }> {
+  const { session, context, crypto, members, placed } = job
+  return async () => {
+    const signed: Uint8Array[] = []
+    for (const [at, { operation, ready }] of members.entries()) {
+      mustBeWanted(context)
+      const done = await session.account.accountOperate(session.address.accountId, ready.request, { serving: context })
+      if (!done.ok) return done
+      const finished = await crypto.finish(operation, ready.carry, done.signature)
+      if (!finished.ok || !(finished.result instanceof Uint8Array)) return { ok: false, reason: 'failed' }
+      if (job.check !== undefined && !await job.check(at, finished.result)) return { ok: false, reason: 'failed' }
+      signed.push(finished.result)
+      placed[at]?.signed(finished.result)
+    }
+    return { ok: true, value: signed }
+  }
+}
 
 /** The signed transactions of the series, in its order, once the person confirmed all of it. */
 export async function signPlan (deps: SignFlowDeps, job: PlanJob): Promise<Uint8Array[]> {
@@ -76,21 +146,9 @@ export async function signPlan (deps: SignFlowDeps, job: PlanJob): Promise<Uint8
 /** The series with a place taken for each member, which `placed` holds as they are taken so that the caller can let every one go when the series ends unsigned. */
 async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTransaction[]): Promise<Uint8Array[]> {
   const { session, context, crypto } = job
-  const members: Prepared[] = []
-  let first = 0
-  for (const [at, member] of (job.transactions as readonly Record<string, PlainValue>[]).entries()) {
-    const taken = await job.place(at === 0 ? [member] : [{ ...member, nonce: first + at }])
-    if (taken === undefined) return refused()
-    placed.push(taken)
-    const nonce = (taken.args[0] as { readonly nonce: number }).nonce
-    if (at === 0) first = nonce
-    // A series replaces nothing: a nonce that an earlier transaction of the address, not in a block yet, already uses is one it waits for.
-    else if (taken.replaces) throw addressInTheWay()
-    const operation = { name: 'signTransaction', args: [{ ...member, nonce }] as readonly PlainValue[] }
-    const ready = await crypto.prepare(operation, session.source)
-    if (!ready.ok) return refused()
-    members.push({ operation, ready })
-  }
+  const prepared = await prepareSeries({ session, context, crypto, transactions: job.transactions as readonly Record<string, PlainValue>[], place: job.place }, placed)
+  if (!prepared.ok) return refused()
+  const { members } = prepared
   mustBeWanted(context)
 
   const payloads = members.map(({ ready }) => ready.request.payload)
@@ -112,18 +170,6 @@ async function signPlaced (deps: SignFlowDeps, job: PlanJob, placed: PlacedTrans
     spec,
     place,
     entry: members.map(({ ready }) => ({ kind: 'sign' as const, operation: ready.request.payloadType, scheme: ready.request.scheme, path: ready.request.path, headline: reading.headline })),
-    act: async () => {
-      const signed: Uint8Array[] = []
-      for (const [at, { operation, ready }] of members.entries()) {
-        mustBeWanted(context)
-        const done = await session.account.accountOperate(session.address.accountId, ready.request, { serving: context })
-        if (!done.ok) return done
-        const finished = await crypto.finish(operation, ready.carry, done.signature)
-        if (!finished.ok || !(finished.result instanceof Uint8Array)) return { ok: false, reason: 'failed' }
-        signed.push(finished.result)
-        placed[at]?.signed(finished.result)
-      }
-      return { ok: true, value: signed }
-    }
+    act: signAll({ session, context, crypto, members, placed })
   })
 }

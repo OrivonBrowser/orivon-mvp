@@ -668,6 +668,13 @@ describe('a series with guards: what a receipt tells', () => {
     expect(reasons(steps)).toEqual(['reverted', undefined])
   })
 
+  it('names a receipt that shows no status, so the site is told why the series stopped there', async () => {
+    const { run, steps } = guarded(2, { wire: { receipt: async () => ({ status: null, blockNumber: 31, gasUsed: 50_000, effectiveGasPrice: '0x2' }) } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'no-status' })
+    expect(steps[0]).toMatchObject({ state: 'failed', block: 31, reason: 'no-status' })
+    expect(reasons(steps)).toEqual(['no-status', undefined])
+  })
+
   it('leaves the block and the cost alone when the receipt carries none, or carries what cannot be read', async () => {
     const { run, steps } = guarded(2, { wire: { receipt: async (hash) => hash === '0x1' ? { status: 1 } : { status: 1, blockNumber: 3, gasUsed: 21_000, effectiveGasPrice: 'a lot' } } })
     await run.send()

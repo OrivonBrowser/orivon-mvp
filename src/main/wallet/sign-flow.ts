@@ -179,8 +179,16 @@ export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmF
   }
 }
 
-/** The signature of a prepared request, once the person confirmed it. */
-export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<Uint8Array> {
+/** What the person is shown of one prepared request: the reading, its risk and score, and a provider's words for the call when one explains it. */
+export interface RequestReading {
+  readonly facts: ConfirmFacts
+  readonly risk: ConfirmSpec['risk']
+  readonly score: OperationScore
+  readonly explained?: ConfirmExplained
+}
+
+/** Reads a prepared request from its own bytes: the decoder, the screening and the contract's score, each falling back as it must when it cannot answer. */
+export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'unreadable' | 'rows' | 'notes'>): Promise<RequestReading> {
   const { session, context, request } = job
   const outcome = await deps.decode(job.code, request.payload, job.btc, job.eth)
   mustBeWanted(context)
@@ -194,15 +202,25 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     : undefined
   if (called !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
-  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender)
-  const risk = !outcome.ok ? 'severe' : called?.risk.risk ?? screening.risk
-  const { spec, place } = await frame(deps, job, facts, risk, rating.score, words?.kind === 'explained' ? words.explained : undefined)
+  return {
+    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender),
+    risk: !outcome.ok ? 'severe' : called?.risk.risk ?? screening.risk,
+    score: rating.score,
+    ...(words?.kind === 'explained' ? { explained: words.explained } : {})
+  }
+}
+
+/** The signature of a prepared request, once the person confirmed it. */
+export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<Uint8Array> {
+  const { session, context, request } = job
+  const reading = await readRequest(deps, job)
+  const { spec, place } = await frame(deps, job, reading.facts, reading.risk, reading.score, reading.explained)
   const signature = await confirmed(deps, {
     session,
     context,
     spec,
     place,
-    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: facts.headline },
+    entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline },
     act: async () => {
       const result = await session.account.accountOperate(session.address.accountId, request, { serving: context })
       return result.ok ? { ok: true, value: result.signature } : result
