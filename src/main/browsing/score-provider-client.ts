@@ -7,7 +7,6 @@ import { isSettled, verdictToShow } from '../../trust/score-provider.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { isCaip10, isEvmcode } from '../../trust/operation-subject.js'
-import type { FunctionSkip } from '../../trust/operation-functions.js'
 import type { Evaluation, ProviderDescriptor, ProviderName, ProviderVerdict, ScoreSubject } from '../../trust/score-provider.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import type { RoutePace } from '../../protocols/route-pace.js'
@@ -166,20 +165,23 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   const integrationAsked = new Map<string, 'asking' | 'answered'>()
   // A lookup begun before `forget` must not write its verdict back afterwards.
   let generation = 0
-  // When each provider's skipped functions were last said, by reason: every ask parses the file again, and one line per kept answer is enough.
+  // When each provider's skipped functions and name calls were last said, by list and reason: every ask parses the file again, and one line per kept answer is enough.
   const skipsSaid = new Map<string, number>()
 
-  /** One log line for each reason a provider's functions were skipped, naming the provider and the reason and nothing the provider sent. */
-  function sayFunctionSkips (provider: ProviderName, evaluation: Evaluation): void {
-    const counts = new Map<FunctionSkip, number>()
-    for (const reason of evaluation.skippedFunctions ?? []) counts.set(reason, (counts.get(reason) ?? 0) + 1)
+  /** One log line for each reason a provider's functions, or its name calls, were skipped, naming the provider and the reason and nothing the provider sent. */
+  function saySkips (provider: ProviderName, evaluation: Evaluation): void {
+    const lists: ReadonlyArray<readonly [string, readonly string[]]> = [['score-functions', evaluation.skippedFunctions ?? []], ['score-name-calls', evaluation.skippedNameCalls ?? []]]
     const time = now()
-    for (const [reason, count] of counts) {
-      const key = `${provider.address} ${reason}`
-      const said = skipsSaid.get(key)
-      if (said !== undefined && time - said < answerKeptMs) continue
-      keepNewest(skipsSaid, key, time, SKIPS_KEPT)
-      log(`[score-functions] ${provider.name}: skipped ${String(count)} (${reason})`)
+    for (const [tag, reasons] of lists) {
+      const counts = new Map<string, number>()
+      for (const reason of reasons) counts.set(reason, (counts.get(reason) ?? 0) + 1)
+      for (const [reason, count] of counts) {
+        const key = `${tag} ${provider.address} ${reason}`
+        const said = skipsSaid.get(key)
+        if (said !== undefined && time - said < answerKeptMs) continue
+        keepNewest(skipsSaid, key, time, SKIPS_KEPT)
+        log(`[${tag}] ${provider.name}: skipped ${String(count)} (${reason})`)
+      }
     }
   }
 
@@ -244,7 +246,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     if (file.kind === 'failed') return unreachable(address, file)
     const found = findEvaluation(file.body, subject, bucket, id)
     if (found.kind === 'malformed') return { status: 'unreachable', address, reason: `${bucketUrl}: ${found.reason}.` }
-    if (found.kind === 'found') sayFunctionSkips(provider, found.evaluation)
+    if (found.kind === 'found') saySkips(provider, found.evaluation)
     return found.kind === 'none' ? { status: 'no-score', provider } : { status: 'judged', provider, evaluation: found.evaluation }
   }
 
