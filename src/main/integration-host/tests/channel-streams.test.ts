@@ -6,6 +6,7 @@ import { streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import type { InboundCall } from '../channel.js'
 import { MAX_IN_FLIGHT } from '../channel.js'
+import { PAGE_LANE_ROOM } from '../channel-lane.js'
 import { NET, NODE, SITE, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -139,7 +140,7 @@ describe('a call the document answers with a stream', () => {
   it('holds a place among the calls in flight until the stream ends', async () => {
     const r = streamRig()
     const streams = []
-    for (let index = 0; index < MAX_IN_FLIGHT; index++) streams.push(await opened(r))
+    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) streams.push(await opened(r))
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
     const read = streams[0]!.iterator.next()
     await settle()
@@ -148,7 +149,7 @@ describe('a call the document answers with a stream', () => {
     const again = r.channel.call(inbound())
     again.catch(() => {})
     await settle()
-    expect(callsOf(r.sent).length).toBe(MAX_IN_FLIGHT + 1)
+    expect(callsOf(r.sent).length).toBe(MAX_IN_FLIGHT - PAGE_LANE_ROOM + 1)
   })
 
   it('does not take a second reply to a call it already holds a stream for', async () => {

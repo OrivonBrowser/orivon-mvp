@@ -146,6 +146,16 @@ describe('the resolver of a namespace', () => {
     expect(ask.mock.calls.map(([call]) => [call.provider, call.args[0], call.onBehalfOf])).toEqual([['r1', 'site.fixturens', 'load of site.fixturens'], ['r3', 'site.fixturens', 'load of site.fixturens']])
   })
 
+  it('asks in the page lane for a resolution made for a page the person opened, to every resolver of the namespace, and in none for any other', async () => {
+    const ask = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
+    const second: NameResolverEntry = { ...ENTRY, handle: 'r3', name: 'Second' }
+    await resolverOver(ask, [ENTRY, second]).resolve('site.fixturens', undefined, undefined, { lane: 'page' })
+    await resolverOver(ask, [ENTRY]).resolve('other.fixturens', undefined, undefined, { ccipRead: false })
+    await resolverOver(ask, [ENTRY]).resolve('plain.fixturens')
+    expect(ask.mock.calls.map(([call]) => call.lane)).toEqual(['page', 'page', undefined, undefined])
+    expect(ask.mock.calls.slice(2).every(([call]) => !Object.keys(call).includes('lane'))).toBe(true)
+  })
+
   it('answers with the first resolver that has records, and goes on past one that has none or fails', async () => {
     const replies: Record<string, unknown> = { r1: { ownerDefault: null, records: [] }, r2: new NodeCallFailed('unavailable', 'down'), r3: { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } }
     const asked: string[] = []

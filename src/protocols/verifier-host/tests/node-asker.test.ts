@@ -170,3 +170,47 @@ describe('the same asker, for a call to an installed name resolver', () => {
     await expect(late).rejects.toBeInstanceOf(NodeCallFailed)
   })
 })
+
+describe('the host\'s asker, for a call in the page lane', () => {
+  const page = { ...ask, code: 'NAMES_0_1' as const, fn: 'resolve', args: ['site.fixturens'], onBehalfOf: 'load of site.fixturens', lane: 'page' as const }
+
+  it('posts the lane on a call that names it and no lane on any other', () => {
+    const { asker, calls } = setup()
+    void asker.ask(page).catch(() => {})
+    void asker.ask(ask).catch(() => {})
+    expect(calls().map((call) => 'lane' in call ? call.lane : undefined)).toEqual(['page', undefined])
+    expect(Object.keys(calls()[1] ?? {})).not.toContain('lane')
+  })
+
+  it('posts a call in the lane at once while the other calls fill their places and wait for more', () => {
+    const { asker, calls } = setup()
+    const limit = USE_LIMITS.inFlightPerCode
+    for (let i = 0; i < limit + 4; i++) void asker.ask(ask).catch(() => {})
+    expect(calls()).toHaveLength(limit)
+    void asker.ask(page).catch(() => {})
+    expect(calls()).toHaveLength(limit + 1)
+    expect(calls().at(-1)).toMatchObject({ lane: 'page', onBehalfOf: 'load of site.fixturens' })
+  })
+
+  it('keeps the lane to eight places of its own, posts the rest in order, and leaves the other calls their sixteen', () => {
+    const { asker, calls } = setup()
+    for (let i = 0; i < 11; i++) void asker.ask(page).catch(() => {})
+    expect(calls().filter((call) => call.lane === 'page')).toHaveLength(8)
+    const limit = USE_LIMITS.inFlightPerCode
+    for (let i = 0; i < limit; i++) void asker.ask(ask).catch(() => {})
+    expect(calls()).toHaveLength(8 + limit)
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 'a' })
+    expect(calls().filter((call) => call.lane === 'page')).toHaveLength(9)
+    expect(calls().filter((call) => call.lane !== 'page')).toHaveLength(limit)
+  })
+
+  it('does not give a place of the lane to a call of the other calls when the lane frees one', () => {
+    const { asker, calls } = setup()
+    const limit = USE_LIMITS.inFlightPerCode
+    for (let i = 0; i < 8; i++) void asker.ask(page).catch(() => {})
+    for (let i = 0; i < limit + 1; i++) void asker.ask(ask).catch(() => {})
+    expect(calls()).toHaveLength(8 + limit)
+    asker.reply({ type: 'code-reply', id: 1, ok: true, value: 'a' })
+    expect(calls()).toHaveLength(8 + limit)
+  })
+})

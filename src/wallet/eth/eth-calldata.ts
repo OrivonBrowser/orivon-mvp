@@ -138,6 +138,9 @@ const SIGNATURES: readonly Signature[] = [
   { text: 'approve(address,address,uint160,uint48)', words: 4, onlyAt: PERMIT2, read: (words, context) => permit2Reading(context, words) }
 ]
 
+/** The text of every function this file reads, which `claimed-selectors.ts` holds so that no declaration of a name system's contract can claim one. */
+export const KNOWN_CALL_SIGNATURES: readonly string[] = SIGNATURES.map((signature) => signature.text)
+
 const BY_SELECTOR: ReadonlyMap<string, Signature[]> = (() => {
   const table = new Map<string, Signature[]>()
   for (const signature of SIGNATURES) {

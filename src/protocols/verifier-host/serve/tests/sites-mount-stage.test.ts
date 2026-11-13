@@ -4,7 +4,7 @@ import type { DataGatherer, MountedSite, NameResolver } from '../../../resolutio
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { MAX_CONCURRENT_MOUNTS, Sites } from '../sites.js'
+import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM, Sites } from '../sites.js'
 
 const P = 'https://top.example'
 /** A CID an IPFS source may report: the walk refuses a report of any other shape. */
@@ -44,10 +44,11 @@ describe('a mount that runs out of time says where it was, and not which name', 
     const spy = vi.spyOn(console, 'error').mockImplementation(() => {})
     const r = registry(hanging)
     const sites = new Sites(r, Date.now, 50)
-    const names = Array.from({ length: MAX_CONCURRENT_MOUNTS + 1 }, (_, i) => `n${String(i)}.eth`)
+    const proving = MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM
+    const names = Array.from({ length: proving + 1 }, (_, i) => `n${String(i)}.eth`)
     await Promise.allSettled(names.map(async (name) => await sites.get(name, P)))
     const said = lines(spy)
-    expect(said.filter((line) => line.endsWith('while proving the name'))).toHaveLength(MAX_CONCURRENT_MOUNTS)
+    expect(said.filter((line) => line.endsWith('while proving the name'))).toHaveLength(proving)
     expect(said.filter((line) => line.endsWith('while waiting for a free slot'))).toEqual(['[verifier] a name was not verified within 0.05 s while waiting for a free slot'])
     expect(said.join(' ')).not.toMatch(/\.eth/)
   })

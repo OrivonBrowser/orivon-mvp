@@ -9,9 +9,11 @@ import { withQualifier } from '../../pages/shared/provider-name-view.js'
 import { badgeName, paintAddedMark, paintMark, paintShield, web3Shield } from '../../web3-shield.js'
 import type { ConfirmExplained, ConfirmPhase, ConfirmRow, ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 import type { Overlay, OverlayPage } from '../kit.js'
+import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, explainsCaption, GRANTS_POWER_TAG, isConfirmView, isRoom, MOVES_VALUE_TAG, moreItemsText, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
+import { seriesBody } from './series-view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -70,36 +72,7 @@ function unprotectedNote (): HTMLElement {
 /** Whether the shell's own Details are drawn under the facts, which is where a provider's note goes; a sheet that draws an Account's panel or a payment's routes there has no Details. */
 const detailsShown = (view: ConfirmView): boolean => view.body.kind === 'shell' || (view.body.kind === 'integration' && view.panel === undefined)
 
-/**
- * What a provider says a call does, in a frame of its own under the provider's name. The words are the provider's; a value in the sentence or beside a
- * parameter is Orivon's reading of the call's data and wears the face the request's own rows wear. The parameters are drawn twice, here and in the request's
- * box (`foldedParams`), and the sheet's tightness shows one of the two: a window with little room keeps the sentence and moves the parameters into the box.
- */
-const sentenceNodes = (sentence: ConfirmExplained['sentence']): Array<string | HTMLElement> => sentence.map((piece) => 'text' in piece ? piece.text : h('span', { className: 'cs-explain-value' }, piece.value))
-
-/** The calls a call makes, one sentence each in order: the block's own words for them, then how many more there are. */
-function itemList (items: NonNullable<ConfirmExplained['items']>): HTMLElement | null {
-  if (items.sentences.length === 0 && items.more === 0) return null
-  return h('ul', { className: 'cs-explain-items' },
-    ...items.sentences.map((sentence) => h('li', { className: 'cs-explain-item' }, ...sentenceNodes(sentence))),
-    items.more === 0 ? null : h('li', { className: 'cs-explain-items-more' }, moreItemsText(items.more)))
-}
-
-function explainBlock (view: ConfirmView, explained: ConfirmExplained): HTMLElement {
-  const tags = [explained.movesValue ? MOVES_VALUE_TAG : null, explained.grantsPower ? GRANTS_POWER_TAG : null].filter((tag): tag is string => tag !== null)
-  const caption = explainsCaption(explained.by)
-  return h('section', { className: 'cs-explain', ariaLabel: caption },
-    h('p', { className: 'cs-explain-caption' }, ...withQualifier(caption)),
-    h('p', { className: 'cs-explain-fn' }, explained.signature),
-    h('p', { className: 'cs-explain-does' }, ...sentenceNodes(explained.sentence)),
-    explained.items === undefined ? null : itemList(explained.items),
-    explained.params.length === 0 ? null : h('dl', { className: 'cs-explain-params' }, ...explained.params.map((param) => h('div', null, h('dt', null, param.name), h('dd', null, param.value)))),
-    explained.more === 0 ? null : h('p', { className: 'cs-explain-more' }, moreParamsText(explained.more)),
-    tags.length === 0 ? null : h('ul', { className: 'cs-tags' }, ...tags.map((tag) => h('li', { className: 'cs-tag' }, tag))),
-    explained.note === undefined || detailsShown(view) ? null : h('p', { className: 'cs-explain-note' }, h('span', { className: 'cs-explain-note-label' }, saysLabel(explained.by)), ` ${explained.note}`))
-}
-
-/** The parameters of an explained call as rows of the request's box, shown only where the sheet is tight. */
+/** The parameters of an explained call as rows of the request's box, shown only where the sheet is tight (`explainBlock` draws them in the block otherwise). */
 function foldedParams (explained: ConfirmExplained | undefined): HTMLElement[] {
   if (explained === undefined) return []
   const rows = explained.params.map((param) => [param.name, param.value] as const)
@@ -120,7 +93,7 @@ function factsStrip (view: ConfirmView): HTMLElement {
       view.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...view.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
       shellRows.length === 0 && payloadRows.length === 0 && view.agentWords === undefined && view.explained === undefined ? null : h('div', { className: 'cs-facts-scroll' },
         shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
-        view.explained === undefined ? null : explainBlock(view, view.explained),
+        view.explained === undefined ? null : explainBlock(view.explained, !detailsShown(view)),
         payloadRows.length === 0 && folded.length === 0 ? null : h('div', { className: payloadRows.length === 0 ? 'cs-payload cs-fold-only' : 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'),
           h('dl', { className: 'cs-rows cs-payload-rows' }, ...payloadRows.flatMap((row) => [h('dt', null, row.label), h('dd', null, row.value)]), ...folded)),
         view.agentWords === undefined ? null : h('div', { className: 'cs-payload cs-agent' }, h('p', { className: 'cs-payload-caption' }, AGENT_CAPTION), h('p', { className: 'cs-agent-words' }, view.agentWords === '' ? AGENT_NO_REASON : view.agentWords)))))
@@ -320,6 +293,8 @@ export const confirmSheetPage: OverlayPage = {
       const top = (): HTMLElement[] => setup ? [setupHead(view)] : [signatureHead(view), factsStrip(view)]
       if (view.body.kind === 'payment') {
         replaceChildren(root, ...top(), paymentBody(view, view.body, payState, paymentActions), footer(view, view.phase, view.failure))
+      } else if (view.body.kind === 'series' && !setup) {
+        replaceChildren(root, ...top(), seriesBody(view.body), footer(view, view.phase, view.failure))
       } else if (setup && panel === undefined) {
         // The panel has no room or went away: the title and Close stay, and the words say so.
         replaceChildren(root, ...top(), h('section', { className: 'cs-body', ariaLabel: 'Setup' }, h('p', { className: 'cs-setup-gone' }, view.noRoom === true ? SETUP_NO_ROOM : SETUP_GONE)), footer(view, view.phase, view.failure))

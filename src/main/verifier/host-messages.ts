@@ -389,6 +389,9 @@ function isCallValue (value: unknown, budget: { nodes: number }, depth = 0): boo
   return isRecord(value) && Object.getPrototypeOf(value) === Object.prototype && Object.values(value).every((item) => isCallValue(item, budget, depth + 1))
 }
 
+/** A call's lane is the one the protocol names, or none. */
+const isCallLane = (value: unknown): boolean => value === undefined || value === 'page'
+
 /** The name a call to an installed resolver asks about: in its punycode spelling, and the one argument of `NAMES_0_1.resolve`. */
 const isResolvedName = (value: unknown): boolean => typeof value === 'string' && /^[a-z0-9.-]{1,253}$/.test(value)
 
@@ -404,7 +407,7 @@ function isCodeCall (message: Record<string, unknown>): boolean {
     (!resolver || (message['fn'] === NAMES_RESOLVE_FN && args.length === 1 && isResolvedName(args[0]))) &&
     typeof deadlineMs === 'number' && Number.isInteger(deadlineMs) && deadlineMs > 0 && deadlineMs <= (resolver ? MAX_NAMES_CALL_MS : MAX_CODE_CALL_MS) &&
     isOnBehalfOfLoad(message['onBehalfOf']) && typeof message['provider'] === 'string' && (resolver ? NAME_HANDLE_PATTERN : ETH_HANDLE_PATTERN).test(message['provider']) &&
-    isProgressAsk(message['progress'])
+    isProgressAsk(message['progress']) && isCallLane(message['lane'])
 }
 
 /**

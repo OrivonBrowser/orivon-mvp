@@ -16,6 +16,11 @@ export type Namespace = `.${string}` | `${string}:`
 export interface ResolveOptions {
   /** `false`: follow no offchain (EIP-3668) lookup, so a name whose records are answered by a server its resolver names is `unavailable`. Only this value is meaningful; absent follows them. */
   readonly ccipRead?: false
+  /**
+   * `'page'`: the resolution is for a page the person asked to open (a tab's document, never a frame or a file), so a resolver that is asked through
+   * main asks for room beside the lookups a page's own files cause. Only the resolver of an installed name resolver reads it, and never says it to the integration.
+   */
+  readonly lane?: 'page'
 }
 
 /** Resolves names in the namespaces it declares, to every record a gatherer can use. */
