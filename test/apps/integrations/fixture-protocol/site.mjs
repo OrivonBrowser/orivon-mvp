@@ -1,6 +1,7 @@
 // The files of a site that offers a protocol for the scheme `fixproto`: a page that serves the names of a table in its bundle, with no
 // network. The options name the app, the protocol and its scheme, so two sites can offer the same scheme, and make the page answer where
-// the standard has it refuse (`lax`) or add a second declaration for a scheme no integration may serve (`reserved`).
+// the standard has it refuse (`lax`), add a second declaration for a scheme no integration may serve (`reserved`) or mark the protocol to run for the
+// site's own pages alone (`onTheFly`); `links.html` is the page of the site that links to the scheme.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -18,11 +19,11 @@ function walk (directory) {
 }
 
 /**
- * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, lax?: boolean, reserved?: boolean, slowMs?: number, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `table`: the pages served, replacing the one in the bundle; `slowMs`: how long the name `slow` takes to mount
+ * @param {{ version?: string, appId?: string, protocolId?: string, protocolName?: string, scheme?: string, lax?: boolean, reserved?: boolean, onTheFly?: boolean, slowMs?: number, table?: Record<string, Record<string, { status: number, type: string, body: string }>> }} [options] `table`: the pages served, replacing the one in the bundle; `slowMs`: how long the name `slow` takes to mount
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
 export function fixtureProtocolSiteFiles (options = {}) {
-  const { version = '1.0.0', appId = 'fixture.protocol.example', protocolId = 'fix', protocolName = 'Fixture protocol', scheme = FIXTURE_SCHEME, lax = false, reserved = false, slowMs = 4000, table } = options
+  const { version = '1.0.0', appId = 'fixture.protocol.example', protocolId = 'fix', protocolName = 'Fixture protocol', scheme = FIXTURE_SCHEME, lax = false, reserved = false, onTheFly = false, slowMs = 4000, table } = options
   const files = {
     ...Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')])),
     'config.js': `window.PROTOCOL_CONFIG = ${JSON.stringify({ scheme, lax, slowMs })}\n`,
@@ -39,7 +40,7 @@ export function fixtureProtocolSiteFiles (options = {}) {
       assets: Object.keys(files).filter((path) => path !== 'index.html'),
       capabilities: {},
       integrations: [
-        { type: 'protocol', id: protocolId, name: protocolName, schemes: [scheme], entry: 'index.html' },
+        { type: 'protocol', id: protocolId, name: protocolName, schemes: [scheme], entry: 'index.html', ...(onTheFly ? { onTheFly: true } : {}) },
         ...(reserved ? [{ type: 'protocol', id: 'reserved', name: 'Reserved protocol', schemes: [RESERVED_SCHEME], entry: 'index.html' }] : [])
       ]
     })

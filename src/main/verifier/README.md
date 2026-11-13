@@ -16,7 +16,7 @@ start of the host through `configureVerifier` and applied at once: see below); t
 [`web3-domain.ts`](web3-domain.ts) is what the Settings page reads.
 
 **Tied to Electron.** [`verifier-subsystem.ts`](verifier-subsystem.ts),
-[`local-node-launch.ts`](local-node-launch.ts), [`gnosis-client.ts`](gnosis-client.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts),
+[`local-node-launch.ts`](local-node-launch.ts), [`gnosis-client.ts`](gnosis-client.ts), [`checkpoint-fetch-net.ts`](checkpoint-fetch-net.ts), [`partition-stamp.ts`](partition-stamp.ts), [`protocol-scopes-store.ts`](protocol-scopes-store.ts),
 [`session-hooks.ts`](session-hooks.ts), [`host-proxy.ts`](host-proxy.ts),
 [`first-contact-sessions.ts`](first-contact-sessions.ts), [`failed-files-store.ts`](failed-files-store.ts), [`document-loads-store.ts`](document-loads-store.ts) and [`loaded-under-origin.ts`](loaded-under-origin.ts) are the files that
 import `electron`; the rest are `<name>.ts` decisions ([`../README.md`](../README.md)), and
@@ -480,3 +480,13 @@ answerers give the call a place for its lines only when the host said it has a s
 as a `call-progress` while the call is still in their table of open calls; the integration says its lines of every call alike, and
 main drops those of a call with no such place. A gather call is also tied to the host generation that asked: a
 line that arrives after the host restarted is dropped, so it cannot land on a step of the new host's call that reuses the id.
+
+**The scope token is stamped by the shell from the tab, the host and the page on top, and read by main from a live scope alone.** A site that serves a scheme for the pages it opens
+has a scope ([`../../integrations/protocol-scopes.ts`](../../integrations/protocol-scopes.ts), the process's one table in [`protocol-scopes-store.ts`](protocol-scopes-store.ts)), and
+[`partition-stamp.ts`](partition-stamp.ts) is the one place that puts its token on a request, as `x-orivon-protocol-scope`: a request of a tab in the scope, for a host of the scope's scheme,
+from a page of the scheme. Every other request to the verifier has the header taken off first, whatever a page, a worker or a frame set, and the host passes on only a value in the
+token's exact shape, so no page can write it. The host hands it back with each `protocol-call`; `isProtocolAsk` ([`protocol-call-check.ts`](protocol-call-check.ts)) refuses any other shape, and
+`providerOf` ([`protocol-answerer.ts`](protocol-answerer.ts)) names a provider only when the token is live and its scope has the call's handle and scheme, so a stale token (the scope ended,
+or the tab left it) and a missing one are both told what a browser without the integration tells them, and the row is never asked. A mount is kept apart by the token, so a scoped mount is
+never read for an unscoped request. An installed row's claim is looked at first (`protocolProviderOf` in [`scheme-claims.ts`](scheme-claims.ts)): the integration the person added
+answers for the whole browser, and a scope only fills a scheme no registry claims.

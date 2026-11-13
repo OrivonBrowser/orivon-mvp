@@ -30,6 +30,11 @@ describe('a protocol-call from the verifier host', () => {
     expect(isFromHost(call({ onBehalfOf: `load of fixproto://${'a'.repeat(254)}` }))).toBe(false)
   })
 
+  it('carries the scope of the load only as a token of the shape the shell stamps, or none', () => {
+    expect(isFromHost(call({ scope: 'abcDEF_-123abcDEF_-123' }))).toBe(true)
+    for (const forged of ['', 'short', 'abcDEF_-123abcDEF_-123x', 'abcDEF_-123abcDEF_-12!', 7, null, {}]) expect(isFromHost(call({ scope: forged })), String(forged)).toBe(false)
+  })
+
   it('names the space by an opaque key and a deadline within the most a call may take', () => {
     expect(isFromHost(call({ partition: '' }))).toBe(false)
     expect(isFromHost(call({ partition: 'a/b' }))).toBe(false)

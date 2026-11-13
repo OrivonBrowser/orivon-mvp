@@ -18,8 +18,11 @@ export type ProtocolReply = Extract<ToHost, { type: 'protocol-reply' }>
 export interface ProtocolAnswererDeps {
   /** The standards' internal door (`StandardRouter.callInternal`). */
   readonly call: (principal: Principal, code: string, fn: string, args: readonly unknown[], options: InternalCallOptions) => Promise<unknown>
-  /** The provider of the row `handle` stands for, while that row is the active, unrevoked `protocol` row of `scheme` in the registry of this process; undefined for any other. */
-  readonly providerOf: (handle: string, scheme: string) => string | undefined
+  /**
+   * The provider of the row `handle` stands for, while that row is the active, unrevoked `protocol` row of `scheme` in the registry of this process, or the
+   * integration of the live scope `scope` names when `handle` is that scope's; undefined for any other.
+   */
+  readonly providerOf: (handle: string, scheme: string, scope: string | undefined) => string | undefined
 }
 
 export interface ProtocolAnswerer {
@@ -35,6 +38,8 @@ interface Bound {
   readonly generation: number
   readonly partition: string
   readonly scheme: string
+  /** The scope the mount was made for: a read of it is answered for that scope alone, so a mount a scope made is never read once its token is another's. */
+  readonly scope: string | undefined
 }
 
 const codeOf = (error: unknown): GatherFailure => {
@@ -49,7 +54,12 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
   const bind = (key: string, value: Bound): boolean => {
     const held = bound.get(key)
     // The same id for a second mount in the same space is the row's business; in another space it would let one read reach the other's files.
-    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition && held.scheme === value.scheme
+    if (held !== undefined && held.generation === value.generation) {
+      if (held.partition !== value.partition || held.scheme !== value.scheme) return false
+      // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
+      if (held.scope !== value.scope) bound.set(key, value)
+      return true
+    }
     if (held === undefined && bound.size >= MAX_BOUND_PROTOCOL_MOUNTS) bound.delete(bound.keys().next().value as string)
     bound.set(key, value)
     return true
@@ -57,7 +67,7 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
 
   return {
     async answer (message, generation, line) {
-      const provider = providerOf(message.row, message.scheme)
+      const provider = providerOf(message.row, message.scheme, message.scope)
       if (provider === undefined) return { ok: false, code: 'denied' }
       const { call: asked, scheme } = message
       let args: readonly unknown[]
@@ -68,7 +78,7 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
         args = [scheme, asked.name, asked.partition]
       } else {
         const held = bound.get(`${provider}\n${asked.mountId}`)
-        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme) return { ok: false, code: 'denied' }
+        if (held === undefined || held.generation !== generation || held.partition !== message.partition || held.scheme !== scheme || held.scope !== message.scope) return { ok: false, code: 'denied' }
         args = [asked.mountId, asked.path, asked.query, asked.offset, asked.length]
       }
       const controller = new AbortController()
@@ -82,7 +92,7 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
-          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(`${provider}\n${mountId}`, { generation, partition: message.partition, scheme }))) return { ok: false, code: 'invalid' }
+          if (mountId !== undefined && mountId !== null && (typeof mountId !== 'string' || !bind(`${provider}\n${mountId}`, { generation, partition: message.partition, scheme, scope: message.scope }))) return { ok: false, code: 'invalid' }
         }
         return { ok: true, value }
       } catch (error) {

@@ -30,7 +30,7 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, protocolNotOnTheFly, reservedScheme, claimedScheme } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, claimedScheme } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
@@ -163,7 +163,6 @@ function checksOf (declaration: Integration, context: DeclarationContext, uses: 
     ...namespaceRefusals(declaration),
     ...schemeRefusals(declaration),
     ...linkSchemeRefusals(declaration, context),
-    ...(context.onTheFly === true && declaration.type === 'protocol' ? [protocolNotOnTheFly()] : []),
     ...accountRefusals(declaration, standards.view, alongside),
     ...paymentRefusals(declaration, uses, standards.view, alongside),
     ...(context.onTheFly === true ? onTheFlyWalletRefusals(declaration, origin) : context.skipRunnableGate === true ? [] : walletCodeRefusals(declaration)),

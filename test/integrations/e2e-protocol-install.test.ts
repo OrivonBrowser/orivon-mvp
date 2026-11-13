@@ -23,7 +23,7 @@ const GRANT_WORDS = 'Protocol: serves the pages of fixproto:// addresses in your
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-it('a protocol is tested before it is added, listed under Protocols as the one that opens its scheme, and a second for the scheme is added idle after the question about opening it', async () => {
+it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a protocol is tested before it is added, listed under Protocols as the one that opens its scheme, and a second for the scheme is added idle after the question about opening it', async () => {
   await runPhase('protocol-install', async (check) => {
     let rig: Rig | undefined
     let app: ElectronApplication | undefined

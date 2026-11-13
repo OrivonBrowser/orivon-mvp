@@ -12,9 +12,14 @@ export interface GatewayLinks {
 }
 
 /** Chromium knows no `ipfs:` scheme and would offer a link to one to the OS; it loads here instead, from the URL its protocol serves it at. A gateway link is replaced the same way. */
-export function loadServedAddresses (wc: WebContents, isInternalPage: () => boolean, gateway?: GatewayLinks): void {
+export function loadServedAddresses (wc: WebContents, isInternalPage: () => boolean, gateway?: GatewayLinks, scoped?: (url: string) => boolean): void {
   wc.on('will-navigate', (event) => {
     if (isInternalPage()) return
+    // A page of a site whose own integration serves the scheme for the pages it opens stays where it is: the address opens beside it.
+    if (scoped !== undefined && !event.defaultPrevented && !isNavigationHeld(wc) && scoped(event.url)) {
+      event.preventDefault()
+      return
+    }
     const served = BUILTIN_ADDRESSES.servedUrl(event.url)
     const replacement = served === undefined ? gateway?.target(event.url) : undefined
     if (served === undefined && replacement === undefined) return

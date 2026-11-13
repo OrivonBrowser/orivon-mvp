@@ -60,7 +60,7 @@ widget `name` has the same 60-character bound as an integration's.
 | `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
 | `entry` | The hidden page of a page-hosted integration, or the page of a dashboard, as a path in the site's bundle |
 | `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
-| `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs |
+| `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
 | `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
@@ -146,8 +146,8 @@ browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the in
 It is exclusive per scheme: the row added beside the active one for a scheme is idle, and choosing it asks 'Open `<scheme>://`
 addresses with <name>?' first, then makes the old one idle. The Integrations page lists the rows under Protocols, each as 'Opens
 `<scheme>://` addresses'. A protocol is installed, tested and listed, and its active row, when it is not turned off or revoked,
-claims its schemes (section Claimed schemes, under Name resolution). Serving the pages of a claimed scheme is not built yet,
-and a protocol run for its own site alone (`onTheFly`) is refused as not yet possible.
+claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
+scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
 
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
@@ -685,6 +685,37 @@ A declaration with `onTheFly` is not added to the browser: it is the site's own 
   files the site's page loaded. It starts on a call, ends with the site's last page, and its session is cleared each time it ends.
   A call from a page that loaded other files is answered as unavailable.
 - **What forgets it.** Delete of the site, and Clear data (site settings forget the choice; cookies and site data end the hosts).
+
+**A protocol run for the pages its site opens.** A `protocol` declaration with `onTheFly` is checked as an installed one is
+(`checkDeclaration`: the same refusals for a scheme the browser or the internet keeps), and it is offered when a page of the
+site follows a link to an address of its scheme that no row serves, not when a code goes missing. The sheet is asked in the
+site's tab ("Open `<scheme>://` addresses with <name> from <site>? Only for pages opened from <site>, while it is open.", with
+the site's score), and the choice is kept as every on-the-fly choice is, so the next visit asks nothing. The scheme is then the
+site's **scope**, held by main (`src/integrations/protocol-scopes.ts`, pure; the process's one table in
+`src/main/verifier/protocol-scopes-store.ts`):
+
+- **Who is in it.** The tab the address opens in, a new tab beside the site's own, so the site's last page is never the one that
+  leaves; a tab a page of the scope opens to an address of the scheme, or a tab a page of the site opens to one; and a link of the
+  site's page, while the scope is live, opens beside it the same way. A tab leaves the scope when it commits a page that is not a
+  page of the scheme (a document with no address of its own, such as `about:blank`, is no page to leave for), and when it closes.
+- **The token.** Each scope has an opaque token. The shell's request handler (`installPartitionStamp`) stamps it, as
+  `x-orivon-protocol-scope`, on a request of a tab in the scope to `<name>.<scheme>.orivon` or `<scheme>.orivon` (a subframe or a
+  file counts only while the tab's top page is a page of the scheme), and removes the header from every other request, so no page,
+  worker or frame can set it. The verifier host passes on a value only in the token's exact shape, keeps a scoped mount apart from
+  an unscoped one, and hands the token to main with each `protocol-call`. Main names the provider only for a live token whose scope
+  has the call's handle and scheme (`protocolProviderOf`), and answers a read of a mount only for the token the mount was made
+  for, so a stale or missing token is refused and the row is never asked.
+- **The claim.** While a scope is live its scheme is claimed (the address table's `onlyFrom` is the site), so the addresses load in
+  the browser. A registry's claim for the scheme comes first, since an integration the person added answers for the whole
+  browser. A load of the scheme outside every scope gets a page that says `<scheme>://` opens only from the site, with an Add to
+  browser button: a link to a fragment of the page itself, which main reads and answers with the ordinary install question
+  (`addOne`), loading the page again once the row is in.
+- **How it is answered.** The router lists a scope's provider to the verifier for `PROTOCOL_0_1` alone, and the call names it; the
+  provider is the declaration's own page in the sealed host of the site's on-the-fly integration, which ends with the site's last
+  page.
+- **What ends it.** The site's last page, Delete of the site and Clear data, the choice of that declaration being forgotten, and
+  the person adding an integration for the scheme, whose row then keeps the scheme claimed. The page is held to the trust rule of
+  an installed row: there is no branch for being run on the fly.
 
 ## The kill switch
 

@@ -212,10 +212,6 @@ export const claimedScheme = (scheme: string, by: string): Refusal =>
 export const badScheme = (scheme: string): Refusal =>
   refusal('bad-scheme', `${JSON.stringify(scheme)} cannot be the scheme of an address: it must be a lower-case letter, then lower-case letters and digits, at most 31 characters.`)
 
-/** A protocol integration is served for the whole browser: running one for its own site alone is not built. */
-export const protocolNotOnTheFly = (): Refusal =>
-  refusal('not-runnable', 'This version of Orivon cannot serve the addresses of a protocol integration for its own site alone yet: add it to the browser instead.')
-
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)
 

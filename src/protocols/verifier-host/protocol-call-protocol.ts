@@ -41,6 +41,8 @@ export interface ProtocolCallMessage {
   readonly partition: string
   readonly deadlineMs: number
   readonly call: ProtocolCall
+  /** The scope the load was stamped with, when it was: a call to a row a site serves for its own pages is answered only with the live token of that site's scope. */
+  readonly scope?: string
   readonly progress?: true
 }
 

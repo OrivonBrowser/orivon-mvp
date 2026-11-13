@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { LoadProgress } from '../../resolution/progress.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
-import { NoIntegrationNow, createSchemeAnswerer } from '../scheme-answerer.js'
+import { NoIntegrationNow, OpensOnlyFrom, createSchemeAnswerer } from '../scheme-answerer.js'
 import { ProtocolCallFailed } from '../protocol-asker.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
 
@@ -171,5 +171,38 @@ describe('mount', () => {
     expect(most).toBe(8)
     while (releases.length > 0) { releases.shift()?.(); await new Promise((resolve) => setTimeout(resolve, 5)) }
     await Promise.all(files)
+  })
+})
+
+describe('a scheme held for one site\'s pages', () => {
+  const HELD: SchemeClaim = { ...CLAIM, onlyFrom: 'fixa.eth' }
+  const SCOPE = 'abcDEF_-123abcDEF_-123'
+
+  it('hands the scope of the load to the row with every call of it: the spelling, the mount and each read', async () => {
+    const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : { status: 200, headers: [], size: 1, bytes: new Uint8Array([1]), end: true }), HELD)
+    const site = await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, undefined, SCOPE)
+    await site.open('/a', undefined, undefined, undefined, '')
+    expect(asked.map((ask) => [ask.call.fn, ask.scope])).toEqual([['canonical', SCOPE], ['mount', SCOPE], ['read', SCOPE]])
+    expect(await answerer.canonical('fixproto', 'Hello', undefined, SCOPE)).toBe('hello')
+    expect(asked[asked.length - 1]?.scope).toBe(SCOPE)
+  })
+
+  it('says the scheme opens only from the site for a load in no scope, and asks no one', async () => {
+    const { answerer, asked } = harness(canonicalThen(() => MOUNTED), HELD)
+    await expect(answerer.mount('fixproto', 'hello', undefined, undefined, undefined)).rejects.toBeInstanceOf(OpensOnlyFrom)
+    await expect(answerer.canonical('fixproto', 'hello')).rejects.toMatchObject({ scheme: 'fixproto', site: 'fixa.eth' })
+    expect(asked).toHaveLength(0)
+  })
+
+  it('says the same when main refuses the scope it was given, since the scope ended or was never one', async () => {
+    const { answerer } = harness(() => new ProtocolCallFailed('denied', 'no'), HELD)
+    await expect(answerer.mount('fixproto', 'hello', undefined, undefined, undefined, SCOPE)).rejects.toBeInstanceOf(OpensOnlyFrom)
+    await expect(answerer.canonical('fixproto', 'hello', undefined, SCOPE)).rejects.toBeInstanceOf(OpensOnlyFrom)
+  })
+
+  it('hands the scope it was given even for a scheme no site holds, and says no integration is on when main refuses it, as before', async () => {
+    const { answerer, asked } = harness(() => new ProtocolCallFailed('denied', 'no'))
+    await expect(answerer.canonical('fixproto', 'hello', undefined, SCOPE)).rejects.toBeInstanceOf(NoIntegrationNow)
+    expect(asked[0]?.scope).toBe(SCOPE)
   })
 })

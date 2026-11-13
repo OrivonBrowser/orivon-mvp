@@ -94,9 +94,11 @@ checks, keeps and announces every change. The model, the changes and the record'
 | `on-the-fly-choices.ts` | `createOnTheFlyChoices`: the remembered choices, by (origin, declaration id, declaration hash), in `integrations/on-the-fly.json`, or in memory only when the path is `null` (a private session); a choice it cannot read stays in the file as written and chooses nothing |
 | `on-the-fly-sheet-source.ts` | The entry the missing-provider sheet lists first and selected, "Use the site's own <name>", and what choosing it does |
 | `on-the-fly-subsystem.ts` | Publishes `ctx.onTheFly` over the loader, the broker, the standards, the host pool and the page tracker, holds the site's files in `integrations/on-the-fly-bundles/` (emptied at each start and quit), and hands the pool the source of an on-the-fly host |
+| `protocol-on-the-fly.ts` | A site's protocol run for the pages it opens: `withProtocolScopes` (the door the router reads: a live scope's provider, listed for the verifier and `PROTOCOL_0_1` alone, and the scopes ended wherever the choices they stand on end), `createProtocolOffer` (the sheet behind a page's link to a scheme no row serves, the choice, the scope, and the new tab beside the site's), `protocolOfferQuestion` and `addToBrowserScheme`. No Electron |
+| `protocol-scope-wiring.ts` | `installProtocolScopes`: hands `createProtocolOffer` the tab's sheet, the way a tab opens beside another and the end of a scope with the site's last page; ends a tab's scope as the tab leaves the scheme or closes; and answers a press of Add to browser with the install question |
 | `wallet-code-checks.ts` (`onTheFlyWalletRefusals`), `on-the-fly.ts` (`runningOf`) | A Crypto may be marked `onTheFly` only for a coin its own standard defines and only if it uses the Account and nothing that reaches out; `runningOf` says which integration a site runs now and for which declaration, which the Account's door reads at every call |
 
-**Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts`, `on-the-fly-subsystem.ts` and `kept-set-aside-deps.ts`, which publish into or read off the subsystem context (the second also hands `net.fetch` to the feeds), and
+**Tied to Electron?** Only `integrations-subsystem.ts`, `catalogue-subsystem.ts`, `on-the-fly-subsystem.ts`, `protocol-scope-wiring.ts` (the events of the tabs it watches) and `kept-set-aside-deps.ts`, which publish into or read off the subsystem context (the second also hands `net.fetch` to the feeds), and
 `revocation-subsystem.ts`, which starts the fetch and reads the list through `netFetchJson`, the route Orivon's own requests take.
 The rest is plain TypeScript over `node:fs` and runs under plain vitest; `integrations-domain.ts` takes the page bridge's types from
 [`../pages/internal-ipc.ts`](../pages/internal-ipc.ts) and nothing else of Electron.
@@ -116,9 +118,10 @@ and the type of the score lookup in [`../consent/score-softening.ts`](../consent
 [`../standards/standard-router.ts`](../standards/standard-router.ts). An install also runs the loader (`fetchForInstall`, `installFetched`, over a store of its own),
 the live registry in [`../standards/live-registry.ts`](../standards/live-registry.ts), the decoder runner in [`../standards/`](../standards/) and the two doors of
 the broker that take an integration's principal; the question is asked through a function it is handed.
+A protocol run for the pages its site opens reads the scope table in [`../verifier/protocol-scopes-store.ts`](../verifier/protocol-scopes-store.ts), puts its sheet in the tab through [`../shell/question/`](../shell/question/) and opens a tab beside another through [`../shell/scoped-links.ts`](../shell/scoped-links.ts) and the gate's `configureProtocolOffer` in [`../sessions/permission-gate.ts`](../sessions/permission-gate.ts).
 The catalogue reads the verifier's fetch through [`../browsing/score-provider-client.ts`](../browsing/score-provider-client.ts) (`netFetchJson`, in `catalogue-subsystem.ts` only), the Web3 Score through `ctx.websiteScore`, and the sheet through [`../consent/missing-provider-wiring.ts`](../consent/missing-provider-wiring.ts).
 
-**What it must never import.** `electron`, and anything that opens a connection or a window; `catalogue-subsystem.ts` is handed the fetch for the feeds and passes it down.
+**What it must never import.** `electron`, and anything that opens a connection or a window; `catalogue-subsystem.ts` is handed the fetch for the feeds and passes it down. `protocol-scope-wiring.ts` is the one other file here that reads `electron`, for the tabs' events, and asks its sheet through `../shell/question/`; the rest of the protocol offer is plain functions it is handed.
 
 **Owner stream.** `shell`.
 
@@ -659,3 +662,16 @@ the queue of installs and removals; the press is applied inside it, after the pl
 `update-apply.ts` fetches and checks the new files before anything stops or is written, and pins the bundle before the records move.
 A publisher read that could not be proven is no answer either way: nothing is stopped, and no version is offered or moved until a proven read comes back, the way an add refuses one. A `.eth` name whose pointers no proving node checked is refused the same way, since its files would come from an answer nobody verified. A private session keeps the copy it started with, runs the publisher look and records a stop in memory, and offers nothing.
 In this build an update that moves an integration which runs as a page is refused whole: its tests run through a host over the pinned bundle, and an update pins the new files only after its checks pass.
+
+**A protocol run for a site's pages is one scope, claimed by the tab that opens it.** [`protocol-on-the-fly.ts`](protocol-on-the-fly.ts)'s `createProtocolOffer` opens the
+scope with the tab the link was clicked in, so the scheme is claimed and its address can be served, then opens the address in a new tab beside it, which joins in
+the turn it was made in, before its first request; only then does the clicked tab leave. The site's own page is therefore never what loads the scheme, and its last
+page is what ends the scope (`pages.onceEmpty`), not the loading tab's. The offer asks once: the sheet is the ordinary on-the-fly choice (`choose`, kept in
+`on-the-fly.json`), so the next visit asks nothing, and a second site that offers the same scheme while a scope holds it is told it is in use rather than given a
+second answerer. The trust a row is held to lives in the registry; this file never reads who offers a row, so an on-the-fly row and an installed row of the same
+declaration are held to the same rule.
+
+**The router lists a scope's provider for one caller and one code, and nothing else.** `withProtocolScopes` answers `providersFor` itself only for the verifier
+asking for `PROTOCOL_0_1`, where it lists the providers of the live scopes with the "a browser-wide provider answers it" rule turned off: every protocol row is one,
+and each answers its own scheme only. Main picks the one the call's token names (`protocolProviderOf`), so the list is never the choice. Every other caller and
+code gets what the inner service says.
