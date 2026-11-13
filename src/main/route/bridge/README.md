@@ -2,7 +2,7 @@
 
 **What lives here.** A third `front.ts` beside the name front and a tunnel profile's front. The sessions whose proxy setting the mirror
 ([`../proxy-mirror/`](../proxy-mirror/README.md)) cannot write as a script of its own, or whose copy Chromium's answers rejected, are set to it
-(`fixed_servers` to its loopback port, `<-loopback>` the only bypass), so that it decides every host they ask for, as the computer's own setting
+(`fixed_servers` to its loopback port, bypassing `<-loopback>` and the names of a developer run, which the launch's own rules carry to loopback), so that it decides every other host they ask for, as the computer's own setting
 would. A host the name table puts on the integration path goes to the opener the name front uses (`createNameFrontOpen`), so the name chain is asked
 on the route the bridge travels and the computer's proxy is never asked about it; an onion name and every other name the verifier serves or is to
 serve are refused before anything is asked; every other host is carried as the system says for its URL: through the proxy it names, handed the name as
@@ -34,16 +34,28 @@ whatever a name resolves to. The bridge connects from main for a page that canno
 computer or its network (a rebinding) is not dialled: each address of the answer passes `isPublicAddress`. A host the computer itself treats as local is
 reached, because Chromium would reach it and an office's internal sites would otherwise not open: a name of one label (`intranet`, `printer.`), an
 address typed in full (an IP literal, which the person named and no resolver chose), and a name the system sends direct while it sends an ordinary
-host of the same scheme to a proxy, which is an exception of its own list or script. Where the system sends ordinary hosts direct too, nothing marks a
-name as local, and where it cannot be asked the answer is no: any doubt fails closed. The rule is `createDirectAddresses`, with a test for each case.
+host of the same scheme to a proxy, which is an exception of its own list or script, and a host Chromium sends to no proxy whatever the setting says
+(`localhost`, `*.localhost`, the loopback and link-local literals: `bypassesProxies`). Where the system sends ordinary hosts direct too, nothing marks a
+name as local, and where it cannot be asked the answer is no: any doubt fails closed. So a name of several labels that only the computer's network knows
+(`nas.local`, `fritz.box`, `router.home.arpa`), behind a setting that sends ordinary hosts direct, is refused with the sentence for it, though Chromium
+would reach it; the bridge cannot tell it from a name rebound to this computer. *Provisional*: stricter than Chromium, until a measured need shows a
+rule that tells the two apart. The rule is `createDirectAddresses`, with a test for each case.
 
 **What Chromium sends to no proxy, the bridge sends to none.** `<-loopback>` takes Chromium's own rule (`localhost`, `*.localhost`, the loopback and
 link-local addresses never go to a proxy) from the sessions, so that the bridge sees those requests, and `bypassesProxies` gives them back: the
-system is not asked about them and they are carried direct, as a page of the computer's own would have been. Asking would also tie them to the
-system session's answer, which is the launch's dead end for as long as a restarted network service has not been given its settings.
+system is not asked about them and they are carried direct, as a page of the computer's own would have been, to the addresses Chromium's resolver gives
+(for `*.localhost` too, which the address rule counts as local). Asking would also tie them to the system session's answer, which is the launch's dead
+end for as long as a restarted network service has not been given its settings.
 
-**A connection through the computer's proxy is made by name.** Chromium would hand the proxy the name, and the proxy resolves it, so the bridge does
-the same (`byName`): it looks nothing up for a host a proxy carries, and a name that only the proxy can find, such as a company's internal site, opens.
+**A connection through the computer's proxy is made by name, and plain http is sent as Chromium sends it.** Chromium would hand the proxy the name, and the
+proxy resolves it, so the bridge does the same (`byName`): it looks nothing up for a host a proxy carries, and a name that only the proxy can find, such as a
+company's internal site, opens. An https request reaches an HTTP proxy as `CONNECT host:port`. A plain http request reaches it as `GET http://host/path`
+(`../front.ts`, `forwardedStream`), never as `CONNECT host:80`, which a proxy that filters, caches or logs plain http refuses; a 407 in answer to it is the
+same sign-in as one in answer to a `CONNECT`. A SOCKS proxy and a first `DIRECT` carry a plain request as they carry any other connection.
+Two more roads of Chromium's are taken on this road alone (`ordinaryRoads`; the name chain never takes them): a SOCKS4 proxy, which has no name to be given, is
+handed an address Chromium's resolver gave, as Chromium hands it (an address inside this computer, loopback or link-local, is refused, as no proxy is asked for one),
+and a `DIRECT` that ends the system's answer, after its proxies, is taken once none of them can be reached. A proxy that answered, with any status, ends the attempt:
+the fallback is for a proxy that cannot be reached.
 What the bridge never does is ask the proxy, or the system's script, about a name on the integration path: that name is the chain's.
 
 **A proxy that asks for a sign-in ends the bridge for that setting.** Orivon has no sign-in of its own to pass on. The 407 the computer's proxy
