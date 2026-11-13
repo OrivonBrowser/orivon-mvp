@@ -15,7 +15,7 @@ export interface WorkerLike {
 }
 
 export interface Checker {
-  /** The 32-byte versioned hash of a piece. Rejects with `unavailable` when no worker can make it, and `aborted` when `signal` fires first. */
+  /** The 32-byte versioned hash of a piece. Rejects with `unavailable` when no worker can make it (`reason` `checker`), when the checker is closed (`closed`) or when `ETHSTORAGE_LIMITS.queued` pieces already wait (`busy`), and `aborted` when `signal` fires first. */
   readonly pieceHash: (piece: Uint8Array, signal?: AbortSignal) => Promise<Uint8Array>
   /** Rejects what is waiting and ends the workers. */
   readonly close: () => void
@@ -113,6 +113,7 @@ export function createChecker (options: CheckerOptions): Checker {
   return {
     pieceHash: (piece, signal) => {
       if (signal?.aborted === true) return Promise.reject(aborted())
+      if (queue.length >= ETHSTORAGE_LIMITS.queued) return Promise.reject(unavailable('busy'))
       return new Promise((resolve, reject) => {
         const onAbort = (): void => {
           const at = queue.indexOf(job)

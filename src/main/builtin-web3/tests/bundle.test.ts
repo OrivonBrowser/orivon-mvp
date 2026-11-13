@@ -81,6 +81,7 @@ describe('the scripts the build makes from the source', () => {
     expect(source.length).toBeGreaterThan(1000)
     for (const reach of REACHES) expect(source.includes(reach), `the script names ${reach}`).toBe(false)
     expect(source.match(/new Worker\(/g)).toHaveLength(1)
+    expect(source.match(/(?<![.\w$])fetch\(/g)).toHaveLength(1)
     expect(source).toContain(JSON.stringify(WEB3_ETHSTORAGE_WORKER_PATH))
     expect(source).not.toContain('trusted')
     await checkWeb3Script(source)

@@ -5,18 +5,22 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
+import { pieceBytes } from '../../src/protocols/web3/ethstorage/tests/recorded-pieces.js'
 import { ETHSTORAGE_NAME, ETHSTORAGE_PORT, STORED_FILE } from '../support/ethstorage-server.js'
 import type { EthStorageServer } from '../support/ethstorage-server.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
-import { findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+import { findViewShowing, tabViews, waitFor } from '../support/smoke-helpers.mjs'
 import { ETHSTORAGE_SITE } from '../support/web3-ethstorage-chain.js'
 import { profileOf } from '../web3/app-update-support.js'
 import { probe, readPage } from './protocol-serving-support.js'
+import type { ShownPage } from './protocol-serving-support.js'
 import { originOf } from './web3-protocol-support.js'
 
 /** What Settings says beside the switch, and what the page of an EthStorage file says while it is off. */
 export const SWITCH_WORDS = `Connects to ${ETHSTORAGE_NAME}:${String(ETHSTORAGE_PORT)}`
 export const OFF_WORDS = 'EthStorage files are turned off'
+/** The title of the stored page, which a tab shows once it has loaded the file and the page that says EthStorage files are off never does. */
+const STORED_TITLE = /<title>([^<]*)<\/title>/.exec(new TextDecoder().decode(pieceBytes(STORED_FILE)))?.[1] ?? ''
 
 type Check = (name: string, pass: boolean, detail?: string) => void
 
@@ -58,22 +62,37 @@ async function flip (running: ElectronApplication, chrome: Page, rowId: string, 
   expect(await waitFor(async () => await box.isChecked() === on, 20_000)).toBe(true)
 }
 
-/** The view of the tab at `prefix`. */
-async function shownView (running: ElectronApplication, chrome: Page, prefix: string): Promise<Page> {
-  await waitFor(() => findViewShowing(running, chrome, prefix) !== undefined, 20_000)
-  return findViewShowing(running, chrome, prefix) as Page
+/** The views of the tabs at an address under `prefix`: a tab opened before the switch moved keeps the page it had until it is loaded again, so more than one may show it. */
+const viewsAt = (running: ElectronApplication, chrome: Page, prefix: string): Page[] => (tabViews(running, chrome) as Page[]).filter((view) => view.url().startsWith(prefix))
+
+/** Whether a loaded page is the stored file, not the page that says EthStorage files are off. */
+const showsFile = (page: ShownPage): boolean => page.title === STORED_TITLE && !page.text.includes(OFF_WORDS)
+
+/** The page of the first tab at `prefix` that `accepts`, within a minute; whatever a tab showed last when none does. */
+async function shownWhen (running: ElectronApplication, chrome: Page, prefix: string, accepts: (page: ShownPage) => boolean): Promise<{ readonly accepted: boolean, readonly page: ShownPage | undefined }> {
+  let last: ShownPage | undefined
+  let found: ShownPage | undefined
+  await waitFor(async () => {
+    for (const view of viewsAt(running, chrome, prefix)) {
+      const page = await readPage(view).catch(() => undefined)
+      if (page === undefined) continue
+      last = page
+      if (accepts(page)) { found = page; return true }
+    }
+    return false
+  }, 60_000)
+  return { accepted: found !== undefined, page: found ?? last }
 }
 
-/** What the page the tab shows at `prefix` says, once it says `words`; whatever it said last when it never does. */
-async function saysWhen (running: ElectronApplication, chrome: Page, prefix: string, words: string): Promise<string> {
-  let said = ''
+/** What a tab shows once it is loaded again, when it shows the file; whatever it showed last when it never does. */
+async function reloadedShows (view: Page): Promise<ShownPage | undefined> {
+  await view.reload().catch(() => undefined)
+  let last: ShownPage | undefined
   await waitFor(async () => {
-    const view = findViewShowing(running, chrome, prefix) as Page | undefined
-    if (view === undefined) return false
-    said = (await readPage(view)).text
-    return said.includes(words)
+    last = await readPage(view).catch(() => undefined)
+    return last !== undefined && showsFile(last)
   }, 60_000)
-  return said
+  return last
 }
 
 /**
@@ -91,7 +110,7 @@ export async function ethstorageSwitchRun (running: ElectronApplication, chrome:
   check(`the record holds the need off (${JSON.stringify(heldGrants(running, principal))})`, heldGrants(running, principal).some((grant) => grant.id === `net:${ETHSTORAGE_NAME}:${String(ETHSTORAGE_PORT)}` && grant.optional && !grant.on))
 
   await clickAddressBarRetrying(chrome, address)
-  const off = await saysWhen(running, chrome, prefix, OFF_WORDS)
+  const off = (await shownWhen(running, chrome, prefix, (page) => page.text.includes(OFF_WORDS))).page?.text ?? ''
   check(`with it off, the file's page says EthStorage files are off and where to turn them on (${JSON.stringify(off)})`, off.includes(OFF_WORDS) && off.includes(SWITCH_WORDS) && off.includes('Settings'))
   check(`and no piece was asked of the server (${JSON.stringify(server.asked)})`, server.asked.length === 0)
 
@@ -102,8 +121,11 @@ export async function ethstorageSwitchRun (running: ElectronApplication, chrome:
   const reached = await waitFor(() => server.asked.length > 0, 60_000)
   const view = findViewShowing(running, chrome, prefix) as Page
   const file = await probe(view, '/index.html')
-  const shown = await readPage(await shownView(running, chrome, prefix))
-  check(`the server was asked once the switch was on (${JSON.stringify([server.asked, server.seen, file.status, shown.says, shown.text.slice(0, 300)])})`, reached)
+  check(`the server was asked once the switch was on (${JSON.stringify([server.asked, server.seen, file.status])})`, reached)
+  const entered = await shownWhen(running, chrome, prefix, showsFile)
+  check(`the tab the address was entered in shows the stored page once the switch is on, and no longer the page that says it is off (${JSON.stringify([entered.page?.title, entered.page?.text.slice(0, 120), entered.page?.says])})`, entered.accepted)
+  const reloaded = await Promise.all(viewsAt(running, chrome, prefix).map(reloadedShows))
+  check(`a tab opened before the switch was turned on shows the stored page too once it is loaded again (${JSON.stringify(reloaded.map((page) => [page?.title, page?.text.slice(0, 120)]))})`, reloaded.length > 0 && reloaded.every((page) => page !== undefined && showsFile(page)))
   check(`the file opens: its status and size are the piece's (${JSON.stringify([file.status, file.bytes, file.headers['content-type']])})`, file.status === 200 && file.bytes === STORED_FILE.length)
   check(`the piece was asked of the server by its name, once for the file, and no other (${JSON.stringify(server.asked)})`, server.asked.length > 0 && server.asked.every((asked) => asked === `${STORED_FILE.name}#${String(STORED_FILE.chunk)}`))
 
@@ -111,7 +133,7 @@ export async function ethstorageSwitchRun (running: ElectronApplication, chrome:
   await flip(running, chrome, rowId, false)
   check(`turned off again, the record holds the need off (${JSON.stringify(heldGrants(running, principal))})`, heldGrants(running, principal).some((grant) => grant.id === `net:${ETHSTORAGE_NAME}:${String(ETHSTORAGE_PORT)}` && !grant.on))
   await clickAddressBarRetrying(chrome, address)
-  const again = await saysWhen(running, chrome, prefix, OFF_WORDS)
+  const again = (await shownWhen(running, chrome, prefix, (page) => page.text.includes(OFF_WORDS))).page?.text ?? ''
   const filed = await probe(findViewShowing(running, chrome, prefix) as Page, '/index.html')
   check(`the file's page says EthStorage files are off again, and asks no server (${JSON.stringify([filed.status, again])})`, filed.status === 501 && filed.text.includes(OFF_WORDS) && again.includes(OFF_WORDS) && server.asked.length === askedOn)
 }

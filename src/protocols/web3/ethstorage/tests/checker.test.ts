@@ -139,4 +139,24 @@ describe('the checker of pieces', () => {
     expect(((await queued) as EthStorageError).code).toBe('unavailable')
     expect(FakeWorker.made[0]?.terminated).toBe(true)
   })
+
+  it('holds only as many pieces waiting as its bound and refuses the rest at once as busy, serving the ones held when a worker frees', async () => {
+    FakeWorker.reply = () => undefined
+    const checker = createChecker({ makeWorker: make, workers: 1 })
+    const outcomes = Array.from({ length: ETHSTORAGE_LIMITS.queued + 1 + 5 }, (_, index) => checker.pieceHash(piece(index % 200)).then(() => 'hashed', (failure: unknown) => failure))
+    await tick()
+    const refused = outcomes.slice(ETHSTORAGE_LIMITS.queued + 1)
+    for (const outcome of refused) expect(await outcome).toMatchObject({ code: 'unavailable', facts: { reason: 'busy' } })
+    const worker = FakeWorker.made[0]
+    expect(worker?.posted).toHaveLength(1)
+    const first = worker?.posted[0]
+    worker?.onmessage?.({ data: { id: first?.id, hash: hashOf(first?.piece ?? new Uint8Array(0)) } })
+    expect(worker?.posted).toHaveLength(2)
+    checker.close()
+    for (const outcome of outcomes.slice(0, ETHSTORAGE_LIMITS.queued + 1)) await outcome
+  })
+
+  it('has room for the pieces the calls of a row ask at once: eight calls, four pieces each', () => {
+    expect(ETHSTORAGE_LIMITS.queued).toBeGreaterThanOrEqual(8 * ETHSTORAGE_LIMITS.chunksAtOnce)
+  })
 })

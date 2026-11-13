@@ -24,6 +24,10 @@ function startWorker (): WorkerLike {
   return port
 }
 
+/**
+ * The page is told only whether its host holds a network, never which servers. EthStorage's is the one server the declaration names, so holding any is
+ * holding it; `ethstorage.test.ts` fails when the declaration names another, since a host holding only that one would read as having EthStorage on.
+ */
 export function ethstorageOf (surface: Pick<OrivonIntegrationHost, 'net'>): CheckedEthStorage {
   return createEthStorage({
     enabled: () => surface.net !== undefined,

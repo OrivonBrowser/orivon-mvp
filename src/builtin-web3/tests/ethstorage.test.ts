@@ -4,7 +4,7 @@ import { ETHSTORAGE_HOST } from '../../protocols/web3/ethstorage/pieces.js'
 import { STORE, bytesOf, quickCommit, readChunkAnswer, rpcResult, stored } from '../../protocols/web3/ethstorage/tests/ethstorage-fixtures.js'
 import { flatDirectory } from '../../protocols/web3/ethstorage/tests/flat-directory.js'
 import { netServerRow } from '../../standards/risk-table.js'
-import { WEB3_ETHSTORAGE_WORKER_PATH } from '../declaration.js'
+import { WEB3_DECLARATION, WEB3_ETHSTORAGE_WORKER_PATH } from '../declaration.js'
 import { ethstorageOf } from '../ethstorage.js'
 import { createWeb3Row } from '../row.js'
 import { contextOver, fakeEthereum } from './fake-ethereum.js'
@@ -38,6 +38,12 @@ function stubPage (asked: string[]): void {
 }
 
 describe('EthStorage in the hidden page', () => {
+  it('reads a network as EthStorage\'s server because the declaration names no other server', () => {
+    expect((WEB3_DECLARATION.net ?? []).map((need) => need.server)).toEqual([ETHSTORAGE_HOST])
+    expect(ethstorageOf({ net: {} as never }).enabled()).toBe(true)
+    expect(ethstorageOf({}).enabled()).toBe(false)
+  })
+
   it('is off when the integration holds no network, and asks nothing of any server', async () => {
     const asked: string[] = []
     stubPage(asked)

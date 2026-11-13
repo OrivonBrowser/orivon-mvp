@@ -12,7 +12,8 @@
  * unsupported-encoding: the body names an encoding a browser does not undo.
  * chain-unavailable: Ethereum could not be asked.
  * ethstorage-off: the file is kept in EthStorage and EthStorage files are not turned on, so no server was asked.
- * ethstorage-unavailable: EthStorage's server did not give a piece of the file: no answer, an error, or too slow.
+ * ethstorage-unavailable: a piece of the file was not got: EthStorage's server gave no answer, an error, or was too slow, or (`reason` `checker`, `closed`
+ *   or `busy`) this browser could not check the piece, or had too many waiting.
  * aborted: the read was cancelled.
  */
 export const CODES = [
