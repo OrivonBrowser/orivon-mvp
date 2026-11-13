@@ -1,0 +1,168 @@
+// The fronts that carry a host on the integration path, assembled once for the route subsystem: the name front for the sessions that follow the
+// computer, the tunnel fronts' option, and the name relay's. They share one table, one question to the verifier host and one listener to dial for
+// content, and each keeps counts of its own for the report. Electron-free over the calls it is handed.
+
+import type { Socket } from 'node:net'
+import type { RouteProvider } from '../../broker/route/provider.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
+import { askNameOutcome } from '../verifier/name-outcome-asker.js'
+import { loopbackPort } from '../verifier/loopback-port.js'
+import { startNameFront } from '../verifier/name-front.js'
+import type { NameFront } from '../verifier/name-front.js'
+import { FrontRefusal } from './front.js'
+import { dialledAddresses } from './front-addresses.js'
+import { createFrontCounts, registerFrontCounts } from './integration-counts.js'
+import type { IntegrationShared } from './integration-opener.js'
+import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED } from './integration-opener.js'
+import type { RouteChallengeSource } from './lookup-session.js'
+import { mainRoutePace } from './main-pace.js'
+import type { DirectLookup, RelayIntegration } from './name-relay/relay-opener.js'
+import { connectDirect } from './name-relay/upstream.js'
+import { createTunnelIntegration } from './tunnel-integration.js'
+import type { TunnelIntegration } from './tunnel-integration.js'
+
+export interface IntegrationFrontsDeps {
+  /** Which proxy the system names for the URL of an address the chain gave: T20's `resolveProxy` string (`systemProxyFor`), never asked about the name. */
+  readonly systemAnswer: (url: string) => Promise<string>
+  /** The same question for a name the person's order sent to the engine (`systemProxyForEngineName`), asked about the name itself. */
+  readonly engineAnswer: (url: string) => Promise<string>
+  /** The addresses this computer's own resolver gives a name the system sends outside any proxy. */
+  readonly lookupDirect: DirectLookup
+  /** The port the verifier listens on for https; its choice for this run when left out. */
+  readonly verifierPort?: () => number
+  /** What the verifier host answers for a name; `askNameOutcome` when left out. */
+  readonly askOutcome?: IntegrationShared['askOutcome']
+  /** Starts the name front; `startNameFront` when left out. Testing only. */
+  readonly startFront?: typeof startNameFront
+}
+
+export interface IntegrationFronts {
+  /** The `integration` option the route hub gives the fronts of the shared identity and the tunnel profiles. */
+  readonly tunnel: TunnelIntegration
+  /** What the name relay's listener sends a host on the integration path to. */
+  readonly relay: RelayIntegration
+  /** How an app's third-party reach opens a host on the integration path over the route `route` names (undefined: none, so straight from this computer). */
+  readonly reach: { readonly through: (route: () => RouteProvider | undefined) => Pick<RouteProvider, 'connect'> }
+  /** Answers the proxy challenge of the name front's port, and of no other; undefined for a caller until the front listens. */
+  readonly nameFrontCredentials: RouteChallengeSource
+  /** The name front while it listens: its port is what a session that follows the computer is pointed at. */
+  readonly nameFront: () => NameFront | undefined
+  /** Starts the name front. Rejects when it cannot listen, and tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Starts only once while it listens. */
+  readonly start: () => Promise<void>
+  readonly dispose: () => Promise<void>
+}
+
+/** What an app's request is refused with when the system names a proxy for the connection the front would make: the app's request does not go through it. */
+export const REACH_PROXY_APPLIES = 'A system proxy applies to this connection, and an app\'s direct request does not go through it.'
+/** How soon the name front tries again after it could not start, and the longest wait between tries. */
+export const START_RETRY_MS = 1_000
+export const START_RETRY_MAX_MS = 30_000
+
+/** The URL a dial to `host:port` stands for, as the opener reads it. */
+const urlOf = (host: string, port: number): string => `https://${host.includes(':') ? `[${host}]` : host}${port === 443 ? '' : `:${String(port)}`}/`
+
+export function createIntegrationFronts (deps: IntegrationFrontsDeps): IntegrationFronts {
+  const verifierPort = deps.verifierPort ?? loopbackPort
+  const shared: IntegrationShared = {
+    router: NAME_ROUTER,
+    askOutcome: deps.askOutcome ?? askNameOutcome,
+    verifierPort: (port) => port === 443 ? verifierPort() : undefined,
+    // Chromium reads its resolver rules once, and the launch maps these domains to the verifier: it has no lookup for them in this run.
+    engineHeld: (host) => BUILTIN_ADDRESSES.namesClaimedHost(host)
+  }
+  let front: NameFront | undefined
+  const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
+  const relayCounts = registerFrontCounts(createFrontCounts('relay'))
+  const nameCounts = registerFrontCounts(createFrontCounts('name', () => front !== undefined))
+  const reachCounts = registerFrontCounts(createFrontCounts('reach'))
+  // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
+  // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
+  const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })
+  const direct = async (host: string, port: number, signal: AbortSignal): Promise<Socket> => {
+    for (const address of dialledAddresses(await deps.lookupDirect(host, signal)).slice(0, MAX_ADDRESSES_TRIED)) {
+      try {
+        return await connectDirect(address, port, signal)
+      } catch {
+        if (signal.aborted) break
+      }
+    }
+    throw new Error('no address of this name could be reached')
+  }
+  /** Node never sees a proxy, so a connection it makes straight from this computer is made only where the system names none for it (T20): an answer that cannot be had counts as a proxy. */
+  const unproxied = async (answer: Promise<string>): Promise<void> => {
+    const given = await answer.catch(() => 'PROXY')
+    if (given.trim() !== 'DIRECT') throw new FrontRefusal(403, REACH_PROXY_APPLIES)
+  }
+  const startFront = deps.startFront ?? startNameFront
+  let listening: Promise<NameFront> | undefined
+  // Moves when the fronts are disposed, so a start that was still under way then closes the front it made instead of leaving it listening.
+  let generation = 0
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let retryAfterMs = START_RETRY_MS
+  const start = async (): Promise<void> => {
+    const mine = generation
+    listening ??= startFront({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, counts: nameCounts })
+    const attempt = listening
+    let started: NameFront
+    try {
+      started = await attempt
+    } catch (error) {
+      if (listening === attempt) listening = undefined
+      if (mine === generation && retry === undefined) {
+        retry = setTimeout(() => { retry = undefined; start().catch(() => {}) }, retryAfterMs)
+        retry.unref()
+        retryAfterMs = Math.min(retryAfterMs * 2, START_RETRY_MAX_MS)
+      }
+      throw error
+    }
+    if (mine !== generation) {
+      await started.close()
+      return
+    }
+    retryAfterMs = START_RETRY_MS
+    front = started
+  }
+  return {
+    tunnel: createTunnelIntegration(shared, tunnelCounts),
+    reach: {
+      through: (route) => ({
+        connect: async (host, port, signal) => {
+          // The route in force when the request began is the one every dial of it uses: a tunnel switched off meanwhile never turns it into a direct connection nobody asked T20 about.
+          const provider = route()
+          return await reachOpen({ host, port, url: urlOf(host, port), signal }, {
+            counts: reachCounts,
+            pace: mainRoutePace(provider !== undefined),
+            dialAddress: async (_target, address) => {
+              if (provider !== undefined) return await provider.connect(address, port, signal)
+              await unproxied(deps.systemAnswer(urlOf(address, port)))
+              return await connectDirect(address, port, signal)
+            },
+            dialEngine: async (target) => {
+              if (provider !== undefined) return await provider.connect(target.host, port, signal)
+              await unproxied(deps.engineAnswer(urlOf(target.host, port)))
+              return await direct(target.host, port, signal)
+            }
+          })
+        }
+      })
+    },
+    relay: { open: createIntegrationOpener(shared), counts: relayCounts, pace: DIRECT_ROUTE, clientWaitMs: CHROMIUM_CONNECT_WAIT_MS, router: NAME_ROUTER },
+    nameFront: () => front,
+    nameFrontCredentials: (info) => front?.credentials(info),
+    start,
+    dispose: async () => {
+      generation += 1
+      if (retry !== undefined) clearTimeout(retry)
+      retry = undefined
+      retryAfterMs = START_RETRY_MS
+      const closing = front
+      const pending = listening
+      front = undefined
+      listening = undefined
+      // A start still under way ends in a closed generation, which closes the front it made; closing a front twice is harmless.
+      await Promise.all([closing?.close(), pending?.then(async (started) => { await started.close() }, () => {})])
+    }
+  }
+}

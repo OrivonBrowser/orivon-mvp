@@ -1,0 +1,187 @@
+// The relay's opener for a host on the integration path: it hands the host to the integration opener with the relay's own road (the
+// proxy the system names, an address given to it, a name handed over as a name), and the name never reaches a lookup that was not
+// made for it.
+
+import { afterEach, describe, expect, it } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
+import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
+import type { NameOutcome } from '../../../../protocols/name-outcome.js'
+import { NameRouter } from '../../../../protocols/name-router.js'
+import { DIRECT_ROUTE } from '../../../../protocols/route-pace.js'
+import type { FrontTarget } from '../../front.js'
+import { FrontRefusal } from '../../front.js'
+import { createFrontCounts } from '../../integration-counts.js'
+import { createIntegrationOpener } from '../../integration-opener.js'
+import { createRelayFailures, RelayRefusal } from '../relay-failures.js'
+import { createRelayCarrier, createRelayOpener } from '../relay-opener.js'
+import type { RelayOpenerDeps } from '../relay-opener.js'
+import type { LookupAbout, ProxyEntry } from '../proxied-lookup.js'
+import { closeAll, keep, readBytes, startConnectProxy, startEcho } from './upstream-fixtures.test-helpers.js'
+
+afterEach(closeAll)
+
+const PUBLIC = '93.184.216.34'
+const NAME = 'shop.orv'
+
+function targetOf (host = NAME, port = 443, signal: AbortSignal = new AbortController().signal): FrontTarget {
+  return { host, port, url: `${port === 80 ? 'http' : 'https'}://${host}${port === 80 || port === 443 ? '' : `:${String(port)}`}/`, signal }
+}
+
+async function rig (options: { outcome: NameOutcome, answer: string, direct?: readonly string[], verifier?: number }) {
+  const router = new NameRouter()
+  router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+  const lookups: Array<{ host: string, about: LookupAbout | undefined }> = []
+  const directLookups: string[] = []
+  const counts = createFrontCounts('relay')
+  const integration = createIntegrationOpener({ router, askOutcome: async () => options.outcome, verifierPort: (port) => port === 443 ? options.verifier : undefined })
+  const deps: RelayOpenerDeps = {
+    systemAnswer: async () => options.answer,
+    lookup: async (host: string, _via: ProxyEntry, about?: LookupAbout) => { lookups.push({ host, about }); return { addresses: [PUBLIC] } },
+    drop: () => {},
+    lookupDirect: async (host) => { directLookups.push(host); return options.direct ?? [] },
+    failures: createRelayFailures(),
+    integration: { open: integration, counts, pace: DIRECT_ROUTE, router }
+  }
+  return { open: createRelayOpener(deps), deps, lookups, directLookups, counts, router }
+}
+
+describe('a host on the integration path', () => {
+  it('is spliced to the verifier\'s listener for content, with no lookup and no question to the system', async () => {
+    const verifier = await startEcho('verifier')
+    const asked: string[] = []
+    const { open, lookups, directLookups, counts, deps } = await rig({ outcome: { kind: 'content' }, answer: 'DIRECT', verifier: verifier.port })
+    const socket = keep(await createRelayOpener({ ...deps, systemAnswer: async (url) => { asked.push(url); return 'DIRECT' } })(targetOf()))
+    expect(await readBytes(socket, 8)).toBe('verifier')
+    expect(asked).toEqual([])
+    expect(lookups).toEqual([])
+    expect(directLookups).toEqual([])
+    expect(counts.reading()).toMatchObject({ content: 1 })
+    void open
+  })
+
+  it('is dialled at the address the chain gave, through the proxy the system names, and the proxy is asked for an address', async () => {
+    const site = await startEcho()
+    const proxy = await startConnectProxy({ targets: { [`${PUBLIC}:443`]: site.port } })
+    const { open, lookups, counts } = await rig({ outcome: { kind: 'address', addresses: ['10.0.0.8', PUBLIC] }, answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+    const socket = keep(await open(targetOf()))
+    socket.write('hi')
+    expect(await readBytes(socket, 2)).toBe('hi')
+    expect(proxy.seen.map((seen) => seen.requestLine)).toEqual([`CONNECT ${PUBLIC}:443 HTTP/1.1`])
+    expect(lookups).toEqual([])
+    expect(counts.reading()).toMatchObject({ address: 1 })
+  })
+
+  it('is dialled straight at the address when the system says DIRECT, and a private address is never dialled', async () => {
+    const site = await startEcho()
+    const { open, directLookups, counts } = await rig({ outcome: { kind: 'address', addresses: ['127.0.0.1', '10.0.0.8'] }, answer: 'DIRECT' })
+    const error = await open(targetOf()).then(() => undefined, (caught: unknown) => caught)
+    expect(error).toBeInstanceOf(FrontRefusal)
+    expect((error as FrontRefusal).status).toBe(403)
+    expect(directLookups).toEqual([])
+    expect(site.connections()).toBe(0)
+    expect(counts.reading()).toMatchObject({ address: 0, refused: 1, lastRefusal: 'no-public-address' })
+  })
+
+  it('goes the engine\'s way for an engine answer: the lookup is the relay\'s, made through the proxy, and told the name is the engine\'s', async () => {
+    const site = await startEcho()
+    const proxy = await startConnectProxy({ targets: { [`${PUBLIC}:443`]: site.port } })
+    const { open, lookups, counts } = await rig({ outcome: { kind: 'engine' }, answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+    keep(await open(targetOf()))
+    expect(lookups).toEqual([{ host: NAME, about: { engine: true } }])
+    expect(proxy.seen.map((seen) => seen.requestLine)).toEqual([`CONNECT ${PUBLIC}:443 HTTP/1.1`])
+    expect(counts.reading()).toMatchObject({ engine: 1 })
+  })
+
+  it('keeps an engine answer\'s direct lookup to addresses a front may dial', async () => {
+    const { open, directLookups, counts } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '192.168.1.5'] })
+    const error = await open(targetOf()).then(() => undefined, (caught: unknown) => caught)
+    expect(error).toBeInstanceOf(RelayRefusal)
+    expect((error as RelayRefusal).word).toBe('not-found')
+    expect(directLookups).toEqual([NAME])
+    expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'dial-failed' })
+  })
+
+  it('is refused as before when the relay has no integration opener and the verifier claims its domain, and nothing is looked up', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    try {
+      const { deps, lookups, directLookups } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT' })
+      const { integration: _removed, ...without } = deps
+      const error = await createRelayOpener(without)(targetOf()).then(() => undefined, (caught: unknown) => caught)
+      expect(error).toBeInstanceOf(RelayRefusal)
+      expect((error as RelayRefusal).status).toBe(403)
+      expect(lookups).toEqual([])
+      expect(directLookups).toEqual([])
+    } finally {
+      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    }
+  })
+})
+
+describe('the carrier, which the name front dials with', () => {
+  it('hands a name to the proxy as a name when it is told to, and looks nothing up', async () => {
+    const site = await startEcho()
+    const proxy = await startConnectProxy({ byName: true, targets: { [`${NAME}:443`]: site.port } })
+    const { deps, lookups, directLookups } = await rig({ outcome: { kind: 'engine' }, answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+    const carry = createRelayCarrier({ ...deps, byName: true })
+    const socket = keep(await carry(targetOf(), { engine: true }))
+    socket.write('ok')
+    expect(await readBytes(socket, 2)).toBe('ok')
+    expect(proxy.seen.map((seen) => seen.requestLine)).toEqual([`CONNECT ${NAME}:443 HTTP/1.1`])
+    expect(lookups).toEqual([])
+    expect(directLookups).toEqual([])
+  })
+
+  it('does not refuse a proxy on a port an anonymity network uses when nothing is looked up through it', async () => {
+    const site = await startEcho()
+    const proxy = await startConnectProxy({ byName: true, targets: { [`${NAME}:443`]: site.port } })
+    const { deps } = await rig({ outcome: { kind: 'engine' }, answer: 'SOCKS5 127.0.0.1:9050' })
+    await expect(createRelayCarrier({ ...deps, byName: true })(targetOf(), { engine: true })).rejects.not.toMatchObject({ word: 'anonymity' })
+    void proxy
+  })
+
+  it('dials a pinned address through the proxy by address, whatever the name is, and the name is never sent', async () => {
+    const site = await startEcho()
+    const proxy = await startConnectProxy({ targets: { [`${PUBLIC}:443`]: site.port } })
+    const { deps, lookups } = await rig({ outcome: { kind: 'address', addresses: [PUBLIC] }, answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+    keep(await createRelayCarrier(deps)(targetOf(), { pinned: [PUBLIC] }))
+    expect(proxy.seen[0]?.requestLine).toBe(`CONNECT ${PUBLIC}:443 HTTP/1.1`)
+    expect(lookups).toEqual([])
+  })
+
+  // The computer's own proxy script is shown whatever URL it is asked about, so the URL decides what it can learn: an address it cannot resolve to a name.
+  // The answers are unreadable, so nothing is dialled: the questions are all these tests look at.
+  describe('what the system is asked', () => {
+    async function questions (options: { target?: FrontTarget, carry?: Parameters<ReturnType<typeof createRelayCarrier>>[1] }): Promise<string[]> {
+      const calls: string[] = []
+      const { deps } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT' })
+      const carry = createRelayCarrier({
+        ...deps,
+        systemAnswer: async (url) => { calls.push(`system ${url}`); return 'unreadable' },
+        engineAnswer: async (url) => { calls.push(`engine ${url}`); return 'unreadable' }
+      })
+      await carry(options.target ?? targetOf(), options.carry).then((socket) => { socket.destroy() }, () => {})
+      return calls
+    }
+
+    it('is the address\'s URL for an address the chain gave, and never the name\'s', async () => {
+      expect(await questions({ carry: { pinned: [PUBLIC] } })).toEqual([`system https://${PUBLIC}/`])
+    })
+
+    it('keeps the port and the other URLs a connection may be for, each about the address: a tunnel to port 80 may carry http and https', async () => {
+      const target: FrontTarget = { ...targetOf(NAME, 80), alsoAsk: ['https://shop.orv:80/'] }
+      expect(await questions({ target, carry: { pinned: [PUBLIC] } })).toEqual([`system http://${PUBLIC}/`, `system https://${PUBLIC}:80/`])
+    })
+
+    it('writes an IPv6 address in brackets', async () => {
+      expect(await questions({ target: targetOf(NAME, 8443), carry: { pinned: ['2606:4700::1111'] } })).toEqual(['system https://[2606:4700::1111]:8443/'])
+    })
+
+    it('is the name\'s URL, put to the question for a name of the engine, for a name the person\'s order sent to Chromium', async () => {
+      expect(await questions({ carry: { engine: true } })).toEqual([`engine https://${NAME}/`])
+    })
+
+    it('is the one question of the system for an ordinary name, as before', async () => {
+      expect(await questions({ target: targetOf('plain.example') })).toEqual(['system https://plain.example/'])
+    })
+  })
+})

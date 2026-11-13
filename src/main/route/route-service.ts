@@ -23,6 +23,7 @@ import type { RouteSwitch, RouteSwitchWorld } from './route-switch.js'
 import type { RouteStore } from './route-store.js'
 import type { TunnelKind } from './route-state.js'
 import type { ActiveTunnel, ThirdPartyTunnels } from './third-party-tunnels.js'
+import type { TunnelIntegration } from './tunnel-integration.js'
 
 /** The part of the settings store the proxy, the choice of tunnel, the browser-wide setting and the name relay's switch and provider are read from. */
 export interface ProxySettings {
@@ -96,6 +97,8 @@ export interface RouteServiceOptions {
   readonly integrationBroker?: () => Pick<Broker, 'revokeIntegrations'> | undefined
   /** Reads the name relay's switch and the Secure DNS choice from the settings store, once `followSettings` has them. */
   readonly followRelay?: (settings: ProxySettings) => void
+  /** How the fronts of the shared identity and of the tunnel profiles carry a host on the integration path; none carries one when left out. */
+  readonly integrationOpen?: TunnelIntegration
   readonly electron: Omit<RouteControllerDeps, 'hub'>
 }
 
@@ -163,7 +166,7 @@ export function createRouteService (options: RouteServiceOptions): RouteService 
     })
     return () => { stopNym(); movedListeners.delete(listener) }
   }
-  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
+  const hub = createRouteHub({ store: options.store, targetOf, defaultKind, providerFor, everywhere, activeTunnelPrincipal: (which) => which === 'integration' ? active?.principal : undefined, thirdPartyPending: () => thirdParty === undefined, ...(options.integrationOpen === undefined ? {} : { integrationOpen: options.integrationOpen }), ...(options.isolationSecret === undefined ? {} : { isolationSecret: options.isolationSecret }), ...(options.electron.isApp === undefined ? {} : { isApp: options.electron.isApp }), ...(options.installed === undefined ? {} : { installed: options.installed }) })
   const controller = createRouteController({ ...options.electron, hub })
   /**
    * A socket an integration holds keeps the route it was opened on, and nothing else closes it when that route moves: the

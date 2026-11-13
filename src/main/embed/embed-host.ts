@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
 import { requestPartition, withLoadChoice, withPartition, withRoute } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
@@ -74,6 +75,8 @@ const embedSessionOrigins = new WeakMap<Session, string>()
  */
 function resolveViaSession (embedSession: Session): (host: string, url: string) => Promise<readonly string[]> {
   return async (host, url) => {
+    // A name on the integration path is dialled by a front, which judges its addresses: no lookup is made for it here, so the guest is refused.
+    refuseIntegrationHost(host)
     const relay = relayLookup()
     if (relay !== undefined) return await relay(host, url)
     const resolved = await embedSession.resolveHost(host)

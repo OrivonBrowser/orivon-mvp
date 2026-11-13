@@ -210,10 +210,11 @@ describe('buildDiagnostics', () => {
   })
 
   it('states the name router as the domains on each path and a count of decisions, and never a host', () => {
-    expect(diagnostics.browser.nameRouter).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'engine', decisions: 3 })
-    const wider = { ...FACTS.browser.nameRouter, hosts: ['secret.orv'] }
-    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameRouter: wider } })
-    expect(Object.keys(report.browser.nameRouter)).toEqual(['integration', 'engine', 'other', 'decisions'])
+    expect(diagnostics.browser.nameRouter).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'engine', decisions: 3, fronts: [{ label: 'name', content: 4, address: 1, engine: 2, refused: 1, lastRefusal: 'no-public-address' }] })
+    const wider = { ...FACTS.browser.nameRouter, hosts: ['secret.orv'], fronts: [{ ...FACTS.browser.nameRouter.fronts[0], host: 'secret.orv' }] }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameRouter: wider as typeof FACTS.browser.nameRouter } })
+    expect(Object.keys(report.browser.nameRouter)).toEqual(['integration', 'engine', 'other', 'decisions', 'fronts'])
+    expect(Object.keys(report.browser.nameRouter.fronts[0] ?? {})).toEqual(['label', 'content', 'address', 'engine', 'refused', 'lastRefusal'])
     expect(JSON.stringify(report.browser.nameRouter)).not.toContain('secret')
   })
 

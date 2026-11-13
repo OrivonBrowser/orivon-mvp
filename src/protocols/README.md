@@ -91,6 +91,7 @@ Nothing else decides it.
 - **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) before TLS, and the
   certificate check reads it. A decision expires after a time to live and is forgotten for every domain whose path changes.
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
+- **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 
 The verifier host holds the same sets, replaced whole by the `name-paths` message and given in its config at start
 ([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)).

@@ -56,6 +56,7 @@ vi.mock('../../shell/page-dialogs.js', () => ({ watchPageDialogs: dialogs.watch 
 
 const { installEmbedHost } = await import('../embed-host.js')
 const { installRelayCallers } = await import('../../route/name-relay/pinned-endpoint.js')
+const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { EMBED_EVENT_CHANNEL } = await import('../../channels.js')
 const { embedPartitionFor } = await import('../embed-guard.js')
 const { NOTICES_PER_SECOND } = await import('../embed-events.js')
@@ -344,6 +345,29 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
 
       expect(await request(session, 'https://good.example/')).toHaveBeenCalledWith({ cancel: false })
       expect(session.resolveHost).toHaveBeenCalledExactlyOnceWith('good.example')
+    })
+  })
+
+  describe('a name on the integration path', () => {
+    afterEach(() => { installRelayCallers(undefined); NAME_ROUTER.setGroups([]) })
+
+    it('is cancelled without a lookup of this computer\'s resolver or of the relay, whichever runs', async () => {
+      NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+      const lookup = vi.fn(async () => ['93.184.216.34'])
+      installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
+      const session = attachAndGetSession(ORIGIN_A)
+      session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] }))
+      const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
+        (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
+      for (const running of [true, false]) {
+        installRelayCallers(running ? { lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' } : undefined)
+        const callback = vi.fn()
+        onBeforeRequest({ url: 'https://shop.orv/', resourceType: 'mainFrame' }, callback)
+        await new Promise((resolve) => { setImmediate(resolve) })
+        expect(callback).toHaveBeenCalledWith({ cancel: true })
+      }
+      expect(lookup).not.toHaveBeenCalled()
+      expect(session.resolveHost).not.toHaveBeenCalled()
     })
   })
 

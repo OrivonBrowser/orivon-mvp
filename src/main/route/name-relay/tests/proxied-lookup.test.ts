@@ -105,6 +105,20 @@ describe('what is looked up, and in which order', () => {
     }
   })
 
+  it('looks a claimed name up when the caller says the name chain sent it to the engine, and still refuses it for any other caller', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    try {
+      const { lookup, made } = lookupWith({ 'id.orv': { a: ['192.0.2.9'] } })
+      expect(await refusalWord(lookup('id.orv', http))).toBe('refused')
+      expect(made).toEqual([])
+      const answer = await lookup('id.orv', http, { engine: true })
+      expect(answer.addresses).toEqual(['192.0.2.9'])
+      expect(made).not.toEqual([])
+    } finally {
+      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    }
+  })
+
   it('refuses a routed name and an onion name before any session, any resolver or any request', async () => {
     const { lookup, made, sent, calls } = lookupWith(SITE)
     for (const name of ['site.eth', 'Site.ETH.', 'x.ipfs.orivon', 'hidden.onion', 'hidden.onion.']) {

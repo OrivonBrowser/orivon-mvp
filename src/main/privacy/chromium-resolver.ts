@@ -10,6 +10,7 @@ import { isOnionHost, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import type { LookupAddress } from '../../contracts/index.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { isIntegrationHost } from '../../protocols/integration-path-host.js'
 
 /** Electron's `net.resolveHost`, in the one shape used here. */
 export type ChromiumResolveHost = (host: string) => Promise<{ readonly endpoints: ReadonlyArray<{ readonly address: string, readonly family: 'ipv4' | 'ipv6' | 'unspec' }> }>
@@ -41,7 +42,8 @@ export function chromiumResolvers (resolveHost: ChromiumResolveHost): ChromiumRe
     // A name the verifier serves is mapped to it by the launch's resolver rules, and one an installed resolver claims in the run
     // is mapped at the next start: until then Chromium would look it up in DNS. The words are a name that does not resolve's, so
     // the refusal does not tell an app which namespaces are installed.
-    if (BUILTIN_ADDRESSES.namesClaimedHost(host)) throw fail('unreachable', `could not resolve ${host}`)
+    // A name on the integration path is dialled by a front, which judges its addresses, never by an app's own connection from here.
+    if (BUILTIN_ADDRESSES.namesClaimedHost(host) || isIntegrationHost(host)) throw fail('unreachable', `could not resolve ${host}`)
     let answers: LookupAddress[]
     try {
       answers = answersOf((await resolveHost(host)).endpoints)

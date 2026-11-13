@@ -44,8 +44,13 @@ export interface LookupAnswer {
   readonly more?: Promise<readonly string[]>
 }
 
+/** What a caller says of the name it asks for: `engine` is a name the person's order sent to the engine, which the verifier claims the top-level domain of and which is looked up all the same, as the engine would. */
+export interface LookupAbout {
+  readonly engine?: boolean
+}
+
 /** Looks `host` up through the proxy `via`, or rejects with a `LookupRefusal`. */
-export type NameLookup = (host: string, via: ProxyEntry) => Promise<LookupAnswer>
+export type NameLookup = (host: string, via: ProxyEntry, about?: LookupAbout) => Promise<LookupAnswer>
 
 export interface ProxiedLookup {
   readonly lookup: NameLookup
@@ -279,10 +284,10 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
   }
 
   return {
-    async lookup (host, via) {
+    async lookup (host, via, about) {
       const name = normalise(host)
-      // A routed, claimed or onion name reaches nothing: not a lookup, not the proxy, not a DNS provider.
-      if (name === '' || heldHost(name, BUILTIN_ADDRESSES) || isOnionHost(name)) throw new LookupRefusal('refused')
+      // A routed, claimed or onion name reaches nothing: not a lookup, not the proxy, not a DNS provider. A claimed name the chain handed to the engine is looked up like any other.
+      if (name === '' || (heldHost(name, BUILTIN_ADDRESSES) && about?.engine !== true) || isOnionHost(name)) throw new LookupRefusal('refused')
       if (isIP(name) !== 0) return { addresses: [name] }
       const slot = await slotFor(via)
       const own = await ownMappings(slot.session, name)
