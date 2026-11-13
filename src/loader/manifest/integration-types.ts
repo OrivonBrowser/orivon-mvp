@@ -9,6 +9,7 @@ import { validateSchemeName } from './capabilities.js'
 import { address, bundlePath, checkStandardCode, compact, httpsUrl, present, sha256, skip, standardCode, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, reject } from './manifest.js'
+import { readNameCallContracts } from './name-call-contracts.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
@@ -69,9 +70,8 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     const codes = stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be ${orList(NAMES_CODES)}, got ${describeValue(item)}`) })
     // The names of a namespace load through its resolver's lookup code, so a row that answers payments alone would answer nothing else for the whole group.
     if (codes?.includes(PAYMENT_CODE) === true && !codes.some((code) => LOOKUP_CODES.includes(code))) reject(`${path}.codes lists ${PAYMENT_CODE} without ${orList(LOOKUP_CODES)}: list one beside it, so the resolver answers the pages of its names as well as their payments`)
-    // The member is named so the contract and the loader agree, and no value is read until the install checks that vet a declaration exist: an entry that carries one is skipped.
-    if (present(raw, 'contracts') !== undefined) skip(`${path}.contracts: this build does not read it yet`)
-    return compact({ namespaces, codes })
+    // Only the form is read here; the install vets what a declaration claims and bears it out against the chain.
+    return compact({ namespaces, codes, contracts: readNameCallContracts(raw, path) })
   },
   'data-gathering': (raw, path) => {
     const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)
