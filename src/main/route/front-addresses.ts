@@ -5,7 +5,7 @@
 
 import { classifyAddress } from '../../broker/policy/address.js'
 import { isPublicAddress } from '../../protocols/verifier-host/address-records.js'
-import { frontLoopbackAllowed } from './name-front-test-seam.js'
+import { frontLoopbackAllowed, frontLoopbackPort } from './name-front-test-seam.js'
 
 /** Whether a front may dial `address`: an ordinary address of the internet, or, in a test build that asked for it, loopback. */
 export function addressMayBeDialled (address: string, env: Readonly<Record<string, string | undefined>> = process.env): boolean {
@@ -16,6 +16,11 @@ export function addressMayBeDialled (address: string, env: Readonly<Record<strin
 /** The addresses of `answers` a front may dial, in the order given. */
 export function dialledAddresses (answers: readonly string[], env: Readonly<Record<string, string | undefined>> = process.env): string[] {
   return answers.filter((address) => addressMayBeDialled(address, env))
+}
+
+/** The port a front dials at `address` for a name asked on `port`: the same, except that a test build may name the port its loopback fixture listens on. */
+export function portDialledAt (address: string, port: number, env: Readonly<Record<string, string | undefined>> = process.env): number {
+  return classifyAddress(address) === 'loopback' ? frontLoopbackPort(env) ?? port : port
 }
 
 /**

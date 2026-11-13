@@ -45,6 +45,7 @@ function rig (options: {
   addressDials?: Record<string, Error | 'ok'>
   engineDial?: Error | 'ok'
   mayDial?: (address: string) => boolean
+  portOf?: (address: string, port: number) => number
   engineHeld?: (host: string) => boolean
   groups?: Parameters<NameRouter['setGroups']>[0]
   clientWaitMs?: number
@@ -70,6 +71,7 @@ function rig (options: {
     verifierPort: options.verifier ?? ((port) => port === 443 ? 4443 : undefined),
     dialVerifier: async (port) => { dials.push(`verifier:${String(port)}`); return tagged(`verifier:${String(port)}`) },
     ...(options.mayDial === undefined ? {} : { mayDial: options.mayDial }),
+    ...(options.portOf === undefined ? {} : { portOf: options.portOf }),
     ...(options.engineHeld === undefined ? {} : { engineHeld: options.engineHeld })
   }
   const route: IntegrationRoute = {
@@ -245,6 +247,24 @@ describe('an address answer', () => {
     expect(tagOf(await seam.open(targetOf('shop.orv'), seam.route))).toBe('address:127.0.0.1')
     const strict = rig({ outcome: { kind: 'address', addresses: ['127.0.0.1'] } })
     await refusal(strict.open(targetOf('shop.orv'), strict.route))
+  })
+})
+
+describe('the port an address is dialled on', () => {
+  it('is the port the name was asked on, and the name is kept: only the port the route dials moves, where a test build names one', async () => {
+    const plain = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] } })
+    await plain.open(targetOf('shop.orv'), plain.route)
+    expect(plain.dials).toEqual([`address:${PUBLIC_A}:443`])
+    const moved = rig({ outcome: { kind: 'address', addresses: ['127.0.0.1'] }, mayDial: () => true, portOf: (address, port) => address === '127.0.0.1' ? 38443 : port })
+    const seen: Array<{ host: string, port: number, url: string }> = []
+    await moved.open(targetOf('shop.orv'), { ...moved.route, dialAddress: async (target) => { seen.push({ host: target.host, port: target.port, url: target.url }); return tagged('address') } })
+    expect(seen).toEqual([{ host: 'shop.orv', port: 38443, url: 'https://shop.orv:38443/' }])
+  })
+
+  it('leaves a name asked on port 80 over plain http on its own url when the port does not move', async () => {
+    const { open, route, dials } = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] }, portOf: (_address, port) => port })
+    await open(targetOf('shop.orv', 80), route)
+    expect(dials).toEqual([`address:${PUBLIC_A}:80`])
   })
 })
 

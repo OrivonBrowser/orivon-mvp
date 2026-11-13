@@ -14,7 +14,7 @@ import { NameOutcomeBusy } from '../verifier/name-outcome-asker.js'
 import type { AskLimit } from './ask-limit.js'
 import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from './front.js'
 import type { FrontTarget } from './front.js'
-import { dialledAddresses } from './front-addresses.js'
+import { dialledAddresses, portDialledAt } from './front-addresses.js'
 import type { FrontCounts, RefusalReason } from './integration-counts.js'
 import { connectDirect } from './name-relay/upstream.js'
 import type { TunnelKind } from './route-state.js'
@@ -52,6 +52,8 @@ export interface IntegrationShared {
   readonly dialVerifier?: (port: number, signal: AbortSignal) => Promise<Socket>
   /** Whether an address may be dialled; `front-addresses.ts`'s check, with the test seam, when left out. */
   readonly mayDial?: (address: string) => boolean
+  /** The port an address is dialled on for a name asked on `port`; `front-addresses.ts`'s, which is the asked port outside a test build, when left out. */
+  readonly portOf?: (address: string, port: number) => number
   /** Whether the launch maps or claims `host`, which Chromium cannot look up in this run: an `engine` answer for it is refused. Nothing is held when left out. */
   readonly engineHeld?: (host: string) => boolean
 }
@@ -91,6 +93,14 @@ function hostOf (target: FrontTarget): string | undefined {
   }
 }
 
+/** `target` with the port its address is dialled on, its URL too, where that is not the port it was asked on. */
+function dialledAt (target: FrontTarget, port: number): FrontTarget {
+  if (port === target.port) return target
+  const url = new URL(target.url)
+  url.port = String(port)
+  return { ...target, port, url: url.href }
+}
+
 /** A root dot, a dot at the start and an empty label are spellings no real name has, which a bypass rule cannot list. */
 const hasEmptyLabel = (host: string): boolean => host.split('.').includes('')
 
@@ -118,6 +128,7 @@ async function untilAnswered (ask: (signal: AbortSignal) => Promise<NameOutcome>
 
 export function createIntegrationOpener (shared: IntegrationShared): IntegrationOpen {
   const mayDial = shared.mayDial ?? ((address: string) => dialledAddresses([address]).length > 0)
+  const portOf = shared.portOf ?? ((address: string, port: number) => portDialledAt(address, port))
   const dialVerifier = shared.dialVerifier ?? (async (port: number, signal: AbortSignal) => await connectDirect('127.0.0.1', port, signal))
 
   return async (target, route) => {
@@ -180,7 +191,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
           let failure: unknown
           for (const address of usable) {
             try {
-              return await route.dialAddress(read, address)
+              return await route.dialAddress(dialledAt(read, portOf(address, read.port)), address)
             } catch (error) {
               if (target.signal.aborted) throw error
               failure = error
