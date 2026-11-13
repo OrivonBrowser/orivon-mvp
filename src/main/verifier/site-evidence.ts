@@ -16,6 +16,7 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import { lastProvenance } from './kept-provenance.js'
 import { claimedPageOf } from './claimed-page.js'
+import { protocolScopes } from './protocol-scopes-store.js'
 import { chooseNameEvidence } from './name-evidence.js'
 import type { NameEvidence } from './name-evidence.js'
 import { nodeEndpointNames } from './node-endpoints.js'
@@ -63,11 +64,18 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const profile = profileOf(origin, webContentsId) ?? 'direct'
     return profile === 'direct' ? {} : { route: profile }
   }
+  /** The scope a site serves the claimed scheme of `host` in on the fly, when one does: the page is mounted under it, so a read of that mount names it. */
+  const scopeOf = (host: string): { readonly scope?: string } => {
+    const page = claimedPageOf(host)
+    const token = page?.claim.onlyFrom === undefined ? undefined : protocolScopes.claimOf(page.claim.scheme)?.token
+    return token === undefined ? {} : { scope: token }
+  }
   const siteProvenance = async (origin: string, route = routeOf(origin)): Promise<SiteProvenance | null> => {
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) return null
     try {
-      return await supervisor.request({ kind: 'provenance', host: new URL(origin).hostname, partition: origin, ...route, ...inputs.choiceOf(origin) })
+      const host = new URL(origin).hostname
+      return await supervisor.request({ kind: 'provenance', host, partition: origin, ...route, ...inputs.choiceOf(origin), ...scopeOf(host) })
     } catch {
       return null
     }
