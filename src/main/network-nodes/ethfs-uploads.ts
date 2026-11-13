@@ -5,16 +5,17 @@
 // the account's next one, so a second series from the same address would sign the nonces the first still holds. The record is what `uploadStatus`
 // answers, with a plain reason for a step that failed, and what a report of the problem reads (the log line). A series the person stopped keeps its
 // account for as long as a transaction of it can still mine: one handed to the node, whose answer may be on its way, counts as one sent. The wallet holds the
-// nonces of the series in the door a site's own transaction takes its nonce through, and the record tells that door how each send ended (and that a transaction
-// it never sends was not), so a payment from the account is signed after the sent ones and never at a nonce a transaction of the series may still be mined at.
+// nonces of the series in the door a site's own transaction takes its nonce through, and the sender (`../wallet/series-sender.ts`, shared with every other series)
+// tells that door how each send ended, so a payment from the account is signed after the sent ones and never at a nonce a transaction of the series may still be mined at.
 
 import { randomUUID } from 'node:crypto'
 import { isAddressHeld } from '../standards/standard-router.js'
-import { sendOutcomeOf, siteNonces } from '../wallet/site-nonces.js'
-import type { SendOutcome, SiteNonces } from '../wallet/site-nonces.js'
+import { createSeriesRun, MINE_TIMEOUT_MS as DEFAULT_MINE_TIMEOUT_MS } from '../wallet/series-sender.js'
+import type { SeriesEnd, SeriesRun, SeriesStepState, SeriesWire } from '../wallet/series-sender.js'
+import type { SiteNonces } from '../wallet/site-nonces.js'
 
 export type StepKind = 'chunk' | 'file' | 'manifest'
-export type StepState = 'waiting' | 'sent' | 'mined' | 'failed' | 'skipped'
+export type StepState = SeriesStepState
 /** `stopping`: the person stopped the series, and a transaction of it can still mine; it ends `cancelled` once that is over. */
 export type UploadState = 'awaiting-confirmation' | 'sending' | 'done' | 'failed' | 'cancelled' | 'nothing-to-send' | 'stopping'
 
@@ -50,10 +51,7 @@ export interface UploadPorts {
 }
 
 /** The three calls a series is sent with; each is the EthFS principal's, on behalf of the site and the tab the upload serves. */
-export interface UploadWire {
-  readonly send: (raw: Uint8Array, signal: AbortSignal) => Promise<string>
-  /** `null` while the transaction is not mined. */
-  readonly receipt: (hash: string, signal: AbortSignal) => Promise<{ readonly status: number | null } | null>
+export interface UploadWire extends SeriesWire {
   readonly hasCode: (pointer: string, signal: AbortSignal) => Promise<boolean>
 }
 
@@ -76,9 +74,8 @@ export interface UploadStoreOptions {
   readonly mineTimeoutMs?: number
 }
 
-const POLL_MS = 2_000
 /** How long one transaction is waited for before the series stops. */
-export const MINE_TIMEOUT_MS = 15 * 60_000
+export const MINE_TIMEOUT_MS = DEFAULT_MINE_TIMEOUT_MS
 /** Records one site keeps, finished or not. */
 export const MAX_KEPT_PER_OWNER = 16
 /** A finished record is kept this long for `uploadStatus`. */
@@ -92,16 +89,8 @@ interface Job {
   readonly files: readonly UploadFile[]
   readonly steps: UploadStep[]
   readonly abort: AbortController
-  /** Set by a cancel that left a transaction to be waited for: no further transaction is sent. */
-  stopped: boolean
-  /** The step whose transaction is being handed to the node: the node may have it already, whether or not its answer ever arrives. */
-  sending: UploadStep | undefined
-  /** Until when the account is held for a transaction the node was handed and never answered for, after the series was stopped. */
-  holdUntil: number | undefined
-  /** The signed transactions of the series, once the wallet answered; the door holds a nonce for each until its send is told. */
-  bytes: readonly Uint8Array[]
-  /** The steps whose send the door was told about. */
-  readonly told: Set<number>
+  /** The sending of the signed transactions, which holds them and tells the door how each send ended; a record with nothing to send has none. */
+  readonly run: SeriesRun<UploadStep> | undefined
   state: Exclude<UploadState, 'stopping'>
   finishedAt: number | undefined
 }
@@ -145,12 +134,10 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
   readonly kept: (owner: string) => number
 } {
   const jobs = new Map<string, Job>()
-  const pollMs = options.pollMs ?? POLL_MS
   const mineTimeoutMs = options.mineTimeoutMs ?? MINE_TIMEOUT_MS
-  const door = options.nonces ?? siteNonces
 
   /** Whether a transaction of a series that is not in flight can still mine: one handed to the node, one sent and not seen mined, one whose hand-over was never answered. */
-  const outstanding = (job: Job): boolean => job.sending !== undefined || job.steps.some((step) => step.state === 'sent') || (job.holdUntil !== undefined && ports.now() < job.holdUntil)
+  const outstanding = (job: Job): boolean => job.run?.outstanding() ?? false
 
   const progressOf = (job: Job): UploadProgress => ({
     id: job.id,
@@ -159,19 +146,6 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     files: job.files,
     steps: job.steps.map(({ kind, pointer, hash, state, error }) => ({ kind, pointer, hash, state, error }))
   })
-
-  /** Tells the door how the send of the step `at` ended, once: the address is the signer's, spelled after the chain and a colon. */
-  function tell (job: Job, at: number, outcome: SendOutcome): void {
-    const bytes = job.bytes[at]
-    if (bytes === undefined || job.told.has(at) || job.signer === undefined) return
-    job.told.add(at)
-    door.sent(job.signer.slice(job.signer.indexOf(':') + 1), bytes, outcome)
-  }
-
-  /** Tells the door that every transaction whose send it was not told about was not sent: the series is over, and the nonces it holds for them go. */
-  function tellRest (job: Job): void {
-    for (let at = 0; at < job.bytes.length; at += 1) tell(job, at, 'not-sent')
-  }
 
   function sweep (): void {
     const time = ports.now()
@@ -187,7 +161,8 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
   function conclude (job: Job, state: Job['state']): void {
     job.state = state
     job.finishedAt = ports.now()
-    for (const step of job.steps) if (step.state === 'waiting' && step !== job.sending) step.state = 'skipped'
+    const sending = job.run?.sending()
+    for (const step of job.steps) if (step.state === 'waiting' && step !== sending) step.state = 'skipped'
   }
 
   function failStep (job: Job, at: number, reason: string): void {
@@ -198,30 +173,12 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
     conclude(job, 'failed')
   }
 
-  /** The receipt of `hash`, polled until it is mined or the wait is over; a read that fails is tried again, since the transaction is on its way regardless. */
-  async function mined (job: Job, wire: UploadWire, hash: string): Promise<{ readonly status: number | null } | 'timeout'> {
-    const until = ports.now() + mineTimeoutMs
-    for (;;) {
-      job.abort.signal.throwIfAborted()
-      try {
-        const receipt = await wire.receipt(hash, job.abort.signal)
-        if (receipt !== null) return receipt
-      } catch (error) {
-        if (job.abort.signal.aborted) throw error
-      }
-      if (ports.now() >= until) return 'timeout'
-      await ports.sleep(pollMs, job.abort.signal)
-    }
-  }
-
-  /** The signed series once the person confirmed it; undefined when it ended instead, with the record concluded. */
-  async function signed (job: Job, start: UploadStart): Promise<readonly Uint8Array[] | undefined> {
+  /** The signed series once the person confirmed it; false when it ended instead, with the record concluded. */
+  async function signed (job: Job, run: SeriesRun<UploadStep>, start: UploadStart): Promise<boolean> {
     try {
-      const raw = await start.sign(job.abort.signal)
-      job.bytes = raw
+      run.take(await start.sign(job.abort.signal))
       job.abort.signal.throwIfAborted()
-      if (raw.length !== job.steps.length) throw new Error('the wallet signed another number of transactions than were planned')
-      return raw
+      return true
     } catch (error) {
       if (job.abort.signal.aborted) throw error
       const reason = unsignedReason(error)
@@ -231,78 +188,46 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
       } else {
         failStep(job, 0, reason)
       }
-      return undefined
+      return false
+    }
+  }
+
+  /** The words of a step the series stopped on. */
+  function failureWords (end: Extract<SeriesEnd, { kind: 'failed' }>): string {
+    switch (end.why) {
+      case 'refused':
+      case 'unanswered': return plainReason(end.error)
+      case 'not-mined': return `the transaction was not mined within ${String(Math.round(mineTimeoutMs / 60_000))} minutes; it may still be, and the files after it were not sent`
+      case 'reverted': return 'the transaction was mined and reverted'
+      case 'no-status': return 'the transaction was mined with no status'
+      case 'held-back': return end.reason ?? 'the series was stopped before this step'
     }
   }
 
   /** The send of a step failed after the person stopped the series: the account is free unless the node may have the transaction all the same, which only a timeout leaves open. */
-  function unansweredWhileStopped (job: Job, step: UploadStep, at: number, error: unknown): void {
-    const code = typeof error === 'object' && error !== null ? (error as { code?: unknown }).code : undefined
-    if (code !== 'timeout') {
-      step.state = 'skipped'
-      ports.log(`ethfs: upload ${job.id.slice(0, 8)} was stopped while step ${String(at + 1)} of ${String(job.steps.length)} was being sent, and the node refused it: ${plainReason(error)}`)
+  function stoppedDuringSend (job: Job, during: { readonly at: number, readonly error: unknown, readonly unanswered: boolean }): void {
+    const where = `ethfs: upload ${job.id.slice(0, 8)} was stopped while step ${String(during.at + 1)} of ${String(job.steps.length)} was being sent, and the node`
+    if (!during.unanswered) {
+      ports.log(`${where} refused it: ${plainReason(during.error)}`)
       return
     }
-    step.state = 'failed'
-    step.error = plainReason(error)
-    job.holdUntil = ports.now() + mineTimeoutMs
-    ports.log(`ethfs: upload ${job.id.slice(0, 8)} was stopped while step ${String(at + 1)} of ${String(job.steps.length)} was being sent, and the node did not answer: ${step.error}`)
+    const step = job.steps[during.at] as UploadStep
+    step.error = plainReason(during.error)
+    ports.log(`${where} did not answer: ${step.error}`)
   }
 
-  async function run (job: Job, start: UploadStart): Promise<void> {
-    const { wire } = start
+  /** The sender has set each step's state; the words and the conclusion of the record are this module's. */
+  function ended (job: Job, end: SeriesEnd): void {
+    if (end.kind === 'done') conclude(job, 'done')
+    else if (end.kind === 'failed') failStep(job, end.at, failureWords(end))
+    else if (end.during !== undefined) stoppedDuringSend(job, end.during)
+  }
+
+  async function sendAll (job: Job, run: SeriesRun<UploadStep>, start: UploadStart): Promise<void> {
     try {
-      const raw = await signed(job, start)
-      if (raw === undefined) return
+      if (!await signed(job, run, start)) return
       job.state = 'sending'
-      for (const [at, step] of job.steps.entries()) {
-        job.abort.signal.throwIfAborted()
-        // A stopped series sends nothing more, also when the cancel came between a receipt and the next send (a reverted chunk is looked up first).
-        if (job.stopped) return
-        let hash: string
-        job.sending = step
-        try {
-          hash = await wire.send(raw[at] as Uint8Array, job.abort.signal)
-        } catch (error) {
-          tell(job, at, sendOutcomeOf(error))
-          if (job.stopped) {
-            unansweredWhileStopped(job, step, at, error)
-            return
-          }
-          if (job.abort.signal.aborted) throw error
-          // A send that timed out may be in the node's pool all the same, so the account stays held for as long as it can mine.
-          if (typeof error === 'object' && error !== null && (error as { code?: unknown }).code === 'timeout') job.holdUntil = ports.now() + mineTimeoutMs
-          failStep(job, at, plainReason(error))
-          return
-        } finally {
-          job.sending = undefined
-        }
-        tell(job, at, 'sent')
-        step.hash = hash
-        step.state = 'sent'
-        const receipt = await mined(job, wire, hash)
-        if (job.stopped) {
-          // Cancelled while this transaction was out: it is waited for so the account stays held until it is mined, and nothing after it is sent.
-          step.state = receipt === 'timeout' ? 'failed' : receipt.status === 1 ? 'mined' : 'failed'
-          return
-        }
-        if (receipt === 'timeout') {
-          failStep(job, at, `the transaction was not mined within ${String(Math.round(mineTimeoutMs / 60_000))} minutes; it may still be, and the files after it were not sent`)
-          return
-        }
-        if (receipt.status === 1) {
-          step.state = 'mined'
-          continue
-        }
-        // A data contract another transaction deployed in the meantime reverts this one, and the chunk is there all the same.
-        if (step.kind === 'chunk' && receipt.status === 0 && await wire.hasCode(step.pointer, job.abort.signal).catch(() => false)) {
-          step.state = 'mined'
-          continue
-        }
-        failStep(job, at, receipt.status === 0 ? 'the transaction was mined and reverted' : 'the transaction was mined with no status')
-        return
-      }
-      conclude(job, 'done')
+      ended(job, await run.send())
     } catch (error) {
       if (job.finishedAt !== undefined) return
       if (!job.abort.signal.aborted) {
@@ -312,38 +237,37 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
       }
       conclude(job, 'cancelled')
     } finally {
-      tellRest(job)
-      // The record is kept for an hour, and a series carries up to 17 MB of signed bytes that nothing reads now.
-      job.bytes = []
+      run.release()
     }
   }
 
   return {
     start (owner, start) {
       sweep()
-      const job: Job = {
-        id: randomUUID(),
-        owner,
-        signer: start.signer,
-        chainId: start.chainId,
-        files: start.files,
-        steps: start.steps.map((step) => ({ kind: step.kind, pointer: step.pointer, hash: null, state: 'waiting', error: null })),
-        abort: new AbortController(),
-        stopped: false,
-        sending: undefined,
-        holdUntil: undefined,
-        bytes: [],
-        told: new Set(),
-        state: 'awaiting-confirmation',
-        finishedAt: undefined
-      }
+      const steps: UploadStep[] = start.steps.map((step) => ({ kind: step.kind, pointer: step.pointer, hash: null, state: 'waiting', error: null }))
+      const abort = new AbortController()
+      const run = createSeriesRun(ports, options, {
+        steps,
+        // The door spells the address after the chain and a colon in the signer.
+        address: start.signer.slice(start.signer.indexOf(':') + 1),
+        signal: abort.signal,
+        wire: start.wire,
+        hooks: {
+          // A data contract another transaction deployed in the meantime reverts this one, and the chunk is there all the same.
+          afterReceipt: async (at, _receipt, signal) => {
+            const step = steps[at] as UploadStep
+            return step.kind === 'chunk' && await start.wire.hasCode(step.pointer, signal).catch(() => false)
+          }
+        }
+      })
+      const job: Job = { id: randomUUID(), owner, signer: start.signer, chainId: start.chainId, files: start.files, steps, abort, run, state: 'awaiting-confirmation', finishedAt: undefined }
       jobs.set(job.id, job)
-      run(job, start).catch((error: unknown) => { console.error('[ethfs] an upload task failed after its own handling:', error) })
+      sendAll(job, run, start).catch((error: unknown) => { console.error('[ethfs] an upload task failed after its own handling:', error) })
       return progressOf(job)
     },
     finished (owner, chainId, files) {
       sweep()
-      const job: Job = { id: randomUUID(), owner, signer: undefined, chainId, files, steps: [], abort: new AbortController(), stopped: false, sending: undefined, holdUntil: undefined, bytes: [], told: new Set(), state: 'nothing-to-send', finishedAt: ports.now() }
+      const job: Job = { id: randomUUID(), owner, signer: undefined, chainId, files, steps: [], abort: new AbortController(), run: undefined, state: 'nothing-to-send', finishedAt: ports.now() }
       jobs.set(job.id, job)
       return progressOf(job)
     },
@@ -357,16 +281,16 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
       if (job === undefined || job.owner !== owner) return undefined
       if (!inFlight(job)) return false
       // A transaction handed to the node or already sent is waited for to the end: the abort would cut that wait and free the account while the transaction may mine.
-      const pending = job.sending !== undefined || job.steps.some((step) => step.state === 'sent')
+      const pending = job.run?.pending() ?? false
       conclude(job, 'cancelled')
-      if (pending) job.stopped = true
+      if (pending) job.run?.stop()
       else job.abort.abort()
       return true
     },
     holds: (signer) => holding(signer).length > 0,
     stopping: (signer) => {
       const held = holding(signer)
-      return held.length > 0 && held.every((job) => job.stopped && !inFlight(job))
+      return held.length > 0 && held.every((job) => job.run?.stopped() === true && !inFlight(job))
     },
     unanswered: (signer) => {
       const held = holding(signer)

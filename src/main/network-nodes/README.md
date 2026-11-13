@@ -20,7 +20,8 @@ network, and [`main-nodes.ts`](main-nodes.ts) gives it Electron's sessions and t
 **Tied to Electron.** Only `main-nodes.ts`. The rest runs under plain vitest, over the fetch it is given.
 
 **What it depends on.** [`../standards/`](../standards/) (the provider type, the environment of a built-in provider, the router's `callInternal` and its mark of a `limit` that is a wait for the account),
-[`../wallet/site-nonces.ts`](../wallet/site-nonces.ts) (the door a series tells how each send ended, and how a failed send is read),
+[`../wallet/series-sender.ts`](../wallet/series-sender.ts) (the loop that sends a signed series, which the EthFS record words and concludes) and
+[`../wallet/site-nonces.ts`](../wallet/site-nonces.ts) (the door a series tells how each send ended: the type the record passes on),
 [`../../wallet/eth/chainlink.ts`](../../wallet/eth/chainlink.ts) (the feeds, and what makes an answer a price),
 [`../route/`](../route/) (`own-requests.ts`, the tunnel's route for a node), [`../verifier/node-route.ts`](../verifier/node-route.ts)
 (the setting that sends the nodes through the tunnel), [`../../protocols/`](../../protocols/), [`../../payments/clients/`](../../payments/clients/)
@@ -71,7 +72,8 @@ the router as `internal:ethfs` for the site served, so the person's order of Eth
 apply to it without a line of its own; the router's reduction of a provider's error to a fixed wording means the plain reason of a refusal
 or a failed step goes to the log (`ethfs: ...`), which `orivon://report` reads. The upload call answers once the series is planned: the record it
 makes asks the person for the whole series, the only question, with a call of its own, so the planning is not taken from the time a sheet has,
-and then runs the sending in the background, a transaction after the one before was mined, so one call never waits past the router's 60 seconds.
+and then runs the sending in the background through the wallet's shared sender, a transaction after the one before was mined, so one call never waits past the router's 60 seconds.
+The record keeps its own words, ids, owner checks, kept hour and the hold an account has on its nonces; the sender keeps the order, the bound on the wait for a block and what the door is told.
 A series takes the account's next nonces, so one account has one record awaiting its confirmation or sending at a time, whichever site asks. The
 record of an upload is in memory, answered to the site that started it alone.
 
