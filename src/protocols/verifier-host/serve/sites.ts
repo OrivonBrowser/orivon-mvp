@@ -44,6 +44,12 @@ export const MAX_SITES = 64
 const ABORT_GRACE_MS = 200
 /** Names being proven at once. The rest wait, inside their own deadline. */
 export const MAX_CONCURRENT_MOUNTS = 4
+/**
+ * Of `MAX_CONCURRENT_MOUNTS`, the places only the mount of a page the person asked to open may take: the names a page's own files or frames ask for
+ * stop at the rest, so a page that names many slow names cannot keep the person's next page waiting behind them. Provisional: one in four is what
+ * keeps the others' pace close to what it was, and a measured load of a busy page would settle it.
+ */
+export const PAGE_MOUNT_ROOM = 1
 /** How many names one principal's reads may have being proven at once, in a table that gives each partition a share: a principal that asks for many names nobody serves fills its own queue, not the slots every other principal's reads wait for. */
 export const MAX_MOUNTS_PER_PRINCIPAL = 1
 
@@ -77,6 +83,8 @@ export class Sites {
   /** In order of last use, oldest first. */
   private readonly entries = new Map<string, Entry>()
   private readonly mounting = new Slots(MAX_CONCURRENT_MOUNTS)
+  /** The mounts of anything but a page the person opened, in front of `mounting`: they leave its last `PAGE_MOUNT_ROOM` places free. */
+  private readonly otherMounting = new Slots(MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM)
   /** The queue in front of `mounting` of each partition that has a mount running or waiting, when each partition has a share of it. */
   private readonly turns = new Map<string, { readonly slots: Slots, users: number }>()
   /** `proveNow` asks one name at a time: a round of update checks holds one of the mount slots however many apps are open, so a page load never waits behind it. */
@@ -131,9 +139,11 @@ export class Sites {
    * A mount in a partition records its steps whoever asks for it (a shell read, an update check, a page load), and tells no one. A page
    * load (`fresh`) claims the steps of the mount it starts or joins, from the first of them, and the server then lists the document's own
    * step in them and ends them. One served from a mount whose load already ended, or whose mount no page load claimed was over for longer than `JUST_OVER_MS`, starts a load of its own, with no step but its page's.
+   * `lane` is `'page'` for a page the person asked to open: the mount it starts proves the name in the places kept for it, and asks an installed
+   * resolver for room as such. A request that joins a mount already running keeps the lane that mount started with.
    */
-  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad): Promise<SiteRecord> {
-    if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS)
+  async get (host: string, partition: string | undefined, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, fixed?: FixedLoad, lane?: SiteLane): Promise<SiteRecord> {
+    if (partition === undefined) return await this.mount(host, undefined, choice, fixed, NO_PROGRESS, lane)
     const key = this.keyOf(partition, host, choice)
     let current = this.entries.get(key)
     if (fresh && current?.good !== undefined && (current.moved !== undefined || current.good.site.hasNewer?.() === true || this.remount(current.good.site, partition))) {
@@ -167,7 +177,7 @@ export class Sites {
     if (open?.moved !== undefined && open.retryAt !== undefined && open.retryAt > now) throw moved()
     const progress = this.steps.recorded(fixed === undefined)
     if (fresh && progress !== NO_PROGRESS) this.steps.claim(progress, host, partition) // a page load starts this mount: main sees it from its first step
-    const mounted = this.mount(host, partition, choice, fixed, progress)
+    const mounted = this.mount(host, partition, choice, fixed, progress, lane)
     const settled = open?.good === undefined ? mounted : mounted.then((found) => {
       if (open.good === undefined || servedAs(found) === servedAs(open.good)) return found
       open.moved = found
@@ -360,6 +370,11 @@ export class Sites {
     return new CrossCheck(source, () => typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs, this.now)
   }
 
+  /** Runs `task` in one of the places for mounts: any of them for a page the person opened, and the ones `PAGE_MOUNT_ROOM` leaves for every other. */
+  private async inPlace<T> (lane: SiteLane | undefined, task: () => Promise<T>): Promise<T> {
+    return lane === 'page' ? await this.mounting.run(task) : await this.otherMounting.run(async () => await this.mounting.run(task))
+  }
+
   /** Runs `task` after the earlier mounts of `partition` when each partition has a share, and at once otherwise. */
   private async inTurn<T> (partition: string | undefined, task: () => Promise<T>): Promise<T> {
     if (partition === undefined || this.mountsPerPartition === undefined) return await task()
@@ -378,7 +393,7 @@ export class Sites {
   }
 
   /** `progress`: where the mount lists its steps (`PageLoadSteps.recorded`); an update check's re-prove and a mount nobody records list none. */
-  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress): Promise<SiteRecord> {
+  private async mount (host: string, partition: string | undefined, choice: LoadChoice, fixed: FixedLoad | undefined, progress: LoadProgress, lane?: SiteLane): Promise<SiteRecord> {
     const stopConnecting = this.steps.listConnecting(progress)
     const controller = new AbortController()
     const timeoutMs = typeof this.timeoutMs === 'function' ? this.timeoutMs() : this.timeoutMs
@@ -388,10 +403,10 @@ export class Sites {
     let timer: ReturnType<typeof setTimeout> | undefined
     let stage: MountStage = 'waiting for a free slot'
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
-    const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.mounting.run(async () => {
+    const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
       controller.signal.throwIfAborted()
       stage = 'proving the name'
-      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)
+      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress, lane === undefined ? undefined : { lane })
       stage = 'loading its content'
       const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
         order,
@@ -435,9 +450,12 @@ export class Sites {
 
 }
 
+/** The lane a mount serves when the person asked to open the page it is for; a mount for anything else has none. */
+export type SiteLane = 'page'
+
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
-  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice, lane?: SiteLane) => Promise<SiteRecord>
   /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
   held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
 }
