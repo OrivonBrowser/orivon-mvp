@@ -51,7 +51,7 @@ describe('verifierContentAddress', () => {
     const choiceOf = vi.fn((origin: string) => origin === 'https://pick.eth' ? { loadFrom: 'swarm-node', crossCheck: true as const } : {})
     const requests = createVerifierRequests({ startHost: () => {}, listeningGate: gate, supervisor: () => ({ request }) as unknown as HostSupervisor, choiceOf, profileOf: () => undefined, throughTunnel: () => false, generationOf: () => 0, noteKept: () => {} })
     await expect(requests.verifierContentAddress('https://pick.eth')).rejects.toThrow('stop here')
-    expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'pick.eth', partition: 'https://pick.eth', loadFrom: 'swarm-node', crossCheck: true }, expect.any(Number))
+    expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'pick.eth', partition: 'https://pick.eth', loadFrom: 'swarm-node', crossCheck: true, lane: 'page' }, expect.any(Number))
     await expect(requests.verifierContentAddress('https://other.eth', 'https://app.example')).rejects.toThrow('stop here')
     expect(request).toHaveBeenLastCalledWith({ kind: 'mount', host: 'other.eth', partition: 'https://app.example' }, expect.any(Number))
   })
@@ -90,6 +90,17 @@ describe('verifierContentAddress', () => {
     expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'mount', only: 'ipfs', latest: true }), expect.any(Number))
     await expect(requests.verifierContentAddress('https://app.eth')).rejects.toThrow('stop here')
     expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ latest: expect.anything() }), expect.any(Number))
+  })
+
+  it('marks the loader\'s own first look at an origin as the page the person asked to open, and no check of the name and no lookup in another partition', async () => {
+    const { request, requests, gate } = setup()
+    gate.listening()
+    await expect(requests.verifierContentAddress('https://app.eth')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ kind: 'mount', lane: 'page' }), expect.any(Number))
+    await expect(requests.verifierContentAddress('https://app.eth', undefined, true)).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ lane: expect.anything() }), expect.any(Number))
+    await expect(requests.verifierContentAddress('https://app.eth', 'https://page.example')).rejects.toThrow('stop here')
+    expect(request).toHaveBeenLastCalledWith(expect.not.objectContaining({ lane: expect.anything() }), expect.any(Number))
   })
 
   it('asks nothing of the host for an origin no protocol serves', async () => {

@@ -5,7 +5,7 @@
 `embed.ts` (`capabilities.web.embed`) and `media.ts` (`capabilities.media`), the last two split out of it under
 Rule 2. The three integration fields are `integrations.ts` (the common members, the Account type and
 `declarationHashOf`), `integration-types.ts` (the other seventeen types), `integration-values.ts` (the value checks they
-share), `standards.ts` and `widgets.ts`. `capabilities.clipboard` is still refused: it has no app door.
+share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `standards.ts` and `widgets.ts`. `capabilities.clipboard` is still refused: it has no app door.
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads),
@@ -37,6 +37,13 @@ lock out a site another Orivon version installed; a skipped entry is never loade
 holds for a widget with a member this build lacks. The `hid` filters of an `account` go through `devices.ts`, the same check as
 `capabilities.devices`. A path is checked as `entry` is and must stay inside the bundle; that it is also listed in
 `assets` is not checked here, because membership is the fetch step's job.
+
+**The `contracts` of a name resolver are read for their form only.** `name-call-contracts.ts` reads exactly the members
+`NameCallContract`, `NameCallFunction` and `NameCallRead` have (the parity guard checks the key lists), with each address and code hash in lower-case
+hexadecimal, so the one declaration has one hash. A member this build does not know, or a shape, part or kind it lacks, skips the entry
+(a later Orivon may add one); a value of the wrong form rejects the manifest. The loader keeps only a generous cap on how long a list may be
+(`MAX_LIST`). Which contracts may be declared, how many, which functions and whether the chain bears them out is the install's
+(`src/main/integrations/conformance-at-install.ts`), so the loader imports nothing of the wallet and a limit changes in one place.
 
 **A pinned manifest is read again leniently** (`parseManifest(text, { pinned: true })`, used for the pinned
 bundle at serve time, in the update decision and for a consent kept across a restart). An earlier build ignored

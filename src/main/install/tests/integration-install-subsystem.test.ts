@@ -6,7 +6,7 @@ import type { App } from 'electron'
 
 // Everything the subsystem reaches is replaced by a stub that does nothing, except the registry that publishes what it builds and the store of the
 // releases owed: the subject is what the subsystem gives the install, and when it asks it to release what a site is owed.
-const built = vi.hoisted(() => ({ deps: undefined as undefined | Record<string, unknown>, calls: [] as string[] }))
+const built = vi.hoisted(() => ({ deps: undefined as undefined | Record<string, unknown>, calls: [] as string[], rpc: vi.fn() }))
 
 vi.mock('electron', () => ({ session: { defaultSession: { webRequest: { onHeadersReceived: vi.fn(), onBeforeRequest: vi.fn(), onBeforeSendHeaders: vi.fn() } } } }))
 vi.mock('../../shell/question/ask-question.js', () => ({ askQuestion: vi.fn() }))
@@ -22,7 +22,7 @@ vi.mock('../../builtin-web3/grants.js', () => ({ seedWeb3Grant: vi.fn(() => { bu
 vi.mock('../../integrations/restore-standards.js', () => ({ restoreInstalledStandards: vi.fn(async () => { built.calls.push('standards restored') }) }))
 vi.mock('../../dashboard/widget-entries.js', () => ({ createWidgetAdder: vi.fn(() => ({})) }))
 vi.mock('../../standards/hosted-providers.js', () => ({ hostedChannelsOf: vi.fn() }))
-vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierNameOwner: vi.fn() }))
+vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(), verifierDnslinkValues: vi.fn(), verifierNameOwner: vi.fn(), verifierEthRpc: built.rpc }))
 vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))
 vi.mock('../../standards/decoder-runner.js', () => ({ createDecoderRunner: vi.fn() }))
 vi.mock('../../../protocols/builtin.js', () => ({ BUILTIN_ADDRESSES: { routedSuffixes: () => [] } }))
@@ -85,5 +85,15 @@ describe('the integration install subsystem', () => {
     await integrationInstallSubsystem.afterReady?.(private_.ctx)
     ;(built.deps?.['owed'] as { add: (origin: string) => void }).add('https://a.example')
     expect(existsSync(join(private_.userData, 'integrations', RELEASES_OWED_FILE))).toBe(false)
+  })
+
+  it('gives the install the person\'s own node to read the contracts of a name resolver through, on behalf of the site and with the answer\'s proof', async () => {
+    const { ctx } = started(false)
+    await integrationInstallSubsystem.afterReady?.(ctx)
+    built.rpc.mockResolvedValueOnce({ ok: true, result: '0x6001', answeredBy: { proven: true, block: 7 } })
+    const chain = built.deps?.['chain'] as { provenRead: (fn: string, args: readonly unknown[], options: Record<string, unknown>) => Promise<{ value: Uint8Array, proven: boolean, block?: number }> }
+    const answer = await chain.provenRead('getCode', [`0x${'11'.repeat(20)}`, 'latest'], { caller: 'internal:browser', onBehalfOf: 'https://site.example', signal: new AbortController().signal, deadlineMs: 1000 })
+    expect(built.rpc).toHaveBeenCalledWith(expect.any(String), 'eth_getCode', [`0x${'11'.repeat(20)}`, 'latest'], 1000, undefined, expect.any(AbortSignal), undefined)
+    expect(answer).toEqual({ value: Uint8Array.from([0x60, 0x01]), proven: true, block: 7 })
   })
 })

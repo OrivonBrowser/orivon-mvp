@@ -20,6 +20,7 @@ import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, 
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
+import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { siteOf } from './page-rows.js'
 import { groupRowsOf } from './use-groups.js'
 import type { UseGroupRow, UseGroupSettings } from './use-groups.js'
@@ -278,6 +279,12 @@ function netNeedOf (first: IntegrationEntry, id: string): { readonly server: str
   return { server, why: declared?.why }
 }
 
+/** The words of the grant that reads a resolver's declared contracts; the id itself when the row no longer declares any. */
+function nameCallsWordsOf (entry: IntegrationEntry): string {
+  const declaration = entry.declaration
+  return declaration?.type === 'name-resolution' && declaration.contracts !== undefined && declaration.contracts.length > 0 ? nameCallsRow(declaration.contracts).words : NAME_CALLS_GRANT_ID
+}
+
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
   return (grant?.grants ?? []).map((item) => {
     const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
@@ -286,7 +293,7 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
     const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : item.id,
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
       ...(detail === undefined ? {} : { detail }),
       risk: item.risk,
       optional: item.optional,

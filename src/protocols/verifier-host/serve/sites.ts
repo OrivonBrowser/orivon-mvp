@@ -295,11 +295,11 @@ export class Sites {
    * has a new version): `get`'s answer, or the record a background re-prove found on other bytes. The document's own files and its
    * evidence stay with `get` and `current`.
    */
-  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    if (partition === undefined) return await this.get(host, partition, retry, false, choice)
+  async latest (host: string, partition: string | undefined, retry = false, choice: LoadChoice = NO_CHOICE, lane?: SiteLane): Promise<SiteRecord> {
+    if (partition === undefined) return await this.get(host, partition, retry, false, choice, undefined, lane)
     let record: SiteRecord
     try {
-      record = await this.get(host, partition, retry, false, choice)
+      record = await this.get(host, partition, retry, false, choice, undefined, lane)
     } catch (error) {
       const moved = this.entries.get(this.keyOf(partition, host, choice))?.moved
       if (moved === undefined) throw error
@@ -501,7 +501,7 @@ export interface FixedSites {
 
 /** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
 export interface ServedSites extends SiteSource {
-  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice) => Promise<SiteRecord>
+  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice, lane?: SiteLane) => Promise<SiteRecord>
   /** The load the files a page asks for after its document are counted on (`Sites.documentLoad`); a table that counts none leaves it out. */
   documentLoad?: (host: string, partition: string, route?: FetchRoute) => LoadProgress | undefined
 }

@@ -228,7 +228,7 @@ one window's tab close tear down handles a tab in another window still holds. `t
 `wireView()` calls into it from the `did-navigate` and `'destroyed'` handlers, where a document's
 count moves; both run unconditionally, ahead of the handlers' own `shown()` gate, because a
 parked or background view's navigation changes this count
-exactly as a visible one's does.
+exactly as a visible one's does. `hasOpenDocument(origin)` answers whether any is counted, and it is already false when the broker is told the visit ended: the wallet reads that to tell a grant that ended with the site's last page from one the person removed.
 
 **[`tabs.ts`](tabs.ts): `TabManager`'s `ctx`.** `ctx.broker` decides the `fetch()`-routing flag
 at every `makeTabView` call (`ADR-0017`) and may be `undefined`, in which case the flag is never

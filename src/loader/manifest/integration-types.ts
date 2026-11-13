@@ -10,6 +10,7 @@ import { validateSchemeName } from './capabilities.js'
 import { address, bundlePath, checkStandardCode, compact, httpsUrl, optionalText, present, requiredText, sha256, skip, standardCode, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
 import { describeValue, extraKey, isRecord, reject } from './manifest.js'
+import { readNameCallContracts } from './name-call-contracts.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
@@ -88,9 +89,8 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
       namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true),
       codes: stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got ${describeValue(item)}`) })
     })
-    // The member is named so the contract and the loader agree, and no value is read until the install checks that vet a declaration exist: an entry that carries one is skipped.
-    if (present(raw, 'contracts') !== undefined) skip(`${path}.contracts: this build does not read it yet`)
-    return own
+    // Only the form is read here; the install vets what a declaration claims and bears it out against the chain.
+    return compact({ ...own, contracts: readNameCallContracts(raw, path) })
   },
   'data-gathering': (raw, path) => {
     const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)

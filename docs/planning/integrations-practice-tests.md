@@ -11127,6 +11127,69 @@ PT-FX-128-1  An allowed site whose own worker keeps what it fetches shows the ch
   Evidence:  A screenshot of the page and the Cache Storage list at steps 3 and 5
   Status:    open
 ````
+### OGP-1 The question for a names code lists each name resolver with the endings it serves
+
+````
+PT-OGP-1-1  A site's question for names lists Orivon's ENS resolver and an installed resolver, each with its endings, and the answer follows the ending, on Windows and macOS
+  Added:     2026-11-13, OGP-1, branch wip/int-OGP-1
+  Check:     That the question a site is asked before it may look up names names every name resolver that answers, each with the endings it serves and its connection level, and says that the ending of a name picks who answers it; and that the install question of a resolver says that sites already allowed to look up names will reach it
+  Why here:  The spec draws the question in one window size and one font on Linux, with a fixture resolver. Only a real Windows and macOS window shows whether the lines read whole at the widths and fonts of each system, and only a real resolver for a real ending shows that the line names the one that then answers
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site that offers a name resolver for an ending of its own (for example .alt) and a second Web3site that asks for NAMES_0_1 and then looks up a name of that ending and one ending in .eth
+  Steps:     1. Open the site that offers the resolver, add it from the question and answer Later to the restart. Read the line under the resolver's row before pressing Add. 2. Restart the browser. 3. Open the second site and read its question for names before answering. 4. Press Allow on this site. Look up a name of the resolver's ending and then a .eth name, and read which provider the second site reports as the answerer
+  Expected:  Step 1: the row of the resolver says that sites already allowed to look up names will reach it for the endings it serves, naming them. Step 3: one line for Orivon's ENS resolver for .eth and one for the resolver for its ending, each with its place and connection level, then the line that the ending of a name picks who answers it; no line is cut and the buttons are in view. Step 4: the name of the resolver's ending is answered by that resolver and the .eth name by Orivon's ENS resolver
+  Failure:   A question that names Orivon's ENS resolver alone while the resolver answers, a line cut at the card's edge, a button out of view, a name answered by a provider the question did not name for its ending
+  Evidence:  A screenshot of the install question and of the names question, and the report of the provider that answered each name
+  Status:    open
+````
+### OGP-3f A site's series of Ethereum transactions is confirmed once, sent in order and stopped when asked
+
+````
+PT-OGP-3f-1  A series a site asks for is mined in the order signed on a real node, and a stop between two steps sends nothing more
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That the transactions of a series are signed at one confirmation, handed to a real node one after the other (each after the receipt of the one before), and that a stop made while the first waits for a block ends the series with the second never sent
+  Why here:  The unit tests answer the node with a fixture that mines when told; only a node that mines when the tester says shows the order of the sends, the wait for a receipt and what a stop does while a transaction is out, and only a real chain shows that the signed bytes are accepted
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with the light client off. An anvil devnet (chain 31337, no automatic mining) funded for the Account's address and first in the Ethereum order of Integrations. A localhost site that asks for the `series` group of ETH_0_1 and calls sendSeries with three steps (a transfer to a second address, then two calls of a deployed test contract), each with a label
+  Steps:     1. Open the site, allow the `series` group and call sendSeries; read the sheet and press Send all. 2. Read the call's answer, then call seriesStatus with its id every second. 3. With `cast rpc evm_mine`, mine one block, read seriesStatus, and call `cast nonce <address>` and `cast block 1 --json`. 4. Call sendSeries again with the same three steps once the first series is over; press Send all, then call seriesCancel before mining; read seriesStatus, then mine one block and read it again until it ends
+  Expected:  Step 1: one sheet lists the three steps in order with the totals above them (steps, gas, amount, the most the series can cost, nonces 0 to 2), and one press signs all three. Step 2: the answer is an id and the state "sending" with no signed transaction in it, and the node holds one transaction. Step 3: the node's count is 1 and block 1 holds the transfer; the status names step 1 mined with its block and cost and, after a moment, the next transaction is out. Mining on until all are in blocks ends the series "done" with three mined steps and nonces 0, 1 and 2. Step 4: seriesCancel answers true and the state reads "stopping" while the first transaction is waited for; after the block it reads "cancelled" with step 1 mined and steps 2 and 3 skipped, and the node never holds the second transaction
+  Failure:   Two transactions in the node before the first is mined: the sender did not wait for the receipt. A second transaction after the stop: the stop is not read before the send. Nonces that do not follow one another: the first step's place was not the next count of the address. A status with the bytes of a transaction in it: the record answers more than it should
+  Evidence:  The screenshot of the sheet, the output of seriesStatus at each step, `cast nonce` and `cast block 1 --json`, and the node's log of the transactions it received
+  Status:    open
+
+PT-OGP-3f-2  The sheet of a series of eight steps reads whole on Windows and macOS, with a step that waits on a condition
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That the sheet of a series of the most steps allowed, with long labels, a condition on one step and a balance that may not cover every step, shows every line whole and keeps the Send all and Reject buttons in view
+  Why here:  The unit tests check the words and rows of the sheet; only a real Windows and macOS window, at the fonts and sizes of each system, shows whether eight steps, a condition line and the chips fit the card, wrap or scroll without cutting a line
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, with a devnet or a test network first in the Ethereum order and the Account holding less than the series can cost. A localhost site that asks for the `series` group and calls sendSeries with eight steps, each labelled with eighty characters, one of them with a condition on an ownerOf call of a deployed test token
+  Steps:     1. Open the site, allow the `series` group and call sendSeries. 2. Read the sheet from its top to its last line, scrolling if it scrolls, and take a screenshot at each scroll position. 3. Press Reject, then call it again and press Send all
+  Expected:  Step 2: the totals lead (network, from, steps 8, gas, fee, most it can cost, nonces 0 to 7), then eight steps, each with its label whole or wrapped and its gas, then the line "Sent only if ownerOf(uint256) on <address> still answers <address>", then a chip that the balance may not cover every step; no line is cut at the card's edge and the two buttons are in view at every scroll position. Step 3: the first answer is the refusal "closed" with nothing signed, and the second signs and sends
+  Failure:   A line cut at the edge, a label that pushes a button out of view or a condition line that is missing: the sheet draws more or fewer lines than the series has. A sheet with only seven steps listed: the body is cut short and the person confirms what they were not shown
+  Evidence:  The screenshots of the sheet at each scroll position on both systems and the two answers of step 3
+  Status:    open
+
+PT-OGP-3f-3  A series does not send anything once the browser has been restarted, and nothing is sent twice
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That a series whose first transaction is out when the browser quits is not continued after the restart, and that the node never receives any transaction of it twice
+  Why here:  The unit tests stop the record in the same process and read a second fixture; only a real quit of the browser and a real node show that nothing survives the restart and that the node's mempool and blocks hold exactly what was sent
+  Setup:     The setup of PT-OGP-3f-1, with the same profile kept for the relaunch
+  Steps:     1. Call sendSeries with three steps and press Send all. 2. With the first transaction waiting in the node, quit the browser. 3. Mine one block with `cast rpc evm_mine`. 4. Launch the browser again on the same profile, open the site and call seriesStatus with the id of step 1. 5. Mine two more blocks and read `cast nonce <address>` and `cast tx` for each hash the node has seen
+  Expected:  Step 4: seriesStatus answers null. Step 5: the count of the address is 1, the node saw one transaction of the series and no other, and no step is sent after the restart
+  Failure:   A count above 1 or a second transaction in the node log: the series went on after the quit. A hash seen twice: a step was sent again after the restart
+  Evidence:  The node's log of the transactions it received, `cast nonce` and the answer of seriesStatus
+  Status:    open
+````
+
+````
+PT-OGP-3f-4  A series goes on when the site's last page closes under a this-time grant, and stops when the person removes the grant
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That a series confirmed under "Only this time" is sent to its end after its tab closes, that the grant the person removes in Settings while the tab is open stops it at the next step with the words for a removed permission, and that a remembered grant removed mid-run stops it too
+  Why here:  The unit tests move a fake broker and a fake count of open pages; only the real browser orders the close of the last tab, the end of the this-time grant and the person's removal as the series meets them, with a real node that mines when told
+  Setup:     The setup of PT-OGP-3f-1, with the site's grant of the `series` group answered "Only this time" for steps 1 and 2 and "Remember" for step 3
+  Steps:     1. Call sendSeries with three steps and confirm, with the node holding every block. 2. Close the site's only tab, then mine one block, and from a second tab on the same profile (the site is not open) read the node: `cast nonce <address>` after each further block. 3. Repeat steps 1 and 2's start, but instead of closing the tab, open Settings in a second tab, remove the site's permission for the series group, then mine one block and read seriesStatus from the site's tab. 4. Repeat with a remembered grant: remove it in Settings mid-run with the site's tab closed, mine one block, and open the site and read seriesStatus
+  Expected:  Step 2: every block mines the next transaction, the count rises to 3 and no stop is told. Step 3: after the block the first step is mined, the second is skipped, and its reason reads "you removed the site's permission, so this step was not sent", and the node's count stays at 1. Step 4: the same stop, and the count stays at 1
+  Failure:   A series that stops with a removed-permission sentence after the tab closed under a this-time grant: the end of the visit is read as a removal. A series that goes on after the person removed the grant: the removal is read as the end of the visit
+  Evidence:  `cast nonce` after each block, the answers of seriesStatus, and the screenshot of Settings after the removal
+  Status:    open
+````
 ### OGP-5a Other lookups of a name resolver never leave the page the person opens without room
 
 ````
@@ -11141,17 +11204,57 @@ PT-OGP-5a-1  A real page that names dozens of slow names of one resolver's names
   Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the text of the last loads in the report
   Status:    open
 ````
-### OGP-1 The question for a names code lists each name resolver with the endings it serves
+### OGP-5b A page-hosted integration gets the page the person opens before the other calls waiting for it
 
 ````
-PT-OGP-1-1  A site's question for names lists Orivon's ENS resolver and an installed resolver, each with its endings, and the answer follows the ending, on Windows and macOS
-  Added:     2026-11-13, OGP-1, branch wip/int-OGP-1
-  Check:     That the question a site is asked before it may look up names names every name resolver that answers, each with the endings it serves and its connection level, and says that the ending of a name picks who answers it; and that the install question of a resolver says that sites already allowed to look up names will reach it
-  Why here:  The spec draws the question in one window size and one font on Linux, with a fixture resolver. Only a real Windows and macOS window shows whether the lines read whole at the widths and fonts of each system, and only a real resolver for a real ending shows that the line names the one that then answers
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site that offers a name resolver for an ending of its own (for example .alt) and a second Web3site that asks for NAMES_0_1 and then looks up a name of that ending and one ending in .eth
-  Steps:     1. Open the site that offers the resolver, add it from the question and answer Later to the restart. Read the line under the resolver's row before pressing Add. 2. Restart the browser. 3. Open the second site and read its question for names before answering. 4. Press Allow on this site. Look up a name of the resolver's ending and then a .eth name, and read which provider the second site reports as the answerer
-  Expected:  Step 1: the row of the resolver says that sites already allowed to look up names will reach it for the endings it serves, naming them. Step 3: one line for Orivon's ENS resolver for .eth and one for the resolver for its ending, each with its place and connection level, then the line that the ending of a name picks who answers it; no line is cut and the buttons are in view. Step 4: the name of the resolver's ending is answered by that resolver and the .eth name by Orivon's ENS resolver
-  Failure:   A question that names Orivon's ENS resolver alone while the resolver answers, a line cut at the card's edge, a button out of view, a name answered by a provider the question did not name for its ending
-  Evidence:  A screenshot of the install question and of the names question, and the report of the provider that answered each name
+PT-OGP-5b-1  A real name resolver that answers one lookup at a time serves a name the person opens before the lookups a site made and still waits for, on Windows and macOS
+  Added:     2026-11-13, OGP-5b, branch wip/int-OGP-5b
+  Check:     That while a real name resolver that answers one lookup at a time is busy with the lookups of a site the person let use names, a tab the person opens at another name of the resolver's namespace is answered after at most the few lookups the resolver already holds, not after every lookup the site made; and that every lookup of the site is still answered in the end
+  Why here:  The end-to-end spec holds the resolver's answers itself and reads the order the calls arrived in. Only a real resolver behind a real connection shows how long the wait for the few calls it holds is when its own pace is not the test's, and whether the loading screen of the opened name reads as one load of its own
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and a real name resolver installed for a namespace such as `.orv` (the Name Resolution list in orivon://settings/integrations). A Web3site the person lets use names (NAMES_0_1) whose page, on a button, looks up forty names of that namespace that do not exist and shows how many were answered
+  Steps:     1. Open the site, press Allow on this site when it asks to look up names, and press the button. 2. At once, in a new tab, type a name of the same namespace that the resolver knows and press Enter, timing it by a clock. 3. Read the loading screen of that tab. 4. Go back to the site's tab and wait until it shows how many lookups were answered
+  Expected:  Step 2: the name loads after the resolver has answered the few lookups it already held, within a small multiple of the time it needs for one, and not after all forty. Step 3: the screen lists the name's own steps and none says it waits for a place. Step 4: all forty lookups are answered, the last ones after the name has loaded
+  Failure:   A name that loads only after the forty lookups have been answered, a lookup of the site that is never answered or ends "too many calls", a screen that waits for a place, a word anywhere that tells the resolver which lookup was the person's
+  Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the count of step 4
+  Status:    open
+````
+### OGP-2d An integration's declared contracts are checked at install: a forged one refuses the install, and the question says what it reads
+
+````
+PT-OGP-2d-1  A resolver that declares a real contract is added after the browser's own Ethereum node bore its code out, and one wrong digit in the code hash refuses the install, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a name resolver whose declaration lists a deployed Ethereum contract (its address, the hash of the code the address holds and the functions it names) installs after one question that says it reads calls to that contract, and that the same declaration with a single digit of the code hash changed refuses the whole install in words that say the code is not the code it names
+  Why here:  The specs answer from a fixture node whose answers are never proven, so they show the contracts installed unchecked and never a match against a chain. Only the browser's own light client on a real connection shows that the code of a real address is read, hashed and compared, and that a read it could not prove is never taken as a match
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, with the Ethereum network on its built-in light client. A site that offers a name resolver for an ending of its own whose declaration lists one deployed contract of Ethereum mainnet: its address, `codeHash` the keccak-256 of the code a block explorer shows for it, and two functions whose signatures are in that code. A second copy of the site whose only difference is one digit of `codeHash`
+  Steps:     1. Open the first site and read the install question before pressing Add to browser. 2. Press Add to browser, then open the integration in orivon://settings/integrations and read its page. 3. Remove the integration. 4. Open the second site and read what the browser says
+  Expected:  Step 1: a row that reads "Reads calls to 1 contract on Ethereum for <ending> names, once your Web3 Score providers check it", marked Required and low risk. Step 2: the integration is added and its page lists the same row. Step 4: no question and nothing added, and a message that the resolver was not added, naming the contract by its shortened address and saying its code is not the code it names
+  Failure:   A question without the row; an install of the second site; a message that names no contract or no reason; an install of the first site that refuses; a refusal that arrives only after the light client has taken longer than a minute
+  Evidence:  A screenshot of the question, of the integration's page and of the message, with the lines of the log that name the reads, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-2  A resolver whose contracts cannot be read is added unchecked with the same question, and the browser says so once in its log, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That when the browser's own Ethereum node cannot answer in time (its connection blocked), a resolver that declares an honest contract is still added, with the same question as when the node answers, and that the log says in one line that the contracts were installed unchecked
+  Why here:  The spec's node is a stub that fails at once. Only a real node whose peers are blocked by the system's firewall shows how long the install waits before it goes on, and that nothing of what was unread counts as a match or as a refusal
+  Setup:     The first site of PT-OGP-2d-1 and a system firewall rule that blocks the browser's Ethereum light client traffic (or the computer's internet with the site already fetched from a kept copy)
+  Steps:     1. Open the site and note the time. 2. Read the install question and press Add to browser. 3. Note the time the integration was added and read the log lines of the install
+  Expected:  Step 2: the question has the row for the contracts, as in PT-OGP-2d-1. Step 3: the integration is added within about twelve seconds of pressing the button, and the log holds one line that says one of one declared contracts was installed unchecked, since the node gave no proven answer
+  Failure:   A refusal for code that was never read; no line in the log; more than one line; an install that waits longer than a minute; the install question changing its words because the node was out
+  Evidence:  The two clock readings, a screenshot of the question and the log lines, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-3  A new version that adds a contract the node does not bear out refuses the update and leaves the old version, in words about an update, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a site whose resolver is added serves a new version that serves another ending and declares a second contract whose code hash is not the code at its address, and that the update is refused with a message that says the integration was not updated, and that the first version keeps answering its ending
+  Why here:  The update's question and its refusal are drawn in one window size on Linux, with a fixture node. Only a real window shows that the refusal reads whole where the update question would have been, and only a real node shows that the old version is untouched by a check that reads and never writes
+  Setup:     PT-OGP-2d-1 passed for the first site; the same site then publishes a version that adds a second ending and a second deployed contract of Ethereum mainnet with a wrong `codeHash`
+  Steps:     1. Open the site again, or press Check for updates on the integration's page. 2. Read the message. 3. Open the integration's page and read its endings. 4. Look up a name of the first ending
+  Expected:  Step 2: a message that says the resolver was not updated, so nothing of the site was, naming the second contract by its shortened address and saying its code is not the code it names. Step 3: the first ending only. Step 4: the name is answered as before
+  Failure:   An update question for a version the check refuses; a message that says "not added" for an update; a second ending listed on the page; the first ending no longer answering
+  Evidence:  A screenshot of the message and of the integration's page, and the answer of step 4, on each system
   Status:    open
 ````

@@ -53,6 +53,14 @@ describe('the mount of a page the person asked to open', () => {
     expect(r.seen).toEqual([{ name: 'page.eth', options: { lane: 'page' } }, { name: 'file.eth', options: undefined }])
   })
 
+  it('hands the resolver the lane for the loader\'s first look at a name, which reads where the name points before the document is asked for', async () => {
+    const r = rig()
+    await r.sites.latest('page.eth', P, false, undefined, 'page')
+    await r.sites.latest('file.eth', P)
+    await r.sites.latest('bare.eth', undefined, false, undefined, 'page')
+    expect(r.seen).toEqual([{ name: 'page.eth', options: { lane: 'page' } }, { name: 'file.eth', options: undefined }, { name: 'bare.eth', options: { lane: 'page' } }])
+  })
+
   it('keeps the lane it started with for a request that joins a mount which holds its place: the resolver is asked once', async () => {
     const r = rig()
     const first = r.sites.get('page.eth', P, false, true, undefined, undefined, 'page')

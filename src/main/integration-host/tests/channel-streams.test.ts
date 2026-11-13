@@ -6,7 +6,7 @@ import { streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import type { InboundCall } from '../channel.js'
 import { MAX_IN_FLIGHT } from '../channel.js'
-import { PAGE_LANE_ROOM } from '../channel-lane.js'
+import { OTHER_LANE_WINDOW, PAGE_LANE_ROOM } from '../channel-lane.js'
 import { NET, NODE, SITE, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -137,19 +137,20 @@ describe('a call the document answers with a stream', () => {
     expect(r.sent.at(-1)).toEqual({ type: 'cancel', id })
   })
 
-  it('holds a place among the calls in flight until the stream ends', async () => {
+  it('holds a place among the calls in flight, and one of the calls the integration is handed at once, until the stream ends', async () => {
     const r = streamRig()
     const streams = []
-    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) streams.push(await opened(r))
+    for (let index = 0; index < OTHER_LANE_WINDOW; index++) streams.push(await opened(r))
+    for (let index = OTHER_LANE_WINDOW; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) r.channel.call(inbound()).catch(() => {})
+    await settle()
+    expect(callsOf(r.sent).length).toBe(OTHER_LANE_WINDOW)
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
     const read = streams[0]!.iterator.next()
     await settle()
     r.channel.receive({ type: 'step', id: streams[0]!.id, ok: true, done: true, value: { sent: 0 } })
     await read
-    const again = r.channel.call(inbound())
-    again.catch(() => {})
     await settle()
-    expect(callsOf(r.sent).length).toBe(MAX_IN_FLIGHT - PAGE_LANE_ROOM + 1)
+    expect(callsOf(r.sent).length).toBe(OTHER_LANE_WINDOW + 1)
   })
 
   it('does not take a second reply to a call it already holds a stream for', async () => {

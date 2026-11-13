@@ -18,6 +18,11 @@ import type { Broker } from '../../broker/broker-contracts.js'
 const liveDocumentsByOrigin = new Map<string, number>()
 const countedOriginByWebContents = new WeakMap<WebContents, string>()
 
+/** Whether a document of `origin` is open in any window now: false from the moment the last one is released, before the broker is told the visit ended. */
+export function hasOpenDocument (origin: string): boolean {
+  return (liveDocumentsByOrigin.get(origin) ?? 0) > 0
+}
+
 function acquireOriginDocument (wc: WebContents, origin: string | null): void {
   if (origin === null) return
   countedOriginByWebContents.set(wc, origin)

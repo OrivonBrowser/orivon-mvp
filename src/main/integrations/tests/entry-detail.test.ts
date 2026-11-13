@@ -10,6 +10,7 @@ import { aiAgentSource } from '../builtins/ai-agent.js'
 import { pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
 import { optionsFor } from '../uses-facts.js'
+import { describing, plain, resolverOf } from './name-call-world.js'
 import { ORIGIN, builtIn, grantFor, installed, seeded } from './support.js'
 
 const READ = 'ETH_NET_0_1_READONLY'
@@ -369,6 +370,15 @@ describe('its grants', () => {
       { id: 'net:index.example:443', words: 'Connects to index.example:443', detail: 'Lists names.', risk: 5, optional: false, on: true },
       { id: 'net:gone.example:443', words: 'Connects to gone.example:443', risk: 5, optional: true, on: true }
     ])
+  })
+
+  it('words the grant that reads a resolver\'s contracts as the install question did, and falls back to its id when the row declares none now', () => {
+    const declared = resolverOf([describing(plain())])
+    const held = grantFor(declared, ORIGIN, { grants: [{ id: 'name-resolution', risk: 6, optional: false, on: true }, { id: 'name-calls', risk: 3, optional: false, on: true }] })
+    const words = detailOf(seeded(installed(declared, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)
+    expect(words).toEqual(['Looks up the records of names', 'Reads calls to 1 contract on Ethereum for .demo names, once your Web3 Score providers check it'])
+    const bare = resolverOf(undefined)
+    expect(detailOf(seeded(installed(bare, '.demo')), `${ORIGIN}#demo`, held).grants.map((item) => item.words)[1]).toBe('name-calls')
   })
 
   it('has none for a built-in, and none for an integration whose record is gone', () => {

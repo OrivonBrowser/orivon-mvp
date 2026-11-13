@@ -7,13 +7,16 @@ import { transportOf } from './account-checks.js'
 import { checkComponent } from './component-checks.js'
 import { withSiteStandards } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
+import type { ClaimedContract } from '../../wallet/eth/name-call-check.js'
 import type { InstallPlan, PlanItem } from './install-plan.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
+import type { IntegrationsService } from './integrations-service.js'
 import { checkItem } from './item-checks.js'
 import { checkLibrary } from './library-items.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
+import { claimsOf, installedClaims } from './name-call-claims.js'
 import { accountTransportKind } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 import type { StandardsRead } from './planned-uses.js'
@@ -28,6 +31,10 @@ export interface CheckDeps {
   readonly extraConformance?: ConformanceDeps['extraConformance']
   /** Starts the host of a page integration for its tests. Absent, a page integration cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
+  /** Reads the contracts a name resolver declares through the person's node; absent, they are installed unchecked. See `ConformanceDeps.chain`. */
+  readonly chain?: ConformanceDeps['chain']
+  /** The installed integrations, whose declared contracts a new declaration may not repeat. */
+  readonly integrations?: Pick<IntegrationsService, 'entries'>
 }
 
 /** The pin a page integration's tests need before anything is written: its host serves the bundle from the integrations' store. */
@@ -68,6 +75,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     registry: deps.standards.view,
     invokeFor: deps.invokeFor,
     extraConformance: deps.extraConformance,
+    chain: deps.chain,
     startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }
       const pinned = await pin.ensure()
@@ -77,6 +85,8 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
   const modules = new Map<string, StandardModule>()
   const reports = new Map<string, ConformanceReport>()
   const lists = new Map<string, Readonly<Record<string, string>>>()
+  // What is installed claims its contracts, except what this run replaces; each item then claims its own for the ones checked after it.
+  const claims: ClaimedContract[] = [...installedClaims(deps.integrations?.entries() ?? [], new Set(items.map((item) => item.id)))]
   const standardsFirst = [...items.filter((item) => item.declaration.type === 'standard'), ...items.filter((item) => item.declaration.type !== 'standard')]
   for (const item of standardsFirst) {
     const refused = await checkComponent(item.declaration, conformance.files, REACH_CLASS_BY_TYPE[item.declaration.type] === 'egress') ?? await checkLibrary(item.declaration, conformance.files)
@@ -84,8 +94,9 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     const transport = transportOf(item.declaration)
     const defined = transport === undefined ? undefined : [...modules.values()].find((module) => module.code === transport)
     if (transport !== undefined && defined !== undefined && defined.kind !== 'network-node') return { refusal: accountTransportKind(transport) }
-    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: item.declaration.type === 'network-node' ? { ...conformance, registry: nodeView } : conformance })
+    const checked = await checkItem(item.declaration, { provider: deps.provider, conformance: { ...conformance, claims: [...claims], ...(item.declaration.type === 'network-node' ? { registry: nodeView } : {}) } })
     if (!checked.ok) return { refusal: checked.refusal }
+    claims.push(...claimsOf(item.declaration))
     if (checked.module !== undefined) {
       modules.set(item.id, checked.module)
       nodeView = withSiteStandards(deps.standards.view, modules.values())
