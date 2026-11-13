@@ -13,8 +13,8 @@ import { isTunnelKind } from '../route/route-state.js'
 import type { TunnelKind } from '../route/route-state.js'
 import type { SchemeChoices } from '../scheme-routing/scheme-choices.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
-import { budgetChangeOf } from '../standards/budget-rows.js'
-import type { BudgetSettings } from '../standards/budget-rows.js'
+import { budgetChangeOf, throughChangeOf } from '../standards/budget-rows.js'
+import type { BudgetSettings, ThroughSettings } from '../standards/budget-rows.js'
 import type { PermissionsController } from './permissions.js'
 import type { AppSwitches } from './app-switches.js'
 import type { ThirdPartyTunnelView } from './site-info.js'
@@ -79,6 +79,8 @@ export interface AppsDeps {
   readonly pinnedOrigins: () => Promise<readonly string[]>
   /** The metered groups each app holds, with today's use, and the change of a daily budget. Without it the section shows no limits. */
   readonly budgets?: BudgetSettings
+  /** What each site used through the integrations that spend a metered group for it, against the figure it is held to, and the change of that figure. Without it the section shows no such lines. */
+  readonly throughBudgets?: ThroughSettings
   /** Called after a picked path was taken away, which the key counts: the chrome then asks main for the key again. */
   readonly changed?: () => void
 }
@@ -127,16 +129,16 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
         case 'list': {
           const listed = await deps.permissions.list()
           // An app that holds nothing and remembers a refusal is on the card list too, though the grant list leaves it out.
-          const budgets = deps.budgets
-          const idle = await (budgets === undefined
+          const { budgets, throughBudgets } = deps
+          const idle = await (budgets === undefined && throughBudgets === undefined
             ? deps.switches.idleApps(new Set(listed.map((app) => app.origin)))
-            : deps.switches.idleApps(new Set(listed.map((app) => app.origin)), (origin) => budgets.rowsFor(origin).length > 0))
+            : deps.switches.idleApps(new Set(listed.map((app) => app.origin)), (origin) => (budgets?.rowsFor(origin).length ?? 0) > 0 || (throughBudgets?.rowsFor(origin).length ?? 0) > 0))
           const known = new Set([...listed.map((app) => app.origin), ...idle.map((app) => app.origin)])
           // A kept bundle with no grant and no remembered refusal is still a site the person has: it must not vanish from the list.
           const pinnedOnly = (await deps.pinnedOrigins()).filter((origin) => !known.has(origin))
           const kept = await Promise.all(pinnedOnly.map(async (origin) => ({ origin, appName: (await deps.keptName(origin)) ?? origin })))
           const apps = [...listed, ...[...idle, ...kept].map(({ origin, appName }) => ({ origin, appName, rows: [], pickedPathRows: [] }))]
-          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, ...await shownFor(deps, app.origin), capabilityRows: await deps.switches.rowsFor(app.origin), ...(deps.budgets === undefined ? {} : { budgets: deps.budgets.rowsFor(app.origin) }), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: routeOf(deps.routes, app.origin), storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
+          const withStorage = await Promise.all(apps.map(async ({ rows: _held, ...app }) => ({ ...app, ...await shownFor(deps, app.origin), capabilityRows: await deps.switches.rowsFor(app.origin), ...(deps.budgets === undefined ? {} : { budgets: deps.budgets.rowsFor(app.origin) }), ...(deps.throughBudgets === undefined ? {} : { throughBudgets: deps.throughBudgets.rowsFor(app.origin) }), deviceRows: deps.devices.rows(app.origin), linkSchemes: deps.links.schemesOf(app.origin), route: routeOf(deps.routes, app.origin), storage: await orivonStorageFor(deps.userDataPath, app.origin, undefined, undefined) })))
           return { apps: withStorage, identity: await deps.identity() }
         }
         case 'setCapability': {
@@ -176,6 +178,18 @@ export function appsDomain (deps: AppsDeps): InternalDomain {
             return { ok: deps.budgets.set(origin, change) }
           } catch (error) {
             console.error('[apps] a daily budget could not be changed:', error)
+            return { ok: false }
+          }
+        }
+        case 'setBudgetThrough': {
+          // The page names a site, the metered group's code and group, and a number; the integration is main's to find, and no limit is no answer here.
+          const origin = originOf(request.origin)
+          const change = throughChangeOf(request)
+          if (origin === null || change === null || deps.throughBudgets === undefined) return { ok: false }
+          try {
+            return { ok: deps.throughBudgets.set(origin, change) }
+          } catch (error) {
+            console.error('[apps] a site\'s figure through an integration could not be changed:', error)
             return { ok: false }
           }
         }

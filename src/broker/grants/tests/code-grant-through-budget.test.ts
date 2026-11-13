@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { integrationPrincipal } from '../../policy/principal.js'
 import { CodeGrantLedger } from '../code-grant-ledger.js'
 import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MAX_THROUGH_BUDGETS, NO_DAILY_LIMIT, parsePersistedCodeGrants, unaskedShareOf } from '../code-grant-storage.js'
 import type { CodeGrantStorage, PersistedCodeGrant, ThroughBudget } from '../code-grant-storage.js'
@@ -148,5 +149,83 @@ describe('reading the figures back from the file', () => {
       const row = parsePersistedCodeGrants([{ ...ROW, throughBudgets: wrong }])?.[0]
       expect(row, JSON.stringify(wrong)).toEqual(ROW)
     }
+  })
+})
+
+describe('setThroughBudget, the figure of one row changed after the question', () => {
+  it('puts the figure on a held row that carried none, and replaces the one it carried for the same metered group', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, ASKED, ['relay', 'plain'], { duration: 'remembered', through: { relay: through(1000) } })
+    expect(ledger.setThroughBudget(SITE, ASKED, 'plain', through(40))).toBe(true)
+    expect(ledger.setThroughBudget(SITE, ASKED, 'relay', through(70))).toBe(true)
+    const rows = Object.fromEntries(ledger.granted(SITE).map((row) => [row.group, row.throughBudgets]))
+    expect(rows).toEqual({ plain: [through(40)], relay: [through(70)] })
+  })
+
+  it('keeps the row\'s other figures, its budget and how it was given', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, ASKED, ['relay'], { duration: 'remembered', askedAtInstall: true, givenUnder: 'checked', budgets: { relay: 123 }, through: { relay: through(1000, BYTES, 'upload') } })
+    expect(ledger.setThroughBudget(SITE, ASKED, 'relay', through(70))).toBe(true)
+    expect(ledger.granted(SITE)[0]).toMatchObject({ duration: 'remembered', askedAtInstall: true, givenUnder: 'checked', dailyBudget: 123, throughBudgets: [through(1000, BYTES, 'upload'), through(70)] })
+  })
+
+  it('keeps the newest figures when the row would hold more than the cap', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, ASKED, ['relay'], { duration: 'remembered' })
+    for (let index = 0; index <= MAX_THROUGH_BUDGETS; index += 1) ledger.setThroughBudget(SITE, ASKED, 'relay', through(10 + index, TOKENS, `group${String(index)}`))
+    expect((ledger.granted(SITE)[0]?.throughBudgets ?? []).map((entry) => entry.group)).toEqual(['group1', 'group2', 'group3', 'group4'])
+  })
+
+  it('is false for a row that is not held, and changes nothing for another principal', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, ASKED, ['relay'], { duration: 'remembered' })
+    expect(ledger.setThroughBudget(SITE, ASKED, 'other', through(40))).toBe(false)
+    expect(ledger.setThroughBudget(OTHER, ASKED, 'relay', through(40))).toBe(false)
+    expect(ledger.granted(SITE)[0]?.throughBudgets).toBeUndefined()
+    expect(ledger.granted(OTHER)).toEqual([])
+  })
+
+  it('is false for a principal that is not a site, though it holds the row, and leaves the row as it was', () => {
+    const ledger = ledgerWith()
+    const desk = integrationPrincipal(SITE, 'desk') ?? ''
+    ledger.grant(desk, ASKED, ['relay'], { duration: 'remembered' })
+    expect(ledger.setThroughBudget(desk, ASKED, 'relay', through(40))).toBe(false)
+    expect(ledger.granted(desk)[0]?.throughBudgets).toBeUndefined()
+  })
+
+  it('refuses a figure that is no whole daily budget of a code and group, and no limit above all', () => {
+    const ledger = ledgerWith()
+    ledger.grant(SITE, ASKED, ['relay'], { duration: 'remembered', through: { relay: through(300) } })
+    for (const dailyBudget of [0, -5, 1.5, Number.NaN, MAX_DAILY_BUDGET + 1, NO_DAILY_LIMIT as unknown as number]) {
+      expect(() => ledger.setThroughBudget(SITE, ASKED, 'relay', through(dailyBudget)), String(dailyBudget)).toThrow(expect.objectContaining({ code: 'invalid' }))
+    }
+    expect(() => ledger.setThroughBudget(SITE, ASKED, 'relay', { code: 'nope', group: 'spend', dailyBudget: 5 })).toThrow(expect.objectContaining({ code: 'invalid' }))
+    expect(ledger.granted(SITE)[0]?.throughBudgets).toEqual([through(300)])
+  })
+
+  it('is on disk before the call returns for a remembered row, and wakes the listeners once', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(SITE, ASKED, ['relay'], { duration: 'remembered' })
+    const told: string[] = []
+    ledger.onChange((principal) => { told.push(principal) })
+    ledger.setThroughBudget(SITE, ASKED, 'relay', through(55))
+    expect(told).toEqual([SITE])
+    expect(storage.files.get(SITE)?.[0]?.throughBudgets).toEqual([through(55)])
+    expect(ledgerWith(storage).throughBudgetOf(SITE, TOKENS, 'spend')).toBe(55)
+  })
+})
+
+describe('sitePrincipals', () => {
+  it('lists the sites that hold a row, stored or not, and no integration, extension or site without one', () => {
+    const storage = memoryStorage()
+    const ledger = ledgerWith(storage)
+    ledger.grant(SITE, ASKED, ['relay'], { duration: 'remembered' })
+    ledger.grant(OTHER, ASKED, ['relay'], { duration: 'this-time' })
+    ledger.grant('integration:https://bisq.eth#assistant', ASKED, ['relay'], { duration: 'remembered' })
+    ledger.revoke(OTHER, ASKED, 'relay')
+    ledger.grant('https://third.eth', ASKED, ['relay'], { duration: 'this-time' })
+    expect([...ledger.sitePrincipals()].sort()).toEqual([SITE, 'https://third.eth'])
+    expect([...ledgerWith(storage).sitePrincipals()], 'a fresh ledger finds the stored one').toEqual([SITE])
   })
 })

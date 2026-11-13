@@ -2,8 +2,9 @@
 // compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists
 // them): the question a site's first ask of the AI model draws, with the budget in tokens and a box to change it, and the one a site's ask
 // of a code an integration answers draws, with what the site may spend through it; a site's row
-// in Settings > Web3sites with its daily limit; and the page of an integration that holds the same group, with the day's use
-// against its budget.
+// in Settings > Web3sites with its daily limit; the page of an integration that holds the same group, with the day's use
+// against its budget; and the panel of a site that spends that group through the integration, with its line under "Daily limits" in the
+// state a question left it (the share it is held to, and the words that say nobody set it) and after the person has set a number.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -12,6 +13,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest'
 import { localDay } from '../../src/broker/grants/meter-ledger.js'
 import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
 import { nodeMeterStorage } from '../../src/broker/grants/node-meter-storage.js'
+import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { CodeGrantPlan } from '../../src/broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant } from '../../src/main/consent/code-grant-words.js'
@@ -41,6 +43,8 @@ const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 
 /** The loopback site the Settings state is about, at a port no other state uses. */
 const BUDGET_SITE = 'http://127.0.0.1:47641'
+/** The loopback site that holds the bitcoin price the integration answers, and has spent a part of the day through it. */
+const THROUGH_SITE = 'http://127.0.0.1:47642'
 const LLM = 'LLM_0_1'
 
 let server: FixtureServer
@@ -105,7 +109,11 @@ function seedDesk (dir: string): void {
   seedGrant(dir, DESK, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }], uses: [{ code: LLM, groups: ['respond'] }] })
   const principal = integrationPrincipal(SITE, DESK.id) ?? ''
   nodeCodeGrantStorage(dir).write(principal, [{ code: LLM, group: 'respond', grantedAt: Date.UTC(2026, 9, 3), askedAtInstall: true, dailyBudget: 50_000 }])
-  nodeMeterStorage(dir).write(principal, [{ code: LLM, group: 'respond', day: localDay(Date.now()), used: 31_250 }])
+  const day = localDay(Date.now())
+  nodeMeterStorage(dir).write(principal, [
+    { code: LLM, group: 'respond', day, used: 31_250 },
+    { code: LLM, group: 'respond', day, used: 12_000, root: originHash(THROUGH_SITE) }
+  ])
 }
 
 for (const scheme of SCHEMES) {
@@ -171,6 +179,47 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://settings/integrations is open on the page of "Summary desk". A section headed "Daily limits" holds one row in a white box with a thin border, drawn as the boxes of "What it may do" and "Uses from your browser" above it are: on the left "AI model (respond)" over the muted line "31,250 of 50,000 tokens used today"; on the right the muted words "Up to", a bordered box holding "50,000", the muted words "tokens a day" and a small dimmed button "Set". The section sits between the page\'s other sections with the same box, heading and spacing as they have, and nothing is cut or overlapped. The box of "Uses from your browser" above it holds "AI model (respond) \u00b7 no provider yet" over its muted reason and, indented under them, the line "Use your AI model" followed by a yellow "Medium" chip with a small grey "Required" label at the right end and no switch.',
           action: 'Started with an installed network node that uses the AI model, a grant of its respond group under a budget of 50,000 tokens and 31,250 tokens counted today, and opened its page.'
         }, entry)
+
+        await devGrant(app, grantRequest(THROUGH_SITE, manifestOf('app.orivon.budgets-visual.summary', 'Summary site')))
+        await grantCode(app, THROUGH_SITE, CODE, ['read'])
+        const again = await openSettings(app, chrome, '/apps')
+        await again.reload()
+        await again.waitForSelector('li.w3s-site')
+        const summary = await openWeb3site(again, 'Summary site')
+        const line = summary.locator('.w3s-limits li.budget')
+        await line.waitFor()
+        const settle = async (): Promise<void> => {
+          await again.evaluate(() => { const active = document.activeElement; if (active instanceof HTMLElement) active.blur() })
+          // The page below the section keeps drawing for a moment, so one scroll can leave the section off centre by a few lines: scroll again until its top stays where it is.
+          await summary.locator('.w3s-limits').evaluate(async (section) => {
+            let last = Number.NaN
+            for (let attempt = 0; attempt < 20; attempt++) {
+              section.scrollIntoView({ block: 'center' })
+              await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) })
+              const top = Math.round(section.getBoundingClientRect().top)
+              if (top === last) return
+              last = top
+            }
+          })
+        }
+        check('the site lists one line through the integration, named as it is installed', await line.count() === 1 && await line.locator('.budget-words').textContent() === 'AI model (respond) through Summary desk', String(await line.locator('.budget-words').textContent()))
+        check('it states the day\'s use through the integration against the share the site is held to', await line.locator('.budget-use').textContent() === '12,000 of 25,000 tokens used today', String(await line.locator('.budget-use').textContent()))
+        check('and says that nobody set the figure', await line.locator('.budget-note').textContent() === 'You have not set a limit for this site: it is held to half of the integration\'s daily limit.', String(await line.locator('.budget-note').textContent()))
+        check('the box holds the share, and Set waits for a different number', await line.locator('.budget-input').inputValue() === '25,000' && await line.getByRole('button', { name: /^Set the daily limit/ }).isDisabled())
+        await settle()
+        await state(check, app, `budget-settings-site-through-${scheme}`, {
+          expected: 'orivon://settings/apps with the row "Summary site" open. In its panel, under the "Permissions" list, a heading "Daily limits" and one line aligned with the heading: on the left "AI model (respond) through Summary desk" over the muted line "12,000 of 25,000 tokens used today" and under it one more muted line, "You have not set a limit for this site: it is held to half of the integration\'s daily limit."; on the right the muted words "Up to", a bordered box holding "25,000", the muted words "tokens a day" and a small button "Set" drawn dimmed because the number has not changed. The line is whole inside the panel, the long name does not push the box out of it, nothing is cut or overlapped, and the colours follow the scheme.',
+          action: 'Registered a second loopback site, gave it the bitcoin price group an installed integration answers, counted 12,000 tokens it spent through that integration today with no figure set in a question, opened orivon://settings/apps and opened its row.'
+        }, again)
+
+        await line.locator('.budget-input').fill('20,000')
+        await line.getByRole('button', { name: /^Set the daily limit/ }).click()
+        check('a figure set there is read back against the use, with the words about the share gone', await waitFor(async () => await line.locator('.budget-use').textContent() === '12,000 of 20,000 tokens used today' && await line.locator('.budget-note').count() === 0))
+        await settle()
+        await state(check, app, `budget-settings-site-through-set-${scheme}`, {
+          expected: 'The same row "Summary site" in orivon://settings/apps. Its line "AI model (respond) through Summary desk" now has one muted line under it, "12,000 of 20,000 tokens used today", and no line about the limit not being set. On the right the box holds "20,000" and the button "Set" is drawn dimmed again, because the number is the one held. Nothing is cut or overlapped, and the colours follow the scheme.',
+          action: 'Typed 20,000 into the box of that line and pressed Set.'
+        }, again)
       })
     } finally {
       await closeElectron(app)

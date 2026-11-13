@@ -5,7 +5,7 @@
 import type { OrivonInternal } from '../../shared/bridge.js'
 import { coalesce } from '../../shared/coalesce.js'
 import type { SettingsPart } from '../settings-parts.js'
-import { budgetKey, dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, domainOf, firstTicked, hasDeleteQuestion, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
+import { budgetKey, throughKey, dataBusyWords, deletedWithFailuresWords, deletedWords, deleteFailureWords, domainOf, firstTicked, hasDeleteQuestion, listOf, openFolderFailureWords, refusedWords, removalOf } from './web3sites-model.js'
 import { exportedWords, exportFailureWords, importedWords, importFailureWords } from './data-transfer-words.js'
 import type { BudgetRow } from '../../../../main/standards/budget-rows.js'
 import type { CapabilityRow, ExportReply, IdentityStorage, ImportOutcome, ImportReply, SiteDataStatus, SiteList, SiteRow, SiteTunnel } from './web3sites-model.js'
@@ -36,7 +36,7 @@ export class Web3sitesPart implements SettingsPart {
   readonly linkRefused = new Map<string, string>()
   /** Capabilities whose switch has a request under way: the row holds its switch until main has answered, so a quick second press cannot cross the first. */
   readonly capabilityBusy = new Set<string>()
-  /** Metered groups whose daily limit has a change under way, by `budgetKey`: the row holds its box until main has answered. */
+  /** Metered groups whose daily limit, or whose figure for an integration, has a change under way, by `budgetKey` or `throughKey`: the row holds its box until main has answered. */
   readonly budgetBusy = new Set<string>()
   /** Metered groups whose last change of the limit was refused, until the next try. */
   readonly budgetRefused = new Set<string>()
@@ -371,13 +371,22 @@ export class Web3sitesPart implements SettingsPart {
   /** Sends the site through a tunnel, or through none (null). */
   /** Changes the daily limit of a metered group the site holds; the list is read again after, so the row shows the budget main holds. */
   async setBudget (origin: string, row: Pick<BudgetRow, 'code' | 'group'>, dailyBudget: number | null): Promise<void> {
-    const key = budgetKey(origin, row)
+    await this.changeBudget(budgetKey(origin, row), { type: 'setBudget', origin, code: row.code, group: row.group, dailyBudget })
+  }
+
+  /** Changes what the site may use of a metered group through the integrations that spend it for the site: never no limit, and the integration is main's to find. */
+  async setThroughBudget (origin: string, row: Pick<BudgetRow, 'code' | 'group'>, dailyBudget: number): Promise<void> {
+    await this.changeBudget(throughKey(origin, row), { type: 'setBudgetThrough', origin, code: row.code, group: row.group, dailyBudget })
+  }
+
+  /** A change of a limit or of a figure: held under `key` while main answers, remembered when it was refused or failed, and the list read again after. */
+  private async changeBudget (key: string, command: Readonly<Record<string, unknown>>): Promise<void> {
     if (this.budgetBusy.has(key)) return
     this.budgetBusy.add(key)
     this.budgetRefused.delete(key)
     this.notify()
     try {
-      const reply = await this.bridge.request('apps', { type: 'setBudget', origin, code: row.code, group: row.group, dailyBudget }) as { ok?: unknown } | undefined
+      const reply = await this.bridge.request('apps', command) as { ok?: unknown } | undefined
       if (reply?.ok !== true) this.budgetRefused.add(key)
     } catch {
       this.budgetRefused.add(key)

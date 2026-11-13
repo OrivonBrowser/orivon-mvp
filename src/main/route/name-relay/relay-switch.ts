@@ -81,7 +81,7 @@ export interface RelaySwitchDeps {
   readonly confine: () => void
   /** The http(s) pages of the sessions the relay holds are loaded again: a peer connection or a worker made before it started would otherwise keep the address it was made with. */
   readonly reloadPages: () => void
-  /** The callers in main that check an address before they read (a tab's icon, a CCIP-Read gateway) use the relay's lookup and its pinned endpoint while this is `true`, and their own lookup and road when it is `false`. */
+  /** The callers in main that check an address before they read (a tab's icon, a CCIP-Read gateway, the page reader) use the relay's lookup and its pinned endpoint while this is `true`, and their own lookup and road when it is `false`. */
   readonly callers: (on: boolean) => void
   /** Forgets every answer the lookups hold and closes their sessions' connections. */
   readonly forgetLookups: () => Promise<void>

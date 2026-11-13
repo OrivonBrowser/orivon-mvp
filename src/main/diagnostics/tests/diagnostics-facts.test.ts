@@ -275,9 +275,14 @@ describe('buildDiagnostics', () => {
   it('states the pages read for integrations by the website, who asked, how each read ended and the bytes, and nothing past the website', () => {
     const reading = { caller: 'integration:ai-agent', origin: 'https://pages.example', reads: 3, outcomes: { read: 2, denied: 1 }, bytes: 4096 }
     const wider = { ...reading, address: 'https://pages.example/private?token=abc', text: 'the page said this' }
-    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [wider] } }).webFetch
-    expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [reading] })
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [wider], roads: {} } }).webFetch
+    expect(stated).toEqual({ answers: { allowed: 2, unreadable: 0, blocked: false, refusedAll: 1 }, reads: [reading], roads: {} })
     expect(JSON.stringify(stated)).not.toMatch(/token=abc|the page said|private/)
+  })
+
+  it('states how many reads each road carried, above zero only', () => {
+    const stated = buildDiagnostics({ ...FACTS, webFetch: { answers: { allowed: 0, unreadable: 0, blocked: false, refusedAll: 0 }, reads: [], roads: { pinned: 3, 'inside-proxy': 1, server: 0 } } }).webFetch
+    expect(stated.roads).toEqual({ pinned: 3, 'inside-proxy': 1 })
   })
 
   it('states the refusals of the hosted roads by road and reason, above zero only, and nothing a road might have known of the server', () => {
@@ -567,6 +572,20 @@ describe('meteredReadings', () => {
 
   it('reaches the report as it was read', () => {
     expect(buildDiagnostics(FACTS).browser.metered).toEqual(FACTS.browser.metered)
+  })
+
+  it('states what a site used through an integration against the figure it is held to, as a kind of its own and with whether the person set the figure', () => {
+    const through = { ...reading, kind: 'site-through-integration' as const, used: 120, budget: 300, figure: 'set' as const }
+    const listed = meteredReadings([{ ...through, origin: 'https://private.example', integration: 'integration:https://private.example#desk' } as typeof through, { ...through, used: 30, budget: 100, figure: 'unasked' }])
+    expect(listed).toEqual([
+      { kind: 'site-through-integration', code: 'METER_0_1', group: 'spend', used: 120, budget: 300, refused: 0, figure: 'set' },
+      { kind: 'site-through-integration', code: 'METER_0_1', group: 'spend', used: 30, budget: 100, refused: 0, figure: 'unasked' }
+    ])
+    expect(JSON.stringify(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, metered: listed } }).browser.metered)).not.toMatch(/private|integration:/)
+  })
+
+  it('leaves the figure out of a reading that has none, so a holder\'s own reading keeps its six fields', () => {
+    expect(Object.keys(meteredReadings([{ ...reading, used: 5 }])[0] ?? {})).toEqual(['kind', 'code', 'group', 'used', 'budget', 'refused'])
   })
 
   it('states a holder with no limit as no limit, beside what it used, and never as a number or as null', () => {

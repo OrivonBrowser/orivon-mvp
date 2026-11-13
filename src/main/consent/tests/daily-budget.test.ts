@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEFAULT_DAILY_BUDGET, MAX_DAILY_BUDGET, MIN_DAILY_BUDGET, NO_DAILY_LIMIT } from '../../../broker/grants/code-grant-storage.js'
-import { DEFAULT_BUDGET_BY_HOLDER, budgetAmount, budgetOf, budgetWords, refusedWords, unaskedBudget, useWords } from '../daily-budget.js'
+import { DEFAULT_BUDGET_BY_HOLDER, budgetAmount, budgetOf, budgetWords, fitName, refusedWords, throughNote, throughWords, unaskedBudget, useWords } from '../daily-budget.js'
 
 describe('the budget a question starts from', () => {
   it('is the browser\'s default for every kind of holder but the one that comes with the browser, which has no limit unless the person sets one', () => {
@@ -72,5 +72,33 @@ describe('the words of a budget', () => {
     expect(refusedWords(0)).toBeUndefined()
     expect(refusedWords(1)).toBe('1 call refused today for the limit')
     expect(refusedWords(1200)).toBe('1,200 calls refused today for the limit')
+  })
+})
+
+describe('a name cut to fit', () => {
+  it('stays whole when it fits, and ends with an ellipsis when it does not, counted in letters and never cutting one in two', () => {
+    expect(fitName('Summary desk', 20)).toBe('Summary desk')
+    expect(fitName('x'.repeat(20), 20)).toBe('x'.repeat(20))
+    expect(fitName('x'.repeat(21), 20)).toBe(`${'x'.repeat(19)}…`)
+    expect(fitName('\u{1F600}'.repeat(30), 5)).toBe(`${'\u{1F600}'.repeat(4)}…`)
+    expect(fitName('abcd efghijkl', 6), 'the cut does not leave a space before the ellipsis').toBe('abcd\u2026')
+    expect(fitName('anything', 0)).toBe('…')
+  })
+
+  it('is the cut the words after a figure\'s box make', () => {
+    const lead = 'tokens a day through '
+    const long = 'A very long name of an integration that its site chose and that does not fit'
+    expect(throughWords('tokens', long)).toBe(`${lead}${fitName(long, 40 - [...lead].length)}`)
+  })
+})
+
+describe('what a site\'s line through an integration says when nobody set its figure', () => {
+  it('says it is half of the integration\'s limit, and that the person set none', () => {
+    expect(throughNote(200_000)).toBe('You have not set a limit for this site: it is held to half of the integration\'s daily limit.')
+    expect(throughNote(1)).toBe(throughNote(200_000))
+  })
+
+  it('says the integration has none when it has none, and that the site is held to half of the default all the same', () => {
+    expect(throughNote(NO_DAILY_LIMIT)).toBe('You have not set a limit for this site, and the integration has none: it is held to half of the default daily limit.')
   })
 })
