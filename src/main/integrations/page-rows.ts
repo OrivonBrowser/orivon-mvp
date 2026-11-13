@@ -4,7 +4,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
-import { claimedSchemes } from '../../integrations/claimed-schemes.js'
+import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
@@ -320,7 +320,7 @@ export function pageList (
       id: entry.id,
       key: entry.key,
       type: entry.type,
-      name: entry.name,
+      name: listedName(entry, entries),
       builtIn: entry.builtIn,
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
       ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),

@@ -1,6 +1,7 @@
 // Making a protocol integration the one that opens the addresses of a scheme. It serves every page of the scheme and Orivon does not check
 // what it sends, so it takes the place of the row in use only on the person's answer, a second press. The row it replaces stays installed
 // and idle, one click back. A row the browser ships is asked about exactly as an installed one is: only where it came from differs.
+import { offeringSite } from '../../integrations/claimed-schemes.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -20,20 +21,27 @@ export interface ProtocolReplaceDeps {
   readonly turnedOff: (entry: IntegrationEntry) => boolean
 }
 
+/** A row's name with the site that offered it: the question must tell two rows apart whatever they are named, since a site's row can carry the browser's own row's name. A row no site offered is its name alone. */
+function shownAs (row: IntegrationEntry): string {
+  const site = offeringSite(row)
+  return site === undefined ? row.name : `${row.name} (${site})`
+}
+
 /** The question: which scheme, which row leaves and which takes its place, answered by a second press. Nothing changes by the first. */
 export function replaceQuestion (next: IntegrationEntry, current: IntegrationEntry): QuestionSpec {
   const scheme = next.key
+  const [leaving, taking] = [shownAs(current), shownAs(next)]
   return {
     kind: 'consent',
-    title: `Open ${scheme}:// addresses with ${next.name}?`,
-    message: `${current.name} stays installed but idle, so you can go back in one click (Integrations > Protocols).`,
-    detail: `${next.name} would serve the pages of ${scheme}:// addresses in your browser, with no check by Orivon of what it sends.`,
+    title: `Open ${scheme}:// addresses with ${taking}?`,
+    message: `${leaving} stays installed but idle, so you can go back in one click (Integrations > Protocols).`,
+    detail: `${taking} would serve the pages of ${scheme}:// addresses in your browser, with no check by Orivon of what it sends.`,
     warning: true,
     risk: 'high',
-    buttons: [`Keep ${current.name}`, `Open with ${next.name}`],
+    buttons: [`Keep ${leaving}`, `Open with ${taking}`],
     cancelId: KEEP,
     doublePress: [REPLACE],
-    doublePressNote: `Press Open with ${next.name} twice: it would serve every ${scheme}:// page you open.`,
+    doublePressNote: `Press Open with ${taking} twice: it would serve every ${scheme}:// page you open.`,
     focus: KEEP
   }
 }

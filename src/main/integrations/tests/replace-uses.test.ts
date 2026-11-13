@@ -33,7 +33,7 @@ describe('a press on a row that takes the place of the one in use', () => {
     const { uses, asked, caller, stateOf } = setup(seeded(installed(protocol('first'), 'mynet'), installed(protocol('second'), 'mynet', OTHER_ORIGIN)))
     expect(await uses.useProtocol({ id: `${OTHER_ORIGIN}#second`, key: 'mynet' }, caller)).toEqual({ ok: true })
     expect(asked.map((each) => each.caller)).toEqual([caller])
-    expect(asked[0]?.spec.title).toBe('Open mynet:// addresses with second?')
+    expect(asked[0]?.spec.title).toBe(`Open mynet:// addresses with second (${new URL(OTHER_ORIGIN).host})?`)
     expect(stateOf(`${OTHER_ORIGIN}#second`, 'mynet')).toBe('on')
     expect(stateOf(`${ORIGIN}#first`, 'mynet')).toBe('idle')
   })

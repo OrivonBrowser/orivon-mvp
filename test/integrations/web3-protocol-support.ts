@@ -1,8 +1,10 @@
 // What the specs of the web3:// protocol the browser ships share: a node that answers after a wait the spec sets (so the loading screen
 // can be read), the page a tab shows for an address, and what a list row offers the person.
+import { readFileSync } from 'node:fs'
 import { createServer, request as httpRequest } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
+import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 
 export const WEB3_ROW_NAME = 'web3:// on Ethereum'
@@ -10,6 +12,13 @@ export const WEB3_ROW_ID = 'builtin:web3'
 export const WEB3_SCHEME = 'web3'
 export const WEB3_HEADING = 'web3:// addresses'
 export const ETHEREUM_CODE = 'ETH_NET_0_1_READONLY'
+
+/** The identifier the providers are asked about the web3:// integration the browser ships, as the build recorded it beside the browser's code. */
+export function shippedWeb3Id (root: string): string {
+  const record = JSON.parse(readFileSync(join(root, 'out', 'main', 'shipped-integrations', 'builtin-web3.json'), 'utf8')) as { id?: unknown }
+  if (typeof record.id !== 'string') throw new Error('the build recorded no identifier for the web3:// integration it ships')
+  return record.id
+}
 
 /** The origin a tab is on for `address` once it is open: the address is its own host under the scheme's suffix. */
 export const originOf = (address: string): string => `https://${address.toLowerCase()}.web3.orivon`

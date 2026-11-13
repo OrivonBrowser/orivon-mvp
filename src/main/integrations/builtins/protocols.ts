@@ -3,15 +3,17 @@
 import { WEB3_DECLARATION, WEB3_NAME, WEB3_ORIGIN, WEB3_ROW_ID, WEB3_SCHEME } from '../../../builtin-web3/declaration.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { embeddedWeb3BundleHash } from '../../builtin-web3/embedded.js'
 
-export const protocolsSource = (): readonly NewBuiltIn[] => [
-  {
+export const protocolsSource = (): readonly NewBuiltIn[] => {
+  const bundleHash = embeddedWeb3BundleHash()
+  return [{
     builtIn: true,
     id: WEB3_ROW_ID,
     type: 'protocol',
     key: WEB3_SCHEME,
     name: WEB3_NAME,
-    hosted: { origin: WEB3_ORIGIN, declaration: WEB3_DECLARATION, declarationHash: declarationHashOf(WEB3_DECLARATION) },
+    hosted: { origin: WEB3_ORIGIN, declaration: WEB3_DECLARATION, declarationHash: declarationHashOf(WEB3_DECLARATION), ...(bundleHash === undefined ? {} : { bundleHash }) },
     installedAt: 0
-  }
-]
+  }]
+}

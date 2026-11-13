@@ -18,7 +18,7 @@ import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
 
-const claim = (followsNames = false): SchemeClaim => ({ scheme: 'fixproto', followsNames, by: { row: 'p0123456789ab', name: 'Fixture <Protocol>' } })
+const claim = (followsNames = false): SchemeClaim => ({ scheme: 'fixproto', followsNames, by: { row: 'p0123456789ab', name: 'Fixture <Protocol>', site: 'fixture.example' } })
 const BODY = new TextEncoder().encode('0123456789')
 
 interface Seen { path: string, query: string | undefined, range: GatherRange | undefined }
@@ -184,7 +184,7 @@ describe('an error on a page of a scheme an integration claims', () => {
     expect(reply.status).toBe(404)
     expect(reply.text).toContain('Nothing here')
     expect(reply.text).toContain('Fixture has nothing at fixproto://hello')
-    expect(reply.text).toContain('<strong>Fixture &#60;Protocol&#62;</strong> says: <q>no such &#60;b&#62;name&#60;/b&#62; in this table</q>')
+    expect(reply.text).toContain('The integration <strong>Fixture &#60;Protocol&#62;</strong> from <strong>fixture.example</strong> says: <q>no such &#60;b&#62;name&#60;/b&#62; in this table</q>')
     expect(reply.text).not.toContain('<b>')
     expect(reply.text).not.toContain('<script')
   })

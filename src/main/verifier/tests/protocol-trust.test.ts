@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { WEB3_DECLARATION } from '../../../builtin-web3/declaration.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
+import { protocolsSource } from '../../integrations/builtins/protocols.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
@@ -32,7 +38,7 @@ function claimed (entries: readonly IntegrationEntry[]) {
 describe('what a claimed scheme\'s integration is filed under', () => {
   afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
 
-  it('is the id of the shipped row for a built-in row, and the bundle its install pinned for an installed one', () => {
+  it('is the id of its row for a built-in row that runs no bundle, and the bundle its install pinned for an installed one', () => {
     const builtInRow = claimed(BUILT_IN)
     expect(protocolRowsOf(builtInRow.sources, grantOf)(builtInRow.handle)).toEqual({ identity: { kind: 'builtin', rowId: 'builtin:mynet' } })
     BUILTIN_ADDRESSES.claimSchemes([])
@@ -177,17 +183,51 @@ describe('the integration of a scope a site serves its scheme with on the fly', 
 describe('the integration of the web3:// row Orivon ships', () => {
   afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
 
-  it('is filed under integration:builtin:web3, as any shipped row is, and caps its pages like any other integration', () => {
-    const { sources, handle } = (() => {
-      const source = { entries: () => [...seeded(builtIn('web3', 'protocol', 'web3'))], revocationOf: () => undefined, onChange: () => () => {} }
-      claimSchemesFrom([source])
-      return { sources: [source], handle: BUILTIN_ADDRESSES.claimedSchemes()[0]?.by.row as string }
-    })()
-    const identity = protocolRowsOf(sources, () => undefined)(handle)?.identity
-    expect(identity).toEqual({ kind: 'builtin', rowId: 'builtin:web3' })
-    expect(integrationIdOf(identity!)).toBe('integration:builtin:web3')
-    const scores = (level: number | undefined) => ({ integrationFor: async () => ({}) as never, integrationKnown: () => (level === undefined ? undefined : { level, by: 'Attila' }) as never, integrationPending: () => false })
-    expect(createProtocolCap(protocolRowsOf(sources, () => undefined), scores(undefined)).bindsAt('https://0xa1.web3.orivon')).toBe(true)
-    expect(createProtocolCap(protocolRowsOf(sources, () => undefined), scores(4)).bindsAt('https://0xa1.web3.orivon')).toBe(false)
+  const WEB3_PRINCIPAL_OF_COPY = integrationPrincipal('https://site.example', WEB3_DECLARATION.id) as string
+  const shippedWith = (bundleHash: string): IntegrationEntry[] => {
+    const [row] = protocolsSource() as [NewBuiltIn]
+    return [...seeded({ ...row, hosted: { ...(row.hosted as NonNullable<NewBuiltIn['hosted']>), bundleHash } })]
+  }
+  const copy = (): IntegrationEntry[] => [...seeded(installed(WEB3_DECLARATION, 'web3', { declarationHash: declarationHashOf(WEB3_DECLARATION) }))]
+  const copyGrant = (bundleHash: string) => (principal: string): IntegrationGrant | undefined => principal === WEB3_PRINCIPAL_OF_COPY
+    ? { principal, declarationId: 'web3', declarationHash: declarationHashOf(WEB3_DECLARATION), bundleHash, type: 'protocol' } as unknown as IntegrationGrant
+    : undefined
+  const identityOfHandle = (entries: readonly IntegrationEntry[], grantOf: (principal: string) => IntegrationGrant | undefined) => {
+    const { sources, handle } = claimed(entries)
+    const identity = protocolRowsOf(sources, grantOf)(handle)?.identity
+    BUILTIN_ADDRESSES.claimSchemes([])
+    return identity
+  }
+
+  it('is filed under the bundle the build pinned, the identity an installed copy of the same files has', () => {
+    const shipped = identityOfHandle(shippedWith(BUNDLE), () => undefined)
+    expect(shipped).toEqual({ kind: 'pinned', bundleHash: BUNDLE, declarationId: 'web3' })
+    expect(identityOfHandle(copy(), copyGrant(BUNDLE))).toEqual(shipped)
+    expect(integrationIdOf(shipped!)).toBe(`integration:${'a'.repeat(64)}#web3`)
+  })
+
+  it('is judged by one verdict with an installed copy of the same files, and a verdict on other files does not cover it', () => {
+    const verdictOn = (id: string) => ({ integrationFor: async () => ({}) as never, integrationKnown: (identity: IntegrationIdentity) => (integrationIdOf(identity) === id ? { level: 4, by: 'Attila' } : undefined) as never, integrationPending: () => false })
+    const binds = (entries: readonly IntegrationEntry[], grantOf: (principal: string) => IntegrationGrant | undefined, id: string): boolean | undefined => {
+      const { sources } = claimed(entries)
+      const bound = createProtocolCap(protocolRowsOf(sources, grantOf), verdictOn(id)).bindsAt('https://0xa1.web3.orivon')
+      BUILTIN_ADDRESSES.claimSchemes([])
+      return bound
+    }
+    const judged = `integration:${'a'.repeat(64)}#web3`
+    expect(binds(shippedWith(BUNDLE), () => undefined, judged)).toBe(false)
+    expect(binds(copy(), copyGrant(BUNDLE), judged)).toBe(false)
+    expect(binds(shippedWith(`sha256:${'b'.repeat(64)}`), () => undefined, judged)).toBe(true)
+    expect(binds(copy(), copyGrant(`sha256:${'b'.repeat(64)}`), judged)).toBe(true)
+  })
+
+  it('is unjudged while the build embedded no files for it, so no verdict reaches it and its pages are capped at Level 2', () => {
+    const [row] = protocolsSource() as [NewBuiltIn]
+    const { bundleHash: _none, ...hosted } = row.hosted as NonNullable<NewBuiltIn['hosted']>
+    const { sources, handle } = claimed([...seeded({ ...row, hosted })])
+    const rowOf = protocolRowsOf(sources, () => undefined)
+    const verdict = { integrationFor: async () => ({}) as never, integrationKnown: () => ({ level: 4, by: 'Attila' }) as never, integrationPending: () => false }
+    expect(rowOf(handle)?.identity).toBeUndefined()
+    expect(createProtocolCap(rowOf, verdict).bindsAt('https://0xa1.web3.orivon')).toBe(true)
   })
 })

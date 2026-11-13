@@ -1,6 +1,6 @@
 // How well rated the integration behind a claimed scheme is, and so whether it lowers the pages it serves. A protocol row serves bytes nobody
 // checked, so the integration is the page's source: unjudged it lends Level 2, judged it lends its level, judged Web3 it caps nothing. A row
-// Orivon ships and one a site brought are one case: a row is only named to the providers differently (`protocolRowOf`). Tied to the main process
+// Orivon ships and one a site brought are one case: both are named to the providers by the code they run (`protocolRowOf`). Tied to the main process
 // through the registries and the grants it reads; the address table and the Web3 Score client come in.
 import { sourceCapBinds } from '../../trust/website-level.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -27,10 +27,11 @@ import type { ProtocolRowOf } from './source-level.js'
 export type ScopedIdentityOf = (handle: string) => IntegrationIdentity | undefined
 
 /**
- * The integration behind the handle of a claimed scheme, and what its verdict is filed under: `{kind: 'builtin', rowId}` for a row Orivon ships (the web3://
- * row among them), the bundle the person's install pinned for an installed one, the file for one a carrier brought, and for the scope of a site's own
- * integration (`scoped`) what an installed copy of the same declaration, from the same bundle, is filed under. The one place that says it, so that a page
- * loaded through the row and the integration's own row in Settings are judged by the same verdict.
+ * The integration behind the handle of a claimed scheme, and what its verdict is filed under: the bundle the person's install pinned for an installed one, the
+ * bundle the build pinned for a row Orivon ships that runs files (the web3:// row among them), the row's id for a built-in with no code of its own, the
+ * file for one a carrier brought, and for the scope of a site's own integration (`scoped`) what an installed copy of the same declaration, from the same
+ * bundle, is filed under. The one place that says it, so that a page loaded through the row and the integration's own row in Settings are judged by
+ * the same verdict.
  */
 export function protocolRowsOf (sources: readonly ClaimSource[], grantOf: (principal: Principal) => IntegrationGrant | undefined, scoped?: ScopedIdentityOf): ProtocolRowOf {
   return (handle) => {

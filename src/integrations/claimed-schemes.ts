@@ -3,6 +3,7 @@
 // check at install read the same answer.
 
 import type { SchemeClaim } from '../protocols/scheme-claims.js'
+import { isReservedOrigin } from './reserved-origin.js'
 import { isReservedScheme } from './reserved.js'
 import { activeFor } from './registry-model.js'
 import type { IntegrationEntry } from './registry-model.js'
@@ -12,6 +13,23 @@ export interface ClaimedScheme extends Omit<SchemeClaim, 'by'> {
   /** The id of the row of the registry. */
   readonly row: string
   readonly name: string
+  /** The site that offered the row, as an address bar would show it; absent for a row whose files the browser carries, which no site offered. */
+  readonly site?: string
+}
+
+/** The site that offered a row, or undefined when no site did: a row the browser's own files hold is served under a name no site can hold. */
+export function offeringSite (entry: Pick<IntegrationEntry, 'origin'>): string | undefined {
+  return entry.origin === undefined || isReservedOrigin(entry.origin) || !URL.canParse(entry.origin) ? undefined : new URL(entry.origin).host
+}
+
+/**
+ * What a list of rows calls `entry`: its name, and with the site that offered it when another row of its type and key has the same name, so that no
+ * two rows of one list read the same. A name is the integration's own choice, so a site's row can carry the one the browser's own row has.
+ */
+export function listedName (entry: IntegrationEntry, entries: readonly IntegrationEntry[]): string {
+  const site = offeringSite(entry)
+  const shared = entries.some((other) => other.id !== entry.id && other.type === entry.type && other.key === entry.key && other.name === entry.name)
+  return site !== undefined && shared ? `${entry.name} (${site})` : entry.name
 }
 
 /** Why Orivon turned a row off, or undefined when the revocation list in force does not name it. */
@@ -35,7 +53,8 @@ export function claimedSchemes (entries: readonly IntegrationEntry[], revocation
       followsNames: declaration?.followsNames === true,
       ...(declaration?.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }),
       row: active.id,
-      name: active.name
+      name: active.name,
+      ...(offeringSite(active) === undefined ? {} : { site: offeringSite(active) as string })
     })
   }
   return claimed

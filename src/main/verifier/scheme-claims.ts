@@ -51,7 +51,7 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
         seen.add(found.scheme)
         const handle = handleOf(found.row, found.scheme)
         next.set(handle, { row: found.row, scheme: found.scheme })
-        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name } })
+        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
       }
     }
     for (const scoped of scopes?.claims() ?? []) {

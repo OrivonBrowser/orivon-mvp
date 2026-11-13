@@ -128,8 +128,10 @@ export interface IntegrationEntry {
    * gathers yet. It is never on, a source of the same key lands right after it, and it stays in the list for good.
    */
   readonly placeholder?: true
-  /** SHA-256 of the pinned declaration; an installed row only. */
+  /** SHA-256 of the pinned declaration; an installed row, or a built-in that runs a bundle the browser ships. */
   readonly declarationHash?: string
+  /** The hash the browser's build pinned the files of a built-in that runs a bundle of its own under; an installed row's bundle is in its grant record (`IntegrationGrant.bundleHash`). */
+  readonly bundleHash?: string
   /** The site and the file's SHA-256 of an extension a Web3site carries, which the revocation list names it by; an extension row only. */
   readonly carrier?: { readonly origin: string, readonly hash: string }
   readonly declaration?: Integration

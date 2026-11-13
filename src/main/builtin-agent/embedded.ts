@@ -13,3 +13,12 @@ export function embeddedBundle (): EmbeddedBundle {
     throw new Error('this build carries no files for the built-in agent')
   }
 }
+
+/** The hash this build pinned the bundle under, or undefined when it embedded none: the row is then described with nothing to be judged by. */
+export function embeddedBundleHash (): string | undefined {
+  try {
+    return embeddedBundle().bundleHash
+  } catch {
+    return undefined
+  }
+}

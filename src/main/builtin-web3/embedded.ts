@@ -13,3 +13,12 @@ export function embeddedWeb3Bundle (): EmbeddedBundle {
     throw new Error('this build carries no files for web3://')
   }
 }
+
+/** The hash this build pinned the bundle under, or undefined when it embedded none: the row is then described with nothing to be judged by. */
+export function embeddedWeb3BundleHash (): string | undefined {
+  try {
+    return embeddedWeb3Bundle().bundleHash
+  } catch {
+    return undefined
+  }
+}

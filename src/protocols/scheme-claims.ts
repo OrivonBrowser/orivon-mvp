@@ -22,6 +22,8 @@ export interface SchemeClaim {
     readonly row: string
     /** The integration's name, shown over the words of its loading screen. */
     readonly name: string
+    /** The site that offered the integration, as a person reads it: what an error page says beside the name, so a name alone is never taken for the browser's own. Absent for an integration the browser carries. */
+    readonly site?: string
   }
 }
 
@@ -60,14 +62,15 @@ function checked (candidate: unknown): SchemeClaim | string {
   if (typeof scheme !== 'string' || !SCHEME.test(scheme)) return `${JSON.stringify(scheme)} is not a scheme that can be a host label`
   if (isFixedReservedScheme(scheme)) return `${scheme} is a scheme the browser or the internet keeps`
   if (typeof followsNames !== 'boolean') return `the claim of ${scheme} does not say whether it follows names`
-  const { row, name: asked } = (typeof by === 'object' && by !== null ? by : {}) as { readonly row?: unknown, readonly name?: unknown }
+  const { row, name: asked, site: offeredBy } = (typeof by === 'object' && by !== null ? by : {}) as { readonly row?: unknown, readonly name?: unknown, readonly site?: unknown }
   const name = shown(asked, MAX_CLAIM_NAME)
+  const site = shown(offeredBy, MAX_CLAIM_SITE)
   if (typeof row !== 'string' || !ROW_HANDLE.test(row) || name === undefined) return `the claim of ${scheme} names no row or integration that can be shown`
   const words = loadingScreen === undefined ? undefined : wordsOf(loadingScreen)
   // A claim held for one site that cannot say which would be read as a claim for the whole browser: it is refused, never widened.
   const onlyFrom = forSite === undefined ? undefined : shown(forSite, MAX_CLAIM_SITE)
   if (forSite !== undefined && onlyFrom === undefined) return `the claim of ${scheme} names no site that can be shown`
-  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), ...(onlyFrom === undefined ? {} : { onlyFrom }), by: { row, name } }
+  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), ...(onlyFrom === undefined ? {} : { onlyFrom }), by: { row, name, ...(site === undefined ? {} : { site }) } }
 }
 
 /**
