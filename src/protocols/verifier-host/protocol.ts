@@ -344,6 +344,8 @@ export interface HostLoadChoice {
   readonly crossCheck?: true
   readonly holdUnchecked?: readonly HeldTransport[]
   readonly holdsSiteData?: true
+  /** The token of the scope a read of a scheme's page is made in, so that main reads the mount the page's own tab made (`LoadChoice.scope`). */
+  readonly scope?: string
 }
 
 export type HostRequest =

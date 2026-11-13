@@ -275,7 +275,7 @@ export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<Unc
 let siteData: SiteDataHold | undefined
 const { choiceOf, stampedChoiceOf } = createStampedChoice({
   chosen: (origin) => loadChoices().get(origin),
-  held: (origin) => uncheckedSource?.holds(origin) ?? [],
+  held: (origin) => uncheckedSource?.holds(origin) ?? [], settle: async (origin) => await uncheckedSource?.settle(origin),
   httpRowOn: () => hostLoadOrder().some((row) => row.id === 'http' && row.mode === 'on'),
   siteData: () => siteData
 })

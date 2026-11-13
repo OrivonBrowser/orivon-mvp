@@ -5,6 +5,7 @@
 import { createHash } from 'node:crypto'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
@@ -82,18 +83,35 @@ export function claimAddressesFrom (source: ClaimSource): void {
 }
 
 /**
- * The provider that answers for the row `handle` stands for, read from the registries now: the row must still be the active, unrevoked row of
- * `scheme`, in the first registry that claims it (the one whose claim the table kept). Undefined for any other handle, so a call for a row that was
- * switched off, replaced or revoked since the host last heard is refused whatever the host believes. With no registry claiming the scheme, the live
- * scope `scope` names answers when `handle` is its own: the integration its site offered, and no other.
+ * The first registry that claims `scheme`: whether one does, and its row when `handle` stands for it. A handle of any other row of the scheme is
+ * not answered by a second registry: the first settles the scheme, the way the address table's claim did.
  */
-export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes): string | undefined {
+function registryRowOf (sources: readonly ClaimSource[], handle: string, scheme: string): { readonly claimed: boolean, readonly entry?: IntegrationEntry | undefined } {
   for (const source of sources) {
     const entries = source.entries()
     const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
     if (claim === undefined) continue
-    return handleOf(claim.row, scheme) === handle ? entries.find((entry) => entry.id === claim.row)?.principal : undefined
+    return { claimed: true, ...(handleOf(claim.row, scheme) === handle ? { entry: entries.find((entry) => entry.id === claim.row) } : {}) }
   }
+  return { claimed: false }
+}
+
+/**
+ * The row of the registries `handle` stands for, read now: it must still be the active, unrevoked row of `scheme`, in the first registry that
+ * claims it (the one whose claim the table kept). Undefined for any other handle, so a call for a row that was switched off, replaced or
+ * revoked since the host last heard is refused whatever the host believes.
+ */
+export function protocolEntryOf (sources: readonly ClaimSource[], handle: string, scheme: string): IntegrationEntry | undefined {
+  return registryRowOf(sources, handle, scheme).entry
+}
+
+/**
+ * The provider that answers for the row `handle` stands for (`protocolEntryOf`). With no registry claiming the scheme, the live scope `scope` names
+ * answers when `handle` is its own: the integration its site offered, and no other.
+ */
+export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes): string | undefined {
+  const found = registryRowOf(sources, handle, scheme)
+  if (found.claimed) return found.entry?.principal
   const served = scopes.principalOf(handle, scheme, scope)
   return served === undefined ? undefined : integrationPrincipal(served.origin, served.declarationId) ?? undefined
 }

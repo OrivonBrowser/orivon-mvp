@@ -54,6 +54,8 @@ export interface LoadedFrom {
   readonly choice?: 'chosen'
   /** Present while the cross-check is on for the site. */
   readonly crossCheck?: CrossCheckWords
+  /** Present when an integration served the page for a scheme it claims: the surfaces say "Served by" and it is no row of the load order, so nothing about it can be chosen. */
+  readonly protocol?: { readonly scheme: string, readonly address: string }
 }
 
 export interface NameEvidence {

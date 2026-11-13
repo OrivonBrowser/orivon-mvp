@@ -60,6 +60,7 @@ import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
+import { createProtocolCap, protocolRowsOfContext } from './verifier/protocol-trust.js'
 import { claimAddressesFrom, protocolProviderOf } from './verifier/scheme-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
@@ -144,9 +145,8 @@ function report (failures: SubsystemFailure[]): void {
 
 // A change made within the debounce window of the browser closing (a starred
 // page, a setting) must not be silently lost -- that is precisely what
-// DebouncedWriter.flushAll() exists to prevent, so quit waits for it. A
-// subsystem's own quit work (telemetry's last send) runs beside it and shares
-// the same bound.
+// DebouncedWriter.flushAll() exists to prevent, so quit waits for it. A subsystem's
+// own quit work (telemetry's last send) runs beside it and shares the same bound.
 // Bounded, not indefinite: flushAll() itself never rejects (a slow or failed
 // store reports its own failure), runBeforeQuit never rejects either, and the
 // race below caps the wait so a stuck disk or a dead network turns into a lost
@@ -392,7 +392,7 @@ export function boot (runtime: Runtime): void {
       const standards = ctx.standards
       const factsOf = standards === undefined ? undefined : codeFactsOf(standards)
       configureUncheckedSource({
-        broker: ctx.broker,
+        broker: ctx.broker, protocolCap: createProtocolCap(protocolRowsOfContext(ctx), shell.scoreProvider),
         tabsOn: (origin) => shell.windows.liveTabsOn(origin),
         callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)),
         // The code grants a site holds at a broad risk are asked about again beside its capabilities.

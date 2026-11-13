@@ -19,6 +19,7 @@ import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
+import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
 import { isPublished } from './publish-reply.js'
@@ -362,9 +363,9 @@ function isHeldServer (value: unknown): boolean {
   return isShortString(value, MAX_HELD_SERVER) && !UNSHOWABLE.test(value)
 }
 
-/** The row of a load that was held and the name it was for: a row of the table, and a name the host serves. */
+/** The row of a load that was held and the name it was for: a row of the table and a name the host serves, or the integration of a claimed scheme and its page. */
 function isSourceHeld (message: Record<string, unknown>): boolean {
-  return isServedName(message['host']) && typeof message['row'] === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(message['row']) &&
+  return (isHeldAtClaimedPage(message) ?? (isServedName(message['host']) && typeof message['row'] === 'string' && (BUILTIN_ROW_IDS as readonly string[]).includes(message['row']))) &&
     (message['server'] === undefined || isHeldServer(message['server'])) &&
     (message['node'] === undefined || (isShortString(message['node'], MAX_NODE_NAME) && !UNSHOWABLE.test(message['node']))) &&
     (message['resolver'] === undefined || (message['resolver'] === true && message['node'] !== undefined)) &&
