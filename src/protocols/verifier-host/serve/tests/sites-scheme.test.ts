@@ -13,10 +13,10 @@ import { Sites } from '../sites.js'
 const CLAIM: SchemeClaim = { scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture Protocol' } }
 const site = (): MountedSite => ({ gatherer: 'p0123456789ab', root: { identity: 'fixproto:hello' }, pointers: [], open: async () => { throw new Error('not read here') }, ddoc: () => ({ status: 'unchecked', refusals: [] }) })
 
-function harness (mount?: SchemeMounter['mount']) {
+function harness (mount?: SchemeMounter['mount'], claim: SchemeClaim = CLAIM) {
   const mounted: string[] = []
   const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [], sources: [] })])
-  registry.addresses.claimSchemes([CLAIM])
+  registry.addresses.claimSchemes([claim])
   const mounter: SchemeMounter = { mount: mount ?? (async (scheme, name) => { mounted.push(`${scheme}:${name}`); return site() }) }
   const sites = new Sites(registry, Date.now, 5_000, undefined, undefined, undefined, undefined, undefined, undefined, undefined, mounter)
   return { sites, mounted, registry }
@@ -83,6 +83,13 @@ describe('a host under a scheme an integration claims, held for a broad grant no
     expect(held).toBeInstanceOf(SourceHeld)
     expect(held).toMatchObject({ row: 'p0123456789ab', server: 'Fixture Protocol' })
     expect(mounted).toEqual([])
+  })
+
+  it('names an integration a site offered from that site, in the words of the hold and where the server is', async () => {
+    const { sites } = harness(undefined, { ...CLAIM, by: { ...CLAIM.by, name: 'Orivon', site: 'evil.example' } })
+    const held = await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false, holdUnchecked: ['https'] }).catch((error: unknown) => error)
+    expect(held).toMatchObject({ server: 'Orivon from evil.example' })
+    expect((held as Error).message).toContain('and Orivon from evil.example serves bytes nothing checks')
   })
 
   it.each([[undefined], [[]], [['http']], [['node']]] as const)('is mounted when the hold is %j, which no broad grant over https asks for', async (holdUnchecked) => {

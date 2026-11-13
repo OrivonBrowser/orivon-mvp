@@ -22,7 +22,7 @@ export interface SchemeClaim {
     readonly row: string
     /** The integration's name, shown over the words of its loading screen. */
     readonly name: string
-    /** The site that offered the integration, as a person reads it: what an error page says beside the name, so a name alone is never taken for the browser's own. Absent for an integration the browser carries. */
+    /** The site that offered the integration, as a person reads it: what every screen says beside the name (`integrationLabel`), so a name alone is never taken for the browser's own. Absent for an integration the browser carries. */
     readonly site?: string
   }
 }
@@ -33,10 +33,36 @@ export const MAX_SCHEME_CLAIMS = 64
 export const MAX_CLAIM_NAME = 64
 /** The longest site a claim carries, as a person reads it. */
 export const MAX_CLAIM_SITE = 128
+const FROM = ' from '
+/** The longest name a screen gives an integration: its name, then its site, as a claim may carry them. */
+export const MAX_CLAIM_LABEL = MAX_CLAIM_NAME + FROM.length + MAX_CLAIM_SITE
+/** The least of a name that is kept when a label is shortened to the room a screen has. */
+const LEAST_NAME = 8
 const ROW_HANDLE = /^[a-z0-9]{1,32}$/
 /** Whether `value` is the shape of a row handle, which a claim carries and a call to the row hands back. */
 export const isRowHandle = (value: unknown): value is string => typeof value === 'string' && ROW_HANDLE.test(value)
 const UNSHOWABLE = /[\p{Cc}\p{Cf}]/u
+
+/** `text` cut to `max` characters with an ellipsis, never between the two halves of a character. */
+function clipped (text: string, max: number): string {
+  if (text.length <= max) return text
+  const cut = text.slice(0, max - 1)
+  return `${(/[\ud800-\udbff]$/.test(cut) ? cut.slice(0, -1) : cut).trimEnd()}\u2026`
+}
+
+/**
+ * What every screen calls the integration behind a claim: its name, and `from <site>` when a site offered it, so a name an integration chose for itself
+ * (it may be the browser's own row's, or "Orivon") never stands alone for one that came from a site. An integration the browser carries is its name alone.
+ * Within `max` characters, the name gives way before the site does.
+ */
+export function integrationLabel (by: Pick<SchemeClaim['by'], 'name' | 'site'>, max: number = MAX_CLAIM_LABEL): string {
+  const { name, site } = by
+  if (site === undefined) return clipped(name, max)
+  const whole = `${name}${FROM}${site}`
+  if (whole.length <= max) return whole
+  const room = max - FROM.length - site.length
+  return room >= LEAST_NAME ? `${clipped(name, room)}${FROM}${site}` : clipped(whole, max)
+}
 
 /** `text` trimmed when a screen may show it as one line of at most `limit` characters. */
 function shown (text: unknown, limit: number): string | undefined {
@@ -66,6 +92,8 @@ function checked (candidate: unknown): SchemeClaim | string {
   const name = shown(asked, MAX_CLAIM_NAME)
   const site = shown(offeredBy, MAX_CLAIM_SITE)
   if (typeof row !== 'string' || !ROW_HANDLE.test(row) || name === undefined) return `the claim of ${scheme} names no row or integration that can be shown`
+  // A site that cannot be shown would leave the integration reading as one the browser carries: the claim is refused, never read as the browser's own.
+  if (offeredBy !== undefined && site === undefined) return `the claim of ${scheme} names no site that can be shown`
   const words = loadingScreen === undefined ? undefined : wordsOf(loadingScreen)
   // A claim held for one site that cannot say which would be read as a claim for the whole browser: it is refused, never widened.
   const onlyFrom = forSite === undefined ? undefined : shown(forSite, MAX_CLAIM_SITE)

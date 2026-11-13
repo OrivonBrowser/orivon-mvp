@@ -4,10 +4,11 @@
 
 import { randomBytes } from 'node:crypto'
 import { CHECK_WORDS } from '../resolution/load-order.js'
-import { openStep } from '../resolution/progress.js'
+import { MAX_STEP_BY, openStep } from '../resolution/progress.js'
 import type { LoadProgress, StepReport } from '../resolution/progress.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { MountedSite } from '../resolution/providers.js'
+import { integrationLabel } from '../scheme-claims.js'
 import type { SchemeClaim } from '../scheme-claims.js'
 import { CallTurns, RowBusy } from './call-turns.js'
 import { ProtocolCallFailed } from './protocol-asker.js'
@@ -38,6 +39,10 @@ export class OpensOnlyFrom extends ResolutionError {
     super('unavailable', `${scheme}:// addresses open only from ${site}`)
   }
 }
+
+/** What the browser's words call the integration behind `claim`: from its site when one offered it. A step is named in the room a step has. */
+const nameOf = (claim: SchemeClaim): string => integrationLabel(claim.by)
+const stepNameOf = (claim: SchemeClaim): string => integrationLabel(claim.by, MAX_STEP_BY)
 
 const unavailable = (message: string, said?: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message), false, said)
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
@@ -107,13 +112,13 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       if (error instanceof ProtocolCallFailed) {
         switch (error.code) {
           case 'denied': throw claim.onlyFrom === undefined ? new NoIntegrationNow(claim.scheme) : new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
-          case 'invalid': throw fault(`${claim.by.name} answered a call in a way the browser refuses`)
-          case 'timeout': throw unavailable(`${claim.by.name} did not answer in time`)
-          default: throw unavailable(`${claim.by.name} could not answer (${error.code})`)
+          case 'invalid': throw fault(`${nameOf(claim)} answered a call in a way the browser refuses`)
+          case 'timeout': throw unavailable(`${nameOf(claim)} did not answer in time`)
+          default: throw unavailable(`${nameOf(claim)} could not answer (${error.code})`)
         }
       }
-      if (error instanceof RowBusy) throw unavailable(`${claim.by.name} is answering as many calls for this page as it can`)
-      if (expired.signal.aborted && signal?.aborted !== true) throw unavailable(`${claim.by.name} did not answer in time`)
+      if (error instanceof RowBusy) throw unavailable(`${nameOf(claim)} is answering as many calls for this page as it can`)
+      if (expired.signal.aborted && signal?.aborted !== true) throw unavailable(`${nameOf(claim)} did not answer in time`)
       throw error
     } finally {
       clearTimeout(timer)
@@ -122,19 +127,19 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
 
   const canonicalFor = async (claim: SchemeClaim, written: string, load: Load, signal: AbortSignal | undefined): Promise<string> => {
     // Main refuses a call whose name is not in the shape a row is asked about, and a host that sent one would be taken for broken: an address like that is no address.
-    if (!PROTOCOL_WRITTEN_NAME.test(written)) throw new ResolutionError('invalid-name', clipMessage(`${claim.scheme}://${written.slice(0, 80)} is not an address ${claim.by.name} can be asked about`))
+    if (!PROTOCOL_WRITTEN_NAME.test(written)) throw new ResolutionError('invalid-name', clipMessage(`${claim.scheme}://${written.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
     const answer = canonicalOf(await ask(claim, { fn: 'canonical', name: written }, load, loadOf(claim.scheme, written), CANONICAL_DEADLINE_MS, signal))
-    if ('refusal' in answer) throw new ResolutionError('invalid-name', clipMessage(`${claim.by.name} refused ${claim.scheme}://${written.slice(0, 80)}`), false, answer.refusal)
+    if ('refusal' in answer) throw new ResolutionError('invalid-name', clipMessage(`${nameOf(claim)} refused ${claim.scheme}://${written.slice(0, 80)}`), false, answer.refusal)
     return answer.name
   }
 
   const problemOf = (claim: SchemeClaim, answer: Extract<MountAnswer, { problem: unknown }>, name: string): ResolutionError => {
     const where = `${claim.scheme}://${name}`
     switch (answer.problem) {
-      case 'not-found': return new ResolutionError('not-found', clipMessage(`${claim.by.name} has nothing at ${where}`), false, answer.detail)
-      case 'unavailable': return unavailable(`${claim.by.name} cannot load ${where} right now`, answer.detail)
-      case 'unsupported': return new ResolutionError('unsupported', clipMessage(`${claim.by.name} does not load ${where}`), false, answer.detail)
-      case 'refused': return new ResolutionError('unsupported', clipMessage(`${claim.by.name} refused to load ${where}`), false, answer.detail)
+      case 'not-found': return new ResolutionError('not-found', clipMessage(`${nameOf(claim)} has nothing at ${where}`), false, answer.detail)
+      case 'unavailable': return unavailable(`${nameOf(claim)} cannot load ${where} right now`, answer.detail)
+      case 'unsupported': return new ResolutionError('unsupported', clipMessage(`${nameOf(claim)} does not load ${where}`), false, answer.detail)
+      case 'refused': return new ResolutionError('unsupported', clipMessage(`${nameOf(claim)} refused to load ${where}`), false, answer.detail)
     }
   }
 
@@ -151,18 +156,18 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
       const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
       const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope }
-      if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${claim.by.name} can be asked about`))
+      if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
       const party = loadOf(scheme, name)
-      const checking = openStep(progress, { stage: 'name', by: claim.by.name, label: 'Checking the address' })
+      const checking = openStep(progress, { stage: 'name', by: stepNameOf(claim), label: 'Checking the address' })
       try {
         const canonical = await canonicalFor(claim, name, load, signal)
-        if (canonical !== name) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name} is not the spelling ${claim.by.name} gives this address, which is ${scheme}://${canonical}`))
+        if (canonical !== name) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name} is not the spelling ${nameOf(claim)} gives this address, which is ${scheme}://${canonical}`))
         checking?.done(name)
       } catch (error) {
         checking?.failed(error instanceof Error ? error.message : 'could not be checked')
         throw error
       }
-      const loading = openStep(progress, { stage: 'content', by: claim.by.name, label: 'Loading the content' })
+      const loading = openStep(progress, { stage: 'content', by: stepNameOf(claim), label: 'Loading the content' })
       try {
         const answer = mountOf(await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report))
         if ('problem' in answer) throw problemOf(claim, answer, name)

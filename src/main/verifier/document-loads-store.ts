@@ -1,17 +1,11 @@
 // The one record of how each tab's document was served; every window's tabs read the same, as `failed-files-store.ts` has one for the files a tab could not load.
 import { webContents } from 'electron'
 import type { WebContents } from 'electron'
-import { claimedPageOf } from './claimed-page.js'
+import { servingIntegrationOf } from './claimed-page.js'
 import { DocumentLoads } from './document-loads.js'
 import type { ServingIntegration } from './document-loads.js'
 
-/** The integration the address table names for the claimed scheme `url` is a page of, now; none for any other address. */
-function servingNow (url: string): ServingIntegration | undefined {
-  const claim = URL.canParse(url) ? claimedPageOf(new URL(url).hostname)?.claim : undefined
-  return claim === undefined ? undefined : { row: claim.by.row, name: claim.by.name }
-}
-
-export const documentLoads = new DocumentLoads<WebContents>((tab) => tab.session, servingNow)
+export const documentLoads = new DocumentLoads<WebContents>((tab) => tab.session, servingIntegrationOf)
 
 /** Whether the document `tab` shows at `origin` was sent over HTTPS by a server nothing checked, or chosen by a node's unproven word: its own document only, since another tab's decides nothing for it. */
 export const uncheckedHttpsIn = (tab: WebContents, origin: string): boolean => {
