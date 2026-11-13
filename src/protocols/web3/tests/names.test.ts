@@ -122,16 +122,18 @@ describe('a contentcontract value', () => {
 })
 
 describe('the host this build opens', () => {
-  it('lower-cases a name and refuses one that is not under .eth, with the suffix', () => {
+  it('lower-cases a name of any ending and refuses one that has no ending', () => {
     expect(openableHost({ hostKind: 'name', host: 'PLAIN.ETH' })).toEqual({ hostKind: 'name', host: 'plain.eth' })
-    expect(() => openableHost({ hostKind: 'name', host: 'plain.com' })).toThrow(expect.objectContaining({ code: 'invalid-url', facts: expect.objectContaining({ reason: 'name-service', suffix: '.com' }) }))
-    expect(() => openableHost({ hostKind: 'name', host: 'eth' })).toThrow(Web3Error)
+    expect(openableHost({ hostKind: 'name', host: 'plain.com' })).toEqual({ hostKind: 'name', host: 'plain.com' })
+    expect(() => openableHost({ hostKind: 'name', host: 'eth' })).toThrow(expect.objectContaining({ code: 'invalid-url', facts: expect.objectContaining({ reason: 'name-service' }) }))
+    expect(() => openableHost({ hostKind: 'name', host: '1.2.3.4' })).toThrow(Web3Error)
   })
 
   it.each([
     ['VITALIK.ETH', 'name', 'vitalik.eth'],
     ['vitalik.eth:1', 'name', 'vitalik.eth'],
     ['vitalik.eth:eth', 'name', 'vitalik.eth'],
+    ['Vitalik.Example', 'name', 'vitalik.example'],
     ['0xD8DA6BF26964AF9D7EED9E03E53415D37AA96045', 'address', '0xd8da6bf26964af9d7eed9e03e53415d37aa96045'],
     ['0xd8da6bf26964af9d7eed9e03e53415d37aa96045:1', 'address', '0xd8da6bf26964af9d7eed9e03e53415d37aa96045']
   ])('spells %s as one canonical host', (written, hostKind, host) => {
@@ -141,7 +143,7 @@ describe('the host this build opens', () => {
   it.each([
     ['vitalik.eth:10', 'unsupported-chain'],
     ['vitalik.eth:oeth', 'unsupported-chain'],
-    ['vitalik.com', 'invalid-url'],
+    ['localhost', 'invalid-url'],
     ['a b.eth', 'invalid-url'],
     ['', 'invalid-url'],
     ['0x1234', 'invalid-url'],

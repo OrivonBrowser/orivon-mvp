@@ -9,6 +9,7 @@ import { builtinEnv } from '../../integrations/seed-builtins.js'
 import { installed, seeded } from '../../integrations/tests/support.js'
 
 const ETHEREUM = 'ETH_NET_0_1_READONLY'
+const NAMES = 'NAMES_0_2_READONLY'
 
 interface World {
   providers: ReadonlySet<string>
@@ -45,9 +46,15 @@ describe('the health of the built-in web3:// integration', () => {
     expect(healthOf(w, shippedRow)()).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: ETHEREUM })
   })
 
-  it('works once something answers that code', () => {
+  it('needs setup, saying there is no name resolver, when Ethereum answers and nothing looks up names', () => {
     const w = worldOf(...shipped)
     w.providers = new Set([ETHEREUM])
+    expect(healthOf(w, shippedRow)()).toEqual({ status: 'needs-setup', reason: 'no name resolver', code: NAMES })
+  })
+
+  it('works once something answers each code it reads through', () => {
+    const w = worldOf(...shipped)
+    w.providers = new Set([ETHEREUM, NAMES])
     expect(healthOf(w, shippedRow)()).toEqual({ status: 'working' })
   })
 
@@ -55,14 +62,14 @@ describe('the health of the built-in web3:// integration', () => {
     const theirs = { entries: seeded(installed(WEB3_DECLARATION, 'web3')), providers: new Set<string>(), hosted: new Map<string, HostedCondition>() }
     const ours = worldOf(...shipped)
     expect(healthOf(ours, shippedRow)()).toEqual(healthOf(theirs, installedRow)())
-    ours.providers = new Set([ETHEREUM])
-    theirs.providers = new Set([ETHEREUM])
+    ours.providers = new Set([ETHEREUM, NAMES])
+    theirs.providers = new Set([ETHEREUM, NAMES])
     expect(healthOf(ours, shippedRow)()).toEqual(healthOf(theirs, installedRow)())
   })
 
   it('says what its host says when the host fails, as an installed row does', () => {
     const w = worldOf(...shipped)
-    w.providers = new Set([ETHEREUM])
+    w.providers = new Set([ETHEREUM, NAMES])
     const principal = shippedRow(w.entries).principal as string
     w.hosted.set(principal, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
     expect(healthOf(w, shippedRow)()).toEqual({ status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })

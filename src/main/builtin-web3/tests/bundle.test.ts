@@ -37,7 +37,7 @@ describe('the files of the built-in web3:// integration, pinned when the browser
     if (!resolved.ok) return
     expect(resolved.manifest.integrations).toEqual([WEB3_DECLARATION])
     expect(WEB3_DECLARATION.schemes).toEqual(['web3'])
-    expect(WEB3_DECLARATION.uses?.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
+    expect(WEB3_DECLARATION.uses?.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY', 'NAMES_0_2_READONLY'])
   })
 
   it('refuses the bundle when one byte of any file differs from what was pinned', async () => {

@@ -108,7 +108,7 @@
       "fn": "canonical",
       "args": [
         "web3",
-        "example.com"
+        "localhost"
       ],
       "expect": {
         "kind": "fields",
@@ -172,7 +172,7 @@
       "fn": "mount",
       "args": [
         "web3",
-        "example.com",
+        "localhost",
         "conformance"
       ],
       "expect": {

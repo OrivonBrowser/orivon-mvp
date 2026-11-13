@@ -45,7 +45,7 @@ export function fromChainError (error: unknown, step = 'chain'): Web3Error {
   if (error instanceof Web3Error) return error
   if (error instanceof ChainError && error.reason === 'badAnswer') return new Web3Error('bad-answer', { reason: 'node', step }, error)
   if (error instanceof ChainError && error.reason === 'offchain') return new Web3Error('reverted', { step, offchainLookup: true }, error)
-  return new Web3Error('chain-unavailable', { chainReason: error instanceof ChainError ? error.reason : 'unavailable' }, error)
+  return new Web3Error('chain-unavailable', { chainReason: error instanceof ChainError ? error.reason : 'unavailable', step }, error)
 }
 
 /** Runs one request to the chain under `signal`, ending as a Web3Error whatever happens. */

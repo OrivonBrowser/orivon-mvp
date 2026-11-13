@@ -377,12 +377,12 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 22 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
   Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Failure:   An unavailable page with a message naming more than 22 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````

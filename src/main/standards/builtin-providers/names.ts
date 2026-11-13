@@ -8,7 +8,7 @@ import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
 import { ENS_NAME } from '../../integrations/builtins/name-resolution.js'
 import type { NameRecords } from '../../names/name-records.js'
 import type { CodeProvider } from '../standard-router.js'
-import { agentServed, codeFailureCode, failedWith, msLeft, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
+import { agentServed, codeFailureCode, failedWith, msLeft, protocolServed, routeOriginOf, servedForHost, type BuiltinEnvironment, type BuiltinVerifier } from './environment.js'
 
 export const ENS_PROVIDER_ID = 'builtin-ens'
 
@@ -32,8 +32,9 @@ export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinE
       if (fn !== 'resolve') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedForHost(env, context)
       const lookup = [routeOriginOf(parties) ?? parties.caller, args[0] as string, msLeft(env, context), context.signal, parties.sender] as const
-      // The name an AI agent looks up is the model's choice, so a name answered by a server its resolver names gets no request: that server would be sent what the model put in the name.
-      const reply = agentServed(env, parties) !== undefined ? await verifier.verifierNameRecords(...lookup, false) : await verifier.verifierNameRecords(...lookup)
+      // The name an AI agent looks up is the model's choice, and the name a protocol integration looks up is whatever an address wrote, so a name answered by a server its resolver names gets no request: that server would be sent what the model or the address put in the name.
+      const followsNoOffchain = agentServed(env, parties) !== undefined || protocolServed(env, parties) !== undefined
+      const reply = followsNoOffchain ? await verifier.verifierNameRecords(...lookup, false) : await verifier.verifierNameRecords(...lookup)
       if (!reply.ok) {
         const refused = reply.failure === 'unavailable' && reply.reason === OFFCHAIN_NOT_FOLLOWED
         env.noteNameLookup?.(refused ? 'refusedOffchain' : 'failed')

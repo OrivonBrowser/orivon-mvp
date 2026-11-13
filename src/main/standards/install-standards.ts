@@ -118,6 +118,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     noteNameLookup: nameLookups.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
+    isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
     ...(previews !== undefined && { previews }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)

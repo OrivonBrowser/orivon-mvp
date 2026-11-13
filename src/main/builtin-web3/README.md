@@ -30,7 +30,7 @@ this folder and the line in `builtins/index.ts` that lists the row; `tests/no-pr
 Settings names it, or branches on a protocol row being built in.
 
 **Its host has no network.** An installed protocol that holds its type's grant is started with the browser's sockets (`egress`). This host is
-started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')`, and the build checks that its script names no way to
+started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its script names no way to
 reach out. The switch for the type's grant is recorded and drawn as an installed row's is.
 
 **The grant is recorded at the start, not asked.** The person is not asked about something that comes with the browser, and the record is what

@@ -3,7 +3,7 @@ import { concat, fromHex, strictText, toHex, utf8 } from '../bytes.js'
 import { CODES, STATUS, Web3Error } from '../errors.js'
 import { LIMITS, MIB } from '../limits.js'
 import { checkedContentType, EXTENSIONS, extensionOf, manualMime, sniffMime, typeOfExtension } from '../mime.js'
-import { normalizeEthName } from '../names.js'
+import { normalizeName } from '../names.js'
 import { percentDecode } from '../percent.js'
 
 describe('bytes', () => {
@@ -21,16 +21,23 @@ describe('bytes', () => {
   })
 })
 
-describe('names under .eth', () => {
-  it('accepts only names under .eth with ASCII labels, in lower case', () => {
-    expect(normalizeEthName('Vitalik.ETH')).toBe('vitalik.eth')
-    expect(normalizeEthName('a.b-c_d.eth')).toBe('a.b-c_d.eth')
-    expect(normalizeEthName('eth')).toBeNull()
-    expect(normalizeEthName('.eth')).toBeNull()
-    expect(normalizeEthName('vitalik.com')).toBeNull()
-    expect(normalizeEthName('a b.eth')).toBeNull()
-    expect(normalizeEthName(`${'a'.repeat(64)}.eth`)).toBeNull()
-    expect(normalizeEthName(`${'a.'.repeat(130)}eth`)).toBeNull()
+describe('names of any namespace', () => {
+  it('accepts a name of two labels or more with ASCII labels, in lower case, under any ending', () => {
+    expect(normalizeName('Vitalik.ETH')).toBe('vitalik.eth')
+    expect(normalizeName('a.b-c_d.eth')).toBe('a.b-c_d.eth')
+    expect(normalizeName('vitalik.com')).toBe('vitalik.com')
+    expect(normalizeName('x.some-ending')).toBe('x.some-ending')
+  })
+
+  it('refuses what cannot be a name', () => {
+    expect(normalizeName('eth')).toBeNull()
+    expect(normalizeName('.eth')).toBeNull()
+    expect(normalizeName('a..eth')).toBeNull()
+    expect(normalizeName('a b.eth')).toBeNull()
+    expect(normalizeName('a.e_th')).toBeNull()
+    expect(normalizeName('1.2.3.4')).toBeNull()
+    expect(normalizeName(`${'a'.repeat(64)}.eth`)).toBeNull()
+    expect(normalizeName(`${'a.'.repeat(130)}eth`)).toBeNull()
   })
 })
 

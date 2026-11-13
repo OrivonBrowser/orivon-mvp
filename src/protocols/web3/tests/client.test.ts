@@ -15,9 +15,10 @@ describe('canonical', () => {
     expect(client.canonical('0xD8DA6BF26964AF9D7EED9E03E53415D37AA96045')).toEqual({ name: '0xd8da6bf26964af9d7eed9e03e53415d37aa96045', refusal: null })
     expect(client.canonical('VitaLik.ETH:1')).toEqual({ name: 'vitalik.eth', refusal: null })
     expect(client.canonical('vitalik.eth:eth')).toEqual({ name: 'vitalik.eth', refusal: null })
+    expect(client.canonical('Vitalik.Example')).toEqual({ name: 'vitalik.example', refusal: null })
   })
 
-  it.each(['vitalik.com', 'a b.eth', '', '0x1234', 'a..eth', 'vitalik.eth:10', 'vitalik.eth:oeth', 'x'.repeat(300)])('refuses %j with words a person can read', (written) => {
+  it.each(['localhost', 'a b.eth', '', '0x1234', 'a..eth', 'vitalik.eth:10', 'vitalik.eth:oeth', 'x'.repeat(300)])('refuses %j with words a person can read', (written) => {
     const answer = client.canonical(written)
     expect(answer.name).toBeNull()
     expect(answer.refusal).toEqual(expect.any(String))
@@ -60,7 +61,7 @@ describe('mount', () => {
     ['an offchain name', 'wild.eth', 'unsupported', 'offchain'],
     ['a name that keeps its files in EthStorage', 'store.eth', 'unsupported', 'EthStorage'],
     ['a name with a zero address', 'zero.eth', 'not-found', 'zero address'],
-    ['a name that cannot be an address', 'x.com', 'refused', 'under another suffix'],
+    ['a name with no ending', 'localhost', 'refused', 'name and its ending'],
     ['another chain written in the address', 'x.eth:10', 'unsupported', 'Optimism']
   ]
   it.each(cases)('says %s is %s', async (_label, name, problem, words) => {

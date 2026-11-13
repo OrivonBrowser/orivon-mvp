@@ -6,7 +6,7 @@ import type { Web3Error } from './errors.js'
 export type MountProblem = 'not-found' | 'unavailable' | 'unsupported' | 'refused'
 
 const INVALID_URL: Readonly<Record<string, string>> = {
-  empty: 'Write an address or a .eth name after web3://.',
+  empty: 'Write an address or a name after web3://.',
   'too-long': 'This address is too long to send to a contract.',
   'non-ascii': 'A web3:// address uses plain letters and digits only.',
   'control-or-space': 'A web3:// address has no spaces or control characters.',
@@ -15,7 +15,7 @@ const INVALID_URL: Readonly<Record<string, string>> = {
   address: 'An Ethereum address is 0x and 40 hexadecimal digits.',
   chain: 'The chain after the colon is not a number or a short chain name.',
   userinfo: 'The text before @ must be an Ethereum address.',
-  'name-service': 'Only Ethereum addresses and .eth names open here, and this name is under another suffix.',
+  'name-service': 'A web3:// name is a name and its ending, as in site.eth, and this is not one.',
   'name-argument': 'A name cannot be an argument of the path. Write the address it stands for.',
   'percent-encoding': 'The address has a percent sign that is not followed by two hexadecimal digits.',
   returns: 'The returns= attribute is not a list of types in parentheses.',
@@ -28,7 +28,7 @@ const INVALID_URL: Readonly<Record<string, string>> = {
 
 const NOT_FOUND: Readonly<Record<string, string>> = {
   'no-resolver': 'This name has no resolver, so it stands for no contract.',
-  'no-record': 'This name has no contract record and no address record.',
+  'no-record': 'This name has no web3:// site.',
   'zero-address': 'This name points at the zero address, which holds no contract.'
 }
 
@@ -61,7 +61,7 @@ export function wordsFor (error: Web3Error): string {
     case 'unsupported-encoding':
       return 'The page names a content encoding a browser does not undo.'
     case 'chain-unavailable':
-      return 'Ethereum could not be asked just now.'
+      return error.facts['step'] === 'name' ? 'No name service could read this name just now.' : 'Ethereum could not be asked just now.'
     case 'aborted':
       return 'The read was cancelled.'
   }

@@ -26,15 +26,16 @@ function setup (over: { readonly put?: (record: IntegrationGrant) => void, reado
 }
 
 describe('what the built-in web3:// integration holds from the first start', () => {
-  it('records the grant of its type and every group of the Ethereum code it reads through, as an install that was accepted as drawn would', () => {
+  it('records the grant of its type, every group of the Ethereum code it reads through and the lookups of the names code, as an install that was accepted as drawn would', () => {
     const { deps, held, granted } = setup()
     expect(seedWeb3Grant(deps)).toBe('seeded')
     const record = held.get(WEB3_PRINCIPAL)
     expect(record).toMatchObject({ principal: WEB3_PRINCIPAL, origin: WEB3_ORIGIN, declarationId: WEB3_DECLARATION.id, type: 'protocol', declarationHash: declarationHashOf(WEB3_DECLARATION), grantedAt: 99 })
     expect(record?.bundleHash).toBeUndefined()
     expect(record?.grants).toEqual([{ id: 'protocol', risk: 6, optional: false, on: true }])
-    expect(record?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY'])
+    expect(record?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY', 'NAMES_0_2_READONLY'])
     expect(record?.uses[0]?.groups.length).toBeGreaterThan(0)
+    expect(record?.uses[1]?.groups).toEqual(['resolve'])
     expect(granted).toHaveLength(1)
     expect(granted[0]?.principal).toBe(WEB3_PRINCIPAL)
     expect(granted[0]?.context).toEqual({ askedAtInstall: true })
