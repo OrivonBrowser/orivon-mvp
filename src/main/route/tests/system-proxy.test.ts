@@ -217,3 +217,38 @@ describe('the question T20 asks for an app\'s call about a name that is claimed 
     await expect(systemProxyFor(`https://site.${PENDING}/`)).rejects.toThrow('not asked')
   })
 })
+
+// The two rules meet for a name the table puts on the integration path while the launch has not mapped its namespace: an app's call asks about it as
+// about any public name, so it cannot tell the namespace from one that does not exist, and no script of the system is run with the name.
+describe('the question T20 asks for an app\'s call about a name on the integration path', () => {
+  const PENDING = 'pendingns'
+
+  beforeEach(() => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    NAME_ROUTER.setGroups([
+      { key: `.${PENDING}`, rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] },
+      { key: '.foo', rows: [{ kind: 'integration', id: 'other', state: 'revoked' }] }
+    ])
+  })
+  afterEach(() => {
+    BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    NAME_ROUTER.setGroups([])
+  })
+
+  it('is the question about any public name when the name is claimed and not yet mapped, and the name goes to no session', async () => {
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    expect(await systemProxyForApp(`https://shop.${PENDING}/`)).toBe('DIRECT')
+    expect(ordinary.mock.calls.map(([url]) => url)).toEqual(['https://example.com/'])
+    expect(routed).not.toHaveBeenCalled()
+  })
+
+  it('is refused without a question for every other name on the integration path', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    await expect(systemProxyForApp('https://shop.foo/')).rejects.toThrow('integration path')
+    expect({ ordinary: ordinary.mock.calls.length, routed: routed.mock.calls.length }).toEqual({ ordinary: 0, routed: 0 })
+  })
+})
