@@ -264,6 +264,9 @@ export async function launchElectron ({
   if (env['ORIVON_SECURE_DNS'] === undefined) env['ORIVON_SECURE_DNS'] = 'off'
   // A spec that turns it on sends to a loopback address of its own, or to this closed port: never the real server.
   if (env['ORIVON_TELEMETRY_URL'] === undefined) env['ORIVON_TELEMETRY_URL'] = 'http://127.0.0.1:9/'
+  // And the programs the system hands a scheme's links to: none unless a spec names some, so an install of a protocol never
+  // finds the machine's own table, or a missing xdg-mime, and asks a question no spec expects (src/main/os/system-link-apps.ts).
+  if (env['ORIVON_TEST_SYSTEM_LINK_APPS'] === undefined) env['ORIVON_TEST_SYSTEM_LINK_APPS'] = ''
   // And the built-in Account: a run has no OS keyring, so the first start would find none and show its card on every
   // page of Health and in the networks popup. This phrase (the Hardhat default) gives every launch an account in memory
   // instead. A spec of the first start sets the variable to an empty string.

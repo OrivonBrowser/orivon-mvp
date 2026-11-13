@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { SCHEME } from '../../protocols/protocol.js'
-import { IANA_PERMANENT_SCHEMES, IANA_PROVISIONAL_SCHEMES, LEFT_TO_INTEGRATIONS_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES, SCHEMES_OF_BUILT_IN_ROWS } from '../../protocols/reserved-names.js'
+import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES } from '../../protocols/reserved-names.js'
 import { RESERVED_NAMESPACES, isReservedCode, isReservedNamespace, isReservedScheme } from '../reserved.js'
 
 describe('the reserved namespaces', () => {
@@ -84,20 +84,15 @@ describe('the reserved schemes', () => {
     expect(served).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz', 'eth']))
   })
 
-  it.each(['otpauth', 'steam', 'ethereum', 'spotify', 'sftp', 'ssh', 'git', 'irc'])('reserve %s, which IANA lists as provisional: an app on the computer already takes its links', (scheme) => {
-    expect(isReservedScheme(scheme)).toBe(true)
+  it.each(['hyper', 'dat', 'ssb', 'dweb', 'lbry', 'ens', 'matrix', 'otpauth', 'ar', 'web3', 'steam', 'ethereum', 'spotify', 'sftp', 'ssh', 'git', 'irc'])('leave %s, which IANA lists as provisional or not at all, to an integration: what protects the links an app opens is the question asked before a row takes them', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(false)
   })
 
   it.each(['crx', 'orivon-file', 'orivon-shell'])('reserve %s, a scheme Orivon registers itself', (scheme) => {
     expect(isReservedScheme(scheme)).toBe(true)
   })
 
-  it.each([...LEFT_TO_INTEGRATIONS_SCHEMES, ...SCHEMES_OF_BUILT_IN_ROWS])('leave %s, which IANA lists as provisional, to an integration: its network is the reason integrations may serve a scheme', (scheme) => {
-    expect(IANA_PROVISIONAL_SCHEMES.has(scheme)).toBe(true)
-    expect(isReservedScheme(scheme)).toBe(false)
-  })
-
-  it.each(['web3', 'fixproto', 'pages', 'solana', 'mynet', 'ar', 'zeronet'])('leave %s to an integration: no list holds it, or the browser ships a row for it', (scheme) => {
+  it.each(['web3', 'fixproto', 'pages', 'solana', 'mynet', 'ar', 'zeronet'])('leave %s to an integration', (scheme) => {
     expect(isReservedScheme(scheme)).toBe(false)
   })
 
@@ -109,13 +104,10 @@ describe('the reserved schemes', () => {
     expect(isReservedScheme('')).toBe(false)
   })
 
-  it('keeps IANA snapshots of lower-case names an address scheme could spell, the permanent ones apart from the provisional ones', () => {
+  it('keeps a snapshot of the schemes IANA lists as permanent, as lower-case names an address scheme could spell, and none of the provisional ones', () => {
     expect(IANA_PERMANENT_SCHEMES.size).toBeGreaterThan(80)
-    expect(IANA_PROVISIONAL_SCHEMES.size).toBeGreaterThan(200)
-    for (const scheme of [...IANA_PERMANENT_SCHEMES, ...IANA_PROVISIONAL_SCHEMES]) expect(SCHEME.test(scheme), scheme).toBe(true)
-    for (const scheme of IANA_PROVISIONAL_SCHEMES) expect(IANA_PERMANENT_SCHEMES.has(scheme), scheme).toBe(false)
+    for (const scheme of IANA_PERMANENT_SCHEMES) expect(SCHEME.test(scheme), scheme).toBe(true)
     for (const provisional of ['web3', 'ipfs', 'ipns', 'otpauth', 'git', 'ssh']) expect(IANA_PERMANENT_SCHEMES.has(provisional), provisional).toBe(false)
-    for (const provisional of ['web3', 'ipfs', 'otpauth', 'git', 'ssh']) expect(IANA_PROVISIONAL_SCHEMES.has(provisional), provisional).toBe(true)
   })
 
   it('lists the schemes Orivon registers that no prefix covers', () => {

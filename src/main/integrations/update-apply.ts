@@ -24,7 +24,7 @@ import { movesKeptBundle } from './kept-bundle.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
-import { heldSchemes } from './scheme-holder.js'
+import { heldSchemes, readSystemApps } from './scheme-holder.js'
 import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { bundleUnavailable, fileMissing, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
@@ -44,7 +44,7 @@ export interface ApplyDeps extends CheckDeps {
   readonly hosts: { readonly sleep: (principal: Principal) => Promise<void>, readonly end: (principal: Principal) => Promise<void> }
   /** Starts again the hosts that run in the background. Never rejects. */
   readonly relaunch: () => Promise<void>
-  /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names starts idle, as an install's does. */
+  /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names, or one the person has the browser ask about each time, starts idle, as an install's does. */
   readonly systemApp?: SystemApp
 }
 
@@ -234,6 +234,11 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
 async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], keepBefore: (records: readonly IntegrationGrant[]) => void): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
+  // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => {
+    const declaration = item.next?.declaration
+    return declaration?.type === 'protocol' ? declaration.schemes : []
+  }))
   // The codes whose grants go once the update is saved: a standard that is gone, and one whose groups changed meaning.
   const forgotten = new Set(retired)
   for (const code of retired) deps.registry.uninstall(code, installer)
@@ -277,7 +282,7 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         }
         if (!edit.ok) break
       }
-      const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, deps.systemApp) : []
+      const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, apps) : []
       edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys })
     }
     return edit

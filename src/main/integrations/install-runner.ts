@@ -32,8 +32,8 @@ import type { Checked, CheckPin } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
 import { offerReplace } from './replace-offer.js'
 import type { ReplaceOffer } from './replace-offer.js'
-import { heldSchemes } from './scheme-holder.js'
-import type { SystemApp } from './scheme-holder.js'
+import { heldSchemes, readSystemApps } from './scheme-holder.js'
+import type { SystemApp, SystemApps } from './scheme-holder.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
@@ -67,7 +67,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly restartOffer?: RestartOffer
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
   readonly replaceOffer?: ReplaceOffer
-  /** The program the system hands a scheme's links to. A protocol row for a scheme it names is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose holds a scheme. */
+  /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
   readonly systemApp?: SystemApp
   /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
@@ -186,6 +186,8 @@ interface Writing {
 /** Writes in the order that leaves the least to take back: files, standards, code grants, records, and the rows last. `undo` holds what to take back, newest first. */
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
   const { plan, items, answers, bundle, pin, checked, publisher } = work
+  // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => !input.builtIn && input.declaration.type === 'protocol' ? [input.key] : []))
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
@@ -259,7 +261,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
           edit = withAskEachTime(edit.entries, input.key)
           if (!edit.ok) break
         }
-        edit = add(edit.entries, startedBy(edit.entries, input, deps.systemApp))
+        edit = add(edit.entries, startedBy(edit.entries, input, apps))
       }
       return edit
     })
@@ -415,10 +417,10 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   }
 }
 
-/** `input`, added idle when it is a protocol row for a scheme an app opens the links of now: it takes them only once the person says so. */
-function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, systemApp: SystemApp | undefined): NewEntry {
+/** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so. */
+function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps): NewEntry {
   if (input.builtIn) return input
-  if (input.declaration.type !== 'protocol' || heldSchemes(entries, [input.key], systemApp).length === 0) return input
+  if (input.declaration.type !== 'protocol' || heldSchemes(entries, [input.key], apps).length === 0) return input
   return { ...input, idle: true }
 }
 

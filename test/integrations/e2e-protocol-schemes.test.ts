@@ -1,8 +1,9 @@
 // What a protocol that serves several schemes asks before it takes them, in the real shell. A site that lists more schemes than the
 // question can name is turned away before anyone is asked; a site that lists eight has every scheme named in the question, the fifth
-// included; and a scheme whose links a program of the system opens now (`tg`, given to the test build in place of the machine's own
-// table) is added idle and asked about alone, so the question says its links would open in the browser instead. The sites are the
-// fixtures of test/apps/integrations/fixture-protocol/.
+// included; a scheme whose links a program of the system opens now (`tg`, given to the test build in place of the machine's own
+// table) is added idle and asked about alone, so the question says its links would open in the browser instead; and one the system
+// cannot say anything about (`zoommtg`) is held the same way, as an app on this computer. The sites are the fixtures of
+// test/apps/integrations/fixture-protocol/.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-schemes.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -26,14 +27,15 @@ const SITE_OVER = 'fixover.eth'
 const NAME_MANY = 'Many schemes protocol'
 /** How a question names the row: with the site that offered it. */
 const SHOWN_MANY = `${NAME_MANY} (${SITE_MANY})`
-/** Eight schemes: the fifth, `tg`, is one a program of the system opens the links of. */
+/** Eight schemes: the fifth, `tg`, is one a program of the system opens the links of, and the sixth, `zoommtg`, one the system cannot be asked about. */
 const SCHEMES = ['fixproto', 'fixdocs', 'fixwiki', 'fixmedia', 'tg', 'zoommtg', 'steamgames', 'fixlast']
 const HELD = 'tg'
 const SYSTEM_APP = 'Telegram Desktop'
+const UNKNOWN = 'zoommtg'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-it('[app:protocol-install-names-every-scheme-and-asks-before-taking-links] a protocol names every scheme in the install question, is refused over the bound, and asks before taking the links of a scheme a program opens', async () => {
+it('[app:protocol-install-names-every-scheme-and-asks-before-taking-links] a protocol names every scheme in the install question, is refused over the bound, and asks before taking the links of a scheme a program opens or the system cannot say about', async () => {
   await runPhase('protocol-schemes', async (check) => {
     let rig: Rig | undefined
     let app: ElectronApplication | undefined
@@ -42,7 +44,7 @@ it('[app:protocol-install-names-every-scheme-and-asks-before-taking-links] a pro
         many: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.many.example', protocolName: NAME_MANY, schemes: SCHEMES })),
         over: await withDeclaredTree(fixtureProtocolSiteFiles({ appId: 'fixture.over.example', protocolName: NAME_MANY, schemes: [...SCHEMES, 'fixninth'] }))
       }, {})
-      app = await launchPhase(rig, { names: { [SITE_MANY]: 'many', [SITE_OVER]: 'over' }, env: { ORIVON_TEST_SYSTEM_LINK_APPS: `${HELD}=${SYSTEM_APP}` } })
+      app = await launchPhase(rig, { names: { [SITE_MANY]: 'many', [SITE_OVER]: 'over' }, env: { ORIVON_TEST_SYSTEM_LINK_APPS: `${HELD}=${SYSTEM_APP},${UNKNOWN}=?` } })
       const running = app
       const chrome = findChrome(app) as Page
       await stubNativeDialogs(app)
@@ -76,9 +78,18 @@ it('[app:protocol-install-names-every-scheme-and-asks-before-taking-links] a pro
       check(`its first button keeps the links and the second takes two presses (${JSON.stringify(links.buttons)})`, links.buttons.join() === `Keep links as they are,Open with ${SHOWN_MANY}` && links.doubleNote !== '' && links.warning)
       await shoot(app, chrome, holding, 'protocol-schemes-links')
       await answerQuestion(app, 'Keep links as they are')
+
+      // ---- 3b. a scheme the system cannot be asked about is held as an app on this computer, and asked about the same way ----
+      const unknown = await waitQuestion(app, 90_000)
+      await unknown.waitForSelector('.q:not(.arming)')
+      const cannotSay = await readQuestion(unknown)
+      check(`the question names the scheme and an app on this computer (${JSON.stringify([cannotSay.title, cannotSay.message])})`,
+        cannotSay.title === `Open ${UNKNOWN}: links in the browser with ${SHOWN_MANY}?` && cannotSay.message.includes(`${UNKNOWN}: links open in an app on this computer`))
+      await shoot(app, chrome, unknown, 'protocol-schemes-unknown')
+      await answerQuestion(app, 'Keep links as they are')
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 2, 90_000)).toBe(true)
       const rows = protocolRows(userData).filter(([name]) => name === NAME_MANY)
-      check(`the seven others are in use and ${HELD} waits idle (${JSON.stringify(rows)})`, JSON.stringify(rows) === JSON.stringify(SCHEMES.map((scheme) => [NAME_MANY, scheme, scheme === HELD ? 'idle' : 'on'])))
+      check(`the six others are in use and ${HELD} and ${UNKNOWN} wait idle (${JSON.stringify(rows)})`, JSON.stringify(rows) === JSON.stringify(SCHEMES.map((scheme) => [NAME_MANY, scheme, scheme === HELD || scheme === UNKNOWN ? 'idle' : 'on'])))
       check('nobody else was asked', await questionGone(app))
 
       // ---- 4. choosing it on the page asks again, and the second press of the other button takes the links ----
