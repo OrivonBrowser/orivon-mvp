@@ -339,9 +339,35 @@ export interface AiAgentIntegration extends IntegrationBase {
   readonly panel: string
 }
 
+/**
+ * A server a protocol integration reaches with sockets of its own, and why. The need is a grant of its own, as a code in `uses`
+ * is: required, it is on from the install; `optional`, it starts off, the install question says so, and the person turns it on
+ * and off on the integration's page.
+ */
+export interface IntegrationNet {
+  /**
+   * `host:port`: one lower-case host name (never a wildcard or an address) and one port, at most 120 characters in all. The
+   * integration reaches this server over `https`, the name checked against its certificate, and no other.
+   */
+  readonly server: string
+  /**
+   * `true` when the integration still works without this server. Omitted, the need is required and the install question
+   * says so. An optional need starts off, and accepting the install never turns it on.
+   */
+  readonly optional?: boolean
+  /** One line of at most 160 characters, shown beside the server in the install question and the integration's page. */
+  readonly why: string
+}
+
 /** Serves the pages of the address schemes it lists: `<scheme>://<name>/<path>` opens in a tab at `https://<label>.<scheme>.orivon`, every answer the integration's. */
 export interface ProtocolIntegration extends IntegrationBase {
   readonly type: 'protocol'
+  /**
+   * The servers it reaches, which are the whole of its reach: with none declared it has no sockets and no
+   * `window.orivonIntegration.net`. At most 8, each server once. A server it names after an install, or an optional
+   * need that becomes required, is asked again; one it names for the first time arrives off when it is optional.
+   */
+  readonly net?: readonly IntegrationNet[]
   /** Each a lower-case letter, then lower-case letters and digits, at most 31 characters in all (it becomes a host label). */
   readonly schemes: readonly string[]
   /** A name under a top-level domain the browser serves (`.eth`) written after the scheme opens that name's own site, never asking this integration. `true` is the only accepted value. */
