@@ -395,7 +395,7 @@ export const routeSubsystem: Subsystem = {
     setSiteSessionEnsurer(siteSessions.ensure)
     setMadeSiteSessions(siteSessions.made)
     setReachRoute(routes.hub.routeFor)
-    setReachIntegration(integrationFronts.reach)
+    setReachIntegration({ through: (route, origin) => integrationFronts.reach.through(route, () => routes.hub.kindOf(origin)) })
     // Node's lookup in main knows nothing of Chromium's resolver rules: a reach to a pending name would go to DNS or a tunnel's exit.
     setReachHold((host) => pendingNamespaceOfHost(host, BUILTIN_ADDRESSES) !== undefined)
     setRouteChallengeSource(routes.controller.challengeCredentials)

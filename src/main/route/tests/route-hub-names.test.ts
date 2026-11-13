@@ -10,8 +10,9 @@ import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { FrontRefusal } from '../front.js'
 import type { FrontTarget, RouteFront } from '../front.js'
-import { createRouteHub, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN } from '../route-hub.js'
+import { createRouteHub, NYM_PROFILE_ORIGIN, PROXY_PROFILE_ORIGIN, SHARED_ORIGIN, THIRD_PARTY_PROFILE_ORIGIN } from '../route-hub.js'
 import type { RouteHub, RouteHubOptions } from '../route-hub.js'
+import type { TunnelKind } from '../route-state.js'
 import { RouteStore } from '../route-store.js'
 
 const APP = 'https://app.example'
@@ -29,7 +30,7 @@ function setup (extra: Partial<RouteHubOptions> = {}) {
   BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
   NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const store = new RouteStore(null)
-  const opened: Array<{ target: FrontTarget, provider: RouteProvider | undefined }> = []
+  const opened: Array<{ target: FrontTarget, provider: RouteProvider | undefined, tunnel: TunnelKind | undefined }> = []
   const hub = createRouteHub({
     store,
     targetOf: () => PROXY,
@@ -37,8 +38,8 @@ function setup (extra: Partial<RouteHubOptions> = {}) {
     everywhere: () => true,
     isApp: (origin) => origin === APP,
     providerFor: () => ({ connect: async () => { throw new Error('the tunnel is not reached in this test') } }),
-    integrationOpen: (provider) => async (target) => {
-      opened.push({ target, provider: provider() })
+    integrationOpen: (provider, tunnel) => async (target) => {
+      opened.push({ target, provider: provider(), tunnel })
       throw new FrontRefusal(504, 'stopped here')
     },
     ...extra
@@ -63,6 +64,18 @@ describe('a tunnel front and a host on the integration path', () => {
     expect(await statusOf(await hub.front(SHARED_ORIGIN), 'shop.orv:443')).toBe('HTTP/1.1 504 Gateway Timeout')
     expect(opened.map(({ target }) => target.host)).toEqual(['shop.orv'])
     expect(opened[0]?.provider).toBe(hub.routeFor(SHARED_ORIGIN)?.provider)
+  })
+
+  it('tells the shared identity\'s front it is on no tunnel profile, whatever tunnel the whole browser is on: the host answers it on its own road, as for a page of the default session', async () => {
+    const { hub, opened } = setup()
+    await statusOf(await hub.front(SHARED_ORIGIN), 'shop.orv:443')
+    expect(opened.map(({ tunnel }) => tunnel)).toEqual([undefined])
+  })
+
+  it.each<[string, string, TunnelKind]>([['Nym', NYM_PROFILE_ORIGIN, 'nym'], ['the proxy', PROXY_PROFILE_ORIGIN, 'socks5'], ['the third-party tunnel', THIRD_PARTY_PROFILE_ORIGIN, 'integration']])('tells a tunnel profile\'s front which tunnel it is: %s', async (_name, identity, tunnel) => {
+    const { hub, opened } = setup({ everywhere: () => false, thirdPartyPending: () => false, activeTunnelPrincipal: () => 'integration:https://tunnel.example#t' })
+    await statusOf(await hub.front(identity), 'shop.orv:443')
+    expect(opened.map((open) => open.tunnel)).toEqual([tunnel])
   })
 
   it('opens it on a tunnel profile\'s front as well, for a website whose entry is that tunnel', async () => {

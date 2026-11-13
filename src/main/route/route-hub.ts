@@ -41,6 +41,15 @@ const PROFILE_ORIGIN_SET: ReadonlySet<string> = new Set(Object.values(PROFILE_OR
 /** Whether the front of this identity may carry a host on the integration path: the shared identity's and a tunnel profile's, never an app's. */
 const carriesIntegration = (identity: string): boolean => identity === SHARED_ORIGIN || PROFILE_ORIGIN_SET.has(identity)
 
+/**
+ * The tunnel the front of this identity leaves by when it is a tunnel profile's, and undefined for the shared identity's: the whole browser's tunnel is the verifier host's own road,
+ * which is the one a page of the default session mounts a name on. It is the route the chain is asked on for a host that front carries.
+ */
+function tunnelOfIdentity (identity: string): TunnelKind | undefined {
+  const profile = (Object.keys(PROFILE_ORIGINS) as Profile[]).find((candidate) => PROFILE_ORIGINS[candidate] === identity)
+  return profile === undefined ? undefined : kindOfProfile(profile)
+}
+
 /** The identity a profile's session is prepared under. */
 export function profileOrigin (profile: Profile): string {
   return PROFILE_ORIGINS[profile]
@@ -90,8 +99,8 @@ export interface RouteHubOptions {
   readonly thirdPartyPending?: () => boolean
   /**
    * Opens a host on the integration path through the tunnel a front leaves by, for the fronts of the shared identity and of the tunnel profiles: the sessions
-   * the verifier can answer for, since a name's answer does not depend on which app asks. An app's front, and a temporary session's, never get it: the verifier is
-   * not told which route an app has, so it refuses these hosts there as it refuses every name it serves. Left out, no front carries one.
+   * the verifier can answer for, since a name's answer does not depend on which app asks. An app's front, and a temporary session's, never get it: they are given
+   * no route to ask the chain on, so they refuse these hosts as they refuse every name the verifier serves. Left out, no front carries one.
    */
   readonly integrationOpen?: TunnelIntegration
 }
@@ -299,7 +308,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
         const provider = (): RouteProvider | undefined => targetFor(origin) === undefined ? undefined : routeFor(origin)?.provider
         const starting: Promise<RouteFront> = startRouteFront({
           provider,
-          ...(options.integrationOpen === undefined || !carriesIntegration(origin) ? {} : { integration: options.integrationOpen(provider) }),
+          ...(options.integrationOpen === undefined || !carriesIntegration(origin) ? {} : { integration: options.integrationOpen(provider, tunnelOfIdentity(origin)) }),
           // Its secret answers a proxy challenge for its port alone, so it goes with the port: a program that takes the port next is never answered.
           onClosed: () => { void starting.then((front) => { if (started.get(origin) === front) { started.delete(origin); fronts.delete(origin) } }, () => {}) }
         }).then((front) => { if (fronts.get(origin) === starting) started.set(origin, front); return front })

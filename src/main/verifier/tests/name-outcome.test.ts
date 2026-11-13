@@ -1,5 +1,5 @@
 // The question "what becomes of this host", as main asks it of the verifier host and as the host's answer to it is read: the request names the host and the route of
-// the tab that asks, waits as long as a mount of a name does on that route, and the reply is checked field by field, since the host is a separate process.
+// the front that asks, waits as long as a mount of a name does on that route, and the reply is checked field by field, since the host is a separate process.
 
 import { describe, expect, it, vi } from 'vitest'
 import { MAX_ADDRESS_RECORDS } from '../../../protocols/verifier-host/address-records.js'
@@ -16,11 +16,12 @@ import { createVerifierRequests } from '../verifier-requests.js'
 
 const MOUNT_GRACE_MS = 5_000
 
-function setup (reply: unknown = { kind: 'content' }, profile: Profile | undefined = undefined, tunnelled = false, admits: (host: string, outcome: NameOutcome) => boolean = () => true) {
+function setup (reply: unknown = { kind: 'content' }, tunnelled = false, admits: (host: string, outcome: NameOutcome) => boolean = () => true) {
   const gate = new ListeningGate(10_000)
   gate.starting()
   gate.listening()
   const request = vi.fn(async (_message: unknown, _ms?: number, _signal?: AbortSignal) => reply)
+  const profileOf = vi.fn((_origin: string, _id?: number): Profile | undefined => undefined)
   const barred = vi.fn((_origin: string, _id?: number) => false)
   const requests = createVerifierRequests({
     startHost: () => {},
@@ -28,64 +29,73 @@ function setup (reply: unknown = { kind: 'content' }, profile: Profile | undefin
     supervisor: () => ({ request }) as unknown as HostSupervisor,
     barredOf: barred,
     choiceOf: () => ({}),
-    profileOf: () => profile,
+    profileOf,
     throughTunnel: () => tunnelled,
     outcomeAdmitted: admits,
     generationOf: () => 0,
     noteKept: () => {}
   })
-  return { request, requests, barred }
+  return { request, requests, profileOf, barred }
 }
 
 describe('askOutcome', () => {
   it('asks the host what becomes of the host name and gives back what it said', async () => {
     const { request, requests } = setup({ kind: 'address', addresses: ['93.184.216.34'] })
-    expect(await requests.askOutcome('site.sol')).toEqual({ kind: 'address', addresses: ['93.184.216.34'] })
+    expect(await requests.askOutcome('site.sol', undefined)).toEqual({ kind: 'address', addresses: ['93.184.216.34'] })
     expect(request).toHaveBeenCalledWith({ kind: 'name-outcome', host: 'site.sol' }, mountCeilingMs(false) + MOUNT_GRACE_MS, undefined)
   })
 
-  it('waits as long as a mount of a name does on the route of the tab: the tunnel ceiling for a tunnel profile or a browser on a tunnel', async () => {
-    const onTunnel = setup({ kind: 'engine' }, 'nym' as Profile)
-    await onTunnel.requests.askOutcome('site.sol', undefined, 7)
-    expect(onTunnel.request).toHaveBeenCalledWith({ kind: 'name-outcome', host: 'site.sol', route: 'nym' satisfies TunnelRoute }, mountCeilingMs(true) + MOUNT_GRACE_MS, undefined)
-    expect(onTunnel.barred).toHaveBeenCalledWith('https://site.sol', 7)
-    const browserTunnel = setup({ kind: 'engine' }, undefined, true)
-    await browserTunnel.requests.askOutcome('site.sol')
-    expect(browserTunnel.request).toHaveBeenCalledWith(expect.anything(), mountCeilingMs(true) + MOUNT_GRACE_MS, undefined)
+  it.each<TunnelRoute>(['nym', 'socks5', 'integration'])('names the route the front travels in the request, and waits as long as a mount of a name does on a tunnel: %s', async (route) => {
+    const { request, requests } = setup({ kind: 'engine' })
+    await requests.askOutcome('site.sol', route)
+    expect(request).toHaveBeenCalledWith({ kind: 'name-outcome', host: 'site.sol', route }, mountCeilingMs(true) + MOUNT_GRACE_MS, undefined)
+  })
+
+  it('waits as long as a tunnel does for a browser that is on one, on the host\'s own road', async () => {
+    const browserTunnel = setup({ kind: 'engine' }, true)
+    await browserTunnel.requests.askOutcome('site.sol', undefined)
+    expect(browserTunnel.request).toHaveBeenCalledWith({ kind: 'name-outcome', host: 'site.sol' }, mountCeilingMs(true) + MOUNT_GRACE_MS, undefined)
+  })
+
+  it('takes the route from the front alone: no tab, tunnel choice or entry of a site is read', async () => {
+    const { requests, profileOf, barred } = setup()
+    await requests.askOutcome('site.sol', 'nym')
+    await requests.askOutcome('site.sol', undefined)
+    expect(profileOf).not.toHaveBeenCalled()
+    expect(barred).not.toHaveBeenCalled()
   })
 
   it('hands the host the signal that stops the walk', async () => {
     const { request, requests } = setup()
     const stopper = new AbortController()
-    await requests.askOutcome('site.sol', stopper.signal)
+    await requests.askOutcome('site.sol', undefined, stopper.signal)
     expect(request.mock.calls[0]?.[2]).toBe(stopper.signal)
   })
 
   it('is a stop of "invalid-name" for a host a URL cannot hold, and asks nobody', async () => {
     const { request, requests } = setup()
-    expect(await requests.askOutcome('bad host.sol')).toEqual({ kind: 'stop', reason: 'invalid-name' })
+    expect(await requests.askOutcome('bad host.sol', undefined)).toEqual({ kind: 'stop', reason: 'invalid-name' })
     expect(request).not.toHaveBeenCalled()
   })
 
-  it('throws for a tab whose tunnel cannot carry the page, so nothing is sent direct', async () => {
-    const { request, requests, barred } = setup()
-    barred.mockReturnValue(true)
-    await expect(requests.askOutcome('site.sol')).rejects.toThrow('tunnel')
-    expect(request).not.toHaveBeenCalled()
+  it('rejects when the host is down or restarting, and answers nothing in its place', async () => {
+    const { request, requests } = setup()
+    request.mockRejectedValueOnce(new Error('the verifier host is not running'))
+    await expect(requests.askOutcome('site.sol', 'nym')).rejects.toThrow('not running')
   })
 })
 
 describe('askOutcome against the groups main holds', () => {
   it('hands the check the host and what the verifier host said, and refuses a reply the check refuses as the reply of a host that lies', async () => {
     const admits = vi.fn((_host: string, _outcome: NameOutcome) => false)
-    const { requests } = setup({ kind: 'engine' }, undefined, false, admits)
-    await expect(requests.askOutcome('secret.sol')).rejects.toThrow('not one')
+    const { requests } = setup({ kind: 'engine' }, false, admits)
+    await expect(requests.askOutcome('secret.sol', undefined)).rejects.toThrow('not one')
     expect(admits).toHaveBeenCalledWith('secret.sol', { kind: 'engine' })
   })
 
   it('gives back a reply the check admits', async () => {
-    const { requests } = setup({ kind: 'engine' }, undefined, false, () => true)
-    expect(await requests.askOutcome('site.sol')).toEqual({ kind: 'engine' })
+    const { requests } = setup({ kind: 'engine' }, false, () => true)
+    expect(await requests.askOutcome('site.sol', undefined)).toEqual({ kind: 'engine' })
   })
 })
 

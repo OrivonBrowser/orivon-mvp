@@ -8,6 +8,7 @@ import type { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { NameRouter } from '../../../protocols/name-router.js'
+import type { TunnelKind } from '../../route/route-state.js'
 import { frontReadings } from '../../route/integration-counts.js'
 import { createFrontCounts } from '../../route/integration-counts.js'
 import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../route/name-relay/tests/upstream-fixtures.test-helpers.js'
@@ -28,6 +29,7 @@ interface Rig {
   readonly router: NameRouter
   readonly asked: string[]
   /** The URLs put to the question for an address, and to the one for a name of the engine. */
+  readonly askedOn: Array<TunnelKind | undefined>
   readonly systemAsked: string[]
   readonly engineAsked: string[]
   readonly directAsked: string[]
@@ -38,6 +40,7 @@ async function rig (options: { outcome: NameOutcome, answer: string | ((url: str
   const router = new NameRouter()
   router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const asked: string[] = []
+  const askedOn: Array<TunnelKind | undefined> = []
   const systemAsked: string[] = []
   const engineAsked: string[] = []
   const directAsked: string[] = []
@@ -45,7 +48,7 @@ async function rig (options: { outcome: NameOutcome, answer: string | ((url: str
   const front = await startNameFront({
     shared: {
       router,
-      askOutcome: async (host) => { asked.push(host); return options.outcome },
+      askOutcome: async (host, route) => { asked.push(host); askedOn.push(route); return options.outcome },
       verifierPort: (port) => port === 443 ? options.verifier : undefined
     },
     systemAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
@@ -54,7 +57,7 @@ async function rig (options: { outcome: NameOutcome, answer: string | ((url: str
     counts: createFrontCounts('name')
   })
   fronts.push(front)
-  return { front, router, asked, systemAsked, engineAsked, directAsked }
+  return { front, router, asked, askedOn, systemAsked, engineAsked, directAsked }
 }
 
 /** Writes `ping` to a tunnelled socket and reads the same four bytes back from whatever echoes at the far end. */
@@ -91,6 +94,17 @@ describe('the observer of DNS used below', () => {
     const spy = watchDns()
     keep(netConnect({ host: 'localhost', port: echo.port }))
     await vi.waitFor(() => { expect(askedAbout(spy)).toContain('localhost') })
+  })
+})
+
+describe('the route the name front asks the chain on', () => {
+  it('is none: the sessions that follow the computer are on no tunnel profile, and the decision is recorded for the host\'s own road', async () => {
+    const verifier = await startEcho()
+    const { front, askedOn, router } = await rig({ outcome: { kind: 'content' }, answer: 'DIRECT', verifier: verifier.port })
+    await connectThrough(front, 'shop.orv:443')
+    expect(askedOn).toEqual([undefined])
+    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', 'nym')).toBeUndefined()
   })
 })
 

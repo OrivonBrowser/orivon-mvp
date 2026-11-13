@@ -7,9 +7,12 @@ import type { RouteProvider } from '../../../broker/route/provider.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { setNameFrontsReader } from '../../diagnostics/name-router-hook.js'
 import { setNameOutcomeAsker } from '../../verifier/name-outcome-asker.js'
+import { MAX_ASKS_PER_FRONT } from '../ask-limit.js'
 import { frontReadings } from '../integration-counts.js'
+import { NAME_BUSY } from '../integration-opener.js'
 import { createIntegrationFronts, REACH_PROXY_APPLIES, START_RETRY_MAX_MS, START_RETRY_MS } from '../integration-fronts.js'
 import type { NameFront } from '../../verifier/name-front.js'
+import type { TunnelKind } from '../route-state.js'
 import type { IntegrationFronts } from '../integration-fronts.js'
 
 const made: IntegrationFronts[] = []
@@ -64,7 +67,7 @@ describe('what the fronts ask and dial', () => {
     const asked: string[] = []
     const fronts = build({ askOutcome: async (host) => { asked.push(host); return { kind: 'content' } } })
     const open = fronts.relay.open
-    const route = { counts: fronts.relay.counts, pace: fronts.relay.pace, dialAddress: async () => { throw new Error('unused') }, dialEngine: async () => { throw new Error('unused') } }
+    const route = { counts: fronts.relay.counts, pace: fronts.relay.pace, tunnel: undefined, asks: fronts.relay.asks, dialAddress: async () => { throw new Error('unused') }, dialEngine: async () => { throw new Error('unused') } }
     const signal = new AbortController().signal
     // Port 80 has no listener to dial, so the opener refuses it after asking; port 443 dials 127.0.0.1 on the port given, where nothing listens here.
     await expect(open({ host: 'shop.orv', port: 80, url: 'http://shop.orv/', signal }, route)).rejects.toMatchObject({ status: 403 })
@@ -75,16 +78,16 @@ describe('what the fronts ask and dial', () => {
   it('refuses every question until the verifier host\'s answer is registered, and never guesses', async () => {
     NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
     const fronts = build()
-    const route = { counts: fronts.relay.counts, pace: fronts.relay.pace, dialAddress: async () => { throw new Error('unused') }, dialEngine: async () => { throw new Error('unused') } }
+    const route = { counts: fronts.relay.counts, pace: fronts.relay.pace, tunnel: undefined, asks: fronts.relay.asks, dialAddress: async () => { throw new Error('unused') }, dialEngine: async () => { throw new Error('unused') } }
     await expect(fronts.relay.open({ host: 'shop.orv', port: 443, url: 'https://shop.orv/', signal: new AbortController().signal }, route)).rejects.toMatchObject({ status: 503 })
   })
 })
 
 describe('an app\'s third-party reach to a host on the integration path', () => {
   const signal = new AbortController().signal
-  const through = (provider: RouteProvider | undefined, extra: Partial<Parameters<typeof createIntegrationFronts>[0]>) => {
+  const through = (provider: RouteProvider | undefined, extra: Partial<Parameters<typeof createIntegrationFronts>[0]>, tunnel: TunnelKind | undefined = provider === undefined ? undefined : 'nym') => {
     NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    return build(extra).reach.through(() => provider)
+    return build(extra).reach.through(() => provider, () => tunnel)
   }
   const recording = (calls: string[]): RouteProvider => ({ connect: async (host, port) => { calls.push(`${host}:${String(port)}`); return new Socket() } })
 
@@ -126,6 +129,71 @@ describe('an app\'s third-party reach to a host on the integration path', () => 
   })
 })
 
+describe('the route each front asks the chain on', () => {
+  const signal = new AbortController().signal
+  const PUBLIC = '93.184.216.34'
+  const ONE_DIAL = (): RouteProvider => ({ connect: async () => new Socket() })
+
+  it('is the relay\'s own, which is on no tunnel profile', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const askedOn: Array<TunnelKind | undefined> = []
+    const fronts = build({ askOutcome: async (_host, route) => { askedOn.push(route); return { kind: 'stop', reason: 'not-found' } } })
+    const route = { counts: fronts.relay.counts, pace: fronts.relay.pace, tunnel: undefined, asks: fronts.relay.asks, dialAddress: async () => { throw new Error('unused') }, dialEngine: async () => { throw new Error('unused') } }
+    await fronts.relay.open({ host: 'shop.orv', port: 443, url: 'https://shop.orv/', signal }, route).catch(() => undefined)
+    expect(askedOn).toEqual([undefined])
+  })
+
+  it.each<TunnelKind>(['nym', 'socks5', 'integration'])('is the tunnel an app\'s route leaves by for its reach, read with the route when the request begins: %s', async (tunnel) => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const askedOn: Array<TunnelKind | undefined> = []
+    const reach = build({ askOutcome: async (_host, route) => { askedOn.push(route); return { kind: 'address', addresses: [PUBLIC] } } }).reach.through(ONE_DIAL, () => tunnel)
+    await reach.connect('shop.orv', 443, signal)
+    expect(askedOn).toEqual([tunnel])
+  })
+
+  it('is none for an app with no route, which the host answers on its own road', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const askedOn: Array<TunnelKind | undefined> = []
+    const ended = new AbortController()
+    const reach = build({ askOutcome: async (_host, route) => { askedOn.push(route); ended.abort(); return { kind: 'address', addresses: [PUBLIC] } } }).reach.through(() => undefined, () => 'nym')
+    await reach.connect('shop.orv', 443, ended.signal).catch(() => undefined)
+    expect(askedOn).toEqual([undefined])
+  })
+
+  it('is never guessed for a route that names no tunnel: the request is refused 503 and the chain is not asked', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const asked: string[] = []
+    const reach = build({ askOutcome: async (host) => { asked.push(host); return { kind: 'engine' } } }).reach.through(ONE_DIAL, () => undefined)
+    await expect(reach.connect('shop.orv', 443, signal)).rejects.toMatchObject({ status: 503 })
+    expect(asked).toEqual([])
+    expect(frontReadings().find((reading) => reading.label === 'reach')).toMatchObject({ refused: 1, lastRefusal: 'outcome-failed' })
+  })
+
+  it('is the tunnel a tunnel front was made for, and none for the front of the whole browser\'s tunnel', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const askedOn: Array<TunnelKind | undefined> = []
+    const fronts = build({ askOutcome: async (_host, route) => { askedOn.push(route); return { kind: 'address', addresses: [PUBLIC] } } })
+    const target = { host: 'shop.orv', port: 443, url: 'https://shop.orv/', signal }
+    for (const tunnel of ['nym', 'socks5', undefined] as const) await fronts.tunnel(ONE_DIAL, tunnel)(target)
+    expect(askedOn).toEqual(['nym', 'socks5', undefined])
+  })
+
+  it('holds each tunnel front\'s waiting connections apart from every other front\'s', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const release: Array<() => void> = []
+    const fronts = build({ askOutcome: async () => await new Promise<never>((_, reject) => { release.push(() => { reject(new Error('over')) }) }) })
+    const target = (host: string) => ({ host, port: 443, url: `https://${host}/`, signal })
+    const nym = fronts.tunnel(ONE_DIAL, 'nym')
+    const proxy = fronts.tunnel(ONE_DIAL, 'socks5')
+    const waiting = Array.from({ length: MAX_ASKS_PER_FRONT }, (_, index) => nym(target(`n${String(index)}.orv`)).catch(() => undefined))
+    await expect(nym(target('over.orv'))).rejects.toMatchObject({ status: 503, reason: NAME_BUSY })
+    const other = proxy(target('other.orv')).catch(() => undefined)
+    expect(release).toHaveLength(MAX_ASKS_PER_FRONT + 1)
+    for (const end of release) end()
+    await Promise.all([...waiting, other])
+  })
+})
+
 // A request an app makes goes through Node, which never sees the computer's proxy (T20): where no route carries it, the connection is made only when
 // the system names no proxy for what is dialled, and what is asked about is the address, or the name only when the engine owns it.
 describe('an app\'s reach with no route of its own', () => {
@@ -133,7 +201,7 @@ describe('an app\'s reach with no route of its own', () => {
   const PUBLIC = '93.184.216.34'
   const rigged = (extra: Partial<Parameters<typeof createIntegrationFronts>[0]>) => {
     NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    return build(extra).reach.through(() => undefined)
+    return build(extra).reach.through(() => undefined, () => undefined)
   }
   /** A signal that ends as soon as the system has been asked, so that a dial the answer allows is abandoned before it reaches anything. */
   const endingWhenAsked = (asked: string[]): { signal: AbortSignal, answer: (answer: string) => (url: string) => Promise<string> } => {
@@ -175,7 +243,7 @@ describe('an app\'s reach with no route of its own', () => {
     NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
     const calls: string[] = []
     const through = build({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }), systemAnswer: async (url) => { asked.push(url); return 'PROXY corp.example:3128' } })
-      .reach.through(() => ({ connect: async (host, port) => { calls.push(`${host}:${String(port)}`); return new Socket() } }))
+      .reach.through(() => ({ connect: async (host, port) => { calls.push(`${host}:${String(port)}`); return new Socket() } }), () => 'socks5')
     await through.connect(NAME, 443, new AbortController().signal)
     expect({ asked, calls }).toEqual({ asked: [], calls: [`${PUBLIC}:443`] })
   })
@@ -186,14 +254,14 @@ describe('an app\'s reach with no route of its own', () => {
     let routed = true
     const provider: RouteProvider = { connect: async (host, port) => { calls.push(`${host}:${String(port)}`); return new Socket() } }
     const through = build({ askOutcome: async () => { routed = false; return { kind: 'address', addresses: [PUBLIC] } }, systemAnswer: async () => { throw new Error('a routed request asks no one') } })
-      .reach.through(() => routed ? provider : undefined)
+      .reach.through(() => routed ? provider : undefined, () => routed ? 'nym' : undefined)
     await through.connect(NAME, 443, new AbortController().signal)
     expect(calls).toEqual([`${PUBLIC}:443`])
   })
 
   it('records no decision: Node\'s TLS reads none, and the one a tab\'s connection to the same name waits on is not this request\'s to set', async () => {
     NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    const through = build({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }) }).reach.through(() => ({ connect: async () => new Socket() }))
+    const through = build({ askOutcome: async () => ({ kind: 'address', addresses: [PUBLIC] }) }).reach.through(() => ({ connect: async () => new Socket() }), () => 'nym')
     await through.connect(NAME, 443, new AbortController().signal)
     expect(NAME_ROUTER.decisionOf(NAME)).toBeUndefined()
   })

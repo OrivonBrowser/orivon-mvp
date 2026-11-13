@@ -272,6 +272,30 @@ describe('the decision of a host', () => {
     expect(router.decisionOf(`h${String(MAX_DECISIONS + 4)}.orv`)).toBe('content')
   })
 
+  it('is kept for each route a front asked on, and read for that route alone: another front\'s answer for the same host never stands for it', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    router.record('id.orv', 'content')
+    router.record('id.orv', 'address', 'nym')
+    router.record('id.orv', 'engine', 'socks5')
+    expect(router.decisionOf('id.orv')).toBe('content')
+    expect(router.decisionOf('id.orv', 'nym')).toBe('address')
+    expect(router.decisionOf('id.orv', 'socks5')).toBe('engine')
+    expect(router.decisionOf('id.orv', 'integration')).toBeUndefined()
+    router.record('id.orv', 'content', 'nym')
+    expect(router.decisionOf('id.orv', 'nym')).toBe('content')
+    expect(router.decisionOf('id.orv', 'socks5')).toBe('engine')
+    expect(router.snapshot().decisions).toBe(3)
+  })
+
+  it('is forgotten on every route for a domain whose path changed', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    router.record('id.orv', 'content')
+    router.record('id.orv', 'content', 'nym')
+    router.setGroups([group('.orv', engine(), integration('a'))])
+    expect(router.decisionOf('id.orv')).toBeUndefined()
+    expect(router.decisionOf('id.orv', 'nym')).toBeUndefined()
+  })
+
   it('records nothing for a host that is no host', () => {
     const { router } = rig(group('.orv', integration('a')))
     router.record('', 'content')

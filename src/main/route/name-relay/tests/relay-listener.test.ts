@@ -6,6 +6,7 @@ import type { Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
 import { NameRouter } from '../../../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../../../protocols/route-pace.js'
+import { createAskLimit } from '../../ask-limit.js'
 import { createFrontCounts } from '../../integration-counts.js'
 import { createRelayFailures } from '../relay-failures.js'
 import type { RefusalWord } from '../relay-failures.js'
@@ -165,6 +166,7 @@ describe('the listener over the system proxy question Orivon asks everywhere', (
         router,
         counts,
         pace: DIRECT_ROUTE,
+        asks: createAskLimit(),
         open: async (target, route) => await route.dialEngine(target)
       }
     }, () => {})

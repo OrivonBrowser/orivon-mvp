@@ -10,16 +10,18 @@ import { FrontRefusal } from '../front.js'
 import type { FrontTarget } from '../front.js'
 import { createFrontCounts } from '../integration-counts.js'
 import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS } from '../integration-opener.js'
+import type { TunnelKind } from '../route-state.js'
 import { createTunnelIntegration, TUNNEL_NOT_AVAILABLE } from '../tunnel-integration.js'
 
 const PUBLIC = '93.184.216.34'
 
-function rig (outcome: NameOutcome, provider: () => RouteProvider | undefined) {
+function rig (outcome: NameOutcome, provider: () => RouteProvider | undefined, tunnel: TunnelKind | undefined = undefined) {
   const router = new NameRouter()
   router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const counts = createFrontCounts('tunnel')
-  const open = createTunnelIntegration({ router, askOutcome: async () => outcome, verifierPort: () => undefined }, counts)(provider)
-  return { open, counts, router }
+  const askedOn: Array<TunnelKind | undefined> = []
+  const open = createTunnelIntegration({ router, askOutcome: async (_host, route) => { askedOn.push(route); return outcome }, verifierPort: () => undefined }, counts)(provider, tunnel)
+  return { open, counts, router, askedOn }
 }
 
 const target = (host: string, port = 443, signal = new AbortController().signal): FrontTarget => ({ host, port, url: `https://${host}/`, signal })
@@ -83,6 +85,16 @@ describe('a host on the integration path through a tunnel', () => {
   })
 })
 
+describe('the route a tunnel front asks the chain on', () => {
+  it.each<TunnelKind | undefined>(['nym', 'socks5', 'integration', undefined])('is the tunnel the front was made for, and the decision is recorded under it: %s', async (tunnel) => {
+    const { open, askedOn, router } = rig({ kind: 'address', addresses: [PUBLIC] }, () => recording([]), tunnel)
+    await open(target('shop.orv'))
+    expect(askedOn).toEqual([tunnel])
+    expect(router.decisionOf('shop.orv', tunnel)).toBe('address')
+    for (const other of ['nym', 'socks5', 'integration', undefined] as const) if (other !== tunnel) expect(router.decisionOf('shop.orv', other)).toBeUndefined()
+  })
+})
+
 describe('how long a tunnel front asks the chain', () => {
   afterEach(() => { vi.useRealTimers() })
 
@@ -91,7 +103,7 @@ describe('how long a tunnel front asks the chain', () => {
     const router = new NameRouter()
     router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
     const counts = createFrontCounts('tunnel')
-    const open = createTunnelIntegration({ router, askOutcome: async () => await new Promise<NameOutcome>(() => {}), verifierPort: () => undefined }, counts)(() => recording([]))
+    const open = createTunnelIntegration({ router, askOutcome: async () => await new Promise<NameOutcome>(() => {}), verifierPort: () => undefined }, counts)(() => recording([]), 'nym')
     const attempt = open(target('shop.orv')).catch((error: unknown) => error)
     await vi.advanceTimersByTimeAsync(CHROMIUM_CONNECT_WAIT_MS - ASK_MARGIN_MS + 1)
     expect(await attempt).toMatchObject({ status: 504 })

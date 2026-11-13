@@ -41,10 +41,12 @@ describe('the way an app\'s third-party reach opens a host on the integration pa
     setReachRoute((key) => key === 'https://one.example' ? { provider } : undefined)
     expect(reachIntegrationOf('https://one.example')()).toBeUndefined()
 
-    setReachIntegration({ through: (route) => { routes.push(route() === undefined ? undefined : { provider: route() as typeof provider }); return opening } })
+    const origins: string[] = []
+    setReachIntegration({ through: (route, origin) => { origins.push(origin); routes.push(route() === undefined ? undefined : { provider: route() as typeof provider }); return opening } })
     expect(reachIntegrationOf('https://one.example')()).toBe(opening)
     expect(reachIntegrationOf('https://two.example')()).toBe(opening)
     expect(routes.map((route) => route?.provider === provider)).toEqual([true, false])
+    expect(origins).toEqual(['https://one.example', 'https://two.example'])
 
     setReachIntegration(undefined)
     expect(reachIntegrationOf('https://one.example')()).toBeUndefined()

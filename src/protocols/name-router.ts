@@ -5,6 +5,7 @@
 
 import { ADDRESS_SUFFIX } from './protocol.js'
 import { isDnsLabel } from './resolution/dns-name.js'
+import type { TunnelRoute } from './verifier-host/protocol.js'
 
 export type NamePath = 'integration' | 'engine'
 
@@ -26,6 +27,13 @@ export interface NameGroup {
 
 /** How the front answered a host: with content the verifier serves, with an address to connect to, or by letting the engine take it. */
 export type NameDecision = 'content' | 'address' | 'engine'
+
+/**
+ * The route a decision was made on: the tunnel profile whose front asked the chain, or undefined for every front on no tunnel profile (the name front, the relay, the front of the
+ * whole browser's tunnel), which the host answers on its own road. It is the route the question was asked on, so two fronts that asked the same chain share a decision and no
+ * others do.
+ */
+export type DecisionRoute = TunnelRoute | undefined
 
 /** What a bug report holds of the router: the sets and a count, never a host. */
 export interface NameRouterSnapshot {
@@ -125,6 +133,9 @@ export function pathInSets (paths: PathSets, host: string): NamePath {
   return pathIn({ integration: new Set(paths.integration), engine: new Set(paths.engine), other: paths.other }, spell(host))
 }
 
+/** A decision is held under the host and the route it was made on; a host's key holds no line break, so the two never run together. */
+const decisionKey = (spelling: Extract<Spelling, { readonly key: string }>, route: DecisionRoute): string => `${route ?? ''}\n${spelling.key}`
+
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((item) => b.has(item))
 
 export class NameRouter {
@@ -202,12 +213,13 @@ export class NameRouter {
     return () => { this.#listeners.delete(listener) }
   }
 
-  /** What the front decided for `host`, before TLS. A host that is no name is not held. */
-  record (host: string, decision: NameDecision): void {
+  /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. */
+  record (host: string, decision: NameDecision, route?: DecisionRoute): void {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return
-    this.#decisions.delete(spelling.key)
-    this.#decisions.set(spelling.key, { decision, at: this.#now(), spelling })
+    const key = decisionKey(spelling, route)
+    this.#decisions.delete(key)
+    this.#decisions.set(key, { decision, at: this.#now(), spelling })
     while (this.#decisions.size > MAX_DECISIONS) {
       const oldest = this.#decisions.keys().next()
       if (oldest.done === true) break
@@ -215,14 +227,15 @@ export class NameRouter {
     }
   }
 
-  /** The decision recorded for `host` and not yet expired; undefined when none is, which the certificate check reads as content. */
-  decisionOf (host: string): NameDecision | undefined {
+  /** The decision recorded for `host` by a front on `route` and not yet expired; undefined when none is, which the certificate check reads as content. */
+  decisionOf (host: string, route?: DecisionRoute): NameDecision | undefined {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return undefined
-    const held = this.#decisions.get(spelling.key)
+    const key = decisionKey(spelling, route)
+    const held = this.#decisions.get(key)
     if (held === undefined) return undefined
     if (this.#now() - held.at < DECISION_TTL_MS) return held.decision
-    this.#decisions.delete(spelling.key)
+    this.#decisions.delete(key)
     return undefined
   }
 
