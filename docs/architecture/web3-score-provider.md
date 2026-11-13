@@ -417,6 +417,7 @@ know it, leaves a contract rated by its own address alone.
 | `security` | no | Website and integration only: `{ "level": n, "note"? }` with `n` from 1 to 4 and a `note` of at most 300 characters, [below](#warnings-and-security). Absent means the provider gives no Security level |
 | `mark` | no | Website and integration only: the `id` of one of the provider's own marks ([`P/marks.json`](#pmarksjson)). A value that is not an id in that form is read as absent, and the evaluation still counts |
 | `functions` | no | Operation only: at most 64 functions of the contract the provider explains, [below](#functions). Ignored on any other subject |
+| `nameCalls` | no | Operation only: at most 16 hashes of name-call declarations the provider confirms, [below](#name-calls). Ignored on any other subject |
 
 A part is `{ "name", "trustlessity", "note"?, "id"? }`: `name` 1 to 80 characters, `note` at most
 300, and `id` an identifier of the part's own subject when it has one.
@@ -560,6 +561,40 @@ older reader skip that function; a new key caps it at Medium. No new `standard` 
 that does not know them keeps a function that holds `calls` or `show` but marks it as holding a key it does not know, so it earns
 Medium risk at most, and does not ask for `evmcode` identifiers: a contract filed only under one reads as not rated, as it does
 without them.
+
+### Name calls
+
+An integration that serves names may declare the contracts that carry them and the calls to those it knows how to read (one entry of the
+`contracts` list of its declaration). A client reads such an entry only once the providers the person uses confirm it, and a provider
+confirms it in the `operation` evaluation of the contract: `nameCalls` is an optional field of version 1, read from an `operation`
+evaluation and ignored on any other subject.
+
+```json
+{
+  "id": "caip10:eip155:1:0x27264c6ae4ec65fd14c0fb55c2dc71eaa8956cb4",
+  "name": "Example name registry", "evaluated": "2026-11-10", "trustlessity": { "level": 3 },
+  "nameCalls": ["sha256:a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90"]
+}
+```
+
+| Item | Rule |
+|---|---|
+| Meaning | The provider read the entry against the contract's verified source and it is true: each function it names exists with that signature and does what the shape it is mapped onto says, with each argument in the role the entry gives it. A provider that has not checked this does not list the hash |
+| Form | `sha256:` and 64 lower-case hexadecimal digits. At most 16 entries |
+| The hash | The SHA-256 of the canonical JSON of the one entry of the `contracts` list (keys in UTF-16 code-unit order at every level, no whitespace), the digest `declarationHashOf` takes of a whole declaration. Any change to the entry is another hash, so an entry changed by an update is not confirmed until the provider lists the new hash |
+
+**Reading rules.** A `nameCalls` that is not a list, or holds more than 16 entries, is ignored and the evaluation stands. An entry that is
+not in the form above is skipped and the others are kept, and a hash listed twice counts once. Nothing here changes the evaluation's level,
+its `functions`, or the risk of a call: it adds a fact about a declaration and takes nothing away. A client logs each skip with the provider and
+a fixed reason (`list-form`, `list-too-long`, `entry-form`), so that a report says why a declaration read as unconfirmed.
+
+**Which providers must confirm.** What follows bounds this build of Orivon, not the standard. A declaration is read only when every provider
+the person uses answered with an evaluation of the contract that lists its hash. A provider that is still being asked, that gave no answer,
+that has no score for the contract, or that judged it without listing the hash leaves the declaration unread (`confirmedBy` in
+`src/trust/operation-mix.ts`), and the sheet is the one a call to an unexplained contract gets.
+
+**Versioning.** `nameCalls` is an optional addition of version 1. A client that does not know it ignores it and shows what it showed before;
+a provider that leaves it out confirms nothing. No new `standard` value is needed.
 
 ## Compatibility
 

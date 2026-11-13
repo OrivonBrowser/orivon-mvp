@@ -60,10 +60,15 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
   tunnel: (raw, path) => ({
     kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') skip(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
   }),
-  'name-resolution': (raw, path) => compact({
-    namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true),
-    codes: stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got ${describeValue(item)}`) })
-  }),
+  'name-resolution': (raw, path) => {
+    const own = compact({
+      namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true),
+      codes: stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got ${describeValue(item)}`) })
+    })
+    // The member is named so the contract and the loader agree, and no value is read until the install checks that vet a declaration exist: an entry that carries one is skipped.
+    if (present(raw, 'contracts') !== undefined) skip(`${path}.contracts: this build does not read it yet`)
+    return own
+  },
   'data-gathering': (raw, path) => {
     const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)
     const endpoint = httpsUrl(raw, path, 'endpoint')
