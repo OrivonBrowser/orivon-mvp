@@ -12,17 +12,23 @@ import type { SubsystemContext } from '../registry.js'
 import { configureProtocolOffer } from '../sessions/permission-gate.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import { configureScopedLinks } from '../shell/scoped-links.js'
+import { sitePopups } from '../site-settings/site-popups.js'
 import { protocolScopes } from '../verifier/protocol-scopes-store.js'
 import type { OnTheFly } from './on-the-fly.js'
-import { addToBrowserScheme, createProtocolOffer } from './protocol-on-the-fly.js'
+import { addToBrowserScheme, createProtocolOffer, scopeToAdd } from './protocol-on-the-fly.js'
 
 type Context = Pick<SubsystemContext, 'openTabs' | 'showNotice' | 'integrationInstall' | 'windowForSender'>
 
+/** Whether a row the person installed, or one the browser ships, serves `scheme`: a claim for one site's scope is neither. */
+const servedByRow = (scheme: string): boolean => BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
+
 /** What pressing Add to browser does: the ordinary install of the integration the scope serves, asked in the tab, and the page loaded again once it is in. */
 async function addToBrowser (ctx: Context, scopes: ProtocolScopes, contents: WebContents, scheme: string, url: string): Promise<void> {
-  // Only the page a load outside every scope got: a tab in a scope has its own pages, and a scope that ended has nothing left to add.
-  const scope = scopes.claimOf(scheme)
-  if (scope === undefined || scopes.scopeOfTab(contents.id) !== undefined || ctx.integrationInstall === undefined) return
+  // Only the person's press on the page a load outside every scope got: a click or key spends the input, so a page cannot raise the question by
+  // setting the fragment, and one press raises it once.
+  const scope = scopeToAdd(scheme, contents.id, { scopes, servedByRow, personInput: sitePopups.personInput(contents) })
+  if (scope === undefined || ctx.integrationInstall === undefined) return
+  sitePopups.spendInput(contents)
   const caller = dialogCallerFor(contents, (sender) => ctx.windowForSender?.(sender as WebContents))
   const reply = await ctx.integrationInstall.addOne(scope.origin, scope.declarationId, caller)
   if (reply.outcome === 'refused') ctx.showNotice?.({ title: `${scope.name} was not added`, message: reply.words ?? 'Orivon could not add it.' })

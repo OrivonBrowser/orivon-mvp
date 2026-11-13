@@ -4,7 +4,8 @@
 //   - the page the site's integration serves loads, and a second link of the site's page opens beside it without asking again;
 //   - the same address typed in a tab the site did not open is a page that says the scheme opens only from the site, with an Add to browser button;
 //   - closing the site ends it: the pages of the scheme say that no integration serves it, and the choice stays, so the next visit asks nothing;
-//   - Add to browser asks the ordinary install question, and what it adds keeps the scheme served once the site is closed.
+//   - Add to browser asks the ordinary install question only for a click or a key of the person's, never for a script that sets the fragment,
+//     and what it adds keeps the scheme served once the site is closed.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-on-the-fly.test.ts
 import { existsSync, readFileSync } from 'node:fs'
@@ -16,7 +17,7 @@ import { runCommand, shoot } from '../support/auth-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { findChrome, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, findChrome, tabIds, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab } from '../support/web3site-data-support.js'
 import { launchPhase, profileOf, runsAsApp, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -147,6 +148,10 @@ it('[app:protocol-on-the-fly-scoped-to-the-pages-a-site-opens] a protocol a site
       await runCommand(chrome, 'tab.new')
       await clickAddressBarRetrying(chrome, 'fixproto://hello/')
       const onlyAgain = await viewTitled(app, chrome, ONLY_FROM)
+      // A script that sets the fragment is no press: the question needs a click or a key of the person's in that tab.
+      await onlyAgain?.evaluate(() => { location.hash = 'orivon-add-to-browser'; history.replaceState(null, '', location.pathname + location.search) })
+      await new Promise((resolve) => { setTimeout(resolve, ABSENCE_SETTLE_MS) })
+      check('a script that sets the Add to browser fragment raises no question and adds nothing', await questionGone(app) && protocolRows(userData).length === 0)
       await onlyAgain?.click('#add-to-browser', { noWaitAfter: true })
       await waitQuestion(app, 90_000)
       await answerQuestion(app, 'Add to browser')
