@@ -11141,3 +11141,17 @@ PT-OGP-5a-1  A real page that names dozens of slow names of one resolver's names
   Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the text of the last loads in the report
   Status:    open
 ````
+### OGP-1 The question for a names code lists each name resolver with the endings it serves
+
+````
+PT-OGP-1-1  A site's question for names lists Orivon's ENS resolver and an installed resolver, each with its endings, and the answer follows the ending, on Windows and macOS
+  Added:     2026-11-13, OGP-1, branch wip/int-OGP-1
+  Check:     That the question a site is asked before it may look up names names every name resolver that answers, each with the endings it serves and its connection level, and says that the ending of a name picks who answers it; and that the install question of a resolver says that sites already allowed to look up names will reach it
+  Why here:  The spec draws the question in one window size and one font on Linux, with a fixture resolver. Only a real Windows and macOS window shows whether the lines read whole at the widths and fonts of each system, and only a real resolver for a real ending shows that the line names the one that then answers
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site that offers a name resolver for an ending of its own (for example .og) and a second Web3site that asks for NAMES_0_1 and then looks up a name of that ending and one ending in .eth
+  Steps:     1. Open the site that offers the resolver, add it from the question and answer Later to the restart. Read the line under the resolver's row before pressing Add. 2. Restart the browser. 3. Open the second site and read its question for names before answering. 4. Press Allow on this site. Look up a name of the resolver's ending and then a .eth name, and read which provider the second site reports as the answerer
+  Expected:  Step 1: the row of the resolver says that sites already allowed to look up names will reach it for the endings it serves, naming them. Step 3: one line for Orivon's ENS resolver for .eth and one for the resolver for its ending, each with its place and connection level, then the line that the ending of a name picks who answers it; no line is cut and the buttons are in view. Step 4: the name of the resolver's ending is answered by that resolver and the .eth name by Orivon's ENS resolver
+  Failure:   A question that names Orivon's ENS resolver alone while the resolver answers, a line cut at the card's edge, a button out of view, a name answered by a provider the question did not name for its ending
+  Evidence:  A screenshot of the install question and of the names question, and the report of the provider that answered each name
+  Status:    open
+````

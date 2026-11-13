@@ -12,6 +12,7 @@ import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { UNDESCRIBED_CODE_RISK } from '../../standards/risk-table.js'
 import { budgetAmount, throughAmount } from './daily-budget.js'
 import type { BudgetHolder } from './daily-budget.js'
+import { ENDINGS_NOTE, endingsWords } from './name-endings.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
@@ -28,6 +29,12 @@ export interface ProviderLine {
   readonly connection: ConnectionRating | 'not rated'
 }
 
+/** A provider that answers a group of a code keyed by namespace, with the endings of the names it answers. */
+export interface AnswererLine extends ProviderLine {
+  /** The endings it serves as it declares them (".eth", or "*" for every other ending); undefined when it declares none and answers every ending. */
+  readonly endings: readonly string[] | undefined
+}
+
 /** What the registry and the provider table say of one code, as far as the question needs it. */
 export interface CodeFacts {
   /** The module's title ("Ethereum network"). */
@@ -37,6 +44,8 @@ export interface CodeFacts {
   readonly learns: Readonly<Record<string, string | undefined>>
   /** Who answers each group now, in the person's order; a group nothing answers has no entry. */
   readonly answeredBy: Readonly<Record<string, ProviderLine | undefined>>
+  /** For a code keyed by namespace: every provider that answers each group, in the router's order, a group nothing answers having no entry. The router picks one by the ending of the name asked, so naming the first alone would understate who answers. Absent for any other code. */
+  readonly answerers?: Readonly<Record<string, readonly AnswererLine[] | undefined>>
   /** What a group can carry out of the page it is given to, in the install prompt's words, for the groups a site is told of; a group with no entry says nothing. */
   readonly sends?: Readonly<Record<string, string | undefined>>
   /** The unit a group is metered in, for a group that is; a group with no entry, or facts without this, carries no daily budget. */
@@ -85,11 +94,26 @@ const NO_PROVIDER_DETAIL = 'No provider yet. You can choose one after allowing.'
 const UNKNOWN_RISK: RiskLevel = riskLevelOf(UNDESCRIBED_CODE_RISK)
 const MESSAGE = 'Switch off anything you do not want it to use.'
 
+const connectionLine = (connection: ProviderLine['connection']): string =>
+  connection === 'not rated' ? 'Connection not rated' : `Connection L${String(connection.level)} · ${connection.by}`
+
 /** The line that says who answers a group of a code and how the connection is rated, or that nobody does yet. */
 export const providerDetail = (line: ProviderLine | undefined): string => {
   if (line === undefined) return NO_PROVIDER_DETAIL
-  const connection = line.connection === 'not rated' ? 'Connection not rated' : `Connection L${String(line.connection.level)} · ${line.connection.by}`
-  return `Answered by ${line.name} (${line.where}) · ${connection}`
+  return `Answered by ${line.name} (${line.where}) · ${connectionLine(line.connection)}`
+}
+
+/** The line of one answerer of a code keyed by namespace: who it is, the endings it answers and how its connection is rated. */
+const answererLine = (line: AnswererLine): string => `Answered by ${line.name} (${line.where}) for ${endingsWords(line.endings)} · ${connectionLine(line.connection)}`
+
+/**
+ * The lines that say who answers `group` of a code: every answerer with the endings it serves, then the note that the ending picks one, for a code keyed by
+ * namespace that has any; the one line of `providerDetail` for every other code, and for a group nothing answers.
+ */
+export function answeredDetail (facts: Pick<CodeFacts, 'answeredBy' | 'answerers'>, group: string): string {
+  const listed = facts.answerers?.[group]
+  if (listed === undefined || listed.length === 0) return providerDetail(facts.answeredBy[group])
+  return [...listed.map(answererLine), ENDINGS_NOTE].join('\n')
 }
 
 /** Past this a code is cut when drawn as a row's tag, so the whole code is written at the head of the row's detail instead. */
@@ -119,7 +143,7 @@ function rowsOf (entry: PlanCode, facts: CodeFacts | undefined, softening: Softe
     const amount = unit !== undefined && holder !== undefined ? budgetAmount(unit, holder) : via === undefined ? undefined : throughAmount(via.unit, via.holderBudget, via.name)
     return {
       row: { code: entry.code, group: group.id, ...(unit === undefined ? {} : { budgeted: true as const }), ...(via === undefined ? {} : { through: { code: via.code, group: via.group } }) },
-      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${sendsLine(facts.sends?.[group.id])}${providerDetail(facts.answeredBy[group.id])}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(amount === undefined ? {} : { amount }) },
+      choice: { icon: facts.icon, message: group.words, detail: `${codeLine(entry.code)}${sendsLine(facts.sends?.[group.id])}${answeredDetail(facts, group.id)}${learnsLine(facts.learns[group.id])}`, risk, tag: entry.code, ...(amount === undefined ? {} : { amount }) },
       softened: risk !== base,
       base
     }
