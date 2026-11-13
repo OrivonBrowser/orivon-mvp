@@ -401,3 +401,46 @@ describe('createExternalLinks with apps that declare the scheme', () => {
     expect(await request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })).toBe(false)
   })
 })
+
+describe('createExternalLinks with a site that serves the scheme for the pages it opens', () => {
+  const LINK = 'fixproto://hello/a'
+
+  it('hands the link and the page it came from to the offer, and asks neither an app nor the system once the offer took it', async () => {
+    const offered = vi.fn(async () => true)
+    const confirm = vi.fn(async () => true)
+    const appsFor = vi.fn(async () => [])
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => ({ appsFor } as unknown as LinkRouting<typeof WINDOW>), offered: () => offered })
+    const tab = fakeTab()
+    expect(await request(tab, { externalURL: LINK, requestingUrl: PAGE })).toBe(false)
+    expect(offered).toHaveBeenCalledWith('fixproto', LINK, { tab, origin: 'https://shop.example' })
+    expect(appsFor).not.toHaveBeenCalled()
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('keeps the tab asking one question at a time while the offer waits for the person', async () => {
+    let answer: (taken: boolean) => void = () => {}
+    const offered = vi.fn(async () => await new Promise<boolean>((resolve) => { answer = resolve }))
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm: async () => true, offered: () => offered })
+    const tab = fakeTab()
+    const first = request(tab, { externalURL: LINK, requestingUrl: PAGE })
+    await Promise.resolve()
+    expect(tabPromptState(tab).prompting).toBe(true)
+    answer(true)
+    expect(await first).toBe(false)
+    expect(tabPromptState(tab).prompting).toBe(false)
+  })
+
+  it('goes on to the system question when the site offers nothing for the scheme', async () => {
+    const confirm = vi.fn(async () => true)
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, offered: () => vi.fn(async () => false) })
+    expect(await request(fakeTab(), { externalURL: LINK, requestingUrl: PAGE })).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('goes on to the system question while nothing has published the offer yet', async () => {
+    const confirm = vi.fn(async () => true)
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, offered: () => undefined })
+    expect(await request(fakeTab(), { externalURL: LINK, requestingUrl: PAGE })).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+})

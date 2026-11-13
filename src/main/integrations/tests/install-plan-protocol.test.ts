@@ -89,11 +89,16 @@ describe('the schemes a protocol may claim', () => {
 })
 
 describe('a protocol run for its own site alone', () => {
-  it('is refused with the words that say it is added to the browser instead, while other types are not', () => {
+  const alone = () => {
     const { deps } = planDeps(manifestRead(undefined))
-    const context = { origin: ORIGIN, entries: [], standards: deps.standards, revocationFor: () => undefined, onTheFly: true as const }
-    const refusals = checkDeclaration(protocol(), context)
-    expect(refusals.map((refusal) => refusal.code)).toEqual(['not-runnable'])
-    expect(refusals[0]?.words).toBe('This version of Orivon cannot serve the addresses of a protocol integration for its own site alone yet: add it to the browser instead.')
+    return { origin: ORIGIN, entries: [], standards: deps.standards, revocationFor: () => undefined, onTheFly: true as const }
+  }
+
+  it('is not refused for being run alone: the checks of an installed protocol are the checks of one run for its site', () => {
+    expect(checkDeclaration(protocol(), alone()).map((refusal) => refusal.code)).toEqual([])
+  })
+
+  it('is refused for a scheme the browser or the internet keeps, as an installed one is', () => {
+    expect(checkDeclaration(protocol(['https']), alone()).map((refusal) => refusal.code)).toEqual(['reserved-scheme'])
   })
 })
