@@ -28,7 +28,7 @@ body[data-overlay='loading-screen'] .loading-screen-address {
   white-space: nowrap;
   text-overflow: ellipsis;
 }
-body[data-overlay='loading-screen'] .loading-screen-byline { margin-top: 2px; color: var(--wink-dim); font-size: 12px; }
+body[data-overlay='loading-screen'] .loading-screen-byline { margin-top: 2px; color: var(--wink-dim); font-size: 12px; overflow-wrap: anywhere; }
 body[data-overlay='loading-screen'] .loading-screen-detail { margin-top: 14px; color: var(--wink-dim); font-size: 12px; }
 
 /* Before the first report of the load: the protocol's line sits under the sliding bar. */
