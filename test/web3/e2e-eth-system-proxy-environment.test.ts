@@ -1,6 +1,6 @@
 // On Linux with no desktop proxy setting, Chromium takes its proxy from the environment, and `auto_proxy` there is read before the
 // manual variables: it wins over `http_proxy` and the like, and `no_proxy` (which Orivon adds the names it serves to) does not apply
-// to it. A script in `auto_proxy` is fetched, wrapped so that a name the verifier serves is always answered DIRECT before the script's
+// to it. A script in `auto_proxy` is fetched, wrapped so that a name the verifier serves is always answered with the name front before the script's
 // own text runs, and given to the sessions that follow the system once it answers as Chromium's own session does: a script that sends a
 // .eth name to a proxy still opens it, the proxy is never asked about it, and the script's split of the other sites between two proxies is
 // kept. A manual proxy in the environment is left to the system, with `no_proxy` keeping the names out of it. An `auto_proxy`
@@ -17,7 +17,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { launchShellOn, ORDINARY, proxyEnvironment, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer } from './system-proxy-support.js'
+import { exactly, launchShellOn, nameFrontAnswer, ORDINARY, proxyEnvironment, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -54,6 +54,7 @@ describe.skipIf(!LINUX)('a computer whose environment names a proxy script, besi
   let manual: LoggingProxy
   let scripts: ScriptServer
   let running: Running
+  let front = ''
   let reported: Awaited<ReturnType<typeof reportedMirror>>
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, other: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ethRootDot: Record<string, string>, ordinarySessions: Record<string, string>, otherSessions: Record<string, string>, fromMain: string, refusals: string[] }
 
@@ -67,8 +68,9 @@ describe.skipIf(!LINUX)('a computer whose environment names a proxy script, besi
     scripts.serve(splitScript(first.port, second.port))
     running = await launchShell({ auto_proxy: scripts.url, ...proxyEnvironment(manual.url) })
     const { app, chrome } = running
-    // Chromium's own answer for the name is the first proxy; the copy answers DIRECT.
-    await waitForAnswer(app, 'https://fixture.eth/', /^DIRECT$/, 45_000)
+    // Chromium's own answer for the name is the first proxy; the composed script answers the name front.
+    front = await nameFrontAnswer(app)
+    await waitForAnswer(app, 'https://fixture.eth/', exactly(front), 45_000)
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the first proxy')
     const other = await visitReporting(app, chrome, OTHER, 'other via the second proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
@@ -111,10 +113,10 @@ describe.skipIf(!LINUX)('a computer whose environment names a proxy script, besi
     expect(first.seen.filter((line) => line.includes('other.test'))).toEqual([])
   })
 
-  it('answers DIRECT for a name the verifier serves, with and without the root dot, in every session kind, and the script\'s answer for the rest', () => {
+  it('answers the name front for a name the verifier serves, with and without the root dot, in every session kind, and the script\'s answer for the rest', () => {
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
-      expect(facts.ethRootDot[kind], `${kind} session, .eth with a root dot`).toBe('DIRECT')
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(front)
+      expect(facts.ethRootDot[kind], `${kind} session, .eth with a root dot`).toBe(front)
       expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(`PROXY 127.0.0.1:${String(first.port)}`)
       expect(facts.otherSessions[kind], `${kind} session, the other site`).toBe(`PROXY 127.0.0.1:${String(second.port)}`)
     }

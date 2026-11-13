@@ -29,7 +29,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, readShield } from '../support/e2e-helpers.js'
 import { activeTabInfo } from '../support/smoke-helpers.mjs'
-import { CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect } from './system-proxy-support.js'
+import { CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -178,6 +178,8 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, which 
   let running: Running
   let facts: { ordinary: Visit, eth: Visit, decoy: Visit, plain: Visit, subresources: Visit, plainTab: { address?: string, title?: string }, sessions: Record<string, Record<string, string>>, refusals: string[], logged: string }
 
+  let front = ''
+
   beforeAll(async () => {
     proxy = await startLoggingProxy()
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
@@ -186,6 +188,8 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, which 
     proxy.tunnelTo('decoy.eth', tls.port)
     running = await launchShell(desktopProxy(proxy.port).env)
     const { app, chrome } = running
+    front = await nameFrontAnswer(app)
+    await waitForAnswer(app, 'https://fixture.eth/', exactly(front), 45_000)
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     const decoy = await visitReporting(app, chrome, 'https://decoy.eth/', 'decoy served')
@@ -207,9 +211,9 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a manual proxy, which 
     expect(proxy.seen).toContain(`GET ${ORDINARY}`)
   })
 
-  it('every session kind sends a name the verifier serves to the verifier and an ordinary name to the desktop\'s proxy', () => {
+  it('every session kind sends a name the verifier serves to the name front and an ordinary name to the desktop\'s proxy', () => {
     for (const kind of Object.keys(facts.sessions['eth']!)) {
-      expect(facts.sessions['eth']![kind], `${kind} session, .eth`).toBe('DIRECT')
+      expect(facts.sessions['eth']![kind], `${kind} session, .eth`).toBe(front)
       expect(facts.sessions['ordinary']![kind], `${kind} session, ordinary`).toMatch(/^PROXY 127\.0\.0\.1:/)
     }
   })

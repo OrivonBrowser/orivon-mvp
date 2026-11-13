@@ -25,9 +25,11 @@ export interface NameFenceDeps {
 
 /**
  * The hold on a request for `host` in `target`, or undefined when the session carries it or it is none this fence holds.
- * A session that follows the computer, or may (its proxy is being set, or a set ran past the wait for it), holds a name on the integration
- * path that the launch does not map, and a name under a namespace claimed since launch, unless the script it was last set to sends the name
- * to the name front. A session on a tunnel holds only a name under a claimed namespace the launch did not map, as it always did.
+ * A name under a namespace claimed since launch is held in every session, whatever script it runs: the verifier serves a namespace only
+ * from the launch's map, so the front could carry the name no further than a refusal, and the sheet that says to restart is the better
+ * answer. A session that follows the computer, or may (its proxy is being set, or a set ran past the wait for it), holds a name on the
+ * integration path that the launch does not map unless the script it was last set to sends the name to the name front. A session on a
+ * tunnel is carried by its front for the rest.
  */
 export function createNameFence (deps: NameFenceDeps): (target: object, host: string) => Hold | undefined {
   const askedOf = new WeakMap<NameRouting, (host: string) => boolean>()
@@ -41,13 +43,12 @@ export function createNameFence (deps: NameFenceDeps): (target: object, host: st
   }
   return (target, host) => {
     const suffix = deps.table.pendingSuffixOf(host)
-    const pending: Hold | undefined = suffix === undefined ? undefined : { kind: 'pending', namespace: `.${suffix}` }
+    if (suffix !== undefined) return { kind: 'pending', namespace: `.${suffix}` }
     const changing = proxySetInFlight(target) || proxySetOverran(target)
-    if (!changing && deps.tunnelOf(target) !== undefined) return pending
-    if (pending === undefined && (deps.table.namesServedHost(host) || deps.pathOf(host) !== 'integration')) return undefined
+    if (!changing && deps.tunnelOf(target) !== undefined) return undefined
+    if (deps.table.namesServedHost(host) || deps.pathOf(host) !== 'integration') return undefined
     const config = changing ? undefined : lastProxyConfig<SystemProxyConfig>(target)
     const routing = config === undefined ? undefined : deps.routingOf(config)
-    if (routing !== undefined && sends(routing, host)) return undefined
-    return pending ?? { kind: 'uncarried' }
+    return routing !== undefined && sends(routing, host) ? undefined : { kind: 'uncarried' }
   }
 }

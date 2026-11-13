@@ -1,5 +1,5 @@
 // Behind a proxy script in GNOME's, Windows' or macOS's settings, Orivon fetches the script, wraps it so that a name the verifier serves
-// is always answered DIRECT before the script's own text runs, and gives the sessions that follow the system the wrapped copy once it
+// is always answered with the name front before the script's own text runs, and gives the sessions that follow the system the wrapped copy once it
 // answers as Chromium's own session does. A script that sends a .eth name to a proxy still opens it, the proxy is never asked about it, and
 // the rest of the script's split between two proxies is kept. A script that answers differently at every question, or that never arrives,
 // is left to the system, where the guard refuses a name as it does for any script it cannot copy. The proxies are forward proxies on
@@ -15,7 +15,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { CANCELLED, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, UNSURE_SHEET, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy } from './system-proxy-support.js'
+import { CANCELLED, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, UNSURE_SHEET, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -73,6 +73,9 @@ const COMPUTERS: ReadonlyArray<{ readonly name: string, readonly source: string,
   }
 ]
 
+/** What the composed script answers for a name the name front carries, in the launch the describe block under way started. */
+let front = ''
+
 for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer whose ${computer.name} name a proxy script`, () => {
   let first: LoggingProxy
   let second: LoggingProxy
@@ -92,8 +95,9 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     desktop = await computer.set(scripts.url)
     running = await launchShell(desktop.env)
     const { app, chrome } = running
-    // Chromium's own answer for the name is the first proxy; the copy answers DIRECT.
-    await waitForAnswer(app, 'https://fixture.eth/', /^DIRECT$/, 45_000)
+    // Chromium's own answer for the name is the first proxy; the composed script answers the name front.
+    front = await nameFrontAnswer(app)
+    await waitForAnswer(app, 'https://fixture.eth/', exactly(front), 45_000)
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the first proxy')
     const other = await visitReporting(app, chrome, OTHER, 'other via the second proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
@@ -136,10 +140,10 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     expect(first.seen.filter((line) => line.includes('other.test'))).toEqual([])
   })
 
-  it('answers DIRECT for a name the verifier serves in every session kind, and the script\'s answer for the rest', () => {
+  it('answers the name front for a name the verifier serves in every session kind, and the script\'s answer for the rest', () => {
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
-      expect(facts.ethRootDot[kind], `${kind} session, .eth with root dots`).toBe('DIRECT')
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(front)
+      expect(facts.ethRootDot[kind], `${kind} session, .eth with root dots`).toBe(front)
       expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(`PROXY 127.0.0.1:${String(first.port)}`)
       expect(facts.otherSessions[kind], `${kind} session, the other site`).toBe(`PROXY 127.0.0.1:${String(second.port)}`)
     }
@@ -160,7 +164,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     scripts.serve(sendsAllTo(second.port))
     await desktop.write(`${scripts.url}?second`)
     await waitForAnswer(running.app, 'https://ordinary.test/', new RegExp(`^PROXY 127\\.0\\.0\\.1:${String(second.port)}$`), 45_000)
-    await waitForAnswer(running.app, 'https://fixture.eth/', /^DIRECT$/)
+    await waitForAnswer(running.app, 'https://fixture.eth/', exactly(front))
     second.serve('ordinary.test:8080', 'ordinary via the second proxy')
     const ordinary = await visitReporting(running.app, running.chrome, ORDINARY, 'ordinary via the second proxy')
     const eth = await visitReporting(running.app, running.chrome, 'https://fixture.eth/', 'verified fixture')
@@ -192,7 +196,7 @@ const HOSTILE: ReadonlyArray<{ readonly name: string, readonly text: (proxy: str
 ]
 
 for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer whose ${computer.name} name a proxy script that goes after the copy`, () => {
-  it.each(HOSTILE)('$name: a .eth name is answered DIRECT in every session and neither proxy is asked about it', async (hostile) => {
+  it.each(HOSTILE)('$name: a .eth name is answered with the name front in every session and neither proxy is asked about it', async (hostile) => {
     const first = await startLoggingProxy()
     const second = await startLoggingProxy()
     first.serve('ordinary.test:8080', 'ordinary via the first proxy')
@@ -203,6 +207,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     try {
       running = await launchShell(desktop.env)
       const { app, chrome } = running
+      const answerOfFront = await nameFrontAnswer(app)
       const settled = await waitFor(() => mainOutput(app).includes(`system proxy: copied (${computer.source}, script, copied)`), 90_000)
       const reported = await reportedMirror(app, chrome)
       const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
@@ -212,8 +217,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
       expect(settled, 'the mirror copied the script').toBe(true)
       expect(reported.fact).toEqual({ source: computer.source, mode: 'script', state: 'mirrored', reason: 'copied' })
       for (const kind of Object.keys(answers.eth)) {
-        expect(answers.eth[kind], `${kind} session, .eth`).toBe('DIRECT')
-        expect(answers.ethRootDot[kind], `${kind} session, .eth with a root dot`).toBe('DIRECT')
+        expect(answers.eth[kind], `${kind} session, .eth`).toBe(answerOfFront)
+        expect(answers.ethRootDot[kind], `${kind} session, .eth with a root dot`).toBe(answerOfFront)
         expect(answers.ordinary[kind], `${kind} session, ordinary`).toBe(hostile.ordinary === 'proxy' ? `PROXY 127.0.0.1:${String(first.port)}` : 'DIRECT')
       }
       expect(eth.result, JSON.stringify(eth)).toBe('page')
@@ -254,7 +259,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
     const desktop = gnomeScriptProxy(mkdtempSync(join(scratchDir, 'slow-')), scripts.url)
     const { app, chrome } = await launchShell(desktop.env)
     try {
-      await waitForAnswer(app, 'https://fixture.eth/', /^DIRECT$/, 45_000)
+      await waitForAnswer(app, 'https://fixture.eth/', exactly(await nameFrontAnswer(app)), 45_000)
       // The next script takes four seconds to arrive, for Chromium's own session and for the copy.
       scripts.serve('function FindProxyForURL(url, host) { return "DIRECT" }', 4_000)
       const askedBefore = scripts.asked()
@@ -296,7 +301,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
     const desktop = gnomeScriptProxy(mkdtempSync(join(scratchDir, 'silent-')), scripts.url)
     const { app, chrome } = await launchShell(desktop.env)
     try {
-      await waitForAnswer(app, 'https://fixture.eth/', /^DIRECT$/, 45_000)
+      await waitForAnswer(app, 'https://fixture.eth/', exactly(await nameFrontAnswer(app)), 45_000)
       scripts.serve(null)
       desktop.write(`${scripts.url}?silent`)
       // The copy of the earlier script stays until the fetch of the new one has given up; the name is visited after the sessions went back to the system's own.

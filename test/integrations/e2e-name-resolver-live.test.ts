@@ -3,8 +3,8 @@
 // composes from that setting (the report says so), and the name never reaches the computer's proxy (the harness's fake proxy logs every request and tunnel). Moving
 // the resolver below Chromium, the built-in engine, changes the next load of the same name with no restart. The proxy carries an
 // ordinary site all the while, so a proxy that never saw the name is a proxy that was in use. A second case installs the same resolver into a
-// launch that did not map its namespace: every session kind's script answers the name front, and the name opens through the front with no
-// restart, with neither the computer's proxy nor its resolver ever asked.
+// launch that did not map its namespace: every session kind's script answers the name front, and the load is held for a restart, with
+// neither the computer's proxy nor its resolver ever asked and no tunnel made for it.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-live.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -22,9 +22,9 @@ import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readNetLog, startNetLog, stopNetLog } from '../web3/root-dot-support.js'
-import { gnomeProxy, gnomeScriptProxy, launchWithoutDesktop, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
+import { gnomeProxy, gnomeScriptProxy, launchWithoutDesktop, nameFrontAnswer, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
 import type { LoggingProxy, ScriptServer, SystemProxyDetail } from '../web3/system-proxy-support.js'
-import { installResolver, resolvedServer, resolverRulesFor } from './held-namespace-support.js'
+import { installResolver, resolvedServer, resolverRulesFor, RESTART_WORDS, sheetOnceShown } from './held-namespace-support.js'
 
 const LINUX = process.platform === 'linux'
 const SITE = 'fixturens-resolver.eth'
@@ -156,7 +156,8 @@ describe.each(COMPUTERS)('on a computer with $name', (computer) => {
         const added = await install(app)
         check(`the resolver is added with no restart named (${added})`, added === 'installed restartFor=[]')
         check('the name opens from what the resolver named, with no restart', await opens(`https://${NAME}/`, PAGE_TITLE))
-        check('every session kind answers the name DIRECT, as the launch rules carry it', JSON.stringify(await answersFor(app, `https://${NAME}/`)) === JSON.stringify(['DIRECT']))
+        const answered = await answersFor(app, `https://${NAME}/`)
+        check(`every session kind answers the name front for the name, as for any name on the integration path (${JSON.stringify(answered)})`, JSON.stringify(answered) === JSON.stringify([await nameFrontAnswer(app)]))
 
         check('the name moved below Chromium on the page, with no question', await moveBelowEngine(app, chrome))
         // Chromium is first now, and its path finds no such name: the verifier answers that nothing is here, where the resolver's page was.
@@ -183,7 +184,7 @@ async function frontPort (app: ElectronApplication): Promise<number | undefined>
 
 describe.each(COMPUTERS)('on a computer with $name, for a namespace the launch did not map', (computer) => {
   const gated = computer.mirrored !== undefined && !LINUX
-  it.skipIf(gated)('answers the name front in every session kind, and opens the name through it, without the computer\'s proxy or resolver ever being asked', async () => {
+  it.skipIf(gated)('answers the name front in every session kind, and holds the load for a restart, without the computer\'s proxy or resolver ever being asked', async () => {
     await runPhase(`name-resolver-unmapped-${computer.name.replaceAll(' ', '-')}`, async (check) => {
       const cid = await pageIdentifier()
       const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
@@ -224,15 +225,15 @@ describe.each(COMPUTERS)('on a computer with $name, for a namespace the launch d
         const logPath = join(scratch, `unmapped-${computer.name.replaceAll(' ', '-')}.json`)
         await startNetLog(app, logPath)
         await clickAddressBarRetrying(chrome, url)
-        const shown = await waitForTab(chrome, { title: PAGE_TITLE }, 60_000)
-        check(`the name front carries the load and the resolver's page opens (${JSON.stringify(shown.info)})`, shown.ok)
+        const sheet = await sheetOnceShown(app, 60_000, (text) => text.includes(RESTART_WORDS))
+        check(`the load is held, and the sheet says to restart (${sheet.slice(0, 120)})`, sheet.includes(RESTART_WORDS))
         await new Promise((resolve) => { setTimeout(resolve, 2_000) })
         await stopNetLog(app)
 
         const logged = await readNetLog(logPath, 'fixturens')
         check(`the computer's proxy is never asked for the name (${JSON.stringify(proxy.seen.slice(seenBefore).filter((line) => line.includes('fixturens')))})`, proxy.seen.slice(seenBefore).every((line) => !line.includes('fixturens')))
         check(`nothing is looked up or dialled for it (${String(dns.connections() - dialledBefore)} connections, lookups ${JSON.stringify(logged.lookups)})`, dns.connections() === dialledBefore && logged.lookups.length === 0)
-        check(`its only tunnel is the front's (${JSON.stringify(logged.proxies)})`, logged.tunnelled.length > 0 && logged.proxies.every((proxies) => proxies.includes(`127.0.0.1:${String(port)}`) && !proxies.includes(String(proxy.port))))
+        check(`no tunnel or proxy list is made for it (${JSON.stringify(logged)})`, logged.tunnelled.length === 0 && logged.proxies.length === 0)
         report(`name resolver, namespace the launch did not map, ${computer.name}`, { answers, proxySaw: proxy.seen.slice(seenBefore) })
         check('no native dialog on the way', (await noNativeDialogs(app)).length === 0)
       } finally {

@@ -63,11 +63,11 @@ function world (otherOnFront = true): World {
 
 describe('what a session that follows the computer holds back', () => {
   describe('a session on the script that sends the names to the front', () => {
-    it('carries a name no group names, and a name under a namespace claimed since launch', async () => {
+    it('carries a name no group names, and holds a name under a namespace claimed since launch whatever script the session runs', async () => {
       const w = world()
       const target = await w.composedSession()
       expect(w.fence(target, OTHER)).toBeUndefined()
-      expect(w.fence(target, PENDING)).toBeUndefined()
+      expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
     })
 
     it.each([MAPPED, LAUNCH_MAPPED, 'x.orivon', 'localhost', '10.0.0.1', '[::1]', 'a.0x7f', 'intranet'])('leaves %s to the verifier-name guard or to the computer: never held here', async (host) => {
@@ -130,7 +130,7 @@ describe('what a session that follows the computer holds back', () => {
       expect(w.fence(old, 'x.newtld'), 'on the engine path').toBeUndefined()
       w.router.setGroups([group('eth', [integration('ens')]), group('mapped', [integration('m')]), group('pending', [integration('p')]), group('newtld', [integration('n')])])
       expect(w.fence(old, 'x.newtld'), 'the router moved and the session still runs the old script').toEqual({ kind: 'uncarried' })
-      expect(w.fence(old, PENDING), 'the old script already knows this one').toBeUndefined()
+      expect(w.fence(old, PENDING), 'the old script already knows this one, and the namespace is still claimed since launch').toEqual({ kind: 'pending', namespace: '.pending' })
       expect(w.fence(await w.composedSession(), 'x.newtld'), 'once set to the new script').toBeUndefined()
     })
 

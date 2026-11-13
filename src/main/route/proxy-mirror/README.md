@@ -101,7 +101,7 @@ later is not in that list, but it is in the router's table: `NAME_ROUTER.onChang
 The plain copy, which a setting keeps where the front does not listen or the composed script does not pass its check, still cannot name it, and neither can a session that has not
 taken the composed script yet: until then the fence on every session (`../name-fence.ts`, held by `../pending-namespace-guard.ts`) cancels the request before any lookup and before any proxy or script is asked where it goes.
 It does so for a host the router puts on the integration path that the session's own current script does not send to the front (the routing each composed config was made under is
-`routingOf`), and for a pending name only until that script sends it to the front. A script's wrapped text is made
+`routingOf`), and for a pending name in every session, until the verifier serves a namespace claimed after launch. A script's wrapped text is made
 once per text (`built` is keyed on the text alone), and a composed script once per set of inputs (`createNameComposer` keeps the last two, since a text is up to 8 MB).
 
 **One composed script is tried first, wherever the name front listens.** `name-script.ts` writes a script of Orivon's own from the computer's setting and the routing: a host the router sends to the integration path

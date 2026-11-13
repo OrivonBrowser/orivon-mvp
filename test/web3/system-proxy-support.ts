@@ -597,6 +597,25 @@ export async function reportedMirror (app: ElectronApplication, chrome: Page): P
   return { fact, detail, lines, text }
 }
 
+/** The port the name front listens on, from the test seam, once it does. */
+export async function nameFrontPort (app: ElectronApplication, timeoutMs = 30_000): Promise<number> {
+  let port: number | undefined
+  const listening = await waitFor(async () => {
+    port = await app.evaluate(() => (globalThis as unknown as { __orivonDevFrontEndpoints?: { name: () => { port: number } | undefined } }).__orivonDevFrontEndpoints?.name()?.port)
+    return port !== undefined
+  }, timeoutMs)
+  if (!listening || port === undefined) throw new Error('the name front is not listening')
+  return port
+}
+
+/** What a composed script answers for a name the name front carries: Orivon's own listener, with nothing after it. */
+export async function nameFrontAnswer (app: ElectronApplication): Promise<string> {
+  return `PROXY 127.0.0.1:${String(await nameFrontPort(app))}`
+}
+
+/** `answer` as the pattern `waitForAnswer` takes: that text and no other. */
+export const exactly = (answer: string): RegExp => new RegExp(`^${answer.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`)
+
 /** Waits until the default session answers `url` as `expected` says, which is how a change of the copy shows. A change is followed within a few seconds (the question to Chromium is asked every 2 s; the settings are read every 30 s), so the bound is far under the read's. */
 export async function waitForAnswer (app: ElectronApplication, url: string, expected: RegExp, timeoutMs = 15_000): Promise<string> {
   let last = ''
