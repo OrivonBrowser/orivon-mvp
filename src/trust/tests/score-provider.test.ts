@@ -560,6 +560,93 @@ describe('functions', () => {
   })
 })
 
+describe('nameCalls', () => {
+  const OPERATION_ID = 'caip10:eip155:1:0x27264c6ae4ec65fd14c0fb55c2dc71eaa8956cb4'
+  const CALL_A = `sha256:${'0a'.repeat(32)}`
+  const CALL_B = `sha256:${'b1'.repeat(32)}`
+  const COMMIT = { selector: '0xf14fcbc8', signature: 'commit(bytes32)', params: ['commitment'], does: 'Reserve a name for a minute', movesValue: false, grantsPower: false }
+  const evaluationOf = (extra: Record<string, unknown>, subject: ScoreSubject = 'operation', level = 3): Evaluation | undefined => {
+    const id = subject === 'operation' ? OPERATION_ID : HASH
+    const found = findEvaluation({ standard: SCORE_STANDARD, subject, bucket: '4c', entries: [entry({ id, trustlessity: { level }, ...extra })] }, subject, '4c', id)
+    return found.kind === 'found' ? found.evaluation : undefined
+  }
+
+  it('reads the hashes an operation evaluation lists, in the order it lists them', () => {
+    expect(evaluationOf({ nameCalls: [CALL_A, CALL_B] })?.nameCalls).toEqual([CALL_A, CALL_B])
+  })
+
+  it('is absent from an evaluation that lists none, and from one that lists an empty list', () => {
+    for (const nameCalls of [undefined, []]) {
+      const evaluation = evaluationOf({ nameCalls })
+      expect(evaluation).toBeDefined()
+      expect(evaluation).not.toHaveProperty('nameCalls')
+      expect(evaluation).not.toHaveProperty('skippedNameCalls')
+    }
+  })
+
+  it('reads an evaluation without the key exactly as an evaluation read before the key existed', () => {
+    const before = evaluationOf({ functions: [COMMIT] }, 'operation', 4)
+    expect(before).toEqual({ ...evaluationOf({}, 'operation', 4), functions: [COMMIT] })
+    expect(before).not.toHaveProperty('nameCalls')
+  })
+
+  it('never changes the level, the functions or what is skipped of the evaluation it sits in', () => {
+    const plain = evaluationOf({ functions: [COMMIT, { ...COMMIT, selector: 'x' }] }, 'operation', 2)
+    const listed = evaluationOf({ functions: [COMMIT, { ...COMMIT, selector: 'x' }], nameCalls: [CALL_A] }, 'operation', 2)
+    expect(listed).toEqual({ ...plain, nameCalls: [CALL_A] })
+  })
+
+  it.each([
+    ['not a list', { hash: CALL_A }, ['list-form']],
+    ['a string', CALL_A, ['list-form']],
+    ['null', null, ['list-form']],
+    ['a list of 17', Array.from({ length: 17 }, (_, index) => `sha256:${index.toString(16).padStart(2, '0').repeat(32)}`), ['list-too-long']]
+  ])('ignores a field that is %s and keeps the evaluation', (_what, nameCalls, skipped) => {
+    const evaluation = evaluationOf({ nameCalls }, 'operation', 2)
+    expect(evaluation?.trustlessity.level).toBe(2)
+    expect(evaluation).not.toHaveProperty('nameCalls')
+    expect(evaluation?.skippedNameCalls).toEqual(skipped)
+  })
+
+  it('reads a list of 16', () => {
+    const sixteen = Array.from({ length: 16 }, (_, index) => `sha256:${index.toString(16).padStart(2, '0').repeat(32)}`)
+    expect(evaluationOf({ nameCalls: sixteen })?.nameCalls).toEqual(sixteen)
+  })
+
+  it('skips each entry that is not `sha256:` and 64 lower-case hexadecimal digits, keeps the others, and says how many', () => {
+    const bad = [CALL_A.toUpperCase(), `sha256:${'A1'.repeat(32)}`, CALL_A.slice(0, -1), `${CALL_A}0`, CALL_A.slice('sha256:'.length), `0x${'0a'.repeat(32)}`, `${CALL_A}\n`, 7, null, { hash: CALL_A }, ['a']]
+    const evaluation = evaluationOf({ nameCalls: [CALL_A, ...bad, CALL_B] })
+    expect(evaluation?.nameCalls).toEqual([CALL_A, CALL_B])
+    expect(evaluation?.skippedNameCalls).toEqual(bad.map(() => 'entry-form'))
+  })
+
+  it('lists a hash once however often a provider repeats it', () => {
+    const evaluation = evaluationOf({ nameCalls: [CALL_A, CALL_B, CALL_A] })
+    expect(evaluation?.nameCalls).toEqual([CALL_A, CALL_B])
+    expect(evaluation).not.toHaveProperty('skippedNameCalls')
+  })
+
+  it('keeps the evaluation whose list holds nothing it can read, and says it skipped them', () => {
+    const evaluation = evaluationOf({ nameCalls: ['nonsense'] }, 'operation', 5)
+    expect(evaluation?.trustlessity.level).toBe(5)
+    expect(evaluation).not.toHaveProperty('nameCalls')
+    expect(evaluation?.skippedNameCalls).toEqual(['entry-form'])
+  })
+
+  it.each(['website', 'connection', 'integration'] as const)('is read from an operation evaluation only: a %s evaluation ignores it, skipped or not', (subject) => {
+    for (const nameCalls of [[CALL_A], ['nonsense'], 'not a list']) {
+      const evaluation = evaluationOf({ nameCalls }, subject)
+      expect(evaluation).toBeDefined()
+      expect(evaluation).not.toHaveProperty('nameCalls')
+      expect(evaluation).not.toHaveProperty('skippedNameCalls')
+    }
+  })
+
+  it('is not an unknown key to the functions it sits beside: no function is marked for it', () => {
+    expect(evaluationOf({ functions: [COMMIT], nameCalls: [CALL_A] })?.functions).toEqual([COMMIT])
+  })
+})
+
 describe('the text a provider sends for a person to read', () => {
   const bad = ['a\u202Eb', 'a\u200Bb', 'a\nb', 'a\u0000b', 'a\u2028b', 'a\u00A0b', 'a\u{e0041}b']
 
