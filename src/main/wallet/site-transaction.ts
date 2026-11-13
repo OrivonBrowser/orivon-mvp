@@ -8,6 +8,7 @@ import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import { addressHeld } from '../standards/standard-router.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
+import { siteNonces } from './site-nonces.js'
 import type { AddressHolder, SiteNonces } from './site-nonces.js'
 import type { Session } from './wallet-session.js'
 
@@ -37,6 +38,10 @@ export interface SiteTransactionDeps {
   readonly now: () => number
 }
 
+/** Where a site's transaction, or a member of a series, takes its place among the transactions of its address: the door the payments provide unless one is given, and the log a report reads. */
+export const placingOf = (deps: { readonly nonces?: SiteNonces, readonly log?: (message: string) => void, readonly flow: { readonly now: () => number } }): SiteTransactionDeps =>
+  ({ nonces: deps.nonces ?? siteNonces, log: deps.log ?? ((message) => { console.warn(message) }), now: deps.flow.now })
+
 export interface PlacedTransaction {
   /** The arguments of the call, with the nonce the transaction signs at. */
   readonly args: readonly unknown[]
@@ -54,6 +59,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> => typeof va
 
 const HOLDER_WORDS: Readonly<Record<AddressHolder, string>> = {
   site: 'an earlier transaction of a site that is not told over',
+  series: 'a series of transactions that is being sent',
   other: 'a payment, or a turn ahead of it'
 }
 
