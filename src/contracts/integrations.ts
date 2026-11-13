@@ -244,7 +244,10 @@ export interface TunnelIntegration extends IntegrationBase {
 export interface NameResolutionIntegration extends IntegrationBase {
   readonly type: 'name-resolution'
   readonly namespaces: readonly string[]
-  /** The names codes it answers (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`); `NAMES_0_1` when left out. `NAMES_0_2` adds the group that changes where a name points, and `NAMES_0_3` lets it answer addresses. */
+  /**
+   * The names codes it answers (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`); `NAMES_0_1` when left out. `NAMES_0_2` adds the group that changes where a name points,
+   * `NAMES_0_3` lets it answer addresses, and `NAMES_PAY_0_1` lets it say which account a name is paid to. A list that holds `NAMES_PAY_0_1` holds one of the other three too.
+   */
   readonly codes?: readonly StandardCode[]
 }
 
