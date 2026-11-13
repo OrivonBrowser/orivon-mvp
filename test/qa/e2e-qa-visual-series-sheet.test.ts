@@ -6,8 +6,6 @@
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
-import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
-import type { SeriesStepView } from '../../src/main/shell/confirm-sheet/series-body.js'
 import { askConfirm, finishConfirm, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { closeElectron, assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { html, launchShell, QA_TEST_TIMEOUT_MS, startServer, visit } from '../support/qa-helpers.js'
@@ -15,7 +13,7 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { readSeries, seriesReach } from '../support/series-sheet-support.js'
+import { readSeries, seriesReach, seriesSpec } from '../support/series-sheet-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
@@ -35,91 +33,6 @@ const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 const PAGE = `<!doctype html><meta charset="utf-8"><title>Bisq exchange</title>
 <body style="margin:0;font:16px sans-serif;background:#f4f1ea;color:#222"><h1 style="padding:24px">Bisq exchange</h1><p style="padding:0 24px">Your open offers appear here.</p>
 <div style="margin:24px;padding:24px;background:#fff;border:1px solid #ccc;width:420px">Sell 0.50 ETH for 1,310 EUR</div></body>`
-
-const ATTILA = { level: 3 as const, provider: 'Attila' }
-const reading = (headline: string, rows: SeriesStepView['facts']['rows'], chips: SeriesStepView['facts']['chips'] = []): SeriesStepView['facts'] => ({ headline, rows, chips })
-
-/** Six transactions of one flow, as the wallet's own readers would put them: one with a caution, one severe, a label with a hidden character, a check that names the person's address. */
-const STEPS: readonly SeriesStepView[] = [
-  {
-    number: 1,
-    facts: reading('Let 0x4a1f...a9e1 spend up to 1,000 USDC', [{ label: 'Spender', value: '0x4a1f...a9e1' }, { label: 'Token', value: 'USDC', payload: true }, { label: 'Allowance', value: '1,000 USDC', payload: true }], [{ kind: 'caution', text: 'First time you approve this contract' }]),
-    risk: 'medium',
-    score: ATTILA,
-    label: 'Allow the exchange to take your USDC',
-    checks: [],
-    gas: '62,000'
-  },
-  {
-    number: 2,
-    facts: reading('Call deposit(amount) on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }, { label: 'Amount', value: '0 ETH' }, { label: 'amount', value: '1,000 USDC', payload: true }]),
-    risk: 'medium',
-    score: ATTILA,
-    explained: { by: 'Attila', signature: 'deposit(amount)', sentence: [{ text: 'Move ' }, { value: '1,000 USDC' }, { text: ' from your account into the exchange' }], params: [], more: 0, movesValue: true, grantsPower: false },
-    label: 'Deposit​the funds',
-    checks: ['Sent only if allowance(address,address) on 0xA0b8...eB48 still answers 1,000 USDC'],
-    gas: '120,000'
-  },
-  {
-    number: 3,
-    facts: reading('Call placeOffer(price, size) on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }, { label: 'price', value: '1,310 EUR', payload: true }, { label: 'size', value: '0.50 ETH', payload: true }]),
-    risk: 'low',
-    score: { level: 4, provider: 'Attila' },
-    label: 'List the offer',
-    checks: ['Sent only if ownerOf(uint256) on 0x4a1f...a9e1 still answers your address, 0x12ab...90ef', 'Sent only if balanceOf(address) on 0xA0b8...eB48 still answers 1,000 USDC'],
-    gas: '95,000'
-  },
-  {
-    number: 4,
-    facts: reading('Send all future payouts to 0x9f4c...a321', [{ label: 'To', value: '0x4a1f...a9e1' }, { label: 'payee', value: '0x9f4c...a321', payload: true }], [{ kind: 'danger', text: 'Address never seen before' }]),
-    risk: 'severe',
-    score: { level: 1 },
-    label: 'Update payout address',
-    checks: [],
-    gas: '48,000'
-  },
-  {
-    number: 5,
-    facts: reading('Call confirmListing() on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }]),
-    risk: 'low',
-    score: 'not rated',
-    checks: ['Sent only if listings(address) on 0x4a1f...a9e1 still answers 1'],
-    gas: '51,000'
-  },
-  {
-    number: 6,
-    facts: reading('Call publish() on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }]),
-    risk: 'low',
-    score: ATTILA,
-    label: 'Make it visible',
-    checks: [],
-    gas: '44,000'
-  }
-]
-
-/** What the wallet puts on the sheet over the steps: the totals in the shell's own rows, and the caution that the balance falls short. */
-const SERIES: ConfirmSpec = {
-  asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
-  verb: 'send 6 transactions, one after another',
-  code: 'ETH_0_1',
-  facts: {
-    headline: 'Send 6 transactions in a row',
-    rows: [
-      { label: 'Network', value: 'Ethereum' },
-      { label: 'From', value: 'Main account (0x12ab...90ef)' },
-      { label: 'Steps', value: '6', shell: true },
-      { label: 'Amount', value: '0 ETH' },
-      { label: 'Fee', value: 'up to 0.0031 ETH (about 9.40 USD) in all' },
-      { label: 'Most it can cost', value: '0.0031 ETH', shell: true },
-      { label: 'Nonces', value: '8 to 13', shell: true }
-    ],
-    chips: [{ kind: 'caution', text: 'Your balance may not cover every step' }]
-  },
-  operationScore: 'not rated',
-  risk: 'severe',
-  body: { kind: 'series', title: 'List my offer on the exchange', steps: STEPS },
-  confirmLabel: 'Send all'
-}
 
 const SHELL = 'The page "Bisq exchange" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it one sheet centred in the tab area. Header: a round grey letter mark "B", the bold origin "https://bisq.eth", a green shield badge "L4 · Attila", the line "asks you to send 6 transactions, one after another" and, at the right, "Operation not rated". Under it the framed facts strip with a red stripe on its left edge: the bold headline "Send 6 transactions in a row" with a red pill "Severe" carrying a small circled mark, one amber chip "Your balance may not cover every step", and the plain rows Network, From, Steps, Amount, Fee, Most it can cost and Nonces.'
 
@@ -157,7 +70,7 @@ for (const scheme of SCHEMES) {
     try {
       await visit(app, chrome, `${server.origin}/`)
       await runPhase('visual states of the confirmation sheet of a series', async (check) => {
-        const n = await askConfirm(app, SERIES)
+        const n = await askConfirm(app, seriesSpec())
         const sheet = await waitConfirm(app)
         check('the sheet and its wash are on screen', await waitFor(async () => await popoverShown(app, 'overlay=confirm-cover')) && (await readConfirm(sheet)).headline.length > 0)
 

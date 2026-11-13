@@ -15,6 +15,7 @@ import {
 import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
+import { readSeries, SERIES_STEPS, seriesReach, seriesSpec } from '../support/series-sheet-support.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { MIN_SECOND_PRESS_MS } from '../../src/main/shell/confirm-sheet/confirm-gate.js'
@@ -388,6 +389,44 @@ it('the asker\'s badge carries the marks of the provider that judged it, named a
     expect(await graded.getAttribute('title')).toBe('Proven (Web3), a mark from Attila')
     expect(await graded.getAttribute('aria-label')).toBe('Proven (Web3), a mark from Attila')
     expect(await sheet.locator('.cs-badge').getAttribute('aria-label')).toBe('Web3 Score level 4 (Web3), judged by Attila (its mark: Proven)')
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
+it('the sheet of a series of eight steps numbers and draws every step, shows the risk of the worst one whatever the spec said, keeps both buttons in the window, and signs only on a pair of presses', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    await visit(app, chrome, `${origin}/`)
+    const eight = seriesSpec(Array.from({ length: 8 }, (_, at) => SERIES_STEPS[at % SERIES_STEPS.length] as (typeof SERIES_STEPS)[number]))
+    await askConfirm(app, { ...eight, risk: 'low' })
+    const sheet = await waitConfirm(app)
+    const read = await readSeries(sheet)
+    expect(read.steps.map((step) => step.number)).toEqual(['1', '2', '3', '4', '5', '6', '7', '8'])
+    expect(read.steps.map((step) => step.risk)).toEqual(['Medium risk', 'Medium risk', 'Low risk', 'Severe', 'Low risk', 'Low risk', 'Medium risk', 'Medium risk'])
+    expect(read.totals.risk).toBe('Severe')
+    expect(read.totals.rows).toContain('Steps: 8')
+    expect(await seriesReach(sheet)).toEqual({ stepsScroll: true, totalsWhole: true, lastReachable: true, buttonsInPage: true })
+    expect((await readConfirm(sheet)).confirm).toBe('Send all (press twice)')
+
+    // One press of the pair signs nothing, and Reject answers reject.
+    await pressConfirmOnce(sheet)
+    await sheet.waitForSelector('.cs-confirm.pressed')
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await confirmResults(app)).toEqual([])
+    await pressReject(sheet)
+    expect(await waitFor(async () => (await confirmResults(app)).length === 1)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['reject'])
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+
+    const second = await askConfirm(app, eight)
+    const again = await waitConfirm(app)
+    await pressConfirm(again)
+    expect(await waitFor(async () => (await confirmResults(app)).length === 2)).toBe(true)
+    expect(await confirmResults(app)).toEqual(['reject', 'confirm'])
+    await finishConfirm(app, second)
+    expect(await waitFor(async () => await confirmGone(app))).toBe(true)
   } finally {
     await closeElectron(app)
   }

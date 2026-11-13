@@ -1,6 +1,96 @@
-// What an end-to-end or visual spec reads off the confirmation sheet of a series (src/renderer/overlay/confirm-sheet/series-view.ts): each step by part, the
-// site's words apart from the shell's, and whether the steps scroll under totals that keep their height while the two buttons stay in the window.
+// What an end-to-end or visual spec puts on the confirmation sheet of a series and reads off it (src/renderer/overlay/confirm-sheet/series-view.ts): the steps of
+// a flow, each step by part, the site's words apart from the shell's, and whether the steps scroll under totals that keep their height while the two buttons stay in the window.
 import type { Page } from 'playwright'
+import type { ConfirmSpec } from '../../src/main/shell/confirm-sheet/confirm-spec.js'
+import type { SeriesStepView } from '../../src/main/shell/confirm-sheet/series-body.js'
+
+const ATTILA = { level: 3 as const, provider: 'Attila' }
+const reading = (headline: string, rows: SeriesStepView['facts']['rows'], chips: SeriesStepView['facts']['chips'] = []): SeriesStepView['facts'] => ({ headline, rows, chips })
+
+/** Six transactions of one flow, as the wallet's own readers would put them: one with a caution, one severe, a label with a hidden character and a check that names the person's address. */
+export const SERIES_STEPS: readonly SeriesStepView[] = [
+  {
+    number: 1,
+    facts: reading('Let 0x4a1f...a9e1 spend up to 1,000 USDC', [{ label: 'Spender', value: '0x4a1f...a9e1' }, { label: 'Token', value: 'USDC', payload: true }, { label: 'Allowance', value: '1,000 USDC', payload: true }], [{ kind: 'caution', text: 'First time you approve this contract' }]),
+    risk: 'medium',
+    score: ATTILA,
+    label: 'Allow the exchange to take your USDC',
+    checks: [],
+    gas: '62,000'
+  },
+  {
+    number: 2,
+    facts: reading('Call deposit(amount) on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }, { label: 'Amount', value: '0 ETH' }, { label: 'amount', value: '1,000 USDC', payload: true }]),
+    risk: 'medium',
+    score: ATTILA,
+    explained: { by: 'Attila', signature: 'deposit(amount)', sentence: [{ text: 'Move ' }, { value: '1,000 USDC' }, { text: ' from your account into the exchange' }], params: [], more: 0, movesValue: true, grantsPower: false },
+    label: 'Deposit\u200Bthe funds',
+    checks: ['Sent only if allowance(address,address) on 0xA0b8...eB48 still answers 1,000 USDC'],
+    gas: '120,000'
+  },
+  {
+    number: 3,
+    facts: reading('Call placeOffer(price, size) on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }, { label: 'price', value: '1,310 EUR', payload: true }, { label: 'size', value: '0.50 ETH', payload: true }]),
+    risk: 'low',
+    score: { level: 4, provider: 'Attila' },
+    label: 'List the offer',
+    checks: ['Sent only if ownerOf(uint256) on 0x4a1f...a9e1 still answers your address, 0x12ab...90ef', 'Sent only if balanceOf(address) on 0xA0b8...eB48 still answers 1,000 USDC'],
+    gas: '95,000'
+  },
+  {
+    number: 4,
+    facts: reading('Send all future payouts to 0x9f4c...a321', [{ label: 'To', value: '0x4a1f...a9e1' }, { label: 'payee', value: '0x9f4c...a321', payload: true }], [{ kind: 'danger', text: 'Address never seen before' }]),
+    risk: 'severe',
+    score: { level: 1 },
+    label: 'Update payout address',
+    checks: [],
+    gas: '48,000'
+  },
+  {
+    number: 5,
+    facts: reading('Call confirmListing() on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }]),
+    risk: 'low',
+    score: 'not rated',
+    checks: ['Sent only if listings(address) on 0x4a1f...a9e1 still answers 1'],
+    gas: '51,000'
+  },
+  {
+    number: 6,
+    facts: reading('Call publish() on 0x4a1f...a9e1', [{ label: 'To', value: '0x4a1f...a9e1' }]),
+    risk: 'low',
+    score: ATTILA,
+    label: 'Make it visible',
+    checks: [],
+    gas: '44,000'
+  }
+]
+
+/** What the wallet puts on the sheet over the steps: the totals in the shell's own rows, and the caution that the balance falls short. */
+export function seriesSpec (steps: readonly SeriesStepView[] = SERIES_STEPS): ConfirmSpec {
+  const count = String(steps.length)
+  return {
+    asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
+    verb: `send ${count} transactions, one after another`,
+    code: 'ETH_0_1',
+    facts: {
+      headline: `Send ${count} transactions in a row`,
+      rows: [
+        { label: 'Network', value: 'Ethereum' },
+        { label: 'From', value: 'Main account (0x12ab...90ef)' },
+        { label: 'Steps', value: count, shell: true },
+        { label: 'Amount', value: '0 ETH' },
+        { label: 'Fee', value: 'up to 0.0031 ETH (about 9.40 USD) in all' },
+        { label: 'Most it can cost', value: '0.0031 ETH', shell: true },
+        { label: 'Nonces', value: `8 to ${String(7 + steps.length)}`, shell: true }
+      ],
+      chips: [{ kind: 'caution', text: 'Your balance may not cover every step' }]
+    },
+    operationScore: 'not rated',
+    risk: 'severe',
+    body: { kind: 'series', title: 'List my offer on the exchange', steps },
+    confirmLabel: 'Send all'
+  }
+}
 
 /** The site's words in a step or over the series, with the caption the shell wrote over them. */
 export interface SiteWordsText {
