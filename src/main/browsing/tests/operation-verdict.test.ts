@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createMixedScoreClient } from '../mixed-score-client.js'
 import { bucketOf, createScoreProviderClient } from '../score-provider-client.js'
 import type { FetchedJson } from '../score-provider-client.js'
+import { confirmedBy } from '../../../trust/operation-mix.js'
 import { caip10For } from '../../../trust/operation-subject.js'
 import { SCORE_STANDARD } from '../../../trust/score-provider.js'
 import type { ScoreSource } from '../../../trust/score-mix.js'
@@ -165,6 +166,61 @@ describe('the functions an operation rating lists', () => {
   })
 })
 
+describe('the name calls an operation rating lists', () => {
+  const CALL = `sha256:${'0a'.repeat(32)}`
+  const withNameCalls = (nameCalls: unknown): Record<string, FetchedJson> => ({
+    [`${BASE}/provider.json`]: ok({ ...DESCRIPTOR, name: 'Test provider' }),
+    [`${BASE}/operation/${bucketOf(USDC, 2)}.json`]: ok({
+      standard: SCORE_STANDARD, subject: 'operation', bucket: bucketOf(USDC, 2), entries: [{ id: USDC, name: 'USDC', evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, nameCalls }]
+    })
+  })
+
+  it('hands the hashes it read to the verdict, and logs nothing when it read them all', async () => {
+    const lines: string[] = []
+    const { client } = clientOf(withNameCalls([CALL]), { t: 0 }, (line) => { lines.push(line) })
+    expect(await client.operationVerdictFor(USDC)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 3 }, nameCalls: [CALL] } })
+    expect(lines).toEqual([])
+  })
+
+  it('logs the provider and a fixed reason for each kind of entry it skipped, and never what the provider sent', async () => {
+    const lines: string[] = []
+    const { client } = clientOf(withNameCalls([CALL, 'SECRET-WORDS', { secret: 'SECRET-WORDS' }, `sha256:${'AB'.repeat(32)}`]), { t: 0 }, (line) => { lines.push(line) })
+    expect(await client.operationVerdictFor(USDC)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 3 }, nameCalls: [CALL] } })
+    expect(lines).toEqual(['[score-name-calls] Test provider: skipped 3 (entry-form)'])
+    for (const line of lines) expect(line).not.toMatch(/SECRET|127\.0\.0\.1|http|sha256|caip10|eip155/i)
+  })
+
+  it('logs a list it ignored whole, keeps the level, and says the same reason of a list and of a list of functions apart', async () => {
+    const lines: string[] = []
+    const files = withNameCalls({ not: 'a list' })
+    const entry = (files[`${BASE}/operation/${bucketOf(USDC, 2)}.json`] as { body: { entries: Array<Record<string, unknown>> } }).body.entries[0]!
+    entry['functions'] = 'also not a list'
+    const { client } = clientOf(files, { t: 0 }, (line) => { lines.push(line) })
+    expect(await client.operationVerdictFor(USDC)).toMatchObject({ status: 'judged', evaluation: { trustlessity: { level: 3 } } })
+    expect(lines).toEqual(['[score-functions] Test provider: skipped 1 (list-form)', '[score-name-calls] Test provider: skipped 1 (list-form)'])
+  })
+
+  it('says each reason once while the file it comes from is kept, and again after', async () => {
+    const lines: string[] = []
+    const { client, clock } = clientOf(withNameCalls('x'), { t: 0 }, (line) => { lines.push(line) })
+    await client.operationVerdictFor(USDC)
+    await client.operationVerdictFor(USDC)
+    expect(lines).toHaveLength(1)
+    clock.t += 11 * 60_000
+    await client.operationVerdictFor(USDC)
+    expect(lines).toHaveLength(2)
+  })
+
+  it('reads an evaluation that lists none as it always did: no hashes, no line', async () => {
+    const lines: string[] = []
+    const { client } = clientOf(filesOf(BASE, 'Test provider', { id: USDC, level: 3 }), { t: 0 }, (line) => { lines.push(line) })
+    const verdict = await client.operationVerdictFor(USDC)
+    expect(verdict).toMatchObject({ status: 'judged' })
+    expect(verdict.status === 'judged' && verdict.evaluation).not.toHaveProperty('nameCalls')
+    expect(lines).toEqual([])
+  })
+})
+
 describe('the operation lookup across several providers', () => {
   const FIRST: ScoreSource = { id: 'builtin:attila', name: 'Attila', address: 'https://first.example/score' }
   const SECOND: ScoreSource = { id: 'https://second.example#your-provider', name: 'Your provider', address: 'https://second.example/score' }
@@ -187,6 +243,22 @@ describe('the operation lookup across several providers', () => {
     expect(mix.shown).toEqual({ level: 2, privacy: false, by: 'Kann' })
     expect(mix.disagreeing).toEqual([{ by: 'Attila', level: 4 }])
     expect(mix.providers).toEqual([{ name: 'Attila', first: true, says: { level: 4 } }, { name: 'Kann', first: false, says: { level: 2 } }])
+  })
+
+  it('carries what each provider confirms on its row, and only a hash every provider lists is confirmed', async () => {
+    const CALL = `sha256:${'0a'.repeat(32)}`
+    const OTHER = `sha256:${'f0'.repeat(32)}`
+    const listing = (address: string, name: string, nameCalls: string[]): Record<string, FetchedJson> => ({
+      [`${address}/provider.json`]: ok({ ...DESCRIPTOR, name }),
+      [`${address}/operation/${bucketOf(USDC, 2)}.json`]: ok({ standard: SCORE_STANDARD, subject: 'operation', bucket: bucketOf(USDC, 2), entries: [{ id: USDC, name: 'USDC', evaluated: '2026-10-03', trustlessity: { level: 3 }, nameCalls }] })
+    })
+    const files = { ...listing(FIRST.address, 'Attila', [CALL, OTHER]), ...listing(SECOND.address, 'Kann', [CALL]) }
+    const mix = await mixed(files, { sources: [FIRST, SECOND], mix: true }).client.operationFor(USDC)
+    expect(mix.providers).toEqual([{ name: 'Attila', first: true, says: { level: 3 }, nameCalls: [CALL, OTHER] }, { name: 'Kann', first: false, says: { level: 3 }, nameCalls: [CALL] }])
+    expect(confirmedBy(CALL, mix.providers)).toEqual({ kind: 'confirmed', by: ['Attila', 'Kann'] })
+    expect(confirmedBy(OTHER, mix.providers)).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+    const first = await mixed(files, { sources: [FIRST, SECOND], mix: false }).client.operationFor(USDC)
+    expect(confirmedBy(OTHER, first.providers)).toEqual({ kind: 'confirmed', by: ['Attila'] })
   })
 
   it('is not rated when no provider has the contract, and when none is on', async () => {

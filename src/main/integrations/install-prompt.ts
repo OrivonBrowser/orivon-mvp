@@ -12,6 +12,7 @@ import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import { budgetAmount, budgetOf, unaskedBudget } from '../consent/daily-budget.js'
 import type { BudgetHolder } from '../consent/daily-budget.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { endingsWords } from '../consent/name-endings.js'
 import { softenedLine } from '../consent/grant-level.js'
 import { riskLevelOf, shownRisk } from '../consent/risk-scale.js'
 import type { RiskLevel } from '../consent/risk-scale.js'
@@ -43,6 +44,8 @@ export interface PromptItem {
   readonly connection?: ConnectionRating | 'not rated'
   /** The vetted icon the integration names, as a `data:` URL: drawn beside the name when the question is about this one integration alone. */
   readonly icon?: string
+  /** For a name resolver: the endings of the names it answers, as it declares them. Set by the install question, which says that sites already allowed to look up names will reach it for them; absent when nothing new reaches it (an update). */
+  readonly namespaces?: readonly string[]
   /** The AI agent that comes with the browser, rather than one a site offers: its daily limit starts empty, which is no limit. */
   readonly builtIn?: true
   /** An optional group starts switched on only when it only reads (`onlyReads`); each that writes, spends or publishes starts off and the person turns it on. Absent: every optional row starts on. */
@@ -149,7 +152,19 @@ interface Built {
 
 type Softening = ReturnType<typeof softeningOf>
 
+/** The line under a name resolver's grant: a site that may look up names is not asked again, so it says which sites will now be asked for which names. */
+const reachLine = (namespaces: readonly string[]): string => `Sites already allowed to look up names will reach it for the endings it serves: ${endingsWords(namespaces)}.`
+
+/** What a grant row says under its words: the device row's own line, or the line the plan gave it with, for a name resolver's grant, the reach of the endings it serves. */
+function detailOf (item: PromptItem, grant: PlannedGrant): string | undefined {
+  if (grant.id === HID_GRANT_ID) return HID_DETAIL
+  const reach = item.type === 'name-resolution' && grant.id === item.type && item.namespaces !== undefined && item.namespaces.length > 0 ? reachLine(item.namespaces) : undefined
+  const lines = [grant.detail, reach].filter((line): line is string => line !== undefined)
+  return lines.length === 0 ? undefined : lines.join('\n')
+}
+
 function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softening: Softening): Built {
+  const detail = detailOf(item, grant)
   const base = riskLevelOf(grant.risk)
   const shown = shownRisk(base, softening)
   // The grants that are not about the type itself read as their own sentence.
@@ -162,7 +177,7 @@ function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softeni
     choice: {
       icon: grant.id === HID_GRANT_ID ? 'devices.hid' : 'code-network',
       message,
-      ...(grant.id === HID_GRANT_ID ? { detail: HID_DETAIL } : grant.detail === undefined ? {} : { detail: grant.detail }),
+      ...(detail === undefined ? {} : { detail }),
       risk: shown,
       ...(grant.optional ? { on: true } : { fixed: true, tag: REQUIRED })
     }

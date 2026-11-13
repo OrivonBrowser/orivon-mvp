@@ -150,6 +150,28 @@ const risk = (functions: readonly ProviderFunctions[], over: Partial<RiskInput> 
   riskFor(base, { words: wordsFor(input(functions)), providers: [ATTILA], score: LEVEL_3, value: 0n, ...over })
 const unflagged: ScoreFunction = { ...REGISTER, movesValue: false }
 
+describe('the risk of a call a provider confirms a declaration of', () => {
+  const CALL = `sha256:${'0a'.repeat(32)}`
+  const confirmed: MixProvider = { ...ATTILA, nameCalls: [CALL] }
+  const sameRisk = (functions: readonly ProviderFunctions[], over: Partial<RiskInput> = {}): void => {
+    expect(risk(functions, { providers: [confirmed], ...over })).toEqual(risk(functions, over))
+  }
+
+  it('is what it is without the confirmation, whatever the words, the level or the coin', () => {
+    sameRisk([provider('Attila', unflagged)])
+    sameRisk([provider('Attila', REGISTER)])
+    sameRisk([])
+    sameRisk([provider('Attila', unflagged)], { score: { level: 1, provider: 'Attila' } })
+    sameRisk([provider('Attila', unflagged)], { score: 'not rated' })
+    sameRisk([provider('Attila', unflagged)], { value: 1n })
+  })
+
+  it('keeps a call High when only the confirmation is there, and a severe call severe', () => {
+    expect(risk([], { providers: [confirmed] })).toEqual({ risk: 'high', row: 'nobody-explains' })
+    expect(risk([provider('Attila', unflagged)], { providers: [confirmed] }, 'severe')).toEqual({ risk: 'severe', row: 'floor' })
+  })
+})
+
 describe('the risk of a call once its words are known', () => {
   it('is Low when the one provider explains the function, nothing is flagged and its level is 3', () => {
     expect(risk([provider('Attila', unflagged)])).toEqual({ risk: 'low', row: 'agreed' })

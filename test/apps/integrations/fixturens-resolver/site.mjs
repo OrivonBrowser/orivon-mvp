@@ -18,17 +18,23 @@ function walk (directory) {
 }
 
 /**
- * @param {{ version?: string, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], title?: string, hosting?: string }} [options]
+ * @param {{ version?: string, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number } }} [options]
  *   `names`: the table, by full name (`site.fixturens`); `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
- *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart
+ *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart;
+ *   `codes`: the names codes the declaration lists and the page provides, none listed (so `NAMES_0_1`) unless a spec says otherwise;
+ *   `claim`: the provenance the page writes in every answer, `{ by: 'Fixture names', proven: false }` unless a spec says otherwise
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], title = 'Fixture names' } = {}) {
+export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], title = 'Fixture names', codes, claim } = {}) {
   const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
     ...files,
-    'records.js': `window.fixtureRecords = ${JSON.stringify(names)}`,
+    'records.js': [
+      `window.fixtureRecords = ${JSON.stringify(names)}`,
+      ...(codes === undefined ? [] : [`window.fixtureCodes = ${JSON.stringify(codes)}`]),
+      ...(claim === undefined ? [] : [`window.fixtureClaim = ${JSON.stringify(claim)}`])
+    ].join('\n'),
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
       id: 'fixturens.resolver.example',
@@ -37,7 +43,7 @@ export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespa
       entry: 'index.html',
       assets,
       capabilities: {},
-      integrations: [{ type: 'name-resolution', id: 'fixturens', name: title, namespaces, entry: 'index.html' }]
+      integrations: [{ type: 'name-resolution', id: 'fixturens', name: title, namespaces, ...(codes === undefined ? {} : { codes }), entry: 'index.html' }]
     })
   }
 }

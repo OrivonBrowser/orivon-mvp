@@ -6,8 +6,9 @@ import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { BudgetHolding } from '../../broker/use-contracts.js'
 import { answersGroup } from '../standards/standard-router.js'
+import type { CodeProvider } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
-import type { CodeFacts, CodeIcon, FactsOf, ProviderLine, ThroughFact } from './code-grant-words.js'
+import type { AnswererLine, CodeFacts, CodeIcon, FactsOf, ProviderLine, ThroughFact } from './code-grant-words.js'
 
 /** The modules that reach a store of files rather than a chain or a score; their kind is the same as a chain's. */
 const STORAGE_MODULES: ReadonlySet<string> = new Set(['IPFS_0_1', 'IPFS_0_2', 'SWARM_0_1', 'SWARM_0_2', 'ETHFS_0_1'])
@@ -35,6 +36,24 @@ function spentThrough (provider: { readonly id: string, readonly name: string },
   }
 }
 
+/** Whether the router picks the provider of a call by the ending of the name asked, so that more than the first provider may answer. */
+const keyedByNamespace = (module: { readonly keyedBy?: { readonly kind: string } }): boolean => module.keyedBy?.kind === 'namespace'
+
+/**
+ * The providers of `table` that answer `group` of `moduleCode`, each once however many rows it answers by, with every ending those rows serve, in the
+ * order the router asks them. A provider that declares no endings answers every ending, and stays so when another row of it names some.
+ */
+function namespaceAnswerers (table: readonly CodeProvider[], moduleCode: string, group: string, levelOf: (id: string) => ProviderLine['connection']): readonly AnswererLine[] {
+  const found = new Map<string, { provider: CodeProvider, endings: string[] | undefined }>()
+  for (const provider of table) {
+    if (!provider.codes.includes(moduleCode) || !answersGroup(provider, moduleCode, group)) continue
+    const held = found.get(provider.id)
+    if (held === undefined) found.set(provider.id, { provider, endings: provider.keys === undefined ? undefined : [...new Set(provider.keys)] })
+    else if (held.endings !== undefined) held.endings = provider.keys === undefined ? undefined : [...new Set([...held.endings, ...provider.keys])]
+  }
+  return [...found.values()].map(({ provider, endings }) => ({ name: provider.name, where: provider.where, connection: levelOf(provider.id), endings }))
+}
+
 /** The facts of a code a page may use, or undefined for one no module defines. `spendsOf` finds what an integration that answers a group spends. */
 export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>, spendsOf?: SpendsOf): FactsOf {
   return (code) => {
@@ -44,6 +63,7 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
     const learns: Record<string, string | undefined> = {}
     const sends: Record<string, string | undefined> = {}
     const answeredBy: Record<string, ProviderLine | undefined> = {}
+    const answerers: Record<string, readonly AnswererLine[] | undefined> = {}
     const meters: Record<string, string | undefined> = {}
     const through: Record<string, ThroughFact | undefined> = {}
     const spentBy = new Map<string, ThroughFact | undefined>()
@@ -57,6 +77,7 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
       const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
       if (first === undefined) continue
       answeredBy[group.id] = { name: first.name, where: first.where, connection: standards.connectionLevels.levelOf(first.id) }
+      if (keyedByNamespace(module)) answerers[group.id] = namespaceAnswerers(table, described.definedBy, group.id, (id) => standards.connectionLevels.levelOf(id))
       // A group with a meter of its own has that box; the box for the other asks what the site may spend through the integration that answers it.
       if (meters[group.id] === undefined) {
         if (!spentBy.has(first.id)) spentBy.set(first.id, spentThrough(first, spendsOf))
@@ -64,7 +85,7 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
         if (spent !== undefined) through[group.id] = spent
       }
     }
-    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, sends, answeredBy, meters, through }
+    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, sends, answeredBy, ...(keyedByNamespace(module) ? { answerers } : {}), meters, through }
     return facts
   }
 }
@@ -72,17 +93,19 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
 /** How long a question waits for the score providers to rate a connection before it is drawn as it stands. */
 const CONNECTION_WAIT_MS = 1500
 
-/** Asks the score providers about the first provider of each group of the codes, a question that waits for it draws a settled level, and `code-grant-prompt.ts` does not wait, so its next question draws it. A curated provider asks no one; never rejects. */
+/** Asks the score providers about the first provider of each group of the codes (every answerer of a code keyed by namespace), a question that waits for it draws a settled level, and `code-grant-prompt.ts` does not wait, so its next question draws it. A curated provider asks no one; never rejects. */
 export function connectionsRefresherOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): (codes: readonly string[]) => Promise<void> {
   return async (codes) => {
     const ids = new Set<string>()
     for (const code of codes) {
       const described = standards.view.describe(code)
-      if (described === null) continue
+      const module = standards.view.lookup(code)
+      if (described === null || module === null) continue
       for (const group of described.groups) {
         const table = group.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
         const first = table.find((provider) => answersGroup(provider, described.definedBy, group.id))
         if (first !== undefined) ids.add(first.id)
+        if (keyedByNamespace(module)) for (const provider of table) if (provider.codes.includes(described.definedBy) && answersGroup(provider, described.definedBy, group.id)) ids.add(provider.id)
       }
     }
     await Promise.all([...ids].map(async (id) => await standards.connectionLevels.refresh(id, CONNECTION_WAIT_MS)))

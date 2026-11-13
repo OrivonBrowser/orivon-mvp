@@ -1,7 +1,8 @@
 // A name resolver for a namespace of its own, installed from a site at a fixture .eth name, serves the names of that namespace after
 // the restart the install asked for: a page opens at site.fixturens from the content the resolver named, the site info says the
 // resolver said so and that nothing proves it (and the Delivery level stays below the proven name's), and a site that is allowed
-// NAMES_0_1 and asks for a name of the namespace is answered by the same resolver.
+// NAMES_0_1 or NAMES_0_2 and asks for a name of the namespace is answered by the same resolver. The resolver writes every answer as
+// Orivon's own ENS resolver, proven, and the site info and the site are told the row's name and that nothing proves it.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-third-party-names.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -9,17 +10,20 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { askUseTracked, callCode, registerBareSite, startAppServer } from './use-support.js'
+import { grantCode, runCode } from './code-support.js'
+import { askUseTracked, callCode, readRows, registerBareSite, startAppServer } from './use-support.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
 const NAME = 'site.fixturens'
+/** What the resolver writes in every answer: the claim of a provider the person trusts, which no installed resolver may make. */
+const CLAIM = { by: "Orivon's ENS resolver", proven: true }
 const PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>third-party names fixture</title><body>opened from a resolver\'s answer</body>' }
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 360_000
 
@@ -78,11 +82,11 @@ async function readSiteInfo (app: ElectronApplication, chrome: Page): Promise<Re
   return { ...page, nameLine }
 }
 
-it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-answers-code] a site under an installed resolver\'s namespace opens from what the resolver said, the site info says it is not proven, and a site that asks NAMES_0_1 for the name is answered by that resolver', async () => {
+it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-answers-code][app:integration-name-resolver-answer-is-never-proven] a site under an installed resolver\'s namespace opens from what the resolver said, the site info says it is not proven, and a site that asks NAMES_0_1 or NAMES_0_2 for the name is answered by that resolver as the row, unproven, whatever the resolver claimed', async () => {
   await runPhase('third-party-names', async (check) => {
     const cid = await pageIdentifier()
     const content = `ipfs://${cid}`
-    const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [NAME]: { ownerDefault: { type: 'ipfs', value: content } } } }))
+    const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [NAME]: { ownerDefault: { type: 'ipfs', value: content } } }, codes: ['NAMES_0_1', 'NAMES_0_2'], claim: CLAIM }))
     const rig = await startRig({ resolver, page: PAGE }, {})
     const site = await startAppServer()
     try {
@@ -97,6 +101,10 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       }, `${ORIGIN}/`)
       const asking = await waitQuestion(app, 90_000)
       await asking.waitForSelector('.q:not(.arming)')
+      const installRows = await readRows(asking)
+      check(`the install question says that sites already allowed to look up names will reach the resolver, for the endings it serves (${JSON.stringify(installRows.map((row) => row.detail))})`, installRows.some((row) => row.detail === 'Sites already allowed to look up names will reach it for the endings it serves: .fixturens.'))
+      const installFit = await panelFits(asking)
+      check('the install question sits inside its view, uncut and unscrolled', installFit.fits, installFit.detail)
       await answerQuestion(app, 'Add to browser')
       const restart = await waitQuestion(app, 90_000)
       await restart.waitForSelector('.q:not(.arming)')
@@ -123,14 +131,32 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
 
       // A site the person lets look up names is answered by the same resolver for a name of its namespace.
       await registerBareSite(app, site.origin, 'third-party-names-asks')
+      await grantCode(app, site.origin, 'NAMES_0_2', ['resolve'])
       const asker = await visit(app, chrome, `${site.origin}/`)
       const asked = askUseTracked(site, asker, ['NAMES_0_1'])
-      await waitQuestion(app)
+      const namesQuestion = await waitQuestion(app)
+      await namesQuestion.waitForSelector('.q:not(.arming)')
+      // The question lists both resolvers with the endings each serves, so the person is never told that one answers when the other will.
+      const [namesRow] = await readRows(namesQuestion)
+      const ensLine = "Answered by Orivon's ENS resolver (this computer) for .eth · Connection "
+      const fixtureLine = 'Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Connection '
+      const lines = namesRow?.detail.split('\n') ?? []
+      const answerers = lines.slice(0, 2)
+      check(`the question names Orivon's ENS resolver for .eth and the installed resolver for .fixturens, one line each (${JSON.stringify(lines)})`, answerers.some((line) => line.startsWith(ensLine)) && answerers.some((line) => line.startsWith(fixtureLine)))
+      check('it says that the ending of a name picks who answers it, and what it learns', lines[2] === "A name's ending picks who answers it, and a name system added later answers its own endings." && lines[3] === 'What it learns: the names the site asks about', JSON.stringify(lines))
+      const namesFit = await panelFits(namesQuestion)
+      check('the question sits inside its view, uncut and unscrolled', namesFit.fits, namesFit.detail)
+      check(`the title names what is asked (${(await readQuestion(namesQuestion)).title})`, (await readQuestion(namesQuestion)).title.endsWith('wants to use your Names'))
       await answerQuestion(app, 'Allow on this site')
       await asked.outcome
       const answer = await callCode(site, asker, 'NAMES_0_1', 'resolve', [NAME])
       check(`the resolver answers the site's call with the default it holds (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { ownerDefault?: unknown }).ownerDefault) === JSON.stringify({ type: 'ipfs', value: content }))
-      check(`and its own provenance says who answered, unproven (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: false }))
+      check(`and its provenance names the row as the person knows it, unproven, though the resolver wrote ${JSON.stringify(CLAIM)} (${JSON.stringify(answer)})`, 'value' in answer && JSON.stringify((answer.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: false }))
+      const second = await runCode(site, asker, 'NAMES_0_2', [{ fn: 'resolve', args: [NAME] }], { groups: ['resolve'] })
+      const resolved = second.steps[0]
+      check(`NAMES_0_2 resolve is answered with the same default, and its provenance names the row, unproven, as NAMES_0_1's does (${JSON.stringify(second)})`,
+        resolved?.ok === true && JSON.stringify((resolved.value as { ownerDefault?: unknown }).ownerDefault) === JSON.stringify({ type: 'ipfs', value: content }) &&
+        JSON.stringify((resolved.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Fixture names', proven: false }))
       const unknown = await callCode(site, asker, 'NAMES_0_1', 'resolve', ['nobody.fixturens'])
       check(`a name the table lacks is answered with nothing, not an error (${JSON.stringify(unknown)})`, 'value' in unknown && (unknown.value as { ownerDefault: unknown }).ownerDefault === null)
       check('no question and no native dialog beyond the ones answered', await questionGone(app) && (await noNativeDialogs(app)).length === 0)

@@ -47,6 +47,20 @@ describe('the verdict on every official function', () => {
   })
 })
 
+describe('the series group of ETH_0_1', () => {
+  const series = ['ETH_0_1.sendSeries', 'ETH_0_1.seriesStatus', 'ETH_0_1.seriesCancel']
+
+  it('puts data on a network, so each of its functions writes and a type that holds keys is refused it', () => {
+    for (const key of series) expect(OFFICIAL_FUNCTION_REACH[key], key).toBe('writes')
+    expect(OFFICIAL_FUNCTION_REACH['ETH_0_1.signTransactions']).toBe('free')
+  })
+
+  it('says to an integration\'s install prompt that it can send data out through Ethereum, and says nothing of it to a site beside its group', () => {
+    expect(CHANNEL_WORDS['ETH_0_1.series']).toBe('Can send data out through Ethereum (a series of transactions you confirm)')
+    expect(SITE_CHANNEL_GROUPS.has('ETH_0_1.series')).toBe(false)
+  })
+})
+
 describe('the reach class of a type', () => {
   it('puts the three types that have the network in egress', () => {
     const egress = Object.entries(REACH_CLASS_BY_TYPE).filter(([, kind]) => kind === 'egress').map(([type]) => type).sort()
