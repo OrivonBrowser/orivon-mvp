@@ -27,6 +27,14 @@
       "learns": "nothing: your browser's wallet answers",
       "privacy": "that you hold the address that signs, and the series you choose to sign; the address that signs is the one the site was given",
       "browserOnly": true
+    },
+    "series": {
+      "words": "Ask you to confirm a series of Ethereum transactions once, which your browser then signs and sends one after another",
+      "risk": 8,
+      "section": "write",
+      "learns": "the transactions of each series you confirm, and how each ended: its hash, its block, what it cost, and which of the site's conditions no longer held",
+      "privacy": "your Ethereum address, which the transactions you send show to everyone for good, and what you send from it",
+      "coreAnswered": true
     }
   },
   "functions": {
@@ -217,6 +225,319 @@
       },
       "deadlineMs": 60000,
       "effect": "account"
+    },
+    "sendSeries": {
+      "group": "series",
+      "args": [
+        {
+          "name": "series",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "chainId": {
+                "kind": "integer",
+                "min": 1,
+                "max": 9007199254740991
+              },
+              "title": {
+                "kind": "string",
+                "maxLength": 80
+              },
+              "steps": {
+                "kind": "array",
+                "items": {
+                  "kind": "object",
+                  "fields": {
+                    "to": {
+                      "kind": "string",
+                      "maxLength": 42
+                    },
+                    "data": {
+                      "kind": "bytes",
+                      "maxBytes": 65536
+                    },
+                    "value": {
+                      "kind": "string",
+                      "maxLength": 66
+                    },
+                    "gas": {
+                      "kind": "integer",
+                      "min": 21000,
+                      "max": 30000000
+                    },
+                    "label": {
+                      "kind": "string",
+                      "maxLength": 80
+                    },
+                    "checks": {
+                      "kind": "array",
+                      "items": {
+                        "kind": "object",
+                        "fields": {
+                          "to": {
+                            "kind": "string",
+                            "maxLength": 42
+                          },
+                          "data": {
+                            "kind": "bytes",
+                            "maxBytes": 4096
+                          },
+                          "result": {
+                            "kind": "bytes",
+                            "maxBytes": 4096
+                          }
+                        }
+                      },
+                      "maxItems": 4
+                    }
+                  },
+                  "optional": [
+                    "data",
+                    "value",
+                    "gas",
+                    "label",
+                    "checks"
+                  ]
+                },
+                "maxItems": 8
+              }
+            },
+            "optional": [
+              "title"
+            ]
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "id": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "state": {
+            "kind": "enum",
+            "values": [
+              "sending",
+              "done",
+              "failed",
+              "cancelled",
+              "stopping"
+            ]
+          },
+          "chainId": {
+            "kind": "integer",
+            "min": 1,
+            "max": 9007199254740991
+          },
+          "steps": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "state": {
+                  "kind": "enum",
+                  "values": [
+                    "waiting",
+                    "sent",
+                    "mined",
+                    "failed",
+                    "skipped"
+                  ]
+                },
+                "hash": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                },
+                "block": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 9007199254740991
+                  }
+                },
+                "cost": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 66
+                  }
+                },
+                "reason": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "enum",
+                    "values": [
+                      "reverted",
+                      "check-failed",
+                      "check-unreadable",
+                      "not-mined",
+                      "replaced",
+                      "refused",
+                      "unanswered",
+                      "network-changed",
+                      "revoked"
+                    ]
+                  }
+                },
+                "check": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "integer",
+                    "min": 0,
+                    "max": 3
+                  }
+                },
+                "error": {
+                  "kind": "nullable",
+                  "of": {
+                    "kind": "string",
+                    "maxLength": 200
+                  }
+                }
+              }
+            },
+            "maxItems": 8
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "account"
+    },
+    "seriesStatus": {
+      "group": "series",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "nullable",
+        "of": {
+          "kind": "object",
+          "fields": {
+            "id": {
+              "kind": "string",
+              "maxLength": 64
+            },
+            "state": {
+              "kind": "enum",
+              "values": [
+                "sending",
+                "done",
+                "failed",
+                "cancelled",
+                "stopping"
+              ]
+            },
+            "chainId": {
+              "kind": "integer",
+              "min": 1,
+              "max": 9007199254740991
+            },
+            "steps": {
+              "kind": "array",
+              "items": {
+                "kind": "object",
+                "fields": {
+                  "state": {
+                    "kind": "enum",
+                    "values": [
+                      "waiting",
+                      "sent",
+                      "mined",
+                      "failed",
+                      "skipped"
+                    ]
+                  },
+                  "hash": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66
+                    }
+                  },
+                  "block": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 9007199254740991
+                    }
+                  },
+                  "cost": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 66
+                    }
+                  },
+                  "reason": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "enum",
+                      "values": [
+                        "reverted",
+                        "check-failed",
+                        "check-unreadable",
+                        "not-mined",
+                        "replaced",
+                        "refused",
+                        "unanswered",
+                        "network-changed",
+                        "revoked"
+                      ]
+                    }
+                  },
+                  "check": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "integer",
+                      "min": 0,
+                      "max": 3
+                    }
+                  },
+                  "error": {
+                    "kind": "nullable",
+                    "of": {
+                      "kind": "string",
+                      "maxLength": 200
+                    }
+                  }
+                }
+              },
+              "maxItems": 8
+            }
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "seriesCancel": {
+      "group": "series",
+      "args": [
+        {
+          "name": "id",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
     }
   },
   "decoder": {
@@ -224,7 +545,7 @@
     "id": "eth-0-1"
   },
   "behaviour": {
-    "text": "getAddresses answers the EIP-55 addresses the browser gives this site, at most 20, one by default. chainId answers the chain id of the network the browser uses (1 for Ethereum mainnet). signMessage signs the bytes under the EIP-191 personal message prefix and answers 65 bytes: r, s, then v as 27 or 28. signTypedData takes the JSON text of an EIP-712 request (types, primaryType, domain, message), refuses one whose domain names another chain, and answers the same 65 bytes. signTransaction takes the fields of a transaction and answers the signed transaction, ready for sendRawTransaction of ETH_NET_0_1: EIP-1559 (type 2), or legacy with EIP-155 when the network has no base fee, never for a chainId other than the network's, and without an access list. It fills a missing nonce, gas limit and fees through the read-only profile of ETH_NET_0_1. Amounts are hexadecimal strings starting 0x. signTransactions is browser-only: it takes a series of transactions (to, data, value, gas and chainId of each; never a nonce, a fee or a sender), shows the person the whole series in one confirmation with its totals, and answers the signed transactions in the same order, ready for sendRawTransaction of ETH_NET_0_1, with the nonces of the account following one another from its next nonce, one fee for all, and nothing signed that the confirmation did not show. A conformance run signs with the key keccak256(\"cow\") (the key of the EIP-712 specification's example) at m/44'/60'/0'/0/0 on a network with chain id 1, and every vector gives all the fields of its transaction, so none depends on a node's answers. The facts a person confirms are written by the decoder eth-0-1 over the payload the Crypto hands to the Account: one byte naming its kind (1 transaction, 2 message, 3 typed data), then the unsigned transaction, the message bytes or the typed-data JSON.",
+    "text": "getAddresses answers the EIP-55 addresses the browser gives this site, at most 20, one by default. chainId answers the chain id of the network the browser uses (1 for Ethereum mainnet). signMessage signs the bytes under the EIP-191 personal message prefix and answers 65 bytes: r, s, then v as 27 or 28. signTypedData takes the JSON text of an EIP-712 request (types, primaryType, domain, message), refuses one whose domain names another chain, and answers the same 65 bytes. signTransaction takes the fields of a transaction and answers the signed transaction, ready for sendRawTransaction of ETH_NET_0_1: EIP-1559 (type 2), or legacy with EIP-155 when the network has no base fee, never for a chainId other than the network's, and without an access list. It fills a missing nonce, gas limit and fees through the read-only profile of ETH_NET_0_1. Amounts are hexadecimal strings starting 0x. signTransactions is browser-only: it takes a series of transactions (to, data, value, gas and chainId of each; never a nonce, a fee or a sender), shows the person the whole series in one confirmation with its totals, and answers the signed transactions in the same order, ready for sendRawTransaction of ETH_NET_0_1, with the nonces of the account following one another from its next nonce, one fee for all, and nothing signed that the confirmation did not show. sendSeries is answered by the browser alone, never by an integration that provides this code. It takes the chainId of the network the browser uses (another is invalid) and at most eight transactions (to, data, value, an optional gas limit, the site's label and up to four conditions, each a call and the exact bytes it must answer; never a nonce, a fee or a sender). One confirmation shows every transaction with its reading, its conditions, the site's words for it and the most the series can cost, and Confirm signs all or none of them. The call answers an id once they are signed, and the browser sends them in order: each only after the one before is in a block with status 1 and its conditions hold, read through the person's Ethereum node from the signing address at a block that includes the one before (a revert does not hold). The first transaction that reverts, is not mined within 15 minutes, is refused or replaced, or whose condition fails ends the series: nothing after it is sent, and the nonces it held are free for the address's next transaction. A transaction is sent once, and a condition that held can stop holding before its transaction is mined. Fees are the browser's, fixed at Confirm. A transaction that depends on earlier ones needs its gas limit: give gas for it, since an estimate made before they ran can fall short, and one that cannot be estimated and has none is invalid. The answer is never a signed transaction and has no field that could carry one: it is the id, the state of the series and, for each transaction, its state, hash, block, cost (hexadecimal wei), why it stopped and which condition did. The series goes on when its tab closes. seriesStatus answers a series of this site, kept an hour after its end, or null for an id that is unknown, forgotten or lost at a restart; seriesCancel stops what is unsent, waits for a transaction already out and answers false when nothing was left to stop. An empty series, another chainId, a bad address or quantity are invalid; an address that another series, a payment or a transaction of the site holds is limit. A conformance run signs with the key keccak256(\"cow\") (the key of the EIP-712 specification's example) at m/44'/60'/0'/0/0 on a network with chain id 1, and every vector gives all the fields of its transaction, so none depends on a node's answers. The facts a person confirms are written by the decoder eth-0-1 over the payload the Crypto hands to the Account: one byte naming its kind (1 transaction, 2 message, 3 typed data), then the unsigned transaction, the message bytes or the typed-data JSON.",
     "vectors": [
       {
         "fn": "getAddresses",
@@ -423,6 +744,56 @@
         "expect": {
           "kind": "error",
           "code": "invalid"
+        }
+      },
+      {
+        "fn": "sendSeries",
+        "args": [
+          {
+            "chainId": 1,
+            "steps": []
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "sendSeries",
+        "args": [
+          {
+            "chainId": 5,
+            "steps": [
+              {
+                "to": "0x3535353535353535353535353535353535353535"
+              }
+            ]
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "seriesStatus",
+        "args": [
+          "0"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": null
+        }
+      },
+      {
+        "fn": "seriesCancel",
+        "args": [
+          "0"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": false
         }
       }
     ]

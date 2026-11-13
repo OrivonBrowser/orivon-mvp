@@ -7,7 +7,10 @@ import { entryProvides } from '../../integrations/dependency-graph.js'
 import { GROUP_BY_TYPE } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
+import { isStreamResult } from '../../standards/module-format.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { liveRegistry } from './live-registry.js'
 import type { CodeProvider, ProviderTable } from './standard-router.js'
 
 /** The code the verifier loads a site through when a source that runs as a page serves it. */
@@ -44,6 +47,8 @@ export interface RegistryProvidersOptions {
    * the code, in any state of health. Asked at every read; a caller outside an entry's scope is given none.
    */
   readonly scoped?: (code: string, caller: Principal | undefined, wide: (key: string | undefined) => boolean) => readonly CodeProvider[]
+  /** The registry of modules a call is read against, to tell a name resolver's answer that says who gave it. The process's one registry when left out. */
+  readonly registry?: Pick<StandardRegistryView, 'lookup'>
 }
 
 /** A name an installed resolver gave is never proven, and says who gave it by the name of its row, whatever the resolver wrote in its reply. */
@@ -53,11 +58,22 @@ function unprovenBy (entry: IntegrationEntry, result: unknown): unknown {
 }
 
 /**
+ * Whether `fn` of `code` is a function of a name-resolution module whose answer says who gave it (a `provenance` field). It is read from the
+ * module the registry holds for the code, so a names code added later is covered without a change here.
+ */
+function answersWithProvenance (registry: Pick<StandardRegistryView, 'lookup'>, code: string, fn: string): boolean {
+  const module = registry.lookup(code)
+  const spec = module?.kind === 'name-resolution' && Object.hasOwn(module.functions, fn) ? module.functions[fn] : undefined
+  const result = spec?.result
+  return result !== undefined && !isStreamResult(result) && result.kind === 'object' && Object.hasOwn(result.fields, 'provenance')
+}
+
+/**
  * A row that serves one namespace or record type answers only for it, whatever else its provider serves. What the provider says it
  * answers in each group of a code (`CodeProvider.groups`: a node declared for a profile) goes with it, or the router would hand the
  * node every function of the module, a broadcast included.
  */
-function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodeProvider {
+function restrictedTo (entry: IntegrationEntry, provider: CodeProvider, registry: Pick<StandardRegistryView, 'lookup'>): CodeProvider {
   if (entry.type !== 'name-resolution' && entry.type !== 'data-gathering') return provider
   const names = entry.type === 'name-resolution' && !entry.builtIn
   return {
@@ -69,12 +85,12 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider): CodePro
     ...(provider.groups === undefined ? {} : { groups: provider.groups }),
     call: async (code, fn, args, context) => {
       const result = await provider.call(code, fn, args, context)
-      return names && moduleOf(code) === 'NAMES_0_1' && fn === 'resolve' ? unprovenBy(entry, result) : result
+      return names && answersWithProvenance(registry, code, fn) ? unprovenBy(entry, result) : result
     }
   }
 }
 
-export function createRegistryProviders ({ integrations, held, coreFor, hosted, shared, skip, scoped }: RegistryProvidersOptions): RegistryProviders {
+export function createRegistryProviders ({ integrations, held, coreFor, hosted, shared, skip, scoped, registry = liveRegistry().view }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
   const hostedKept = new Map<string, { readonly hash: string | undefined, readonly provider: CodeProvider | undefined }>()
 
@@ -151,7 +167,7 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
           taken.add(once)
         }
         const provider = hostedProvider ?? available.find((candidate) => candidate.id === (bound.get(entry.id) ?? sharedFor(entry)))
-        return provider === undefined ? [] : [{ entry, provider: restrictedTo(entry, provider) }]
+        return provider === undefined ? [] : [{ entry, provider: restrictedTo(entry, provider, registry) }]
       })
       // A row an integration named for its own calls answers them alone; one that is off or gone leaves the person's order.
       const chosen = overrideFor(caller, code)

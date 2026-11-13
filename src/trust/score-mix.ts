@@ -33,6 +33,8 @@ export interface MixProvider {
   readonly first: boolean
   /** A level it judged; or why there is none: it has no score for the page, it did not answer, or it is still being asked. */
   readonly says: { readonly level: number } | 'not-judged' | 'no-answer' | 'asking'
+  /** The name-call declarations this provider confirms by their hashes (`confirmedBy`); set only for an operation evaluation that lists any, and read by nothing that sets a level or a risk. */
+  readonly nameCalls?: readonly string[]
 }
 
 export interface Mix {
@@ -84,7 +86,7 @@ export function providerRow (verdict: ProviderVerdict, index: number, names: rea
   const name = 'provider' in verdict ? verdict.provider.name : names[index] ?? verdict.address
   const first = index === 0
   switch (verdict.status) {
-    case 'judged': return { name, first, says: { level: verdict.evaluation.trustlessity.level } }
+    case 'judged': return { name, first, says: { level: verdict.evaluation.trustlessity.level }, ...(verdict.evaluation.nameCalls !== undefined && { nameCalls: verdict.evaluation.nameCalls }) }
     case 'no-score':
     case 'not-assessable': return { name, first, says: 'not-judged' }
     case 'unreachable': return { name, first, says: 'no-answer' }
