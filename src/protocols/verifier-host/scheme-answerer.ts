@@ -8,22 +8,19 @@ import { openStep } from '../resolution/progress.js'
 import type { LoadProgress, StepReport } from '../resolution/progress.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { MountedSite } from '../resolution/providers.js'
-import { Slots } from '../resolution/slots.js'
 import type { SchemeClaim } from '../scheme-claims.js'
+import { CallTurns, RowBusy } from './call-turns.js'
 import { ProtocolCallFailed } from './protocol-asker.js'
 import type { ProtocolAsker } from './protocol-asker.js'
-import { partitionStoreKey } from './partition-key.js'
+import { partitionOnRoute, partitionStoreKey } from './partition-key.js'
 import { PROTOCOL_CANONICAL_NAME, PROTOCOL_WRITTEN_NAME, clipMessage } from './protocol.js'
-import type { ProtocolCall } from './protocol.js'
+import type { FetchRoute, ProtocolCall } from './protocol.js'
 import { canonicalOf, mountOf } from './serve/protocol-answer.js'
 import type { MountAnswer } from './serve/protocol-answer.js'
 import { createProtocolSite } from './serve/protocol-site.js'
-import type { ProtocolRead } from './serve/protocol-site.js'
-import type { ByteBudget } from './record-source.js'
+import type { ProtocolRead, SiteBudget } from './serve/protocol-site.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 
-/** How many calls one row has outstanding at once, so a page loading many files at once cannot fill the calls in flight main allows one provider of the code. */
-const CALLS_AT_ONCE = 8
 const CANONICAL_DEADLINE_MS = 5_000
 const MOUNT_DEADLINE_MS = 30_000
 const READ_DEADLINE_MS = 30_000
@@ -53,7 +50,8 @@ export interface SchemeAnswererDeps {
   readonly salt?: string
   /** An address of a scheme the browser serves as the URL it is served at (`ProtocolAddresses.servedUrl`). */
   readonly served: (address: string) => string | undefined
-  readonly budget?: ByteBudget
+  /** What the bytes of an answer held whole, and of the chunks kept for the next request, are charged to: the server's, so the one limit on what a partition holds covers them. */
+  readonly budget?: SiteBudget
 }
 
 export interface SchemeAnswerer {
@@ -62,35 +60,51 @@ export interface SchemeAnswerer {
   /**
    * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
    * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
-   * a site serves for its own pages. Throws a `ResolutionError`.
+   * a site serves for its own pages. `route` is how the site's profile reaches the network (absent: directly): the row is told another key for the same
+   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. Throws a `ResolutionError`.
    */
-  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string) => Promise<MountedSite>
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute) => Promise<MountedSite>
 }
 
 /** Whom a call is for, in the one spelling a metering key and a progress line may carry. */
 const loadOf = (scheme: string, name: string): string => `load of ${scheme}://${name.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'site'}`
 
+/** What a call is made for: the profile space whose share it is counted in, the key the row is told of that space, and the scope the shell stamped on the load. */
+interface Load {
+  readonly space: string
+  readonly key: string
+  readonly scope: string | undefined
+}
+
+/** The share of every load that has no profile space, and the one of the spellings asked for an address typed or linked, which no space asked. */
+const NO_SPACE = ''
+const SPELLINGS = '\nspellings'
+
 export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, budget: shared }: SchemeAnswererDeps): SchemeAnswerer {
   const salt = given ?? randomBytes(32).toString('hex')
   const budget = shared ?? new BufferBudget()
-  const turns = new Map<string, Slots>()
-  const turnsOf = (row: string): Slots => {
-    let slots = turns.get(row)
-    if (slots === undefined) {
-      slots = new Slots(CALLS_AT_ONCE)
-      turns.set(row, slots)
-    }
-    return slots
-  }
+  const turns = new CallTurns()
 
-  const ask = async (claim: SchemeClaim, call: ProtocolCall, party: string, key: string, deadlineMs: number, signal: AbortSignal | undefined, scope: string | undefined, report?: StepReport): Promise<unknown> => {
+  const ask = async (claim: SchemeClaim, call: ProtocolCall, load: Load, party: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport): Promise<unknown> => {
     // A scheme held for one site's pages has no row for a load the shell did not put in a scope of it: nothing is asked.
-    if (claim.onlyFrom !== undefined && scope === undefined) throw new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
-    return await turnsOf(claim.by.row).run(async () => {
-      try {
-        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: key, deadlineMs, ...(scope === undefined ? {} : { scope }), ...(report === undefined ? {} : { report }) }, signal)
-      } catch (error) {
-        if (!(error instanceof ProtocolCallFailed)) throw error
+    if (claim.onlyFrom !== undefined && load.scope === undefined) throw new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
+    // The deadline runs from now, not from the turn: a call that waits it out in the queue is never asked, and one that is asked is given what is left.
+    const asked = Date.now()
+    const expired = new AbortController()
+    const timer = setTimeout(() => { expired.abort() }, deadlineMs)
+    timer.unref()
+    // A call that finds its turn free starts inside `run`, before `queued` is set, and has waited for nothing.
+    let queued = false
+    try {
+      const turn = turns.run(claim.by.row, load.space, async () => {
+        expired.signal.throwIfAborted()
+        const left = queued ? deadlineMs - (Date.now() - asked) : deadlineMs
+        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(report === undefined ? {} : { report }) }, signal)
+      }, signal === undefined ? expired.signal : AbortSignal.any([signal, expired.signal]))
+      queued = true
+      return await turn
+    } catch (error) {
+      if (error instanceof ProtocolCallFailed) {
         switch (error.code) {
           case 'denied': throw claim.onlyFrom === undefined ? new NoIntegrationNow(claim.scheme) : new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
           case 'invalid': throw fault(`${claim.by.name} answered a call in a way the browser refuses`)
@@ -98,13 +112,18 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           default: throw unavailable(`${claim.by.name} could not answer (${error.code})`)
         }
       }
-    }, signal)
+      if (error instanceof RowBusy) throw unavailable(`${claim.by.name} is answering as many calls for this page as it can`)
+      if (expired.signal.aborted && signal?.aborted !== true) throw unavailable(`${claim.by.name} did not answer in time`)
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
   }
 
-  const canonicalFor = async (claim: SchemeClaim, written: string, key: string, signal: AbortSignal | undefined, scope: string | undefined): Promise<string> => {
+  const canonicalFor = async (claim: SchemeClaim, written: string, load: Load, signal: AbortSignal | undefined): Promise<string> => {
     // Main refuses a call whose name is not in the shape a row is asked about, and a host that sent one would be taken for broken: an address like that is no address.
     if (!PROTOCOL_WRITTEN_NAME.test(written)) throw new ResolutionError('invalid-name', clipMessage(`${claim.scheme}://${written.slice(0, 80)} is not an address ${claim.by.name} can be asked about`))
-    const answer = canonicalOf(await ask(claim, { fn: 'canonical', name: written }, loadOf(claim.scheme, written), key, CANONICAL_DEADLINE_MS, signal, scope))
+    const answer = canonicalOf(await ask(claim, { fn: 'canonical', name: written }, load, loadOf(claim.scheme, written), CANONICAL_DEADLINE_MS, signal))
     if ('refusal' in answer) throw new ResolutionError('invalid-name', clipMessage(`${claim.by.name} refused ${claim.scheme}://${written.slice(0, 80)}`), false, answer.refusal)
     return answer.name
   }
@@ -124,18 +143,19 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       const claim = claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A name that is asked only to find its spelling keeps no space: nothing it is asked is filed under a key the row has seen.
-      return await canonicalFor(claim, written, randomBytes(32).toString('base64url'), signal, scope)
+      return await canonicalFor(claim, written, { space: SPELLINGS, key: randomBytes(32).toString('base64url'), scope }, signal)
     },
-    async mount (scheme, name, partition, signal, progress, scope) {
+    async mount (scheme, name, partition, signal, progress, scope, route = 'direct') {
       const claim = claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
       // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
-      const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partition)
+      const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
+      const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope }
       if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${claim.by.name} can be asked about`))
       const party = loadOf(scheme, name)
       const checking = openStep(progress, { stage: 'name', by: claim.by.name, label: 'Checking the address' })
       try {
-        const canonical = await canonicalFor(claim, name, key, signal, scope)
+        const canonical = await canonicalFor(claim, name, load, signal)
         if (canonical !== name) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name} is not the spelling ${claim.by.name} gives this address, which is ${scheme}://${canonical}`))
         checking?.done(name)
       } catch (error) {
@@ -144,7 +164,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
       }
       const loading = openStep(progress, { stage: 'content', by: claim.by.name, label: 'Loading the content' })
       try {
-        const answer = mountOf(await ask(claim, { fn: 'mount', name, partition: key }, party, key, MOUNT_DEADLINE_MS, signal, scope, loading?.report))
+        const answer = mountOf(await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report))
         if ('problem' in answer) throw problemOf(claim, answer, name)
         const site = createProtocolSite(answer, {
           row: claim.by.row,
@@ -152,7 +172,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           budget,
           partition,
           ...(signal === undefined ? {} : { signal }),
-          read: async (call: ProtocolRead, readSignal, readReport) => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, party, key, READ_DEADLINE_MS, readSignal, scope, readReport)
+          read: async (call: ProtocolRead, readSignal, readReport) => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
         })
         loading?.done(CHECK_WORDS.unchecked.words)
         return site

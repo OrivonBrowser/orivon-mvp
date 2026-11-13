@@ -1,5 +1,5 @@
 // A row's mount read as a site: the chunks of one answer are read, checked and served as a file, whatever the row says of its size.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ResolutionError } from '../../../resolution/records.js'
 import type { GatheredFile } from '../../../resolution/providers.js'
 import { createProtocolSite } from '../protocol-site.js'
@@ -35,10 +35,13 @@ function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRe
   const calls: ProtocolRead[] = []
   const reserved: number[] = []
   const released: number[] = []
+  /** What the chunks kept for the next request were charged, by `reserve`. */
+  const kept: number[] = []
   const site = createProtocolSite({ mountId: 'm1', identity: 'fixproto:hello' }, {
     row: 'p0123456789ab',
     served: (address) => /^fixproto:\/\/([a-z0-9]+)$/.exec(address) === null ? undefined : `https://${address.slice(11)}.fixproto.orivon/`,
     budget: {
+      reserve: (_partition, bytes) => { if (over.reserve === false) return false; kept.push(bytes); return true },
       reserveWithin: async (_partition, bytes) => { if (over.reserve === false) return false; reserved.push(bytes); return true },
       release: (_partition, bytes) => { released.push(bytes) }
     },
@@ -52,17 +55,21 @@ function harness (files: Record<string, Entry>, over: { read?: (call: ProtocolRe
       return { status: entry.status ?? 200, headers: entry.headers ?? [], size: entry.sized === false ? null : entry.body.length, bytes: slice, end: call.offset + slice.length >= entry.body.length }
     }
   })
-  return { site, calls, reserved, released }
+  /** What the budget holds now: every reservation, whichever way it was made, less what was given back. */
+  const held = (): number => [...kept, ...reserved].reduce((a, b) => a + b, 0) - released.reduce((a, b) => a + b, 0)
+  return { site, calls, reserved, released, held }
 }
 
 describe('a row\'s mount served as a site', () => {
+  afterEach(() => { vi.useRealTimers() })
+
   it('reports the mount as a site whose root is the identity the row gave, with nothing checked by hash', () => {
     const { site } = harness({})
     expect(site.root).toEqual({ identity: 'fixproto:hello' })
     expect(site.gatherer).toBe('p0123456789ab')
     expect(site.pointers).toEqual([])
     expect(site.ddoc()).toEqual({ status: 'unchecked', refusals: [] })
-    expect(createProtocolSite({ mountId: 'm', identity: undefined }, { row: 'r', served: () => undefined, budget: { reserveWithin: async () => true, release: () => {} }, partition: undefined, read: async () => ({}) }).root).toBeUndefined()
+    expect(createProtocolSite({ mountId: 'm', identity: undefined }, { row: 'r', served: () => undefined, budget: { reserve: () => true, reserveWithin: async () => true, release: () => {} }, partition: undefined, read: async () => ({}) }).root).toBeUndefined()
   })
 
   it('serves a sized body chunk by chunk with its status, size and the headers the answer may carry', async () => {
@@ -120,12 +127,14 @@ describe('a row\'s mount served as a site', () => {
     await expect(growing.site.open('/g', { start: 1, end: 2 })).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
   })
 
-  it('gives the budget back when an answer with no size cannot be held, and when it is too long', async () => {
+  it('gives the budget back when an answer with no size cannot be held, and when it is too long, once the chunks kept have been let go of', async () => {
+    vi.useFakeTimers()
     const refused = harness({ '/u': { body: bytesOf(10), sized: false } }, { reserve: false })
     await expect(refused.site.open('/u')).rejects.toMatchObject({ failure: 'unavailable' })
     const endless = harness({}, { read: (call) => ({ status: 200, headers: [], size: null, bytes: bytesOf(call.length), end: false }) })
     await expect(endless.site.open('/e')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
-    expect(endless.released.reduce((a, b) => a + b, 0)).toBe(endless.reserved.reduce((a, b) => a + b, 0))
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(endless.held()).toBe(0)
   })
 
   it('serves a status other than 200 with the body it came with, and a redirect with its location as the address it is served at', async () => {
@@ -183,5 +192,21 @@ describe('a row\'s mount served as a site', () => {
     await iterator.next()
     await iterator.return?.()
     expect(calls.length).toBeLessThanOrEqual(3)
+  })
+
+  it('charges the chunks it keeps for the request that follows to the budget of its partition, and gives them back when it forgets them', async () => {
+    vi.useFakeTimers()
+    const { site, held } = harness({ '/big': { body: bytesOf(3 * MIB) } })
+    await drain(await site.open('/big'))
+    expect(held()).toBe(3 * MIB)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(held()).toBe(0)
+  })
+
+  it('keeps no chunk the budget has no room for, so the next request asks the row again', async () => {
+    const { site, calls } = harness({ '/big': { body: bytesOf(MIB / 2) } }, { reserve: false })
+    await drain(await site.open('/big'))
+    await drain(await site.open('/big'))
+    expect(calls).toHaveLength(2)
   })
 })
