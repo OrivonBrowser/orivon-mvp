@@ -1,9 +1,9 @@
 // Which of the addresses this computer's resolver gave a host a bridge may dial, when the computer's setting sends the host outside any
 // proxy. Chromium, connecting itself, would reach whatever the name resolves to; the bridge connects from main for a page that cannot see
 // what it reaches, so a name on the internet that resolves to this computer or its network (a rebinding) must not be dialled. A host
-// the computer itself treats as local is the exception, since Chromium would reach it: a single label, an address literal or a name the
-// system sends direct while it sends an ordinary host to a proxy (an exception of its own list or script). Pure over the question it is
-// handed.
+// the computer itself treats as local is the exception, since Chromium would reach it: a single label, an address literal, a name Chromium
+// sends to no proxy whatever the setting says (`localhost`, `*.localhost`) or a name the system sends direct while it sends an ordinary
+// host to a proxy (an exception of its own list or script). Pure over the question it is handed.
 
 import { isIP } from 'node:net'
 import type { FrontTarget } from '../front.js'
@@ -61,8 +61,9 @@ export function createDirectAddresses (deps: DirectAddressesDeps): DirectAddress
   return async (target, found) => {
     const dialled = dialledAddresses(found)
     if (dialled.length === found.length) return found
-    // An address literal names no host to look up, so there is nothing for a rebinding to change: the page asked for that very address.
-    if (isSingleLabel(target.host) || isIP(target.host.replace(/^\[|\]$/g, '')) !== 0 || await isExcepted(target, deps.systemAnswer)) return found
+    // An address literal names no host to look up, so there is nothing for a rebinding to change: the page asked for that very address. What Chromium sends to no proxy it
+    // resolves and reaches itself, so `localhost`, `*.localhost` and the loopback and link-local literals are this computer's own whatever the setting says.
+    if (bypassesProxies(target.url) || isSingleLabel(target.host) || isIP(target.host.replace(/^\[|\]$/g, '')) !== 0 || await isExcepted(target, deps.systemAnswer)) return found
     return dialled
   }
 }

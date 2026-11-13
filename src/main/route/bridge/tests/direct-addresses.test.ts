@@ -91,6 +91,22 @@ describe('the addresses a bridge dials for a host the computer sends direct', ()
     expect(await dial(targetOf('wiki.corp.example'), [PRIVATE, PUBLIC])).toEqual([PRIVATE, PUBLIC])
   })
 
+  it('treats localhost, its subdomains and the loopback and link-local literals as local whatever the system answers for an ordinary host, and asks nothing', async () => {
+    const { dial, asked } = rig({ 'https://example.com/': 'DIRECT', 'http://example.com/': 'DIRECT' })
+    expect(await dial(targetOf('app.localhost'), [LOOPBACK])).toEqual([LOOPBACK])
+    expect(await dial(targetOf('a.b.localhost', 'http'), [LOOPBACK, '::1'])).toEqual([LOOPBACK, '::1'])
+    expect(await dial(targetOf('localhost.'), [LOOPBACK])).toEqual([LOOPBACK])
+    expect(await dial(targetOf('169.254.10.20'), ['169.254.10.20'])).toEqual(['169.254.10.20'])
+    expect(asked).toEqual([])
+  })
+
+  it('refuses the loopback address of a name that is only a suffix of localhost, and of a multi-label local name under a setting that sends ordinary hosts direct', async () => {
+    const { dial } = rig({ 'https://example.com/': 'DIRECT' })
+    expect(await dial(targetOf('localhost.example'), [LOOPBACK])).toEqual([])
+    expect(await dial(targetOf('nas.local'), [PRIVATE, PUBLIC])).toEqual([PUBLIC])
+    expect(await dial(targetOf('fritz.box'), [PRIVATE])).toEqual([])
+  })
+
   it('never dials an address it was not given', async () => {
     const { dial } = rig({ 'https://example.com/': 'PROXY proxy.corp:3128' })
     expect(await dial(targetOf('intranet'), [])).toEqual([])
