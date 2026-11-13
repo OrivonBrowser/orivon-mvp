@@ -9,13 +9,13 @@ import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
-import { askUseTracked, callCode, registerBareSite, startAppServer } from './use-support.js'
+import { askUseTracked, callCode, readRows, registerBareSite, startAppServer } from './use-support.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -97,6 +97,10 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       }, `${ORIGIN}/`)
       const asking = await waitQuestion(app, 90_000)
       await asking.waitForSelector('.q:not(.arming)')
+      const installRows = await readRows(asking)
+      check(`the install question says that sites already allowed to look up names will reach the resolver, for the endings it serves (${JSON.stringify(installRows.map((row) => row.detail))})`, installRows.some((row) => row.detail === 'Sites already allowed to look up names will reach it for the endings it serves: .fixturens.'))
+      const installFit = await panelFits(asking)
+      check('the install question sits inside its view, uncut and unscrolled', installFit.fits, installFit.detail)
       await answerQuestion(app, 'Add to browser')
       const restart = await waitQuestion(app, 90_000)
       await restart.waitForSelector('.q:not(.arming)')
@@ -125,7 +129,18 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       await registerBareSite(app, site.origin, 'third-party-names-asks')
       const asker = await visit(app, chrome, `${site.origin}/`)
       const asked = askUseTracked(site, asker, ['NAMES_0_1'])
-      await waitQuestion(app)
+      const namesQuestion = await waitQuestion(app)
+      await namesQuestion.waitForSelector('.q:not(.arming)')
+      // The question lists both resolvers with the endings each serves, so the person is never told that one answers when the other will.
+      const [namesRow] = await readRows(namesQuestion)
+      const ensLine = "Answered by Orivon's ENS resolver (this computer) for .eth · Connection "
+      const fixtureLine = 'Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Connection '
+      const lines = namesRow?.detail.split('\n') ?? []
+      check(`the question names Orivon's ENS resolver for .eth first and the installed resolver for .fixturens (${JSON.stringify(lines)})`, lines[0]?.startsWith(ensLine) === true && lines[1]?.startsWith(fixtureLine) === true)
+      check('it says that the ending of a name picks who answers it, and what it learns', lines[2] === "A name's ending picks who answers it, and a name system added later answers its own endings." && lines[3] === 'What it learns: the names the site asks about', JSON.stringify(lines))
+      const namesFit = await panelFits(namesQuestion)
+      check('the question sits inside its view, uncut and unscrolled', namesFit.fits, namesFit.detail)
+      check(`the title names what is asked (${(await readQuestion(namesQuestion)).title})`, (await readQuestion(namesQuestion)).title.endsWith('wants to use your Names'))
       await answerQuestion(app, 'Allow on this site')
       await asked.outcome
       const answer = await callCode(site, asker, 'NAMES_0_1', 'resolve', [NAME])
