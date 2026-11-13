@@ -48,6 +48,12 @@ export interface UncheckedSource {
   readonly holds: (origin: string) => readonly HeldTransport[]
   /** Asks the Web3 Score providers how well rated the integration serving `origin` is, when it is a page of a claimed scheme and a hold could depend on the answer, so that `holds` reads what they say. Never throws. */
   readonly settle: (origin: string) => Promise<void>
+  /**
+   * Whether the integration the handle `row` names, which served a page of `origin`, lowers what that page shows: false once the providers have judged it Web3, true
+   * otherwise, after asking them about a rating still being settled. Undefined for a site no claimed scheme serves, and for a browser with no cap to read.
+   * A grant given while this is false is recorded as given under a checked load, which the hold then asks about once an integration the cap binds serves the page.
+   */
+  readonly lowers: (origin: string, row: string) => Promise<boolean | undefined>
   /** The host held a load and says so: asks, in a tab showing the site, unless that is being done or the person just said Not now to a file. */
   readonly held: (notice: Omit<SourceHeldNotice, 'type'>) => Promise<void>
   /**
@@ -220,6 +226,14 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   return {
     heldAtUse,
     askAtUse,
+    lowers: async (origin, row) => {
+      const cap = deps.protocolCap
+      const binds = cap?.bindsAt(origin, row)
+      if (cap === undefined || binds !== true) return binds
+      // It binds on what the providers had said so far, which a verdict still arriving can lift.
+      await cap.settle(origin, RATING_WAIT_MS, row)
+      return cap.bindsAt(origin, row)
+    },
     holds: (origin) => unlowered(origin) ? [] : HELD_TRANSPORTS.filter((transport) => holdsOver(origin, transport)),
     settle: async (origin) => {
       if (deps.protocolCap?.bindsAt(origin) === undefined || !HELD_TRANSPORTS.some((transport) => holdsOver(origin, transport))) return

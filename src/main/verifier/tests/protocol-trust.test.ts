@@ -12,6 +12,7 @@ import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
 import { builtIn, installed, seeded } from '../../../integrations/tests/fixtures.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { integrationIdOf } from '../../../trust/integration-subject.js'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { sourceCapNote } from '../../../trust/website-level.js'
 import { sourceCapFrom } from '../../browsing/site-trust.js'
 import { createProtocolCap, protocolRowsOf, scopedIdentityOf } from '../protocol-trust.js'
@@ -105,6 +106,43 @@ describe('whether the integration of a claimed scheme lowers its pages', () => {
     const { sources } = claimed(INSTALLED)
     const cap = createProtocolCap(protocolRowsOf(sources, grantOf), scoresOf(undefined))
     for (const origin of ['https://vitalik.eth', 'https://hello.unclaimed.orivon', 'https://hello.mynet.orivon:8443', 'http://hello.mynet.orivon', 'not an origin']) expect(cap.bindsAt(origin)).toBeUndefined()
+  })
+
+  describe('for a page served by the integration a handle names, which the scheme may no longer name', () => {
+    const JUDGED = { kind: 'builtin', rowId: 'builtin:judged' } as const
+    const UNJUDGED = { kind: 'builtin', rowId: 'builtin:unjudged' } as const
+    const rows = (handle: string) => handle === 'pjudged00000' ? { identity: JUDGED } : handle === 'punjudged000' ? { identity: UNJUDGED } : undefined
+    const scores = () => ({
+      integrationFor: vi.fn(async () => ({}) as never),
+      integrationKnown: vi.fn((identity: IntegrationIdentity) => identity.kind === 'builtin' && identity.rowId === 'builtin:judged' ? { level: 4, by: 'Attila' } as never : undefined),
+      integrationPending: vi.fn(() => false)
+    })
+    const claim = (row: string): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row, name: 'Row' } }]) }
+    afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
+    it('binds for an unjudged integration though the scheme names a judged one now, and the other way round', () => {
+      const cap = createProtocolCap(rows, scores())
+      claim('pjudged00000')
+      expect(cap.bindsAt(ORIGIN)).toBe(false)
+      expect(cap.bindsAt(ORIGIN, 'punjudged000')).toBe(true)
+      claim('punjudged000')
+      expect(cap.bindsAt(ORIGIN)).toBe(true)
+      expect(cap.bindsAt(ORIGIN, 'pjudged00000')).toBe(false)
+    })
+
+    it('binds for a handle no claim names any more, as for an integration nobody rates', () => {
+      claim('pjudged00000')
+      expect(createProtocolCap(rows, scores()).bindsAt(ORIGIN, 'pgone00000000')).toBe(true)
+    })
+
+    it('settles the rating of the integration the handle names, and says nothing for an origin no claimed scheme serves', async () => {
+      const asked = scores()
+      const cap = createProtocolCap(rows, asked)
+      claim('pjudged00000')
+      await cap.settle(ORIGIN, 40, 'punjudged000')
+      expect(asked.integrationFor).toHaveBeenCalledWith(UNJUDGED, 40)
+      expect(cap.bindsAt('https://vitalik.eth', 'pjudged00000')).toBeUndefined()
+    })
   })
 
   it('binds when no scores are up, as for an unjudged integration', () => {
