@@ -15,9 +15,11 @@ import { profileForTab, tunnelOfChoice } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import { lastProvenance } from './kept-provenance.js'
+import { claimedPageOf } from './claimed-page.js'
 import { chooseNameEvidence } from './name-evidence.js'
 import type { NameEvidence } from './name-evidence.js'
 import { nodeEndpointNames } from './node-endpoints.js'
+import { protocolNameEvidence } from './protocol-evidence.js'
 
 /** What the evidence reads from the subsystem. */
 export interface SiteEvidenceInputs {
@@ -74,7 +76,10 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     if (!servedByVerifier(origin)) return undefined
     const route = routeOf(origin, webContentsId)
     const { provenance: live, kept } = lastProvenance.resolve(`${origin} ${route.route ?? ''}`, await siteProvenance(origin, route))
-    const address = BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace.endsWith(':') === true
+    const hostname = new URL(origin).hostname
+    const page = claimedPageOf(hostname)
+    if (page !== undefined && live !== null && pin === null) return protocolNameEvidence(live, { scheme: page.claim.scheme, name: page.name, integration: live.source?.name ?? page.claim.by.name }, Date.now(), kept)
+    const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
     return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.())

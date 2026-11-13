@@ -46,6 +46,14 @@ export function sourceCapNote (cap: SourceCap): string {
   return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which is ${rating}.`
 }
 
+/** What the Web3 Score providers say of the source that loaded a page, whether or not it lowers that page: the evidence beside the level, never part of it. */
+export function sourceRatingLine (cap: SourceCap): string {
+  if (cap.pending === true) return `Still asking the Web3 Score provider how well ${cap.source} is rated.`
+  if (!cap.rated) return `${cap.source} is not rated by any Web3 Score provider, so a page it serves shows at most Level ${String(cap.level)}.`
+  const by = cap.by === undefined ? '' : ` by ${cap.by}`
+  return cap.level >= 4 ? `${cap.source} is rated Level 4${by}, so it lowers no page it serves.` : `${cap.source} is rated Level ${String(cap.level)}${by}, so a page it serves shows at most Level ${String(cap.level)}.`
+}
+
 /** The level to show: the override when one exists, then a provider's judged
  * Level 3 or 4, then what this browser observed, and never more than the source
  * that loaded the page lends (`sourceCap`: the page shows no more trust than its

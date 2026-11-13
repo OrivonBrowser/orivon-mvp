@@ -57,7 +57,7 @@ export function createProtocolCap (protocolRowOf: ProtocolRowOf, scores: Scores 
   const claimOf = (origin: string): SchemeClaim | undefined => {
     if (!URL.canParse(origin)) return undefined
     const url = new URL(origin)
-    return url.protocol === 'https:' && url.port === '' ? claimedPageOf(url.hostname, addresses) : undefined
+    return url.protocol === 'https:' && url.port === '' ? claimedPageOf(url.hostname, addresses)?.claim : undefined
   }
   return {
     bindsAt (origin) {

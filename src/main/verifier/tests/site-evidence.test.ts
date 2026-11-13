@@ -1,4 +1,5 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { HostLoadChoice } from '../../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../../route/route-service.js'
 import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
@@ -82,5 +83,25 @@ describe('two tabs that show one website with different tunnel choices', () => {
     await e.verifierNameEvidence('https://plain.eth', null, false, 1)
     await e.verifierNameEvidence('https://plain.eth', null, false, 2)
     expect(request.mock.calls.map((call) => (call as unknown as [{ route?: string }])[0].route)).toEqual([undefined, 'nym'])
+  })
+})
+
+describe('verifierNameEvidence for a page an integration serves for its scheme', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  const mounted = { host: 'hello.fixproto.orivon', resolver: 'p0123456789ab', source: { id: 'p0123456789ab', name: 'Fixture protocol' }, root: { identity: 'fixproto:block-7' }, pointers: [], ddoc: { status: 'unchecked', refusals: [] }, mountedAt: Date.now(), servedFrom: { source: 'p0123456789ab', checks: 'unchecked' } }
+
+  it('says which integration served it and the address, when the scheme is claimed', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }])
+    const evidence = createSiteEvidence({ supervisor: () => ({ request: async () => mounted }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client' })
+    const found = await evidence.verifierNameEvidence('https://hello.fixproto.orivon', null, false)
+    expect(found?.content).toEqual({ source: 'live', address: 'fixproto://hello', integration: 'Fixture protocol', identity: 'fixproto:block-7' })
+    expect(found?.loadedFrom).toMatchObject({ name: 'Fixture protocol', protocol: { scheme: 'fixproto', address: 'fixproto://hello' } })
+  })
+
+  it('is the evidence of any other host when no integration claims the scheme', async () => {
+    const evidence = createSiteEvidence({ supervisor: () => ({ request: async () => mounted }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client' })
+    const found = await evidence.verifierNameEvidence('https://hello.fixproto.orivon', null, false)
+    expect(found?.loadedFrom?.protocol).toBeUndefined()
+    expect(found?.content).toBeUndefined()
   })
 })

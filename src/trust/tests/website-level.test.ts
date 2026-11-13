@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DdocVerdict } from '../ddoc.js'
-import { displayedLevel, isContentAddressed, sourceCapBinds, websiteLevel } from '../website-level.js'
+import { displayedLevel, isContentAddressed, sourceCapBinds, sourceRatingLine, websiteLevel } from '../website-level.js'
 import type { SourceCap } from '../website-level.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -125,6 +125,17 @@ describe('sourceCapBinds', () => {
     expect(sourceCapBinds(cap(1, true))).toBe(true)
     expect(sourceCapBinds(cap(3, true))).toBe(true)
     expect(sourceCapBinds(cap(4, true))).toBe(false)
+  })
+})
+
+describe('sourceRatingLine', () => {
+  const cap = (extra: Partial<SourceCap>): SourceCap => ({ level: 2, source: 'Fixture protocol', rated: false, ...extra })
+
+  it('says what the providers think of the source, and what that lets a page it serves show', () => {
+    expect(sourceRatingLine(cap({}))).toBe('Fixture protocol is not rated by any Web3 Score provider, so a page it serves shows at most Level 2.')
+    expect(sourceRatingLine(cap({ pending: true }))).toBe('Still asking the Web3 Score provider how well Fixture protocol is rated.')
+    expect(sourceRatingLine(cap({ level: 3, rated: true, by: 'Attila' }))).toBe('Fixture protocol is rated Level 3 by Attila, so a page it serves shows at most Level 3.')
+    expect(sourceRatingLine(cap({ level: 4, rated: true, by: 'Attila' }))).toBe('Fixture protocol is rated Level 4 by Attila, so it lowers no page it serves.')
   })
 })
 
