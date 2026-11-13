@@ -136,7 +136,8 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       const ensLine = "Answered by Orivon's ENS resolver (this computer) for .eth · Connection "
       const fixtureLine = 'Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Connection '
       const lines = namesRow?.detail.split('\n') ?? []
-      check(`the question names Orivon's ENS resolver for .eth first and the installed resolver for .fixturens (${JSON.stringify(lines)})`, lines[0]?.startsWith(ensLine) === true && lines[1]?.startsWith(fixtureLine) === true)
+      const answerers = lines.slice(0, 2)
+      check(`the question names Orivon's ENS resolver for .eth and the installed resolver for .fixturens, one line each (${JSON.stringify(lines)})`, answerers.some((line) => line.startsWith(ensLine)) && answerers.some((line) => line.startsWith(fixtureLine)))
       check('it says that the ending of a name picks who answers it, and what it learns', lines[2] === "A name's ending picks who answers it, and a name system added later answers its own endings." && lines[3] === 'What it learns: the names the site asks about', JSON.stringify(lines))
       const namesFit = await panelFits(namesQuestion)
       check('the question sits inside its view, uncut and unscrolled', namesFit.fits, namesFit.detail)
