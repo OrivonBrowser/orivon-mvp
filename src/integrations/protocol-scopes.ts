@@ -187,7 +187,7 @@ export function createProtocolScopes (deps: ProtocolScopesDeps): ProtocolScopes 
       followsNames: scope.followsNames,
       ...(scope.loadingScreen === undefined ? {} : { loadingScreen: scope.loadingScreen }),
       onlyFrom: scope.site,
-      by: { row: scope.handle, name: scope.name }
+      by: { row: scope.handle, name: scope.name, site: scope.site }
     })),
     forAddress: (origin, url) => origin === null ? undefined : [...scopes.values()].find((held) => held.scope.origin === origin && isAddressOf(url, held.scope.scheme))?.scope,
     opened (opener, openerOrigin, tab, url) {

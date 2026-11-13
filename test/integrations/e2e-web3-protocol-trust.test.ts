@@ -6,8 +6,9 @@
 //   - the page of a site that holds a broad grant is held before it loads, with the question naming the integration;
 //   - once the provider rates the integration Level 3 the page shows Level 3 and says so, and rated Level 4 it shows the Level 4 it was judged,
 //     with no cap, and the held page loads with no question.
-// What the person sees is recorded for each row, and the two records are one. The provider rates the built-in row Level 4 before the site's row
-// is added and never the site's row until its own run says so: the copy is not the built-in row, so it starts unrated.
+// What the person sees is recorded for each row, and the two records are one. Each is filed under its code: the built-in row under the bundle
+// the build recorded (out/main/shipped-integrations), the copy under the bundle its site pinned. The provider rates the built-in row Level 4
+// before the site's row is added and never the copy until its own run says so: its files are not the built-in row's, so it starts unrated.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-trust.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -36,7 +37,7 @@ import { seam, startInstall } from './install-seam-support.js'
 import { installedOutcomes } from './protocol-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
-import { ETHEREUM_CODE, originOf, WEB3_ROW_ID, WEB3_ROW_NAME } from './web3-protocol-support.js'
+import { ETHEREUM_CODE, originOf, shippedWeb3Id, WEB3_ROW_NAME } from './web3-protocol-support.js'
 
 const ROOT = fileURLToPath(new URL('../../', import.meta.url))
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 24 + DEFAULT_ACTION_TIMEOUT_MS * 80 + APP_CLOSE_RACE_MS * 4 + LOAD_TIMEOUT_MS * 16 + HELD_BACK_MS * 4 + 600_000
@@ -47,15 +48,19 @@ const TWIN_ROW_ID = `${ORIGIN}#${WEB3_DECLARATION.id}`
 const ETHEREUM_NODE = { ...builtIn('Test node', 'network-node', ETHEREUM_CODE), provides: [ETHEREUM_CODE] }
 const REPLACE_TITLE = 'Open web3:// addresses with'
 const HELD_HOST = new URL(originOf(MANUAL_SITE)).host
-const BUILT_IN_ID = `integration:${WEB3_ROW_ID}`
+const TWIN_NAME = `${WEB3_ROW_NAME} (${SITE})`
 
 let chain: RunningEthRpcFixture
+/** What the providers are asked about the integration the browser ships: filed under its code, as an installed copy of the same files is. */
+let builtInId = ''
 let rig: Rig
 let app: ElectronApplication | undefined
 
 beforeAll(async () => {
   chain = await startWeb3Chain()
   const bundle = await builtinWeb3Bundle(ROOT)
+  builtInId = shippedWeb3Id(ROOT)
+  expect(builtInId).toBe(`integration:${bundle.bundleHash.slice('sha256:'.length)}#${WEB3_DECLARATION.id}`)
   const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js'] }
   const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
   rig = await startRig({ twin: await withDeclaredTree(files) }, {})
@@ -168,7 +173,7 @@ it('shows a page the built-in web3:// row serves and one a site\'s copy of it se
 
       // ---- 1. the built-in row serves: no provider rates it ----
       check(`nothing is added, and the built-in row serves (${JSON.stringify(added())})`, added().length === 0)
-      const builtInRun = await runWith(running, chrome, provider, BUILT_IN_ID, check)
+      const builtInRun = await runWith(running, chrome, provider, builtInId, check)
 
       // ---- 2. the site's copy is added and made the one in use; the provider still rates the built-in row Level 4 and the copy nothing ----
       await startInstall(running, ORIGIN)
@@ -180,12 +185,12 @@ it('shows a page the built-in web3:// row serves and one a site\'s copy of it se
       await answerQuestion(running, `Keep ${WEB3_ROW_NAME}`)
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
       const page = await openIntegrations(running, chrome, '/type/protocol')
-      await page.getByRole('button', { name: `Make ${WEB3_ROW_NAME} the default` }).click()
+      await page.getByRole('button', { name: `Make ${TWIN_NAME} the default` }).click()
       await waitQuestion(running)
-      await answerQuestion(running, `Open with ${WEB3_ROW_NAME}`)
+      await answerQuestion(running, `Open with ${TWIN_NAME}`)
       check(`the copy is the row in use (${JSON.stringify(added())})`, await waitFor(() => JSON.stringify(added()) === JSON.stringify([[TWIN_ROW_ID, 'on']]), 20_000))
       const twinId = installedIntegrationId(userData, WEB3_DECLARATION.id, ORIGIN)
-      check(`the copy is filed under an identifier of its own, not the built-in row's (${String(twinId)})`, twinId !== undefined && twinId !== BUILT_IN_ID)
+      check(`the copy is filed under an identifier of its own, not the built-in row's (${String(twinId)})`, twinId !== undefined && twinId !== builtInId)
       if (twinId === undefined) return
 
       // ---- 3. the same run with the copy serving ----

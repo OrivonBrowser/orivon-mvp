@@ -1,4 +1,4 @@
-// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/web3-score/ src/main/integrations/
+// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/web3-score/ src/main/integrations/ src/integrations/ src/main/browsing/ src/main/permissions/
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +10,12 @@ const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const SERVING = ['src/protocols/verifier-host', 'src/main/verifier', 'src/trust', 'src/main/web3-score']
 /** What draws and keeps the person's choices about every row (Settings, Health, the registry's rules): it tells built-in rows from installed ones for many types, so only a line that does it for a protocol is refused. */
 const SETTINGS = ['src/main/integrations']
+/**
+ * The files that say what a protocol row is filed under, revoked by, claimed through and capped by: none of them may mention a row being built in at all.
+ * They are read as whole files because each is a helper whose lines never say "protocol", so the folder scans above pass over a branch in any of them;
+ * `shipped-row-parity.test.ts` runs the two kinds of row through them and compares what comes out.
+ */
+const TRUST_PATH = ['src/integrations/claimed-schemes.ts', 'src/integrations/revocations.ts', 'src/integrations/protocol-scopes.ts', 'src/main/browsing/site-trust.ts', 'src/main/permissions/site-trust-reader.ts']
 /** Where the rows the browser ships are described and seeded: the one place that names them. */
 const DESCRIBES_ROWS = (path: string): boolean => path.startsWith('src/main/integrations/builtins/') || path === 'src/main/integrations/seed-builtins.ts'
 
@@ -36,6 +42,11 @@ function sourcesUnder (folder: string): string[] {
 }
 
 describe('the built-in web3:// integration holds no privilege', () => {
+  it('is named by no file on the path a protocol row is filed, revoked, claimed and capped through, and none of them mentions a row being built in', () => {
+    const offending = TRUST_PATH.flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => NAMES_THE_ROW.test(line) || BRANCHES_ON_BUILT_IN.test(line)).map((line) => `${path}: ${line.trim()}`))
+    expect(offending).toEqual([])
+  })
+
   it('is named by no file of serving, trust or Settings, and no file that deals with protocol rows branches on a row being built in', () => {
     const serving = SERVING.flatMap(sourcesUnder)
     const settings = SETTINGS.flatMap(sourcesUnder).filter((path) => !DESCRIBES_ROWS(path))

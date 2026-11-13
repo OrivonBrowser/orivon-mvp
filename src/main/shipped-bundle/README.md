@@ -11,6 +11,10 @@ time, and how that bundle is handed to the loader as a read-only store. The inte
 
 **Tied to Electron?** No: both files import nothing from `electron` and run under plain vitest.
 
+**What the build leaves beside the browser.** `scripts/embed-bundle-plugin.ts` also writes `shipped-integrations/<name>.json` into the main build's
+output: the integration's id as a provider is asked about it (`integration:<bundle hash>#<declaration id>`), the declaration id, the origin and the
+bundle hash. A release or a provider reads the id of what the browser ships there instead of working it out; it changes with the files.
+
 **What it depends on.** [`../../broker/policy/`](../../broker/policy/) (the bundle hash and the pin), [`../../loader/`](../../loader/) (`LoaderStorage`).
 
 **What it must never import.** The renderer; a way to write into the bundle's storage.

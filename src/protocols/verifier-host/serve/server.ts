@@ -140,7 +140,7 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
  * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that
  * carries it says that root has no such path, where one without it may say the name has no content.
  */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: string): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by']): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(html)
@@ -148,8 +148,8 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   }
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
   const said = error instanceof ResolutionError ? error.said : undefined
-  // What a row of a claimed scheme worded is shown as the integration's own, under its name: never as the browser's, which is the lead and the detail.
-  const says = integration !== undefined && said !== undefined ? { name: integration, said } : undefined
+  // What a row of a claimed scheme worded is shown as the integration's own, under its name and site: never as the browser's, which is the lead and the detail.
+  const says = integration !== undefined && said !== undefined ? { name: integration.name, ...(integration.site === undefined ? {} : { site: integration.site }), said } : undefined
   const detail = says !== undefined && error instanceof Error ? error.message : said ?? (error instanceof Error ? error.message : String(error))
   // The page speaks to the person; what the registry itself said goes to the log, which orivon://report carries.
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
@@ -237,7 +237,7 @@ async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: Sche
   try {
     redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left, scope), path, url.search)
   } catch (error) {
-    if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by.name)
+    if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by)
   }
 }
 
@@ -446,7 +446,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by.name)
+      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
     }
   } finally {
     if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))

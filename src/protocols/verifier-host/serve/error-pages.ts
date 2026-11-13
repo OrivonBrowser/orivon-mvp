@@ -133,9 +133,14 @@ function unsupportedLead (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
-/** What the integration that serves the address said of why it failed: shown under its name, as its words and never as the browser's. */
+/**
+ * What the integration that serves the address said of why it failed: shown as an integration's words under its name and the site it came from, and
+ * never as the browser's. An integration may give itself any name, so the line says what it is before it says the name.
+ */
 export interface IntegrationSays {
   readonly name: string
+  /** The site that offered it; absent for one the browser carries. */
+  readonly site?: string
   readonly said: string
 }
 
@@ -148,8 +153,9 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   const website = page === 'not-found' ? listedWebsite(records) : undefined
   // The host never follows it: the person does, and nothing is sent with it.
   const listed = website === undefined ? '' : `<p>Its owner lists a website: <a href="${escapeHtml(website)}" rel="noreferrer">${escapeHtml(website)}</a></p>`
-  // Its name and its words are text the integration chose, so each is escaped and none can be taken for the browser's own lead.
-  const said = says === undefined ? '' : `<p class="says"><strong>${escapeHtml(says.name)}</strong> says: <q>${escapeHtml(says.said)}</q></p>`
+  // Its name, its site and its words are text the integration chose, so each is escaped and none can be taken for the browser's own lead.
+  const from = says?.site === undefined ? '' : ` from <strong>${escapeHtml(says.site)}</strong>`
+  const said = says === undefined ? '' : `<p class="says">The integration <strong>${escapeHtml(says.name)}</strong>${from} says: <q>${escapeHtml(says.said)}</q></p>`
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title>
 <style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
