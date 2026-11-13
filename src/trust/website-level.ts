@@ -29,6 +29,8 @@ export interface SourceCap {
   readonly rated: boolean
   /** Who rated it, when someone did. */
   readonly by?: string
+  /** The first Web3 Score provider is still being asked how well the source is rated: the cap is `UNRATED_SOURCE_LEVEL` for now and asking again soon may lift it. Only set with `rated` false. */
+  readonly pending?: boolean
 }
 
 /** The level an installed source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
@@ -36,8 +38,19 @@ export const UNRATED_SOURCE_LEVEL: ScoreLevel = 2
 
 /** The sentence that says why a page shows less than its own level. */
 export function sourceCapNote (cap: SourceCap): string {
+  if (cap.pending === true) return `Level ${String(cap.level)} for now: still asking the Web3 Score provider how well ${cap.source}, which loaded this page, is rated.`
   const rating = cap.rated ? `rated Level ${String(cap.level)}` : 'not rated by any Web3 Score provider'
   return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which is ${rating}.`
+}
+
+/**
+ * The sentence that names the integrations that sent a page's name to the address of the server it came from: one when only one could have, and every one that could
+ * when the answer does not say which.
+ */
+export function answeredByNote (names: readonly string[], secure: boolean): string {
+  const who = names.length === 1 ? (names[0] ?? '') : `one of ${names.join(', ')}`
+  const checked = secure ? "so the site's own certificate was checked" : 'over plain http, which nothing checks'
+  return `This site's name was answered with the address of its server by ${who}, not by the internet's DNS. Orivon connected to that address with the name kept, ${checked}.`
 }
 
 /** The level to show: the override when one exists, then a provider's judged

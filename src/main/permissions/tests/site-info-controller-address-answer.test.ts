@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest'
+import { createBroker } from '../../../broker/index.js'
+import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
+import type { Loader, LoadResult } from '../../../loader/index.js'
+import type { SubsystemContext } from '../../registry.js'
+import { mixedVerdict } from '../../../trust/score-mix.js'
+import { web3Score } from '../../browsing/site-trust.js'
+import type { SourceLevelFor } from '../../browsing/site-trust.js'
+import { createSiteInfoController } from '../site-info-controller.js'
+import type { SiteTrustSources } from '../site-info-controller.js'
+
+// A page whose name an integration answered with the address of its server is held to what the integrations that could have answered are rated at, and its sheet names them.
+// The page here is a local origin in developer mode, which is observed at Level 2, so that a judged Level 3 above it can be capped.
+const ORIGIN = 'http://127.0.0.1:8875'
+const LOCAL_HASH = 'sha256:' + 'e'.repeat(64)
+const FIRST = { row: 'https://first.example#first', name: 'First names' }
+const SECOND = { row: 'https://second.example#second', name: 'Second names' }
+
+const loader = (): Loader => ({ load: async (): Promise<LoadResult> => ({ outcome: 'rejected', reason: 'unused' }), pinFor: async () => null, ddocFor: async () => undefined } as unknown as Loader)
+const ctx = (): SubsystemContext => ({ broker: createBroker(baseDeps()), loader: loader() } as unknown as SubsystemContext)
+
+const judged3 = (id: string | undefined) => mixedVerdict([id === undefined
+  ? { status: 'not-assessable', address: 'http://127.0.0.1:7860/score' }
+  : { status: 'judged', provider: { name: 'Test provider', address: 'http://127.0.0.1:7860/score' }, evaluation: { id, name: 'App', version: undefined, evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, summary: undefined, operations: [], connections: [], evidence: [], names: [] } }], true)
+
+function sources (answering: readonly { row: string, name: string }[], levelFor?: SourceLevelFor): SiteTrustSources & { readonly asked: Array<{ origin: string, tab: number | undefined }> } {
+  const asked: Array<{ origin: string, tab: number | undefined }> = []
+  return {
+    asked,
+    isOriginServedFromCacheSync: () => false,
+    pinCoverageFor: () => undefined,
+    nameEvidenceFor: async () => undefined,
+    levelOverrideFor: () => undefined,
+    deliveryOverrideFor: () => undefined,
+    localDdocHashFor: async () => LOCAL_HASH,
+    providerVerdictFor: async (id) => judged3(id),
+    addressAnswerersFor: (origin, tab) => { asked.push({ origin, tab }); return answering },
+    ...(levelFor === undefined ? {} : { sourceLevelFor: levelFor })
+  }
+}
+
+const rated = (levels: Readonly<Record<string, 1 | 2 | 3 | 4 | 'not rated' | 'pending'>>): SourceLevelFor => async (row) => {
+  const level = levels[row] ?? 'not rated'
+  return typeof level === 'number' ? { level, by: 'Attila' } : level
+}
+
+describe('the trust of a page whose name an integration answered with an address', () => {
+  it('names the integration, and holds a page its provider judged higher at Level 2 while the integration is not rated', async () => {
+    const trust = await createSiteInfoController(ctx(), sources([FIRST], rated({}))).siteTrustFor(ORIGIN, 7)
+    expect(trust?.answeredBy).toEqual(['First names'])
+    expect(trust?.sourceCap).toEqual({ level: 2, source: 'First names', rated: false })
+    expect(trust).toMatchObject({ level: { level: 2 }, displayedLevel: 2, cappedBySource: true })
+  })
+
+  it('asks which integrations answered for the origin of the page and the tab that shows it', async () => {
+    const rig = sources([FIRST], rated({}))
+    await createSiteInfoController(ctx(), rig).siteTrustFor(`${ORIGIN}/page`, 7)
+    expect(rig.asked).toEqual([{ origin: ORIGIN, tab: 7 }])
+  })
+
+  it('shows the whole level the provider judged once the integration is rated Level 4, and caps at the integration\'s rating below it', async () => {
+    const high = await createSiteInfoController(ctx(), sources([FIRST], rated({ [FIRST.row]: 4 }))).siteTrustFor(ORIGIN)
+    expect(high).toMatchObject({ displayedLevel: 3, cappedBySource: false, sourceCap: { level: 4, rated: true, by: 'Attila' } })
+    const low = await createSiteInfoController(ctx(), sources([FIRST], rated({ [FIRST.row]: 2 }))).siteTrustFor(ORIGIN)
+    expect(low).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: true } })
+  })
+
+  it('holds the page at Level 2, pending, never as a settled cap, while the first provider is still being asked about the integration', async () => {
+    const trust = await createSiteInfoController(ctx(), sources([FIRST], rated({ [FIRST.row]: 'pending' }))).siteTrustFor(ORIGIN)
+    expect(trust?.sourceCap).toEqual({ level: 2, source: 'First names', rated: false, pending: true })
+    expect(web3Score(trust ?? null)).toMatchObject({ level: 2, pending: true, unscored: true, cappedBy: undefined })
+  })
+
+  it('holds the page to the lowest of several integrations that could have answered, and names each', async () => {
+    const trust = await createSiteInfoController(ctx(), sources([FIRST, SECOND], rated({ [FIRST.row]: 4, [SECOND.row]: 2 }))).siteTrustFor(ORIGIN)
+    expect(trust?.answeredBy).toEqual(['First names', 'Second names'])
+    expect(trust).toMatchObject({ displayedLevel: 2, sourceCap: { level: 2, source: 'First names and Second names' } })
+  })
+
+  it('names nothing and caps nothing for a page no integration answered with an address', async () => {
+    const trust = await createSiteInfoController(ctx(), sources([], rated({}))).siteTrustFor(ORIGIN)
+    expect(trust?.answeredBy).toBeUndefined()
+    expect(trust).toMatchObject({ sourceCap: undefined, displayedLevel: 3, cappedBySource: false })
+  })
+
+  it('treats a source of trust that cannot say which integration answered as none having answered', async () => {
+    const { addressAnswerersFor: _left, ...without } = sources([FIRST], rated({}))
+    const trust = await createSiteInfoController(ctx(), without).siteTrustFor(ORIGIN)
+    expect(trust).toMatchObject({ sourceCap: undefined, displayedLevel: 3 })
+  })
+})
