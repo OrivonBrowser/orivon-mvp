@@ -17,6 +17,7 @@ import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createReleasesOwed } from '../integrations/releases-owed.js'
 import { mappedBy } from '../integrations/restart-offer.js'
@@ -80,6 +81,8 @@ export const integrationInstallSubsystem: Subsystem = {
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
+      // A protocol row for a scheme Orivon defines (web3) is held to the vectors of that scheme's file, as it is to its module's.
+      extraConformance: schemeConformance,
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
