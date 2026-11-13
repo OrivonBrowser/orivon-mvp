@@ -1,8 +1,9 @@
 // The sender of a signed series of Ethereum transactions, over a fake wire and a fake nonce door: the order, the rule that each goes only after the one before succeeded,
 // the bound on the wait for a block, a stop, what the door is told for every transaction, and the bytes dropped at the end.
 import { describe, expect, it } from 'vitest'
+import type { SeriesCheck, SeriesRead } from '../series-checks.js'
 import { createSeriesRun } from '../series-sender.js'
-import type { SendStep, SeriesEnd, SeriesHooks, SeriesSenderOptions, SeriesWire } from '../series-sender.js'
+import type { SendStep, SeriesEnd, SeriesGuards, SeriesHooks, SeriesReceipt, SeriesSenderOptions, SeriesWire } from '../series-sender.js'
 import type { SendOutcome, SiteNonces } from '../site-nonces.js'
 
 const ADDRESS = '0x9858effd232b4033e47d90003d41ec34ecaeda94'
@@ -27,7 +28,7 @@ interface Rig {
   readonly advance: (ms: number) => void
 }
 
-function rig (count: number, wire: Partial<SeriesWire> = {}, options: Pick<SeriesSenderOptions, 'pollMs' | 'mineTimeoutMs'> & { hooks?: SeriesHooks } = {}): Rig {
+function rig (count: number, wire: Partial<SeriesWire> = {}, options: Pick<SeriesSenderOptions, 'pollMs' | 'mineTimeoutMs'> & { hooks?: SeriesHooks, guards?: SeriesGuards } = {}): Rig {
   let time = 1_000
   const sleeps: number[] = []
   const { told, nonces } = recordingDoor()
@@ -38,11 +39,11 @@ function rig (count: number, wire: Partial<SeriesWire> = {}, options: Pick<Serie
     receipt: async () => ({ status: 1 }),
     ...wire
   }
-  const { hooks, ...senderOptions } = options
+  const { hooks, guards, ...senderOptions } = options
   const run = createSeriesRun({
     now: () => time,
     sleep: async (ms) => { sleeps.push(ms); time += ms; await new Promise((resolve) => setTimeout(resolve, 0)) }
-  }, { ...senderOptions, nonces }, { steps, address: ADDRESS, signal: abort.signal, wire: full, ...(hooks === undefined ? {} : { hooks }) })
+  }, { ...senderOptions, nonces }, { steps, address: ADDRESS, signal: abort.signal, wire: full, ...(hooks === undefined ? {} : { hooks }), ...(guards === undefined ? {} : { guards }) })
   run.take(steps.map((_, at) => Uint8Array.of(at + 1)))
   return { steps, run, told, sleeps, abort, advance: (ms) => { time += ms } }
 }
@@ -336,5 +337,382 @@ describe('the hooks', () => {
     const { run, abort } = rig(1, { receipt: async () => ({ status: 0 }) }, { hooks: { afterReceipt: async (_at, _receipt, signal) => { seen.push(signal); return false } } })
     await run.send()
     expect(seen).toEqual([abort.signal])
+  })
+})
+
+const FIRST_NONCE = 5
+const GOOD = { data: Uint8Array.of(1), revert: null, offchainLookup: null }
+
+interface Chain {
+  id: number
+  count: number
+  head: number
+  granted: boolean
+}
+
+interface Guarded extends Rig {
+  readonly chain: Chain
+  readonly events: string[]
+  readonly sends: Map<number, number>
+}
+
+interface GuardedOptions {
+  readonly wire?: Partial<SeriesWire>
+  readonly checks?: readonly (readonly SeriesCheck[])[]
+  readonly chain?: Partial<Chain>
+  /** Answers a read before the chain does; undefined leaves it to the chain, a throw is a node that does not answer. */
+  readonly read?: (fn: string, args: readonly unknown[], chain: Chain) => unknown
+  readonly hooks?: SeriesHooks
+  readonly pollMs?: number
+  readonly mineTimeoutMs?: number
+}
+
+/** A series with guards over a chain a test moves: its network, the count of the signer, its head and whether the site is still granted. Every send is counted by its first byte. */
+function guarded (count: number, options: GuardedOptions = {}): Guarded {
+  const chain: Chain = { id: 1, count: FIRST_NONCE, head: 100, granted: true, ...options.chain }
+  const events: string[] = []
+  const sends = new Map<number, number>()
+  const read: SeriesRead = async (fn, args) => {
+    events.push(fn)
+    const given = options.read?.(fn, args, chain)
+    if (given !== undefined) return given
+    switch (fn) {
+      case 'chainId': return chain.id
+      case 'getTransactionCount': return chain.count
+      case 'blockNumber': return chain.head
+      case 'call': return GOOD
+      default: throw new Error(`a read nobody expected: ${fn}`)
+    }
+  }
+  const guards: SeriesGuards = {
+    chainId: 1,
+    signer: ADDRESS,
+    nonces: Array.from({ length: count }, (_, at) => FIRST_NONCE + at),
+    checks: options.checks ?? [],
+    read,
+    granted: async () => { events.push('granted'); return chain.granted }
+  }
+  const send = options.wire?.send ?? (async (raw: Uint8Array) => `0x${String(raw[0])}`)
+  const wire: Partial<SeriesWire> = {
+    ...options.wire,
+    send: async (raw, signal) => { sends.set(raw[0] as number, (sends.get(raw[0] as number) ?? 0) + 1); events.push(`send ${String(raw[0])}`); return await send(raw, signal) }
+  }
+  const made = rig(count, wire, {
+    guards,
+    ...(options.hooks === undefined ? {} : { hooks: options.hooks }),
+    ...(options.pollMs === undefined ? {} : { pollMs: options.pollMs }),
+    ...(options.mineTimeoutMs === undefined ? {} : { mineTimeoutMs: options.mineTimeoutMs })
+  })
+  return { ...made, chain, events, sends }
+}
+
+const exact = (result: number): SeriesCheck => ({ to: '0x00000000000c2e074ec69a0dfb2997ba6c7d2e1e', data: Uint8Array.of(0xaa), result: Uint8Array.of(result) })
+const reasons = (steps: readonly SendStep[]): Array<string | null | undefined> => steps.map((step) => step.reason)
+const countReads = (events: readonly string[], fn: string): number => events.filter((event) => event === fn).length
+
+describe('a series with guards: the order of what is read before a step', () => {
+  it('asks the grant, then the network, then the conditions, then the network again, and only then the hook and the send', async () => {
+    const { run, events } = guarded(1, { checks: [[exact(1)]], hooks: { beforeSend: async () => { events.push('hook'); return undefined } } })
+    expect((await run.send()).kind).toBe('done')
+    expect(events).toEqual(['granted', 'chainId', 'blockNumber', 'call', 'chainId', 'hook', 'send 1'])
+  })
+
+  it('reads the network once for a step with no condition', async () => {
+    const { run, events } = guarded(2)
+    await run.send()
+    expect(events.filter((event) => event !== 'getTransactionCount')).toEqual(['granted', 'chainId', 'send 1', 'granted', 'chainId', 'send 2'])
+  })
+
+  it('reads the conditions of each step at a block that includes the one before, waiting for a node that is behind', async () => {
+    const heads = [100, 106, 107]
+    const pinned: unknown[] = []
+    let reads = 0
+    const { run, sleeps } = guarded(2, {
+      checks: [[exact(1)], [exact(1)]],
+      wire: { receipt: async () => ({ status: 1, blockNumber: 107 }) },
+      read: (fn, args) => {
+        if (fn === 'blockNumber') { reads += 1; return heads[reads - 1] ?? 107 }
+        if (fn === 'call') pinned.push(args[1])
+        return undefined
+      }
+    })
+    expect((await run.send()).kind).toBe('done')
+    expect(pinned).toEqual(['0x64', '0x6b'])
+    expect(sleeps).toEqual([2_000])
+  })
+})
+
+describe('a series with guards: the network and the grant', () => {
+  it('sends nothing, and skips every step, when the network is not the one confirmed', async () => {
+    const { run, steps, told, sends } = guarded(2, { chain: { id: 5 } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'network-changed' })
+    expect(sends.size).toBe(0)
+    expect(states(steps)).toEqual(['skipped', 'skipped'])
+    expect(reasons(steps)).toEqual(['network-changed', undefined])
+    expect(told).toEqual([[ADDRESS, 1, 'not-sent'], [ADDRESS, 2, 'not-sent']])
+  })
+
+  it('stops before the next step when the network changed while the one before was out', async () => {
+    const { run, steps, told, chain, sends } = guarded(3, { wire: { receipt: async (hash) => { if (hash === '0x1') chain.id = 10; return { status: 1 } } } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 1, why: 'network-changed' })
+    expect([...sends.keys()]).toEqual([1])
+    expect(states(steps)).toEqual(['mined', 'skipped', 'skipped'])
+    expect(reasons(steps)).toEqual([undefined, 'network-changed', undefined])
+    expect(told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'not-sent'], [ADDRESS, 3, 'not-sent']])
+  })
+
+  it('reads the network again just before the send, after the conditions, and stops when it changed meanwhile', async () => {
+    let chains = 0
+    const { run, steps, sends } = guarded(1, { checks: [[exact(1)]], read: (fn, _args, chain) => { if (fn === 'chainId') { chains += 1; return chains === 1 ? chain.id : 7 } return undefined } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'network-changed' })
+    expect(sends.size).toBe(0)
+    expect(reasons(steps)).toEqual(['network-changed'])
+  })
+
+  it('fails a step that is out when the network changes, stops, and sends nothing after it', async () => {
+    let polls = 0
+    const { run, steps, told, sends } = guarded(3, {
+      wire: { receipt: async () => { polls += 1; return null } },
+      read: (fn) => fn === 'chainId' && polls >= 3 ? 10 : undefined
+    })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'network-changed' })
+    expect([...sends.keys()]).toEqual([1])
+    expect(states(steps)).toEqual(['failed', 'skipped', 'skipped'])
+    expect(reasons(steps)).toEqual(['network-changed', undefined, undefined])
+    expect(told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'not-sent'], [ADDRESS, 3, 'not-sent']])
+    expect(run.outstanding()).toBe(false)
+  })
+
+  it('stops with `revoked` before the first step when the site no longer holds the grant, reading no network and sending nothing', async () => {
+    const { run, steps, events, told } = guarded(2, { chain: { granted: false } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'revoked' })
+    expect(events).toEqual(['granted'])
+    expect(states(steps)).toEqual(['skipped', 'skipped'])
+    expect(reasons(steps)).toEqual(['revoked', undefined])
+    expect(told).toEqual([[ADDRESS, 1, 'not-sent'], [ADDRESS, 2, 'not-sent']])
+  })
+
+  it('asks the grant before every send and stops at the step it was taken back before', async () => {
+    const { run, steps, told, chain, sends } = guarded(3, { wire: { receipt: async (hash) => { if (hash === '0x2') chain.granted = false; return { status: 1 } } } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 2, why: 'revoked' })
+    expect([...sends.keys()]).toEqual([1, 2])
+    expect(states(steps)).toEqual(['mined', 'mined', 'skipped'])
+    expect(told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'sent'], [ADDRESS, 3, 'not-sent']])
+  })
+
+  it('ends as an error in this browser when the grant read throws, with nothing sent and the bytes let go', async () => {
+    const failing = rig(2, {}, { guards: { chainId: 1, signer: ADDRESS, nonces: [5, 6], checks: [], read: async () => 1, granted: async () => { throw new Error('the grants are gone') } } })
+    await expect(failing.run.send()).rejects.toThrow('the grants are gone')
+    expect(failing.run.held()).toBe(0)
+    expect(failing.told).toEqual([[ADDRESS, 1, 'not-sent'], [ADDRESS, 2, 'not-sent']])
+    expect(states(failing.steps)).toEqual(['skipped', 'skipped'])
+  })
+
+  it('tries a network that cannot be read again for 60 seconds, then stops as unreadable with nothing sent', async () => {
+    const { run, steps, sends, sleeps } = guarded(2, { read: (fn) => { if (fn === 'chainId') throw new Error('node down'); return undefined } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'check-unreadable' })
+    expect(sends.size).toBe(0)
+    expect(sleeps.reduce((sum, ms) => sum + ms, 0)).toBeGreaterThanOrEqual(60_000)
+    expect(reasons(steps)).toEqual(['check-unreadable', undefined])
+  })
+})
+
+describe('a series with guards: the conditions', () => {
+  it('stops at a condition that no longer holds, naming it, and sends nothing from that step on', async () => {
+    const { run, steps, told, sends } = guarded(3, { checks: [[exact(1)], [exact(1), exact(2)], []] })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 1, why: 'check-failed', check: 1 })
+    expect([...sends.keys()]).toEqual([1])
+    expect(states(steps)).toEqual(['mined', 'skipped', 'skipped'])
+    expect(reasons(steps)).toEqual([undefined, 'check-failed', undefined])
+    expect(steps[1]?.check).toBe(1)
+    expect(told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'not-sent'], [ADDRESS, 3, 'not-sent']])
+  })
+
+  it('stops as unreadable after 60 seconds of a node that does not answer a condition, naming it', async () => {
+    const { run, steps, sends } = guarded(2, { checks: [[exact(1)]], read: (fn) => { if (fn === 'call') throw new Error('node down'); return undefined } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'check-unreadable', check: 0 })
+    expect(sends.size).toBe(0)
+    expect(reasons(steps)).toEqual(['check-unreadable', undefined])
+    expect(steps[0]?.check).toBe(0)
+  })
+
+  it('stops at an offchain lookup and never follows it', async () => {
+    const asked: unknown[] = []
+    const { run } = guarded(1, { checks: [[exact(1)]], read: (fn, args) => { if (fn === 'call') { asked.push(args[2]); return { data: null, revert: null, offchainLookup: Uint8Array.of(9) } } return undefined } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'check-failed', check: 0 })
+    expect(asked).toEqual([{ ccipRead: false }])
+  })
+
+  it('does not wait for the node on a step with no conditions', async () => {
+    const { run, events } = guarded(2, { read: (fn) => { if (fn === 'blockNumber') throw new Error('a head nobody needs'); return undefined } })
+    expect((await run.send()).kind).toBe('done')
+    expect(countReads(events, 'blockNumber')).toBe(0)
+  })
+})
+
+describe('a series with guards: a transaction that is outrun', () => {
+  it('ends the step `replaced` when the count of the signer passed its nonce and no receipt shows its hash', async () => {
+    const { run, steps, told, chain, sends } = guarded(3, { wire: { receipt: async () => null }, pollMs: 2_000 })
+    chain.count = FIRST_NONCE + 1
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'replaced' })
+    expect([...sends.keys()]).toEqual([1])
+    expect(states(steps)).toEqual(['failed', 'skipped', 'skipped'])
+    expect(reasons(steps)[0]).toBe('replaced')
+    expect(steps[0]?.hash).toBe('0x1')
+    expect(told).toEqual([[ADDRESS, 1, 'sent'], [ADDRESS, 2, 'not-sent'], [ADDRESS, 3, 'not-sent']])
+  })
+
+  it('takes the receipt, not the count, when the transaction was mined between the two reads', async () => {
+    let asks = 0
+    const { run, steps, chain } = guarded(1, { wire: { receipt: async () => { asks += 1; return asks < 7 ? null : { status: 1, blockNumber: 12 } } }, pollMs: 2_000 })
+    chain.count = FIRST_NONCE + 1
+    expect(await run.send()).toEqual({ kind: 'done' })
+    expect(states(steps)).toEqual(['mined'])
+    expect(steps[0]?.block).toBe(12)
+  })
+
+  it('keeps waiting while the count has not passed the nonce', async () => {
+    let asks = 0
+    const { run, steps } = guarded(1, { wire: { receipt: async () => { asks += 1; return asks < 9 ? null : { status: 1 } } }, pollMs: 2_000 })
+    expect((await run.send()).kind).toBe('done')
+    expect(states(steps)).toEqual(['mined'])
+  })
+
+  it('reads the count at most every 10 seconds, the first time 10 seconds after the send', async () => {
+    let asks = 0
+    const { run, events } = guarded(1, { wire: { receipt: async () => { asks += 1; return asks <= 12 ? null : { status: 1 } } }, pollMs: 2_000 })
+    expect((await run.send()).kind).toBe('done')
+    expect(asks).toBe(13)
+    expect(countReads(events, 'getTransactionCount')).toBe(2)
+  })
+
+  it('reads the network with each count, never a count of another network', async () => {
+    const { run, events } = guarded(1, { wire: { receipt: async () => null }, pollMs: 5_000, mineTimeoutMs: 22_000 })
+    expect(await run.send()).toMatchObject({ kind: 'failed', why: 'not-mined' })
+    const reads = events.filter((event) => event === 'chainId' || event === 'getTransactionCount')
+    expect(reads.slice(1)).toEqual(['chainId', 'getTransactionCount', 'chainId', 'getTransactionCount'])
+  })
+
+  it('keeps waiting when the count cannot be read', async () => {
+    let asks = 0
+    const { run } = guarded(1, {
+      wire: { receipt: async () => { asks += 1; return asks < 8 ? null : { status: 1 } } },
+      pollMs: 2_000,
+      read: (fn) => { if (fn === 'getTransactionCount') throw new Error('node down'); return undefined }
+    })
+    expect((await run.send()).kind).toBe('done')
+  })
+
+  it('ends a send the node refused as `replaced` when the count passed the nonce, and as `refused` when it did not', async () => {
+    const refusing = { send: async () => { throw coded('invalid') } }
+    const outrun = guarded(2, { wire: refusing, chain: { count: FIRST_NONCE + 1 } })
+    expect(await outrun.run.send()).toMatchObject({ kind: 'failed', at: 0, why: 'replaced' })
+    expect(reasons(outrun.steps)[0]).toBe('replaced')
+    expect(states(outrun.steps)).toEqual(['failed', 'skipped'])
+    expect(outrun.told).toEqual([[ADDRESS, 1, 'not-sent'], [ADDRESS, 2, 'not-sent']])
+
+    const plain = guarded(2, { wire: refusing })
+    expect(await plain.run.send()).toMatchObject({ kind: 'failed', at: 0, why: 'refused' })
+    expect(reasons(plain.steps)[0]).toBe('refused')
+
+    const blind = guarded(2, { wire: refusing, chain: { count: FIRST_NONCE + 1 }, read: (fn) => { if (fn === 'getTransactionCount') throw new Error('node down'); return undefined } })
+    expect(await blind.run.send()).toMatchObject({ kind: 'failed', at: 0, why: 'refused' })
+  })
+
+  it('ends a send that got no answer as `unanswered`, reads no count, and holds the account', async () => {
+    const { run, steps, events, told } = guarded(2, { wire: { send: async () => { throw coded('timeout') } }, chain: { count: FIRST_NONCE + 1 }, mineTimeoutMs: 60_000 })
+    expect(await run.send()).toMatchObject({ kind: 'failed', at: 0, why: 'unanswered' })
+    expect(reasons(steps)[0]).toBe('unanswered')
+    expect(countReads(events, 'getTransactionCount')).toBe(0)
+    expect(told).toEqual([[ADDRESS, 1, 'unknown'], [ADDRESS, 2, 'not-sent']])
+    expect(run.outstanding()).toBe(true)
+  })
+
+  it('names a step that was not mined in time', async () => {
+    const { run, steps } = guarded(2, { wire: { receipt: async () => null }, pollMs: 1_000, mineTimeoutMs: 5_000 })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'not-mined' })
+    expect(reasons(steps)[0]).toBe('not-mined')
+  })
+
+  it('ends stopped, with the step failed and named, when a stop was asked and the transaction was then outrun', async () => {
+    const { run, steps, chain } = guarded(2, { wire: { receipt: async () => null }, pollMs: 2_000 })
+    const ended = run.send()
+    await tick()
+    run.stop()
+    chain.count = FIRST_NONCE + 1
+    expect(await ended).toEqual({ kind: 'stopped' })
+    expect(states(steps)).toEqual(['failed', 'skipped'])
+    expect(reasons(steps)[0]).toBe('replaced')
+  })
+})
+
+describe('a series with guards: what a receipt tells', () => {
+  const receipt = (status: number, block: number, gasUsed: number, price: string): SeriesReceipt => ({ status, blockNumber: block, gasUsed, effectiveGasPrice: price })
+
+  it('keeps the block of a receipt, and its cost as gas used times the price paid, in hex wei', async () => {
+    const { run, steps } = guarded(2, { wire: { receipt: async (hash) => hash === '0x1' ? receipt(1, 9, 21_000, '0x3b9aca00') : receipt(1, 10, 100_000, '0x1') } })
+    expect(await run.send()).toEqual({ kind: 'done' })
+    expect(steps.map((step) => [step.block, step.cost])).toEqual([[9, `0x${(21_000n * 1_000_000_000n).toString(16)}`], [10, '0x186a0']])
+  })
+
+  it('writes `0x0` for a cost of nothing', async () => {
+    const { run, steps } = guarded(1, { wire: { receipt: async () => receipt(1, 9, 0, '0x0') } })
+    await run.send()
+    expect(steps[0]?.cost).toBe('0x0')
+  })
+
+  it('keeps the block and the cost of a transaction that reverted, and names it', async () => {
+    const { run, steps } = guarded(2, { wire: { receipt: async () => receipt(0, 31, 50_000, '0x2') } })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 0, why: 'reverted' })
+    expect(steps[0]).toMatchObject({ state: 'failed', block: 31, cost: '0x186a0', reason: 'reverted' })
+    expect(reasons(steps)).toEqual(['reverted', undefined])
+  })
+
+  it('leaves the block and the cost alone when the receipt carries none, or carries what cannot be read', async () => {
+    const { run, steps } = guarded(2, { wire: { receipt: async (hash) => hash === '0x1' ? { status: 1 } : { status: 1, blockNumber: 3, gasUsed: 21_000, effectiveGasPrice: 'a lot' } } })
+    await run.send()
+    expect(steps.map((step) => [step.block ?? null, step.cost ?? null])).toEqual([[null, null], [3, null]])
+  })
+})
+
+describe('a series is sent once', () => {
+  const everyEnd = async (): Promise<void> => {
+    const refused = guarded(3, { wire: { send: async (raw) => { if (raw[0] === 2) throw coded('invalid'); return `0x${String(raw[0])}` } } })
+    await refused.run.send()
+    const unanswered = guarded(3, { wire: { send: async () => { throw coded('timeout') } } })
+    await unanswered.run.send()
+    const reverted = guarded(3, { wire: { receipt: async () => ({ status: 0 }) } })
+    await reverted.run.send()
+    const replaced = guarded(3, { wire: { receipt: async () => null }, chain: { count: FIRST_NONCE + 1 } })
+    await replaced.run.send()
+    for (const made of [refused, unanswered, reverted, replaced]) expect([...made.sends.values()].every((times) => times === 1)).toBe(true)
+  }
+
+  it('hands each transaction to the wire at most once, whatever the end', everyEnd)
+
+  it('refuses a second send of a run, so no transaction goes out twice, also while the first is going', async () => {
+    const made = guarded(3)
+    const first = made.run.send()
+    await expect(made.run.send()).rejects.toThrow('once')
+    expect(await first).toEqual({ kind: 'done' })
+    await expect(made.run.send()).rejects.toThrow('once')
+    expect([...made.sends.entries()]).toEqual([[1, 1], [2, 1], [3, 1]])
+  })
+})
+
+describe('a run with no guards, as the EthFS uploads have', () => {
+  it('reads nothing of the network, and writes no reason, block or cost on a step', async () => {
+    const { run, steps } = rig(3, { receipt: async (hash) => ({ status: hash === '0x02' ? 0 : 1, blockNumber: 4, gasUsed: 21_000, effectiveGasPrice: '0x1' }) })
+    expect(await run.send()).toEqual({ kind: 'failed', at: 1, why: 'reverted' })
+    for (const step of steps) {
+      expect(Object.keys(step).sort()).toEqual(['hash', 'state'])
+    }
+  })
+
+  it('does not read a count after a refused send', async () => {
+    const reads: string[] = []
+    const { run } = rig(2, { send: async () => { reads.push('send'); throw coded('invalid') } })
+    expect(await run.send()).toMatchObject({ kind: 'failed', at: 0, why: 'refused' })
+    expect(reads).toEqual(['send'])
   })
 })
