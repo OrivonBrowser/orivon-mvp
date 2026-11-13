@@ -187,7 +187,7 @@ interface Writing {
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
   const { plan, items, answers, bundle, pin, checked, publisher } = work
   // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
-  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => !input.builtIn && input.declaration.type === 'protocol' ? [input.key] : []))
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' ? [input.key] : []))
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
