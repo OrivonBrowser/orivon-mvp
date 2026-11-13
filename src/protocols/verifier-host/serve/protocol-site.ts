@@ -6,7 +6,7 @@ import { ResolutionError } from '../../resolution/records.js'
 import type { GatheredFile, GatherRange, MountedSite } from '../../resolution/providers.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { MAX_PROTOCOL_QUERY, PROTOCOL_PATH, PROTOCOL_QUERY, clipMessage } from '../protocol.js'
-import type { ByteBudget } from '../record-source.js'
+import type { BufferBudget } from './buffer-budget.js'
 import { MAX_READ_BYTES, MAX_UNSIZED_BYTES, headOf, readOf, sameHead } from './protocol-answer.js'
 import type { AnswerHead, ReadAnswer } from './protocol-answer.js'
 
@@ -18,6 +18,9 @@ const BUDGET_WAIT_MS = 10_000
 
 const unavailable = (message: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message))
 const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
+
+/** The part of `BufferBudget` a site needs: room taken at once for what it keeps, taken with a wait for an answer held whole, and given back. */
+export type SiteBudget = Pick<BufferBudget, 'reserve' | 'reserveWithin' | 'release'>
 
 /** One `read` of the row, as the host asks it. */
 export interface ProtocolRead {
@@ -33,8 +36,8 @@ export interface ProtocolSiteDeps {
   readonly read: (call: ProtocolRead, signal: AbortSignal | undefined, report: StepReport | undefined) => Promise<unknown>
   /** An address of a scheme the browser serves as the URL it is served at, or undefined when it is none. */
   readonly served: (address: string) => string | undefined
-  /** What an answer held whole is held against, by the partition that mounted the site. */
-  readonly budget: ByteBudget
+  /** What an answer held whole and the chunks kept for the next request are held against, by the partition that mounted the site. */
+  readonly budget: SiteBudget
   readonly partition: string | undefined
   /** The row's handle: what the site reports as the gatherer that mounted it. */
   readonly row: string
@@ -45,6 +48,12 @@ export interface ProtocolSiteDeps {
 interface Chunk {
   readonly answer: ReadAnswer
   readonly head: AnswerHead
+}
+
+/** A chunk kept for the next request, with the bytes it was charged to the budget. */
+interface Kept {
+  readonly chunk: Chunk
+  readonly charged: number
 }
 
 /** The bytes of an answer held in memory until the request that was given them has taken them, and then handed back to the budget. */
@@ -63,15 +72,22 @@ function heldBody (part: Uint8Array, release: () => void): AsyncIterable<Uint8Ar
 
 /** `identity` is what the row says the mount reads; `mountId` is the handle every read names. */
 export function createProtocolSite (mount: { readonly mountId: string, readonly identity: string | undefined }, deps: ProtocolSiteDeps): MountedSite {
-  const kept = new Map<string, Chunk>()
+  const kept = new Map<string, Kept>()
   /** What the first read of an answer said, until `KEPT_MS` after the last one: the later reads of it must say the same. */
   const heads = new Map<string, AnswerHead>()
   /** The size an answer with none turned out to have, held to the same rule. */
   const totals = new Map<string, number>()
   let forget: ReturnType<typeof setTimeout> | undefined
+  /** Takes `id` out of what is kept and gives back what it was charged. */
+  const drop = (id: string): void => {
+    const held = kept.get(id)
+    if (held === undefined) return
+    kept.delete(id)
+    deps.budget.release(deps.partition, held.charged)
+  }
   const remember = (): void => {
     clearTimeout(forget)
-    forget = setTimeout(() => { kept.clear(); heads.clear(); totals.clear() }, KEPT_MS)
+    forget = setTimeout(() => { for (const id of [...kept.keys()]) drop(id); heads.clear(); totals.clear() }, KEPT_MS)
     forget.unref()
   }
 
@@ -79,16 +95,21 @@ export function createProtocolSite (mount: { readonly mountId: string, readonly 
     const answered = `${call.path}?${call.query}`
     const id = `${answered}\n${String(call.offset)}\n${String(call.length)}`
     const held = kept.get(id)
-    if (held !== undefined) return held
+    if (held !== undefined) return held.chunk
     const answer = readOf(await deps.read(call, signal, report), call)
     const head = headOf(answer, deps.served)
     const first = heads.get(answered)
     if (first === undefined) heads.set(answered, head)
     else sameHead(first, head)
     const chunk = { answer, head }
-    if (kept.size >= KEPT_CHUNKS) kept.delete(kept.keys().next().value as string)
-    kept.set(id, chunk)
-    remember()
+    // A chunk the budget has no room for is not kept: the next request asks the row again.
+    if (deps.budget.reserve(deps.partition, answer.bytes.length)) {
+      // Two reads of one chunk that overlapped: the one that finished last is the one kept.
+      drop(id)
+      if (kept.size >= KEPT_CHUNKS) drop(kept.keys().next().value as string)
+      kept.set(id, { chunk, charged: answer.bytes.length })
+      remember()
+    }
     return chunk
   }
 

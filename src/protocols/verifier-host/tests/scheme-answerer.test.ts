@@ -1,9 +1,10 @@
 // The host's one way to serve a scheme an integration claims: ask its row through main, hold the name to the row's own spelling, list the steps, and refuse what the row answers wrongly.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { LoadProgress } from '../../resolution/progress.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { NoIntegrationNow, OpensOnlyFrom, createSchemeAnswerer } from '../scheme-answerer.js'
+import { SPACE_CALLS_AT_ONCE, SPACE_CALLS_QUEUED } from '../call-turns.js'
 import { ProtocolCallFailed } from '../protocol-asker.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
 
@@ -147,7 +148,7 @@ describe('mount', () => {
     await expect(answerer.mount('fixproto', 'hello', undefined, undefined, undefined)).rejects.toBeInstanceOf(NoIntegrationNow)
   })
 
-  it('keeps at most 8 calls to one row open at once', async () => {
+  it('keeps at most 8 calls to one row open at once, whichever profile spaces ask', async () => {
     let open = 0
     let most = 0
     const releases: Array<() => void> = []
@@ -165,12 +166,79 @@ describe('mount', () => {
       progress: () => {}
     }
     const answerer = createSchemeAnswerer({ asker, claimOf: () => CLAIM, served: () => undefined })
-    const site = await answerer.mount('fixproto', 'hello', undefined, undefined, undefined)
-    const files = Array.from({ length: 12 }, (_, index) => site.open(`/f${String(index)}`))
+    const sites = await Promise.all(['https://a.example', 'https://b.example', 'https://c.example'].map(async (space) => await answerer.mount('fixproto', 'hello', space, undefined, undefined)))
+    const files = sites.flatMap((site) => Array.from({ length: 12 }, (_, index) => site.open(`/f${String(index)}`)))
     await new Promise((resolve) => setTimeout(resolve, 20))
     expect(most).toBe(8)
     while (releases.length > 0) { releases.shift()?.(); await new Promise((resolve) => setTimeout(resolve, 5)) }
     await Promise.all(files)
+  })
+})
+
+const tick = async (ms: number): Promise<void> => await new Promise((resolve) => { setTimeout(resolve, ms) })
+
+describe('many pages asking one row', () => {
+  afterEach(() => { vi.useRealTimers() })
+  /** A read of the row that never answers, as an eth_call a contract made slow is for a light client. */
+  const hangingReads = canonicalThen((ask) => ask.call.fn === 'mount' ? MOUNTED : new Promise(() => {}))
+
+  it('asks for a page in another profile space while one page holds reads of its own name', async () => {
+    const { answerer, asked } = harness(hangingReads)
+    const site = await answerer.mount('fixproto', 'attacker', 'https://evil.example', undefined, undefined)
+    for (let index = 0; index < 100; index++) site.open('/slow', undefined, undefined, undefined, `i=${String(index)}`).catch(() => {})
+    await tick(20)
+    answerer.mount('fixproto', 'victim', 'https://victim.example', undefined, undefined).catch(() => {})
+    await tick(50)
+    expect(asked.some((ask) => ask.call.fn === 'canonical' && ask.call.name === 'victim')).toBe(true)
+  })
+
+  it('refuses the reads one profile space asks past the queue it may have, as the integration being busy, and asks for no more of them at once than its share', async () => {
+    const { answerer, asked } = harness(hangingReads)
+    const site = await answerer.mount('fixproto', 'attacker', 'https://evil.example', undefined, undefined)
+    const refused: unknown[] = []
+    for (let index = 0; index < SPACE_CALLS_QUEUED + 20; index++) site.open('/slow', undefined, undefined, undefined, `i=${String(index)}`).catch((error: unknown) => refused.push(error))
+    await tick(50)
+    expect(refused).toHaveLength(20)
+    expect(refused[0]).toMatchObject({ failure: 'unavailable', sourceFault: false })
+    expect((refused[0] as Error).message).toContain('Fixture Protocol')
+    expect(asked.filter((ask) => ask.call.fn === 'read')).toHaveLength(SPACE_CALLS_AT_ONCE)
+  })
+
+  it('counts the time a call waits for its turn in its deadline: a call that waits it out is never asked, and one that is asked is told what is left', async () => {
+    vi.useFakeTimers()
+    const finish: Array<() => void> = []
+    const { answerer, asked } = harness(canonicalThen((ask) => ask.call.fn === 'mount'
+      ? MOUNTED
+      : new Promise((resolve) => { finish.push(() => { resolve({ status: 200, headers: [], size: 1, bytes: new Uint8Array([1]), end: true }) }) })))
+    const site = await answerer.mount('fixproto', 'hello', 'https://page.example', undefined, undefined)
+    const outcomes: Array<'answered' | unknown> = []
+    const opened = (index: number): void => { site.open('/f', undefined, undefined, undefined, `i=${String(index)}`).then(() => outcomes.push('answered'), (error: unknown) => outcomes.push(error)) }
+    for (let index = 0; index < SPACE_CALLS_AT_ONCE + 2; index++) opened(index)
+    await vi.advanceTimersByTimeAsync(10_000)
+    finish.shift()?.()
+    await vi.advanceTimersByTimeAsync(1)
+    const reads = asked.filter((ask) => ask.call.fn === 'read')
+    expect(reads).toHaveLength(SPACE_CALLS_AT_ONCE + 1)
+    expect(reads[SPACE_CALLS_AT_ONCE]?.deadlineMs).toBeLessThanOrEqual(20_000)
+    expect(reads[SPACE_CALLS_AT_ONCE]?.deadlineMs).toBeGreaterThan(19_000)
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(outcomes).toHaveLength(2)
+    expect(outcomes[0]).toBe('answered')
+    expect(outcomes[1]).toMatchObject({ failure: 'unavailable', sourceFault: false })
+    expect(asked.filter((ask) => ask.call.fn === 'read')).toHaveLength(SPACE_CALLS_AT_ONCE + 1)
+  })
+
+  it('tells a row another key for a site read through a tunnel than for the same site read directly, and the same key for the same route', async () => {
+    const { answerer, asked } = harness(canonicalThen(() => MOUNTED))
+    await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined)
+    await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined, undefined, 'direct')
+    await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined, undefined, 'nym')
+    await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined, undefined, 'nym')
+    await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined, undefined, 'socks5')
+    const keys = asked.filter((ask) => ask.call.fn === 'mount').map((ask) => ask.partition)
+    expect(keys[0]).toBe(keys[1])
+    expect(keys[2]).toBe(keys[3])
+    expect(new Set(keys).size).toBe(3)
   })
 })
 

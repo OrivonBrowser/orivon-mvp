@@ -12,7 +12,7 @@ import type { GatherAsk, GatherAsker } from '../gather-asker.js'
 import { INTEGRATION_NOT_TUNNELLED, acceptedGatherSources, createIntegrationSource, gatherRows, gatherValueOf } from '../integration-source.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { MAX_GATHER_READ_BYTES } from '../protocol.js'
-import type { GatherSource } from '../protocol.js'
+import type { FetchRoute, GatherSource } from '../protocol.js'
 
 const MIB = 1024 * 1024
 const ROW = 'https://arweave.example#arw-source'
@@ -137,6 +137,19 @@ describe('mounting', () => {
     expect(call?.partition).toBe(key)
     expect(call?.call).toMatchObject({ partition: key })
     expect(JSON.stringify(call)).not.toContain('https://site.eth')
+  })
+
+  it('asks under another key for a site read through a tunnel than for the same site read directly, and the same key for the same route', async () => {
+    const keyOn = async (route?: FetchRoute): Promise<string | undefined> => {
+      const test = rig(holding({ files: {} }))
+      await createIntegrationSource({ source: SOURCE, asker: test.asker, salt: SALT, ...(route === undefined ? {} : { route }) }).mount('site.eth', [arweave()], undefined, 'https://site.eth')
+      return test.calls[0]?.ask.partition
+    }
+    const [direct, named, nym, again, socks] = [await keyOn(), await keyOn('direct'), await keyOn('nym'), await keyOn('nym'), await keyOn('socks5')]
+    expect(named).toBe(direct)
+    expect(again).toBe(nym)
+    expect(new Set([direct, nym, socks]).size).toBe(3)
+    expect(nym).toBe(partitionStoreKey(SALT, 'nym\nhttps://site.eth'))
   })
 
   it('gives a load that has no profile space a new key every time, so the source can file nothing under it', async () => {

@@ -1,8 +1,9 @@
 // What main answers the verifier host about the row of an address scheme: only while the row is the active, unrevoked one of that scheme in this registry,
 // as the verifier on behalf of the load, and a mount id only to the provider, host generation, scheme and profile space it was minted for.
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { CallProgressMessage, FromHost } from '../../../protocols/verifier-host/protocol.js'
-import { createProtocolAnswerer, MAX_BOUND_PROTOCOL_MOUNTS } from '../protocol-answerer.js'
+import { USE_LIMITS } from '../../../contracts/index.js'
+import { createProtocolAnswerer, MAX_BOUND_PROTOCOL_MOUNTS, MAX_PARTITION_PROTOCOL_CALLS } from '../protocol-answerer.js'
 
 type Message = Extract<FromHost, { type: 'protocol-call' }>
 
@@ -199,5 +200,76 @@ describe('answering the verifier host about the row of an address scheme', () =>
     const quiet = harness((seen) => { none = seen; return { name: 'hello', refusal: null } })
     await quiet.answerer.answer(canonical(), 1, (line) => lines.push(line))
     expect(none?.progress).toBeUndefined()
+  })
+})
+
+describe('the mounts and the calls of one row among the others\'', () => {
+  afterEach(() => { vi.useRealTimers() })
+  const VICTIM = { handle: 'pvictim', scheme: 'web3', principal: 'integration:builtin:web3' }
+  const HOSTILE = { handle: 'phostile', scheme: 'fixproto', principal: 'integration:https://evil.example#fix' }
+  const PROVIDERS = [VICTIM, HOSTILE]
+
+  function twoRows () {
+    let next = 0
+    const answerer = createProtocolAnswerer({
+      call: async (_principal, _code, fn, _args, options) => {
+        if (fn !== 'mount') return { status: 200, headers: [], size: 1, bytes: new Uint8Array(1), end: true }
+        return { mountId: options.provider === VICTIM.principal ? 'video' : `h${String(next++)}`, identity: null, problem: null, detail: null }
+      },
+      providerOf: (handle, scheme) => PROVIDERS.find((row) => row.handle === handle && row.scheme === scheme)?.principal
+    })
+    const call = (row: typeof VICTIM, over: Partial<Message>): Message => ({ type: 'protocol-call', id: 1, row: row.handle, scheme: row.scheme, onBehalfOf: `load of ${row.scheme}://x`, partition: 'space-a', deadlineMs: 1000, call: { fn: 'mount', name: 'x', partition: 'space-a' }, ...over })
+    return { answerer, call }
+  }
+
+  it('keeps the mount a page is reading while another row mints more mounts than the table holds', async () => {
+    const { answerer, call } = twoRows()
+    const readVideo = call(VICTIM, { call: { fn: 'read', mountId: 'video', path: '/v.mp4', query: '', offset: 0, length: 1024 } })
+    expect(await answerer.answer(call(VICTIM, {}), 1)).toMatchObject({ ok: true })
+    for (let index = 0; index < MAX_BOUND_PROTOCOL_MOUNTS; index++) {
+      await answerer.answer(call(HOSTILE, { id: 10 + index, partition: 'space-evil', call: { fn: 'mount', name: `n${String(index)}`, partition: 'space-evil' } }), 1)
+    }
+    expect(await answerer.answer(readVideo, 1)).toMatchObject({ ok: true })
+  })
+
+  it('lets go of the mount of a row that was read least recently, and keeps one that was read since', async () => {
+    let next = 0
+    const { answerer } = harness(() => ({ mountId: `m${String(next++)}`, identity: null, problem: null, detail: null }))
+    for (let index = 0; index < MAX_BOUND_PROTOCOL_MOUNTS; index++) await answerer.answer(mount({ id: 100 + index }), 1)
+    expect(await answerer.answer(read({}, 'm0'), 1)).toMatchObject({ ok: true })
+    await answerer.answer(mount({ id: 99999 }), 1)
+    expect(await answerer.answer(read({}, 'm0'), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read({}, 'm1'), 1)).toEqual({ ok: false, code: 'denied' })
+  })
+
+  const mintPerSpace = (call: { fn: string, args: readonly unknown[] }): unknown => call.fn === 'mount'
+    ? { mountId: `m-${String(call.args[2])}`, identity: null, problem: null, detail: null }
+    : new Promise(() => {})
+  const mountIn = (space: string): Message => mount({ id: 1, partition: space, call: { fn: 'mount', name: 'hello', partition: space } })
+  const readIn = (space: string, id: number): Message => read({ id, partition: space }, `m-${space}`)
+
+  it('answers limit to a profile space that has as many calls open to one row as it may, and asks for another space as before', async () => {
+    const { answerer, seen } = harness(mintPerSpace)
+    await answerer.answer(mountIn('space-a'), 1)
+    await answerer.answer(mountIn('space-b'), 1)
+    for (let index = 0; index < MAX_PARTITION_PROTOCOL_CALLS; index++) void answerer.answer(readIn('space-a', 10 + index), 1)
+    expect(await answerer.answer(readIn('space-a', 99), 1)).toEqual({ ok: false, code: 'limit' })
+    void answerer.answer(readIn('space-b', 100), 1)
+    expect(seen.filter((call) => call.fn === 'read')).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS + 1)
+  })
+
+  it('counts a call the router gave up waiting for against its space until the row\'s work could have ended, and no other failure', async () => {
+    vi.useFakeTimers()
+    let reading = 'timeout'
+    const { answerer, seen } = harness((call) => call.fn === 'mount' ? { mountId: 'm1', identity: null, problem: null, detail: null } : failure(reading))
+    await answerer.answer(mount(), 1)
+    for (let index = 0; index < MAX_PARTITION_PROTOCOL_CALLS; index++) expect(await answerer.answer(read({ id: 10 + index }), 1)).toEqual({ ok: false, code: 'timeout' })
+    expect(await answerer.answer(read({ id: 50 }), 1)).toEqual({ ok: false, code: 'limit' })
+    await vi.advanceTimersByTimeAsync(USE_LIMITS.maxCallMs)
+    expect(await answerer.answer(read({ id: 51 }), 1)).toEqual({ ok: false, code: 'timeout' })
+    reading = 'unavailable'
+    await vi.advanceTimersByTimeAsync(USE_LIMITS.maxCallMs)
+    for (let index = 0; index < MAX_PARTITION_PROTOCOL_CALLS + 2; index++) expect(await answerer.answer(read({ id: 60 + index }), 1)).toEqual({ ok: false, code: 'unavailable' })
+    expect(seen.filter((call) => call.fn === 'read')).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS + 1 + MAX_PARTITION_PROTOCOL_CALLS + 2)
   })
 })
