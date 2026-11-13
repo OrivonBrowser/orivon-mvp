@@ -34,7 +34,7 @@ interface World {
   readonly tunnelled: Set<object>
 }
 
-function world (launchOnFront: boolean, otherOnFront = true): World {
+function world (otherOnFront = true): World {
   const router = new NameRouter()
   const table = new ProtocolAddresses(BUILTIN_PROTOCOLS)
   table.mapNamespaces(installedNamesDescriptor(['.mapped']))
@@ -42,7 +42,7 @@ function world (launchOnFront: boolean, otherOnFront = true): World {
   const rows = [group('eth', [integration('ens')]), group('mapped', [integration('m')]), group('pending', [integration('p')])]
   router.setGroups(otherOnFront ? [...rows, group('*', [integration('any'), ENGINE])] : rows)
   const composer = createNameComposer()
-  const routing = createNameFeed({ router, frontPort: () => 4321, launchSuffixes: () => table.routedSuffixes(), launchOnFront })
+  const routing = createNameFeed({ router, frontPort: () => 4321, launchSuffixes: () => table.routedSuffixes() })
   const tunnelled = new Set<object>()
   const compose = (): SystemProxyConfig => {
     const config = composer.compose(DIRECT_BASE, routing() ?? (() => { throw new Error('no front') })())
@@ -61,17 +61,17 @@ function world (launchOnFront: boolean, otherOnFront = true): World {
   }
 }
 
-describe.each([[false], [true]])('with the launch names on the front: %s', (launchOnFront) => {
+describe('what a session that follows the computer holds back', () => {
   describe('a session on the script that sends the names to the front', () => {
-    it('carries a name no group names, and a name under a namespace claimed since launch only when the launch names go to the front too', async () => {
-      const w = world(launchOnFront)
+    it('carries a name no group names, and a name under a namespace claimed since launch', async () => {
+      const w = world()
       const target = await w.composedSession()
       expect(w.fence(target, OTHER)).toBeUndefined()
-      expect(w.fence(target, PENDING)).toEqual(launchOnFront ? undefined : { kind: 'pending', namespace: '.pending' })
+      expect(w.fence(target, PENDING)).toBeUndefined()
     })
 
     it.each([MAPPED, LAUNCH_MAPPED, 'x.orivon', 'localhost', '10.0.0.1', '[::1]', 'a.0x7f', 'intranet'])('leaves %s to the verifier-name guard or to the computer: never held here', async (host) => {
-      const w = world(launchOnFront)
+      const w = world()
       expect(w.fence(await w.composedSession(), host)).toBeUndefined()
       expect(w.fence(await w.session({ mode: 'system' }), host)).toBeUndefined()
     })
@@ -79,7 +79,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
 
   describe('startup, before the first pass has applied a script', () => {
     it('holds every name on the integration path the launch does not map in a session still on the system\'s config, and leaves the launch names alone', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       for (const config of [{ mode: 'system' } as SystemProxyConfig, { mode: 'direct' } as SystemProxyConfig]) {
         const target = await w.session(config)
         expect(w.fence(target, OTHER), 'every other name').toEqual({ kind: 'uncarried' })
@@ -89,7 +89,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
     })
 
     it('holds them in a session nothing has set yet', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.session(undefined)
       expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
       expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
@@ -102,14 +102,14 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
       ['the computer\'s script, wrapped', { mode: 'pac_script', pacScript: 'data:application/x-ns-proxy-autoconfig;base64,AAAA' } as SystemProxyConfig],
       ['the dead end', { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1', proxyBypassRules: '<-loopback>' } as SystemProxyConfig]
     ])('holds in a session set to %s', async (_, config) => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.session(config)
       expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
       expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
     })
 
     it('holds in a session set to a copy of the composed config, since only the config the composer made says what it was made for', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.session({ ...w.compose() })
       expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
     })
@@ -117,7 +117,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
 
   describe('a name front that did not start', () => {
     it('leaves no composed config to be set, so the sessions hold what the fence holds', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.session({ mode: 'system' })
       expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
     })
@@ -125,17 +125,17 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
 
   describe('a router that moved before the next pass applied', () => {
     it('holds a name the old script knows nothing of, until the session is set to the script of the new routing', async () => {
-      const w = world(launchOnFront, false)
+      const w = world(false)
       const old = await w.composedSession()
       expect(w.fence(old, 'x.newtld'), 'on the engine path').toBeUndefined()
       w.router.setGroups([group('eth', [integration('ens')]), group('mapped', [integration('m')]), group('pending', [integration('p')]), group('newtld', [integration('n')])])
       expect(w.fence(old, 'x.newtld'), 'the router moved and the session still runs the old script').toEqual({ kind: 'uncarried' })
-      expect(w.fence(old, PENDING), 'the old script already knows this one').toEqual(launchOnFront ? undefined : { kind: 'pending', namespace: '.pending' })
+      expect(w.fence(old, PENDING), 'the old script already knows this one').toBeUndefined()
       expect(w.fence(await w.composedSession(), 'x.newtld'), 'once set to the new script').toBeUndefined()
     })
 
     it('holds every other name once `*` moves above Chromium, until the session takes the script made for it', async () => {
-      const w = world(launchOnFront, false)
+      const w = world(false)
       const old = await w.composedSession()
       expect(w.fence(old, OTHER)).toBeUndefined()
       w.router.setGroups([group('eth', [integration('ens')]), group('*', [integration('any'), ENGINE])])
@@ -146,7 +146,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
 
   describe('a session whose proxy is being set', () => {
     it('holds a name while the set is under way, and carries it once the set ends on the script', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.composedSession()
       let release: () => void = () => {}
       const under = trackProxySet(target, async () => await new Promise<void>((resolve) => { release = resolve }), undefined, w.compose())
@@ -157,7 +157,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
     })
 
     it('holds a name after a set that ran past the wait for it, since nobody knows which proxy the session has', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.composedSession()
       let release: () => void = () => {}
       const late = trackProxySet(target, async () => await new Promise<void>((resolve) => { release = resolve }), 1, w.compose())
@@ -169,7 +169,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
     })
 
     it('holds the name while a session on a tunnel is moving, as one that may follow the computer', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.session({ mode: 'system' })
       w.tunnelled.add(target)
       expect(w.fence(target, OTHER), 'on a tunnel').toBeUndefined()
@@ -183,7 +183,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
 
   describe('a session on a tunnel', () => {
     it('leaves a name on the integration path to its front, and holds a name under a claimed namespace the launch did not map as it always did', async () => {
-      const w = world(launchOnFront)
+      const w = world()
       const target = await w.session({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9' })
       w.tunnelled.add(target)
       expect(w.fence(target, OTHER)).toBeUndefined()
@@ -194,13 +194,13 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
 
   describe('every spelling of a name', () => {
     it.each(['SHOP.ANYTHING', 'shop.anything.', 'shop.anything..', 'a..anything', 'shop.anything..x'])('is held in a session that holds no script, and carried in one on the script: %s', async (host) => {
-      const w = world(launchOnFront)
+      const w = world()
       expect(w.fence(await w.session({ mode: 'system' }), host)).toEqual({ kind: 'uncarried' })
       expect(w.fence(await w.composedSession(), host)).toBeUndefined()
     })
 
     it.each(['SITE.PENDING', 'site.pending.', 'site.pending..', 'a..pending', 'site.pending..x'])('is held for the restart in a session that holds no script: %s', async (host) => {
-      const w = world(launchOnFront)
+      const w = world()
       expect(w.fence(await w.session({ mode: 'system' }), host)).toEqual({ kind: 'pending', namespace: '.pending' })
     })
   })
@@ -208,7 +208,7 @@ describe.each([[false], [true]])('with the launch names on the front: %s', (laun
 
 describe('a computer with no group above Chromium for the other names', () => {
   it('holds nothing that is not claimed: every other name is the engine\'s', async () => {
-    const w = world(true, false)
+    const w = world(false)
     expect(w.fence(await w.session({ mode: 'system' }), OTHER)).toBeUndefined()
   })
 })

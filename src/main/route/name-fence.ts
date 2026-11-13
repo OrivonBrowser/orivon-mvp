@@ -26,10 +26,8 @@ export interface NameFenceDeps {
 /**
  * The hold on a request for `host` in `target`, or undefined when the session carries it or it is none this fence holds.
  * A session that follows the computer, or may (its proxy is being set, or a set ran past the wait for it), holds a name on the integration
- * path that the launch does not map unless the script it was last set to sends the name to the name front, and holds a name under a
- * namespace claimed since launch also while the launch names do not go to the front (`NameRouting.launchOnFront`, the one switch between
- * holding such a name for a restart and carrying it live). A session on a tunnel holds only a name under a claimed namespace the launch
- * did not map, as it always did.
+ * path that the launch does not map, and a name under a namespace claimed since launch, unless the script it was last set to sends the name
+ * to the name front. A session on a tunnel holds only a name under a claimed namespace the launch did not map, as it always did.
  */
 export function createNameFence (deps: NameFenceDeps): (target: object, host: string) => Hold | undefined {
   const askedOf = new WeakMap<NameRouting, (host: string) => boolean>()
@@ -49,7 +47,7 @@ export function createNameFence (deps: NameFenceDeps): (target: object, host: st
     if (pending === undefined && (deps.table.namesServedHost(host) || deps.pathOf(host) !== 'integration')) return undefined
     const config = changing ? undefined : lastProxyConfig<SystemProxyConfig>(target)
     const routing = config === undefined ? undefined : deps.routingOf(config)
-    if (routing !== undefined && sends(routing, host) && (pending === undefined || routing.launchOnFront)) return undefined
+    if (routing !== undefined && sends(routing, host)) return undefined
     return pending ?? { kind: 'uncarried' }
   }
 }

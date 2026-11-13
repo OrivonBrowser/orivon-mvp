@@ -21,7 +21,7 @@ export const THROWING_HELPERS: Record<string, unknown> = Object.fromEntries(
 
 /** A routing with the launch map holding `eth` and `orivon`, `eth` and `orv` on the integration path, and the engine for every other name. */
 export function routing (overrides: Partial<NameRouting> = {}): NameRouting {
-  return { port: FRONT_PORT, integration: ['eth', 'orivon', 'orv'], engine: [], other: 'engine', launchHeld: ['eth', 'orivon'], launchOnFront: true, ...overrides }
+  return { port: FRONT_PORT, integration: ['eth', 'orivon', 'orv'], engine: [], other: 'engine', launchHeld: ['eth', 'orivon'], ...overrides }
 }
 
 /** The text of the script `composer` makes for `base` under `routing`, from its `data:` address; undefined when it makes none. */

@@ -12,13 +12,8 @@ export interface NameRouting {
   readonly engine: readonly string[]
   /** The path of every name no group names. */
   readonly other: NamePath
-  /** The suffixes Chromium's launch rules map to the verifier: a name under one is answered `DIRECT` when it does not go to the front. */
+  /** The suffixes Chromium's launch rules map to the verifier: a name under one that the table does not put on the integration path is answered `DIRECT`, for those rules to carry. One that is on it goes to the name front like every other. */
   readonly launchHeld: readonly string[]
-  /**
-   * Whether a name under a suffix the launch maps goes to the name front like any other integration-path name. Off, it stays
-   * `DIRECT` for the resolver rules to carry, as before the name front could answer for it; the one switch between the two.
-   */
-  readonly launchOnFront: boolean
 }
 
 /** The three sets a composed script tests a host's last label against. */
@@ -35,8 +30,7 @@ export interface NameLists {
 
 /** The lists a script is made from. A host under a launch-mapped suffix that is not on the front is `DIRECT`, never the computer's answer, whatever path the table says. */
 export function listsOf (routing: NameRouting): NameLists {
-  const held = new Set(routing.launchHeld)
-  const front = routing.launchOnFront ? [...routing.integration] : routing.integration.filter((domain) => !held.has(domain))
+  const front = [...routing.integration]
   const onFront = new Set(front)
   return {
     front,

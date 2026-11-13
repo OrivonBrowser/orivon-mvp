@@ -8,10 +8,10 @@ import { DIRECT_BASE, FRONT, routing, runComposed } from './name-script.test-hel
 
 const ROUTINGS: ReadonlyArray<readonly [string, NameRouting]> = [
   ['the launch names on the front', routing()],
-  ['the launch names left direct', routing({ launchOnFront: false })],
+  ['the launch names off the integration path, left direct', routing({ integration: ['orv'] })],
   ['every other name on the front, the engine keeping .com', routing({ other: 'integration', engine: ['com'], integration: ['orv', 'sol'], launchHeld: ['eth', 'orivon'] })],
-  ['every other name on the front, the launch names left direct', routing({ other: 'integration', launchOnFront: false, engine: ['com'] })],
-  ['a launch suffix of two labels', routing({ launchHeld: ['eth', 'lnr.og'], integration: ['orv'], launchOnFront: false })],
+  ['every other name on the front, the launch names left direct', routing({ other: 'integration', integration: ['orv'], engine: ['com'] })],
+  ['a launch suffix of two labels', routing({ launchHeld: ['eth', 'lnr.og'], integration: ['orv'] })],
   ['nothing on the front', routing({ integration: [], launchHeld: [], engine: [] })]
 ]
 
@@ -50,9 +50,9 @@ describe('what the fence asks of the script a session holds', () => {
     })
   })
 
-  it('sends a host to the front only when its list holds the label, so a name the launch maps but the script leaves direct is not sent there', () => {
-    expect(sendsToFront(routing({ launchOnFront: false }))('vitalik.eth')).toBe(false)
-    expect(sendsToFront(routing({ launchOnFront: true }))('vitalik.eth')).toBe(true)
-    expect(sendsToFront(routing({ launchOnFront: false }))('x.orv')).toBe(true)
+  it('sends a host to the front only when its list holds the label, so a name the launch maps but the table keeps off the integration path is not sent there', () => {
+    expect(sendsToFront(routing({ integration: ['orv'] }))('vitalik.eth')).toBe(false)
+    expect(sendsToFront(routing())('vitalik.eth')).toBe(true)
+    expect(sendsToFront(routing({ integration: ['orv'] }))('x.orv')).toBe(true)
   })
 })
