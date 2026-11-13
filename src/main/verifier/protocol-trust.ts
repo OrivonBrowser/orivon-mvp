@@ -73,11 +73,12 @@ type Scores = Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'in
 export interface ProtocolCap {
   /**
    * Whether the integration behind the claimed scheme `origin` is a page of lowers what the page shows, as the providers last settled it: true unless it is
-   * judged Web3. Undefined for an origin that is no page of a claimed scheme. Asks no one, so the stamp of a request can read it.
+   * judged Web3. `row` names the integration a page was served by, which is not the scheme's now when the person switched rows or it was served before one did;
+   * a row no claim names any more counts as one nobody rates. Undefined for an origin that is no page of a claimed scheme. Asks no one, so the stamp of a request can read it.
    */
-  readonly bindsAt: (origin: string) => boolean | undefined
+  readonly bindsAt: (origin: string, row?: string) => boolean | undefined
   /** Asks the providers for the verdict on that integration, waiting for at most `waitMs`, so that `bindsAt` reads what they say. Never throws. */
-  readonly settle: (origin: string, waitMs: number) => Promise<void>
+  readonly settle: (origin: string, waitMs: number, row?: string) => Promise<void>
 }
 
 export function createProtocolCap (protocolRowOf: ProtocolRowOf, scores: Scores | undefined, addresses: Pick<ProtocolAddresses, 'integrationHost'> = BUILTIN_ADDRESSES): ProtocolCap {
@@ -87,14 +88,14 @@ export function createProtocolCap (protocolRowOf: ProtocolRowOf, scores: Scores 
     return url.protocol === 'https:' && url.port === '' ? claimedPageOf(url.hostname, addresses)?.claim : undefined
   }
   return {
-    bindsAt (origin) {
+    bindsAt (origin, row) {
       const claim = claimOf(origin)
-      return claim === undefined ? undefined : sourceCapBinds(sourceCapFrom(claim.by.name, settledRating(scores, protocolRowOf(claim.by.row)?.identity)))
+      return claim === undefined ? undefined : sourceCapBinds(sourceCapFrom(claim.by.name, settledRating(scores, protocolRowOf(row ?? claim.by.row)?.identity)))
     },
-    async settle (origin, waitMs) {
+    async settle (origin, waitMs, row) {
       const claim = claimOf(origin)
       if (claim === undefined) return
-      await ratingOfIdentity(scores, protocolRowOf(claim.by.row)?.identity, waitMs).catch(() => undefined)
+      await ratingOfIdentity(scores, protocolRowOf(row ?? claim.by.row)?.identity, waitMs).catch(() => undefined)
     }
   }
 }
