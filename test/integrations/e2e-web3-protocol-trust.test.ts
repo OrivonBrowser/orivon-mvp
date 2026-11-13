@@ -6,7 +6,7 @@
 //   - the page of a site that holds a broad grant is held before it loads, with the question naming the integration;
 //   - once the provider rates the integration Level 3 the page shows Level 3 and says so, and rated Level 4 it shows the Level 4 it was judged,
 //     with no cap, and the held page loads with no question.
-// What the person sees is recorded for each row, and the two records are one. Each is filed under its code: the built-in row under the bundle
+// What the person sees is recorded for each row, and the two records are one, but for the site a copy's name carries ("web3:// on Ethereum from <site>"). Each is filed under its code: the built-in row under the bundle
 // the build recorded (out/main/shipped-integrations), the copy under the bundle its site pinned. The provider rates the built-in row Level 4
 // before the site's row is added and never the copy until its own run says so: its files are not the built-in row's, so it starts unrated.
 //
@@ -104,8 +104,8 @@ interface Run {
   readonly loadedAsked: boolean
 }
 
-/** One run of the trust steps with the integration filed under `integration` serving every web3:// page. */
-async function runWith (running: ElectronApplication, chrome: Page, provider: TrustProvider, integration: string, check: (name: string, pass: boolean, detail?: string) => void): Promise<Run> {
+/** One run of the trust steps with the integration filed under `integration` serving every web3:// page, which a page names `named`. */
+async function runWith (running: ElectronApplication, chrome: Page, provider: TrustProvider, integration: string, named: string, check: (name: string, pass: boolean, detail?: string) => void): Promise<Run> {
   const resource = `web3://${RESOURCE_SITE}/`
   const visit = async (address: string): Promise<void> => {
     await chrome.waitForTimeout(FILES_KEPT_MS + 500)
@@ -119,7 +119,7 @@ async function runWith (running: ElectronApplication, chrome: Page, provider: Tr
   }
 
   const unrated = await shownAt(resource, '2', 'Capped at Level 2')
-  check(`${integration}: the page shows Level 2 though its address was judged Level 4 (${JSON.stringify(unrated)})`, unrated.level === '2' && unrated.heading === 'Website level 2' && unrated.cap === `Capped at Level 2: loaded through ${WEB3_ROW_NAME}, which is not rated by any Web3 Score provider.`)
+  check(`${integration}: the page shows Level 2 though its address was judged Level 4 (${JSON.stringify(unrated)})`, unrated.level === '2' && unrated.heading === 'Website level 2' && unrated.cap === `Capped at Level 2: loaded through ${named}, which is not rated by any Web3 Score provider.`)
 
   await visit(`web3://${MANUAL_SITE}/`)
   const holding = await onHoldingPage(chrome)
@@ -129,11 +129,11 @@ async function runWith (running: ElectronApplication, chrome: Page, provider: Tr
   if (question !== undefined) await pressHeld(question, 'Not now')
   await chrome.waitForTimeout(ABSENCE_SETTLE_MS)
   const stays = (await waitForTab(chrome, { title: HOLDING_TITLE }, 1_000)).ok
-  check(`${integration}: the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes(`Orivon cannot check what ${WEB3_ROW_NAME} sends`) && stays, JSON.stringify(onScreen))
+  check(`${integration}: the page of the site that holds a broad grant is held, with the question naming the integration (${String(asked)})`, holding && asked !== undefined && asked.includes(`Orivon cannot check what ${named} sends`) && stays, JSON.stringify(onScreen))
 
   provider.judge('integration', integration, WEB3_ROW_NAME, 3)
   const level3 = await shownAt(resource, '3', 'Capped at Level 3')
-  check(`${integration}: rated Level 3 it caps the page at Level 3 (${JSON.stringify(level3)})`, level3.level === '3' && level3.cap === `Capped at Level 3: loaded through ${WEB3_ROW_NAME}, which is rated Level 3.`)
+  check(`${integration}: rated Level 3 it caps the page at Level 3 (${JSON.stringify(level3)})`, level3.level === '3' && level3.cap === `Capped at Level 3: loaded through ${named}, which is rated Level 3.`)
 
   provider.judge('integration', integration, WEB3_ROW_NAME, 4)
   const level4 = await shownAt(resource, '4', 'judged by')
@@ -173,7 +173,7 @@ it('shows a page the built-in web3:// row serves and one a site\'s copy of it se
 
       // ---- 1. the built-in row serves: no provider rates it ----
       check(`nothing is added, and the built-in row serves (${JSON.stringify(added())})`, added().length === 0)
-      const builtInRun = await runWith(running, chrome, provider, builtInId, check)
+      const builtInRun = await runWith(running, chrome, provider, builtInId, WEB3_ROW_NAME, check)
 
       // ---- 2. the site's copy is added and made the one in use; the provider still rates the built-in row Level 4 and the copy nothing ----
       await startInstall(running, ORIGIN)
@@ -194,12 +194,14 @@ it('shows a page the built-in web3:// row serves and one a site\'s copy of it se
       if (twinId === undefined) return
 
       // ---- 3. the same run with the copy serving ----
-      const twinRun = await runWith(running, chrome, provider, twinId, check)
+      const twinRun = await runWith(running, chrome, provider, twinId, `${WEB3_ROW_NAME} from ${SITE}`, check)
       const live = await seam<readonly string[]>(running, 'live')
       check(`the copy's host is the one that answered (${JSON.stringify(live)})`, live.includes(integrationPrincipal(ORIGIN, WEB3_DECLARATION.id) ?? ''))
 
       // ---- 4. what the person saw of one is what they saw of the other ----
-      for (const key of ['unrated', 'level3', 'level4', 'held', 'loadedAsked'] as const) check(`the built-in row and the copy show the same: ${key} (${JSON.stringify(builtInRun[key])})`, JSON.stringify(twinRun[key]) === JSON.stringify(builtInRun[key]), JSON.stringify([builtInRun[key], twinRun[key]]))
+      // The one difference is the name: a copy a site offered carries the site, which the built-in row has none to name.
+      const withoutSite = (record: unknown): string => JSON.stringify(record).replaceAll(` from ${SITE}`, '')
+      for (const key of ['unrated', 'level3', 'level4', 'held', 'loadedAsked'] as const) check(`the built-in row and the copy show the same: ${key} (${JSON.stringify(builtInRun[key])})`, withoutSite(twinRun[key]) === withoutSite(builtInRun[key]), JSON.stringify([builtInRun[key], twinRun[key]]))
       check('no native dialog was asked', (await noNativeDialogs(running)).length === 0)
     } finally {
       await provider.close()
