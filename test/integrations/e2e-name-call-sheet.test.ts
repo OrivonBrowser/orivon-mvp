@@ -1,90 +1,69 @@
 // The signing sheet of a call to a contract a name-resolution integration declared, from a real page in the real shell: when every Web3
 // Score provider the person uses lists the declaration's hash and the person's node shows the contract's code is the one that was checked,
 // the sheet is written in the browser's words (the name, what it holds now, what it becomes, and who described the call and who checked it);
-// a declaration one provider does not list, or none does, and a contract whose code is not the checked code, draw the sheet the call has
-// with no declaration, and leave one line of fixed words in the log. The integration is a row of the registry; the providers are two
+// a declaration one provider does not list, or none does, a contract whose code is not the checked code and a proxy that names another
+// implementation than the checked one, draw the sheet the call has with no declaration, and leave one line of fixed words in the log. The integration is a row of the registry; the providers are two
 // installed integrations served over TLS from loopback; the chain is a JSON-RPC fixture whose code and storage the test build treats as proven.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-call-sheet.test.ts
-import { createHash } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { bytesToHex } from '@noble/hashes/utils.js'
-import { encodeAbiParameters, encodeFunctionData, parseAbi } from 'viem'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
-import { canonicalJson } from '../../src/standards/canonical-json.js'
-import { dispatcher, describing, FUNCTIONS, NAMESPACE, resolverOf, SIGNATURES } from '../../src/main/integrations/tests/name-call-world.js'
+import { dispatcher, describing, FUNCTIONS, hashOf as codeHashOf, NAMESPACE, resolverOf, SIGNATURES } from '../../src/main/integrations/tests/name-call-world.js'
 import { PHRASE } from '../../src/wallet/btc/tests/psbt-fixtures.js'
-import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import type { Reply, RpcCall, RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { assertNoElectronSurvivors, closeElectron, mainOutput } from '../support/launch-electron.mjs'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { selfSigned } from '../support/self-signed.js'
 import { stubNativeDialogs } from '../support/question-support.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
-import { bucketOf } from '../web3/score-provider-support.js'
-import { openSite, runCode, verifierListening } from './code-support.js'
+import { verifierListening } from './code-support.js'
 import type { AppServer } from './code-support.js'
+import { CHANGED, claimData, declaredChain, HELD_BY, HOLDER_SELECTOR, hashOf, labelOf, linesOf, operationFiles, PROVEN_BLOCK, rowOf, setTextData, sheetOf as readSheet, UNKNOWN, WORDS_FROM } from './name-call-support.js'
+import type { CallSheet, Held, SheetRig } from './name-call-support.js'
 import { providerRows, startProvider } from './score-providers-support.js'
 import type { Provider } from './score-providers-support.js'
 
 const FIRST = 'Fixture provider'
 const SECOND = 'Second fixture provider'
 const ORIGIN = 'https://demo-names.example'
+const PROXIES_ORIGIN = 'https://proxied-names.example'
+const PROXIED = '.proxied'
 const REGISTRY = `0x${'11'.repeat(20)}`
 const UNLISTED = `0x${'22'.repeat(20)}`
 const SPLIT = `0x${'44'.repeat(20)}`
 const MOVED = `0x${'55'.repeat(20)}`
-const HELD_BY = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
-/** The block the fixture node's code and storage answers read as proven at: the fixture chain's head. */
-const PROVEN_BLOCK = '256'
-const WORDS_FROM = '[wallet] name call'
-
-const labelOf = (label: string): `0x${string}` => `0x${Buffer.from(label).toString('hex').padEnd(64, '0')}`
-const claimData = (label: string): string => encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf(label)] } as never).slice(2)
-const setTextData = (label: string, key: string, value: string): string => encodeFunctionData({ abi: parseAbi(['function setText(bytes32 name, string key, string value)']), args: [labelOf(label), key, value] } as never).slice(2)
+/** A proxy whose implementation slot names the implementation the declaration names, and one whose slot names another address. */
+const PROXY = `0x${'66'.repeat(20)}`
+const SHIFTED = `0x${'77'.repeat(20)}`
+const IMPLEMENTATION = `0x${'88'.repeat(20)}`
+const SHIFTED_IMPLEMENTATION = `0x${'99'.repeat(20)}`
+const REDIRECTED = `0x${'aa'.repeat(20)}`
 
 const honest = dispatcher(SIGNATURES)
 const rewritten = dispatcher(SIGNATURES, [0x60, 0x01])
-const deployed = new Map<string, Uint8Array>([[REGISTRY, honest], [UNLISTED, honest], [SPLIT, honest], [MOVED, rewritten]])
-const stringWord = (text: string): string => encodeAbiParameters([{ type: 'string' }], [text]).slice(2)
-const HOLDER_SELECTOR = encodeFunctionData({ abi: parseAbi(['function holderOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
-
-/** What the fixture node says of the declared contracts: their code, no proxy slot, who holds a name and what a record holds. */
-function declaredChain (call: RpcCall): Reply | undefined {
-  const asked = call.method === 'eth_call' ? (call.params[0] as { to?: string }).to : call.params[0]
-  const code = deployed.get(String(asked).toLowerCase())
-  if (code === undefined) return undefined
-  if (call.method === 'eth_getCode') return { result: `0x${bytesToHex(code)}` }
-  if (call.method === 'eth_getStorageAt') return { result: `0x${'00'.repeat(32)}` }
-  if (call.method !== 'eth_call') return undefined
-  const data = String((call.params[0] as { data?: string }).data ?? '').slice(2)
-  return { result: data.startsWith(HOLDER_SELECTOR) ? `0x${'00'.repeat(12)}${HELD_BY.slice(2)}` : `0x${stringWord('https://old.example')}` }
-}
+/** What a proxy's own code does: hand the call on. It names no selector, and the implementation holds them. */
+const forwarding = dispatcher([], [0x5a, 0xf4])
+const deployed = new Map<string, Held>([
+  [REGISTRY, { code: honest }], [UNLISTED, { code: honest }], [SPLIT, { code: honest }], [MOVED, { code: rewritten }],
+  [PROXY, { code: forwarding, implementation: IMPLEMENTATION }], [SHIFTED, { code: forwarding, implementation: REDIRECTED }],
+  [IMPLEMENTATION, { code: honest }], [SHIFTED_IMPLEMENTATION, { code: honest }]
+])
 
 const contractAt = (address: string, code: Uint8Array = honest) => describing({ code }, { address })
-const hashOf = (contract: unknown): string => `sha256:${createHash('sha256').update(canonicalJson(JSON.parse(JSON.stringify(contract)))).digest('hex')}`
-const subject = (address: string): string => `caip10:eip155:1:${address}`
+const behind = (address: string, implementation: string) => describing({ code: forwarding }, { address, namespace: PROXIED, implementation: { address: implementation, codeHash: codeHashOf(honest) } })
 
 const contracts = [contractAt(REGISTRY), contractAt(UNLISTED), contractAt(SPLIT), contractAt(MOVED)]
-const hashes = Object.fromEntries(contracts.map((contract) => [contract.address, hashOf(contract)]))
+const proxied = [behind(PROXY, IMPLEMENTATION), behind(SHIFTED, SHIFTED_IMPLEMENTATION)]
+const hashes = Object.fromEntries([...contracts, ...proxied].map((contract) => [contract.address, hashOf(contract)]))
 
 /** The files of a provider's `operation` subject: every contract judged at level 3, and the declarations it confirms. */
-function operationFiles (confirms: readonly string[]): Record<string, string> {
-  const buckets = new Map<string, unknown[]>()
-  for (const contract of contracts) {
-    const entry = { id: subject(contract.address), name: 'A fixture name registry', evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, ...(confirms.includes(contract.address) ? { nameCalls: [hashes[contract.address]] } : {}) }
-    const bucket = bucketOf(entry.id)
-    buckets.set(bucket, [...(buckets.get(bucket) ?? []), entry])
-  }
-  return Object.fromEntries([...buckets].map(([bucket, entries]) => [`operation/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'operation', bucket, entries })]))
-}
+const filesConfirming = (confirms: readonly string[]): Record<string, string> => operationFiles([...contracts, ...proxied].map((contract) => contract.address), Object.fromEntries(confirms.map((address) => [address, hashes[address]!])))
 
 let app: ElectronApplication
 let chrome: Page
@@ -94,10 +73,10 @@ let second: Provider
 const servers: AppServer[] = []
 
 beforeAll(async () => {
-  rpc = await startEthRpcFixture({ handle: declaredChain })
+  rpc = await startEthRpcFixture({ handle: declaredChain(deployed) })
   const tls = selfSigned(mkdtempSync(join(tmpdir(), 'orivon-name-call-sheet-')), ['127.0.0.1'])
-  first = await startProvider(tls, FIRST, {}, operationFiles([REGISTRY, SPLIT, MOVED]))
-  second = await startProvider(tls, SECOND, {}, operationFiles([REGISTRY, MOVED]))
+  first = await startProvider(tls, FIRST, {}, filesConfirming([REGISTRY, SPLIT, MOVED, PROXY, SHIFTED]))
+  second = await startProvider(tls, SECOND, {}, filesConfirming([REGISTRY, MOVED, PROXY, SHIFTED]))
   const launched = await launchShell({
     args: [`--ignore-certificate-errors-spki-list=${tls.spki}`],
     env: { ORIVON_TEST_WALLET_MNEMONIC: PHRASE, ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: rpc.url, ORIVON_TEST_ETH_PROVEN_BLOCK: PROVEN_BLOCK },
@@ -107,6 +86,8 @@ beforeAll(async () => {
       for (const row of providerRows([first, second], [FIRST, SECOND])) expect(profile.install(row).ok).toBe(true)
       const declaration = resolverOf(contracts, { id: 'demo', name: 'Demo names' })
       expect(profile.install({ builtIn: false, origin: ORIGIN, declaration, declarationHash: declarationHashOf(declaration), key: NAMESPACE, installedAt: 20 }).ok).toBe(true)
+      const proxies = resolverOf(proxied, { id: 'proxied', name: 'Proxied names', namespaces: [PROXIED] })
+      expect(profile.install({ builtIn: false, origin: PROXIES_ORIGIN, declaration: proxies, declarationHash: declarationHashOf(proxies), key: PROXIED, installedAt: 21 }).ok).toBe(true)
     }
   })
   app = launched.app
@@ -123,26 +104,11 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-const transaction = (to: string, data: string, value = '0x0'): Record<string, unknown> => ({ to, data: { $hex: data }, value, nonce: 0, gas: 70_000, maxFeePerGas: '0x77359400', maxPriorityFeePerGas: '0x3b9aca00', chainId: 1 })
+const rig = (): SheetRig => ({ app, chrome, servers })
+const sheetOf = async (id: string, to: string, data: string, value?: string): Promise<CallSheet> => await readSheet(rig(), id, to, data, value)
+const lines = (): string[] => linesOf(app)
 
-/** What the sheet of the call says, read as the person sees it, and then rejected: the page is answered `denied`. */
-async function sheetOf (id: string, to: string, data: string, value?: string): Promise<Awaited<ReturnType<typeof readConfirm>>> {
-  const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }])
-  servers.push(opened.site)
-  const pending = runCode(opened.site, opened.view, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(to, data, value)] }], { groups: ['addresses', 'sign'] })
-  const sheet = await waitConfirm(app)
-  const read = await readConfirm(sheet)
-  await pressReject(sheet)
-  expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
-  expect((await pending).steps).toEqual([{ ok: false, code: 'denied' }])
-  return read
-}
-
-const lines = (): string[] => mainOutput(app).split('\n').filter((line) => line.includes(WORDS_FROM)).map((line) => line.slice(line.indexOf(WORDS_FROM)))
-const UNKNOWN = /^Contract call \(unknown function 0x[0-9a-f]{8}\)$/
-const rowOf = (read: Awaited<ReturnType<typeof readConfirm>>, label: string): string | undefined => read.shellRows.concat(read.payloadRows).find((row) => row.startsWith(`${label}: `))?.slice(label.length + 2)
-
-it('reads a call both providers confirm in the browser\'s words, with what the name holds now by the node and who checked it, and keeps the risk and the presses of the sheet it would have drawn', async () => {
+it('[app:eth-0-1-sign-reads-a-declared-name-call] reads a call both providers confirm in the browser\'s words, with what the name holds now by the node and who checked it, and keeps the risk and the presses of the sheet it would have drawn', async () => {
   const before = lines().length
   const claim = await sheetOf('declared-claim', REGISTRY, claimData('alice'))
   expect(claim.headline).toBe('Register alice.demo')
@@ -167,7 +133,7 @@ it('reads a call both providers confirm in the browser\'s words, with what the n
   expect([claim.risk, claim.confirm, claim.operation]).toEqual([plain.risk, plain.confirm, plain.operation])
 }, QA_TEST_TIMEOUT_MS * 3)
 
-it('draws the sheet the call has with no declaration, and says why in the log, for a declaration one provider does not list, one none lists, a contract whose code is not the checked code, and a call that sends coin', async () => {
+it('[app:eth-0-1-sign-leaves-an-unconfirmed-declared-name-call-unread] [app:eth-0-1-sign-warns-when-a-declared-contract-changed-since-its-check] draws the sheet the call has with no declaration, and says why in the log, for a declaration one provider does not list, one none lists, a contract whose code is not the checked code, and a call that sends coin', async () => {
   const before = lines().length
   const unlisted = await sheetOf('undeclared-unlisted', UNLISTED, claimData('alice'))
   expect(unlisted.headline).toMatch(UNKNOWN)
@@ -180,7 +146,8 @@ it('draws the sheet the call has with no declaration, and says why in the log, f
 
   const moved = await sheetOf('undeclared-moved', MOVED, claimData('alice'))
   expect(moved.headline).toMatch(UNKNOWN)
-  expect(moved.chips[0]).toBe('This contract changed since it was checked: effect unknown')
+  expect(moved.chips[0]).toBe(CHANGED)
+  expect(moved.dangers).toEqual([CHANGED])
   expect(rowOf(moved, 'Described by')).toBeUndefined()
 
   const paid = await sheetOf('undeclared-paid', REGISTRY, claimData('alice'), '0xde0b6b3a7640000')
@@ -196,3 +163,20 @@ it('draws the sheet the call has with no declaration, and says why in the log, f
   ])
   for (const line of said) for (const secret of [REGISTRY, UNLISTED, SPLIT, MOVED, 'alice', 'demo', HELD_BY, 'old.example']) expect(line.toLowerCase()).not.toContain(secret.toLowerCase())
 }, QA_TEST_TIMEOUT_MS * 4)
+
+it('[app:eth-0-1-sign-warns-when-a-declared-contract-changed-since-its-check] reads a call to a proxy whose implementation is the one that was checked, and draws the sheet of an unknown call with the danger when the proxy now names another implementation', async () => {
+  const before = lines().length
+  const healthy = await sheetOf('proxy-healthy', PROXY, claimData('alice'))
+  expect(healthy.headline).toBe('Register alice.proxied')
+  expect(rowOf(healthy, 'Described by')).toBe(`Proxied names, checked by ${FIRST}, ${SECOND}`)
+  expect(healthy.dangers).toEqual([])
+
+  const shifted = await sheetOf('proxy-shifted', SHIFTED, claimData('alice'))
+  expect(shifted.headline).toMatch(UNKNOWN)
+  expect(shifted.dangers).toEqual([CHANGED])
+  expect(rowOf(shifted, 'Described by')).toBeUndefined()
+  expect([shifted.risk, shifted.confirm]).toEqual([healthy.risk, healthy.confirm])
+  expect(lines().slice(before)).toEqual([`${WORDS_FROM} claim-name by proxied: now unproven, code proven`, `${WORDS_FROM} not read: implementation-changed`])
+  const slots = rpc.calls.filter((call) => call.method === 'eth_getStorageAt' && String(call.params[0]).toLowerCase() === SHIFTED)
+  expect(slots.length).toBeGreaterThan(0)
+}, QA_TEST_TIMEOUT_MS * 2)

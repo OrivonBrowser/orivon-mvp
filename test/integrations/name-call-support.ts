@@ -1,0 +1,107 @@
+// What the specs of a signing sheet for a name system's calls share: the calldata of a call, a node that answers about the contracts a
+// resolver declares (their code, their implementation slot, who holds a name and what a record holds), and the `operation` files of a
+// Web3 Score provider that rates those contracts and confirms some declarations of them, and the sheet a page's call draws, read as the person sees it.
+import { createHash } from 'node:crypto'
+import { bytesToHex } from '@noble/hashes/utils.js'
+import { encodeAbiParameters, encodeFunctionData, parseAbi } from 'viem'
+import type { ElectronApplication, Page } from 'playwright'
+import { expect } from 'vitest'
+import { canonicalJson } from '../../src/standards/canonical-json.js'
+import { ERC1967_IMPLEMENTATION_SLOT } from '../../src/wallet/eth/code-walk.js'
+import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import type { ConfirmText } from '../support/confirm-support.js'
+import type { Reply, RpcCall } from '../support/eth-rpc-fixture.js'
+import { mainOutput } from '../support/launch-electron.mjs'
+import { waitFor } from '../support/smoke-helpers.mjs'
+import { bucketOf } from '../web3/score-provider-support.js'
+import { openSite, runCode } from './code-support.js'
+import type { AppServer } from './code-support.js'
+
+/** The address the fixture node says holds every name. */
+export const HELD_BY = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
+/** The block the fixture node's code and storage answers read as proven at: the fixture chain's head. */
+export const PROVEN_BLOCK = '256'
+
+export const labelOf = (label: string): `0x${string}` => `0x${Buffer.from(label).toString('hex').padEnd(64, '0')}`
+export const claimData = (label: string): string => encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf(label)] } as never).slice(2)
+export const setTextData = (label: string, key: string, value: string): string => encodeFunctionData({ abi: parseAbi(['function setText(bytes32 name, string key, string value)']), args: [labelOf(label), key, value] } as never).slice(2)
+export const HOLDER_SELECTOR = encodeFunctionData({ abi: parseAbi(['function holderOf(bytes32 name)']), args: [labelOf('x')] } as never).slice(2, 10)
+const stringWord = (text: string): string => encodeAbiParameters([{ type: 'string' }], [text]).slice(2)
+
+/** What one address holds on the fixture chain: its code, and the address its implementation slot names, none for a plain contract. */
+export interface Held {
+  readonly code: Uint8Array
+  readonly implementation?: string
+}
+
+/** What the fixture node says of the contracts in `deployed`, by lower-case address: the answers to a read of code, of the implementation slot and of the two views. */
+export function declaredChain (deployed: ReadonlyMap<string, Held>): (call: RpcCall) => Reply | undefined {
+  return (call) => {
+    const asked = call.method === 'eth_call' ? (call.params[0] as { to?: string }).to : call.params[0]
+    const held = deployed.get(String(asked).toLowerCase())
+    if (held === undefined) return undefined
+    if (call.method === 'eth_getCode') return { result: `0x${bytesToHex(held.code)}` }
+    if (call.method === 'eth_getStorageAt') {
+      const named = String(call.params[1]).toLowerCase() === ERC1967_IMPLEMENTATION_SLOT && held.implementation !== undefined
+      return { result: `0x${named ? `${'00'.repeat(12)}${held.implementation!.slice(2)}` : '00'.repeat(32)}` }
+    }
+    if (call.method !== 'eth_call') return undefined
+    const data = String((call.params[0] as { data?: string }).data ?? '').slice(2)
+    return { result: data.startsWith(HOLDER_SELECTOR) ? `0x${'00'.repeat(12)}${HELD_BY.slice(2)}` : `0x${stringWord('https://old.example')}` }
+  }
+}
+
+/** What a provider lists to confirm a declaration: `sha256:` and the digest of the canonical JSON of the contract's entry, computed here and not by the browser's own function. */
+export const hashOf = (contract: unknown): string => `sha256:${createHash('sha256').update(canonicalJson(JSON.parse(JSON.stringify(contract)))).digest('hex')}`
+export const subject = (address: string): string => `caip10:eip155:1:${address}`
+
+/** The files of a provider's `operation` subject: each contract of `rated` judged at level 3, and the declaration hash `confirmed` names for its address, when it names one. */
+export function operationFiles (rated: readonly string[], confirmed: Readonly<Record<string, string>>): Record<string, string> {
+  const buckets = new Map<string, unknown[]>()
+  for (const address of rated) {
+    const entry = { id: subject(address), name: 'A fixture name registry', evaluated: '2026-10-03', trustlessity: { level: 3, privacy: false }, ...(confirmed[address] === undefined ? {} : { nameCalls: [confirmed[address]] }) }
+    const bucket = bucketOf(entry.id)
+    buckets.set(bucket, [...(buckets.get(bucket) ?? []), entry])
+  }
+  return Object.fromEntries([...buckets].map(([bucket, entries]) => [`operation/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'operation', bucket, entries })]))
+}
+
+/** The line the sign flow writes to the log for each sheet it reads, and the head of a line that says why it did not. */
+export const WORDS_FROM = '[wallet] name call'
+export const UNKNOWN = /^Contract call \(unknown function 0x[0-9a-f]{8}\)$/
+/** The danger the sheet of a call to a declared contract whose code or implementation is not what was checked carries. */
+export const CHANGED = 'This contract changed since it was checked: effect unknown'
+
+const transaction = (to: string, data: string, value = '0x0'): Record<string, unknown> => ({ to, data: { $hex: data }, value, nonce: 0, gas: 70_000, maxFeePerGas: '0x77359400', maxPriorityFeePerGas: '0x3b9aca00', chainId: 1 })
+
+export interface CallSheet extends ConfirmText {
+  /** The chips the sheet draws as a danger. */
+  readonly dangers: string[]
+}
+
+/** The shell a call is made in: a fresh page for every call, and the servers of those pages, for the spec to close. */
+export interface SheetRig {
+  readonly app: ElectronApplication
+  readonly chrome: Page
+  readonly servers: AppServer[]
+}
+
+/** What the sheet of the call says, read as the person sees it, and then rejected: the page is answered `denied`. */
+export async function sheetOf ({ app, chrome, servers }: SheetRig, id: string, to: string, data: string, value?: string): Promise<CallSheet> {
+  const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }])
+  servers.push(opened.site)
+  const pending = runCode(opened.site, opened.view, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(to, data, value)] }], { groups: ['addresses', 'sign'] })
+  const sheet = await waitConfirm(app)
+  const read = await readConfirm(sheet)
+  const dangers = await sheet.evaluate(() => Array.from(document.querySelectorAll('.cs-chip.danger'), (chip) => (chip.textContent ?? '').trim()))
+  await pressReject(sheet)
+  expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
+  expect((await pending).steps).toEqual([{ ok: false, code: 'denied' }])
+  return { ...read, dangers }
+}
+
+/** The lines the browser's log holds about name calls so far, from the words every one starts with. */
+export const linesOf = (app: ElectronApplication): string[] => mainOutput(app).split('\n').filter((line) => line.includes(WORDS_FROM)).map((line) => line.slice(line.indexOf(WORDS_FROM)))
+
+/** The value of a row of the sheet, shell rows and the payload's alike. */
+export const rowOf = (read: ConfirmText, label: string): string | undefined => read.shellRows.concat(read.payloadRows).find((row) => row.startsWith(`${label}: `))?.slice(label.length + 2)
