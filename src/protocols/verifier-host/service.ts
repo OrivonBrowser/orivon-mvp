@@ -38,6 +38,7 @@ import { MAX_MOUNTS_PER_PRINCIPAL, Sites } from './serve/sites.js'
 import { RoutedSites } from './serve/routed-sites.js'
 import { mustRemount } from './serve/site-facts.js'
 import { postProgress } from './serve/load-progress-post.js'
+import { postingWalks } from './walk-listing.js'
 import { BUILTIN_ROWS, DEFAULT_LOAD_ORDER, withIpfsSource } from '../resolution/load-order.js'
 import type { LoadRow } from '../resolution/load-order.js'
 import { recordTypeOf } from '../resolution/walk.js'
@@ -189,8 +190,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
   // A name under a namespace a resolver claims is never fetched here, whether or not Chromium sends it: the claim is what the URL fence reads.
   claimNamespacesOf(names.entries())
-  const namesOn = (via: RoutePace, tunnelled: boolean): Parameters<typeof createNameChains>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) } })
-  const chains = createNameChains(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false))
+  const namesOn = (via: RoutePace, tunnelled: boolean, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
+  const chains = createNameChains(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false, 'direct'))
   const registry = new ProtocolRegistry(chains.protocols)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
   const learned = new Map(Object.entries(config.nameSchemes ?? {}))
@@ -217,7 +218,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      const tunnelChains = createNameChains(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true))
+      const tunnelChains = createNameChains(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols)
       set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)

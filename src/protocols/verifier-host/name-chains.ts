@@ -19,6 +19,8 @@ import type { IntegrationNames } from './integration-names.js'
 import { isEngineEntry } from './protocol.js'
 import type { NameChainEntry } from './protocol.js'
 import { FAILURE_TTL_MS, SITE_TTL_MS } from './serve/sites.js'
+import { listWalk } from './walk-listing.js'
+import type { ListWalk, WalkListing } from './walk-listing.js'
 
 export interface IntegrationNamesRoute {
   /** The protocols serve a website in a tunnel's profile. */
@@ -28,6 +30,8 @@ export interface IntegrationNamesRoute {
   readonly budgetMs: () => number
   /** Where a word to the person who reads the log goes. */
   readonly log: (message: string) => void
+  /** Where the walk made for a front is listed as a load, so the shell can show it. Absent: no one follows a walk. */
+  readonly listWalk?: ListWalk
 }
 
 export interface NameChains {
@@ -74,6 +78,8 @@ interface Kept {
   readonly end: ChainEnd
   readonly at: number
   readonly said: Said | undefined
+  /** The load the walk was listed on, still open until the mount takes the walk. */
+  readonly listing: WalkListing | undefined
   taken: boolean
 }
 
@@ -145,9 +151,9 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     }
   }
   names.onChange(() => { forget() })
-  const keep = (name: string, end: ChainEnd, said: Said | undefined, taken: boolean): void => {
+  const keep = (name: string, end: ChainEnd, said: Said | undefined, taken: boolean, listing?: WalkListing): void => {
     kept.delete(name)
-    kept.set(name, { end, at: Date.now(), said, taken })
+    kept.set(name, { end, at: Date.now(), said, listing, taken })
     while (kept.size > MAX_KEPT_OUTCOMES) {
       const oldest = kept.keys().next()
       if (oldest.done === true) break
@@ -177,6 +183,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     if (waited !== undefined) {
       const reuse = options === undefined && !waited.taken && Date.now() - waited.at < HANDOFF_TTL_MS
       waited.taken = true
+      waited.listing?.close()
       if (reuse) {
         if (waited.said !== undefined) report?.(waited.said.detail, waited.said.fraction)
         return waited.end
@@ -227,7 +234,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
    * kept. A walk the list or a forget overtook is made again for the questions waiting on it, once, and is a stop when that one is overtaken too. A walk that is stopped
    * because no question waits for it (`left`) leaves nothing: it is neither kept nor made again.
    */
-  function walkFor (name: string, namespace: Namespace, again = false): Walk {
+  function walkFor (name: string, namespace: Namespace, host: string, again = false): Walk {
     const running = walking.get(name)
     if (running !== undefined) return running
     const held = kept.get(name)
@@ -237,10 +244,15 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     const stop = new AbortController()
     const limit = deadlineSignal(stop.signal, route.budgetMs())
     let said: Said | undefined
-    const report: StepReport = (detail, fraction) => { said = { detail, ...(fraction === undefined ? {} : { fraction }) } }
+    const rows = rowsOf(namespace)
+    const listing = listWalk(route.listWalk, host, name, chainTitle(rows), HANDOFF_TTL_MS)
+    const report: StepReport = (detail, fraction) => {
+      said = { detail, ...(fraction === undefined ? {} : { fraction }) }
+      listing?.report(detail, fraction)
+    }
     const run: Promise<ChainEnd> = (async (): Promise<ChainEnd> => {
       try {
-        return await walkChain(rowsOf(namespace), name, { signal: limit.signal, report })
+        return await walkChain(rows, name, { signal: limit.signal, report })
       } catch (error) {
         const slow = limit.timeout.aborted
         const failure = slow ? new ResolutionError('unavailable', `${name} took longer than a name may take`) : failureOf(error)
@@ -249,15 +261,16 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
         limit.dispose()
       }
     })().then(async (end) => {
+      listing?.ended(end)
       const current = live.delete(token)
       if (walking.get(name) === walk) walking.delete(name)
       if (stop.signal.aborted) return end
       if (current) {
-        keep(name, end, said, false)
+        keep(name, end, said, false, listing)
         return end
       }
       if (!again) {
-        const next = walkFor(name, namespace, true)
+        const next = walkFor(name, namespace, host, true)
         walk.taken = next
         next.waiting += walk.waiting
         return await next.end
@@ -299,7 +312,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       // No group names the domain and none stands for every other name: the router sends such a host to the engine.
       if (rowsOf(spelled.namespace).length === 0) return { kind: 'engine' }
       signal?.throwIfAborted()
-      const walk = walkFor(spelled.name, spelled.namespace)
+      const walk = walkFor(spelled.name, spelled.namespace, host)
       walk.waiting += 1
       try {
         return outcomeOf(await unlessAborted(walk.end, signal))
