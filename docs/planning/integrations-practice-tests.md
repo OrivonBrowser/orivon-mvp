@@ -11258,3 +11258,29 @@ PT-OGP-2d-3  A new version that adds a contract the node does not bear out refus
   Evidence:  A screenshot of the message and of the integration's page, and the answer of step 4, on each system
   Status:    open
 ````
+
+### OGP-3h The wallet popover shows a series being sent, with Stop, and how it ended
+
+````
+PT-OGP-3h-1  A series on a real node is listed at its step in the wallet popover, Stop ends it with the next transaction never sent, and the rows read whole, on Windows and macOS
+  Added:     2026-11-13, OGP-3h, branch wip/int-OGP-3h
+  Check:     That the page "Transactions in a row" of the wallet popover lists a series a site asked for at the step it is at while a real node holds its transaction, that Stop reads "stopping" until the transaction is mined and then "Stopped by you", that the node never receives the next transaction, and that every row's words and the Stop button fit the popover in the fonts of each system
+  Why here:  The specs run the popover on Linux in one window size against a chain on loopback that mines when told; only a real window shows how the rows wrap and where the Stop button sits at the fonts and sizes of Windows and macOS, and only a real node shows that a stop made while a transaction waits for a block leaves the node with that transaction alone
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, with an anvil devnet (no automatic mining) funded for the Account's address first in the Ethereum order. A localhost site that asks for the `series` group of ETH_0_1 and calls sendSeries with three transfers, one of them with a label of eighty characters
+  Steps:     1. Open the site, allow the `series` group, call sendSeries and press Send all. 2. Open the wallet popover from the toolbar and press the line "Sending transactions in a row (1)". 3. Read the row, then mine one block with `cast rpc evm_mine`, and read it again. 4. Press Stop, read the row, mine one more block and read it again. 5. Read `cast nonce <address>` and the node's log of the transactions it received
+  Expected:  Step 2: one row with the site's address, "Sending step 1 of 3." and, once the first transaction is out, "It is sent and waiting to be in a block.", and a Stop button. Step 3: the row reads "Sending step 2 of 3." without being asked again. Step 4: the row reads "Stopping: step 2 of 3 is already out, so it is waited for. Nothing after it will be sent." with no Stop button, then "Stopped by you after step 2 of 3." with "The rest were not sent." and the fees paid. Step 5: the node's count is 2 and it received two transactions of the series and no other; the site's label appears nowhere in the popover; no line is cut at the popover's edge and the Stop button is in view
+  Failure:   A row that keeps its step after a block (the popover is not told when a step moves); a third transaction in the node (a stop that was not read before the send); a Stop button that stays after the stop; any word of the site's label in a row (the row is drawn from the site's words instead of the browser's)
+  Evidence:  A screenshot of the popover at each of steps 2, 3 and 4 on both systems and the node's log
+  Status:    open
+
+PT-OGP-3h-2  The page of series with twenty rows scrolls inside the popover and still reaches Stop on the first one, on Windows and macOS
+  Added:     2026-11-13, OGP-3h, branch wip/int-OGP-3h
+  Check:     That when more series are kept than the popover can show at once, the page scrolls inside the popover, the one still being sent is the first row whatever came after it, and the note about older series that are not shown reads whole at the end
+  Why here:  The unit tests count rows and the visual specs draw three; only a real window at the fonts of Windows and macOS shows whether a page of twenty rows is cut at the window's bottom edge, whether the popover grows past the window or scrolls, and whether the note under the last row is reached
+  Setup:     The setup of PT-OGP-3h-1, and a site that calls sendSeries with one transfer twenty-two times, each after the one before is over, then once more with three transfers held out of every block by the node
+  Steps:     1. Run the twenty-two short series to their end, then the held one. 2. Open the wallet popover and press the line that leads to the series. 3. Read the first row, then scroll the popover to its end and read the last row and the note under it. 4. Scroll back and press Stop on the first row
+  Expected:  Step 3: the first row is the one being sent, with Stop; twenty rows are drawn and the note says that three older series are not shown; the popover is no taller than the window and scrolls. Step 4: the first row starts with "Stopping:" and the rows under it do not move
+  Failure:   A popover taller than the window with its last rows out of reach; a Stop button on a row that is over; the held series placed among the finished ones
+  Evidence:  A screenshot at the top and at the end of the popover on both systems
+  Status:    open
+````
