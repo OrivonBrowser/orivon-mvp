@@ -60,8 +60,12 @@ export interface SchemeAnswererDeps {
 }
 
 export interface SchemeAnswerer {
-  /** The one spelling the row gives `written`, as the host label of its origin will be made from. Throws a `ResolutionError`: `invalid-name` carrying the row's refusal. */
-  canonical: (scheme: string, written: string, signal?: AbortSignal, scope?: string) => Promise<string>
+  /**
+   * The one spelling the row gives `written`, as the host label of its origin will be made from. `partition` is the page the request was stamped for: the call
+   * is counted in that profile space, so a page that asks for many spellings fills its own queue and no other page's; the row is told a key that is new each time.
+   * Without one the call is counted in the space shared by every request no page was stamped on. Throws a `ResolutionError`: `invalid-name` carrying the row's refusal.
+   */
+  canonical: (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string) => Promise<string>
   /**
    * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
    * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
@@ -81,9 +85,11 @@ interface Load {
   readonly scope: string | undefined
 }
 
-/** The share of every load that has no profile space, and the one of the spellings asked for an address typed or linked, which no space asked. */
+/** The share of every load that has no profile space, and the one of the spellings asked for a request no page was stamped on. */
 const NO_SPACE = ''
 const SPELLINGS = '\nspellings'
+/** Whether the profile space is one that many pages share, so that its calls are not "for this page". */
+const sharedSpace = (space: string): boolean => space === NO_SPACE || space === SPELLINGS
 
 export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, budget: shared }: SchemeAnswererDeps): SchemeAnswerer {
   const salt = given ?? randomBytes(32).toString('hex')
@@ -117,7 +123,7 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
           default: throw unavailable(`${nameOf(claim)} could not answer (${error.code})`)
         }
       }
-      if (error instanceof RowBusy) throw unavailable(`${nameOf(claim)} is answering as many calls for this page as it can`)
+      if (error instanceof RowBusy) throw unavailable(`${nameOf(claim)} is answering as many calls ${sharedSpace(load.space) ? '' : 'for this page '}as it can`)
       if (expired.signal.aborted && signal?.aborted !== true) throw unavailable(`${nameOf(claim)} did not answer in time`)
       throw error
     } finally {
@@ -144,11 +150,11 @@ export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, bud
   }
 
   return {
-    async canonical (scheme, written, signal, scope) {
+    async canonical (scheme, written, signal, scope, partition) {
       const claim = claimOf(scheme)
       if (claim === undefined) throw new NoIntegrationNow(scheme)
-      // A name that is asked only to find its spelling keeps no space: nothing it is asked is filed under a key the row has seen.
-      return await canonicalFor(claim, written, { space: SPELLINGS, key: randomBytes(32).toString('base64url'), scope }, signal)
+      // A name that is asked only to find its spelling keeps nothing: it is counted in its page's space, and told a key no other call has.
+      return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope }, signal)
     },
     async mount (scheme, name, partition, signal, progress, scope, route = 'direct') {
       const claim = claimOf(scheme)

@@ -158,9 +158,11 @@ egress, section Reach in [`integration-hosting.md`](integration-hosting.md)), ru
 browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
 It is exclusive per scheme: the row added beside the active one for a scheme is idle, and choosing it asks 'Open `<scheme>://`
 addresses with <name>?' first, then makes the old one idle. The offer after an install or an update asks about each scheme alone. A scheme
-whose links an app opens now, the program the system hands them to or an app the person chose, is added idle and asks 'Open `<scheme>:`
-links in the browser with <name>?', saying which app has them and that they would open in the browser through the integration instead;
-nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. The Integrations page lists the rows under Protocols, each as 'Opens
+whose links an app opens now (the program the system hands them to, an app the person chose) or that the person has the browser ask about each time
+is added idle and asks 'Open `<scheme>:` links in the browser with <name>?', saying which app has them and that they would open in the browser
+through the integration instead; a system that cannot say which program opens the scheme (no `xdg-mime`, a sandbox) counts as an app on this
+computer opening it, so a missing tool never lets a row take links unasked. The system is read before the registry changes, never inside the change.
+Nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. The Integrations page lists the rows under Protocols, each as 'Opens
 `<scheme>://` addresses'. A protocol is installed, tested and listed, and its active row, when it is not turned off or revoked,
 claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
 scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
@@ -517,9 +519,11 @@ such an entry; a declaration pinned elsewhere or run on the fly meets the same w
 browser already means something by (`http`, `https`, `file`, `data`, `blob`, `about`, `mailto`, `javascript` and the rest of the
 protocol layer's own list), every scheme starting `orivon`, Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
 schemes the external-link gate never hands to the system, the link schemes read with a grammar of their own (`magnet`,
-`bitcoin`, `nostr`), every scheme IANA lists as permanent or provisional (a pinned snapshot, `src/protocols/iana-uri-schemes.json`, refreshed from the
+`bitcoin`, `nostr`), every scheme IANA lists as permanent (a pinned snapshot, `src/protocols/iana-uri-schemes.json`, refreshed from the
 registry's CSV as the list of top-level domains is), the schemes Orivon registers itself (`crx`), and the schemes of the built-in
-protocols, read from their descriptors. IANA lists `web3` and `ar` as provisional and they are not reserved: the browser ships a row for `web3`, and `ar` is the Arweave team's own registration, a network an integration is the way to reach. The
+protocols, read from their descriptors. A scheme IANA lists as provisional or historical is not reserved (`hyper`, `dat`, `ssb`, `ens`, `matrix`,
+`otpauth`, `ar`, `web3` and the rest): any integration may serve the scheme of its network. What keeps the links an app opens now from moving
+unseen is the install, which names every scheme, and the question asked before a row takes a scheme an app holds (section Protocols). The
 lists that live in `src/main/` stay there, and a unit test holds each to be reserved.
 
 **Claimed schemes.** The scheme of the active, working row of a protocol (not turned off, not revoked) is claimed: it joins the

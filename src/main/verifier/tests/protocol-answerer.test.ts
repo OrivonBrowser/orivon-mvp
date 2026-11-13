@@ -1,8 +1,7 @@
 // What main answers the verifier host about the row of an address scheme: only while the row is the active, unrevoked one of that scheme in this registry,
 // as the verifier on behalf of the load, and a mount id only to the provider, host generation, scheme and profile space it was minted for.
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import type { CallProgressMessage, FromHost } from '../../../protocols/verifier-host/protocol.js'
-import { USE_LIMITS } from '../../../contracts/index.js'
 import { createProtocolAnswerer, MAX_BOUND_PROTOCOL_MOUNTS, MAX_PARTITION_PROTOCOL_CALLS } from '../protocol-answerer.js'
 
 type Message = Extract<FromHost, { type: 'protocol-call' }>
@@ -204,7 +203,6 @@ describe('answering the verifier host about the row of an address scheme', () =>
 })
 
 describe('the mounts and the calls of one row among the others\'', () => {
-  afterEach(() => { vi.useRealTimers() })
   const VICTIM = { handle: 'pvictim', scheme: 'web3', principal: 'integration:builtin:web3' }
   const HOSTILE = { handle: 'phostile', scheme: 'fixproto', principal: 'integration:https://evil.example#fix' }
   const PROVIDERS = [VICTIM, HOSTILE]
@@ -258,18 +256,61 @@ describe('the mounts and the calls of one row among the others\'', () => {
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS + 1)
   })
 
-  it('counts a call the router gave up waiting for against its space until the row\'s work could have ended, and no other failure', async () => {
-    vi.useFakeTimers()
-    let reading = 'timeout'
-    const { answerer, seen } = harness((call) => call.fn === 'mount' ? { mountId: 'm1', identity: null, problem: null, detail: null } : failure(reading))
+  /**
+   * A row whose work on a read outlives the wait for it: the router gives up at its deadline (`timeout`), or when the host cancels (`closed`), and the work
+   * ends when the test says.
+   */
+  function working (endsBy: 'timeout' | 'cancel') {
+    const ends: Array<() => void> = []
+    const answerer = createProtocolAnswerer({
+      call: async (_principal, _code, fn, _args, options) => {
+        if (fn === 'mount') return { mountId: 'm1', identity: null, problem: null, detail: null }
+        options.onWork?.(new Promise<void>((resolve) => { ends.push(resolve) }))
+        if (endsBy === 'timeout') throw failure('timeout')
+        return await new Promise((_resolve, reject) => { options.signal?.addEventListener('abort', () => { reject(failure('closed')) }, { once: true }) })
+      },
+      providerOf: () => PRINCIPAL
+    })
+    return { answerer, ends }
+  }
+
+  it('counts a call the router stopped waiting for against its space until the router lets go of the row\'s work for it', async () => {
+    const { answerer, ends } = working('timeout')
     await answerer.answer(mount(), 1)
     for (let index = 0; index < MAX_PARTITION_PROTOCOL_CALLS; index++) expect(await answerer.answer(read({ id: 10 + index }), 1)).toEqual({ ok: false, code: 'timeout' })
     expect(await answerer.answer(read({ id: 50 }), 1)).toEqual({ ok: false, code: 'limit' })
-    await vi.advanceTimersByTimeAsync(USE_LIMITS.maxCallMs)
+    ends[0]?.()
+    await Promise.resolve()
+    await Promise.resolve()
     expect(await answerer.answer(read({ id: 51 }), 1)).toEqual({ ok: false, code: 'timeout' })
-    reading = 'unavailable'
-    await vi.advanceTimersByTimeAsync(USE_LIMITS.maxCallMs)
+    expect(await answerer.answer(read({ id: 52 }), 1)).toEqual({ ok: false, code: 'limit' })
+  })
+
+  it('counts a call the host cancelled in the same way, so cancelled calls put no more work on the row than one space may have, and one that ended frees a place', async () => {
+    const { answerer, ends } = working('cancel')
+    await answerer.answer(mount(), 1)
+    const ids = Array.from({ length: MAX_PARTITION_PROTOCOL_CALLS }, (_, index) => 100 + index)
+    const calls = ids.map(async (id) => await answerer.answer(read({ id }), 1))
+    for (const id of ids) answerer.cancel(id)
+    expect(await Promise.all(calls)).toEqual(ids.map(() => ({ ok: false, code: 'closed' })))
+    for (let round = 0; round < 3; round++) expect(await answerer.answer(read({ id: 200 + round }), 1)).toEqual({ ok: false, code: 'limit' })
+    expect(ends).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS)
+    ends[0]?.()
+    await Promise.resolve()
+    await Promise.resolve()
+    const next = answerer.answer(read({ id: 300 }), 1)
+    answerer.cancel(300)
+    expect(await next).toEqual({ ok: false, code: 'closed' })
+    expect(ends).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS + 1)
+  })
+
+  it('gives a call back at once when no work was started for it, and when the work ended before the call did', async () => {
+    let reading = 'unavailable'
+    const { answerer, seen } = harness((call) => call.fn === 'mount' ? { mountId: 'm1', identity: null, problem: null, detail: null } : failure(reading))
+    await answerer.answer(mount(), 1)
     for (let index = 0; index < MAX_PARTITION_PROTOCOL_CALLS + 2; index++) expect(await answerer.answer(read({ id: 60 + index }), 1)).toEqual({ ok: false, code: 'unavailable' })
-    expect(seen.filter((call) => call.fn === 'read')).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS + 1 + MAX_PARTITION_PROTOCOL_CALLS + 2)
+    reading = 'invalid'
+    expect(await answerer.answer(read({ id: 70 }), 1)).toEqual({ ok: false, code: 'invalid' })
+    expect(seen.filter((call) => call.fn === 'read')).toHaveLength(MAX_PARTITION_PROTOCOL_CALLS + 3)
   })
 })

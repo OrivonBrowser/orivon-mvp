@@ -69,7 +69,7 @@ describe('a protocol in a plan', () => {
 })
 
 describe('the schemes a protocol may claim', () => {
-  it.each(['https', 'http', 'data', 'file', 'about', 'blob', 'mailto', 'chrome', 'orivon', 'orivonid', 'devtools', 'javascript', 'magnet', 'bitcoin', 'nostr', 'ftp', 'ws', 'wss', 'tel', 'urn', 'otpauth', 'steam', 'ethereum', 'ssh', 'git', 'crx'])('is refused the scheme %s, which the internet or Orivon already uses', async (scheme) => {
+  it.each(['https', 'http', 'data', 'file', 'about', 'blob', 'mailto', 'chrome', 'orivon', 'orivonid', 'devtools', 'javascript', 'magnet', 'bitcoin', 'nostr', 'ftp', 'ws', 'wss', 'tel', 'urn', 'crx'])('is refused the scheme %s, which the internet or Orivon already uses', async (scheme) => {
     expect(await codesOf(protocol([scheme]))).toEqual(['reserved-scheme'])
   })
 
@@ -84,8 +84,8 @@ describe('the schemes a protocol may claim', () => {
     expect(refusals[0]?.words).toBe('https is not an address scheme an integration can serve here: the internet or Orivon already uses it.')
   })
 
-  it('may claim web3, which IANA lists as provisional and which the browser ships a row for', async () => {
-    expect(await codesOf(protocol(['web3']))).toEqual([])
+  it.each(['web3', 'hyper', 'dat', 'ssb', 'dweb', 'lbry', 'ens', 'matrix', 'ar', 'otpauth', 'steam', 'ethereum', 'ssh', 'git'])('may claim %s: IANA lists it as provisional or not at all, and an app that opens its links is asked about before the row takes them', async (scheme) => {
+    expect(await codesOf(protocol([scheme]))).toEqual([])
   })
 
   it.each(['Web3', '3web', 'web-3', 'web_3', 'web3:', 'a'.repeat(32), ''])('is refused the scheme %j, which cannot be the label of an address host', async (scheme) => {

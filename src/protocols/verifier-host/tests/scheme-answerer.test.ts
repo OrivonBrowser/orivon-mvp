@@ -29,6 +29,8 @@ function harness (script: Script, claim: SchemeClaim | null = CLAIM) {
   return { answerer, asked }
 }
 
+const tick = async (ms: number): Promise<void> => await new Promise((resolve) => { setTimeout(resolve, ms) })
+
 const canonicalThen = (rest: Script): Script => (ask) => ask.call.fn === 'canonical' ? { name: ask.call.name.toLowerCase(), refusal: null } : rest(ask)
 
 describe('canonical', () => {
@@ -75,6 +77,52 @@ describe('canonical', () => {
       const { answerer } = harness(() => answer)
       await expect(answerer.canonical('fixproto', 'hello')).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
     }
+  })
+})
+
+describe('canonical, for the addresses typed or linked', () => {
+  /** A row that never answers a spelling, as one with a slow `canonical` and a flood of requests to the endpoint. */
+  const silent = (): ReturnType<typeof harness> => harness(() => new Promise(() => {}))
+  const pending = (answerer: ReturnType<typeof harness>['answerer'], partition: string | undefined, names: number): Promise<unknown>[] =>
+    Array.from({ length: names }, (_, index) => answerer.canonical('fixproto', `a${String(index)}`, undefined, undefined, partition).catch((error: unknown) => error))
+
+  it('asks in the space of the partition of the request, so the spellings one page queued do not take the places of another page\'s', async () => {
+    const { answerer, asked } = silent()
+    const flood = pending(answerer, 'https://evil.example', SPACE_CALLS_QUEUED + 4)
+    await tick(20)
+    void answerer.canonical('fixproto', 'victim', undefined, undefined, 'https://victim.example').catch(() => undefined)
+    await tick(20)
+    expect(asked.some((ask) => ask.call.fn === 'canonical' && ask.call.name === 'victim')).toBe(true)
+    const refused = (await Promise.race([Promise.all(flood.slice(SPACE_CALLS_QUEUED)), tick(50).then(() => [])]))
+    expect(refused).toHaveLength(4)
+    expect(refused[0]).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('says the row is busy with this page\'s calls only when the space is the page\'s own', async () => {
+    const { answerer } = silent()
+    const mine = await Promise.race([Promise.all(pending(answerer, 'https://evil.example', SPACE_CALLS_QUEUED + 1).slice(SPACE_CALLS_QUEUED)), tick(50).then(() => [])]) as Error[]
+    expect(mine[0]?.message).toBe('Fixture Protocol is answering as many calls for this page as it can')
+    const shared = silent()
+    const nobody = await Promise.race([Promise.all(pending(shared.answerer, undefined, SPACE_CALLS_QUEUED + 1).slice(SPACE_CALLS_QUEUED)), tick(50).then(() => [])]) as Error[]
+    expect(nobody[0]?.message).toBe('Fixture Protocol is answering as many calls as it can')
+  })
+
+  it('keeps one space for the spellings of requests no partition is stamped on', async () => {
+    const { answerer, asked } = silent()
+    void pending(answerer, undefined, SPACE_CALLS_QUEUED + 4)
+    await tick(20)
+    void answerer.canonical('fixproto', 'victim').catch(() => undefined)
+    await tick(20)
+    expect(asked.some((ask) => ask.call.fn === 'canonical' && ask.call.name === 'victim')).toBe(false)
+  })
+
+  it('tells the row a key that is new each time, never the key of the space it is counted in', async () => {
+    const { answerer, asked } = harness(() => ({ name: 'hello', refusal: null }))
+    await answerer.canonical('fixproto', 'hello', undefined, undefined, 'https://a.example')
+    await answerer.canonical('fixproto', 'hello', undefined, undefined, 'https://a.example')
+    await answerer.mount('fixproto', 'hello', 'https://a.example', undefined, undefined).catch(() => undefined)
+    const [first, second, mounted] = asked.map((ask) => ask.partition)
+    expect(new Set([first, second, mounted]).size).toBe(3)
   })
 })
 
@@ -174,8 +222,6 @@ describe('mount', () => {
     await Promise.all(files)
   })
 })
-
-const tick = async (ms: number): Promise<void> => await new Promise((resolve) => { setTimeout(resolve, ms) })
 
 describe('many pages asking one row', () => {
   afterEach(() => { vi.useRealTimers() })

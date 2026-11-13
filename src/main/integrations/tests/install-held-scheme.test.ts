@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
+import { add } from '../../../integrations/registry-edit.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
 import type { NodeHosting } from '../node-hosting.js'
+import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { createProtocolReplace } from '../protocol-replace.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { ORIGIN, createRig, pressed } from './install-rig.js'
@@ -70,6 +72,40 @@ describe('a protocol row added for a scheme an app opens the links of', () => {
     expect(rowsOf(made, 'first')).toEqual([['chatnet', 'idle']])
   })
 
+  it('starts idle when the system cannot say which program opens the scheme, and a scheme it can say nobody opens starts in use', async () => {
+    const made = start({ site: { integrations: [protocol('tg', 'chatnet')], files } })
+    const cannotSay = async (scheme: string): Promise<string | undefined> => { if (scheme === 'tg') throw new Error('xdg-mime: not found'); return undefined }
+    expect(await updatesRig(made, { nodes, systemApp: cannotSay }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['tg', 'idle'], ['chatnet', 'on']])
+  })
+
+  it('starts idle when the person has the browser ask about the scheme each time, with no program of the system involved', async () => {
+    const made = start({ site: { integrations: [protocol('tg', 'chatnet')], files } })
+    const asking = made.integrations.change((rows) => add(rows, askEachTimeRow('tg')))
+    expect(asking.ok).toBe(true)
+    expect(await updatesRig(made, { nodes }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['tg', 'idle'], ['chatnet', 'on']])
+  })
+
+  it('reads the system before the registry changes and never inside the change, so a slow system holds nothing up', async () => {
+    const made = start({ site: { integrations: [protocol('tg', 'chatnet')], files } })
+    const order: string[] = []
+    const change = made.integrations.change.bind(made.integrations)
+    made.integrations.change = ((edit: Parameters<typeof change>[0]) => change((rows) => { order.push('change'); return edit(rows) })) as typeof change
+    const slow = async (scheme: string): Promise<string | undefined> => {
+      order.push(`read ${scheme}`)
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      order.push(`done ${scheme}`)
+      return scheme === 'tg' ? 'Telegram Desktop' : undefined
+    }
+    expect(await updatesRig(made, { nodes, systemApp: slow }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    expect(rowsOf(made)).toEqual([['tg', 'idle'], ['chatnet', 'on']])
+    const firstChange = order.indexOf('change')
+    expect(firstChange).toBeGreaterThan(-1)
+    expect(order.slice(0, firstChange).sort()).toEqual(['done chatnet', 'done tg', 'read chatnet', 'read tg'])
+    expect(order.slice(firstChange)).not.toContainEqual(expect.stringMatching(/^(read|done) /u))
+  })
+
   it('is in use at once when no app opens the links of its scheme, as it was before the system was asked', async () => {
     const made = start({ site: { integrations: [protocol('tg')], files } })
     const up = updatesRig(made, { nodes })
@@ -89,5 +125,14 @@ describe('an update that makes a protocol serve another scheme', () => {
     expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'idle']])
     expect(offered).toHaveBeenCalledOnce()
     expect(offered.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#chat`, key: 'tg' }])
+  })
+
+  it('adds the row for a scheme idle when the system cannot say which program opens it', async () => {
+    const made = start({ site: { integrations: [protocol('chatnet')], files } })
+    expect(await updatesRig(made, { nodes }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg')], files })
+    const cannotSay = async (): Promise<string | undefined> => { throw new Error('xdg-mime: not found') }
+    expect(await updatesRig(made, { nodes, systemApp: cannotSay }).updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'idle']])
   })
 })

@@ -48,14 +48,12 @@ export const NEVER_EXTERNAL_SCHEMES: readonly string[] = [
 export const OWN_GRAMMAR_SCHEMES: readonly string[] = ['magnet', 'bitcoin', 'nostr']
 
 /**
- * The schemes of the IANA URI Schemes registry, as a pinned snapshot in `iana-uri-schemes.json`: what means something outside the browser is
- * checked against it as namespaces are against the ICANN top-level domains. Refresh the file from the registry's CSV, as its `source` says,
- * keeping the rows whose status is Permanent or Provisional.
+ * The schemes IANA lists as permanent, as a pinned snapshot in `iana-uri-schemes.json`: what means something outside the browser is checked
+ * against it as namespaces are against the ICANN top-level domains. Refresh the file from the registry's CSV, as its `source` says, keeping
+ * the rows whose status is Permanent. A provisional scheme is registered by the program that handles it and stays open to an integration:
+ * the person is asked before a row takes the links an app opens now, which is what keeps that app's links from moving unseen.
  */
 export const IANA_PERMANENT_SCHEMES: ReadonlySet<string> = new Set(iana.permanent)
-
-/** The schemes IANA lists as provisional: registered by the program that handles them, so an app on a person's computer may already take their links. */
-export const IANA_PROVISIONAL_SCHEMES: ReadonlySet<string> = new Set(iana.provisional)
 
 /**
  * The schemes Orivon registers with Electron for its own pages (`registerInternalScheme` in `src/main/pages/internal-session.ts`, which a unit test
@@ -63,21 +61,9 @@ export const IANA_PROVISIONAL_SCHEMES: ReadonlySet<string> = new Set(iana.provis
  */
 export const REGISTERED_BY_ORIVON_SCHEMES: readonly string[] = ['crx']
 
-/**
- * The schemes of the rows the browser ships (the shipped declarations, which a unit test holds to this list). IANA lists one of them as
- * provisional and the browser serves it, so it stays open to a row of an integration, which may stand beside the shipped one, idle.
- */
-export const SCHEMES_OF_BUILT_IN_ROWS: readonly string[] = ['web3']
-
-/**
- * IANA's provisional registrations of a network an integration is the way to reach (`ar`, the Arweave team's own): no program has taken them
- * for something else, and reserving one would shut out the integration the scheme exists for. Anything else IANA lists is reserved.
- */
-export const LEFT_TO_INTEGRATIONS_SCHEMES: readonly string[] = ['ar']
-
 const FIXED_RESERVED_SCHEMES: ReadonlySet<string> = new Set([
   ...RESERVED_SCHEMES, 'chrome', 'devtools', 'view-source', ...NEVER_EXTERNAL_SCHEMES, ...OWN_GRAMMAR_SCHEMES, ...REGISTERED_BY_ORIVON_SCHEMES,
-  ...IANA_PERMANENT_SCHEMES, ...[...IANA_PROVISIONAL_SCHEMES].filter((scheme) => !SCHEMES_OF_BUILT_IN_ROWS.includes(scheme) && !LEFT_TO_INTEGRATIONS_SCHEMES.includes(scheme))
+  ...IANA_PERMANENT_SCHEMES
 ])
 
 /** Whether `scheme` is one of the fixed lists above or starts with a reserved prefix. The schemes a built-in descriptor serves are not in it: `isReservedScheme` in `src/integrations/reserved.ts` adds them. */

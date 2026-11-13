@@ -3,9 +3,10 @@
 //
 // A body in chunks is read in slices by offset, as the host asks for it. The walk is the only way to learn where a chunk starts,
 // so it is kept: each chunk's place and next address are remembered, a slice walks on only as far as it needs, and the bodies of
-// the last few chunks are held for the slice that follows. A chunk that fell out of that window is read again and must come back
-// the same. The walk is bounded in count and bytes before each chunk is asked for, and ends on a loop. The body holds no way to read: every
-// slice brings the request of the call it serves and the signal that ends the slice, so a chunk is asked for by the call that needs it.
+// the first chunk and of the last few are held for the slice that follows. A chunk that fell out of that is read again and must come back
+// the same; `shed` lets go of every body and keeps the places, so a body that was let go of costs one read for each chunk a slice needs
+// and not a walk from the start. The walk is bounded in count and bytes before each chunk is asked for, and ends on a loop. The body holds no
+// way to read: every slice brings the request of the call it serves and the signal that ends the slice, so a chunk is asked for by the call that needs it.
 
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { concat, toHex } from './bytes.js'
@@ -25,9 +26,11 @@ export interface Piece {
 /** Reads the chunk `next` names, relative to the piece at `fromUrl`. */
 export type RequestChunk = (next: string, fromUrl: string) => Promise<Piece>
 
-/** What one slice reads with: how to ask for a chunk, and the signal after which it asks for none. */
+/** What one slice reads with: how to ask for a chunk, how to ask for the first again, and the signal after which it asks for none. */
 export interface ChunkReads {
   readonly request: RequestChunk
+  /** Reads the first chunk again, which no chunk names. A body that is never shed needs none. */
+  readonly first?: () => Promise<Piece>
   readonly signal?: AbortSignal
 }
 
@@ -55,17 +58,35 @@ export interface ChunkLimits {
 
 const DEFAULT_LIMITS: ChunkLimits = { maxChunks: LIMITS.chunks, maxBytes: LIMITS.chunkedBytes, windowBytes: LIMITS.windowBytes }
 
+/** What the place of a chunk costs: its strings, two bytes a character, and the record around them. */
+const placeCost = (entry: Entry): number => 2 * (entry.key.length + entry.url.length + (entry.next?.length ?? 0) + entry.digest.length) + LIMITS.positionBytes
+
 export class ChunkedBody {
   private readonly entries: Entry[] = []
   private readonly seen = new Set<string>()
   private readonly window = new Map<number, Uint8Array>()
   private windowHeld = 0
+  private placesHeld = 0
+  private firstBody: Uint8Array | null
   private known = 0
   private tail: Promise<unknown> = Promise.resolve()
 
-  constructor (private readonly first: Piece, private readonly limits: ChunkLimits = DEFAULT_LIMITS) {
+  constructor (first: Piece, private readonly limits: ChunkLimits = DEFAULT_LIMITS) {
     if (first.body.length > limits.maxBytes) throw new Web3Error('too-large', { what: 'total', limit: limits.maxBytes })
+    this.firstBody = first.body
     this.push(first)
+  }
+
+  /** The bytes held now: the first chunk, the window, and the places of every chunk walked. */
+  get held (): number {
+    return (this.firstBody?.length ?? 0) + this.windowHeld + this.placesHeld
+  }
+
+  /** Lets go of every body held and keeps where each chunk starts, so that a slice reads the chunks it needs again and walks no further than it did. */
+  shed (): void {
+    this.firstBody = null
+    this.window.clear()
+    this.windowHeld = 0
   }
 
   /** Whether the last chunk read names no other. */
@@ -106,7 +127,9 @@ export class ChunkedBody {
 
   private push (piece: Piece): void {
     const index = this.entries.length
-    this.entries.push({ start: this.known, length: piece.body.length, key: piece.key, url: piece.url, next: piece.next, digest: digestOf(piece.body) })
+    const entry: Entry = { start: this.known, length: piece.body.length, key: piece.key, url: piece.url, next: piece.next, digest: digestOf(piece.body) }
+    this.entries.push(entry)
+    this.placesHeld += placeCost(entry)
     this.seen.add(piece.key)
     this.known += piece.body.length
     if (index > 0) this.keep(index, piece.body)
@@ -134,16 +157,20 @@ export class ChunkedBody {
     return piece
   }
 
+  private async firstAgain (reads: ChunkReads): Promise<Piece> {
+    if (reads.first === undefined) throw new Web3Error('bad-answer', { reason: 'chunk-lost', step: 'chunk', chunk: 0 })
+    return await reads.first()
+  }
+
   private async bodyOf (index: number, fresh: ReadonlyMap<number, Uint8Array>, reads: ChunkReads): Promise<Uint8Array> {
-    if (index === 0) return this.first.body
-    const held = fresh.get(index) ?? this.window.get(index)
-    if (held !== undefined) return held
+    const held = index === 0 ? this.firstBody : fresh.get(index) ?? this.window.get(index)
+    if (held !== null && held !== undefined) return held
     const entry = this.entries[index] as Entry
-    const before = this.entries[index - 1] as Entry
     stopIfAborted(reads)
-    const piece = await reads.request(before.next as string, before.url)
+    const piece = index === 0 ? await this.firstAgain(reads) : await reads.request((this.entries[index - 1] as Entry).next as string, (this.entries[index - 1] as Entry).url)
     if (piece.key !== entry.key || piece.next !== entry.next || digestOf(piece.body) !== entry.digest) throw new Web3Error('bad-answer', { reason: 'chunk-changed', step: 'chunk', chunk: index })
-    this.keep(index, piece.body)
+    if (index === 0) this.firstBody = piece.body
+    else this.keep(index, piece.body)
     return piece.body
   }
 }

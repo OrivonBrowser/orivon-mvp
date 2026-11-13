@@ -1,11 +1,13 @@
 // The program the operating system hands the links of a scheme to, read before a protocol integration takes those links into the
-// browser. Nothing here loads Electron: the caller hands over how the system is asked.
+// browser. Nothing here loads Electron beyond its type: the caller hands over how the system is asked.
 //
 // Test builds only: ORIVON_TEST_SYSTEM_LINK_APPS=tg=Telegram Desktop,otpauth=Authenticator stands the system's table in with those
-// pairs, so an end-to-end run never depends on which programs the machine has installed. Gated on the compiled-in flag the developer
-// grant uses (../dev/dev-grant.ts): scripts/check-dev-grant-absent.mjs looks for the variable's name in an ordinary build.
+// pairs (a name of ? stands in a system that cannot say), and with none given stands in no program at all, so an end-to-end run never
+// depends on which programs the machine has installed. Gated on the compiled-in flag the developer grant uses (../dev/dev-grant.ts):
+// scripts/check-dev-grant-absent.mjs looks for the variable's name in an ordinary build.
 import type { App } from 'electron'
 import type { SystemApp } from '../integrations/scheme-holder.js'
+import { linuxLinkApp, realLinuxLinkHost } from './linux-link-handler.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -22,34 +24,54 @@ export function parseSystemLinkApps (raw: string | undefined): ReadonlyMap<strin
   return apps
 }
 
-/** Undefined outside a test build, where SEAM_ENABLED is a literal `false` and this whole branch is dead code. */
+/**
+ * Undefined outside a test build, where SEAM_ENABLED is a literal `false` and this whole branch is dead code. A test build with no pairs given
+ * has none, so the machine's own table, or a missing xdg-mime, never decides whether a run is asked a question.
+ */
 export function testSystemLinkApps (env: NodeJS.ProcessEnv = process.env): ReadonlyMap<string, string> | undefined {
   if (!SEAM_ENABLED) return undefined
-  const raw = env['ORIVON_TEST_SYSTEM_LINK_APPS']
-  return raw === undefined ? undefined : parseSystemLinkApps(raw)
+  return parseSystemLinkApps(env['ORIVON_TEST_SYSTEM_LINK_APPS'])
 }
 
 export interface SystemLinkAppsHost {
-  /** The system's own answer for a URL (`app.getApplicationNameForProtocol`): a name, or an empty string when nothing handles it. */
-  readonly nameFor: (url: string) => string
+  /** The system's own answer for a scheme: the program's name, or an empty string when nothing handles it. Rejects when the system cannot say. */
+  readonly nameFor: (scheme: string) => Promise<string> | string
   /** The browser's own name, so a scheme the browser is registered for is not read as another program's. Read when a scheme is asked about. */
   readonly ownName: () => string
   /** A test build's pairs, which replace the system's answer. */
   readonly test?: ReadonlyMap<string, string> | undefined
 }
 
+/** The name a test build gives a scheme to stand in a system that cannot say. */
+const CANNOT_SAY = '?'
+
 /** Whether `name` is the browser itself, as the system spells it (a `.desktop` suffix on Linux, another case). */
 const isOwnName = (name: string, own: string): boolean => own !== '' && name.toLowerCase().includes(own.toLowerCase())
 
-/** Reads the program the system hands the links of a scheme to; a system that cannot say, or names the browser itself, is nobody. */
+/**
+ * Reads the program the system hands the links of a scheme to; a system that names nothing, or names the browser itself, is nobody. A system
+ * that cannot say rejects, and the caller (`readSystemApps`) counts the scheme as held.
+ */
 export function systemLinkApps (host: SystemLinkAppsHost): SystemApp {
-  return (scheme) => {
-    if (host.test !== undefined) return host.test.get(scheme)
-    const name = host.nameFor(`${scheme}://`).trim()
+  return async (scheme) => {
+    if (host.test !== undefined) {
+      const name = host.test.get(scheme)
+      if (name === CANNOT_SAY) throw new Error('the test system cannot say')
+      return name
+    }
+    const name = (await host.nameFor(scheme)).trim()
     return name === '' || isOwnName(name, host.ownName()) ? undefined : name
   }
 }
 
-/** The reader over the running app: the system's table, or a test build's pairs. */
+/**
+ * The reader over the running app: the system's table, or a test build's pairs. Linux asks `xdg-mime` apart from the main thread
+ * (`linux-link-handler.ts`); Windows and macOS ask the registry or Launch Services through Electron, which answer at once from a table
+ * the system keeps and throw when they cannot.
+ */
 export const systemLinkAppsOf = (app: Pick<App, 'getApplicationNameForProtocol' | 'getName'>): SystemApp =>
-  systemLinkApps({ nameFor: (url) => app.getApplicationNameForProtocol(url), ownName: () => app.getName(), test: testSystemLinkApps() })
+  systemLinkApps({
+    nameFor: async (scheme) => process.platform === 'linux' ? await linuxLinkApp(realLinuxLinkHost(), scheme, app.getName()) : app.getApplicationNameForProtocol(`${scheme}://`),
+    ownName: () => app.getName(),
+    test: testSystemLinkApps()
+  })

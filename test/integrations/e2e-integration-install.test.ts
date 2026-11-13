@@ -31,6 +31,8 @@ import { feedCid, feedText } from './catalogue-support.js'
 const SITE = 'scoresite.eth'
 const PROVIDER = 'scoreprov.eth'
 const ORIGIN = `https://${SITE}`
+/** The grant records of the site under test: a fresh profile already holds the records of the rows the browser ships. */
+const siteGrants = (userData: string) => readStoredGrants(userData).filter((record) => record.origin === ORIGIN)
 const TRADE = `TRADE_0_1@${SITE}`
 const IDS = ['score', 'catalogue', 'search', 'trade']
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 300_000
@@ -129,7 +131,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       check(`only the row the site marked optional has a switch, and it starts on (${JSON.stringify(switches)})`, switches.length === 1 && switches[0]?.on === true)
       await answerQuestion(app, 'Cancel')
       check('Cancel is an outcome of cancelled', (await outcome(app, 1)).outcome === 'cancelled')
-      check('nothing is added', installedIds(userData).length === 0 && readStoredGrants(userData).length === 0)
+      check('nothing is added', installedIds(userData).length === 0 && siteGrants(userData).length === 0)
       check('no file of the site was kept', !existsSync(join(bundleDirectory(userData), 'pin.json')))
 
       // Add to browser with the optional row switched off.
@@ -142,7 +144,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       check(`all four are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 4)
       check('the person was asked once, and no second question is open', await waitFor(() => questionGone(app!), 5_000))
       check(`the rows are in the registry (${JSON.stringify(installedIds(userData))})`, JSON.stringify(installedIds(userData)) === JSON.stringify(IDS.map((id) => `${ORIGIN}#${id}`).sort()))
-      const records = readStoredGrants(userData)
+      const records = siteGrants(userData)
       check(`each has a record with the hash of its declaration and the bundle (${records.length})`, records.length === 4 && records.every((record) => /^[0-9a-f]{64}$/.test(record.declarationHash) && record.bundleHash === added.bundleHash))
       check('the switch left off is recorded off', records.find((record) => record.declarationId === 'search')?.grants.find((grant) => grant.id === 'background')?.on === false)
       check(`the code it uses is granted to the integration, not to its site (${JSON.stringify(codesOf(userData, 'score'))})`, JSON.stringify(codesOf(userData, 'score')) === JSON.stringify(['ETH_NET_0_1_READONLY.read']) && heldBy(userData, ORIGIN).length === 0)
@@ -158,7 +160,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       // Removing one integration clears what it held and leaves the others and the files they run from.
       await startRemoval(app, 'score')
       check('removing the score provider succeeds', (await removal(app, 1)).ok === true)
-      check('its row, its record and its code grants are gone', !installedIds(userData).includes(`${ORIGIN}#score`) && readStoredGrants(userData).every((record) => record.declarationId !== 'score') && codesOf(userData, 'score').length === 0)
+      check('its row, its record and its code grants are gone', !installedIds(userData).includes(`${ORIGIN}#score`) && siteGrants(userData).every((record) => record.declarationId !== 'score') && codesOf(userData, 'score').length === 0)
       check('the others and the site\'s files stay', installedIds(userData).length === 3 && existsSync(join(bundleDirectory(userData), 'pin.json')))
       // Adding it back asks again and starts with nothing it held before.
       await startInstall(app, ['score'])
@@ -173,15 +175,15 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
         await startRemoval(app, id)
         await removal(app, index + 2)
       }
-      check('nothing of the site is left', installedIds(userData).length === 0 && readStoredGrants(userData).length === 0 && !existsSync(bundleDirectory(userData)))
+      check('nothing of the site is left', installedIds(userData).length === 0 && siteGrants(userData).length === 0 && !existsSync(bundleDirectory(userData)))
 
       // Add everything again, keeping the profile for the next phase.
       await startInstall(app)
       await answerQuestion(app, 'Add to browser')
       const kept = await outcome(app, 5)
       check('everything is added again', kept.outcome === 'installed' && kept.ids?.length === 4)
-      const pinned = readStoredGrants(userData).map((record) => record.bundleHash)
-      const declared = readStoredGrants(userData).map((record) => record.declarationHash)
+      const pinned = siteGrants(userData).map((record) => record.bundleHash)
+      const declared = siteGrants(userData).map((record) => record.declarationHash)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       await closeElectron(app, { keepProfile: true })
       app = undefined
@@ -194,7 +196,7 @@ it('[app:integration-install-asks-once] [app:integration-remove-clears-grants] [
       const changed = await outcome(app, 1)
       check(`the changed declaration is not added, and the reason is said (${JSON.stringify(changed)})`, changed.outcome === 'refused' && changed.refusals?.[0]?.code === 'declared-differently' && /older version/.test(changed.refusals?.[0]?.words ?? ''))
       check('no question was asked', await questionGone(app))
-      check('the records still hold the hashes the person accepted, and the bundle they accepted', JSON.stringify(readStoredGrants(restored).map((record) => record.declarationHash)) === JSON.stringify(declared) && JSON.stringify(readStoredGrants(restored).map((record) => record.bundleHash)) === JSON.stringify(pinned))
+      check('the records still hold the hashes the person accepted, and the bundle they accepted', JSON.stringify(siteGrants(restored).map((record) => record.declarationHash)) === JSON.stringify(declared) && JSON.stringify(siteGrants(restored).map((record) => record.bundleHash)) === JSON.stringify(pinned))
       check('the row keeps the name it was accepted under', readInstalledEntries(restored).find((entry) => entry.id === `${ORIGIN}#score`)?.name === 'Site score')
       check('the files held for it are those of the version accepted', readdirSync(bundleDirectory(restored)).includes('pin.json'))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
@@ -234,7 +236,7 @@ it('refuses an install while the list of installed integrations is one another v
       check('no question was opened', await questionGone(app))
       check('the list is byte for byte what the newer version wrote', readFileSync(file, 'utf8') === NEWER_INSTALLED)
       check('a copy of it was set aside beside it', existsSync(`${file}.corrupt`) && readFileSync(`${file}.corrupt`, 'utf8') === NEWER_INSTALLED)
-      check('nothing was added, no record was written and no file of the site was kept', readStoredGrants(userData).length === 0 && !existsSync(join(userData, 'integrations', 'grants.json')) && !existsSync(bundleDirectory(userData)))
+      check('nothing was added, no record of the site was written and no file of the site was kept', siteGrants(userData).length === 0 && !existsSync(bundleDirectory(userData)))
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
 
       // Moved away, which a new list does from Health, the next start has no list and the install is asked as usual.

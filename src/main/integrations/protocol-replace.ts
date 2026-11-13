@@ -1,6 +1,6 @@
 // Making a protocol integration the one that opens the addresses of a scheme. It serves every page of the scheme and Orivon does not check
 // what it sends, so it takes the place of the row in use only on the person's answer, a second press. The row it replaces stays installed
-// and idle, one click back. A scheme whose links an app opens now, one the system hands over or one the person chose, is asked about
+// and idle, one click back. A scheme whose links an app opens now (one the system hands over or one the person chose), or the browser asks about each time, is asked about
 // the same way, since its links then open in the browser instead. A row the browser ships is asked about exactly as an installed one is:
 // only where it came from differs.
 import { offeringSite } from '../../integrations/claimed-schemes.js'
@@ -10,7 +10,7 @@ import type { EntryRef, IntegrationEntry } from '../../integrations/registry-mod
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { DomainReply } from './integrations-domain.js'
 import type { IntegrationsService } from './integrations-service.js'
-import { holderWords, schemeHolder } from './scheme-holder.js'
+import { holderWords, readSystemApps, schemeHolder } from './scheme-holder.js'
 import type { SchemeHolder, SystemApp } from './scheme-holder.js'
 
 const KEEP = 0
@@ -23,7 +23,7 @@ export interface ProtocolReplaceDeps {
   readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
   /** Why Orivon turned a row off, if it did. */
   readonly turnedOff: (entry: IntegrationEntry) => boolean
-  /** The program the system hands a scheme's links to. Absent, only an app the person chose counts as holding them. */
+  /** The program the system hands a scheme's links to. Absent, only an app the person chose, or the browser asking each time, counts as holding them. */
   readonly systemApp?: SystemApp
 }
 
@@ -93,7 +93,8 @@ export function createProtocolReplace (deps: ProtocolReplaceDeps): ProtocolRepla
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
     } else if (row.state !== 'on') {
       // No protocol row serves the scheme yet, so its links still go where they went: to the app that holds them.
-      const holder = schemeHolder(deps.service.entries(), row.key, deps.systemApp)
+      const apps = await readSystemApps(deps.systemApp, [row.key])
+      const holder = schemeHolder(deps.service.entries(), row.key, apps)
       if (holder !== undefined) {
         const answer = await ask(takeLinksQuestion(row, holder))
         if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${row.key}: links stay with ${holder.name}.` }

@@ -15,7 +15,7 @@ answers: `canonical` (the one spelling of a name), `mount` (what one page load r
 | [`host.ts`](host.ts), [`url.ts`](url.ts), [`canonical.ts`](canonical.ts), [`percent.ts`](percent.ts) | The address: host, chain, path, query; references resolved against it; the one canonical spelling |
 | [`mode.ts`](mode.ts), [`manual.ts`](manual.ts), [`auto.ts`](auto.ts), [`auto-args.ts`](auto-args.ts), [`resource.ts`](resource.ts) | The resolve mode and each mode's request and answer |
 | [`read.ts`](read.ts), [`answer.ts`](answer.ts), [`chunks.ts`](chunks.ts), [`headers.ts`](headers.ts), [`encoding.ts`](encoding.ts) | One read into an `Answer`: status, headers, size, and slices of the body, followed through its chunks |
-| [`mount.ts`](mount.ts), [`memo.ts`](memo.ts), [`budget.ts`](budget.ts), [`reader.ts`](reader.ts) | What a mount keeps, work shared by the readers that wait for it, the one byte budget over the mounts of a client, and the pinned view of the chain |
+| [`mount.ts`](mount.ts), [`memo.ts`](memo.ts), [`shared-work.ts`](shared-work.ts), [`budget.ts`](budget.ts), [`reader.ts`](reader.ts) | What a mount keeps, work shared by the readers that wait for it and the chain it goes through while one waits, the one byte budget over the mounts of a client, and the pinned view of the chain |
 | [`abi.ts`](abi.ts), [`abi-decode.ts`](abi-decode.ts), [`eth-address.ts`](eth-address.ts), [`bytes.ts`](bytes.ts), [`mime.ts`](mime.ts) | ABI types, encoding and decoding with the budget below; EIP-55; hex and UTF-8; media types and a sniff |
 | [`limits.ts`](limits.ts), [`errors.ts`](errors.ts), [`words.ts`](words.ts) | Every bound; the twelve error codes; the words a failure is shown in and the problem a mount reports |
 | [`ethstorage/`](ethstorage/README.md) | A file kept in EthStorage's blob storage: what Ethereum holds of it, each piece fetched through an injected `fetch` and checked against the hash Ethereum holds |
@@ -71,17 +71,30 @@ the body is not encoded.
 the client serves the bytes as they came and the header beside them, and refuses a name a browser does not undo
 (`unsupported-encoding`). A body that inflates a thousand-fold costs the client its compressed size.
 
-**Shared work lasts as long as some caller waits for it.** A read's answer is kept by path and query and joined by every read that
-asks for it while it is under way, and a failure is forgotten so the next read asks again. A caller's signal only stops that caller
-waiting, so a second reader of the same page does not lose the answer the first gave up on; when the last caller has gone, or the mount
-ends (`mount.close()`), the work is told to stop, so a file that EthStorage's server is still being asked for, or a hash Ethereum is
-still being asked for, is not fetched for nobody. The work goes through the chain of the call that started it.
+**Shared work lasts as long as some caller waits for it, and `LIMITS.workGraceMs` after.** A read's answer is kept by path and query and
+joined by every read that asks for it while it is under way, and a failure is forgotten so the next read asks again. A caller's signal only
+stops that caller waiting, so a second reader of the same page does not lose the answer the first gave up on. The work has no call of its own:
+[`shared-work.ts`](shared-work.ts) sends each request it makes through the chain of the newest reader that waits for it now (and sends it again
+through the next reader when the one that carried it left and the request failed), and each piece of a file in EthStorage is asked for only while
+some reader waits. When the last reader leaves, the work is parked for `LIMITS.workGraceMs`: it sends nothing, and keeps the pieces it already
+checked, so a read that comes in that time continues it under its own call and a retry of a file whose first read hit its deadline does not fetch
+or check a piece twice. When the time passes with no reader, or the mount ends (`mount.close()`), the work is told to stop, so a file that
+EthStorage's server is still being asked for, or a hash Ethereum is still being asked for, is not fetched for nobody. A mount parks at most
+`LIMITS.parkedWorks` works, each holding at most the pieces of one file, and the one parked longest ago is stopped for the next.
 
 **What the mounts of a client keep is one budget.** `LIMITS.keptBytes` is counted over the answers and the contracts a body's chunks name
 that every mount of the client holds, each for its bytes, its key and `LIMITS.entryBytes` for the objects around them, and the entry used
-longest ago goes first, whichever mount holds it. A mount keeps to `LIMITS.cacheBytes` besides. What goes is only what a mount kept: a read of it
-asks Ethereum again and is answered, so a page open for a long time never loses its mount to the memory other pages used. Closing a mount
-gives its bytes back.
+longest ago goes first, whichever mount holds it. A mount keeps to `LIMITS.cacheBytes` besides, met before the entry is added to the budget the
+mounts share. What goes is only what a mount kept: a read of it asks Ethereum again and is answered, so a page open for a long time never loses
+its mount to the memory other pages used. Closing a mount gives its bytes back.
+
+**An answer in chunks gives its bytes up before its places.** An answer counts what it holds now, which `ChunkedBody` reports: the bytes of the
+chunks it keeps and `LIMITS.positionBytes` with the strings of each place it knows (where a chunk starts, the next chunk's address and its digest).
+When the budget is over, entries used longest ago are first asked to give up their bytes and keep their places, then entries that still hold bytes are
+dropped, and last the ones down to their places. A slice that follows asks Ethereum for one chunk, not for every chunk before it: the first chunk is
+read again as the answer began and refused (`chunk-changed`) if the node now says it otherwise. So pages of other mounts that read a lot cost an
+answer in chunks its bytes, never its walk. An answer whose places alone do not fit the budget is dropped whole. There is no share per partition: the
+budget is one, and an entry that holds a long list of places can still push another's places out once every entry is down to places.
 
 **A name that keeps its files in EthStorage mounts as the directory it names.** A record that says `es-m:` and an address is a contract on
 Ethereum like any other; what differs is its files, which a node cannot read (see [`ethstorage/README.md`](ethstorage/README.md)). The
