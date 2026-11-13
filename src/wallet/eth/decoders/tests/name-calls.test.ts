@@ -353,7 +353,7 @@ describe('a call the declaration does not describe whole reads exactly as it doe
     }
   })
 
-  const wrong = (functionOf: NameCallFunction, data: Hex): void => alike(data, { entry: { ...ENTRY, functions: [functionOf] } })
+  const wrong = (functionOf: NameCallFunction, data: Hex, over: Partial<NameCallContext> = {}): void => alike(data, { entry: { ...ENTRY, functions: [functionOf] }, ...over })
 
   it('is a function the declaration fits to no shape: arguments of the wrong type, a part twice, a part the shape lacks, or a missing read', () => {
     wrong(fn('setTextRecord(bytes32,string,string)', 'set-record', [label, { role: 'account' }, { role: 'value', as: 'text' }], reads.text), set)
@@ -369,7 +369,7 @@ describe('a call the declaration does not describe whole reads exactly as it doe
   it('is a function whose read answers in a kind its shape does not draw: a holder that is text, a primary name that is an address, a token that stands for an address', () => {
     wrong(fn('reserve(bytes32)', 'claim-name', [label], { ...(reads.holder as NameCallRead), returns: 'text' }), call('reserve', [label32('alice')]))
     wrong(fn('setPrimary(bytes32)', 'set-primary', [label], { ...(reads.primary as NameCallRead), returns: 'address' }), call('setPrimary', [label32('alice')]))
-    wrong(fn('unwrap(uint256)', 'unwrap', [{ role: 'token' }], undefined, { ...(reads.nameOf as NameCallRead), returns: 'address' }), call('unwrap', [42n]))
+    wrong(fn('unwrap(uint256)', 'unwrap', [{ role: 'token' }], undefined, { ...(reads.nameOf as NameCallRead), returns: 'address' }), call('unwrap', [42n]), { nameOf: addrAnswer(OTHER) })
   })
 
   it('is any call when the declaration\'s chain is not a whole number', () => {
