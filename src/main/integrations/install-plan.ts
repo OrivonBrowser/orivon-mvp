@@ -23,7 +23,8 @@ import { SCHEME } from '../../protocols/protocol.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { netGrantId } from '../../standards/net-need.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals } from './account-checks.js'
 import { blockedWords } from './blocked-lists.js'
@@ -195,6 +196,21 @@ export interface PlannedGrant {
   readonly detail?: string
   /** The words are a sentence of their own, shown without the type before them. */
   readonly own?: boolean
+  /** An optional grant the question draws off: accepting the install never turns it on. Absent, an optional grant starts on. */
+  readonly startsOff?: true
+}
+
+/** The second line of the row of a server a protocol declares: an optional one says it is off, and both say why the integration asks. */
+const netDetail = (optional: boolean, why: string): string => optional ? `Off until you turn it on: ${why}` : why
+
+/** The grant of each server a protocol declares: one row each, in the declaration's order, an optional one starting off. */
+function netGrantsOf (declaration: Integration): readonly PlannedGrant[] {
+  if (declaration.type !== 'protocol') return []
+  return (declaration.net ?? []).map((need): PlannedGrant => {
+    const optional = need.optional === true
+    const row = netServerRow(need.server)
+    return { id: netGrantId(need.server), risk: row.risk, words: row.words, optional, ...(optional ? { startsOff: true as const } : {}), own: true, detail: netDetail(optional, need.why) }
+  })
 }
 
 export interface PlanItem {
@@ -311,6 +327,7 @@ export function grantsOf (declaration: Integration, standards: StandardsRead): r
     coins === undefined
       ? { id: declaration.type, risk: own.risk, words: own.words, optional: false, ...(declaration.type === 'account' ? { detail: ACCOUNT_DETAIL } : {}) }
       : { id: declaration.type, risk: own.risk, words: CRYPTO_WORDS(coins), optional: false, own: true },
+    ...netGrantsOf(declaration),
     ...(devices === undefined ? [] : [{ id: HID_GRANT_ID, risk: devices.risk, words: devices.words, optional: true }]),
     ...(declaration.background === true ? [{ id: BACKGROUND_GRANT_ID, risk: BACKGROUND_EXECUTION.risk, words: BACKGROUND_EXECUTION.words, optional: true }] : []),
     ...(sharing === undefined ? [] : [{ id: SHARE_GRANT_ID, risk: sharing, words: RESOURCE_SHARING_WORDS, optional: false }])

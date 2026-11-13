@@ -3,6 +3,7 @@
 // the origin they are said to come from. Imported by the build (which writes the manifest) and by the browser (which reads the row).
 import type { ProtocolIntegration } from '../contracts/index.js'
 import { RESERVED_HOST } from '../integrations/reserved-origin.js'
+import { ETHSTORAGE_HOST } from '../protocols/web3/ethstorage/pieces.js'
 
 /** The origin the bundle is served as: a name under the one the browser reserves for its own integrations (`src/integrations/reserved-origin.ts`). */
 export const WEB3_ORIGIN = `https://web3.${RESERVED_HOST}`
@@ -34,6 +35,9 @@ export const WEB3_DECLARATION: ProtocolIntegration = {
   entry: WEB3_ENTRY,
   schemes: [WEB3_SCHEME],
   loadingScreen: { title: 'Reading this page from Ethereum', detail: 'Asking your Ethereum nodes for the contract this address names.' },
+  net: [
+    { server: ETHSTORAGE_HOST, optional: true, why: 'Reads the files a web3:// address keeps in EthStorage, from its server, each piece checked against the hash Ethereum holds.' }
+  ],
   uses: [
     { code: ETHEREUM_CODE, why: 'Reads the contract a web3:// address names, and the address of a .eth name, from your Ethereum nodes.' },
     { code: NAMES_CODE, why: 'Looks up the name in a web3:// address, to find the contract that serves its website.' }

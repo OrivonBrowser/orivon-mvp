@@ -1,0 +1,86 @@
+// An update that names a server a protocol did not name before, or that makes an optional server required, asks again; an optional new
+// server is drawn off; a server dropped loses its grant; what the person switched stays.
+import { describe, expect, it } from 'vitest'
+import type { Integration, ProtocolIntegration } from '../../../contracts/index.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import type { IntegrationGrantItem } from '../../../integrations/grant-record.js'
+import { integrationWideningFrom } from '../../../loader/update-route.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { buildInstallPlan } from '../install-plan.js'
+import { netGrantsAfter } from '../update-apply.js'
+import { installedOf, planUpdate } from '../update-plan.js'
+import { describeUpdate, promptItemsOf } from '../update-prompt.js'
+import { manifestRead, planDeps } from './plan-support.js'
+import { ORIGIN, installed, seeded } from './support.js'
+
+const A = 'rpc.a.example:9545'
+const B = 'rpc.b.example:443'
+const protocol = (...net: readonly { server: string, optional?: boolean, why: string }[]): ProtocolIntegration =>
+  ({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html', ...(net.length === 0 ? {} : { net }) })
+const need = (server: string, optional = false): { server: string, optional?: boolean, why: string } => ({ server, ...(optional ? { optional: true } : {}), why: `Reaches ${server}.` })
+
+describe('what an update widens in the servers a protocol reaches', () => {
+  it('names the servers it did not name, and a server that was optional and is now required', () => {
+    expect(integrationWideningFrom(protocol(need(A, true)), protocol(need(A, true), need(B, true)))).toEqual({ id: 'fix', net: [B] })
+    expect(integrationWideningFrom(protocol(), protocol(need(A, true)))).toEqual({ id: 'fix', net: [A] })
+    expect(integrationWideningFrom(protocol(need(A, true)), protocol(need(A)))).toEqual({ id: 'fix', net: [A] })
+  })
+
+  it('names nothing for a server dropped, one made optional, or a rewritten why', () => {
+    expect(integrationWideningFrom(protocol(need(A), need(B)), protocol(need(A)))).toBeNull()
+    expect(integrationWideningFrom(protocol(need(A)), protocol(need(A, true)))).toBeNull()
+    expect(integrationWideningFrom(protocol(need(A)), protocol({ ...need(A), why: 'Another reason.' }))).toBeNull()
+  })
+})
+
+async function updateOf (before: ProtocolIntegration, after: ProtocolIntegration) {
+  const held = seeded(installed(before, 'fixproto'))
+  const deps = planDeps(manifestRead([after]), { integrations: { ...planDeps(manifestRead(undefined)).deps.integrations, entries: () => held } }).deps
+  const result = await buildInstallPlan(deps, { hintedUrl: ORIGIN })
+  if (!result.ok) throw new Error(result.refusal.words)
+  const row = { id: `${ORIGIN}#fix`, principal: integrationPrincipal(ORIGIN, 'fix') as NonNullable<ReturnType<typeof integrationPrincipal>>, declaration: before, declarationHash: declarationHashOf(before) }
+  return { deps, update: planUpdate(deps, [row], result.plan) }
+}
+
+describe('the question an update asks about a server', () => {
+  it('lists the grant of a new server, an optional one off and a required one fixed, and nothing for one it already holds', async () => {
+    const { update } = await updateOf(protocol(need(A, true)), protocol(need(A, true), need(B, true), need('c.example:443')))
+    const item = update.items[0]
+    expect(item).toMatchObject({ kind: 'widened', widening: { net: [B, 'c.example:443'] } })
+    expect(item?.grants.map((grant) => [grant.id, grant.optional, grant.startsOff])).toEqual([[`net:${B}`, true, true], ['net:c.example:443', false, undefined]])
+    expect(update.asks).toBe(true)
+  })
+
+  it('says in a line under the question that it now reaches a server it did not', async () => {
+    const { deps, update } = await updateOf(protocol(), protocol(need(A, true)))
+    expect(update.items[0]?.facts).toEqual([`It now reaches ${A}`])
+    const asked = describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items: promptItemsOf(deps.standards, update), asks: update.asks })
+    expect(asked.question.choices?.map((row) => row.message)).toContain(`Connects to ${A}`)
+    expect(asked.question.detail).toContain(`It now reaches ${A}`)
+  })
+
+  it('asks nothing for a declaration that only drops a server', async () => {
+    const { update } = await updateOf(protocol(need(A), need(B)), protocol(need(A)))
+    expect(update.items[0]?.kind).toBe('moved')
+    expect(update.asks).toBe(false)
+  })
+})
+
+const item = (id: string, optional: boolean, on: boolean): IntegrationGrantItem => ({ id, risk: 5, optional, on })
+
+describe('the record after an update that moved a protocol, for its servers', () => {
+  it('drops the grant of a server the declaration no longer names, and keeps the others as the person left them', () => {
+    const held = [item('protocol', false, true), item(`net:${A}`, true, true), item(`net:${B}`, true, false)]
+    expect(netGrantsAfter(held, protocol(need(B, true)))).toEqual([item('protocol', false, true), item(`net:${B}`, true, false)])
+  })
+
+  it('makes a grant the declaration now calls optional switchable, still on, and one it now requires fixed on', () => {
+    expect(netGrantsAfter([item(`net:${A}`, false, true)], protocol(need(A, true)))).toEqual([item(`net:${A}`, true, true)])
+    expect(netGrantsAfter([item(`net:${A}`, true, false)], protocol(need(A)))).toEqual([item(`net:${A}`, false, true)])
+  })
+
+  it('holds no server for a declaration that is no protocol, and leaves its other grants', () => {
+    const dashboard: Integration = { type: 'dashboard', id: 'home', name: 'Home' }
+    expect(netGrantsAfter([item('dashboard', false, true), item('background', true, false), item('net:x.example:443', true, true)], dashboard)).toEqual([item('dashboard', false, true), item('background', true, false)])
+  })
+})

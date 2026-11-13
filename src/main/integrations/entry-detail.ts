@@ -15,7 +15,8 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow } from '../../standards/risk-table.js'
+import { serverOfNetGrant } from '../../standards/net-need.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow } from '../../standards/risk-table.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
@@ -268,14 +269,24 @@ function typeWordsOf (entry: IntegrationEntry): string {
   return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
 }
 
+/** The server a grant names and the why the declaration gave for it, when the grant is one of a protocol's servers. */
+function netNeedOf (first: IntegrationEntry, id: string): { readonly server: string, readonly why: string | undefined } | undefined {
+  const server = serverOfNetGrant(id)
+  if (server === undefined) return undefined
+  const declared = first.declaration?.type === 'protocol' ? first.declaration.net?.find((need) => need.server === server) : undefined
+  return { server, why: declared?.why }
+}
+
 function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined, facts: DetailFacts): DetailGrant[] {
   return (grant?.grants ?? []).map((item) => {
     const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
     const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
+    const net = netNeedOf(first, item.id)
+    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : hid !== undefined ? hidAccessRow(hid).words : item.id,
-      ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }),
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : item.id,
+      ...(detail === undefined ? {} : { detail }),
       risk: item.risk,
       optional: item.optional,
       on: item.on

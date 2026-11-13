@@ -178,6 +178,16 @@ function newDeviceFilter (old: Integration, declaration: Integration): boolean {
   return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
 }
 
+/** The servers `declaration` names as a protocol that `old` did not name, or named only as optional while it now requires them. */
+function newServers (old: Integration, declaration: Integration): readonly string[] {
+  if (declaration.type !== 'protocol') return []
+  const was = old.type === 'protocol' ? old.net ?? [] : []
+  return (declaration.net ?? []).filter((need) => {
+    const prior = was.find((each) => each.server === need.server)
+    return prior === undefined || (prior.optional === true && need.optional !== true)
+  }).map((need) => need.server)
+}
+
 /** Stands for a score provider that omits `outputs`, which the format reads as every kind it defines. */
 const EVERY = 'every'
 
@@ -254,12 +264,14 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const was = new Set(suppliedBefore === EVERY ? [] : suppliedBefore)
   const provides = suppliedNow === EVERY ? (suppliedBefore === EVERY ? [] : ['every output']) : suppliedBefore === EVERY ? [] : suppliedNow.filter((item) => !was.has(item))
   const reachedBefore = new Set(reaches(installed))
+  const servers = newServers(installed, next)
   const widening: IntegrationWidening = {
     id: next.id,
     ...(next.background === true && installed.background !== true && { background: true as const }),
     ...(effectiveHosting(next) !== effectiveHosting(installed) && { hosting: true as const }),
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(newDeviceFilter(installed, next) && { hid: true as const }),
+    ...(servers.length > 0 && { net: servers }),
     ...(provides.length > 0 && { provides }),
     ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),
     ...(newKeys(installed, next) && { keys: true as const }),

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import { holdsEgress } from '../egress-grant.js'
+import { egressReach, egressReachKey, holdsEgress, hostEgress, reachEndsHost } from '../egress-grant.js'
 import { REACH_CLASS_BY_TYPE } from '../reach-tables.js'
-import { ORIGIN, OTHER_ORIGIN, cryptoDeclaration, grantFor, installed, nodeDeclaration, seeded } from './support.js'
+import { ORIGIN, OTHER_ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, seeded } from './support.js'
+import type { ProtocolIntegration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 
 const node = nodeDeclaration('node', ['BTC_NET_0_1'])
 const principalOf = (id: string, origin = ORIGIN): string => integrationPrincipal(origin, id) ?? ''
@@ -70,5 +72,106 @@ describe('the seal of an AI agent', () => {
     const everything = grantFor(agent, ORIGIN, { grants: ['ai-agent', 'network-node', 'data-gathering', 'tunnel'].map((id) => ({ id, risk: 9, optional: false, on: true })) })
 
     expect(holdsEgress(serviceOf(entries, everything), principalOf('helper'))).toBe(false)
+  })
+})
+
+describe('the reach of a protocol integration is the servers of the needs it holds', () => {
+  const STORAGE = 'rpc.mainnet.ethstorage.io:9545'
+  const protocol: ProtocolIntegration = {
+    type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html',
+    net: [{ server: STORAGE, optional: true, why: 'Files kept in EthStorage.' }, { server: 'index.example:443', why: 'Names.' }]
+  }
+  const principal = principalOf('pages')
+  const record = (...net: ReadonlyArray<readonly [string, boolean, boolean]>): IntegrationGrant => grantFor(protocol, ORIGIN, {
+    grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, ...net.map(([server, optional, on]) => ({ id: `net:${server}`, risk: 5, optional, on }))]
+  })
+  const entries = seeded(installed(protocol, 'pages'))
+
+  it('is none while no need is held, however the type is switched', () => {
+    expect(holdsEgress(serviceOf(entries, record()), principal)).toBe(false)
+    expect(holdsEgress(serviceOf(entries, record([STORAGE, true, false])), principal)).toBe(false)
+    expect(egressReach(serviceOf(entries, record([STORAGE, true, false])), principal)).toBeUndefined()
+  })
+
+  it('is the server of an optional need once the person turned it on, and no more', () => {
+    const service = serviceOf(entries, record([STORAGE, true, true], ['index.example:443', false, false]))
+    expect(holdsEgress(service, principal)).toBe(true)
+    expect(egressReach(service, principal)).toEqual({ servers: [STORAGE] })
+  })
+
+  it('is every server held, a required one included, in the order the declaration lists them', () => {
+    expect(egressReach(serviceOf(entries, record(['index.example:443', false, true], [STORAGE, true, true])), principal)).toEqual({ servers: [STORAGE, 'index.example:443'] })
+  })
+
+  it('is none when the type\'s own grant is off, or every row of the protocol is', () => {
+    const off = grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: false }, { id: `net:${STORAGE}`, risk: 5, optional: true, on: true }] })
+    expect(holdsEgress(serviceOf(entries, off), principal)).toBe(false)
+    expect(holdsEgress(serviceOf(entries.map((entry) => ({ ...entry, state: 'off' as const })), record([STORAGE, true, true])), principal)).toBe(false)
+  })
+
+  it('never reaches a server the declaration does not name, whatever the record holds', () => {
+    expect(holdsEgress(serviceOf(entries, record(['elsewhere.example:443', true, true])), principal)).toBe(false)
+    expect(egressReach(serviceOf(entries, record(['elsewhere.example:443', true, true], [STORAGE, true, true])), principal)).toEqual({ servers: [STORAGE] })
+  })
+
+  it('does not take the grant of the type for a reach: a protocol holds the internet at large nowhere', () => {
+    expect(holdsEgress(serviceOf(entries, grantFor(protocol)), principal)).toBe(false)
+  })
+
+  it('is the same for a row the browser ships as for an installed one', () => {
+    const shipped = seeded(builtIn('pages', 'protocol', 'pages', { hosted: { origin: ORIGIN, declaration: protocol, declarationHash: declarationHashOf(protocol) } }))
+    const held = record([STORAGE, true, true])
+    const service = serviceOf(shipped, held)
+    expect(shipped[0]?.builtIn).toBe(true)
+    expect(shipped[0]?.principal).toBe(principal)
+    expect(egressReach(service, principal)).toEqual(egressReach(serviceOf(entries, held), principal))
+    expect(holdsEgress(service, principal)).toBe(true)
+  })
+
+  it('keeps the reach a network node has by its type: the whole of what the egress rule allows', () => {
+    const service = serviceOf(seeded(installed(node, 'BTC_NET_0_1')), grantFor(node))
+    expect(egressReach(service, principalOf('node'))).toEqual({})
+  })
+})
+
+describe('the key that says whether an integration\'s reach moved', () => {
+  const protocol: ProtocolIntegration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html', net: [{ server: 'a.example:443', optional: true, why: 'A.' }, { server: 'b.example:443', optional: true, why: 'B.' }] }
+  const entries = seeded(installed(protocol, 'pages'))
+  const reach = (...on: readonly string[]): string => egressReachKey(serviceOf(entries, grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, ...['a.example:443', 'b.example:443'].map((server) => ({ id: `net:${server}`, risk: 5, optional: true, on: on.includes(server) }))] })), principalOf('pages'))
+
+  it('differs between none, one server and two, and between two servers, and not with the order they were switched in', () => {
+    const keys = [reach(), reach('a.example:443'), reach('b.example:443'), reach('a.example:443', 'b.example:443')]
+    expect(new Set(keys).size).toBe(4)
+    expect(reach('b.example:443', 'a.example:443')).toBe(reach('a.example:443', 'b.example:443'))
+  })
+
+  it('tells a network node, which keeps the type\'s reach, from one that holds nothing', () => {
+    const nodes = seeded(installed(node, 'BTC_NET_0_1'))
+    expect(egressReachKey(serviceOf(nodes, grantFor(node)), principalOf('node'))).not.toBe(egressReachKey(serviceOf(nodes), principalOf('node')))
+  })
+})
+
+describe('what a host is started with, and when a change of reach ends it', () => {
+  const protocol: ProtocolIntegration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html', net: [{ server: 'a.example:443', optional: true, why: 'A.' }] }
+  const entries = seeded(installed(protocol, 'pages'))
+  const held = (on: boolean): Parameters<typeof holdsEgress>[0] => serviceOf(entries, grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: 'net:a.example:443', risk: 5, optional: true, on }] }))
+
+  it('is the network when a need is held, and the key of the reach it was started under', () => {
+    expect(hostEgress(held(true), principalOf('pages'))).toEqual({ egress: true, reach: egressReachKey(held(true), principalOf('pages')) })
+    expect(hostEgress(held(false), principalOf('pages'))).toEqual({ egress: false, reach: 'none' })
+  })
+
+  it('ends a host that moved from none to anything, from one set of servers to another, and from servers to none', () => {
+    expect(reachEndsHost('none', 'type')).toBe(true)
+    expect(reachEndsHost('none', 'servers:a.example:443')).toBe(true)
+    expect(reachEndsHost('servers:a.example:443', 'servers:a.example:443,b.example:443')).toBe(true)
+    expect(reachEndsHost('servers:a.example:443', 'none')).toBe(true)
+  })
+
+  it('leaves a host whose reach did not move, and one that held the whole of the egress rule and lost it, to the sockets that end', () => {
+    expect(reachEndsHost('none', 'none')).toBe(false)
+    expect(reachEndsHost('servers:a.example:443', 'servers:a.example:443')).toBe(false)
+    expect(reachEndsHost('type', 'type')).toBe(false)
+    expect(reachEndsHost('type', 'none')).toBe(false)
   })
 })

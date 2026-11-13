@@ -23,12 +23,12 @@ export interface Web3GrantDeps {
   readonly log: (message: string) => void
 }
 
-/** What the person would have agreed to: the grant of the type and every group of every code the browser describes. */
+/** What the person would have agreed to: the grant of the type and every group of every code the browser describes, and no row the install question draws as off until it is turned on. */
 export function acceptedAll (standards: StandardsRead): ItemAnswer {
   const uses = plannedUses(WEB3_DECLARATION, standards).filter((use) => use.defined)
   return {
     id: WEB3_DECLARATION.id,
-    grants: grantsOf(WEB3_DECLARATION, standards).map((grant) => ({ id: grant.id, risk: grant.risk, optional: grant.optional, on: true })),
+    grants: grantsOf(WEB3_DECLARATION, standards).map((grant) => ({ id: grant.id, risk: grant.risk, optional: grant.optional, on: grant.startsOff !== true })),
     uses: uses.map((use) => ({ code: use.code, groups: use.groups.map((group) => group.id) }))
   }
 }

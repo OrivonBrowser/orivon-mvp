@@ -20,6 +20,8 @@ export interface IntegrationWidening {
   readonly uses?: readonly string[]
   /** An account now lists a device filter it did not. */
   readonly hid?: true
+  /** The servers a protocol newly names, or that were optional and are now required. */
+  readonly net?: readonly string[]
   /** What it newly supplies: a code, namespace, scheme, tunnel kind, payment leg, record type or score output it did not list, or the code a standard now defines. */
   readonly provides?: readonly string[]
   /** It now reaches somewhere it did not: another endpoint, search or suggest address, score address or feed. */

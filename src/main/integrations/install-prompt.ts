@@ -164,7 +164,7 @@ function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softeni
       message,
       ...(grant.id === HID_GRANT_ID ? { detail: HID_DETAIL } : grant.detail === undefined ? {} : { detail: grant.detail }),
       risk: shown,
-      ...(grant.optional ? { on: true } : { fixed: true, tag: REQUIRED })
+      ...(grant.optional ? (grant.startsOff === true ? {} : { on: true }) : { fixed: true, tag: REQUIRED })
     }
   }
 }

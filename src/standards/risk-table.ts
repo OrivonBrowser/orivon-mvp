@@ -223,6 +223,14 @@ export function paymentRoutesRow (routes: readonly string[]): IntegrationGrantRo
   return { risk: TYPE_ROWS.payment.risk, words: named.length === 0 ? TYPE_ROWS.payment.words : `Offers payment routes: ${named.join(', ')}${more}` }
 }
 
+/**
+ * The grant of one server a protocol integration declares in `net`: a named server it sends the names and paths of the addresses opened through it to,
+ * which is why it sits below the type's own row. Provisional until a real protocol declares one it needs.
+ */
+export function netServerRow (server: string): IntegrationGrantRow {
+  return { risk: 5, words: `Connects to ${server}` }
+}
+
 /** The grant of a protocol integration, which names the schemes it serves (`web3://`): the person decides which addresses it answers for. Provisional wording. */
 export function protocolSchemesRow (schemes: readonly string[]): IntegrationGrantRow {
   const named = schemes.slice(0, MAX_SCHEMES_NAMED).map((scheme) => `${scheme}://`)
