@@ -693,7 +693,7 @@ describe('PASSWORD_0_1', () => {
 
 describe('ETH_0_1 series', () => {
   it('signs a planned series in a group of its own that only the browser can ask, so a page never reaches it', () => {
-    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'plan', 'sign'])
+    expect([...registry.groupsFor('ETH_0_1')].sort()).toEqual(['addresses', 'plan', 'series', 'sign'])
     expect(registry.isBrowserOnly('ETH_0_1', 'plan')).toBe(true)
     expect(registry.isBrowserOnly('ETH_0_1', 'sign')).toBe(false)
     expect([...registry.functionsFor('ETH_0_1', ['plan'])]).toEqual(['signTransactions'])
