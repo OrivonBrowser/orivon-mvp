@@ -192,6 +192,15 @@ describe('mixVerdicts: every provider, in the person\'s order', () => {
     expect(mix.providers.map((row) => row.name)).toEqual(['Attila', 'Mira the second', 'https://Zed.example/score'])
   })
 
+  it('lists the hashes a provider that judged lists as name calls, and no key for one that lists none', () => {
+    const CALL = `sha256:${'0a'.repeat(32)}`
+    const listing: ProviderVerdict = { status: 'judged', provider: { name: 'Attila', address: 'https://Attila.example/score' }, evaluation: { ...evaluation(3), nameCalls: [CALL] } }
+    expect(mixVerdicts([listing, judged('Kann', 3)], true).providers).toEqual([
+      { name: 'Attila', first: true, says: { level: 3 }, nameCalls: [CALL] },
+      { name: 'Kann', first: false, says: { level: 3 } }
+    ])
+  })
+
   it('reads a page no provider could assess as not judged', () => {
     const mix = mixVerdicts([{ status: 'not-assessable', address: 'https://a.example/score' }], true, ['Attila'])
     expect(mix.providers).toEqual([{ name: 'Attila', first: true, says: 'not-judged' }])

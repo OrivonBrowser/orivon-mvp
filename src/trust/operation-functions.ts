@@ -1,6 +1,6 @@
-// The `functions` an operation evaluation lists, read by shape as docs/architecture/web3-score-provider.md section Functions
-// defines them. Pure, and with no hashing: whether a selector is the hash of its signature is checked where a call is decoded
-// (src/wallet/eth/). See README.md's Design notes for why a function is skipped and never the evaluation.
+// The `functions` and the `nameCalls` an operation evaluation lists, read by shape as docs/architecture/web3-score-provider.md
+// sections Functions and Name calls define them. Pure, and with no hashing: whether a selector is the hash of its signature is
+// checked where a call is decoded (src/wallet/eth/). See README.md's Design notes for why a function is skipped and never the evaluation.
 import { plainText } from './mark-values.js'
 
 export const MAX_FUNCTIONS = 64
@@ -257,4 +257,39 @@ export function readFunctions (value: unknown): FunctionsRead {
     }
   }
   return { functions, skipped }
+}
+
+export const MAX_NAME_CALLS = 16
+
+/** Why a name call, or the whole list, was not read: fixed words for the log, which never quotes what the provider sent. */
+export const NAME_CALL_SKIPS = ['list-form', 'list-too-long', 'entry-form'] as const
+
+export type NameCallSkip = typeof NAME_CALL_SKIPS[number]
+
+export interface NameCallsRead {
+  /** The hashes read, each once, in the order the provider lists them. */
+  readonly hashes: readonly string[]
+  /** One word for each entry skipped, in list order, or the one word for a list ignored whole. */
+  readonly skipped: readonly NameCallSkip[]
+}
+
+const NAME_CALL = /^sha256:[0-9a-f]{64}$/
+
+/**
+ * The `nameCalls` of an `operation` evaluation: the hashes of the declarations the provider confirms. A field that is not a list, or
+ * lists more than MAX_NAME_CALLS, is ignored whole; an entry that is not `sha256:` and 64 lower-case hexadecimal digits is skipped, so a
+ * form added later costs an older client that confirmation and nothing else. Like `readFunctions` it never hides the evaluation or changes its level.
+ */
+export function readNameCalls (value: unknown): NameCallsRead {
+  if (value === undefined) return { hashes: [], skipped: [] }
+  if (!Array.isArray(value)) return { hashes: [], skipped: ['list-form'] }
+  if (value.length > MAX_NAME_CALLS) return { hashes: [], skipped: ['list-too-long'] }
+  const entries: readonly unknown[] = value
+  const hashes: string[] = []
+  const skipped: NameCallSkip[] = []
+  for (const entry of entries) {
+    if (typeof entry !== 'string' || !NAME_CALL.test(entry)) skipped.push('entry-form')
+    else if (!hashes.includes(entry)) hashes.push(entry)
+  }
+  return { hashes, skipped }
 }

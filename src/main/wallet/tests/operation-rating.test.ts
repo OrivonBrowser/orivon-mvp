@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { NOT_RATED } from '../../../trust/operation-mix.js'
+import { confirmedBy, NOT_RATED } from '../../../trust/operation-mix.js'
 import type { OperationMix } from '../../../trust/operation-mix.js'
 import type { ScoreFunction } from '../../../trust/operation-functions.js'
 import { rateOperation, rateOperationFully } from '../operation-rating.js'
@@ -94,6 +94,15 @@ describe('the operation score of a request, with what the providers say of the c
     const providers = [{ name: 'Attila', first: true, says: { level: 3 } }, { name: 'Kann', first: false, says: 'asking' as const }]
     const rating = await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3, 'Attila', { providers }) }))
     expect(rating.providers).toEqual(providers)
+  })
+
+  it('carries the name calls each provider confirms on its row, beside the answer it gave', async () => {
+    const CALL = `sha256:${'0a'.repeat(32)}`
+    const providers = [{ name: 'Attila', first: true, says: { level: 3 }, nameCalls: [CALL] }, { name: 'Kann', first: false, says: 'no-answer' as const }]
+    const rating = await rateOperationFully({ contract: TOKEN }, scoring({ [TOKEN.address]: rated(3, 'Attila', { providers }) }))
+    expect(rating.providers).toEqual(providers)
+    expect(confirmedBy(CALL, rating.providers)).toEqual({ kind: 'dormant', why: 'some-silent' })
+    expect(rating.score).toEqual({ level: 3, provider: 'Attila' })
   })
 
   it('has no provider for a contract no one was asked about, and none for an approval, whose words are Orivon\'s own', async () => {
