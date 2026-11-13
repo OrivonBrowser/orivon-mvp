@@ -16,7 +16,7 @@ import type { RefusalWord } from '../name-relay/relay-failures.js'
 export const BRIDGE_PRIMING_HOST = 'priming.bridge.orivon.invalid'
 
 /** What the connection that met the sign-in is refused with, and the page of a plain http request shows. */
-export const BRIDGE_SIGN_IN = 'Your computer\'s proxy asks for a sign-in, which Orivon cannot pass on. This network now handles your proxy\'s sign-in itself: load the page again.'
+export const BRIDGE_SIGN_IN = 'Your computer\'s proxy asks for a sign-in, which Orivon cannot pass on. Orivon now leaves your proxy\'s sign-in to your computer: load the page again.'
 const NOT_REACHED = 'Orivon could not reach this site.'
 
 /** What the opener tells the counts: a connection of an ordinary host that was carried, a refusal in a fixed word, a sign-in met. */

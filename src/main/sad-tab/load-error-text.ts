@@ -2,6 +2,8 @@
 // other text on it is the tab's own address and the error's short name, which is checked to be one.
 import { restartQuestion } from '../integrations/restart-offer.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
+import { bridgeSentence, bridgeTitle, isBridgeSheetWord } from '../route/bridge/bridge-sheet.js'
+import type { BridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import { refusalSentence } from '../route/name-relay/relay-failures.js'
 import type { RefusalWord } from '../route/name-relay/relay-failures.js'
 import { PLAIN_NAME_REFUSED, PROXY_NEEDS_SIGN_IN, PROXY_NOT_KNOWN, PROXY_REFUSAL_ADVICE, PROXY_WOULD_SEE_NAME } from '../route/verifier-name-guard.js'
@@ -78,10 +80,12 @@ export interface RelaySheet {
  * `refusal`: why Orivon cancelled the load before anything was sent, when it did; the sheet then says that instead of naming an extension.
  * `held`: it was cancelled because its address is under that namespace (`.orv`), which a resolver claims and the browser opens after its next start.
  * `relay`: why the name relay did not carry the connection, which the sheet says in place of the tunnel's words.
+ * `bridge`: why the bridge a session that follows the computer's proxy is set to did not carry the connection, in place of them: that session has no tunnel.
  */
-export function loadErrorText (code: number, refusal?: LoadRefusal, held?: string, relay?: RelaySheet): LoadErrorText {
+export function loadErrorText (code: number, refusal?: LoadRefusal, held?: string, relay?: RelaySheet, bridge?: BridgeSheetWord): LoadErrorText {
   if (held !== undefined) return heldText(held)
   if (relay !== undefined) return { title: UNREACHABLE, body: refusalSentence(relay.word, relay.provider) }
+  if (bridge !== undefined) return { title: bridgeTitle(bridge), body: bridgeSentence(bridge) }
   if (refusal !== undefined) return BY_REFUSAL[refusal]
   return BY_CODE.get(code) ?? DEFAULT_TEXT
 }

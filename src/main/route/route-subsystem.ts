@@ -84,6 +84,7 @@ import { createIntegrationFronts } from './integration-fronts.js'
 import { installFrontEndpointsSeam } from './front-endpoints-test-seam.js'
 import type { NameRelayLink } from './name-relay/relay-link.js'
 import { createRefusalLog, setNameRelayStatusSource, setRelayReasonSource } from './name-relay/relay-status.js'
+import { setBridgeSheetSource } from './bridge/bridge-sheet.js'
 import { createRelaySwitch } from './name-relay/relay-switch.js'
 import type { RelaySwitch } from './name-relay/relay-switch.js'
 import type { DeadEnd } from './dead-end.js'
@@ -316,10 +317,11 @@ export const routeSubsystem: Subsystem = {
     nameRelay = relay.link
     setNameRelayStatusSource(relay.status)
     setRelayReasonSource(relayFailures.reasonFor)
+    setBridgeSheetSource({ reasonFor: integrationFronts.bridgeReasonFor, onBridge: routes.controller.onBridge })
     // Before the first read, so the first pass already finds the relay waiting for it.
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     // Listening from the start, though no session is pointed at it yet.
-    await integrationFronts.start().catch((error: unknown) => { console.error('[route] the name front did not start:', error instanceof Error ? error.message : 'unexpected error') })
+    await integrationFronts.start().catch((error: unknown) => { console.error('[route]', error instanceof Error ? error.message : 'a front did not start') })
     installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
     proxyMirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)

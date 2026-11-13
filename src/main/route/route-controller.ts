@@ -116,6 +116,8 @@ export interface RouteController {
   resendAppRequests: () => Promise<void>
   /** Whether `session` is set to the composed script now: the name front carries every name on the integration path it sends. */
   composedOn: (session: object) => boolean
+  /** Whether `session` was last set to the bridge: a connection of its that fails is the bridge's to explain. */
+  onBridge: (session: object) => boolean
   /** How many of the sessions that follow the system are set to each kind of config, for the report. */
   sessionKinds: () => Readonly<Record<FollowKind, number>>
   /** A session that sets a proxy of its own and follows `systemConfig` all the time is set to it now and at every `systemChanged`, and never pointed at a front. */
@@ -425,6 +427,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     resendAppRequests: async () => { await appRequests.resend() },
     systemChanged: async () => (await Promise.all([follow.changed(following()), hub.isRouted(SHARED_ORIGIN) ? undefined : appRequests.point(false)]))[0],
     composedOn: (session) => follow.composedOn(session as RouteSession),
+    onBridge: (session) => follow.kindOf(session as RouteSession) === 'bridge',
     sessionKinds: () => countKinds(following().map(follow.kindOf)),
     mirrorSystem: async (session) => {
       await follow.mirror(session)

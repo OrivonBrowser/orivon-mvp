@@ -27,6 +27,8 @@ import type { ListeningFront } from './listening-front.js'
 import type { RouteChallengeSource } from './lookup-session.js'
 import { mainRoutePace } from './main-pace.js'
 import type { DirectLookup, RelayIntegration } from './name-relay/relay-opener.js'
+import { createRelayFailures } from './name-relay/relay-failures.js'
+import type { RefusalWord } from './name-relay/relay-failures.js'
 import { connectDirect } from './name-relay/upstream.js'
 import type { TunnelKind } from './route-state.js'
 import { createTunnelIntegration } from './tunnel-integration.js'
@@ -72,6 +74,8 @@ export interface IntegrationFronts {
   readonly bridgeCredentials: RouteChallengeSource
   /** What the bridge did, for a report: counts and fixed words, whether or not it listens. */
   readonly bridgeReading: () => BridgeReading
+  /** The word the bridge noted in the last half minute for a host and port it did not carry, for the sheet over a tab; it outlives a restart of the bridge's listener. */
+  readonly bridgeReasonFor: (host: string, port: number) => RefusalWord | undefined
   /** A session was given the bridge's sign-in in advance (`ok`), or was not: counted for the report. */
   readonly bridgePrimed: (ok: boolean) => void
   /** Starts the name front and the bridge. Rejects when one cannot listen, and each tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Each starts only once while it listens. */
@@ -101,11 +105,12 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   const keepers: { name?: ListeningFront<NameFront>, bridge?: ListeningFront<BridgeFront> } = {}
   const nameCounts = registerFrontCounts(createFrontCounts('name', () => keepers.name?.current() !== undefined))
   const bridgeCounts = createBridgeCounts(() => keepers.bridge?.current() !== undefined)
+  const bridgeFailures = createRelayFailures()
   const reachCounts = registerFrontCounts(createFrontCounts('reach'))
   const reachAsks = createKeyedAskLimit()
   const named = keepListening(async () => await (deps.startFront ?? startNameFront)({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, counts: nameCounts }))
   keepers.name = named
-  const bridged = keepListening(async () => await (deps.startBridge ?? startBridgeFront)({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, onSignIn: deps.onSignIn ?? (() => {}), counts: bridgeCounts }))
+  const bridged = keepListening(async () => await (deps.startBridge ?? startBridgeFront)({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, onSignIn: deps.onSignIn ?? (() => {}), counts: bridgeCounts, failures: bridgeFailures }))
   keepers.bridge = bridged
   // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
   // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
@@ -163,10 +168,14 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     bridge: bridged.current,
     bridgeCredentials: (info) => bridged.current()?.credentials(info),
     bridgeReading: bridgeCounts.reading,
+    bridgeReasonFor: bridgeFailures.reasonFor,
     bridgePrimed: bridgeCounts.primed,
     start: async () => {
-      const failed = (await Promise.allSettled([named.start(), bridged.start()])).find((result) => result.status === 'rejected')
-      if (failed !== undefined) throw failed.reason
+      const fronts = [['name', named], ['bridge', bridged]] as const
+      const settled = await Promise.allSettled(fronts.map(async ([, front]) => await front.start()))
+      for (const [index, result] of settled.entries()) {
+        if (result.status === 'rejected') throw new Error(`the ${fronts[index]?.[0] ?? 'name'} front did not start: ${result.reason instanceof Error ? result.reason.message : 'unexpected error'}`)
+      }
     },
     dispose: async () => { await Promise.all([named.dispose(), bridged.dispose()]) }
   }

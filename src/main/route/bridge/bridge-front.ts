@@ -10,6 +10,7 @@ import { startRouteFront } from '../front.js'
 import type { IntegrationShared } from '../integration-opener.js'
 import type { RouteChallengeSource } from '../lookup-session.js'
 import { createRelayFailures } from '../name-relay/relay-failures.js'
+import type { RelayFailures } from '../name-relay/relay-failures.js'
 import { createRelayCarrier, NO_LOOKUP } from '../name-relay/relay-opener.js'
 import type { DirectLookup } from '../name-relay/relay-opener.js'
 import type { UpstreamOptions } from '../name-relay/upstream.js'
@@ -32,6 +33,8 @@ export interface BridgeFrontDeps {
   /** How many connections of ordinary hosts the bridge carries at once: the relay's bound when left out. */
   readonly maxOpen?: number
   readonly upstream?: UpstreamOptions
+  /** Where the words for each refusal are noted, for the sheet over a tab; the bridge's own when left out. */
+  readonly failures?: RelayFailures
   /** Whether a host is one the verifier serves or is to serve; the browser's own table when left out. Testing only. */
   readonly held?: (host: string) => boolean
   /** Testing only. */
@@ -61,7 +64,7 @@ export async function startBridgeFront (deps: BridgeFrontDeps): Promise<BridgeFr
     ordinaryRoads: true,
     ...NO_LOOKUP,
     // Counted by the opener, in words; what the relay's sheet reads is the relay's own.
-    failures: createRelayFailures(),
+    failures: deps.failures ?? createRelayFailures(),
     connected: (_target, _address, road) => { if (road === 'DIRECT') counts.direct() },
     ...(deps.maxOpen === undefined ? {} : { maxOpen: deps.maxOpen }),
     ...(deps.upstream === undefined ? {} : { upstream: deps.upstream })

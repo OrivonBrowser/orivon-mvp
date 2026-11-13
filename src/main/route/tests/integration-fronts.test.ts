@@ -315,6 +315,26 @@ describe('the name front when it cannot start', () => {
     expect(fronts.nameFront()?.port).toBe(40_002)
   })
 
+  it('names the front that did not start, so the log says which one is down', async () => {
+    vi.useFakeTimers()
+    const refusing = async (): Promise<never> => { throw new Error('listen EADDRINUSE') }
+    await expect(build({ startBridge: refusing }).start()).rejects.toThrow('the bridge front did not start: listen EADDRINUSE')
+    await expect(build({ startFront: refusing }).start()).rejects.toThrow('the name front did not start: listen EADDRINUSE')
+  })
+
+  it('keeps the words the bridge noted for the sheet across a restart of its listener', async () => {
+    vi.useFakeTimers()
+    const fronts = build({
+      startBridge: async (deps) => {
+        deps.failures?.note('shop.example', 443, 'refused')
+        throw new Error('listen EADDRINUSE')
+      }
+    })
+    await expect(fronts.start()).rejects.toThrow()
+    expect(fronts.bridgeReasonFor('shop.example', 443)).toBe('refused')
+    expect(fronts.bridgeReasonFor('other.example', 443)).toBeUndefined()
+  })
+
   it('tries again by itself with longer waits, up to a ceiling, until it listens', async () => {
     vi.useFakeTimers()
     const { startFront, starts } = failing(4)
