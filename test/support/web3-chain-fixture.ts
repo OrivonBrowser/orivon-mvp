@@ -39,8 +39,8 @@ const resource: Contract = resourceContract((path, params) => {
 
 const CONTRACTS = new Map<string, Contract>([[MANUAL_SITE, manual], [RESOURCE_SITE, resource]])
 
-function answer (tx: { to?: string, data?: string }): Reply {
-  const contract = CONTRACTS.get((tx.to ?? '').toLowerCase())
+function answer (contracts: ReadonlyMap<string, Contract>, tx: { to?: string, data?: string }): Reply {
+  const contract = contracts.get((tx.to ?? '').toLowerCase())
   if (contract === undefined) return { result: '0x' }
   const reply = contract(fromHex(tx.data ?? '0x'), { block: 0, signal: undefined })
   if (reply instanceof Promise) throw new Error('a contract of this fixture answers at once')
@@ -49,13 +49,18 @@ function answer (tx: { to?: string, data?: string }): Reply {
   return { error: { code: 3, message: 'execution reverted', data: `0x${toHex(reply.revert)}` } }
 }
 
-/** The endpoint `ORIVON_TEST_ETH_RPC` names, holding the two sites at the addresses `devnets/web3-sites.ts` gives them and nothing at any other. */
-export async function startWeb3Chain (): Promise<RunningEthRpcFixture> {
+/** The endpoint `ORIVON_TEST_ETH_RPC` names, holding the contracts given (lower-case address to contract) and nothing at any other address. */
+export async function startChainOf (contracts: ReadonlyMap<string, Contract>): Promise<RunningEthRpcFixture> {
   return await startEthRpcFixture({
     handle: (call) => {
-      if (call.method === 'eth_getCode') return { result: CONTRACTS.has(String(call.params[0]).toLowerCase()) ? '0x6080' : '0x' }
-      if (call.method === 'eth_call') return answer(call.params[0] as { to?: string, data?: string })
+      if (call.method === 'eth_getCode') return { result: contracts.has(String(call.params[0]).toLowerCase()) ? '0x6080' : '0x' }
+      if (call.method === 'eth_call') return answer(contracts, call.params[0] as { to?: string, data?: string })
       return undefined
     }
   })
+}
+
+/** The endpoint `ORIVON_TEST_ETH_RPC` names, holding the two sites at the addresses `devnets/web3-sites.ts` gives them and nothing at any other. */
+export async function startWeb3Chain (): Promise<RunningEthRpcFixture> {
+  return await startChainOf(CONTRACTS)
 }
