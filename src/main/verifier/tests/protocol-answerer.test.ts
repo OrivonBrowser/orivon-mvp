@@ -14,6 +14,8 @@ interface Seen { readonly principal: string, readonly code: string, readonly fn:
 function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', identity: 'fixproto:hello', problem: null, detail: null })) {
   const seen: Seen[] = []
   const rows = new Map<string, string>([[`${HANDLE}\nfixproto`, PRINCIPAL]])
+  /** The integrations of the live scopes, by handle, scheme and token. */
+  const scopes = new Map<string, string>()
   const answerer = createProtocolAnswerer({
     call: async (principal, code, fn, args, options) => {
       const entry: Seen = { principal, code, fn, args, provider: options.provider, onBehalfOf: options.onBehalfOf, signal: options.signal, progress: options.progress }
@@ -22,9 +24,9 @@ function harness (answers: (seen: Seen) => unknown = () => ({ mountId: 'm1', ide
       if (answer instanceof Error) throw answer
       return answer
     },
-    providerOf: (handle, scheme) => rows.get(`${handle}\n${scheme}`)
+    providerOf: (handle, scheme, scope) => scope === undefined ? rows.get(`${handle}\n${scheme}`) : scopes.get(`${handle}\n${scheme}\n${scope}`)
   })
-  return { answerer, seen, rows }
+  return { answerer, seen, rows, scopes }
 }
 
 const mount = (over: Partial<Message> = {}): Message => ({
@@ -81,6 +83,31 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(await answerer.answer(read(), 2)).toEqual({ ok: false, code: 'denied' })
     expect(await answerer.answer(read({ scheme: 'other' }), 1)).toEqual({ ok: false, code: 'denied' })
     expect(await answerer.answer(read({}, 'never-minted'), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
+  })
+
+  it('asks for a scope the integration of that scope alone, with no row at all, and refuses a call carrying a token that is not live or that no row is for', async () => {
+    const { answerer, seen, scopes } = harness()
+    scopes.set('s0123456789ab\nfixproto\nTOKENtokenTOKENtokenAA', PRINCIPAL)
+    const scoped = { row: 's0123456789ab', scope: 'TOKENtokenTOKENtokenAA' }
+    expect(await answerer.answer(mount(scoped), 1)).toMatchObject({ ok: true })
+    expect(seen.map((call) => call.provider)).toEqual([PRINCIPAL])
+    expect(await answerer.answer(mount({ ...scoped, scope: 'STALEstaleSTALEstaleAA' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(mount({ row: 's0123456789ab' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(canonical({ ...scoped, scope: 'STALEstaleSTALEstaleAA' }), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(seen).toHaveLength(1)
+  })
+
+  it('reads a mount a scope made only for that scope: a read with another token, or none, is refused, as one after the token ended', async () => {
+    const { answerer, seen, scopes } = harness()
+    scopes.set('s0123456789ab\nfixproto\nTOKENtokenTOKENtokenAA', PRINCIPAL)
+    scopes.set('s0123456789ab\nfixproto\nOTHERtokenOTHERtokenAA', PRINCIPAL)
+    const scoped = { row: 's0123456789ab', scope: 'TOKENtokenTOKENtokenAA' }
+    await answerer.answer(mount(scoped), 1)
+    expect(await answerer.answer(read(scoped), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read({ ...scoped, scope: 'OTHERtokenOTHERtokenAA' }), 1)).toEqual({ ok: false, code: 'denied' })
+    scopes.clear()
+    expect(await answerer.answer(read(scoped), 1)).toEqual({ ok: false, code: 'denied' })
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
   })
 

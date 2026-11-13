@@ -2,10 +2,8 @@
 // the site, and the one way on is adding the site's integration to the browser. The link is a fragment of this very page, which the shell reads
 // (the person's press, in a tab on a host of the scheme) and answers with the ordinary install question; nothing on the page runs.
 
-import { ERROR_PAGE_CSP, escapeHtml } from './error-pages.js'
-
-/** The fragment of the page's own address its Add to browser link goes to, and the shell reads. */
-export const ADD_TO_BROWSER_FRAGMENT = 'orivon-add-to-browser'
+import { ADD_TO_BROWSER_FRAGMENT } from '../protocol.js'
+import { escapeHtml } from './error-pages.js'
 
 export function renderOpensOnlyFrom (scheme: string, site: string, shown: string): { status: number, html: string } {
   const title = `${scheme}:// opens only from ${site}`

@@ -60,7 +60,11 @@ export interface ProtocolScopes {
   live: () => readonly ProtocolScope[]
   /** The claims of the live scopes, as the address table holds them. */
   claims: () => readonly SchemeClaim[]
-  /** `tab` committed a page at `url`: it leaves its scope unless the page is a page of the scope's scheme. */
+  /** The live scope of `origin` for the scheme `url` is an address of, written as the person wrote it (`fixproto://hello`) or as served (`https://hello.fixproto.orivon/`). */
+  forAddress: (origin: string | null, url: string) => ProtocolScope | undefined
+  /** `tab` was opened by a page of `opener` (a tab in a scope, or a page of the scope's site at `openerOrigin`) to load `url`: it joins the scope when `url` is an address of the scope's scheme. */
+  opened: (opener: number, openerOrigin: string | null, tab: number, url: string) => void
+  /** `tab` committed a page at `url`: it leaves its scope unless the page is a page of the scope's scheme. A document with no address of its own (`about:blank`) is no page to leave for. */
   navigated: (tab: number, url: string) => void
   /** `tab` is gone. */
   gone: (tab: number) => void
@@ -78,6 +82,16 @@ function isHostOf (host: string, scheme: string): boolean {
   if (!SCHEME.test(scheme)) return false
   const labels = host.toLowerCase().split('.')
   return (labels.length === 2 || labels.length === 3) && labels[labels.length - 1] === ADDRESS_SUFFIX && labels[labels.length - 2] === scheme && labels.every((label) => label !== '')
+}
+
+/** Whether `url` is an address of `scheme`: as written (`fixproto://hello`) or as it is served. */
+function isAddressOf (url: string, scheme: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return parsed.protocol === `${scheme}:` || (parsed.protocol === 'https:' && isHostOf(parsed.hostname, scheme))
+  } catch {
+    return false
+  }
 }
 
 function hostOfUrl (url: string | undefined): string | undefined {
@@ -124,6 +138,16 @@ export function createProtocolScopes (deps: ProtocolScopesDeps): ProtocolScopes 
     }
   }
 
+  function join (token: string, tab: number): boolean {
+    const held = byToken(token)
+    if (held === undefined) return false
+    const before = tabs.get(tab)
+    if (before !== undefined && before !== token) leave(tab)
+    held.tabs.add(tab)
+    tabs.set(tab, token)
+    return true
+  }
+
   return {
     open (site, tab) {
       const held = ofScheme(site.scheme)
@@ -142,15 +166,7 @@ export function createProtocolScopes (deps: ProtocolScopesDeps): ProtocolScopes 
       changed()
       return scope
     },
-    join (token, tab) {
-      const held = byToken(token)
-      if (held === undefined) return false
-      const before = tabs.get(tab)
-      if (before !== undefined && before !== token) leave(tab)
-      held.tabs.add(tab)
-      tabs.set(tab, token)
-      return true
-    },
+    join,
     scopeOfTab: (tab) => byToken(tabs.get(tab))?.scope,
     tokenFor ({ tab, host, top, mainFrame }) {
       const scope = tab === undefined ? undefined : byToken(tabs.get(tab))?.scope
@@ -173,9 +189,15 @@ export function createProtocolScopes (deps: ProtocolScopesDeps): ProtocolScopes 
       onlyFrom: scope.site,
       by: { row: scope.handle, name: scope.name }
     })),
+    forAddress: (origin, url) => origin === null ? undefined : [...scopes.values()].find((held) => held.scope.origin === origin && isAddressOf(url, held.scope.scheme))?.scope,
+    opened (opener, openerOrigin, tab, url) {
+      const own = byToken(tabs.get(opener))?.scope
+      const scope = own !== undefined && isAddressOf(url, own.scheme) ? own : [...scopes.values()].find((held) => held.scope.origin === openerOrigin && isAddressOf(url, held.scope.scheme))?.scope
+      if (scope !== undefined) join(scope.token, tab)
+    },
     navigated (tab, url) {
       const scope = byToken(tabs.get(tab))?.scope
-      if (scope === undefined) return
+      if (scope === undefined || url.startsWith('about:')) return
       const host = hostOfUrl(url)
       if (host === undefined || !isHostOf(host, scope.scheme)) leave(tab)
     },

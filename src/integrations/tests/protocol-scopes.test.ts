@@ -170,6 +170,44 @@ describe('the tabs of a scope', () => {
   })
 })
 
+describe('the tabs a page opens', () => {
+  it('joins the scope of the tab that opened it when it loads an address of the scheme, written or served, and no other address', () => {
+    const { scopes } = table()
+    const scope = scopes.open(site(), 7)
+    scopes.opened(7, null, 8, 'fixproto://hello/a')
+    scopes.opened(7, null, 9, 'https://other.fixproto.orivon/')
+    scopes.opened(7, null, 10, 'https://example.com/')
+    scopes.opened(7, null, 11, 'otherproto://hello')
+    expect([8, 9, 10, 11].map((tab) => scopes.scopeOfTab(tab))).toEqual([scope, scope, undefined, undefined])
+  })
+
+  it('joins the scope of its site when a page of the site, in no scope itself, opens an address of the scheme', () => {
+    const { scopes } = table()
+    const scope = scopes.open(site(), 7)
+    scopes.opened(3, 'https://fixa.eth', 8, 'fixproto://hello')
+    scopes.opened(3, 'https://fixb.eth', 9, 'fixproto://hello')
+    scopes.opened(3, null, 10, 'fixproto://hello')
+    expect([8, 9, 10].map((tab) => scopes.scopeOfTab(tab))).toEqual([scope, undefined, undefined])
+  })
+
+  it('finds the scope of a site for an address by the scheme it is written in or served under, and for no other site', () => {
+    const { scopes } = table()
+    const scope = scopes.open(site(), 7)
+    expect(scopes.forAddress('https://fixa.eth', 'fixproto://hello')).toBe(scope)
+    expect(scopes.forAddress('https://fixa.eth', 'https://hello.fixproto.orivon/x')).toBe(scope)
+    expect(scopes.forAddress('https://fixb.eth', 'fixproto://hello')).toBeUndefined()
+    expect(scopes.forAddress('https://fixa.eth', 'otherproto://hello')).toBeUndefined()
+    expect(scopes.forAddress(null, 'fixproto://hello')).toBeUndefined()
+  })
+
+  it('keeps a tab that shows a document with no address of its own', () => {
+    const { scopes } = table()
+    scopes.open(site(), 7)
+    scopes.navigated(7, 'about:blank')
+    expect(scopes.scopeOfTab(7)).toBeDefined()
+  })
+})
+
 describe('the end of a scope', () => {
   it('ends with the last page of its site, and a site\'s other scopes are not touched', () => {
     const { scopes } = table()

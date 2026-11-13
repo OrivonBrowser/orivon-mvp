@@ -105,6 +105,9 @@ export const PROTOCOL_SCOPE_HEADER = 'x-orivon-protocol-scope'
 /** What a scope token looks like: the host passes on only a value of this shape, and main takes a call to a row only with a live token. */
 export const PROTOCOL_SCOPE_TOKEN = /^[A-Za-z0-9_-]{22}$/
 
+/** The fragment of the page's own address the Add to browser link of the page a load outside every scope gets goes to, and the shell reads. */
+export const ADD_TO_BROWSER_FRAGMENT = 'orivon-add-to-browser'
+
 /** The longest web server (`host:port`) a held-source notice may name. */
 export const MAX_HELD_SERVER = 261
 
