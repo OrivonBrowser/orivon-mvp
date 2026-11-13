@@ -62,6 +62,14 @@ describe('scoreIdOf, widened identifiers', () => {
     expect(scoreIdOf({ kind, value })).toBeUndefined()
   })
 
+  it('files the address a protocol integration serves under address:, as the scheme, ://, and a name of lower-case letters, digits, dots and hyphens', () => {
+    expect(scoreIdOf({ kind: 'address', value: 'web3://0xabc123' })).toBe('address:web3://0xabc123')
+    expect(scoreIdOf({ kind: 'address', value: 'fixproto://my-site.name' })).toBe('address:fixproto://my-site.name')
+    for (const value of ['web3://', 'web3:/0xabc', '://0xabc', 'Web3://0xabc', 'web3://0xABC', 'web3://0xabc/path', 'web3://0xabc?q=1', 'web3://0xabc ', 'web3://.abc', 'web3://a_b', '3web://abc', `${'a'.repeat(32)}://abc`, `web3://${'a'.repeat(64)}`, 'web3://abc-', 'web3://abc.', 'address:web3://0xabc', 'web3://0xabc\n']) {
+      expect(scoreIdOf({ kind: 'address', value })).toBeUndefined()
+    }
+  })
+
   it('leaves the cid and sha256 identifiers as they were', () => {
     expect(scoreIdOf({ kind: 'bundle-hash', value: HASH })).toBe(HASH)
     expect(scoreIdOf({ kind: 'cid', value: CID })).toBe(`cid:${CID}`)

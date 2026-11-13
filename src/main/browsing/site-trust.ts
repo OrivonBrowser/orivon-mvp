@@ -258,17 +258,24 @@ export function buildSiteTrust (
  */
 export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated' | 'pending'>
 
+/** What `SourceLevelFor` answers: the providers' rating of a source, none, or still being asked. */
+export type SourceRating = Awaited<ReturnType<SourceLevelFor>>
+
+/** What a source called `source` lends a page, given how the providers rate it: the one reading of a rating that every surface shares. */
+export function sourceCapFrom (source: string, rating: SourceRating): SourceCap {
+  if (rating === 'pending') return { level: UNRATED_SOURCE_LEVEL, source, rated: false, pending: true }
+  return rating === 'not rated'
+    ? { level: UNRATED_SOURCE_LEVEL, source, rated: false }
+    : { level: rating.level, source, rated: true, by: rating.by }
+}
+
 /**
  * What the source that loaded a page lends it: the level a Web3 Score provider rated the integration behind its row at, or no more than Level 2 when
  * nobody has (`../../trust/website-level.ts`). A source Orivon ships and one an installed integration brought are held to this alike.
  */
 export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
   if (loaded === undefined) return undefined
-  const rating = levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const)
-  if (rating === 'pending') return { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false, pending: true }
-  return rating === 'not rated'
-    ? { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false }
-    : { level: rating.level, source: loaded.name, rated: true, by: rating.by }
+  return sourceCapFrom(loaded.name, levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const))
 }
 
 /** The page's content identity, in the form a Web3 Score provider files it under, when DDOC holds:

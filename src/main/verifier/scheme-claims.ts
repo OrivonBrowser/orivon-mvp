@@ -4,6 +4,7 @@
 
 import { createHash } from 'node:crypto'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
@@ -70,18 +71,23 @@ export function claimAddressesFrom (source: ClaimSource): void {
 }
 
 /**
- * The provider that answers for the row `handle` stands for, read from the registries now: the row must still be the active, unrevoked row of
- * `scheme`, in the first registry that claims it (the one whose claim the table kept). Undefined for any other handle, so a call for a row that was
- * switched off, replaced or revoked since the host last heard is refused whatever the host believes.
+ * The row of the registries `handle` stands for, read now: it must still be the active, unrevoked row of `scheme`, in the first registry that
+ * claims it (the one whose claim the table kept). Undefined for any other handle, so a call for a row that was switched off, replaced or
+ * revoked since the host last heard is refused whatever the host believes.
  */
-export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string): string | undefined {
+export function protocolEntryOf (sources: readonly ClaimSource[], handle: string, scheme: string): IntegrationEntry | undefined {
   for (const source of sources) {
     const entries = source.entries()
     const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
     if (claim === undefined) continue
-    return handleOf(claim.row, scheme) === handle ? entries.find((entry) => entry.id === claim.row)?.principal : undefined
+    return handleOf(claim.row, scheme) === handle ? entries.find((entry) => entry.id === claim.row) : undefined
   }
   return undefined
+}
+
+/** The provider that answers for the row `handle` stands for (`protocolEntryOf`); a built-in row has none to name, since the browser's own principals call it. */
+export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string): string | undefined {
+  return protocolEntryOf(sources, handle, scheme)?.principal
 }
 
 export interface SchemeClaimFeedDeps {

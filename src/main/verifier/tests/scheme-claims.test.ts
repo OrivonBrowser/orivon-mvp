@@ -2,10 +2,10 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { accepted, installed, installedId, seeded } from '../../../integrations/tests/fixtures.js'
+import { accepted, builtIn, installed, installedId, seeded } from '../../../integrations/tests/fixtures.js'
 import { ProtocolAddresses } from '../../../protocols/address.js'
 import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
-import { claimAddressesFrom, claimSchemesFrom, createSchemeClaimFeed, followSchemeClaims, protocolProviderOf } from '../scheme-claims.js'
+import { claimAddressesFrom, claimSchemesFrom, createSchemeClaimFeed, followSchemeClaims, protocolEntryOf, protocolProviderOf } from '../scheme-claims.js'
 
 const protocol = (id: string, schemes: readonly string[], extra: Record<string, unknown> = {}): Integration => ({ type: 'protocol', id, name: id.toUpperCase(), schemes, ...extra }) as Integration
 
@@ -175,5 +175,25 @@ describe('the provider that answers for the row of a claimed scheme', () => {
     const { addresses, sources } = rig(withPrincipal(rows('first', ['same']), 'first'), withPrincipal(rows('second', ['same', 'onlysecond']), 'second'))
     expect(protocolProviderOf(sources, handleOf(addresses, 'same'), 'same')).toBe('integration:https://first.example#first')
     expect(protocolProviderOf(sources, handleOf(addresses, 'onlysecond'), 'onlysecond')).toBe('integration:https://second.example#second')
+  })
+})
+
+describe('the row of a claimed scheme', () => {
+  const handleOf = (addresses: ProtocolAddresses, scheme: string): string => addresses.claimedSchemes().find((claim) => claim.scheme === scheme)?.by.row as string
+
+  it('is the entry of the active row for the handle of that row and that scheme, installed or built in, and no other', () => {
+    const builtInRow = seeded(builtIn('webthree', 'protocol', 'webthree'))
+    const { addresses, sources } = rig([...rows('mynet', ['mynet']), ...builtInRow])
+    expect(protocolEntryOf(sources, handleOf(addresses, 'mynet'), 'mynet')?.id).toBe(installedId('mynet'))
+    expect(protocolEntryOf(sources, handleOf(addresses, 'webthree'), 'webthree')).toMatchObject({ id: 'builtin:webthree', builtIn: true })
+    expect(protocolEntryOf(sources, handleOf(addresses, 'mynet'), 'webthree')).toBeUndefined()
+    expect(protocolEntryOf(sources, 'p000000000000', 'mynet')).toBeUndefined()
+  })
+
+  it('is read from the registry now, so a row taken away since its claim is no entry', () => {
+    const { addresses, sources } = rig(rows('mynet', ['mynet']))
+    const handle = handleOf(addresses, 'mynet')
+    sources[0]?.change([])
+    expect(protocolEntryOf(sources, handle, 'mynet')).toBeUndefined()
   })
 })

@@ -38,7 +38,8 @@ const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
   arw: 'Arweave transaction',
   btmh: 'Torrent multihash',
   btih: 'Torrent info-hash (SHA-1, an older hash)',
-  ethfs: 'EthFS file'
+  ethfs: 'EthFS file',
+  address: 'Address an integration serves'
 }
 
 /** The level meanings, summarised from the scale in the root README.md. */

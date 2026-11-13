@@ -72,3 +72,71 @@ describe('sourceLevelOf for a row Orivon ships', () => {
     expect(await sourceLevelOf({ standards: undefined }, undefined)('ipfs-node', 0)).toBe('not rated')
   })
 })
+
+describe('sourceLevelOf for the row of a claimed scheme', () => {
+  const HANDLE = 'p0123456789ab'
+  const BUNDLE = `sha256:${'a'.repeat(64)}`
+  const FILED = {
+    'built in': { kind: 'builtin', rowId: 'builtin:webthree' },
+    installed: { kind: 'pinned', bundleHash: BUNDLE, declarationId: 'webthree' },
+    'carried by a file': { kind: 'file', hash: 'b'.repeat(64) }
+  } as const
+  type Settled = { level: number, by: string } | undefined
+
+  /** Scores that know `settled` for whatever identity is asked, and what the ask itself was told. */
+  const rig = (identity: (typeof FILED)[keyof typeof FILED] | undefined, settled: Settled, firstAsking = false) => {
+    const integrationFor = vi.fn(async () => ({}) as never)
+    const integrationKnown = vi.fn(() => settled as never)
+    const integrationPending = vi.fn(() => firstAsking)
+    const refresh = vi.fn(async () => 'not rated' as const)
+    const protocolRowOf = vi.fn((handle: string) => handle === HANDLE ? { identity } : undefined)
+    const levelFor = sourceLevelOf({ standards: { connectionLevels: { refresh } as never } }, { integrationFor, integrationKnown, integrationPending }, protocolRowOf)
+    return { levelFor, integrationFor, integrationKnown, refresh }
+  }
+
+  describe.each(Object.entries(FILED))('an integration that is %s', (_how, identity) => {
+    it('is asked as an integration under the identity its row is filed under, and asks the standards nothing', async () => {
+      const { levelFor, integrationFor, integrationKnown, refresh } = rig(identity, undefined)
+      await levelFor(HANDLE, 1500)
+      expect(integrationFor).toHaveBeenCalledWith(identity, 1500)
+      expect(integrationKnown).toHaveBeenCalledWith(identity)
+      expect(refresh).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      ['unjudged', undefined, false, 'not rated'],
+      ['judged Level 3', { level: 3, by: 'Attila' }, false, { level: 3, by: 'Attila' }],
+      ['judged Web3', { level: 4, by: 'Attila' }, false, { level: 4, by: 'Attila' }],
+      ['judged Web3 though a later lookup is under way', { level: 4, by: 'Attila' }, true, { level: 4, by: 'Attila' }],
+      ['not yet answered by the first provider', undefined, true, 'pending'],
+      ['judged a level that is none of the four', { level: 5, by: 'Attila' }, false, 'not rated']
+    ] as const)('answers the same for one that is %s', async (_state, settled, firstAsking, expected) => {
+      expect(await rig(identity, settled, firstAsking).levelFor(HANDLE, 10)).toEqual(expected)
+    })
+  })
+
+  it('answers pending first and the level once the provider has settled it', async () => {
+    let settled: Settled
+    let asking = true
+    const protocolRowOf = (): { identity: typeof FILED.installed } => ({ identity: FILED.installed })
+    const scores = { integrationFor: async () => ({}) as never, integrationKnown: () => settled as never, integrationPending: () => asking }
+    const levelFor = sourceLevelOf({ standards: undefined }, scores, protocolRowOf)
+    expect(await levelFor(HANDLE, 10)).toBe('pending')
+    settled = { level: 4, by: 'Attila' }
+    asking = false
+    expect(await levelFor(HANDLE, 10)).toEqual({ level: 4, by: 'Attila' })
+  })
+
+  it('answers not rated for a row nothing names to a provider, and does not hand its handle to the standards', async () => {
+    const { levelFor, integrationFor, refresh } = rig(undefined, { level: 4, by: 'Attila' })
+    expect(await levelFor(HANDLE, 10)).toBe('not rated')
+    expect(integrationFor).not.toHaveBeenCalled()
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('leaves every other row to the standards', async () => {
+    const { levelFor, refresh } = rig(FILED.installed, undefined)
+    await levelFor('https://pinning.example#gateway@ipfs', 10)
+    expect(refresh).toHaveBeenCalledWith('https://pinning.example#gateway', 10)
+  })
+})

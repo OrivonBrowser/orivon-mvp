@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DdocVerdict } from '../ddoc.js'
-import { displayedLevel, isContentAddressed, websiteLevel } from '../website-level.js'
+import { displayedLevel, isContentAddressed, sourceCapBinds, websiteLevel } from '../website-level.js'
+import type { SourceCap } from '../website-level.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
 const HASH = 'sha256:' + 'a'.repeat(64)
@@ -93,6 +94,37 @@ describe('websiteLevel, for a hash tree and a web server', () => {
     expect(isContentAddressed({ source: 'live', tree: HASH, pointersVerified: true })).toBe(true)
     expect(isContentAddressed({ source: 'live', server: 'bisq.org', protected: true })).toBe(false)
     expect(isContentAddressed(undefined)).toBe(false)
+  })
+})
+
+describe('websiteLevel, for a page an integration served for an address of a scheme it claims', () => {
+  const served = { source: 'live', address: 'fixproto://hello', integration: 'Fixture protocol' } as const
+
+  it('is Level 2, whatever the integration is rated, and names the address for a provider to assess', () => {
+    const level = websiteLevel(served, NOT_CHECKED, undefined, false)
+    expect(level).toMatchObject({ level: 2, assessable: { kind: 'address', value: 'fixproto://hello' } })
+    expect(level.because).toBe('Fixture protocol served this page for fixproto://hello. Orivon checked the shape and bounds of every answer and set the page\'s security headers; the bytes are the integration\'s word, so the Web3 Score of the integration is what vouches for them.')
+  })
+
+  it('is no content hash, whether or not the integration told what a load read', () => {
+    expect(isContentAddressed(served)).toBe(false)
+    expect(isContentAddressed({ ...served, identity: 'eip155:1:0xabc@1' })).toBe(false)
+  })
+
+  it('is told apart from a server and a CID by the key it is written with', () => {
+    expect(websiteLevel({ ...served, identity: 'eip155:1:0xabc@1' }, NOT_CHECKED, HASH, true)).toMatchObject({ level: 2, assessable: { kind: 'address', value: 'fixproto://hello' } })
+  })
+})
+
+describe('sourceCapBinds', () => {
+  const cap = (level: 1 | 2 | 3 | 4, rated: boolean): SourceCap => ({ level, source: 'Fixture protocol', rated })
+
+  it('binds a source nobody rated and one rated below Level 4, and lets a source rated Level 4 cap nothing', () => {
+    expect(sourceCapBinds(cap(2, false))).toBe(true)
+    expect(sourceCapBinds({ ...cap(2, false), pending: true })).toBe(true)
+    expect(sourceCapBinds(cap(1, true))).toBe(true)
+    expect(sourceCapBinds(cap(3, true))).toBe(true)
+    expect(sourceCapBinds(cap(4, true))).toBe(false)
   })
 })
 
