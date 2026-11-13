@@ -361,8 +361,8 @@ export interface NameResolutionIntegration extends IntegrationBase {
    * (the hash, the proxy slots, a `DELEGATECALL`, a selector the code does not hold).
    *
    * A declaration is read only while the integration is on and answers for the name's ending, every Web3 Score provider
-   * the person uses lists its hash (`sha256:` of the contract entry's canonical JSON) under the contract's `operation` evaluation,
-   * and the code still matches. A declaration that changes is a different hash and reads again once the providers list
+   * the person uses lists its hash (`sha256:` of the canonical JSON of one entry of this list) under the contract's `operation` evaluation,
+   * and the code still matches. An entry that changes is another hash and reads again once the providers list
    * that one. It never changes the risk of a call: screening reads the payload without it, so a call to a contract is rated
    * as it is with no declaration. The browser draws names inside the integration's namespace only, from ASCII labels.
    */

@@ -509,8 +509,8 @@ node cannot prove it, never the resolver's answer.
   declared selector is in the code. A node that does not answer at install leaves the declaration installed and unchecked; the sheet
   checks it before it reads it.
 - *Read only once the person's providers have checked it.* A declaration is read for a call while the integration is on and answers for the
-  name's ending and every Web3 Score provider the person uses lists the declaration's hash (the SHA-256 of the contract entry's canonical
-  JSON) in its evaluation of the contract's operation. A declaration that changes is a different hash and is read again once the
+  name's ending and every Web3 Score provider the person uses lists the declaration's hash (the SHA-256 of the canonical JSON of one entry of the
+  `contracts` list) in its evaluation of the contract's operation. An entry that changes is another hash and is read again once the
   providers list that one. Until then, and whenever a check fails, the call reads as an unknown call does.
 - *Never a change of risk.* The risk of the call, its operation score and the presses it asks are what they are with no declaration: the
   screening reads the payload without it, so a declaration lowers nothing, and a wrong confirmation can mislabel a call but cannot change its risk. A name is drawn
