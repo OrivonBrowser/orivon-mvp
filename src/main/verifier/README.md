@@ -126,7 +126,7 @@ switched on for a mapped namespace works at once and one for any other waits for
 the same list. The table keeps a second set for what Chromium cannot be told later:
 [`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `index.ts`
 calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
-`session-hooks.ts`'s certificate check judges each host by the path the name router puts it on and the decision a front recorded for it
+`session-hooks.ts`'s certificate check judges each host by the path the name router puts it on (`ProtocolAddresses.pathOfHost`: the router's, except that a name under a namespace the launch maps or a resolver claims, which no group puts on the engine path, stays the verifier's while the map exists: Chromium sends it there, and a resolver taken away leaves its namespace mapped) and the decision a front recorded for it
 (`certificate-check.ts`'s `certificateJudgeOf`): a host on the engine path, and one on the integration path decided `address` or `engine`, get Chromium's own verdict, so
 a site's own certificate is judged as any site's; one on the integration path decided `content`, or not decided, is accepted only with this run's certificate, so a name under
 a namespace installed since launch, which Chromium does not send to the verifier, is held to it too. The decision is read under the route the session's front asks on

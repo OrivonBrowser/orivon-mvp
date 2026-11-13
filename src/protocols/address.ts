@@ -11,7 +11,7 @@ import type { LoadingScreen, ProtocolDescriptor } from './protocol.js'
 import type { Namespace } from './resolution/providers.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import { NAME_ROUTER } from './name-router.js'
-import type { NameRouter } from './name-router.js'
+import type { NamePath, NameRouter } from './name-router.js'
 
 /** A host the verifier serves, as the namespace it belongs to and the name within it. */
 export interface ServedName {
@@ -68,7 +68,7 @@ export class ProtocolAddresses {
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
   /** The table that says which path a host takes, and what the front decided for it: the browser's name router unless a test brings its own. */
-  constructor (protocols: readonly ProtocolDescriptor[], private readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf'> = NAME_ROUTER) {
+  constructor (protocols: readonly ProtocolDescriptor[], private readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf' | 'engineDomains'> = NAME_ROUTER) {
     this.schemes = new Set(protocols.flatMap((p) => p.schemes))
     this.namelessSchemes = new Set(protocols.filter((p) => p.followsNames === false).flatMap((p) => p.schemes))
     this.topLevelDomains = new Set(protocols.flatMap((p) => p.topLevelDomains))
@@ -175,6 +175,17 @@ export class ProtocolAddresses {
    */
   onIntegrationPath (host: string): boolean {
     return this.router.pathOf(host) === 'integration' || this.namesClaimedHost(host)
+  }
+
+  /**
+   * The path `host` takes in this build: the router's, except that while the launch maps top-level domains to the verifier a name under a mapped or claimed one that no group puts on
+   * the engine path is the verifier's all the same. Chromium sends it there whatever the table says, and a resolver taken away since leaves its namespace mapped. A group that names the
+   * domain for the engine is the person's order, which stays: such a name reaches the verifier and is judged as the engine's.
+   */
+  pathOfHost (host: string): NamePath {
+    if (this.router.pathOf(host) === 'integration') return 'integration'
+    const placed = this.suffixUnder(host, this.router.engineDomains()) !== undefined
+    return !placed && this.namesClaimedHost(host) ? 'integration' : 'engine'
   }
 
   /**

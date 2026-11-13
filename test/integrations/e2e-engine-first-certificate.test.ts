@@ -1,6 +1,6 @@
 // A host on the engine path is judged by Chromium's own verdict, never by the run's certificate. `.eth` is still sent to the verifier by the
 // launch map, so putting Chromium above Orivon's ENS resolver makes the verifier answer a host the table says the engine takes: the
-// handshake meets the run's certificate, which chains to no trusted root, and the tab says the connection is not private. The same name
+// handshake meets the run's certificate, which chains to no trusted root, and the tab shows the certificate sheet. The same name
 // loads from the verifier before the move, so the failure is the move's and not the rig's, and the gateway is never asked for the content.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-engine-first-certificate.test.ts
@@ -28,10 +28,11 @@ afterAll(async () => {
 
 const group = (page: Page, heading: string): Locator => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
 
-/** The newest load-error sheet: a closed sheet's page stays listed, so the first match may be a dead one. */
-const sheetPage = (app: ElectronApplication): Page | undefined => app.windows().filter((w) => w.url().includes('overlay=load-error') && !w.isClosed()).at(-1)
-const sheetSays = async (app: ElectronApplication, name: string): Promise<boolean> =>
-  await popoverShown(app, 'overlay=load-error') && await (sheetPage(app)?.locator('.load-error-name').textContent({ timeout: 1_000 }).catch(() => '') ?? '') === name
+/** The newest certificate-error sheet: a closed sheet's page stays listed, so the first match may be a dead one. */
+const sheetPage = (app: ElectronApplication): Page | undefined => app.windows().filter((w) => w.url().includes('overlay=cert-error') && !w.isClosed()).at(-1)
+/** The sheet's host and its sentence, once it is shown. */
+const sheetSays = async (app: ElectronApplication): Promise<string> =>
+  await popoverShown(app, 'overlay=cert-error') ? `${await sheetPage(app)?.locator('.origin').textContent({ timeout: 1_000 }).catch(() => '') ?? ''}: ${await sheetPage(app)?.locator('.cert-error-text').textContent({ timeout: 1_000 }).catch(() => '') ?? ''}` : ''
 
 it('refuses the run\'s certificate for a host the table puts on the engine path: a .eth name opens from the verifier with ENS first and fails with Chromium above ENS', async () => {
   await runPhase('engine-first-certificate', async (check) => {
@@ -51,7 +52,7 @@ it('refuses the run\'s certificate for a host the table puts on the engine path:
       check('ENS moved below Chromium, which now answers the .eth names first', await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify([ENGINE, ENS])))
 
       await clickAddressBarRetrying(chrome, 'https://engine.eth/')
-      check('the name the engine takes is refused for the certificate the verifier shows', await waitFor(async () => await sheetSays(app, 'ERR_CERT_AUTHORITY_INVALID'), 60_000))
+      check('the name the engine takes is refused for the certificate the verifier shows', await waitFor(async () => await sheetSays(app) === 'engine.eth: The certificate was not issued by an authority this computer trusts.', 60_000))
       check('no title of that page was ever shown', (await waitForTab(chrome, { title: 'engine fixture' }, 3_000)).ok === false)
       check(`the gateway was never asked for its content (${String(rig.gateway.requests.length)} requests)`, !rig.gateway.requests.some((request) => request.includes(rig.gateway.roots['engine']!)))
       expect(await noNativeDialogs(app)).toEqual([])

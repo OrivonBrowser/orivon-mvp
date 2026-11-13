@@ -28,10 +28,10 @@ export interface SessionHookInputs {
   readonly askRouteOf: (session: Session) => { readonly route: DecisionRoute } | undefined
 }
 
-/** What the certificate check reads of the browser's names: the path of a host and the decision made for it, and the launch's own pending names. */
+/** What the certificate check reads of the browser's names: the path of a host (the router's, as the launch map leaves it) and the decision made for it, and the launch's own pending names. */
 export interface CertificateNames {
-  readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf'>
-  readonly addresses: Pick<ProtocolAddresses, 'pendingSuffixOf'>
+  readonly router: Pick<NameRouter, 'decisionOf'>
+  readonly addresses: Pick<ProtocolAddresses, 'pathOfHost' | 'pendingSuffixOf'>
 }
 
 const BROWSERS_NAMES: CertificateNames = { router: NAME_ROUTER, addresses: BUILTIN_ADDRESSES }
@@ -53,7 +53,7 @@ export function installCertificateCheck (target: Session, inputs: SessionHookInp
   target.setCertificateVerifyProc((request, callback) => {
     const fingerprint = inputs.fingerprint()
     const down = inputs.hostDown()
-    const path = names.router.pathOf(request.hostname)
+    const path = names.addresses.pathOfHost(request.hostname)
     const asks = path === 'integration' ? inputs.askRouteOf(target) : undefined
     const decision = asks === undefined ? undefined : names.router.decisionOf(request.hostname, asks.route)
     const judge = certificateJudgeOf(path, decision)

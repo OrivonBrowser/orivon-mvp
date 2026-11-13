@@ -426,6 +426,36 @@ describe('onIntegrationPath', () => {
   })
 })
 
+describe('pathOfHost', () => {
+  const launched = (groups: readonly NameGroup[], mapped: readonly string[], claimed: readonly string[] = []): ProtocolAddresses => {
+    const router = new NameRouter()
+    router.setGroups(groups)
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    mine.mapNamespaces(installedNamesDescriptor(mapped))
+    mine.claimNamespaces(installedNamesDescriptor(claimed))
+    return mine
+  }
+
+  it('is the router\'s path when the launch maps nothing', () => {
+    const mine = launched([integrationGroup('.orv'), engineGroup('.com')], [])
+    expect(mine.pathOfHost('id.orv')).toBe('integration')
+    expect(mine.pathOfHost('example.com')).toBe('engine')
+    expect(mine.pathOfHost('id.sol')).toBe('engine')
+  })
+
+  it('keeps a name under a namespace the launch maps, or one a resolver claims, on the integration path while no group names the domain', () => {
+    const mine = launched([], ['.fixturens'], ['.orv'])
+    for (const host of ['site.fixturens', 'site.fixturens.', 'vitalik.eth', 'id.orv', 'a..orv']) expect(mine.pathOfHost(host), host).toBe('integration')
+    expect(mine.pathOfHost('example.com')).toBe('engine')
+  })
+
+  it('leaves a domain a group puts on the engine path there, mapped or not, in any spelling', () => {
+    const mine = launched([engineGroup('.eth'), engineGroup('.fixturens')], ['.fixturens'])
+    for (const host of ['vitalik.eth', 'VITALIK.ETH.', 'site.fixturens', 'a..fixturens']) expect(mine.pathOfHost(host), host).toBe('engine')
+    expect(mine.pathOfHost(`${CID}.ipfs.orivon`)).toBe('integration')
+  })
+})
+
 describe('servedByVerifier', () => {
   const live = (groups: readonly NameGroup[]): { readonly mine: ProtocolAddresses, readonly router: NameRouter } => {
     const router = new NameRouter()
