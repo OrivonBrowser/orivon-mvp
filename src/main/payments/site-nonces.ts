@@ -237,8 +237,12 @@ export function createSiteNonces (nonces: NonceLedger, options: SiteNonceOptions
   }
 
   /** Whether a transaction on this holder's nonce is what a wait for `key` waits for: the transaction the ledger names, or a sheet that is open when it names none. */
-  const holderOf = (key: string, txid: string | undefined): AddressHolder =>
-    [...holders.values()].some((slot) => slot.key === key && whose(slot) === 'ours' && slot.entries.some((entry) => entry.until > nonces.now() && (txid === undefined ? !entry.signed : entry.txid === txid))) ? 'site' : 'other'
+  const holderOf = (key: string, txid: string | undefined): AddressHolder => {
+    const held = [...holders.values()].filter((slot) => slot.key === key)
+    // A series that signed and has not sent every transaction holds its nonces until each send is told, whatever the ledger names as the transaction waited for.
+    if (held.some(waitsForSend)) return 'series'
+    return held.some((slot) => whose(slot) === 'ours' && slot.entries.some((entry) => entry.until > nonces.now() && (txid === undefined ? !entry.signed : entry.txid === txid))) ? 'site' : 'other'
+  }
 
   return {
     async claim (request: SiteNonceRequest): Promise<SiteNonceClaim> {

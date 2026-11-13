@@ -151,15 +151,6 @@ describe('the series functions of ETH_0_1', () => {
     expect(fixture.sheets).toEqual([])
   })
 
-  it('does not send a series this build cannot send: a series of the right shape for the network is unavailable, with no sheet and no signature', async () => {
-    const fixture = await walletFixture()
-    fixture.auto.answer = 'confirm'
-    expect(await codeOf(asksFor(fixture, 'sendSeries', [{ chainId: 1, steps: [{ to, gas: 21_000 }] }]))).toBe('unavailable')
-    expect(fixture.sheets).toEqual([])
-    expect(fixture.operate).not.toHaveBeenCalled()
-    expect(fixture.log.recent()).toEqual([])
-  })
-
   it('reads the network from the person\'s own node, bound to the read-only code', async () => {
     const fixture = await walletFixture()
     await codeOf(asksFor(fixture, 'sendSeries', [{ chainId: 5, steps: [{ to }] }]))

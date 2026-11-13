@@ -4,6 +4,7 @@
 import { safeStorage } from 'electron'
 import { join } from 'node:path'
 import type { Principal } from '../../broker/policy/principal.js'
+import { sleepOrAbort } from '../../protocols/resolution/timing.js'
 import type { AccountProvider } from '../../wallet/account.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { keptByNamedRecord } from '../integrations/held-principal.js'
@@ -20,6 +21,8 @@ import { accountKeyPinsOf } from './account-key-pins.js'
 import { Keystore } from './keystore.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createMnemonicAccount } from './mnemonic-account.js'
+import { createSeriesStore } from './series-store.js'
+import type { SeriesStore } from './series-store.js'
 import { createSignerSupervisor } from './signer-launch.js'
 import type { SignerSupervisor } from './signer-supervisor.js'
 import { SigningLog } from './signing-log.js'
@@ -42,6 +45,8 @@ export interface WalletServices {
   readonly connections: Connections
   /** What the integrations sites run for themselves may use of an Account (`account-specific-grant.ts`); remembered ones in a file, memory only in a private runtime. */
   readonly accountSpecific: AccountSpecificGrants
+  /** The series sites asked to send and the person confirmed: kept in memory while the browser runs, and stopped when it quits. */
+  readonly series: SeriesStore
 }
 
 let started: WalletServices | undefined
@@ -59,6 +64,8 @@ export interface WalletSubsystemOptions {
 export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Subsystem {
   return {
     name: 'wallet',
+    // A series that is going on sends nothing more once the browser is quitting: the person confirmed it for this run, and a restart forgets it.
+    beforeQuit: async () => { started?.series.stopAll() },
     afterReady: (ctx: SubsystemContext) => {
       const dir = join(ctx.app.getPath('userData'), 'wallet')
       // The keys installed Accounts answered first are dropped with the Account itself, whether or not the wallet asks one this run.
@@ -81,7 +88,8 @@ export function createWalletSubsystem (options: WalletSubsystemOptions = {}): Su
       const triage = createTriageStore(ctx.privateSession ? { separateFrom: privateSeparateStart() } : { dir })
       // A forget written down while the grants file could not be used spares what a record this build cannot read holds, as the registry says when the forget is made.
       const keeps = (principal: string): boolean => ctx.integrations !== undefined && keptByNamedRecord(ctx.integrations, principal as Principal)
-      started = { keystore, account, signer, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json'), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) }, keeps }) }
+      const series = createSeriesStore({ now: Date.now, sleep: sleepOrAbort, log: (line) => { console.warn(line) } })
+      started = { keystore, account, signer, series, signingLog: new SigningLog(ctx.privateSession ? {} : { dir }), triage, connections: createConnections({ ...(ctx.privateSession ? {} : { dir }), triage, noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) } }), accountSpecific: createAccountSpecificGrants(ctx.privateSession ? null : join(ctx.app.getPath('userData'), 'integrations', 'account-specific.json'), { noteProblem: (problem) => { noteProblem({ area: 'wallet', ...problem }) }, keeps }) }
       publishAccountSpecific(started.accountSpecific)
       const first = createFirstLaunch({ keystore, privateSession: ctx.privateSession, testPhrase: options.testPhrase ?? testWalletPhrase })
       walletHealth.publish(() => {

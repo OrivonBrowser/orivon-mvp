@@ -117,7 +117,8 @@ function sendWords (error: unknown): string {
   }
 }
 
-export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptions = {}): {
+export interface SeriesStore {
+  /** Starts sending a signed series for `owner` and answers its record. Throws `limit` when the owner keeps too many; the bytes are let go whenever it throws. */
   readonly start: (owner: string, start: SeriesStart) => SeriesProgress
   readonly status: (owner: string, id: string) => SeriesProgress | undefined
   /** The site stops its own series; false when the id is not its, or nothing was left to stop. */
@@ -129,7 +130,9 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
   /** Whether a series sends from `signer` now: it is going on, or a transaction of it can still be mined. */
   readonly holds: (signer: string) => boolean
   readonly kept: (owner: string) => number
-} {
+}
+
+export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptions = {}): SeriesStore {
   const jobs = new Map<string, Job>()
   const mineMinutes = Math.max(1, Math.round((options.mineTimeoutMs ?? MINE_TIMEOUT_MS) / 60_000))
   const name = (job: Job): string => `[wallet] series ${job.id.slice(0, 8)}`

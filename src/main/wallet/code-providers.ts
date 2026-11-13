@@ -20,13 +20,13 @@ import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NameChangeBook } from './name-change-book.js'
 import type { NetReads } from './net-reads.js'
+import { seriesCall } from './series-call.js'
+import type { SeriesStore } from './series-store.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
 import { memoized, signPlan } from './sign-plan.js'
 import type { SignFlowDeps } from './sign-flow.js'
-import { siteNonces } from './site-nonces.js'
 import type { SiteNonces } from './site-nonces.js'
-import { placeTransaction } from './site-transaction.js'
-import type { SiteTransactionDeps } from './site-transaction.js'
+import { placeTransaction, placingOf } from './site-transaction.js'
 import { mustBeWanted, openSession, partiesOfCall } from './wallet-session.js'
 import type { Session, SessionDeps } from './wallet-session.js'
 import type { InstalledCryptos } from './installed-cryptos.js'
@@ -34,7 +34,7 @@ import type { WalletService } from './wallet-service.js'
 
 export interface WalletProvidersDeps extends SessionDeps {
   readonly service: Pick<WalletService, 'siteAddress' | 'accountOf' | 'usableLists' | 'ownIndexes'>
-  readonly reads: Pick<NetReads, 'eth' | 'transaction'>
+  readonly reads: Pick<NetReads, 'eth' | 'transaction' | 'series'>
   readonly flow: SignFlowDeps
   /** Where a site's own transaction takes its nonce among the payments of its address; the door the payments provide when left out. */
   readonly nonces?: SiteNonces
@@ -44,6 +44,10 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
+  /** The records of the series sites send. Left out, a series is unavailable. */
+  readonly series?: SeriesStore
+  /** Whether `principal` still holds the grant of the `series` group of ETH_0_1, asked before each step of a series is sent. Left out, none does, and a series stops at its first step. */
+  readonly seriesGranted?: (principal: string) => boolean
 }
 
 const WHERE = 'this computer'
@@ -82,26 +86,8 @@ function nameChangeOf (deps: WalletProvidersDeps, parties: ServedParties, fn: st
   return held
 }
 
-/** Where a site's transaction, or a member of a series, takes its place among the transactions of its address. */
-const placingOf = (deps: WalletProvidersDeps): SiteTransactionDeps =>
-  ({ nonces: deps.nonces ?? siteNonces, log: deps.log ?? ((message) => { console.warn(message) }), now: deps.flow.now })
-
-/** The functions of the `series` group of ETH_0_1: a series of transactions the person confirms once. */
+/** The functions of the `series` group of ETH_0_1: a series of transactions the person confirms once, sent by the browser (`series-call.ts`). */
 const SERIES_FUNCTIONS: ReadonlySet<string> = new Set(['sendSeries', 'seriesStatus', 'seriesCancel'])
-
-/**
- * A series is a site's to ask, or an integration's for its site: the browser's own code (the EthFS node, the payments, the names caller) never asks one.
- * This provider keeps no record of a series yet, so an id is unknown to its caller, and a series that passes the checks below is not sent.
- */
-async function seriesCall (deps: WalletProvidersDeps, context: ProviderContext, parties: ServedParties, fn: string, args: readonly unknown[]): Promise<never | boolean | null> {
-  if (parties.internal === true) throw fail('denied', 'this call is not allowed')
-  if (fn === 'seriesStatus') return null
-  if (fn === 'seriesCancel') return false
-  const asked = args[0] as { readonly chainId?: unknown, readonly steps?: unknown } | undefined
-  if (!Array.isArray(asked?.steps) || asked.steps.length === 0) throw fail('invalid', 'a series needs a transaction')
-  if (await deps.reads.eth(context, parties)('chainId', []) !== asked.chainId) throw fail('invalid', 'the series is for another network than the browser uses')
-  throw fail('unavailable', 'no provider can answer this call now')
-}
 
 function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'ETH_0_1'

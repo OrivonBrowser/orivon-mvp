@@ -118,7 +118,9 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   const nameChanges = createNameChangeBook()
   seatNameChanges(nameChanges)
-  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges }
+  // The grant of the series group is read before every step a series sends, from the broker's own grants: a site that lost it, or whose grant ended with its page, stops the series.
+  const seriesGranted = (principal: string): boolean => ctx.broker?.use.granted(principal).some((grant) => grant.code === 'ETH_0_1' && grant.group === 'series') ?? false
+  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges, series: wallet.series, seriesGranted }
   const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
