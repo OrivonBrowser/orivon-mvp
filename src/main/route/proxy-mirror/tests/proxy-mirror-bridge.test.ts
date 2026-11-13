@@ -226,26 +226,55 @@ describe('the computer\'s proxy asks for a sign-in', () => {
     mirror.stop()
   })
 
-  it('tries the bridge again when Chromium\'s answers changed, a proxy turned on or moved', async () => {
+  it('does not try the bridge again for other answers of Chromium\'s under the same setting: the block is the computer\'s setting alone', async () => {
     const { mirror, world } = setup({ kind: 'detect' }, { answer: PROXY })
     await mirror.start()
     mirror.signIn()
     await vi.advanceTimersByTimeAsync(0)
     world.answer = 'PROXY other.test:8080'
     await vi.advanceTimersByTimeAsync(2_100)
-    expect(mirror.config()).toEqual(BRIDGE)
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
     mirror.stop()
   })
 
-  it('tries the bridge again when it listens on another port', async () => {
+  it('does not try the bridge again when it listens on another port', async () => {
     const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
     await mirror.start()
     mirror.signIn()
     await vi.advanceTimersByTimeAsync(0)
     world.bridgePort = BRIDGE_PORT + 7
     await vi.advanceTimersByTimeAsync(2_100)
-    expect(mirror.status()).toMatchObject({ state: 'bridged' })
-    expect(mirror.config()).toMatchObject({ proxyRules: `http://127.0.0.1:${String(BRIDGE_PORT + 7)}` })
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    mirror.stop()
+  })
+
+  it('keeps the block for the run: a setting that was blocked, left for another and come back to is still blocked', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    mirror.signIn()
+    await vi.advanceTimersByTimeAsync(0)
+    world.settings = MANUAL
+    world.answer = PROXY
+    await mirror.refresh()
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
+    world.settings = { kind: 'unsupported' }
+    await mirror.refresh()
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in', mode: 'unsupported' })
+    expect(world.applied.filter((config) => config.mode === 'fixed_servers')).toHaveLength(1)
+    mirror.stop()
+  })
+
+  it('blocks only the setting that met the sign-in: another one that the bridge carries is carried', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    mirror.signIn()
+    await vi.advanceTimersByTimeAsync(0)
+    world.settings = { kind: 'unreadable' }
+    await mirror.refresh()
+    expect(mirror.status()).toMatchObject({ state: 'bridged', reason: 'unreadable' })
     mirror.stop()
   })
 

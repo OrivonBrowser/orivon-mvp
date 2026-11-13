@@ -78,9 +78,9 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** The bridge's config for the port it listens on, made once for each port: a session set to that very object is on the bridge, whatever port the bridge has since. */
   let bridge: { readonly key: string, readonly config: SystemProxyConfig } | undefined
   const bridges = new WeakSet<SystemProxyConfig>()
-  /** What the bridge was last given a setting under (the inputs and Chromium's answers), and what a sign-in blocked: the bridge is tried again only under others. */
+  /** The computer's setting the bridge was last given (alone: not the routing, the bridge's port or Chromium's answers), and every setting a sign-in blocked this run: the bridge is tried again only for another. */
   let bridgedFor: string | undefined
-  let blockedFor: string | undefined
+  const blocked = new Set<string>()
   let status: MirrorStatus = { source: deps.source, mode: 'unknown', state: 'system', reason: deps.held === true ? 'held' : deps.read === undefined ? 'no-reader' : 'starting' }
   /** What the last pass looked at, so a pass that sees the same does nothing. */
   let lastInputs = ''
@@ -326,12 +326,12 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     return bridge.config
   }
 
-  /** What the bridge adds to a pass: a setting left to the system that it carries is given to it, unless the computer's proxy asked for a sign-in under these very inputs. */
+  /** What the bridge adds to a pass: a setting left to the system that it carries is given to it, unless the computer's proxy asked for a sign-in under this very setting. */
   function viaBridge (outcome: Decision, key: string): Decision {
     const config = bridgeNow()
     if (outcome === 'kept' || config === undefined || outcome.config !== SYSTEM) return outcome
     if (!bridgeCarries({ reason: outcome.reason, source: deps.source, environment: deps.environment ?? {}, probe: probeNow() })) return outcome
-    if (blockedFor === key) return { ...outcome, reason: 'sign-in' }
+    if (blocked.has(key)) return { ...outcome, reason: 'sign-in' }
     bridgedFor = key
     return { ...outcome, config, state: 'bridged', facts: { ...outcome.facts, config: 'bridge' } }
   }
@@ -339,7 +339,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** The computer's proxy asked the bridge for a sign-in, which Orivon does not pass on: the sessions go back to the system's config at once, where Chromium can answer it, and the guards say why a name on the integration path is held. */
   function signIn (): void {
     if (appliedKind !== 'bridge' || stopped) return
-    blockedFor = bridgedFor
+    if (bridgedFor !== undefined) blocked.add(bridgedFor)
     applied = SYSTEM
     appliedKind = 'system'
     appliedBase = undefined
@@ -389,7 +389,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       await retryApply()
       return answers
     }
-    const outcome = viaBridge(await decide(settings, read, applied !== SYSTEM && answers === lastAnswers), `${inputs}\n${answers}`)
+    const outcome = viaBridge(await decide(settings, read, applied !== SYSTEM && answers === lastAnswers), JSON.stringify([settings, scriptVersion]))
     if (stopped) return undefined
     if (outcome === 'kept') {
       // Nothing was decided, and a router that moved has been followed: a pass that is kept must not start again at once for it.
