@@ -1,6 +1,7 @@
-// What the mirror of the system's proxy settings is doing, as a handful of fixed words: the one place `orivon://report` and the
-// log read it from. No address, URL or exception is ever part of it. Pure.
+// What the mirror of the system's proxy settings is doing, as a handful of fixed words and one number: the one place `orivon://report` and
+// the log read it from. No address, URL, exception or script text is ever part of it. Pure.
 
+import type { FollowKind } from '../system-follow.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 
 /** `copied`: sessions are set to the mirrored config. Any other reason: they follow the system's own. `starting`: no read yet, or a read has found settings the pass is still checking. `unfetched`: the system names a script that could not be fetched, or is not at an `http:` or `https:` address. */
@@ -23,6 +24,12 @@ export type MirrorReason =
  */
 export type MirrorProbe = 'direct' | 'not-direct' | 'unsure'
 
+/** What the sessions that follow the system are set to: Orivon's composed script, a copy of the system's settings with the names the verifier serves left out, or the system's own config. */
+export type MirrorConfigKind = 'composed' | 'copied' | 'system'
+
+/** What the last check of a candidate came to: `agrees` or `differs` against Chromium's own answers, `unanswered` when a session gave none, `skipped` when none was made (no name front yet, or settings the composer does not carry). */
+export type MirrorCheck = 'agrees' | 'differs' | 'unanswered' | 'skipped'
+
 export interface MirrorStatus {
   /** Where the settings are kept; `none` before the mirror has started. */
   readonly source: SettingsSourceName | 'none'
@@ -32,6 +39,16 @@ export interface MirrorStatus {
   readonly reason: MirrorReason
   /** Only where `mode` is `detect`: the one fact that tells a search for a script that finds none from one that may find a script. */
   readonly probe?: MirrorProbe
+  /** What the sessions that follow the system are set to now. */
+  readonly config?: MirrorConfigKind
+  /** Where `config` is `composed`: what the computer's own answer in the script was made from. */
+  readonly composedFrom?: 'direct' | 'manual' | 'script'
+  /** How the last candidate of the composer was checked, so that a report says why a setting stayed on the older copy. */
+  readonly check?: MirrorCheck
+  /** Where `config` is `composed`: the size of the script in bytes, never its text, which may hold a proxy's password. */
+  readonly bytes?: number
+  /** How many of the sessions that follow the system are set to each kind of config; added by the route subsystem, which holds the sessions. */
+  readonly sessions?: Readonly<Record<FollowKind, number>>
 }
 
 const NOT_STARTED: MirrorStatus = { source: 'none', mode: 'unknown', state: 'system', reason: 'starting' }

@@ -262,3 +262,50 @@ describe('the line a held load leaves in the log', () => {
     expect(lines.at(-1)).toContain('3 more loads')
   })
 })
+
+describe('a session that carries a pending name itself', () => {
+  it('is not held where the session is released for the host, and is held again the moment it is not', () => {
+    const rec = recorder()
+    let onScript = true
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {}, releases: (_target, host) => onScript && host.endsWith('.orv') })
+    const session = {}
+    guard.attach(session)
+    const [handler] = rec.live(session)
+    expect(handler?.matches('https://id.orv/')).toBe(false)
+    const current = { redirectURL: 'https://elsewhere.example/' }
+    expect(handler?.run(details('https://id.orv/'), current)).toBe(current)
+    onScript = false
+    expect(handler?.matches('https://id.orv/')).toBe(true)
+    expect(handler?.run(details('https://id.orv/'), {})).toEqual({ cancel: true })
+  })
+
+  it('is asked for the host of the URL in any spelling: the root dot, a port, user information', () => {
+    const rec = recorder()
+    const asked: string[] = []
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {}, releases: (_target, host) => { asked.push(host); return false } })
+    const session = {}
+    guard.attach(session)
+    const [handler] = rec.live(session)
+    for (const url of ['https://a.orv./', 'https://user:pw@a.orv:444/x', 'wss://A.ORV/s']) expect(handler?.run(details(url), {})).toEqual({ cancel: true })
+    expect(asked).toEqual(['a.orv.', 'a.orv', 'a.orv'])
+  })
+
+  it('judges each session by itself', () => {
+    const rec = recorder()
+    const composed = {}
+    const copied = {}
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {}, releases: (target) => target === composed })
+    guard.attach(composed)
+    guard.attach(copied)
+    expect(rec.live(composed)[0]?.matches('https://id.orv/')).toBe(false)
+    expect(rec.live(copied)[0]?.matches('https://id.orv/')).toBe(true)
+  })
+
+  it('holds a name on every session when nothing releases', () => {
+    const rec = recorder()
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {} })
+    const session = {}
+    guard.attach(session)
+    expect(rec.live(session)[0]?.matches('https://id.orv/')).toBe(true)
+  })
+})

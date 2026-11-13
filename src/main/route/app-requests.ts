@@ -1,0 +1,65 @@
+// Where the requests made with no session (a utility process's `net`, the runtime's own, the verifier host's) go: `app.setProxy`. They
+// follow the shared identity: its front while the whole browser is on a tunnel, else Orivon's composed script where the mirror holds
+// one (so that a name on the integration path reaches the name front here too), else the system's proxy. A front that cannot be had
+// stops them. Electron-free over the calls it is handed.
+
+import type { Session } from 'electron'
+import { within } from './within.js'
+
+/** What a proxy is set to: Electron's own shape. */
+type AppProxyConfig = Parameters<Session['setProxy']>[0]
+
+/** The rule that reaches nothing bypasses nothing: the implicit bypass of loopback and link-local is cancelled too. */
+export const CONFINED_BYPASS = '<-loopback>'
+
+export interface AppRequestsDeps {
+  /** Points the requests made with no session at a proxy. */
+  readonly setAppProxy?: ((config: AppProxyConfig) => Promise<void>) | undefined
+  /** The port of the shared identity's front, started when asked. */
+  readonly frontPort: () => Promise<number>
+  readonly routedBypass: () => string
+  /** The rule that reaches nothing. */
+  readonly unreachable: () => string
+  /** The composed script the sessions that follow the system are set to now, while the mirror holds one. */
+  readonly composed?: (() => AppProxyConfig | undefined) | undefined
+  readonly callMs: number
+}
+
+export interface AppRequests {
+  /** Stops them now, ahead of the queue: a request fails until `point` runs and none goes direct. */
+  readonly stop: () => void
+  /** Points them where the shared identity is: its front when `routed`, else the composed script or the system's proxy. Waits for a stop under way. */
+  readonly point: (routed: boolean) => Promise<void>
+}
+
+export function createAppRequests (deps: AppRequestsDeps): AppRequests {
+  const { setAppProxy, callMs } = deps
+  let stopped: Promise<unknown> = Promise.resolve()
+  const confine = async (): Promise<void> => {
+    if (setAppProxy !== undefined) await within(setAppProxy({ mode: 'fixed_servers', proxyRules: deps.unreachable(), proxyBypassRules: CONFINED_BYPASS }), callMs)
+  }
+  return {
+    stop: () => {
+      if (setAppProxy === undefined) return
+      stopped = confine().catch((error: unknown) => { console.error('[route] could not stop the runtime\'s own requests:', error) })
+    },
+    point: async (routed) => {
+      await stopped
+      if (setAppProxy === undefined) return
+      try {
+        const config: AppProxyConfig = routed
+          ? { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(await deps.frontPort())}`, proxyBypassRules: deps.routedBypass() }
+          : deps.composed?.() ?? { mode: 'system' }
+        await within(setAppProxy(config), callMs)
+      } catch (error) {
+        console.error('[route] could not point the runtime\'s own requests:', error)
+        if (!routed) return
+        try {
+          await confine()
+        } catch (stopping) {
+          console.error('[route] could not stop the runtime\'s own requests:', stopping)
+        }
+      }
+    }
+  }
+}
