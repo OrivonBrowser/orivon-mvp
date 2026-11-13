@@ -31,8 +31,17 @@ export interface SchemeClaimFollowing {
   readonly rowOf: (handle: string) => SchemeRoute | undefined
 }
 
-/** A handle for a row and the scheme it serves, which the host hands back to name it: lower case letters and digits, and nothing of the row's id. */
-const handleOf = (row: string, scheme: string): string => `p${createHash('sha256').update(`${row}\n${scheme}`).digest('hex').slice(0, 12)}`
+/**
+ * A handle for a row and the scheme it serves, which the host hands back to name it: lower case letters and digits, and nothing of the row's id.
+ * A row that reaches something is named with that reach too, so a change of it is another handle; a row that reaches nothing keeps the handle it always had.
+ */
+const handleOf = (row: string, scheme: string, reach = 'none'): string => `p${createHash('sha256').update(reach === 'none' ? `${row}\n${scheme}` : `${row}\n${scheme}\n${reach}`).digest('hex').slice(0, 12)}`
+
+/** The reach `source` says the row `row` holds now. */
+function reachOfRow (source: ClaimSource, row: string): string {
+  const entry = source.entries().find((each) => each.id === row)
+  return entry === undefined ? 'none' : source.reachOf?.(entry) ?? 'none'
+}
 
 /**
  * Claims, now and at every change of any of the registries, the schemes their protocol rows serve: the union of them all, the first
@@ -49,7 +58,7 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
       for (const found of claimedSchemes(source.entries(), source.revocationOf)) {
         if (seen.has(found.scheme)) continue
         seen.add(found.scheme)
-        const handle = handleOf(found.row, found.scheme)
+        const handle = handleOf(found.row, found.scheme, reachOfRow(source, found.row))
         next.set(handle, { row: found.row, scheme: found.scheme })
         claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
       }
@@ -91,7 +100,7 @@ function registryRowOf (sources: readonly ClaimSource[], handle: string, scheme:
     const entries = source.entries()
     const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
     if (claim === undefined) continue
-    return { claimed: true, ...(handleOf(claim.row, scheme) === handle ? { entry: entries.find((entry) => entry.id === claim.row) } : {}) }
+    return { claimed: true, ...(handleOf(claim.row, scheme, reachOfRow(source, claim.row)) === handle ? { entry: entries.find((entry) => entry.id === claim.row) } : {}) }
   }
   return { claimed: false }
 }
