@@ -24,6 +24,8 @@ export const NOSTR_CRYPTO_ID = 'builtin:orivon-nostr'
 export const ETH_WALLET_PROVIDER_ID = 'builtin-eth-wallet'
 export const BTC_WALLET_PROVIDER_ID = 'builtin-btc-wallet'
 export const NOSTR_WALLET_PROVIDER_ID = 'builtin-nostr-wallet'
+/** The browser's own answer for the `series` group of `ETH_0_1`, held beside the Ethereum provider and apart from the person's order of providers. */
+export const ETH_SERIES_WALLET_PROVIDER_ID = 'builtin-eth-series-wallet'
 
 /** What each Crypto the build ships needs, by code: an installed Crypto of the code asks for the same keys. */
 export const CRYPTO_REQUIRES: Readonly<Record<string, CryptoRequires>> = { ETH_0_1: ETH_REQUIRES, BTC_0_1: BTC_REQUIRES, NOSTR_0_1: NOSTR_REQUIRES }

@@ -1,10 +1,13 @@
 # `test/apps/integrations/fixturens-resolver/`: a name resolver that is a page
 
-**What lives here.** `files/` is the bundle of a site whose page, `resolver.js`, answers `NAMES_0_1` for the names a static table
-that `records.js` sets holds. A name the table does not hold answers no owner default and no records.
+**What lives here.** `files/` is the bundle of a site whose page, `resolver.js`, answers the names codes the declaration lists
+(`NAMES_0_1` when it lists none) for the names a static table that `records.js` sets holds. A name the table does not hold answers
+no owner default and no records. Listing `NAMES_0_2` makes it provide `setRecord` too, which refuses what the module's vectors call
+invalid and declines every other change (`unavailable`), because a provided object must hold every function the module defines.
+Every answer's `provenance` is the `claim` a spec sets, `{ by: 'Fixture names', proven: false }` unless it sets one.
 `site.mjs` returns the files as a map, with the manifest that offers the page as the name resolver of `.fixturens` (or of the
 namespaces a spec names), the integration's name on the Integrations page (`title`, so two copies installed from two sites can be
-told apart) and the table the spec chose, so its records can point at a content identifier only the spec knows. `delayMs` makes a name that
+told apart) and the table, `codes` and `claim` the spec chose, so its records can point at a content identifier only the spec knows. `delayMs` makes a name that
 starts with `slow-` wait that long before it is answered, and the page keeps the name and the sorted keys of the context of every call
 (`window.askedContexts()`), which a spec reads with the host seam's `call`.
 
