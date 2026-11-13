@@ -471,7 +471,7 @@ name the internet answers (`.com`, `*`) is never mapped: its row waits below the
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
 `.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every two-letter label that ISO 3166-1 assigns or reserves,
-delegated by ICANN or not (`.bl`, `.eu`, `.xk`, `.zz`) and `.orivon`. A two-letter label no country has (`.og`) may be claimed until
+delegated by ICANN or not (`.bl`, `.eu`, `.xk`, `.zz`) and `.orivon`. A two-letter label no country has (`.ox`) may be claimed until
 ICANN delegates it. They also refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and
 hyphens, and does not end in a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the
 certificate check. A top-level domain ICANN delegates (`.com`) and `*` may be claimed: the internet's DNS answers those names, so the
@@ -499,7 +499,7 @@ is on, since the group would answer nothing (`engine-needed`). The group `*` is 
 row alone when no resolver claims it.
 
 **Placement and the confirmation.** An installed resolver lands directly above the engine row of its group, under the rows already above it, so a
-name the internet does not use (`.orv`, `.og`) works as soon as it is installed. A namespace the internet's DNS answers (`*` and every top-level
+name the internet does not use (`.orv`, `.ox`) works as soon as it is installed. A namespace the internet's DNS answers (`*` and every top-level
 domain ICANN delegates, `isEngineFirstNamespace`) lands below the engine row, where it is never asked. Moving a row above the engine row of such a
 group is refused by the registry (`needs-confirmation`) unless the call says the person confirmed it, and the page asks first with a sheet that
 says "<Integration> will answer names ending .com instead of the internet's DNS." (for `*`: "<Integration> will answer every name no other resolver

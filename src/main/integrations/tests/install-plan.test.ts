@@ -401,9 +401,9 @@ describe('a name resolver', () => {
   })
 
   it('may claim a two-letter namespace no country has, and its row is installed', async () => {
-    const plan = await planOf([resolverDeclaration('r', ['.og'])])
+    const plan = await planOf([resolverDeclaration('r', ['.ox'])])
     expect(plan.items[0]?.refusals).toEqual([])
-    expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual(['.og'])
+    expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual(['.ox'])
   })
 
   it('is refused for one reserved namespace among several, and the words name that one', async () => {
