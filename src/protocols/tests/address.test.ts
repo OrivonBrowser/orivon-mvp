@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import { ProtocolAddresses, labelFor } from '../address.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { installedNamesDescriptor } from '../installed-names.js'
+import { NameRouter } from '../name-router.js'
+import type { NameGroup } from '../name-router.js'
 import { describeProtocol } from '../protocol.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -308,13 +310,13 @@ describe('claimNamespaces', () => {
     const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
     mine.mapNamespaces(undefined)
     mine.claimNamespaces(installedNamesDescriptor(['.orv', '.sol']))
-    expect(mine.claimedByVerifier('id.orv')).toBe(true)
-    expect(mine.claimedByVerifier('name.sol')).toBe(true)
+    expect(mine.namesClaimedHost('id.orv')).toBe(true)
+    expect(mine.namesClaimedHost('name.sol')).toBe(true)
     mine.claimNamespaces(installedNamesDescriptor(['.sol']))
-    expect(mine.claimedByVerifier('id.orv')).toBe(false)
-    expect(mine.claimedByVerifier('name.sol')).toBe(true)
+    expect(mine.namesClaimedHost('id.orv')).toBe(false)
+    expect(mine.namesClaimedHost('name.sol')).toBe(true)
     mine.claimNamespaces(undefined)
-    expect(mine.claimedByVerifier('name.sol')).toBe(false)
+    expect(mine.namesClaimedHost('name.sol')).toBe(false)
     expect(mine.pendingNamespaces()).toEqual([])
   })
 
@@ -373,34 +375,120 @@ describe('claimNamespaces', () => {
   })
 })
 
-describe('claimedByVerifier', () => {
-  const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-  mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
-  mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+const integrationGroup = (key: string): NameGroup => ({ key, rows: [{ kind: 'integration', id: `resolver${key}`, state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] })
+const engineGroup = (key: string): NameGroup => ({ key, rows: [{ kind: 'engine', id: 'builtin:engine', state: 'on' }, { kind: 'integration', id: `resolver${key}`, state: 'on' }] })
 
-  it('is true for every host routesToVerifier is true for, and for a host under a claimed namespace', () => {
-    for (const host of ['vitalik.eth', 'Vitalik.ETH', `${CID}.ipfs.orivon`, 'ipfs.orivon', 'site.fixturens', 'id.orv', 'ID.ORV', 'a.b.orv']) expect(mine.claimedByVerifier(host)).toBe(true)
-    for (const host of ['site.fixturens', 'vitalik.eth']) expect(mine.routesToVerifier(host)).toBe(true)
-    expect(mine.routesToVerifier('id.orv')).toBe(false)
+describe('onIntegrationPath', () => {
+  /** No launch map at all: a table of the shared suffix alone, so only the router's groups say what else is on the path. */
+  const live = (groups: readonly NameGroup[]): { readonly mine: ProtocolAddresses, readonly router: NameRouter } => {
+    const router = new NameRouter()
+    router.setGroups(groups)
+    return { mine: new ProtocolAddresses([], router), router }
+  }
+
+  it('is true for a host under a domain a resolver is above the engine for, in every spelling the router reads', () => {
+    const { mine } = live([integrationGroup('.orv')])
+    for (const host of ['id.orv', 'ID.ORV', 'a.b.orv', 'id.orv.', 'id.orv..', 'id.orv....', 'a..orv', 'id.orv..x', 'id.orv\u3002', 'id\uff0eorv', 'id.orv:443', `${CID}.ipfs.orivon`, 'ipfs.orivon']) expect(mine.onIntegrationPath(host), host).toBe(true)
   })
 
-  it('is false for a host under no claimed or mapped namespace, and for a name that is not a host of one', () => {
-    for (const host of ['example.com', 'eth.example.com', 'id.sol', 'orv', 'fixturens', 'a..orv', '', 'id.orv.example', '.', 'orv.', 'id.sol.']) expect(mine.claimedByVerifier(host)).toBe(false)
+  it('is false for the engine path, a single label, an address and anything that is no host', () => {
+    const { mine } = live([integrationGroup('.orv'), engineGroup('.com')])
+    for (const host of ['example.com', 'example.com.', 'orv', 'orv.', 'id.orv.example.com', 'localhost', '10.0.0.1', '[::1]', '::1', '1.2.3.4.', '']) expect(mine.onIntegrationPath(host), host).toBe(false)
   })
 
-  it('reads one trailing dot as the name without it, which routesToVerifier and servedName do not, so the certificate check fails closed', () => {
-    for (const host of ['vitalik.eth.', 'VITALIK.ETH.', 'id.orv.', 'site.fixturens.', `${CID}.ipfs.orivon.`]) expect(mine.claimedByVerifier(host)).toBe(true)
-    for (const host of ['vitalik.eth.', 'id.orv.', 'site.fixturens.']) {
-      expect(mine.routesToVerifier(host)).toBe(false)
-      expect(mine.servedName(host)).toBeUndefined()
-    }
-    for (const host of ['vitalik.eth..', 'id.orv..', '.id.orv.', 'a..orv.']) expect(mine.claimedByVerifier(host)).toBe(false)
+  it('follows the router while the browser runs: a domain added, moved below the engine, or taken away', () => {
+    const { mine, router } = live([])
+    expect(mine.onIntegrationPath('id.orv')).toBe(false)
+    router.setGroups([integrationGroup('.orv')])
+    expect(mine.onIntegrationPath('id.orv')).toBe(true)
+    router.setGroups([engineGroup('.orv')])
+    expect(mine.onIntegrationPath('id.orv')).toBe(false)
+    router.setGroups([integrationGroup('.orv'), integrationGroup('.og')])
+    expect(mine.onIntegrationPath('shop.og')).toBe(true)
+    router.setGroups([])
+    expect(mine.onIntegrationPath('shop.og')).toBe(false)
   })
 
-  it('does not change what routesToVerifier answers for a mapped or unmapped host', () => {
-    const before = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    before.mapNamespaces(installedNamesDescriptor(['.fixturens']))
-    for (const host of ['vitalik.eth', 'site.fixturens', 'id.orv', 'example.com', 'ipfs.orivon']) expect(mine.routesToVerifier(host)).toBe(before.routesToVerifier(host))
+  it('is true for every name with a dot while a resolver of every other name is above the engine, and for no address or single label', () => {
+    const { mine } = live([integrationGroup('*')])
+    for (const host of ['example.com', 'example.com.', 'a.b.lan']) expect(mine.onIntegrationPath(host), host).toBe(true)
+    for (const host of ['localhost', '10.0.0.1', '[::1]']) expect(mine.onIntegrationPath(host), host).toBe(false)
+  })
+
+  it('is never narrower than the launch map while it exists: a name under a mapped or claimed suffix stays on the path whatever the router says', () => {
+    const router = new NameRouter()
+    router.setGroups([engineGroup('.eth'), engineGroup('.fixturens')])
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    for (const host of ['vitalik.eth', 'vitalik.eth.', 'site.fixturens', 'id.orv', 'id.orv.']) expect(mine.onIntegrationPath(host), host).toBe(true)
+    expect(mine.onIntegrationPath('example.com')).toBe(false)
+  })
+})
+
+describe('pathOfHost', () => {
+  const launched = (groups: readonly NameGroup[], mapped: readonly string[], claimed: readonly string[] = []): ProtocolAddresses => {
+    const router = new NameRouter()
+    router.setGroups(groups)
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    mine.mapNamespaces(installedNamesDescriptor(mapped))
+    mine.claimNamespaces(installedNamesDescriptor(claimed))
+    return mine
+  }
+
+  it('is the router\'s path when the launch maps nothing', () => {
+    const mine = launched([integrationGroup('.orv'), engineGroup('.com')], [])
+    expect(mine.pathOfHost('id.orv')).toBe('integration')
+    expect(mine.pathOfHost('example.com')).toBe('engine')
+    expect(mine.pathOfHost('id.sol')).toBe('engine')
+  })
+
+  it('keeps a name under a namespace the launch maps, or one a resolver claims, on the integration path while no group names the domain', () => {
+    const mine = launched([], ['.fixturens'], ['.orv'])
+    for (const host of ['site.fixturens', 'site.fixturens.', 'vitalik.eth', 'id.orv', 'a..orv']) expect(mine.pathOfHost(host), host).toBe('integration')
+    expect(mine.pathOfHost('example.com')).toBe('engine')
+  })
+
+  it('leaves a domain a group puts on the engine path there, mapped or not, in any spelling', () => {
+    const mine = launched([engineGroup('.eth'), engineGroup('.fixturens')], ['.fixturens'])
+    for (const host of ['vitalik.eth', 'VITALIK.ETH.', 'site.fixturens', 'a..fixturens']) expect(mine.pathOfHost(host), host).toBe('engine')
+    expect(mine.pathOfHost(`${CID}.ipfs.orivon`)).toBe('integration')
+  })
+})
+
+describe('servedByVerifier', () => {
+  const live = (groups: readonly NameGroup[]): { readonly mine: ProtocolAddresses, readonly router: NameRouter } => {
+    const router = new NameRouter()
+    router.setGroups(groups)
+    return { mine: new ProtocolAddresses([], router), router }
+  }
+
+  it('is true for a host on the integration path no front has decided, and for one decided content', () => {
+    const { mine, router } = live([integrationGroup('.orv')])
+    expect(mine.servedByVerifier('id.orv')).toBe(true)
+    router.record('id.orv', 'content', undefined)
+    expect(mine.servedByVerifier('id.orv')).toBe(true)
+  })
+
+  it('is false for a host decided an address or by the engine on the host\'s own road, which is fetched as any other site', () => {
+    const { mine, router } = live([integrationGroup('.orv')])
+    router.record('shop.orv', 'address', undefined)
+    router.record('plain.orv', 'engine', undefined)
+    expect(mine.servedByVerifier('shop.orv')).toBe(false)
+    expect(mine.servedByVerifier('plain.orv')).toBe(false)
+    expect(mine.servedByVerifier('id.orv')).toBe(true)
+  })
+
+  it('reads the decision of the host\'s own road alone, not the one a tunnel\'s front made', () => {
+    const { mine, router } = live([integrationGroup('.orv')])
+    router.record('shop.orv', 'address', 'nym')
+    expect(mine.servedByVerifier('shop.orv')).toBe(true)
+  })
+
+  it('is false for a host that is not on the integration path, whatever was recorded for it', () => {
+    const { mine, router } = live([engineGroup('.com')])
+    router.record('example.com', 'content', undefined)
+    expect(mine.servedByVerifier('example.com')).toBe(false)
   })
 })
 

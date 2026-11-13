@@ -17,7 +17,7 @@ export function isOrivonAddress (url: string): boolean {
   } catch {
     return false
   }
-  if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return BUILTIN_ADDRESSES.routesToVerifier(parsed.hostname)
+  if (parsed.protocol === 'http:' || parsed.protocol === 'https:') return BUILTIN_ADDRESSES.onIntegrationPath(parsed.hostname)
   const scheme = parsed.protocol.slice(0, -1)
   return scheme === INTERNAL_SCHEME || BUILTIN_ADDRESSES.servesScheme(scheme)
 }

@@ -147,8 +147,9 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   // default session (main/verifier/verifier-subsystem.ts): whatever a page
   // set on its own request is stripped, then replaced with its top-level
   // page's own origin, never trusted from the request itself.
-  const routedUrls = BUILTIN_ADDRESSES.routedSuffixes().map((suffix) => `https://*.${suffix}/*`)
-  embedSession.webRequest.onBeforeSendHeaders({ urls: routedUrls }, (details, callback) => {
+  // Every https request comes here and the integration path is asked for each: it changes while the browser runs, and Electron fixes a filter when it is registered.
+  embedSession.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, callback) => {
+    if (!BUILTIN_ADDRESSES.onIntegrationPath(new URL(details.url).hostname)) { callback({ requestHeaders: details.requestHeaders }); return }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame

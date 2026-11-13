@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { servedByVerifier } from '../verifier-origin.js'
 import { ensurePublicUnicastOrigin } from '../install-origin.js'
 
@@ -13,6 +14,35 @@ describe('servedByVerifier', () => {
     expect(servedByVerifier('https://eth.example.com')).toBe(false)
     expect(servedByVerifier('https://example.eth.com')).toBe(false)
     expect(servedByVerifier('not a url')).toBe(false)
+  })
+})
+
+describe('servedByVerifier for a name of a top-level domain a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+  const resolverFirst = (): void => { NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
+
+  it('is true while the chain answers content, or nothing is known of the host yet', () => {
+    expect(servedByVerifier('https://shop.og/')).toBe(false)
+    resolverFirst()
+    expect(servedByVerifier('https://shop.og/')).toBe(true)
+    NAME_ROUTER.record('shop.og', 'content', undefined)
+    expect(servedByVerifier('https://shop.og/')).toBe(true)
+    expect(servedByVerifier('http://shop.og/')).toBe(false)
+  })
+
+  it('is false for a host the chain answered with an address or the engine, which is fetched as any other site and has addresses to check', () => {
+    resolverFirst()
+    NAME_ROUTER.record('shop.og', 'address', undefined)
+    expect(servedByVerifier('https://shop.og/')).toBe(false)
+    NAME_ROUTER.record('shop.og', 'engine', undefined)
+    expect(servedByVerifier('https://shop.og/')).toBe(false)
+    expect(servedByVerifier('https://other.og/')).toBe(true)
+  })
+
+  it('reads the decision of the host\'s own road, never a tunnel\'s', () => {
+    resolverFirst()
+    NAME_ROUTER.record('shop.og', 'address', 'nym')
+    expect(servedByVerifier('https://shop.og/')).toBe(true)
   })
 })
 

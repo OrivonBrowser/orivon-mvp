@@ -29,7 +29,7 @@ function rig (mapped: readonly string[], initial: IntegrationEntry[]) {
 describe('the namespaces resolvers claim while the browser runs', () => {
   it('are claimed at once for the rows already there, and nothing is pending for what the launch mapped', () => {
     const { addresses, lines } = rig(['.sol'], rows('.sol'))
-    expect(addresses.claimedByVerifier('name.sol')).toBe(true)
+    expect(addresses.namesClaimedHost('name.sol')).toBe(true)
     expect(addresses.pendingNamespaces()).toEqual([])
     expect(lines).toEqual([])
   })
@@ -37,14 +37,14 @@ describe('the namespaces resolvers claim while the browser runs', () => {
   it('follow a resolver installed, switched off and removed, and tell the log once what waits for a restart', () => {
     const { addresses, lines, change } = rig(['.sol'], rows('.sol'))
     change(rows('.sol', '.orv'))
-    expect(addresses.claimedByVerifier('id.orv')).toBe(true)
+    expect(addresses.namesClaimedHost('id.orv')).toBe(true)
     expect(addresses.routesToVerifier('id.orv')).toBe(false)
     expect(addresses.pendingNamespaces()).toEqual(['.orv'])
     change(rows('.sol', '.orv'))
     expect(lines).toEqual(['[integrations] namespaces claimed that open after a restart: .orv'])
     change(rows('.sol'))
-    expect(addresses.claimedByVerifier('id.orv')).toBe(false)
-    expect(addresses.claimedByVerifier('name.sol')).toBe(true)
+    expect(addresses.namesClaimedHost('id.orv')).toBe(false)
+    expect(addresses.namesClaimedHost('name.sol')).toBe(true)
     expect(addresses.pendingNamespaces()).toEqual([])
   })
 
@@ -53,8 +53,8 @@ describe('the namespaces resolvers claim while the browser runs', () => {
     const all = rows('.sol', '.orv', '.com')
     change(all, (entry) => entry.key === '.orv' ? 'It was withdrawn.' : undefined)
     expect(addresses.pendingNamespaces()).toEqual(['.sol'])
-    expect(addresses.claimedByVerifier('id.orv')).toBe(false)
-    expect(addresses.claimedByVerifier('example.com')).toBe(false)
+    expect(addresses.namesClaimedHost('id.orv')).toBe(false)
+    expect(addresses.namesClaimedHost('example.com')).toBe(false)
   })
 
   it('stop when told to', () => {
@@ -62,7 +62,7 @@ describe('the namespaces resolvers claim while the browser runs', () => {
     stop()
     expect(listeners.size).toBe(0)
     change(rows('.orv'))
-    expect(addresses.claimedByVerifier('id.orv')).toBe(false)
-    expect(addresses.claimedByVerifier('name.sol')).toBe(true)
+    expect(addresses.namesClaimedHost('id.orv')).toBe(false)
+    expect(addresses.namesClaimedHost('name.sol')).toBe(true)
   })
 })

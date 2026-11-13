@@ -46,10 +46,10 @@ function verdictsOf (names: CertificateNames, options: { readonly verifierKnown?
 
 /** The names of a browser that launched with `mapped`, and has the resolvers of `claimed` installed (a resolver of each is above Chromium, as `.eth`'s always is). */
 function table (mapped: readonly string[], claimed: readonly string[]): CertificateNames & { readonly router: NameRouter, readonly addresses: ProtocolAddresses } {
-  const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+  const router = new NameRouter()
+  const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
   addresses.mapNamespaces(installedNamesDescriptor(mapped))
   addresses.claimNamespaces(installedNamesDescriptor(claimed))
-  const router = new NameRouter()
   router.setGroups(['.eth', ...mapped, ...claimed].map(integrationGroup))
   return { router, addresses }
 }
@@ -98,6 +98,19 @@ describe('the certificate check of a session', () => {
     expect(verdict('id.orv', SYSTEM)).toBe(REJECT)
     names.router.setGroups([integrationGroup('.eth')])
     expect(verdict('id.orv', SYSTEM)).toBe(CHROMIUM_VERDICT)
+  })
+
+  it("keeps a name under a namespace the launch maps with the verifier while no group names it, as a resolver taken away leaves it, and gives Chromium the one a group puts on the engine path", () => {
+    const names = table(['.fixturens'], [])
+    names.router.setGroups([])
+    const verdict = verdictsOf(names)
+    expect(verdict('site.fixturens', RUN)).toBe(ACCEPT)
+    expect(verdict('site.fixturens', SYSTEM)).toBe(REJECT)
+    expect(verdict('vitalik.eth', RUN)).toBe(ACCEPT)
+    names.router.setGroups([engineGroup('.eth')])
+    expect(verdict('vitalik.eth', RUN), 'the person put Chromium above the resolvers of .eth').toBe(CHROMIUM_VERDICT)
+    expect(verdict('vitalik.eth', SYSTEM)).toBe(CHROMIUM_VERDICT)
+    expect(verdict('site.fixturens', RUN)).toBe(ACCEPT)
   })
 
   it("holds every host under the shared suffix to the run's certificate", () => {

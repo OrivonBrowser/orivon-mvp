@@ -10,6 +10,8 @@ import { ADDRESS_SUFFIX, namespacesOf } from './protocol.js'
 import type { LoadingScreen, ProtocolDescriptor } from './protocol.js'
 import type { Namespace } from './resolution/providers.js'
 import { isDnsLabel } from './resolution/dns-name.js'
+import { NAME_ROUTER } from './name-router.js'
+import type { NamePath, NameRouter } from './name-router.js'
 
 /** A host the verifier serves, as the namespace it belongs to and the name within it. */
 export interface ServedName {
@@ -65,7 +67,8 @@ export class ProtocolAddresses {
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
-  constructor (protocols: readonly ProtocolDescriptor[]) {
+  /** The table that says which path a host takes, and what the front decided for it: the browser's name router unless a test brings its own. */
+  constructor (protocols: readonly ProtocolDescriptor[], private readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf' | 'engineDomains'> = NAME_ROUTER) {
     this.schemes = new Set(protocols.flatMap((p) => p.schemes))
     this.namelessSchemes = new Set(protocols.filter((p) => p.followsNames === false).flatMap((p) => p.schemes))
     this.topLevelDomains = new Set(protocols.flatMap((p) => p.topLevelDomains))
@@ -100,7 +103,7 @@ export class ProtocolAddresses {
    * Sets the top-level domains installed name resolvers claim now, from `installedNamesDescriptor`, and replaces the ones
    * claimed before. Unlike `mapNamespaces` it may be called as often as the resolvers change, and it maps nothing: Chromium
    * sends a claimed name here only if it was mapped at launch, so one that was not (`pendingNamespaces`) is known only as
-   * a name the verifier is to serve, for which `claimedByVerifier` holds. Only its top-level domains are taken, never a
+   * a name the verifier is to serve, for which `namesClaimedHost` holds. Only its top-level domains are taken, never a
    * scheme, and nothing a protocol already serves.
    *
    * It checks nothing else: a caller passes only namespaces that passed `routableResolverRow` and that the internet's DNS does
@@ -152,26 +155,48 @@ export class ProtocolAddresses {
     return this.schemes.has(scheme)
   }
 
-  /** Every host suffix Chromium must send to the verifier: each top-level domain, and the one every scheme shares. */
+  /** Every host suffix the launch maps to the verifier: each top-level domain, and the one every scheme shares. Fixed for the run (`mapNamespaces`), unlike the name router's table. */
   routedSuffixes (): string[] {
     return [...this.topLevelDomains, ADDRESS_SUFFIX]
   }
 
-  /** Whether Chromium sends `host` to the verifier: its last label is a mapped suffix. A claimed name that was not mapped is not routed, and no code that acts on a route may read it as one. */
+  /** Whether the launch maps `host` to the verifier: its last label is a mapped suffix. Fixed for the run, which a key that must not change while the browser runs needs; no code that acts on a route may read it as the path a host takes. */
   routesToVerifier (host: string): boolean {
     return this.endsIn(host, this.routedSuffixes())
   }
 
   /**
-   * Whether `host` is one the verifier serves or is to serve: mapped, or under a namespace a resolver claims now, whether
-   * or not Chromium sent it here. The certificate check accepts this run's certificate alone for such a host, no tunnel's
-   * front carries it, the verifier host never fetches it, and the guard on every session cancels a request to one that
-   * is only claimed (`pendingNamespaces`). One trailing dot is ignored (`vitalik.eth.` is `vitalik.eth`), unlike in `routesToVerifier`:
-   * Chromium's rules do not map that spelling, so it reaches DNS, and an answer that is false here would let the system's
-   * certificate through for a name that reads as the verifier's.
+   * Whether `host`, in any spelling the name router reads (a trailing dot, an empty label, another script's full stop, another case), is on the integration path:
+   * the name resolvers the person put above the engine decide it, not Chromium. The one live check: every reader that must follow a resolver installed, moved or
+   * switched while the browser runs asks it, with no restart.
+   *
+   * While the launch still maps top-level domains to the verifier, a name under one of them (or under a namespace an installed resolver claims, `namesClaimedHost`) is also on
+   * the path whatever the router says, since Chromium sends it there regardless: the answer is never narrower than the launch's.
    */
-  claimedByVerifier (host: string): boolean {
-    return this.endsIn(host.endsWith('.') ? host.slice(0, -1) : host, [...this.routedSuffixes(), ...this.claimed])
+  onIntegrationPath (host: string): boolean {
+    return this.router.pathOf(host) === 'integration' || this.namesClaimedHost(host)
+  }
+
+  /**
+   * The path `host` takes in this build: the router's, except that while the launch maps top-level domains to the verifier a name under a mapped or claimed one that no group puts on
+   * the engine path is the verifier's all the same. Chromium sends it there whatever the table says, and a resolver taken away since leaves its namespace mapped. A group that names the
+   * domain for the engine is the person's order, which stays: such a name reaches the verifier and is judged as the engine's.
+   */
+  pathOfHost (host: string): NamePath {
+    if (this.router.pathOf(host) === 'integration') return 'integration'
+    const placed = this.suffixUnder(host, this.router.engineDomains()) !== undefined
+    return !placed && this.namesClaimedHost(host) ? 'integration' : 'engine'
+  }
+
+  /**
+   * Whether `host` is one the verifier serves on the host's own road: on the integration path, and not decided as an address (a server the chain gave) or by the engine
+   * (Chromium's own networking) by the front there, which Orivon fetches as any other site and whose addresses the public-address checks judge. A host no front has decided yet
+   * is the verifier's: the certificate check reads it so too (`certificateJudgeOf`).
+   */
+  servedByVerifier (host: string): boolean {
+    if (!this.onIntegrationPath(host)) return false
+    const decision = this.router.decisionOf(host, undefined)
+    return decision !== 'address' && decision !== 'engine'
   }
 
   private endsIn (host: string, suffixes: readonly string[]): boolean {
@@ -181,9 +206,9 @@ export class ProtocolAddresses {
   }
 
   /**
-   * Whether `host` is under a routed suffix in any spelling: with any number of trailing dots (`vitalik.eth.`), with an empty
-   * label inside or right after the suffix (`a..eth`, `vitalik.eth..x`), the spellings the resolver rules refuse. The check for
-   * refusing a name, where `routesToVerifier` is the precise one for serving it.
+   * Whether `host` is under a suffix the launch maps in any spelling: with any number of trailing dots (`vitalik.eth.`), with an empty
+   * label inside or right after the suffix (`a..eth`, `vitalik.eth..x`), the spellings the resolver rules refuse. The check of a guard that
+   * protects the launch map, which `onIntegrationPath` does not replace while the map exists: a name the person put on the engine path is still mapped.
    */
   namesServedHost (host: string): boolean {
     return this.suffixUnder(host, this.routedSuffixes()) !== undefined
@@ -191,8 +216,8 @@ export class ProtocolAddresses {
 
   /**
    * Whether `host` is under a suffix the verifier serves or is to serve, in any spelling `namesServedHost` reads: a routed suffix,
-   * or one an installed resolver claims now (`claimedByVerifier` holds for its names). The check for refusing a name that no
-   * route may carry and no resolver may be asked about, for a claimed namespace Chromium was not told about as well as for a mapped one.
+   * or one an installed resolver claims now. The check of a guard that refuses a name no route may carry and no resolver may be asked about,
+   * for a claimed namespace Chromium was not told about as well as for a mapped one.
    */
   namesClaimedHost (host: string): boolean {
     return this.suffixUnder(host, [...this.routedSuffixes(), ...this.claimed]) !== undefined

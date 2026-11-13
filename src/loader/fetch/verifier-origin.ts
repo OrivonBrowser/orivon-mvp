@@ -12,7 +12,7 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 export function servedByVerifier (url: string): boolean {
   try {
     const parsed = new URL(url)
-    return parsed.protocol === 'https:' && BUILTIN_ADDRESSES.routesToVerifier(parsed.hostname)
+    return parsed.protocol === 'https:' && BUILTIN_ADDRESSES.servedByVerifier(parsed.hostname)
   } catch {
     return false
   }

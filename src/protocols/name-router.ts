@@ -185,12 +185,23 @@ export class NameRouter {
       if (domain === '*') other = path
       else (path === 'integration' ? integration : engine).add(domain)
     }
+    this.#replace({ integration, engine, other })
+  }
+
+  /**
+   * Replaces the table with the sets another process computed from its groups and sent (the verifier host, which holds no registry), read exactly as `setGroups`
+   * leaves them: `orivon` is on the integration path whatever the sets say. A decision of a host whose path changed is forgotten; listeners hear of a change.
+   */
+  setPaths (paths: PathSets): void {
+    this.#replace({ integration: new Set([...paths.integration, ADDRESS_SUFFIX]), engine: new Set(paths.engine), other: paths.other })
+  }
+
+  #replace (after: Sets): void {
     const before = this.#sets
-    const after: Sets = { integration, engine, other }
     this.#sets = after
     this.#rows = rowsOf
     for (const [key, held] of this.#decisions) if (pathIn(before, held.spelling) !== pathIn(after, held.spelling)) this.#decisions.delete(key)
-    if (sameSet(before.integration, integration) && sameSet(before.engine, engine) && before.other === other) return
+    if (sameSet(before.integration, after.integration) && sameSet(before.engine, after.engine) && before.other === after.other) return
     for (const listener of [...this.#listeners]) {
       try {
         listener()

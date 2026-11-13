@@ -7,6 +7,7 @@ import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { registerAppOrigin, retireAppOrigin } from '../../../loader/electron/app-partitions.js'
 import { ownReadToken } from '../../../loader/fetch/own-read.js'
 import { MAX_FAVICON_BYTES } from '../favicon-format.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { FAVICON_TIMEOUT_MS, faviconTimeoutMs, VERIFIED_FAVICON_TIMEOUT_MS } from '../favicon-timeout.js'
 
 beforeEach(() => { systemSettingsAre() })
@@ -277,6 +278,18 @@ describe('faviconTimeoutMs', () => {
     for (const url of ['https://example.com/favicon.ico', 'http://127.0.0.1:8080/icon.png', 'https://eth.example.com/icon.png', 'https://ipfs.orivon.example/icon.png', 'not a url']) {
       expect(faviconTimeoutMs(url), url).toBe(FAVICON_TIMEOUT_MS)
     }
+  })
+})
+
+describe('faviconTimeoutMs for a name of a top-level domain a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('gives the long budget to a host the chain answers with content, and the short one to a host it answered with an address', () => {
+    expect(faviconTimeoutMs('https://shop.og/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(faviconTimeoutMs('https://shop.og/favicon.ico')).toBe(VERIFIED_FAVICON_TIMEOUT_MS)
+    NAME_ROUTER.record('shop.og', 'address', undefined)
+    expect(faviconTimeoutMs('https://shop.og/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
   })
 })
 

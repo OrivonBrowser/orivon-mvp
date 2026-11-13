@@ -17,11 +17,12 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
 }))
 
 const { registerAppOrigin, retireAppOrigin } = await import('../../../loader/electron/app-partitions.js')
-const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } = await import('../partition-stamp.js')
+const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard, targetsVerifiedHost, verifiedHostFilter } = await import('../partition-stamp.js')
+const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { ROUTE_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
 
 const HOST_ORIGIN = 'https://stamped.eth'
 
@@ -187,5 +188,53 @@ describe('the service worker scripts of a served origin', () => {
     guardWorkerScripts(HOST_ORIGIN)
     expect((await answer({ webContents: {} })).cancel).toBeUndefined()
     expect((await answer({ resourceType: 'xhr' })).cancel).toBeUndefined()
+  })
+})
+
+describe('the requests that are the verifier\'s, read from the table when each is made', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('lets every https request into the filter, since Electron fixes a filter when it is registered', () => {
+    expect(verifiedHostFilter()).toEqual({ urls: ['https://*/*'] })
+  })
+
+  it('catches a top-level domain added to the table after the filter was made, and lets an ordinary site and an engine-path name through', () => {
+    NAME_ROUTER.setGroups([{ key: '.com', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }, { key: '.orv', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.orv/')).toBe(false)
+    expect(targetsVerifiedHost('https://example.com/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.orv/')).toBe(true)
+    expect(targetsVerifiedHost('https://a.b.orv./')).toBe(true)
+    expect(targetsVerifiedHost('https://SHOP.ORV/')).toBe(true)
+    expect(targetsVerifiedHost('https://example.com/')).toBe(false)
+  })
+
+  it('never catches a request that is not https', () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('http://shop.orv/')).toBe(false)
+    expect(targetsVerifiedHost('not a url')).toBe(false)
+  })
+})
+
+describe('a tunnel profile\'s page opening a host that only a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  async function sendOn (tunnel: 'nym' | 'socks5' | undefined, url: string, headers: Record<string, string>): Promise<Record<string, string>> {
+    installPartitionStamp({} as Session, tunnel, () => ({ crossCheck: false }))
+    const answered = await captured.handler?.({ url, resourceType: 'script', frame: { top: { url: 'https://shop.og/' } } }, { requestHeaders: headers })
+    return answered?.requestHeaders ?? {}
+  }
+
+  it('marks each request with the profile\'s tunnel, a host the launch never mapped included, and replaces a mark the page set itself', async () => {
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.og/app.js')).toBe(true)
+    expect((await sendOn('nym', 'https://shop.og/app.js', {}))[ROUTE_HEADER]).toBe('nym')
+    expect((await sendOn('socks5', 'https://shop.og/app.js', { [ROUTE_HEADER]: 'nym' }))[ROUTE_HEADER]).toBe('socks5')
+    expect(ROUTE_HEADER in await sendOn(undefined, 'https://shop.og/app.js', { [ROUTE_HEADER]: 'nym' })).toBe(false)
+  })
+
+  it('stamps nothing of a host on the engine path, so a profile\'s ordinary sites are not touched', async () => {
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.og/app.js')).toBe(false)
   })
 })
