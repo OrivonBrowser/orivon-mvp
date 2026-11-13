@@ -45,11 +45,11 @@ function someRunnable (code: Uint8Array, found: (op: number, at: number) => bool
 /** Whether the code holds a DELEGATECALL or a CALLCODE instruction that can run, never one in the data of a PUSH or in code nothing can reach. */
 export const hasDelegation = (code: Uint8Array): boolean => someRunnable(code, (op) => op === DELEGATECALL || op === CALLCODE)
 
-/** Whether `selector` (`0x` and eight hexadecimal digits) is the operand of a PUSH4 that can run: how a contract's dispatcher compares it. */
+/** Whether `selector` (`0x` and eight hexadecimal digits, in either case) is the operand of a PUSH4 that can run: how a contract's dispatcher compares it. Any other text is no selector. */
 export function dispatches (code: Uint8Array, selector: string): boolean {
   if (!SELECTOR.test(selector)) return false
   const wanted = selector.slice(2).toLowerCase()
-  return someRunnable(code, (op, at) => op === PUSH4 && at + 4 < code.length && bytesToHex(code.subarray(at + 1, at + 5)) === wanted)
+  return someRunnable(code, (op, at) => op === PUSH4 && bytesToHex(code.subarray(at + 1, at + 5)) === wanted)
 }
 
 /** What the person's node answered about a declared contract. A field the node did not answer is left out. */

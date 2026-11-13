@@ -30,8 +30,7 @@ const TOKEN_POWER: readonly string[] = [
 /** Calls the wallet itself writes to a node (a balance, an allowance, a quote, a price), so a declaration cannot stand in for one. */
 const WALLET_CALLS: readonly string[] = [
   'balanceOf(address)', 'allowance(address,address)', 'allowance(address,address,address)', 'latestRoundData()',
-  'aggregate3((address,bool,bytes)[])', 'quoteExactOutputSingle((address,address,uint256,uint24,uint160))', 'quoteExactOutput(bytes,uint256)',
-  'execute(bytes,bytes[])', 'execute(bytes,bytes[],uint256)'
+  'aggregate3((address,bool,bytes)[])', 'quoteExactOutputSingle((address,address,uint256,uint24,uint160))', 'quoteExactOutput(bytes,uint256)'
 ]
 
 /** Functions that run other calls: a batch, an account's execute, a Safe, a proxy upgrade. A call hidden in an argument is read as the outer one. */
@@ -62,13 +61,11 @@ export const CLAIMED_SIGNATURES: readonly string[] = [...new Set([
   ...TOKEN_POWER, ...WALLET_CALLS, ...FORWARDING, ...AUTHORITY
 ])]
 
-/** `0x` and eight lower-case digits, for each signature above and for the selectors a reader holds without their text. */
+/** `0x` and eight lower-case digits, for each signature above and for the Universal Router's two `execute` selectors, which its reader holds without their text. */
 export const CLAIMED_SELECTORS: ReadonlySet<string> = new Set([...CLAIMED_SIGNATURES.map(selectorOf), EXECUTE, EXECUTE_WITH_DEADLINE])
 
-const SELECTOR = /^0x[0-9a-fA-F]{8}$/
-
-/** Whether a declaration may not claim `selector`: `0x` and eight hexadecimal digits in either case, and nothing else. */
-export const isClaimedSelector = (selector: string): boolean => SELECTOR.test(selector) && CLAIMED_SELECTORS.has(selector.toLowerCase())
+/** Whether a declaration may not claim `selector`, written as `0x` and eight hexadecimal digits in either case; any other text is no selector. */
+export const isClaimedSelector = (selector: string): boolean => CLAIMED_SELECTORS.has(selector.toLowerCase())
 
 export interface PinnedContract {
   /** Lower case. */

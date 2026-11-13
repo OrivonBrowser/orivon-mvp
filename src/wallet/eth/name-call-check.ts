@@ -2,7 +2,7 @@
 // and on the signing sheet. A declaration is untrusted JSON, so nothing here relies on the types it was written against: every field
 // is tested, an unknown key refuses, and any error refuses. Noble only. See README.md's Design notes for what each check is for.
 import type { NameCallContract, NameCallShape } from '../../contracts/index.js'
-import { parseSignature, selectorOf, typeText } from './abi-read.js'
+import { parseSignature, selectorOf } from './abi-read.js'
 import type { AbiType } from './abi-read.js'
 import { isClaimedSelector, isPinnedContract } from './claimed-selectors.js'
 
@@ -99,11 +99,10 @@ function kindOf (type: AbiType): string {
   }
 }
 
-/** The types of a canonical signature, or the reason it is not one: what is written back from its types is the text it was read from. */
+/** The types of a canonical signature, or undefined when it is not one: `parseSignature` takes no other spelling, so the selector of the text is the function's. */
 function typesOf (signature: unknown): readonly AbiType[] | undefined {
-  if (typeof signature !== 'string') return undefined
-  const parsed = parseSignature(signature)
-  return parsed.ok && `${parsed.name}(${parsed.types.map(typeText).join(',')})` === signature ? parsed.types : undefined
+  const parsed = typeof signature === 'string' ? parseSignature(signature) : undefined
+  return parsed?.ok === true ? parsed.types : undefined
 }
 
 /** The part one argument plays, and the type its bytes must have for the browser to read them as that part. */

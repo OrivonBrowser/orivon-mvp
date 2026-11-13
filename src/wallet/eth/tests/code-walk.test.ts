@@ -179,7 +179,7 @@ describe('the selectors a contract dispatches on', () => {
   })
 
   it('does not take what is not a selector', () => {
-    for (const text of ['', '0x', 'aabbccdd', '0xaabbcc', '0xaabbccddee', '0xzzzzzzzz', ' 0xaabbccdd']) expect(dispatches(bytes('63 aabbccdd'), text), text).toBe(false)
+    for (const text of ['', '0x', 'aabbccdd', 'zzaabbccdd', '0Xaabbccdd', '0xaabbcc', '0xaabbccddee', '0xzzzzzzzz', ' 0xaabbccdd', '0xaabbccdd ']) expect(dispatches(bytes('63 aabbccdd'), text), text).toBe(false)
   })
 
   it('finds the selectors of the recorded contracts and not an unrelated one', () => {
@@ -231,6 +231,15 @@ describe('the code of a plain contract', () => {
 
   it('matches by the hash, in any case', () => {
     expect(checkCode(plainEntry(DISPATCHER, { codeHash: hashOf(DISPATCHER).toUpperCase().replace('0X', '0x') }), plainReads(DISPATCHER))).toBe('match')
+  })
+
+  it('reads a slot in any case', () => {
+    const letters = `0x${'ab'.repeat(20)}`
+    const code = recorded('proxy')
+    const entry = plainEntry(code, { implementation: { address: letters, codeHash: hashOf(DISPATCHER) }, functions: [] })
+    const reads = { code, implementationSlot: wordOf(letters).toUpperCase().replace('0X', '0x'), beaconSlot: ZERO_WORD, implementationCode: DISPATCHER }
+    expect(checkCode(entry, reads)).toBe('match')
+    expect(checkCode(entry, { ...reads, beaconSlot: `0x${'0'.repeat(63)}A` })).toBe('mismatch: beacon-slot')
   })
 
   it('says unread, never match, for what the node did not give', () => {

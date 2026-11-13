@@ -415,6 +415,20 @@ describe('a declaration that is not what the type says fails closed', () => {
     expect(checkOne(fn('f2(bytes32)', 'claim-name', [LABEL], { ...HOLDER, note: 'x' } as NameCallRead))).toBe('malformed')
   })
 
+  it('refuses a declaration that lacks a key, whatever else it holds', () => {
+    for (const key of ['chainId', 'address', 'codeHash', 'namespace', 'functions']) {
+      const lacking: Record<string, unknown> = { ...entry() }
+      delete lacking[key]
+      expect(check(lacking), key).toBe('malformed')
+    }
+    for (const key of ['signature', 'shape', 'args']) {
+      const lacking: Record<string, unknown> = { ...EVERY_SHAPE[0] }
+      delete lacking[key]
+      expect(checkOne(lacking), key).toBe('malformed')
+    }
+    expect(checkOne({ signature: 'f(bytes32)', shape: 'claim-name', args: [{ as: 'label-bytes32' }], now: HOLDER })).toBe('arg-without-role')
+  })
+
   it('refuses a list of functions or of roles that is not a list, and a function that is not an object', () => {
     expect(check(entry('claim' as never))).toBe('malformed')
     expect(checkOne(bad({ signature: 'f(bytes32)', shape: 'claim-name', args: 'name', now: HOLDER }))).toBe('malformed')
@@ -425,6 +439,6 @@ describe('a declaration that is not what the type says fails closed', () => {
   it('refuses an own key called __proto__ and never throws', () => {
     const hostile = JSON.parse('{"chainId":1,"address":"' + ADDRESS + '","codeHash":"' + HASH + '","namespace":".demo","functions":[],"__proto__":{"x":1}}') as unknown
     expect(check(hostile)).toBe('malformed')
-    for (const value of [Object.create(null), new Proxy({}, { ownKeys: () => { throw new Error('trap') } })]) expect(() => check(value)).not.toThrow()
+    for (const value of [Object.create(null), new Proxy({}, { ownKeys: () => { throw new Error('trap') } })]) expect(check(value)).toBe('malformed')
   })
 })

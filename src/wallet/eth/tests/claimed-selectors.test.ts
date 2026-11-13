@@ -16,7 +16,8 @@ import { PINNED_TOKENS } from '../tokens.js'
 import { BTC_USD_FEED, ETH_USD_FEED } from '../chainlink.js'
 import { UNISWAP_DEPLOYMENTS } from '../uniswap-contracts.js'
 
-// test:changed reads src/
+// The address scan reads all of src/, and the whole suite runs it there; test:changed brings it for the trees that hold a pinned address today.
+// test:changed reads src/wallet/ src/protocols/ens/ src/protocols/ethfs/ src/protocols/swarm-node/ src/main/payments/dev-fake-executor.ts
 
 const SRC = resolve(import.meta.dirname, '../../..')
 
