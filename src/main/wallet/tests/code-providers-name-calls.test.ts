@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { encodeAbiParameters, encodeFunctionData, parseAbi } from 'viem'
+import { encodeAbiParameters, encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { NameCallContract } from '../../../contracts/index.js'
@@ -163,9 +163,12 @@ describe('the sheet of a call to a contract a name system declared', () => {
 
   it('keeps its own headline when a provider also explains the function, with the provider\'s words in their own block', async () => {
     const { fixture } = await worldOf({ holder: HELD_BY })
-    fixture.explains.set(id(REGISTRY), [{ by: FIRST, functions: [{ selector: HOLDER_SELECTOR, signature: 'claim(bytes32)', params: ['name'], does: 'Takes {name}', movesValue: false, grantsPower: false }] }])
+    fixture.explains.set(id(REGISTRY), [{ by: FIRST, functions: [{ selector: toFunctionSelector('claim(bytes32)'), signature: 'claim(bytes32)', params: ['name'], does: 'Takes {name}', movesValue: false, grantsPower: false }] }])
     const spec = await sheetOf(fixture, claimData('alice'))
     expect(spec.facts.headline).toBe('Register alice.demo')
+    expect(rowOf(spec, 'Holder now')?.value).toBe(HELD_BY)
+    expect(spec.explained).toMatchObject({ by: FIRST, signature: 'claim(name)' })
+    expect(fixture.said.some((line) => line.startsWith('[sheet-words] explained by'))).toBe(true)
   })
 })
 
