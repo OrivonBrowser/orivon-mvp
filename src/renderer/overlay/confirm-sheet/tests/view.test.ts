@@ -113,7 +113,7 @@ describe('isConfirmView and the steps of a series', () => {
     checks: ['Sent only if balanceOf on 0xAbCd...1234 still answers your address'],
     gas: '120,000'
   }
-  const SERIES = { kind: 'series', title: 'Register qaregister.og', steps: [STEP, { ...STEP, number: 2, score: 'not rated', explained: undefined, label: undefined, checks: [] }] }
+  const SERIES = { kind: 'series', title: 'Register qaregister.example', steps: [STEP, { ...STEP, number: 2, score: 'not rated', explained: undefined, label: undefined, checks: [] }] }
 
   it('takes a series body of the shape main sends, with or without a title, a label, a provider\'s sentence and checks', () => {
     expect(isConfirmView({ ...VIEW, body: SERIES })).toBe(true)

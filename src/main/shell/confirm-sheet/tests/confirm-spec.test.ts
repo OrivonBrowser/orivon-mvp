@@ -468,14 +468,14 @@ describe('the body of a series sheet', () => {
     gas: '120,000',
     ...over
   })
-  const series = (over: Record<string, unknown> = {}): ConfirmSpec => ({ ...SPEC, body: { kind: 'series', title: 'Register qaregister.og', steps: [step(), step()], ...over } as never })
+  const series = (over: Record<string, unknown> = {}): ConfirmSpec => ({ ...SPEC, body: { kind: 'series', title: 'Register qaregister.example', steps: [step(), step()], ...over } as never })
   const bodyOf = (spec: ConfirmSpec): Extract<ConfirmSpec['body'], { kind: 'series' }> => cleanConfirmSpec(spec).body as never
   const explained = { by: 'Attila', signature: 'register(label)', sentence: [{ text: 'Buy ' }, { value: 'qaregister' }], params: [], more: 0, movesValue: true, grantsPower: false }
 
   it('keeps the steps in order and numbers them by their place, whatever number the caller gave', () => {
     const body = bodyOf(series({ steps: [step({ number: 7 }), step({ number: 7 }), step({ number: 1 })] }))
     expect(body.steps.map((each) => each.number)).toEqual([1, 2, 3])
-    expect(body.title).toBe('Register qaregister.og')
+    expect(body.title).toBe('Register qaregister.example')
   })
 
   it('shows eight steps and refuses nine, because a sheet never lists fewer than the browser would sign', () => {
