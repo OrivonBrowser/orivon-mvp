@@ -30,12 +30,12 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 const SMALLEST_WINDOW = 500
 const SITE = 'bisq.eth'
 const ENS: AnswererLine = { name: "Orivon's ENS resolver", where: 'this computer', connection: { level: 2, by: 'Orivon' }, endings: ['.eth'] }
-const OG: AnswererLine = { name: 'OG names', where: 'a hidden page of og.example', connection: 'not rated', endings: ['.og'] }
+const ALT: AnswererLine = { name: 'Alt names', where: 'a hidden page of alt.example', connection: 'not rated', endings: ['.alt'] }
 const CROWDED: AnswererLine = {
   name: 'Names of many systems',
   where: 'a hidden program of names.example',
   connection: { level: 1, by: 'Attila' },
-  endings: ['.og', '.sol', '.bit', '.lens', '.nft', '.dao', '.xyz', '.art', '*']
+  endings: ['.alt', '.sol', '.bit', '.lens', '.nft', '.dao', '.xyz', '.art', '*']
 }
 const NO_SOFTENING = { enabled: true, firstPriorityLevel4: false, anyWarning: false }
 const NOT_RATED = { level: undefined, badge: undefined }
@@ -58,20 +58,20 @@ function namesQuestion (...answerers: AnswererLine[]): ReturnType<typeof codeGra
   return codeGrantQuestion(SITE, describeCodeGrant(SITE, plan(), () => facts, NO_SOFTENING), NOT_RATED, [])
 }
 
-/** The install question of a name resolver that serves `.og`: built by the function the browser asks with. */
+/** The install question of a name resolver that serves `.alt`: built by the function the browser asks with. */
 function resolverInstallQuestion (): ReturnType<typeof describeInstall>['question'] {
   const row = integrationGrantRow('name-resolution')
   const item: PromptItem = {
-    id: 'https://og.example#og',
-    name: 'OG names',
+    id: 'https://alt.example#alt',
+    name: 'Alt names',
     type: 'name-resolution',
-    namespaces: ['.og'],
+    namespaces: ['.alt'],
     grants: [{ id: 'name-resolution', risk: row.risk, words: row.words, optional: false }],
     uses: [],
     titles: {},
     conformance: undefined
   }
-  return describeInstall({ origin: 'https://og.example', score: NOT_RATED, items: [item] }).question
+  return describeInstall({ origin: 'https://alt.example', score: NOT_RATED, items: [item] }).question
 }
 
 afterAll(async () => {
@@ -84,19 +84,19 @@ for (const scheme of SCHEMES) {
     try {
       await stubNativeDialogs(app)
       await runPhase('visual state of the NAMES question with two name resolvers', async (check) => {
-        await askDevQuestion(app, namesQuestion(ENS, OG))
+        await askDevQuestion(app, namesQuestion(ENS, ALT))
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         const [row] = await readRows(panel)
         const lines = row?.detail.split('\n') ?? []
         check('one row, on, with the words and the code', said.choices.length === 1 && row?.on === true && row.tag === 'NAMES_0_1', JSON.stringify(row))
-        check('the first line names Orivon\'s ENS resolver for .eth, the second names OG names for .og', lines[0] === "Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon" && lines[1] === 'Answered by OG names (a hidden page of og.example) for .og · Connection not rated', JSON.stringify(lines))
+        check('the first line names Orivon\'s ENS resolver for .eth, the second names Alt names for .alt', lines[0] === "Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon" && lines[1] === 'Answered by Alt names (a hidden page of alt.example) for .alt · Connection not rated', JSON.stringify(lines))
         check('the third says that the ending of a name picks who answers it, the last what it learns', lines[2]?.startsWith("A name's ending picks who answers it") === true && lines[3] === 'What it learns: the names the site asks about', JSON.stringify(lines))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `names-question-two-resolvers-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its head is the bold origin "bisq.eth" and the heading reads "bisq.eth wants to use your Names", with the grey line "Switch off anything you do not want it to use." under it. One switch card, on, "Look up names such as bisq.eth and what they point to" with a "Low" chip and the code "NAMES_0_1". Under its words, in dim text on separate lines: "Answered by Orivon\'s ENS resolver (this computer) for .eth · Connection L2 · Orivon", "Answered by OG names (a hidden page of og.example) for .og · Connection not rated", "A name\'s ending picks who answers it, and a name system added later answers its own endings." and "What it learns: the names the site asks about". Each line wraps inside the card, nothing is cut, and the three buttons Not now, Only this time and Allow on this site are all in view.',
+          expected: 'A question panel floats under the address pill. Its head is the bold origin "bisq.eth" and the heading reads "bisq.eth wants to use your Names", with the grey line "Switch off anything you do not want it to use." under it. One switch card, on, "Look up names such as bisq.eth and what they point to" with a "Low" chip and the code "NAMES_0_1". Under its words, in dim text on separate lines: "Answered by Orivon\'s ENS resolver (this computer) for .eth · Connection L2 · Orivon", "Answered by Alt names (a hidden page of alt.example) for .alt · Connection not rated", "A name\'s ending picks who answers it, and a name system added later answers its own endings." and "What it learns: the names the site asks about". Each line wraps inside the card, nothing is cut, and the three buttons Not now, Only this time and Allow on this site are all in view.',
           action: 'Asked the panel the question a site is asked for NAMES_0_1 while a second name resolver is installed, through the test hook.',
           pointer: 'keep'
         }))
@@ -115,17 +115,17 @@ for (const scheme of SCHEMES) {
       await stubNativeDialogs(app)
       await runPhase('visual state of the NAMES question with a resolver of many endings in the smallest window', async (check) => {
         await prepareWindow(app, { width: SMALLEST_WINDOW, height: 800 })
-        await askDevQuestion(app, namesQuestion(ENS, OG, CROWDED))
+        await askDevQuestion(app, namesQuestion(ENS, ALT, CROWDED))
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const [row] = await readRows(panel)
         const lines = row?.detail.split('\n') ?? []
-        check('the crowded resolver names six endings, counts the rest and says "*" is every other ending', lines[2] === 'Answered by Names of many systems (a hidden program of names.example) for .og, .sol, .bit, .lens, .nft, .dao, 2 more endings and every other ending · Connection L1 · Attila', JSON.stringify(lines))
+        check('the crowded resolver names six endings, counts the rest and says "*" is every other ending', lines[2] === 'Answered by Names of many systems (a hidden program of names.example) for .alt, .sol, .bit, .lens, .nft, .dao, 2 more endings and every other ending · Connection L1 · Attila', JSON.stringify(lines))
         const fit = await panelFits(panel)
         check('in the smallest window the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         check('the three buttons stay on screen', (await readQuestion(panel)).buttons.join('|') === 'Not now|Only this time|Allow on this site')
         checkState(check, await captureState(app, `names-question-many-endings-smallest-window-${scheme}`, {
-          expected: 'A window 500 px wide, the smallest the shell keeps. The question panel is as wide as the window leaves it. The one switch card lists three answerers on lines of their own, each wrapping inside the card: the ENS resolver for .eth, OG names for .og and "Names of many systems (a hidden program of names.example)" for ".og, .sol, .bit, .lens, .nft, .dao, 2 more endings and every other ending · Connection L1 · Attila". The list of rows is taller than the room it is given, so a thin scrollbar stands at its right edge and the last lines (the end of the note about the ending, and "What it learns") are below its bottom edge; nothing is cut at the right edge and the three buttons stay on screen.',
+          expected: 'A window 500 px wide, the smallest the shell keeps. The question panel is as wide as the window leaves it. The one switch card lists three answerers on lines of their own, each wrapping inside the card: the ENS resolver for .eth, Alt names for .alt and "Names of many systems (a hidden program of names.example)" for ".alt, .sol, .bit, .lens, .nft, .dao, 2 more endings and every other ending · Connection L1 · Attila". The list of rows is taller than the room it is given, so a thin scrollbar stands at its right edge and the last lines (the end of the note about the ending, and "What it learns") are below its bottom edge; nothing is cut at the right edge and the three buttons stay on screen.',
           action: 'Asked the NAMES_0_1 question with three resolvers, one of them serving nine endings, in the smallest window the shell keeps.',
           audit: { pages: [panel], verticalScroll: 'forbid' },
           pointer: 'keep'
@@ -156,13 +156,13 @@ for (const scheme of SCHEMES) {
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
         const [row] = await readRows(panel)
-        check('the question is about adding OG names', said.title === 'Add OG names to your browser?', said.title)
-        check('the resolver\'s own row says that sites already allowed to look up names will reach it for .og', row?.detail === 'Sites already allowed to look up names will reach it for the endings it serves: .og.', JSON.stringify(row))
+        check('the question is about adding Alt names', said.title === 'Add Alt names to your browser?', said.title)
+        check('the resolver\'s own row says that sites already allowed to look up names will reach it for .alt', row?.detail === 'Sites already allowed to look up names will reach it for the endings it serves: .alt.', JSON.stringify(row))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `names-install-question-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its head is the bold origin "https://og.example" and the heading reads "Add OG names to your browser?", with the bold line "OG names from https://og.example will be used by your browser for every site." under it, then the facts "Web3 Score: Not rated" and "Uses from your browser: none". One row with a Medium chip, "Name resolver: looks up the records of names", the tag "Required" and, in dim text under it, "Sites already allowed to look up names will reach it for the endings it serves: .og." wrapping onto a second line. The buttons Cancel and Add to browser are both in view and nothing is cut.',
-          action: 'Asked the panel the install question of a name resolver that serves .og, through the test hook.',
+          expected: 'A question panel floats under the address pill. Its head is the bold origin "https://alt.example" and the heading reads "Add Alt names to your browser?", with the bold line "Alt names from https://alt.example will be used by your browser for every site." under it, then the facts "Web3 Score: Not rated" and "Uses from your browser: none". One row with a Medium chip, "Name resolver: looks up the records of names", the tag "Required" and, in dim text under it, "Sites already allowed to look up names will reach it for the endings it serves: .alt." wrapping onto a second line. The buttons Cancel and Add to browser are both in view and nothing is cut.',
+          action: 'Asked the panel the install question of a name resolver that serves .alt, through the test hook.',
           pointer: 'keep'
         }))
         await answerQuestion(app, 'Cancel')

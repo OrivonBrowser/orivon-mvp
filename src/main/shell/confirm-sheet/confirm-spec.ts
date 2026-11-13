@@ -14,6 +14,8 @@ import { MIN_SECOND_PRESS_MS } from './confirm-gate.js'
 import type { PanelBands } from './panel-layout.js'
 import { MAX_EARLIER_LENGTH, MAX_EARLIER_LINES, MAX_PAYMENT_LEGS, MAX_PAYMENT_ROUTES } from './payment-body.js'
 import type { PaymentBody, PaymentLegView, PaymentRouteView } from './payment-body.js'
+import { MAX_SERIES_STEPS, MAX_STEP_CHECKS, MAX_STEP_ROW_VALUE, MAX_STEP_ROWS } from './series-body.js'
+import type { SeriesBody, SeriesStepView } from './series-body.js'
 
 /** What a confirmation came to. `cancelled` is every way out that is not the person pressing Reject: a closed or navigated tab, a full queue, an abort. */
 export type ConfirmAnswer = 'confirm' | 'reject' | 'cancelled'
@@ -68,9 +70,9 @@ export interface ConfirmExplained {
 
 /**
  * The shell's own 'Details', the panel of the Account that will sign (drawn by the wallet's panel placement, never from a field a request
- * filled), or the routes of a payment, written by main from the routes it holds.
+ * filled), the routes of a payment, or the steps of a series, the last two written by main from what it holds.
  */
-export type ConfirmBody = { readonly kind: 'shell' } | { readonly kind: 'integration', readonly origin: string, readonly path: string } | PaymentBody
+export type ConfirmBody = { readonly kind: 'shell' } | { readonly kind: 'integration', readonly origin: string, readonly path: string } | PaymentBody | SeriesBody
 
 export interface ConfirmSpec {
   readonly asker: ConfirmAsker
@@ -179,6 +181,8 @@ const MAX_ADDRESS = 128
 const MAX_NOTICE = 200
 const MAX_AGENT_WORDS = 160
 const MAX_ROUTE_ID = 32
+const MAX_CHECK = 240
+const MAX_GAS = 60
 /** The parameters a provider-explained call lists (`MAX_PARAM_ROWS` in `src/wallet/eth/explained-draw.ts`, which a test holds equal), the pieces of its sentence and how long each piece or value may be. */
 export const MAX_EXPLAINED_PARAMS = 12
 export const MAX_EXPLAINED_ITEMS = 3
@@ -235,13 +239,13 @@ function cleanOperationScore (score: OperationScore): OperationScore {
  * is drawn in the style a shell row never has, so a field name that spells 'To' or 'Fee' cannot pass for the shell's own line.
  * A row flagged as the payload's stays the payload's under a `shell` mark.
  */
-function cleanRows (rows: readonly ConfirmRow[]): readonly ConfirmRow[] {
+function cleanRows (rows: readonly ConfirmRow[], maxRows = MAX_ROWS, maxValue = MAX_ROW_VALUE): readonly ConfirmRow[] {
   const taken = new Set<string>()
   const kept: ConfirmRow[] = []
   for (const row of rows) {
-    if (kept.length >= MAX_ROWS) break
+    if (kept.length >= maxRows) break
     const label = cleanLine(row.label, MAX_LABEL)
-    const value = cleanLine(row.value, MAX_ROW_VALUE)
+    const value = cleanLine(row.value, maxValue)
     if (label === '' && value === '') continue
     const shell = row.payload !== true && (row.shell === true || (SHELL_LABELS.has(label) && !taken.has(label)))
     if (SHELL_LABELS.has(label)) taken.add(label)
@@ -348,8 +352,41 @@ function cleanExplained (explained: ConfirmExplained): ConfirmExplained | undefi
   }
 }
 
+/** One step of a series, cleaned like the facts of a single request. A step that says nothing or lists more checks than the shape allows is refused, because the sheet must show everything the browser would sign. */
+function cleanSeriesStep (step: SeriesStepView, at: number): SeriesStepView {
+  const number = at + 1
+  const headline = cleanLine(step.facts.headline, MAX_HEADLINE)
+  if (saysNothing(headline)) throw new Error(`series step ${String(number)} needs a reading`)
+  const checks = Array.isArray(step.checks) ? step.checks : []
+  if (checks.length > MAX_STEP_CHECKS) throw new Error(`series step ${String(number)} lists at most ${String(MAX_STEP_CHECKS)} checks`)
+  const explained = step.explained === undefined ? undefined : cleanExplained(step.explained)
+  const label = optionalLine(step.label)
+  return {
+    number,
+    facts: { headline, rows: cleanRows(step.facts.rows, MAX_STEP_ROWS, MAX_STEP_ROW_VALUE), chips: cleanChips(step.facts.chips) },
+    risk: cleanRisk(step.risk),
+    score: cleanOperationScore(step.score),
+    ...(explained === undefined ? {} : { explained }),
+    ...(label === undefined ? {} : { label }),
+    checks: checks.map((each) => cleanLine(each, MAX_CHECK)).filter((each) => each !== ''),
+    gas: cleanLine(step.gas, MAX_GAS)
+  }
+}
+
+function cleanSeriesBody (body: SeriesBody): SeriesBody {
+  const steps: readonly SeriesStepView[] = Array.isArray(body.steps) ? body.steps : []
+  if (steps.length === 0) throw new Error('a series needs steps')
+  if (steps.length > MAX_SERIES_STEPS) throw new Error(`a series has at most ${String(MAX_SERIES_STEPS)} steps`)
+  const title = optionalLine(body.title)
+  return { kind: 'series', ...(title === undefined ? {} : { title }), steps: steps.map(cleanSeriesStep) }
+}
+
+/** The riskier of two levels. */
+const higherRisk = (a: RiskLevel, b: RiskLevel): RiskLevel => RISKS.indexOf(b) > RISKS.indexOf(a) ? b : a
+
 function cleanBody (body: ConfirmBody): ConfirmBody {
   if (body.kind === 'payment') return cleanPaymentBody(body)
+  if (body.kind === 'series') return cleanSeriesBody(body)
   if (body.kind !== 'integration') return { kind: 'shell' }
   return { kind: 'integration', origin: cleanLine(body.origin, MAX_ORIGIN), path: cleanLine(body.path, MAX_PATH) }
 }
@@ -366,6 +403,8 @@ export function cleanConfirmSpec (spec: ConfirmSpec): ConfirmSpec {
 }
 
 function cleanFields (spec: ConfirmSpec): ConfirmSpec {
+  const body = cleanBody(spec.body)
+  const risk = body.kind === 'series' ? body.steps.reduce((worst, step) => higherRisk(worst, step.risk), cleanRisk(spec.risk)) : cleanRisk(spec.risk)
   const explained = spec.explained === undefined ? undefined : cleanExplained(spec.explained)
   const onBehalfOf = spec.onBehalfOf === undefined ? '' : cleanLine(spec.onBehalfOf, MAX_ORIGIN)
   const confirmLabel = spec.confirmLabel === undefined ? '' : cleanLine(spec.confirmLabel, MAX_BUTTON)
@@ -378,9 +417,9 @@ function cleanFields (spec: ConfirmSpec): ConfirmSpec {
     code: cleanLine(spec.code, MAX_CODE),
     facts: { headline: cleanLine(spec.facts.headline, MAX_HEADLINE), rows: cleanRows(spec.facts.rows), chips: cleanChips(spec.facts.chips) },
     operationScore: cleanOperationScore(spec.operationScore),
-    risk: cleanRisk(spec.risk),
+    risk,
     ...(explained === undefined ? {} : { explained }),
-    body: cleanBody(spec.body),
+    body,
     ...(confirmLabel === '' ? {} : { confirmLabel }),
     ...(operationId === '' ? {} : { operationId }),
     ...(step === '' ? {} : { step }),
