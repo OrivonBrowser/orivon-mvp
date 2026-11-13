@@ -11141,3 +11141,39 @@ PT-OGP-1-1  A site's question for names lists Orivon's ENS resolver and an insta
   Evidence:  A screenshot of the install question and of the names question, and the report of the provider that answered each name
   Status:    open
 ````
+### OGP-3f A site's series of Ethereum transactions is confirmed once, sent in order and stopped when asked
+
+````
+PT-OGP-3f-1  A series a site asks for is mined in the order signed on a real node, and a stop between two steps sends nothing more
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That the transactions of a series are signed at one confirmation, handed to a real node one after the other (each after the receipt of the one before), and that a stop made while the first waits for a block ends the series with the second never sent
+  Why here:  The unit tests answer the node with a fixture that mines when told; only a node that mines when the tester says shows the order of the sends, the wait for a receipt and what a stop does while a transaction is out, and only a real chain shows that the signed bytes are accepted
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with the light client off. An anvil devnet (chain 31337, no automatic mining) funded for the Account's address and first in the Ethereum order of Integrations. A localhost site that asks for the `series` group of ETH_0_1 and calls sendSeries with three steps (a transfer to a second address, then two calls of a deployed test contract), each with a label
+  Steps:     1. Open the site, allow the `series` group and call sendSeries; read the sheet and press Send all. 2. Read the call's answer, then call seriesStatus with its id every second. 3. With `cast rpc evm_mine`, mine one block, read seriesStatus, and call `cast nonce <address>` and `cast block 1 --json`. 4. Call sendSeries again with the same three steps once the first series is over; press Send all, then call seriesCancel before mining; read seriesStatus, then mine one block and read it again until it ends
+  Expected:  Step 1: one sheet lists the three steps in order with the totals above them (steps, gas, amount, the most the series can cost, nonces 0 to 2), and one press signs all three. Step 2: the answer is an id and the state "sending" with no signed transaction in it, and the node holds one transaction. Step 3: the node's count is 1 and block 1 holds the transfer; the status names step 1 mined with its block and cost and, after a moment, the next transaction is out. Mining on until all are in blocks ends the series "done" with three mined steps and nonces 0, 1 and 2. Step 4: seriesCancel answers true and the state reads "stopping" while the first transaction is waited for; after the block it reads "cancelled" with step 1 mined and steps 2 and 3 skipped, and the node never holds the second transaction
+  Failure:   Two transactions in the node before the first is mined: the sender did not wait for the receipt. A second transaction after the stop: the stop is not read before the send. Nonces that do not follow one another: the first step's place was not the next count of the address. A status with the bytes of a transaction in it: the record answers more than it should
+  Evidence:  The screenshot of the sheet, the output of seriesStatus at each step, `cast nonce` and `cast block 1 --json`, and the node's log of the transactions it received
+  Status:    open
+
+PT-OGP-3f-2  The sheet of a series of eight steps reads whole on Windows and macOS, with a step that waits on a condition
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That the sheet of a series of the most steps allowed, with long labels, a condition on one step and a balance that may not cover every step, shows every line whole and keeps the Send all and Reject buttons in view
+  Why here:  The unit tests check the words and rows of the sheet; only a real Windows and macOS window, at the fonts and sizes of each system, shows whether eight steps, a condition line and the chips fit the card, wrap or scroll without cutting a line
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, with a devnet or a test network first in the Ethereum order and the Account holding less than the series can cost. A localhost site that asks for the `series` group and calls sendSeries with eight steps, each labelled with eighty characters, one of them with a condition on an ownerOf call of a deployed test token
+  Steps:     1. Open the site, allow the `series` group and call sendSeries. 2. Read the sheet from its top to its last line, scrolling if it scrolls, and take a screenshot at each scroll position. 3. Press Reject, then call it again and press Send all
+  Expected:  Step 2: the totals lead (network, from, steps 8, gas, fee, most it can cost, nonces 0 to 7), then eight steps, each with its label whole or wrapped and its gas, then the line "Sent only if ownerOf(uint256) on <address> still answers <address>", then a chip that the balance may not cover every step; no line is cut at the card's edge and the two buttons are in view at every scroll position. Step 3: the first answer is the refusal "closed" with nothing signed, and the second signs and sends
+  Failure:   A line cut at the edge, a label that pushes a button out of view or a condition line that is missing: the sheet draws more or fewer lines than the series has. A sheet with only seven steps listed: the body is cut short and the person confirms what they were not shown
+  Evidence:  The screenshots of the sheet at each scroll position on both systems and the two answers of step 3
+  Status:    open
+
+PT-OGP-3f-3  A series does not send anything once the browser has been restarted, and nothing is sent twice
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That a series whose first transaction is out when the browser quits is not continued after the restart, and that the node never receives any transaction of it twice
+  Why here:  The unit tests stop the record in the same process and read a second fixture; only a real quit of the browser and a real node show that nothing survives the restart and that the node's mempool and blocks hold exactly what was sent
+  Setup:     The setup of PT-OGP-3f-1, with the same profile kept for the relaunch
+  Steps:     1. Call sendSeries with three steps and press Send all. 2. With the first transaction waiting in the node, quit the browser. 3. Mine one block with `cast rpc evm_mine`. 4. Launch the browser again on the same profile, open the site and call seriesStatus with the id of step 1. 5. Mine two more blocks and read `cast nonce <address>` and `cast tx` for each hash the node has seen
+  Expected:  Step 4: seriesStatus answers null. Step 5: the count of the address is 1, the node saw one transaction of the series and no other, and no step is sent after the restart
+  Failure:   A count above 1 or a second transaction in the node log: the series went on after the quit. A hash seen twice: a step was sent again after the restart
+  Evidence:  The node's log of the transactions it received, `cast nonce` and the answer of seriesStatus
+  Status:    open
+````
