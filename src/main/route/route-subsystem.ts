@@ -29,7 +29,9 @@ import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions
 import { onionRefused } from './onion-guard.js'
 import { createPendingGuard, pendingNamespaceOfHost, pendingRefusals } from './pending-namespace-guard.js'
 import { loadRefusals } from './load-refusals.js'
-import { proxySetInFlight, proxySetOverran, trackProxySet } from './proxy-answers.js'
+import { lastProxyConfig, proxySetInFlight, proxySetOverran, trackProxySet } from './proxy-answers.js'
+import type { RouteProxyConfig } from './route-controller.js'
+import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
 import { holdNewSession } from './session-hold.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
@@ -212,6 +214,15 @@ export const routeSubsystem: Subsystem = {
     // The default session is the shared identity's, and is stopped before anything else is done while the whole browser is on the tunnel.
     adopt(session.defaultSession)
     routes.controller.startShared()
+    // A network service that starts anew starts every session, and the requests made with no session, on the launch's own proxy: each is set again to what it was last set to.
+    reapplyToSessionsAfterNetworkServiceRestart('proxy', async (made) => {
+      const config = lastProxyConfig<RouteProxyConfig>(made)
+      if (config !== undefined) await trackProxySet(made, async () => { await made.setProxy(config) }, undefined, config)
+    })
+    reapplyAfterNetworkServiceRestart('proxy of the requests with no session', () => {
+      routes.controller.resendAppRequests().catch((error: unknown) => { console.error('[route] could not set the runtime\'s own requests again after the network service restarted:', error) })
+      return undefined
+    })
     // A session that follows the system would send a name the verifier serves to the system's proxy, whatever the resolver rules say: this cancels such a request before it is sent.
     forEachWebsiteSession((target) => {
       webRequestOwnerFor(target).onBeforeRequest(VERIFIER_NAME_GUARD_ORDER, verifierNameFilter(), namesVerifierHost, verifierNameGuard(guardOfSession(target, routes.controller.tunnelOf)))

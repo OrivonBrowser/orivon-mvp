@@ -40,6 +40,18 @@ describe('where the requests made with no session go', () => {
     expect(sets).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:7000', proxyBypassRules: '<-loopback>;localhost' }])
   })
 
+  it('sets them again to what they were last set to, and to nothing when they never were', async () => {
+    const { requests, sets } = setup({ composed: () => COMPOSED })
+    await requests.resend()
+    expect(sets).toEqual([])
+    await requests.point(false)
+    await requests.resend()
+    expect(sets).toEqual([COMPOSED, COMPOSED])
+    requests.stop()
+    await requests.resend()
+    expect(sets.at(-1)).toEqual({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9', proxyBypassRules: CONFINED_BYPASS })
+  })
+
   it('nowhere when the runtime offers no way to point them', async () => {
     const { requests } = setup({ noSetter: true })
     await requests.stop()

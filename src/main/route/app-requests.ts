@@ -30,11 +30,15 @@ export interface AppRequests {
   readonly stop: () => void
   /** Points them where the shared identity is: its front when `routed`, else the composed script or the system's proxy. Waits for a stop under way. */
   readonly point: (routed: boolean) => Promise<void>
+  /** Sets them again to what they were last set to, for a network service that starts with the launch's own proxy: nothing when they were never set. */
+  readonly resend: () => Promise<void>
 }
 
 export function createAppRequests (deps: AppRequestsDeps): AppRequests {
   const { setAppProxy, callMs } = deps
   let stopped: Promise<unknown> = Promise.resolve()
+  /** What the requests were last set to, or undefined while none was. */
+  let last: AppProxyConfig | undefined
   const confine = async (): Promise<void> => {
     if (setAppProxy !== undefined) await within(setAppProxy({ mode: 'fixed_servers', proxyRules: deps.unreachable(), proxyBypassRules: CONFINED_BYPASS }), callMs)
   }
@@ -42,6 +46,12 @@ export function createAppRequests (deps: AppRequestsDeps): AppRequests {
     stop: () => {
       if (setAppProxy === undefined) return
       stopped = confine().catch((error: unknown) => { console.error('[route] could not stop the runtime\'s own requests:', error) })
+      last = { mode: 'fixed_servers', proxyRules: deps.unreachable(), proxyBypassRules: CONFINED_BYPASS }
+    },
+    resend: async () => {
+      await stopped
+      if (setAppProxy === undefined || last === undefined) return
+      await within(setAppProxy(last), callMs)
     },
     point: async (routed) => {
       await stopped
@@ -51,6 +61,7 @@ export function createAppRequests (deps: AppRequestsDeps): AppRequests {
           ? { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(await deps.frontPort())}`, proxyBypassRules: deps.routedBypass() }
           : deps.composed?.() ?? { mode: 'system' }
         await within(setAppProxy(config), callMs)
+        last = config
       } catch (error) {
         console.error('[route] could not point the runtime\'s own requests:', error)
         if (!routed) return

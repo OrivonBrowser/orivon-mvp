@@ -106,6 +106,8 @@ export interface RouteController {
   tunnelOf: (session: object) => TunnelKind | 'held' | undefined
   /** `systemConfig` now answers differently: every session that follows the system is set to it, except one on a front or the dead end, which takes it when it leaves. Resolves when the sets ended, with whether every one did so cleanly; the next call sets again a session that did not. */
   systemChanged: () => Promise<boolean>
+  /** The requests made with no session are set again to what they were last set to: a network service that starts anew starts them on the launch's own proxy. */
+  resendAppRequests: () => Promise<void>
   /** Whether `session` is set to the composed script now: the name front carries every name on the integration path it sends. */
   composedOn: (session: object) => boolean
   /** How many of the sessions that follow the system are set to each kind of config, for the report. */
@@ -413,6 +415,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     // The session that follows the system is stopped for an instant when it is made (before its maker has marked it), but it sends as the system does, so it is never reported as held.
     tunnelOf: (session) => deps.followsSystem?.(session as RouteSession) === true ? undefined : pointedVia.get(session as RouteSession) ?? (deps.ownProxy?.(session as RouteSession) === true ? 'held' : undefined),
     // A routed origin's sessions are on its front, or being stopped and pointed at it.
+    resendAppRequests: async () => { await appRequests.resend() },
     systemChanged: async () => (await Promise.all([follow.changed(following()), hub.isRouted(SHARED_ORIGIN) ? undefined : appRequests.point(false)]))[0],
     composedOn: (session) => follow.composedOn(session as RouteSession),
     sessionKinds: () => countKinds(following().map(follow.kindOf)),

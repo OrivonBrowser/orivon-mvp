@@ -15,8 +15,8 @@ export interface ServiceSetting {
 /** One thing Orivon set on a session's network context that the next one starts without. */
 export interface SessionSetting<Target> {
   readonly name: string
-  /** Sends the setting again to `target`, once that session's own context answers; a throw is logged and the other settings still go. */
-  readonly reapply: (target: Target) => void
+  /** Sends the setting again to `target`, once that session's own context answers; a throw or a rejection is logged and the other settings still go. The session counts as sent when the promise ends. */
+  readonly reapply: (target: Target) => void | Promise<void>
 }
 
 export interface RecoveryDeps<Target> {
@@ -75,10 +75,10 @@ export class NetworkServiceRecovery<Target> {
     let open: () => void = () => {}
     const sendingOpen = new Promise<void>((resolve) => { open = resolve })
 
-    const sendTo = (target: Target): void => {
+    const sendTo = async (target: Target): Promise<void> => {
       for (const setting of this.deps.sessionSettings()) {
         try {
-          setting.reapply(target)
+          await setting.reapply(target)
           sentTo.set(setting.name, (sentTo.get(setting.name) ?? 0) + 1)
         } catch (error) {
           failed.add(setting.name)
@@ -96,7 +96,7 @@ export class NetworkServiceRecovery<Target> {
         if (why !== undefined) { standing.set(target, 'silent'); return }
         await sendingOpen
         if (!current()) return
-        sendTo(target)
+        await sendTo(target)
         standing.set(target, 'sent')
       }))
     }
