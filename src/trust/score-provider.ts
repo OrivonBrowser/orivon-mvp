@@ -3,8 +3,8 @@
 
 import { isMarkId, plainText } from './mark-values.js'
 import { canonicalScoreName } from './name-binding.js'
-import { readFunctions } from './operation-functions.js'
-import type { FunctionSkip, ScoreFunction } from './operation-functions.js'
+import { readFunctions, readNameCalls } from './operation-functions.js'
+import type { FunctionSkip, NameCallSkip, ScoreFunction } from './operation-functions.js'
 import type { Assessable } from './website-level.js'
 
 export const SCORE_STANDARD = 'orivon-web3-score/1'
@@ -65,6 +65,10 @@ export interface Evaluation {
   readonly functions?: readonly ScoreFunction[]
   /** One fixed word for each listed function that was not read, or for a list ignored whole (operation only); absent when nothing was skipped. Never changes the level. */
   readonly skippedFunctions?: readonly FunctionSkip[]
+  /** The `sha256:` hashes of the name-call declarations the provider confirms, each once (operation only); absent when it lists none or none could be read. It never changes the level. */
+  readonly nameCalls?: readonly string[]
+  /** One fixed word for each listed hash that was not read, or for a list ignored whole (operation only); absent when nothing was skipped. */
+  readonly skippedNameCalls?: readonly NameCallSkip[]
 }
 
 /** Whether an evaluation binds its judgement to names, whether or not this client can read them. */
@@ -274,6 +278,7 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
   // How a verdict is drawn is never whether it counts: a mark this client cannot read leaves the verdict standing, unmarked.
   const mark = judgesContent && isMarkId(entry['mark']) ? entry['mark'] : undefined
   const listed = readFunctions(subject === 'operation' ? entry['functions'] : undefined)
+  const confirmed = readNameCalls(subject === 'operation' ? entry['nameCalls'] : undefined)
   if (name === undefined || trustlessity === undefined || version === null || summary === null) return undefined
   if (typeof evaluated !== 'string' || !DATE.test(evaluated) || Number.isNaN(Date.parse(evaluated))) return undefined
   if (operations === undefined || connections === undefined || evidence === undefined || warnings === undefined || security === null) return undefined
@@ -284,7 +289,9 @@ function parseEvaluation (entry: Fields, subject: ScoreSubject, id: string): Eva
     ...(security !== undefined && { security }),
     ...(mark !== undefined && { mark }),
     ...(listed.functions.length > 0 && { functions: listed.functions }),
-    ...(listed.skipped.length > 0 && { skippedFunctions: listed.skipped })
+    ...(listed.skipped.length > 0 && { skippedFunctions: listed.skipped }),
+    ...(confirmed.hashes.length > 0 && { nameCalls: confirmed.hashes }),
+    ...(confirmed.skipped.length > 0 && { skippedNameCalls: confirmed.skipped })
   }
 }
 
