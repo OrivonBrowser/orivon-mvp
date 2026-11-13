@@ -4,9 +4,10 @@
 /**
  * Why a load was cancelled: `onion`, its address is an onion address and the tab's session does not go through the person's
  * own SOCKS5 tunnel; `would-see`, its name is one the verifier serves and the session's proxy would carry it; `unsure`, the
- * session did not say which proxy it would use; `plain`, its name is one the verifier serves and it asked for plain http.
+ * session did not say which proxy it would use; `plain`, its name is one the verifier serves and it asked for plain http; `sign-in`, its name is
+ * on the integration path and the computer's proxy asks for a sign-in that Orivon cannot pass on.
  */
-export type LoadRefusal = 'onion' | 'would-see' | 'unsure' | 'plain'
+export type LoadRefusal = 'onion' | 'would-see' | 'unsure' | 'plain' | 'sign-in'
 
 /** What the sheet over a tab needs to tell a cancelled load from any other failed one. */
 export interface LoadRefusals<Reason extends string = LoadRefusal> {

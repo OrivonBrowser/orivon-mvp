@@ -2,6 +2,7 @@ import { createContext, runInContext } from 'node:vm'
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
 import { routedBypassRules } from '../../verifier-name-guard.js'
+import { directOnly } from '../name-routing.js'
 import { pacDataUrl, wrapPacScript } from '../pac-wrapper.js'
 import type { PacRun } from './pac-vm.test-helpers.js'
 import { runPac } from './pac-vm.test-helpers.js'
@@ -14,7 +15,7 @@ const SENDS_ALL = `function FindProxyForURL(url, host) { return "${PROXY}" }`
 
 /** Runs the wrapper in a context of its own, as the PAC context would. */
 function load (script: string, suffixes: readonly string[] = SUFFIXES): PacRun {
-  return runPac(wrapPacScript(script, suffixes))
+  return runPac(wrapPacScript(script, directOnly(suffixes)))
 }
 
 /** The ways a script can name its function; each is sent a request for `ordinary.test` and for the names Orivon serves. */
@@ -143,7 +144,7 @@ describe('the wrapped script', () => {
 
     it('leaves the accessor in place for the whole life of the context', () => {
       const context = createContext({})
-      runInContext(wrapPacScript(SENDS_ALL, SUFFIXES), context)
+      runInContext(wrapPacScript(SENDS_ALL, directOnly(SUFFIXES)), context)
       const descriptor = runInContext('Object.getOwnPropertyDescriptor(globalThis, "FindProxyForURL")', context) as PropertyDescriptor
       expect(descriptor.configurable).toBe(false)
       expect(typeof descriptor.get).toBe('function')
@@ -274,7 +275,7 @@ describe('the wrapped script', () => {
 
     it.each(ATTACKS)('%s never sends a name Orivon serves to the proxy, and never shows the wrapper to the script', (_name, script) => {
       const context = createContext({})
-      runInContext(wrapPacScript(script, SUFFIXES), context)
+      runInContext(wrapPacScript(script, directOnly(SUFFIXES)), context)
       const ask = runInContext('(function (url, host) { return FindProxyForURL(url, host) })', context) as (url: string, host: string) => unknown
       for (const host of ROUTED_HOSTS) expect(ask(`https://${host}/`, host)).toBe('DIRECT')
       expect(() => ask('https://ordinary.test/', 'ordinary.test')).not.toThrow()
@@ -329,7 +330,7 @@ describe('the wrapped script', () => {
       const names = (): string[] => runInContext('Object.getOwnPropertyNames(globalThis)', context) as string[]
       const context = createContext({})
       const before = new Set(names())
-      runInContext(wrapPacScript(`var leak = 1; ${SENDS_ALL}`, SUFFIXES), context)
+      runInContext(wrapPacScript(`var leak = 1; ${SENDS_ALL}`, directOnly(SUFFIXES)), context)
       expect(names().filter((name) => !before.has(name))).toEqual(['FindProxyForURL'])
     })
   })
@@ -358,13 +359,13 @@ describe('the wrapped script', () => {
 
   describe('the source it makes', () => {
     it('is plain ASCII whatever the script holds, so no charset changes what it says', () => {
-      const source = wrapPacScript(`// é€😀 \u0000\n${SENDS_ALL}`, SUFFIXES)
+      const source = wrapPacScript(`// é€😀 \u0000\n${SENDS_ALL}`, directOnly(SUFFIXES))
       expect(/^[\x20-\x7e\n]*$/.test(source)).toBe(true)
     })
 
     it('does not carry the script text outside a string literal', () => {
       const text = 'function FindProxyForURL() { return "DIRECT" } /* marker-in-a-comment */'
-      const source = wrapPacScript(text, SUFFIXES)
+      const source = wrapPacScript(text, directOnly(SUFFIXES))
       expect(source.split('marker-in-a-comment').length).toBe(2)
       expect(source).not.toContain('function FindProxyForURL() { return "DIRECT" } /* marker')
     })
@@ -377,7 +378,7 @@ describe('the wrapped script', () => {
     })
 
     it('is a data: URL that decodes to the source', () => {
-      const source = wrapPacScript(SENDS_ALL, SUFFIXES)
+      const source = wrapPacScript(SENDS_ALL, directOnly(SUFFIXES))
       const url = pacDataUrl(source)
       expect(url.startsWith('data:application/x-ns-proxy-autoconfig;base64,')).toBe(true)
       expect(Buffer.from(url.slice(url.indexOf(',') + 1), 'base64').toString('latin1')).toBe(source)
@@ -394,11 +395,11 @@ describe('the wrapped script', () => {
     })
 
     it('refuses a suffix that is not a name: one with a quote, a backslash, a dot at either end or nothing', () => {
-      expect(() => wrapPacScript(SENDS_ALL, ['e"th'])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, ['eth.'])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, ['.eth'])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, [''])).toThrow()
-      expect(() => wrapPacScript(SENDS_ALL, ['e\\th'])).toThrow()
+      expect(() => wrapPacScript(SENDS_ALL, directOnly(['e"th']))).toThrow()
+      expect(() => wrapPacScript(SENDS_ALL, directOnly(['eth.']))).toThrow()
+      expect(() => wrapPacScript(SENDS_ALL, directOnly(['.eth']))).toThrow()
+      expect(() => wrapPacScript(SENDS_ALL, directOnly(['']))).toThrow()
+      expect(() => wrapPacScript(SENDS_ALL, directOnly(['e\\th']))).toThrow()
     })
   })
 })

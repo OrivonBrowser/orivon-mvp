@@ -74,6 +74,7 @@ describe.skipIf(!LINUX)('a computer whose desktop names a proxy script, and a na
     fromMain: string
     alerts: string[]
     rootedLog: NetLogFacts
+    ordinaryLog: NetLogFacts
   }
 
   beforeAll(async () => {
@@ -109,7 +110,8 @@ describe.skipIf(!LINUX)('a computer whose desktop names a proxy script, and a na
       ordinarySessions: await resolved(app, 'https://ordinary.test/'),
       fromMain,
       alerts: await readPacAlerts(logPath),
-      rootedLog: await readNetLog(logPath, ROOTED)
+      rootedLog: await readNetLog(logPath, ROOTED),
+      ordinaryLog: await readNetLog(logPath, 'ordinary.test')
     }
     reported = await reportedMirror(app, chrome)
     report('live namespace under a script copy', { ...facts, mirror: reported.fact, proxySaw: proxy.seen.filter((line) => !line.includes('gvt1.com')) })
@@ -131,6 +133,7 @@ describe.skipIf(!LINUX)('a computer whose desktop names a proxy script, and a na
     expect(facts.alerts.join('\n')).toContain('asked ordinary.test')
     expect(facts.alerts.join('\n')).toContain('asked hints.test')
     expect(Object.values(facts.ordinarySessions)).toEqual(Object.values(facts.ordinarySessions).map(() => `PROXY 127.0.0.1:${String(proxy.port)}`))
+    expect(facts.ordinaryLog.proxies.join('\n'), 'the net log reading finds the proxy list a request resolved to').toContain(`PROXY 127.0.0.1:${String(proxy.port)}`)
   })
 
   it('answers DIRECT for a name under the live namespace in every session kind, with and without the root dot', () => {

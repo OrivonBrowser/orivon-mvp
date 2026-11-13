@@ -4,7 +4,7 @@
 
 /** What one front did: counts per way a host was taken, and the word for its latest refusal. Never a host. */
 export interface NameFrontReading {
-  readonly label: 'name' | 'tunnel' | 'relay' | 'reach'
+  readonly label: 'name' | 'bridge' | 'tunnel' | 'relay' | 'reach'
   readonly content: number
   readonly address: number
   readonly engine: number
@@ -29,8 +29,8 @@ export interface NameRouterReading {
 
 /** The most domains a report lists for each path: a registry may name more, and a report's size is bounded. */
 export const MAX_REPORTED_DOMAINS = 100
-/** One reading for each front there is: the name front, the tunnels', the relay's and the apps' reach. */
-const MAX_REPORTED_FRONTS = 4
+/** One reading for each front there is: the name front, the bridge, the tunnels', the relay's and the apps' reach. */
+const MAX_REPORTED_FRONTS = 5
 
 const NONE: NameRouterReading = { integration: [], engine: [], other: 'engine', decisions: 0, fronts: [] }
 
@@ -79,7 +79,7 @@ export function nameRouterStated (reading: NameRouterReading): NameRouterReading
 function frontStated (front: NameFrontReading): NameFrontReading {
   const whole = (value: number): number => Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0
   return {
-    label: front.label === 'tunnel' || front.label === 'relay' || front.label === 'reach' ? front.label : 'name',
+    label: front.label === 'bridge' || front.label === 'tunnel' || front.label === 'relay' || front.label === 'reach' ? front.label : 'name',
     content: whole(front.content),
     address: whole(front.address),
     engine: whole(front.engine),

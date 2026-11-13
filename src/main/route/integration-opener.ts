@@ -10,11 +10,14 @@ import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { NameRouter } from '../../protocols/name-router.js'
 import type { RoutePace } from '../../protocols/route-pace.js'
 import { paceOn } from '../../protocols/verifier-host/pace.js'
+import { NameOutcomeBusy } from '../verifier/name-outcome-asker.js'
+import type { AskLimit } from './ask-limit.js'
 import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from './front.js'
 import type { FrontTarget } from './front.js'
 import { dialledAddresses } from './front-addresses.js'
 import type { FrontCounts, RefusalReason } from './integration-counts.js'
 import { connectDirect } from './name-relay/upstream.js'
+import type { TunnelKind } from './route-state.js'
 
 /** How many addresses of one answer a front tries before it gives up: the relay's own bound. */
 export const MAX_ADDRESSES_TRIED = 3
@@ -32,20 +35,26 @@ export const NAME_UNDECIDED = 'Orivon could not work out how to reach this name.
 export const NAME_TIMED_OUT = 'Orivon did not get an answer for this name in time.'
 export const NAME_NO_PUBLIC_ADDRESS = 'This name points at an address on your own computer or network, which Orivon does not connect to from a name.'
 export const NAME_NOT_REACHED = 'Orivon could not connect to this name.'
-export const NAME_ENGINE_NOT_OPENED = 'This name belongs to a top-level domain that Orivon answers itself in this run, so it cannot be opened through your computer\'s own network.'
+export const NAME_BUSY = 'Orivon is looking up too many names at once. Try again in a moment.'
 
 /** What every front shares: the table that says which path a host takes and keeps the decision, the chain's answer, and the verifier's listener. */
 export interface IntegrationShared {
   readonly router: Pick<NameRouter, 'pathOf' | 'record'>
-  /** What the name chain answers for `host` (the verifier host's question, which waits as long as its own bound for a name). */
-  readonly askOutcome: (host: string) => Promise<NameOutcome>
+  /**
+   * What the name chain answers for `host` on `route`, the tunnel profile the asking front travels in (undefined for a front on none): the verifier host's question, which waits as long
+   * as its own bound for a name on that route. `signal` ends when the connection that asks closes or its wait runs out, and the host stops the walk once no one waits for it.
+   */
+  readonly askOutcome: (host: string, route: TunnelKind | undefined, signal: AbortSignal) => Promise<NameOutcome>
   /** The loopback port the verifier listens on for traffic to `port` of a name (443: its TLS listener), or undefined where it listens for none: it serves plain http on no port. */
   readonly verifierPort: (port: 443 | 80) => number | undefined
   /** A stream to the verifier's listener on this computer, paused. */
   readonly dialVerifier?: (port: number, signal: AbortSignal) => Promise<Socket>
   /** Whether an address may be dialled; `front-addresses.ts`'s check, with the test seam, when left out. */
   readonly mayDial?: (address: string) => boolean
-  /** Whether the launch maps or claims `host`, which Chromium cannot look up in this run: an `engine` answer for it is refused. Nothing is held when left out. */
+  /**
+   * Whether the launch maps or claims `host`, which Chromium cannot look up in this run: an `engine` answer for it is handed to the verifier as `content`. Nothing is held when left out.
+   * Only the launch map makes this necessary: once the launch maps nothing, delete this option and its branch, and an `engine` answer is dialled for every name (README.md's Design notes).
+   */
   readonly engineHeld?: (host: string) => boolean
 }
 
@@ -53,6 +62,13 @@ export interface IntegrationShared {
 export interface IntegrationRoute {
   readonly counts: FrontCounts
   readonly pace: RoutePace
+  /**
+   * The route the chain is asked on and the decision is recorded under: the tunnel profile this front's requests travel in, or undefined for a front on none (the name front, the relay, the
+   * front of the whole browser's tunnel, an app's direct reach), which the host answers on its own road. Always stated, never left to a default.
+   */
+  readonly tunnel: TunnelKind | undefined
+  /** The places this front has for connections waiting on the chain. */
+  readonly asks: AskLimit
   /** How long this front's client waits for the connection before it gives up itself, where it does (Chromium's CONNECT wait): the ask ends `ASK_MARGIN_MS` sooner, whatever the pace allows. Left out for a client that waits as long as the front does. */
   readonly clientWaitMs?: number
   /** A stream to `address` at `target.port`, through this front's route, paused. The target's host is the one its URL names; its URL is what the route may ask a proxy about. */
@@ -90,13 +106,15 @@ function readOutcome (value: unknown): NameOutcome | undefined {
   return undefined
 }
 
-async function untilAnswered (ask: () => Promise<NameOutcome>, budgetMs: number, signal: AbortSignal): Promise<NameOutcome> {
+/** The answer of `ask`, or `Abandoned` when `signal` ends first and `TimedOut` when `budgetMs` does: either way the question is told to stop, which stops the host's walk once no one waits for it. */
+async function untilAnswered (ask: (signal: AbortSignal) => Promise<NameOutcome>, budgetMs: number, signal: AbortSignal): Promise<NameOutcome> {
   return await new Promise((resolve, reject) => {
     if (signal.aborted) { reject(new Abandoned()); return }
-    const timer = setTimeout(() => { reject(new TimedOut()) }, budgetMs)
-    const onAbort = (): void => { reject(new Abandoned()) }
+    const asking = new AbortController()
+    const timer = setTimeout(() => { reject(new TimedOut()); asking.abort() }, budgetMs)
+    const onAbort = (): void => { reject(new Abandoned()); asking.abort() }
     signal.addEventListener('abort', onAbort, { once: true })
-    ask().then(resolve, reject).finally(() => { clearTimeout(timer); signal.removeEventListener('abort', onAbort) })
+    ask(asking.signal).then(resolve, reject).finally(() => { clearTimeout(timer); signal.removeEventListener('abort', onAbort) })
   })
 }
 
@@ -117,15 +135,21 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     // What the route dials is the host as Chromium reads it, the one every decision here was made on, not the text of the request line.
     const read: FrontTarget = { ...target, host }
     if (target.port !== 443 && target.port !== 80) return refuse(403, NAME_PORT_NOT_CARRIED, 'port')
+    const carriedPort = target.port
 
     const budgetMs = paceOn(route.pace).mountTimeoutMs + OUTCOME_SLACK_MS
+    const leave = route.asks.enter()
+    if (leave === undefined) return refuse(503, NAME_BUSY, 'busy')
     let outcome: NameOutcome | undefined
     try {
-      outcome = readOutcome(await untilAnswered(async () => await shared.askOutcome(host), route.clientWaitMs === undefined ? budgetMs : Math.min(budgetMs, route.clientWaitMs - ASK_MARGIN_MS), target.signal))
+      outcome = readOutcome(await untilAnswered(async (asking) => await shared.askOutcome(host, route.tunnel, asking), route.clientWaitMs === undefined ? budgetMs : Math.min(budgetMs, route.clientWaitMs - ASK_MARGIN_MS), target.signal))
     } catch (error) {
       if (error instanceof Abandoned) return refuse(502, NAME_NOT_REACHED, 'abandoned')
       if (error instanceof TimedOut) return refuse(504, NAME_TIMED_OUT, 'outcome-timeout')
+      if (error instanceof NameOutcomeBusy) return refuse(503, NAME_BUSY, 'busy')
       return refuse(503, NAME_UNDECIDED, 'outcome-failed')
+    } finally {
+      leave()
     }
     if (outcome === undefined) return refuse(503, NAME_UNDECIDED, 'outcome-failed')
 
@@ -143,18 +167,22 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
       return socket
     }
 
+    /** Splices to the verifier's listener, which serves the page or the page that says why, and records the decision as content: its certificate check then accepts this run's certificate. */
+    const viaVerifier = async (): Promise<Socket> => {
+      const port = shared.verifierPort(carriedPort)
+      if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
+      shared.router.record(host, 'content', route.tunnel)
+      return await dialled(async () => await dialVerifier(port, target.signal), 'content')
+    }
+
     switch (outcome.kind) {
       case 'content':
-      case 'stop': {
-        const port = shared.verifierPort(target.port)
-        if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
-        shared.router.record(host, 'content')
-        return await dialled(async () => await dialVerifier(port, target.signal), 'content')
-      }
+      case 'stop':
+        return await viaVerifier()
       case 'address': {
         const usable = outcome.addresses.filter(mayDial).slice(0, MAX_ADDRESSES_TRIED)
         if (usable.length === 0) return refuse(403, NAME_NO_PUBLIC_ADDRESS, 'no-public-address')
-        shared.router.record(host, 'address')
+        shared.router.record(host, 'address', route.tunnel)
         return await dialled(async () => {
           let failure: unknown
           for (const address of usable) {
@@ -169,8 +197,9 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         }, 'address')
       }
       case 'engine':
-        if (shared.engineHeld?.(host) === true) return refuse(403, NAME_ENGINE_NOT_OPENED, 'engine-mapped')
-        shared.router.record(host, 'engine')
+        // Dialling the name would reach the launch map, which sends it back to the verifier, so the verifier is handed it as it is (it answers a mount whose chain says engine with Nothing here).
+        if (shared.engineHeld?.(host) === true) return await viaVerifier()
+        shared.router.record(host, 'engine', route.tunnel)
         return await dialled(async () => await route.dialEngine(read), 'engine')
     }
   }

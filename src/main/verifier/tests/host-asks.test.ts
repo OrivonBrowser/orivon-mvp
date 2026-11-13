@@ -3,6 +3,7 @@ import type { FromHost, ToHost } from '../../../protocols/verifier-host/protocol
 import type { StandardsService } from '../../standards/standards-service.js'
 import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { createHostAsks } from '../host-asks.js'
+import { askNameOutcome, pendingNameAsks, setNameOutcomeAsker } from '../name-outcome-asker.js'
 import type { NameRouterSource } from '../name-router-feed.js'
 
 type GatherCall = Extract<FromHost, { type: 'gather-call' }>
@@ -191,6 +192,30 @@ describe('what the verifier host asks of an installed name resolver main reaches
     asks.nameResolvers.changed()
     expect(sent).toMatchObject([{ type: 'name-resolvers', resolvers: [{ namespace: '.fixturens', name: 'Fixture names' }, { namespace: '.fixturens', kind: 'engine', state: 'on' }] }])
     expect(asks.events(() => undefined).integrationNames()).toEqual(new Set(['Fixture names']))
+  })
+
+  it('starts the walks of the fronts afresh when it tells the host a new list, so a question after the change never joins a walk begun on the old one', async () => {
+    const asks = createHostAsks({ send: () => undefined })
+    const rows = { listed: false }
+    const held = withResolver(rows)
+    asks.standardsFrom(() => held.service)
+    asks.integrationsFrom(() => held.source)
+    const walks: string[] = []
+    setNameOutcomeAsker(async (host) => await new Promise(() => { walks.push(host) }))
+    const ask = (): void => { askNameOutcome('a.fixturens', undefined, new AbortController().signal).catch(() => undefined) }
+    try {
+      ask()
+      asks.nameResolvers.changed()
+      ask()
+      expect(walks).toEqual(['a.fixturens'])
+      rows.listed = true
+      asks.nameResolvers.changed()
+      ask()
+      expect(walks).toEqual(['a.fixturens', 'a.fixturens'])
+      expect(pendingNameAsks()).toBe(2)
+    } finally {
+      setNameOutcomeAsker(undefined)
+    }
   })
 
   it('stops the calls still waiting when the host is gone, and sends nothing for them', async () => {

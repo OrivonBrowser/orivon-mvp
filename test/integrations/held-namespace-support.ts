@@ -64,6 +64,24 @@ export async function installResolver (app: ElectronApplication, expectedOutcome
   return added?.restartFor ?? []
 }
 
+/** Installs the fixture resolver from its site into a launch that already maps its namespace: the one question, and no restart. Returns how the install came out, as `outcome restartFor=[...]`. */
+export async function installResolverMappedAtLaunch (app: ElectronApplication): Promise<string> {
+  await app.evaluate((_, url) => {
+    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
+  }, `${ORIGIN}/`)
+  const asking = await waitQuestion(app, 90_000)
+  await asking.waitForSelector('.q:not(.arming)')
+  await answerQuestion(app, 'Add to browser')
+  let outcome = ''
+  const done = await waitFor(async () => {
+    const outcomes = (await hookState(app)).outcomes
+    if (outcomes.length === 0) return false
+    outcome = `${outcomes[0]!.outcome} restartFor=${JSON.stringify(outcomes[0]!.restartFor ?? [])}`
+    return true
+  }, 90_000)
+  return done ? outcome : 'no outcome'
+}
+
 /** Removes the fixture resolver. */
 export async function removeResolver (app: ElectronApplication, expectedRemovals: number): Promise<void> {
   await app.evaluate((_, id) => {

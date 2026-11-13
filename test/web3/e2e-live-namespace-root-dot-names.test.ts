@@ -18,7 +18,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
-import { gnomeProxy, launchShellOn, loadFailures, proxyEnvironment, startLoggingProxy, visitReporting } from './system-proxy-support.js'
+import { bridgePort, exactly, gnomeProxy, launchShellOn, loadFailures, proxyEnvironment, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
@@ -40,7 +40,8 @@ const ORDINARY_TITLE = 'ordinary via the tunnel'
 /** What the verifier shows for a name of a namespace it serves when no resolver names it. */
 const NOTHING_HERE = 'Nothing here'
 const NOT_FOUND = 'ERR_NAME_NOT_RESOLVED'
-const CANCELLED = 'ERR_BLOCKED_BY_CLIENT'
+/** What a front's refusal of a tunnel comes to in Chromium. */
+const REFUSED_TUNNEL = 'ERR_TUNNEL_CONNECTION_FAILED'
 const MAIN_FRAME_NAMES = SUFFIXES.map((suffix) => `https://${ONE}main.${suffix}./`)
 /** The same in a tab for the spellings with two dots, and with two dots and a label after them. */
 const MORE_FRAME_NAMES = SUFFIXES.flatMap((suffix) => [`https://${TWO}main.${suffix}../`, `https://${TAIL}main.${suffix}..x./`])
@@ -151,24 +152,21 @@ async function ask (running: Running, name: string): Promise<Facts> {
 /**
  * What every launch must show whatever carries the traffic: the dotless names load, no root-dot name is looked up or sent to a
  * proxy, and nothing the shell asks for one is answered. Behind a front (`front`) a name with two dots is sent to the front,
- * which refuses it, so the caller reads the tunnel's own record for it. Under a system proxy that would carry such a name
- * (`guarded`) the request is cancelled before Chromium logs it as started, so the log holds none of them and the tab shows the
- * cancellation.
+ * which refuses it, so the caller reads the tunnel's own record for it. Under a computer's proxy the composed script answers every
+ * spelling `DIRECT`, so no proxy would carry one and nothing is cancelled for its sake.
  */
-function expectNothingLeft (facts: Facts, mode: 'direct' | 'front' | 'guarded' = 'direct'): void {
+function expectNothingLeft (facts: Facts, mode: 'direct' | 'front' = 'direct'): void {
   expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
   expect(facts.ethControl.result, JSON.stringify(facts.ethControl)).toBe('page')
   expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
   expect(facts.one.requests, 'the net log saw the requests for the names with one root dot').toBeGreaterThan(0)
   expect(facts.one.lookups, 'host-resolution events for a root-dot name').toEqual([])
   expect(facts.one.tunnelled, 'a proxy asked to tunnel to a root-dot name').toEqual([])
-  if (mode !== 'guarded') {
-    expect(facts.two.requests, 'the net log saw the requests for the names with two dots').toBeGreaterThan(0)
-    expect(facts.tail.requests, 'the net log saw the requests for the names with two dots and a label').toBeGreaterThan(0)
-  }
+  expect(facts.two.requests, 'the net log saw the requests for the names with two dots').toBeGreaterThan(0)
+  expect(facts.tail.requests, 'the net log saw the requests for the names with two dots and a label').toBeGreaterThan(0)
   expect(facts.two.lookups, 'host-resolution events for a name with two dots').toEqual([])
   expect(facts.tail.lookups, 'host-resolution events for a name with two dots and a label').toEqual([])
-  for (const visit of facts.more) expect(visit, JSON.stringify(visit)).toMatchObject(mode === 'guarded' ? { result: 'error', error: CANCELLED } : { result: 'error' })
+  for (const visit of facts.more) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error' })
   if (mode !== 'front') {
     expect(facts.two.tunnelled, 'a proxy asked to tunnel to a name with two dots').toEqual([])
     expect(facts.tail.tunnelled, 'a proxy asked to tunnel to a name with two dots and a label').toEqual([])
@@ -315,8 +313,8 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts t
     await proxy.close()
   })
 
-  it('a root-dot name is excepted like the dotless one, goes direct, is refused by the resolver and never reaches the proxy; the spellings that proxy would carry are cancelled', () => {
-    expectNothingLeft(facts, 'guarded')
+  it('a root-dot name is excepted like the dotless one, goes direct, is refused by the resolver and never reaches the proxy, in every spelling the composed script answers DIRECT', () => {
+    expectNothingLeft(facts)
     expect(proxy.seen.filter(named)).toEqual([])
     expectNotFoundDirect(facts)
   })
@@ -326,11 +324,13 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
   let proxy: LoggingProxy
   let running: Running
   let facts: Facts
+  let bridge = ''
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
-    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell(proxyEnvironment(proxy.url))
+    bridge = `PROXY 127.0.0.1:${String(await bridgePort(running.app))}`
+    await waitForAnswer(running.app, ORDINARY, exactly(bridge), 60_000)
     facts = await ask(running, 'environment proxy')
   }, SETUP_TIMEOUT_MS)
 
@@ -339,15 +339,17 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
     await proxy.close()
   })
 
-  it('a root-dot name is not covered by the exception Orivon adds, and is refused before the proxy is asked about it', () => {
-    expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
+  it('every spelling goes to the bridge, which refuses it as the name front does, and the computer\'s proxy is never asked about one', () => {
+    expect(facts.ethControl.result, JSON.stringify(facts.ethControl)).toBe('page')
     expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
     for (const log of [facts.one, facts.two, facts.tail]) {
+      expect(log.requests).toBeGreaterThan(0)
       expect(log.lookups).toEqual([])
-      expect(log.tunnelled).toEqual([])
     }
     expect(proxy.seen.filter(named)).toEqual([])
-    for (const visit of [...facts.main, ...facts.more]) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: CANCELLED })
+    for (const visit of [...facts.main, ...facts.more]) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
+    expect(facts.own['net.fetch'], 'the shell\'s own request for a root-dot name').toContain(REFUSED_TUNNEL)
     for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
+    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge`).toBe(bridge)
   })
 })

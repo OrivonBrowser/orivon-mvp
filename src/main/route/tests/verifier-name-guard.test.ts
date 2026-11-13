@@ -4,8 +4,8 @@ import { trackProxySet } from '../proxy-answers.js'
 import { forgetSystemSettings, systemSettingsAre } from './mirror-status.test-helpers.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import {
-  createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, proxyWouldCarry,
-  refuseWhenProxySees, refusesPlain, refusingProxiedNames, routedBypassRules, verifierNameFilter, verifierNameGuard
+  createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NEEDS_SIGN_IN, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, proxyWouldCarry,
+  refuseWhenProxySees, refusesPlain, refusingProxiedNames, routedBypassRules, setBridgeAnswer, setNameFrontAnswer, verifierNameFilter, verifierNameGuard
 } from '../verifier-name-guard.js'
 import type { NameRefusal } from '../verifier-name-guard.js'
 
@@ -43,6 +43,49 @@ describe('whether a proxy would carry a request', () => {
     expect(proxyWouldCarry('DIRECT')).toBe(false)
     expect(proxyWouldCarry(' DIRECT ')).toBe(false)
     for (const answer of ['PROXY 127.0.0.1:3128', 'SOCKS5 127.0.0.1:9050', 'HTTPS proxy.test:443', 'PROXY p:1; DIRECT', 'DIRECT; PROXY p:1', '', 'direct']) expect(proxyWouldCarry(answer), answer).toBe(true)
+  })
+})
+
+describe('a name the name front carries', () => {
+  const FRONT = 'PROXY 127.0.0.1:4321'
+  afterEach(() => { setNameFrontAnswer(undefined) })
+
+  it('is not one a proxy would carry when the answer is exactly the front\'s: Orivon\'s own listener sees what it is sent and no proxy does', () => {
+    setNameFrontAnswer(() => FRONT)
+    expect(proxyWouldCarry(FRONT)).toBe(false)
+    expect(proxyWouldCarry(` ${FRONT} `)).toBe(false)
+    expect(proxyWouldCarry('DIRECT')).toBe(false)
+  })
+
+  it('still is for every other answer: the front\'s with a fallback after it, another port, another address, a list', () => {
+    setNameFrontAnswer(() => FRONT)
+    for (const answer of [`${FRONT}; DIRECT`, `DIRECT; ${FRONT}`, 'PROXY 127.0.0.1:4322', 'PROXY 127.0.0.2:4321', 'PROXY proxy.test:4321', 'HTTPS 127.0.0.1:4321', 'SOCKS5 127.0.0.1:4321', `${FRONT}; PROXY p:1`, '']) expect(proxyWouldCarry(answer), answer).toBe(true)
+  })
+
+  it('is one a proxy would carry while there is no front, and when it has gone', () => {
+    expect(proxyWouldCarry(FRONT)).toBe(true)
+    let port: number | undefined = 4321
+    setNameFrontAnswer(() => port === undefined ? undefined : `PROXY 127.0.0.1:${String(port)}`)
+    expect(proxyWouldCarry(FRONT)).toBe(false)
+    port = undefined
+    expect(proxyWouldCarry(FRONT)).toBe(true)
+    port = 4400
+    expect(proxyWouldCarry(FRONT)).toBe(true)
+    expect(proxyWouldCarry('PROXY 127.0.0.1:4400')).toBe(false)
+  })
+
+  it('is let through by the guard of a session on a composed script, and cancelled where the session\'s proxy is anything else', async () => {
+    setNameFrontAnswer(() => FRONT)
+    const details = { url: 'https://name.eth/', resourceType: 'subFrame', webContentsId: 3 }
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => FRONT, allowsPlain: none, note: vi.fn() })(details, {})).toEqual({})
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => `${FRONT}; DIRECT`, allowsPlain: none, note: vi.fn() })(details, {})).toEqual({ cancel: true })
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => 'PROXY proxy.test:3128', allowsPlain: none, note: vi.fn() })(details, {})).toEqual({ cancel: true })
+  })
+
+  it('does not open plain http for a name, whoever carries it', async () => {
+    setNameFrontAnswer(() => FRONT)
+    const details = { url: 'http://name.eth/', resourceType: 'subFrame', webContentsId: 3 }
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => FRONT, allowsPlain: none, note: vi.fn() })(details, {})).toEqual({ cancel: true })
   })
 })
 
@@ -471,5 +514,84 @@ describe('what the guard does with each thing the mirror can find', () => {
     const line = createRefusalNotes()('https://secret-name.eth/', { kind: 'unasked' })
     expect(line).toBe('[route] refused a request for a .eth name: the system\'s proxy settings may run a script, and the session holds no copy of them, so the name was not put to them')
     expect(line).not.toMatch(/secret-name/)
+  })
+})
+
+describe('a name the bridge carries', () => {
+  const BRIDGE = 'PROXY 127.0.0.1:41000'
+  const FRONT = 'PROXY 127.0.0.1:4321'
+  afterEach(() => { setBridgeAnswer(undefined); setNameFrontAnswer(undefined) })
+
+  it('is not one a proxy would carry when the answer is exactly the bridge\'s, and is for every other answer', () => {
+    setBridgeAnswer(() => BRIDGE)
+    expect(proxyWouldCarry(BRIDGE)).toBe(false)
+    expect(proxyWouldCarry(` ${BRIDGE} `)).toBe(false)
+    for (const answer of [`${BRIDGE}; DIRECT`, 'PROXY 127.0.0.1:41001', 'PROXY proxy.test:41000', 'SOCKS5 127.0.0.1:41000', '']) expect(proxyWouldCarry(answer), answer).toBe(true)
+  })
+
+  it('is one a proxy would carry while there is no bridge, and the name front\'s answer is still its own', () => {
+    expect(proxyWouldCarry(BRIDGE)).toBe(true)
+    setNameFrontAnswer(() => FRONT)
+    setBridgeAnswer(() => BRIDGE)
+    expect(proxyWouldCarry(FRONT)).toBe(false)
+    expect(proxyWouldCarry(BRIDGE)).toBe(false)
+    setBridgeAnswer(undefined)
+    expect(proxyWouldCarry(BRIDGE)).toBe(true)
+    expect(proxyWouldCarry(FRONT)).toBe(false)
+  })
+
+  it('is let through by the guard of a session on the bridge', async () => {
+    setBridgeAnswer(() => BRIDGE)
+    const details = { url: 'https://name.eth/', resourceType: 'subFrame', webContentsId: 3 }
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => BRIDGE, allowsPlain: none, note: vi.fn() })(details, {})).toEqual({})
+  })
+})
+
+describe('the guard of a session on the system\'s config after the computer\'s proxy asked for a sign-in', () => {
+  const details = (url: string, resourceType = 'mainFrame', webContentsId = 31): { url: string, resourceType: string, webContentsId: number } => ({ url, resourceType, webContentsId })
+
+  it('cancels a name it is told the sign-in holds, without asking the session, and the sheet says the proxy needs a sign-in', async () => {
+    const ask = vi.fn(async () => 'DIRECT')
+    const note = vi.fn()
+    const handler = verifierNameGuard({ followsSystem: () => true, signedIn: () => true, runsSystemCode: () => true, ask, allowsPlain: none, note })
+    expect(await handler(details('https://held.eth/'), {})).toEqual({ cancel: true })
+    expect(ask).not.toHaveBeenCalled()
+    expect(loadRefusals.claims(31, 'https://held.eth/')).toBe('sign-in')
+    expect(note).toHaveBeenCalledExactlyOnceWith('https://held.eth/', { kind: 'sign-in' })
+  })
+
+  it('leaves a name the sign-in does not hold to the questions it always asks', async () => {
+    const ask = vi.fn(async () => 'PROXY proxy.test:3128')
+    const note = vi.fn()
+    const handler = verifierNameGuard({ followsSystem: () => true, signedIn: () => false, ask, allowsPlain: none, note })
+    expect(await handler(details('https://other.eth/', 'mainFrame', 32), {})).toEqual({ cancel: true })
+    expect(loadRefusals.claims(32, 'https://other.eth/')).toBe('would-see')
+  })
+
+  it('leaves a session on a tunnel alone, and still says a plain request opens only over https', async () => {
+    const tunnelled = verifierNameGuard({ followsSystem: () => false, signedIn: () => true, ask: async () => 'DIRECT', allowsPlain: none, note: vi.fn() })
+    const current = { redirectURL: 'https://elsewhere.test/' }
+    expect(await tunnelled(details('https://held.eth/'), current)).toBe(current)
+    const plain = verifierNameGuard({ followsSystem: () => true, signedIn: () => true, ask: async () => 'DIRECT', allowsPlain: none, note: vi.fn() })
+    expect(await plain(details('http://held.eth/', 'mainFrame', 33), {})).toEqual({ cancel: true })
+    expect(loadRefusals.claims(33, 'http://held.eth/')).toBe('plain')
+  })
+
+  it('is what guardOfSession builds from the hold it is given', () => {
+    const guard = guardOfSession({ resolveProxy: async () => 'DIRECT' }, () => undefined, undefined, (url) => url.includes('held'))
+    expect(guard.signedIn?.('https://held.eth/')).toBe(true)
+    expect(guard.signedIn?.('https://free.eth/')).toBe(false)
+    expect(guardOfSession({ resolveProxy: async () => 'DIRECT' }, () => undefined).signedIn).toBeUndefined()
+  })
+
+  it('words the sign-in the way the sheet says it', () => {
+    expect(PROXY_NEEDS_SIGN_IN).toBe('This network\'s proxy needs a sign-in Orivon cannot pass on, so names your integrations serve cannot open on it.')
+  })
+
+  it('writes a line for the refusal that names no host', () => {
+    const note = createRefusalNotes({ now: () => 0 })
+    const line = note('https://secret.eth/', { kind: 'sign-in' })
+    expect(line).toContain('sign-in')
+    expect(line).not.toContain('secret')
   })
 })

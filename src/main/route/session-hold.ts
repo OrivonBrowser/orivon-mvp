@@ -7,6 +7,7 @@
 import type { Session } from 'electron'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import { hasOwnProxy } from './own-proxy.js'
+import { primingGate } from './priming-gate.js'
 import { onProxySetEnd } from './proxy-answers.js'
 import { createStartupHold } from './startup-hold.js'
 
@@ -16,13 +17,15 @@ const HOLD_ORDER = Number.MIN_SAFE_INTEGER
 const NETWORK_REQUESTS = { urls: ['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'] }
 
 const hold = createStartupHold<object>({
-  install: (target, gate) => webRequestOwnerFor(target as Session).onBeforeRequest(HOLD_ORDER, NETWORK_REQUESTS, () => true, async (_details, current) => {
+  install: (target, gate) => webRequestOwnerFor(target as Session).onBeforeRequest(HOLD_ORDER, NETWORK_REQUESTS, () => true, async (details, current) => {
     try {
       await gate()
     } catch {
       // Refused, never sent: a session with no setting of Orivon's must not carry a request to the computer's own.
       return { cancel: true }
     }
+    // The first setting may be the bridge, whose sign-in is being given to the session as the hold lets go: a request of main's own waits for that too, since it was composed before the gate was put on the session.
+    await primingGate.whenOpen(target as Session, details)
     return current
   })
 })

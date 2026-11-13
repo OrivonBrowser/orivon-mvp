@@ -1,5 +1,5 @@
 // A name resolver installed in the run for a namespace that was not mapped at launch, on a computer whose desktop names a proxy
-// script that Orivon has copied. The copy answers DIRECT for the namespaces the launch mapped and no others, so what keeps a name
+// script that Orivon has copied. The copy answers the name front for the namespaces the launch mapped and no others, so what keeps a name
 // under the new namespace from the script is the hold: the request is cancelled before any lookup and before any proxy is asked
 // where it goes. The script says each host it is run with (`alert`, which Chromium's net log records) and resolves it
 // (`dnsResolve`), so a name put to it would show in the log and be handed to a DNS server. The control is the same name before the

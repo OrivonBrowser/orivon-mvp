@@ -8,6 +8,7 @@ import type { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { NameRouter } from '../../../protocols/name-router.js'
+import type { TunnelKind } from '../../route/route-state.js'
 import { frontReadings } from '../../route/integration-counts.js'
 import { createFrontCounts } from '../../route/integration-counts.js'
 import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../route/name-relay/tests/upstream-fixtures.test-helpers.js'
@@ -28,6 +29,7 @@ interface Rig {
   readonly router: NameRouter
   readonly asked: string[]
   /** The URLs put to the question for an address, and to the one for a name of the engine. */
+  readonly askedOn: Array<TunnelKind | undefined>
   readonly systemAsked: string[]
   readonly engineAsked: string[]
   readonly directAsked: string[]
@@ -38,6 +40,7 @@ async function rig (options: { outcome: NameOutcome, answer: string | ((url: str
   const router = new NameRouter()
   router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const asked: string[] = []
+  const askedOn: Array<TunnelKind | undefined> = []
   const systemAsked: string[] = []
   const engineAsked: string[] = []
   const directAsked: string[] = []
@@ -45,7 +48,7 @@ async function rig (options: { outcome: NameOutcome, answer: string | ((url: str
   const front = await startNameFront({
     shared: {
       router,
-      askOutcome: async (host) => { asked.push(host); return options.outcome },
+      askOutcome: async (host, route) => { asked.push(host); askedOn.push(route); return options.outcome },
       verifierPort: (port) => port === 443 ? options.verifier : undefined
     },
     systemAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
@@ -54,7 +57,7 @@ async function rig (options: { outcome: NameOutcome, answer: string | ((url: str
     counts: createFrontCounts('name')
   })
   fronts.push(front)
-  return { front, router, asked, systemAsked, engineAsked, directAsked }
+  return { front, router, asked, askedOn, systemAsked, engineAsked, directAsked }
 }
 
 /** Writes `ping` to a tunnelled socket and reads the same four bytes back from whatever echoes at the far end. */
@@ -94,6 +97,17 @@ describe('the observer of DNS used below', () => {
   })
 })
 
+describe('the route the name front asks the chain on', () => {
+  it('is none: the sessions that follow the computer are on no tunnel profile, and the decision is recorded for the host\'s own road', async () => {
+    const verifier = await startEcho()
+    const { front, askedOn, router } = await rig({ outcome: { kind: 'content' }, answer: 'DIRECT', verifier: verifier.port })
+    await connectThrough(front, 'shop.orv:443')
+    expect(askedOn).toEqual([undefined])
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
+    expect(router.decisionOf('shop.orv', 'nym')).toBeUndefined()
+  })
+})
+
 describe('a name the chain answers with content', () => {
   it('is spliced to the verifier\'s listener, and nothing is asked of the system, the proxy or DNS', async () => {
     const verifier = await startEcho()
@@ -107,7 +121,7 @@ describe('a name the chain answers with content', () => {
     expect(await echoed(socket)).toBe('ping')
     expect({ proxied: proxy.seen, systemAsked, directAsked }).toEqual({ proxied: [], systemAsked: [], directAsked: [] })
     expect(askedAbout(spy)).not.toContain('shop.orv')
-    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
   })
 
   it('serves the page that says why when the chain stopped, as it does for content', async () => {
@@ -115,7 +129,7 @@ describe('a name the chain answers with content', () => {
     const { front, router } = await rig({ outcome: { kind: 'stop', reason: 'not-found' }, answer: 'DIRECT', verifier: verifier.port })
     const { socket } = await connectThrough(front, 'shop.orv:443')
     expect(await echoed(socket)).toBe('ping')
-    expect(router.decisionOf('shop.orv')).toBe('content')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
   })
 })
 
@@ -134,7 +148,7 @@ describe('a name the chain sends to the engine', () => {
     expect(directAsked, 'no lookup of this computer\'s resolver for a name the proxy carries').toEqual([])
     expect(askedAbout(spy)).not.toContain('shop.orv')
     expect({ engineAsked, systemAsked }, 'the engine asks the computer\'s setting about the name, and no other question is put').toEqual({ engineAsked: ['https://shop.orv/'], systemAsked: [] })
-    expect(router.decisionOf('shop.orv')).toBe('engine')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
   })
 
   it('goes straight when the system says DIRECT, through this computer\'s own resolver, and only to an address a name may reach', async () => {
@@ -187,7 +201,7 @@ describe('a name the chain answers with addresses', () => {
     expect(await echoed(socket)).toBe('ping')
     expect(proxy.seen.map(({ requestLine }) => requestLine)).toEqual([`CONNECT ${PUBLIC}:443 HTTP/1.1`])
     expect(askedAbout(spy)).not.toContain('shop.orv')
-    expect(router.decisionOf('shop.orv')).toBe('address')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('address')
   })
 
   it('refuses 403 and sends nothing when every address is on this computer or its network', async () => {

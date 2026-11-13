@@ -47,7 +47,7 @@ describe('which load failures may be Orivon\'s', () => {
   })
 
   it('stays out of a name Orivon refused to open because of the system\'s proxy or the scheme, which the sheet explains as a setting', () => {
-    for (const refusal of ['would-see', 'unsure', 'plain'] as const) {
+    for (const refusal of ['would-see', 'unsure', 'plain', 'sign-in'] as const) {
       expect(fails(-20, 'https://vitalik.eth/', refusal), refusal).toBe(false)
       expect(fails(-999, 'https://vitalik.eth/', refusal), refusal).toBe(false)
     }

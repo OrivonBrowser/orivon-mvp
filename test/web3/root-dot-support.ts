@@ -14,7 +14,7 @@ import type { ElectronApplication } from 'playwright'
  */
 export const ALL_BUT_ROOT_DOT_RESOLVER = `--host-resolver-rules=${[...'abcdefghijklmnopqrstuvwxyz-'].map((last) => `MAP *${last} ~NOTFOUND`).join(', ')}, EXCLUDE 127.0.0.1`
 
-interface RawEvent { readonly type: number, readonly source?: { readonly id: number }, readonly params?: unknown }
+interface RawEvent { readonly type: number, readonly source?: { readonly id: number }, readonly params?: { readonly source_dependency?: { readonly id: number } } }
 interface RawNetLog { readonly constants: { readonly logEventTypes: Record<string, number> }, readonly events: readonly RawEvent[] }
 
 /** What Chromium's net log says about the requests and lookups for names that hold `needle`. */
@@ -45,11 +45,14 @@ export async function readNetLog (path: string, needle: string): Promise<NetLogF
   const named = (event: RawEvent): string => names.get(event.type) ?? ''
   const startedUrl = (event: RawEvent): boolean => named(event) === 'URL_REQUEST_START_JOB' && text(event).includes(needle)
   const requestSources = new Set(log.events.filter(startedUrl).map((event) => event.source?.id))
+  // Chromium records the proxy a request resolved to on the request's job controller, a source of its own that the request
+  // names in a `HTTP_STREAM_JOB_CONTROLLER_BOUND` event, so the request's own source never carries the list.
+  const controllers = new Set(log.events.filter((event) => named(event) === 'HTTP_STREAM_JOB_CONTROLLER_BOUND' && requestSources.has(event.source?.id)).map((event) => event.params?.source_dependency?.id))
   return {
     requests: requestSources.size,
     lookups: log.events.filter((event) => /HOST_RESOLVER/.test(named(event)) && text(event).includes(needle)).map((event) => `${named(event)} ${text(event)}`),
     tunnelled: log.events.filter((event) => named(event) === 'HTTP_TRANSACTION_SEND_TUNNEL_HEADERS' && text(event).includes(needle)).map(text),
-    proxies: log.events.filter((event) => named(event) === 'PROXY_RESOLUTION_SERVICE_RESOLVED_PROXY_LIST' && requestSources.has(event.source?.id)).map(text)
+    proxies: log.events.filter((event) => named(event) === 'PROXY_RESOLUTION_SERVICE_RESOLVED_PROXY_LIST' && controllers.has(event.source?.id)).map(text)
   }
 }
 
