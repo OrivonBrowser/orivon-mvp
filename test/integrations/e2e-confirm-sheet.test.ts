@@ -15,7 +15,7 @@ import {
 import { stubNativeDialogs, noNativeDialogs } from '../support/question-support.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { html, launchShell, startServer, visit } from '../support/qa-helpers.js'
-import { readSeries, SERIES_STEPS, seriesReach, seriesSpec } from '../support/series-sheet-support.js'
+import { readSeries, SERIES_STEPS, seriesReach, seriesSpec } from './series-sheet-support.js'
 import type { FixtureServer } from '../support/qa-helpers.js'
 import { ABSENCE_SETTLE_MS, activeTabInfo, delay, popoverShown, tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { MIN_SECOND_PRESS_MS } from '../../src/main/shell/confirm-sheet/confirm-gate.js'

@@ -13,7 +13,7 @@ import type { FixtureServer } from '../support/qa-helpers.js'
 import { runPhase } from '../support/e2e-helpers.js'
 import { captureState, checkState, prepareWindow, type Rect } from '../support/qa-visual.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
-import { readSeries, seriesReach, seriesSpec } from '../support/series-sheet-support.js'
+import { readSeries, seriesReach, seriesSpec } from '../integrations/series-sheet-support.js'
 
 const requested = (process.env['ORIVON_QA_SCHEMES'] ?? 'light,dark').split(',').map((s) => s.trim())
 const SCHEMES = requested.filter((s): s is 'light' | 'dark' => s === 'light' || s === 'dark')
