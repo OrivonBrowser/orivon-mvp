@@ -29,10 +29,13 @@ import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions
 import { onionRefused } from './onion-guard.js'
 import { createPendingGuard, pendingNamespaceOfHost, pendingRefusals } from './pending-namespace-guard.js'
 import { loadRefusals } from './load-refusals.js'
-import { trackProxySet } from './proxy-answers.js'
+import { lastProxyConfig, proxySetInFlight, proxySetOverran, trackProxySet } from './proxy-answers.js'
+import type { RouteProxyConfig } from './route-controller.js'
+import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
 import { holdNewSession } from './session-hold.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
+import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
@@ -41,7 +44,7 @@ import { readKdeSettings } from './proxy-mirror/read-kde-files.js'
 import { readGnomeSettings, readMacosSettings, readWindowsSettings } from './proxy-mirror/run-readers.js'
 import { sourceOf } from './proxy-mirror/settings-source.js'
 import { askHolderOfCopy } from './system-code.js'
-import { guardOfSession, namesVerifierHost, rootDotBypassRules, routedBypassRules, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
+import { guardOfSession, namesVerifierHost, rootDotBypassRules, routedBypassRules, setNameFrontAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
 import { createSiteSessions } from './site-sessions.js'
@@ -50,6 +53,9 @@ import { kindOfProfile, profilePartition, profilePartitionFor } from './site-par
 import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
 import type { SiteSession } from './site-sessions.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import { createNameFeed } from './proxy-mirror/name-feed.js'
+import { frontAnswerOf } from './proxy-mirror/name-test.js'
 import { announceWebsiteSession, forEachWebsiteSession } from '../sessions/website-sessions.js'
 import { webRequestOwnerFor, type WebRequestHandlerHandle } from '../sessions/web-request-owner.js'
 import { createTemporaryRoutes, temporarySessionShowing } from './temporary-routes.js'
@@ -61,6 +67,7 @@ import { forgetKeptFilesInProfile, tunnelDefaultChanged } from '../verifier/veri
 import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
+import { launchedDeadEnd, releaseAppRequests, setLaunchDeadEnd } from './launch-dead-end.js'
 import { createProxiedLookup, providerFor } from './name-relay/proxied-lookup.js'
 import { quietSession } from './name-relay/quiet-session.js'
 import { setNameLookupForgetter } from './name-relay/lookup-forget.js'
@@ -93,6 +100,7 @@ export const routeSubsystem: Subsystem = {
   critical: true,
   // Listening starts before Electron can create a session: one made before `afterReady` is adopted then. Its requests wait for its first proxy setting from the moment it is made (`session-hold.ts`).
   beforeReady: () => {
+    setLaunchDeadEnd(app.commandLine)
     app.on('session-created', (made) => {
       holdNewSession(made)
       if (adopt === undefined) created.push(made)
@@ -102,7 +110,10 @@ export const routeSubsystem: Subsystem = {
   afterReady: async (ctx: SubsystemContext) => {
     const userData = ctx.app.getPath('userData')
     // Had before any session is stopped, so that stopping one takes no waiting: the listener a stopped session is pointed at.
-    const deadEnd: DeadEnd = await startDeadEnd()
+    const launched = launchedDeadEnd()
+    const deadEnd: DeadEnd = await (launched ?? startDeadEnd()).catch(async () => await startDeadEnd())
+    // The requests made with no session start on the dead end the launch switch names; the computer's own setting is theirs until the controller points them.
+    if (launched !== undefined) await releaseAppRequests(async () => { await app.setProxy({ mode: 'system' }) })
     const deadEndRule = (): string => `http://127.0.0.1:${String(deadEnd.port)}`
     // A private window held to Nym starts with everything on it, whatever its settings file says: the sessions are stopped before the first request.
     const heldToNym = ctx.privateTunnel === 'nym'
@@ -123,6 +134,8 @@ export const routeSubsystem: Subsystem = {
     setNameLookupForgetter(relayLookups.clear)
     // The fronts that carry a host on the integration path; `relayDirect` is read when a name is first carried, after it is defined.
     const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host) })
+    // What a script of Orivon's own is composed under: the name front's port and the router's sets, none while the front does not listen.
+    const nameRouting = createNameFeed({ router: NAME_ROUTER, frontPort: () => integrationFronts.nameFront()?.port, launchSuffixes: () => BUILTIN_ADDRESSES.routedSuffixes() })
     const routes = createRouteService({
       integrationOpen: integrationFronts.tunnel,
       store,
@@ -164,6 +177,7 @@ export const routeSubsystem: Subsystem = {
         followsSystem,
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? { mode: 'system' },
+        composedConfig: () => proxyMirror?.composedConfig(),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,
         embedPartition: embedPartitionFor,
@@ -177,7 +191,10 @@ export const routeSubsystem: Subsystem = {
     let isTemporary: (target: object) => boolean = () => false
     const guarded = new WeakSet<Session>()
     // A name under a namespace a resolver claims that Chromium was not told to send to the verifier is cancelled in every session, before any lookup, until the next start.
-    const pendingNames = createPendingGuard<Session>(BUILTIN_ADDRESSES, webRequestOwnerFor, pendingRefusals)
+    // A session on the composed script has the name front carry a name on the integration path, a pending one included, once the launch names go there too.
+    const pendingNames = createPendingGuard<Session>(BUILTIN_ADDRESSES, webRequestOwnerFor, pendingRefusals, {
+      releases: (target, host) => nameRouting()?.launchOnFront === true && routes.controller.composedOn(target) && !proxySetInFlight(target) && !proxySetOverran(target) && NAME_ROUTER.pathOf(host) === 'integration'
+    })
     pendingNames.follow()
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
@@ -198,6 +215,15 @@ export const routeSubsystem: Subsystem = {
     // The default session is the shared identity's, and is stopped before anything else is done while the whole browser is on the tunnel.
     adopt(session.defaultSession)
     routes.controller.startShared()
+    // A network service that starts anew starts every session, and the requests made with no session, on the launch's own proxy: each is set again to what it was last set to.
+    reapplyToSessionsAfterNetworkServiceRestart('proxy', async (made) => {
+      const config = lastProxyConfig<RouteProxyConfig>(made)
+      if (config !== undefined) await trackProxySet(made, async () => { await made.setProxy(config) }, undefined, config)
+    })
+    reapplyAfterNetworkServiceRestart('proxy of the requests with no session', () => {
+      routes.controller.resendAppRequests().catch((error: unknown) => { console.error('[route] could not set the runtime\'s own requests again after the network service restarted:', error) })
+      return undefined
+    })
     // A session that follows the system would send a name the verifier serves to the system's proxy, whatever the resolver rules say: this cancels such a request before it is sent.
     forEachWebsiteSession((target) => {
       webRequestOwnerFor(target).onBeforeRequest(VERIFIER_NAME_GUARD_ORDER, verifierNameFilter(), namesVerifierHost, verifierNameGuard(guardOfSession(target, routes.controller.tunnelOf)))
@@ -253,9 +279,14 @@ export const routeSubsystem: Subsystem = {
       reloadSystem: async () => { await systemProxySession().forceReloadProxyConfig() },
       systemAnswer: async (url) => await systemProxySession().resolveProxy(url),
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
-      apply: async () => await routes.controller.systemChanged()
+      apply: async () => await routes.controller.systemChanged(),
+      routing: nameRouting
     })
-    setMirrorStatusSource(proxyMirror.status)
+    setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds() }))
+    // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
+    setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
+    // A change of the router composes the script again at once, and the sessions take it.
+    NAME_ROUTER.onChange(() => { void proxyMirror?.refresh() }) // orivon:floating-ok -- refresh never rejects
     const relayFailures = createRelayFailures()
     const refusalLog = createRefusalLog()
     const relayDirect = async (host: string): Promise<string[]> => (await systemMirrorSession().resolveHost(host)).endpoints.map((endpoint) => endpoint.address)
@@ -292,7 +323,7 @@ export const routeSubsystem: Subsystem = {
       confine: () => { routes.controller.relayChanged() },
       reloadPages: () => { routes.controller.reloadRelayed() },
       forgetLookups: async () => { await relayLookups.close() },
-      mirrorConfig: () => proxyMirror?.config() ?? { mode: 'system' },
+      mirrorConfig: () => proxyMirror?.copiedConfig() ?? { mode: 'system' },
       mirrorStatus: () => proxyMirror?.status() ?? { source: 'none', mode: 'unknown', state: 'system', reason: 'starting' },
       routedBypass: () => routedBypassRules().join(';'),
       deadEnd: deadEndRule,

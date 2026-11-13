@@ -4,14 +4,20 @@
 // set to it, answers the same as Chromium's session for the same addresses; when it does not, twice running, or when the settings
 // cannot be read or carried, every session stays on `{ mode: 'system' }`, where the guard for the names the verifier serves decides.
 // A copy already applied is kept through a read that fails or a check that gets no answer, while Chromium's base answers are what
-// they were when the copy passed its check. A script the system names is fetched, wrapped and copied the same way. Electron-free
-// over the calls it is handed.
+// they were when the copy passed its check. A script the system names is fetched, wrapped and copied the same way. Where the name front
+// listens, the copy is first tried as one script of Orivon's own (`name-script.ts`) that answers the front for a name on the integration
+// path and the system's own answer for every other host; it is checked against Chromium's own answers on hosts the script leaves to the
+// computer, and when it does not agree, or cannot be made, the setting keeps the copy above. Electron-free over the calls it is handed.
 
 import type { SystemProxyConfig } from '../system-follow.js'
 import { within } from '../within.js'
-import { BASE_CANARIES, exceptionCanaries } from './canaries.js'
+import { BASE_CANARIES, baseCanaries, exceptionCanaries } from './canaries.js'
 import { mirroredConfig, mirroredScriptConfig } from './mirrored-config.js'
-import type { MirrorProbe, MirrorReason, MirrorStatus } from './mirror-status.js'
+import type { MirrorCheck, MirrorConfigKind, MirrorProbe, MirrorReason, MirrorStatus } from './mirror-status.js'
+import { leftToComputer } from './name-routing.js'
+import type { NameRouting } from './name-routing.js'
+import { createNameComposer } from './name-script.js'
+import type { ScriptBase } from './name-script.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 
 /** How often Chromium's own answer is asked, in process. Provisional: a proxy turned on is followed after about this long. */
@@ -34,9 +40,14 @@ export const SCRIPT_RECHECK_MS = 20_000
 const SCRIPT_CALL_MS = 35_000
 
 const SYSTEM: SystemProxyConfig = { mode: 'system' }
+const SYSTEM_FACTS: ConfigFacts = { config: 'system' }
+const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 
-/** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. */
-type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'] } | 'kept'
+/** What the status says of the config a pass chose, beside its reason. */
+type ConfigFacts = Pick<MirrorStatus, 'config' | 'composedFrom' | 'check' | 'bytes'>
+
+/** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. `copy` is the system's own settings as a plain copy, for whoever reads the exceptions from it. */
+type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly facts: ConfigFacts, readonly copy?: SystemProxyConfig } | 'kept'
 /** How a copy answered against Chromium's own: the same, otherwise, or a question that got no answer. */
 type Verdict = 'agrees' | 'differs' | 'unanswered'
 
@@ -56,6 +67,8 @@ export interface ProxyMirrorDeps {
   readonly check: { readonly set: (config: SystemProxyConfig) => Promise<void>, readonly answer: (url: string) => Promise<string> }
   /** `config()` has changed: every session that follows the system takes it. Resolves with whether every one did; the mirror calls it again on its next pass when one did not. */
   readonly apply: () => Promise<boolean>
+  /** What a script of Orivon's own is composed under now: the name front's port and the router's sets. Undefined while there is no front, which leaves every setting to the copy of the system's settings alone. */
+  readonly routing?: () => NameRouting | undefined
   readonly log?: (line: string) => void
 }
 
@@ -69,6 +82,10 @@ export interface MirrorPass {
 export interface ProxyMirror {
   /** What the sessions that follow the system are set to now; `{ mode: 'system' }` until a copy has been checked. */
   config: () => SystemProxyConfig
+  /** The composed script the sessions are set to now, or undefined when they are on a copy of the system's settings or on its own config. */
+  composedConfig: () => SystemProxyConfig | undefined
+  /** The system's manual settings as a plain copy (their exceptions are what the name relay reads), or `config()` where there is none. */
+  copiedConfig: () => SystemProxyConfig
   status: () => MirrorStatus
   /** Calls `listener` at the end of every pass, including one that changed nothing, with what that pass saw. Returns the call that removes it. A listener that throws is skipped and the mirror goes on. */
   onPass: (listener: (pass: MirrorPass) => void) => () => void
@@ -83,14 +100,29 @@ const STAY_REASON: Readonly<Record<Exclude<SystemSettings['kind'], 'manual' | 's
   none: 'no-proxy', detect: 'detect', unsupported: 'unsupported', unreadable: 'unreadable'
 }
 
+/** The log line for a status: what the mirror did with the settings, in words that stay the same however the sessions are set. */
+function words (status: MirrorStatus): string {
+  return `[route] system proxy: ${status.state === 'mirrored' ? 'copied' : 'left to the system'} (${status.source}, ${status.mode}, ${status.reason})`
+}
+
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   const log = deps.log ?? ((line: string) => { console.info(line) })
   let applied: SystemProxyConfig = SYSTEM
+  /** What `applied` is: set with it, before the sessions are told, since a listener of the change (the requests with no session) asks. */
+  let appliedKind: MirrorConfigKind = 'system'
+  /** The system's manual settings as a plain copy, while one is applied or a composed script stands over them. */
+  let copy: SystemProxyConfig | undefined
+  const composer = createNameComposer()
+  /** What the last pass composed under, as JSON, so that a moved router or a front on another port starts a pass. */
+  let lastRouting = ''
   /** Whether every session took `applied`; when one did not, the next pass calls `apply` again. */
   let taken = true
   let status: MirrorStatus = { source: deps.source, mode: 'unknown', state: 'system', reason: deps.held === true ? 'held' : deps.read === undefined ? 'no-reader' : 'starting' }
   /** What the last pass looked at, so a pass that sees the same does nothing. */
   let lastInputs = ''
+  /** The last two lines the mirror logged, so that a pass that changes neither says nothing. */
+  let lastSaid = words(status)
+  let lastScriptSaid: string | undefined
   let lastAnswers = ''
   /** Moves when a read comes in: an answer of Chromium's taken before it says nothing of the settings it found. */
   let readGeneration = 0
@@ -142,18 +174,40 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     return current.mode === 'detect' ? { ...current, probe: probeNow() } : current
   }
 
-  /** How a session set to `config` answers beside Chromium's own, for the base addresses and the ones the exceptions cover. A real difference outweighs a question that got no answer. */
-  async function check (config: SystemProxyConfig, exceptions: readonly string[]): Promise<Verdict> {
+  /** How a session set to `config` answers beside Chromium's own for `urls`. A real difference outweighs a question that got no answer. */
+  async function check (config: SystemProxyConfig, urls: readonly string[]): Promise<Verdict> {
     if (stopped) return 'unanswered'
     try {
       await within(deps.check.set(config), CALL_MS, 'the check session was not set')
     } catch {
       return 'unanswered'
     }
-    const urls = [...BASE_CANARIES, ...exceptionCanaries(exceptions)]
     const pairs = await Promise.all(urls.map(async (url) => await Promise.all([ask(deps.systemAnswer, url), ask(deps.check.answer, url)])))
     if (pairs.some(([system, copy]) => system !== undefined && copy !== undefined && system !== copy)) return 'differs'
     return pairs.some(([system, copy]) => system === undefined || copy === undefined) ? 'unanswered' : 'agrees'
+  }
+
+  /** What a script of Orivon's own would be made from for `settings`, or undefined where nothing is composed: no name front, settings that cannot be carried, a search for a script that may find one, a script not fetched. */
+  function baseOf (settings: SystemSettings): ScriptBase | undefined {
+    switch (settings.kind) {
+      case 'none': return DIRECT_BASE
+      case 'detect': return probeNow() === 'direct' ? DIRECT_BASE : undefined
+      case 'manual': return { kind: 'manual', proxyRules: settings.proxyRules, exceptions: settings.exceptions }
+      case 'script': return script?.url === settings.url ? { kind: 'script', text: script.text } : undefined
+      default: return undefined
+    }
+  }
+
+  /** The composed config for `settings`, the addresses to check it with, and what it was made from; undefined where none is made. */
+  function composed (settings: SystemSettings): { readonly config: SystemProxyConfig, readonly from: NonNullable<MirrorStatus['composedFrom']>, readonly urls: readonly string[] } | undefined {
+    const routing = deps.routing?.()
+    const base = baseOf(settings)
+    if (routing === undefined || base === undefined) return undefined
+    const config = composer.compose(base, routing)
+    if (config === undefined) return undefined
+    const left = leftToComputer(routing)
+    const exceptions = settings.kind === 'manual' ? settings.exceptions : []
+    return { config, from: base.kind, urls: [...baseCanaries(left), ...exceptionCanaries(exceptions, { leftToComputer: left, misses: true })] }
   }
 
   /**
@@ -163,25 +217,36 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
    */
   async function decide (settings: SystemSettings, read: () => Promise<SystemSettings>, keepable: boolean): Promise<Decision> {
     let current = settings
+    let checked: MirrorCheck = 'skipped'
     for (let attempt = 0; attempt < 2; attempt += 1) {
       if (attempt === 1) current = await read()
       if (current.kind === 'unreadable' && attempt === 0 && keepable) return 'kept'
-      if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind }
       // A difference that stays means Chromium's session may hold another text than the fetch did: it is made to read the script again.
       if (current.kind === 'script' && attempt === 1) {
         if (!passFetched && !passReloaded) await updateScript(current.url, true)
         if (!passReloaded) await reloadSystem()
       }
+      const own = composed(current)
+      if (own !== undefined) {
+        const verdict = await check(own.config, own.urls)
+        checked = verdict
+        if (verdict === 'agrees') return { config: own.config, reason: 'copied', mode: current.kind, facts: { config: 'composed', composedFrom: own.from, check: verdict, bytes: own.config.pacScript?.length ?? 0 }, ...(current.kind === 'manual' ? { copy: mirroredConfig(current) as SystemProxyConfig } : {}) }
+        if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
+        // A composed script that does not agree is not kept for a setting that has no copy to fall back on: the next pass tries it again.
+        if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
+      }
+      if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
       const config = current.kind === 'manual' ? mirroredConfig(current) : scriptConfig(current.url)
       if (config === undefined) {
-        if (current.kind === 'script') return { config: SYSTEM, reason: 'unfetched', mode: 'script' }
+        if (current.kind === 'script') return { config: SYSTEM, reason: 'unfetched', mode: 'script', facts: { ...SYSTEM_FACTS, check: checked } }
         continue
       }
-      const verdict = await check(config, current.kind === 'manual' ? current.exceptions : [])
-      if (verdict === 'agrees') return { config, reason: 'copied', mode: current.kind }
+      const verdict = await check(config, [...BASE_CANARIES, ...exceptionCanaries(current.kind === 'manual' ? current.exceptions : [])])
+      if (verdict === 'agrees') return { config, reason: 'copied', mode: current.kind, facts: { config: 'copied', check: checked === 'skipped' ? verdict : checked } }
+      checked = verdict
       if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
     }
-    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual' }
+    return { config: SYSTEM, reason: 'disagrees', mode: settings.kind === 'script' ? 'script' : 'manual', facts: { ...SYSTEM_FACTS, check: checked } }
   }
 
   /** The config for the script fetched from `url`, or undefined when none was fetched. */
@@ -276,7 +341,9 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       script = undefined
       built = undefined
     }
-    const inputs = JSON.stringify([settings, scriptVersion])
+    const routing = JSON.stringify(deps.routing?.() ?? null)
+    // A search for a script composes only while Chromium's answers say it finds none, so that answer is an input too.
+    const inputs = JSON.stringify([settings, scriptVersion, routing, settings.kind === 'detect' ? probeNow() : ''])
     const settled = status.reason !== 'starting' && status.reason !== 'unreadable' && status.reason !== 'disagrees'
     if (settled && inputs === lastInputs && answers === lastAnswers) {
       await retryApply()
@@ -291,16 +358,24 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     answersQuietUntil = inputs === lastInputs && answers !== lastAnswers ? Date.now() + ANSWERS_QUIET_MS : 0
     lastInputs = inputs
     lastAnswers = answers
-    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason }
+    lastRouting = routing
+    const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason, ...(deps.routing === undefined ? {} : outcome.facts) }
     const publish = (): void => {
-      if (JSON.stringify(next) !== JSON.stringify(status)) log(`[route] system proxy: ${next.state === 'mirrored' ? 'copied' : 'left to the system'} (${next.source}, ${next.mode}, ${next.reason})`)
+      const said = words(next)
+      if (said !== lastSaid) log(said)
+      lastSaid = said
+      const script = next.config === undefined ? undefined : `[route] name script: ${next.config}${next.composedFrom === undefined ? '' : ` from ${next.composedFrom}`}${next.bytes === undefined ? '' : `, ${String(next.bytes)} bytes`}${next.check === undefined ? '' : `, check ${next.check}`}`
+      if (script !== undefined && script !== lastScriptSaid) log(script)
+      lastScriptSaid = script
       status = next
       interim = undefined
     }
     // Sessions are put on the system's config one by one: one that already is must be judged by what the settings now are, not by the copy it left.
     if (next.state === 'system') publish()
-    if (JSON.stringify(outcome.config) !== JSON.stringify(applied) || !taken) {
+    if (outcome.config !== applied && JSON.stringify(outcome.config) !== JSON.stringify(applied) || !taken) {
       applied = outcome.config
+      appliedKind = outcome.facts.config ?? 'system'
+      copy = outcome.copy
       taken = await applyOnce()
     }
     publish()
@@ -343,11 +418,14 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   async function tick (): Promise<void> {
     if (running !== undefined || stopped) return
     const answers = await sample()
-    if (answers !== lastAnswers && running === undefined && !stopped && Date.now() >= answersQuietUntil) await refresh()
+    const moved = JSON.stringify(deps.routing?.() ?? null) !== lastRouting
+    if ((moved || (answers !== lastAnswers && Date.now() >= answersQuietUntil)) && running === undefined && !stopped) await refresh()
   }
 
   return {
     config: () => applied,
+    composedConfig: () => appliedKind === 'composed' ? applied : undefined,
+    copiedConfig: () => copy ?? applied,
     status: published,
     onPass: (listener) => {
       listeners.add(listener)

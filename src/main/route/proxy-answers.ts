@@ -63,6 +63,8 @@ interface Setting {
 }
 
 const settings = new WeakMap<object, Setting>()
+/** What each session was last set to, for a network service that starts without it. */
+const lastConfigs = new WeakMap<object, ProxyConfigKind>()
 const endListeners = new Set<(target: object, ok: boolean) => void>()
 
 /**
@@ -134,6 +136,7 @@ export async function trackProxySet<T> (target: object, work: () => Promise<T>, 
     const result = await work()
     setting.onSystem = toSystem
     ok = true
+    if (config !== undefined) lastConfigs.set(target, config)
     return result
   } catch (error) {
     setting.onSystem = setting.onSystem || toSystem
@@ -147,6 +150,11 @@ export async function trackProxySet<T> (target: object, work: () => Promise<T>, 
     if (setting.inFlight === 0) setting.release()
     announceEnd(target, ok)
   }
+}
+
+/** The config `target` was last set to through `trackProxySet`, as the caller gave it; undefined for a session nothing set. */
+export function lastProxyConfig<C extends ProxyConfigKind> (target: object): C | undefined {
+  return lastConfigs.get(target) as C | undefined
 }
 
 /** Whether a change of `target`'s proxy has begun and not ended: the session may be on the old setting, the new one or neither. */

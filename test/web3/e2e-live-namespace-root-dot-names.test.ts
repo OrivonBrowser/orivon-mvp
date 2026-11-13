@@ -151,24 +151,21 @@ async function ask (running: Running, name: string): Promise<Facts> {
 /**
  * What every launch must show whatever carries the traffic: the dotless names load, no root-dot name is looked up or sent to a
  * proxy, and nothing the shell asks for one is answered. Behind a front (`front`) a name with two dots is sent to the front,
- * which refuses it, so the caller reads the tunnel's own record for it. Under a system proxy that would carry such a name
- * (`guarded`) the request is cancelled before Chromium logs it as started, so the log holds none of them and the tab shows the
- * cancellation.
+ * which refuses it, so the caller reads the tunnel's own record for it. Under a computer's proxy the composed script answers every
+ * spelling `DIRECT`, so no proxy would carry one and nothing is cancelled for its sake.
  */
-function expectNothingLeft (facts: Facts, mode: 'direct' | 'front' | 'guarded' = 'direct'): void {
+function expectNothingLeft (facts: Facts, mode: 'direct' | 'front' = 'direct'): void {
   expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
   expect(facts.ethControl.result, JSON.stringify(facts.ethControl)).toBe('page')
   expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
   expect(facts.one.requests, 'the net log saw the requests for the names with one root dot').toBeGreaterThan(0)
   expect(facts.one.lookups, 'host-resolution events for a root-dot name').toEqual([])
   expect(facts.one.tunnelled, 'a proxy asked to tunnel to a root-dot name').toEqual([])
-  if (mode !== 'guarded') {
-    expect(facts.two.requests, 'the net log saw the requests for the names with two dots').toBeGreaterThan(0)
-    expect(facts.tail.requests, 'the net log saw the requests for the names with two dots and a label').toBeGreaterThan(0)
-  }
+  expect(facts.two.requests, 'the net log saw the requests for the names with two dots').toBeGreaterThan(0)
+  expect(facts.tail.requests, 'the net log saw the requests for the names with two dots and a label').toBeGreaterThan(0)
   expect(facts.two.lookups, 'host-resolution events for a name with two dots').toEqual([])
   expect(facts.tail.lookups, 'host-resolution events for a name with two dots and a label').toEqual([])
-  for (const visit of facts.more) expect(visit, JSON.stringify(visit)).toMatchObject(mode === 'guarded' ? { result: 'error', error: CANCELLED } : { result: 'error' })
+  for (const visit of facts.more) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error' })
   if (mode !== 'front') {
     expect(facts.two.tunnelled, 'a proxy asked to tunnel to a name with two dots').toEqual([])
     expect(facts.tail.tunnelled, 'a proxy asked to tunnel to a name with two dots and a label').toEqual([])
@@ -315,8 +312,8 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts t
     await proxy.close()
   })
 
-  it('a root-dot name is excepted like the dotless one, goes direct, is refused by the resolver and never reaches the proxy; the spellings that proxy would carry are cancelled', () => {
-    expectNothingLeft(facts, 'guarded')
+  it('a root-dot name is excepted like the dotless one, goes direct, is refused by the resolver and never reaches the proxy, in every spelling the composed script answers DIRECT', () => {
+    expectNothingLeft(facts)
     expect(proxy.seen.filter(named)).toEqual([])
     expectNotFoundDirect(facts)
   })

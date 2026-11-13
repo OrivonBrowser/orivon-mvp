@@ -5,7 +5,7 @@ import { forgetSystemSettings, systemSettingsAre } from './mirror-status.test-he
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import {
   createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, proxyWouldCarry,
-  refuseWhenProxySees, refusesPlain, refusingProxiedNames, routedBypassRules, verifierNameFilter, verifierNameGuard
+  refuseWhenProxySees, refusesPlain, refusingProxiedNames, routedBypassRules, setNameFrontAnswer, verifierNameFilter, verifierNameGuard
 } from '../verifier-name-guard.js'
 import type { NameRefusal } from '../verifier-name-guard.js'
 
@@ -43,6 +43,49 @@ describe('whether a proxy would carry a request', () => {
     expect(proxyWouldCarry('DIRECT')).toBe(false)
     expect(proxyWouldCarry(' DIRECT ')).toBe(false)
     for (const answer of ['PROXY 127.0.0.1:3128', 'SOCKS5 127.0.0.1:9050', 'HTTPS proxy.test:443', 'PROXY p:1; DIRECT', 'DIRECT; PROXY p:1', '', 'direct']) expect(proxyWouldCarry(answer), answer).toBe(true)
+  })
+})
+
+describe('a name the name front carries', () => {
+  const FRONT = 'PROXY 127.0.0.1:4321'
+  afterEach(() => { setNameFrontAnswer(undefined) })
+
+  it('is not one a proxy would carry when the answer is exactly the front\'s: Orivon\'s own listener sees what it is sent and no proxy does', () => {
+    setNameFrontAnswer(() => FRONT)
+    expect(proxyWouldCarry(FRONT)).toBe(false)
+    expect(proxyWouldCarry(` ${FRONT} `)).toBe(false)
+    expect(proxyWouldCarry('DIRECT')).toBe(false)
+  })
+
+  it('still is for every other answer: the front\'s with a fallback after it, another port, another address, a list', () => {
+    setNameFrontAnswer(() => FRONT)
+    for (const answer of [`${FRONT}; DIRECT`, `DIRECT; ${FRONT}`, 'PROXY 127.0.0.1:4322', 'PROXY 127.0.0.2:4321', 'PROXY proxy.test:4321', 'HTTPS 127.0.0.1:4321', 'SOCKS5 127.0.0.1:4321', `${FRONT}; PROXY p:1`, '']) expect(proxyWouldCarry(answer), answer).toBe(true)
+  })
+
+  it('is one a proxy would carry while there is no front, and when it has gone', () => {
+    expect(proxyWouldCarry(FRONT)).toBe(true)
+    let port: number | undefined = 4321
+    setNameFrontAnswer(() => port === undefined ? undefined : `PROXY 127.0.0.1:${String(port)}`)
+    expect(proxyWouldCarry(FRONT)).toBe(false)
+    port = undefined
+    expect(proxyWouldCarry(FRONT)).toBe(true)
+    port = 4400
+    expect(proxyWouldCarry(FRONT)).toBe(true)
+    expect(proxyWouldCarry('PROXY 127.0.0.1:4400')).toBe(false)
+  })
+
+  it('is let through by the guard of a session on a composed script, and cancelled where the session\'s proxy is anything else', async () => {
+    setNameFrontAnswer(() => FRONT)
+    const details = { url: 'https://name.eth/', resourceType: 'subFrame', webContentsId: 3 }
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => FRONT, allowsPlain: none, note: vi.fn() })(details, {})).toEqual({})
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => `${FRONT}; DIRECT`, allowsPlain: none, note: vi.fn() })(details, {})).toEqual({ cancel: true })
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => 'PROXY proxy.test:3128', allowsPlain: none, note: vi.fn() })(details, {})).toEqual({ cancel: true })
+  })
+
+  it('does not open plain http for a name, whoever carries it', async () => {
+    setNameFrontAnswer(() => FRONT)
+    const details = { url: 'http://name.eth/', resourceType: 'subFrame', webContentsId: 3 }
+    expect(await verifierNameGuard({ followsSystem: () => true, ask: async () => FRONT, allowsPlain: none, note: vi.fn() })(details, {})).toEqual({ cancel: true })
   })
 })
 

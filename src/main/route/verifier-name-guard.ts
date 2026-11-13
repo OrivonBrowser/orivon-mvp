@@ -78,9 +78,17 @@ export function refusesPlain (url: string, allowsPlain: (host: string) => boolea
   }
 }
 
-/** Whether a proxy would be asked to carry the request: any answer but exactly `DIRECT` (a list that falls back to `DIRECT` after a proxy still asks the proxy first). */
+let frontAnswer: (() => string | undefined) | undefined
+
+/** Called once at start by whoever runs the name front: `answer` is what a session's proxy question gives for a name that goes to the name front, which is Orivon's own listener on this computer and sees nothing a proxy would. Undefined while there is no front. */
+export function setNameFrontAnswer (answer: (() => string | undefined) | undefined): void {
+  frontAnswer = answer
+}
+
+/** Whether a proxy would be asked to carry the request: any answer but exactly `DIRECT` (a list that falls back to `DIRECT` after a proxy still asks the proxy first) or exactly the name front's own, which no list follows. */
 export function proxyWouldCarry (answer: string): boolean {
-  return answer.trim() !== 'DIRECT'
+  const trimmed = answer.trim()
+  return trimmed !== 'DIRECT' && trimmed !== frontAnswer?.()
 }
 
 /** The part of a request's answer the guard reads and sets; Electron's `CallbackResponse` has the same two fields. */

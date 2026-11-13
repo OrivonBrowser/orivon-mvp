@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { configRunsSystemCode, createProxyAnswers, PROXY_ASK_DRAIN_MS, PROXY_ASK_TIMEOUT_MS, PROXY_SETTLE_MS, proxyAnswerFor, proxyEpoch, proxyMayRunSystemCode, proxySetInFlight, proxySetOverran, proxySettled, onProxySetEnd, trackProxySet } from '../proxy-answers.js'
+import { configRunsSystemCode, createProxyAnswers, lastProxyConfig, PROXY_ASK_DRAIN_MS, PROXY_ASK_TIMEOUT_MS, PROXY_SETTLE_MS, proxyAnswerFor, proxyEpoch, proxyMayRunSystemCode, proxySetInFlight, proxySetOverran, proxySettled, onProxySetEnd, trackProxySet } from '../proxy-answers.js'
 
 describe('a session that does not answer', () => {
   it('is given up on after the time allowed, long enough for automatic detection, and asked again by the next request', async () => {
@@ -432,5 +432,23 @@ describe('whoever listens for the end of a change of a session\'s proxy', () => 
       stopHearing()
       error.mockRestore()
     }
+  })
+})
+
+describe('the config a session was last set to', () => {
+  it('is the one a change that went through gave, and stays when a later one fails', async () => {
+    const session = {}
+    expect(lastProxyConfig(session)).toBeUndefined()
+    const first = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:1' }
+    await trackProxySet(session, async () => {}, undefined, first)
+    expect(lastProxyConfig(session)).toBe(first)
+    await expect(trackProxySet(session, async () => { throw new Error('no') }, undefined, { mode: 'direct' })).rejects.toThrow('no')
+    expect(lastProxyConfig(session)).toBe(first)
+  })
+
+  it('is not kept for a change that names no config', async () => {
+    const session = {}
+    await trackProxySet(session, async () => {})
+    expect(lastProxyConfig(session)).toBeUndefined()
   })
 })

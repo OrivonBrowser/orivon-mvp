@@ -58,11 +58,13 @@ export interface PendingGuard<Target extends object> {
 /** The held main-frame loads a minute that are written down. */
 export const HELD_LOADS_LOGGED_PER_MINUTE = 5
 
-export interface PendingGuardOptions {
+export interface PendingGuardOptions<Target extends object = object> {
   /** Where the line for a held main-frame load goes; main's log by default, which `orivon://report` reads. */
   readonly log?: (line: string) => void
   /** Testing only. */
   readonly clock?: Pick<MinuteCapOptions, 'now' | 'setTimer'>
+  /** Whether `target` carries `host` itself, so the name is not held there: a session on a composed script has the name front carry a pending name, where a session on the system's own config or a copy would look it up. Holds everywhere when left out. */
+  readonly releases?: (target: Target, host: string) => boolean
 }
 
 /**
@@ -72,19 +74,29 @@ export interface PendingGuardOptions {
  * passes it on as it came. Each held main-frame load leaves one line in the log, naming the namespace and never the host, at
  * most `HELD_LOADS_LOGGED_PER_MINUTE` a minute.
  */
-export function createPendingGuard<Target extends object> (table: PendingTable, ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>, refusals: LoadRefusals<string>, options: PendingGuardOptions = {}): PendingGuard<Target> {
+export function createPendingGuard<Target extends object> (table: PendingTable, ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>, refusals: LoadRefusals<string>, options: PendingGuardOptions<Target> = {}): PendingGuard<Target> {
   const log = options.log ?? ((line: string) => { console.warn(line) })
   const cap = new MinuteCap({ ...options.clock, limit: HELD_LOADS_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[route] ${String(count)} more loads of names under a namespace that opens after a restart were held in the last minute`) } })
   /** The handler on each attached session, or null while none is pending. */
   const handles = new WeakMap<Target, WebRequestHandlerHandle | null>()
   const attached = new Set<WeakRef<Target>>()
+  /** The pending namespace of a request for `url` in `target`, or undefined when the request is for none or the session carries it. */
+  const heldIn = (target: Target, url: string): string | undefined => {
+    const namespace = pendingNamespaceOf(url, table)
+    if (namespace === undefined || options.releases === undefined) return namespace
+    try {
+      return options.releases(target, new URL(url).hostname) ? undefined : namespace
+    } catch {
+      return namespace
+    }
+  }
 
   const fit = (target: Target): void => {
     const handle = handles.get(target) ?? null
     const pending = table.pendingNamespaces().length > 0
     if (pending && handle === null) {
-      handles.set(target, ownerOf(target).onBeforeRequest(PENDING_GUARD_ORDER, { urls: [...PENDING_FILTER_URLS] }, (url) => pendingNamespaceOf(url, table) !== undefined, (details, current) => {
-        const namespace = pendingNamespaceOf(details.url, table)
+      handles.set(target, ownerOf(target).onBeforeRequest(PENDING_GUARD_ORDER, { urls: [...PENDING_FILTER_URLS] }, (url) => heldIn(target, url) !== undefined, (details, current) => {
+        const namespace = heldIn(target, details.url)
         if (namespace === undefined) return current
         if (details.resourceType === 'mainFrame') {
           refusals.note(details.webContentsId, details.url, namespace)

@@ -3,7 +3,7 @@
 // set is tried again.
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSystemFollow } from '../system-follow.js'
+import { countKinds, createSystemFollow } from '../system-follow.js'
 import type { SystemProxyConfig } from '../system-follow.js'
 
 const MIRRORED: SystemProxyConfig = { mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128', proxyBypassRules: '*.eth' }
@@ -195,5 +195,75 @@ describe('a set that fails', () => {
     failing.delete(bad)
     expect(await follow.changed([bad, good])).toBe(true)
     expect(sets).toEqual(['good:fixed_servers:http=proxy.test:3128', 'bad:fixed_servers:http=proxy.test:3128'])
+  })
+})
+
+describe('which sessions are on the composed script', () => {
+  const SCRIPT: SystemProxyConfig = { mode: 'pac_script', pacScript: 'data:application/x-ns-proxy-autoconfig;base64,AAAA' }
+  const WRAPPED: SystemProxyConfig = { mode: 'pac_script', pacScript: 'data:application/x-ns-proxy-autoconfig;base64,BBBB' }
+
+  function setupComposed () {
+    let config: SystemProxyConfig = { mode: 'system' }
+    let composed: SystemProxyConfig | undefined
+    const follow = createSystemFollow<Fake>({
+      config: () => config,
+      composed: () => composed,
+      set: async () => {},
+      kept: () => false,
+      inTurn: async (_session, work) => { await work() }
+    })
+    return { follow, change: (next: SystemProxyConfig, isComposed: boolean): void => { config = next; composed = isComposed ? next : undefined } }
+  }
+
+  it('is a session last set to the very config the mirror calls composed', async () => {
+    const { follow, change } = setupComposed()
+    const one = fake('one')
+    await follow.changed([one])
+    expect(follow.composedOn(one)).toBe(false)
+    expect(follow.kindOf(one)).toBe('system')
+    change(SCRIPT, true)
+    expect(follow.composedOn(one)).toBe(false)
+    await follow.changed([one])
+    expect(follow.composedOn(one)).toBe(true)
+    expect(follow.kindOf(one)).toBe('composed')
+  })
+
+  it('is not one set to another script, or to the composed one before it was replaced, or one that was not set', async () => {
+    const { follow, change } = setupComposed()
+    const one = fake('one')
+    const two = fake('two')
+    change(SCRIPT, true)
+    await follow.changed([one])
+    change(WRAPPED, false)
+    expect(follow.composedOn(one)).toBe(false)
+    await follow.changed([one])
+    expect(follow.kindOf(one)).toBe('script')
+    expect(follow.composedOn(two)).toBe(false)
+    expect(follow.kindOf(two)).toBe('unset')
+  })
+
+  it('is told apart from a copy of the rules and from the system\'s own config in the report', async () => {
+    const { follow, change } = setupComposed()
+    const [a, b, c, d] = [fake('a'), fake('b'), fake('c'), fake('d')] as [Fake, Fake, Fake, Fake]
+    await follow.changed([a])
+    change(MIRRORED, false)
+    await follow.changed([b])
+    change(SCRIPT, true)
+    await follow.changed([c])
+    expect([a, b, c, d].map(follow.kindOf)).toEqual(['system', 'copy', 'composed', 'unset'])
+    expect(countKinds([a, b, c, d].map(follow.kindOf))).toEqual({ composed: 1, script: 0, copy: 1, system: 1, unset: 1 })
+  })
+
+  it('does not set a session again to the composed script it already has, without comparing the script\'s text', async () => {
+    const sets: string[] = []
+    let config: SystemProxyConfig = SCRIPT
+    const follow = createSystemFollow<Fake>({ config: () => config, set: async (session) => { sets.push(session.name) }, kept: () => false, inTurn: async (_session, work) => { await work() } })
+    const one = fake('one')
+    await follow.changed([one])
+    await follow.changed([one])
+    expect(sets).toEqual(['one'])
+    config = { ...SCRIPT }
+    await follow.changed([one])
+    expect(sets).toEqual(['one'])
   })
 })

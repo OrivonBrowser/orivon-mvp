@@ -10,14 +10,15 @@ export interface DeadEnd {
   close: () => Promise<void>
 }
 
-export async function startDeadEnd (): Promise<DeadEnd> {
+/** Listens on `port`, or on any free one. */
+export async function startDeadEnd (port = 0): Promise<DeadEnd> {
   const server: Server = createServer((socket) => {
     socket.on('error', () => {})
     socket.destroy()
   })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
-    server.listen(0, '127.0.0.1', () => { server.off('error', reject); resolve() })
+    server.listen(port, '127.0.0.1', () => { server.off('error', reject); resolve() })
   })
   // A later error on a listener nobody reads from must not end the browser.
   server.on('error', (error) => { console.error('[route] the dead end failed:', error) })

@@ -4,6 +4,7 @@
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { routedBypassRules } from '../verifier-name-guard.js'
 import type { SystemProxyConfig } from '../system-follow.js'
+import { directOnly } from './name-routing.js'
 import { pacDataUrl, wrapPacScript } from './pac-wrapper.js'
 import type { SystemSettings } from './settings-source.js'
 
@@ -15,5 +16,5 @@ export function mirroredConfig (settings: SystemSettings): SystemProxyConfig | u
 
 /** What a session is set to for the system's proxy script, `text`: a script of Orivon's that answers `DIRECT` for every name the verifier serves before `text` runs. */
 export function mirroredScriptConfig (text: string): SystemProxyConfig {
-  return { mode: 'pac_script', pacScript: pacDataUrl(wrapPacScript(text, BUILTIN_ADDRESSES.routedSuffixes())) }
+  return { mode: 'pac_script', pacScript: pacDataUrl(wrapPacScript(text, directOnly(BUILTIN_ADDRESSES.routedSuffixes()))) }
 }

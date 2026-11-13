@@ -128,6 +128,22 @@ describe('a network-service restart', () => {
     expect(log.some((line) => line.includes('could not tell when the new service was up (Error: no answer after 20 tries)'))).toBe(true)
   })
 
+  it('waits for a setting that answers a promise before it lets the requests go, and names one that rejects', async () => {
+    let finish: () => void = () => {}
+    const { recovery, restart, sent, log } = build({ targets: ['default'], session: [
+      { name: 'proxy', reapply: async () => { await new Promise<void>((resolve) => { finish = resolve }); sent.push('proxy:default') } },
+      { name: 'refused', reapply: async () => { await Promise.reject(new Error('no')) } }
+    ] })
+    const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(restart.isHolding()).toBe(true)
+    finish()
+    await done
+    expect(restart.isHolding()).toBe(false)
+    expect(sent).toContain('proxy:default')
+    expect(log.some((line) => line.includes('could not send the refused again to a session'))).toBe(true)
+  })
+
   it('goes on to the other settings when one throws, and names the one that was not sent', async () => {
     const sent: string[] = []
     const { recovery, log, restart } = build({

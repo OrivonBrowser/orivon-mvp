@@ -265,16 +265,16 @@ describe.skipIf(!WINDOWS)('a computer whose Windows settings only detect the pro
   beforeAll(() => { restore = windowsAutoDetect() })
   afterAll(() => { restore() })
 
-  it('copies nothing, opens a .eth name while detection finds no script, and the report says the settings only detect and what Chromium answered', async () => {
+  it('composes the script for a detection that finds none, opens a .eth name, and the report says the settings only detect and what Chromium answered', async () => {
     const { app, chrome } = await launchShell({})
     try {
       const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture', 60_000)
       const reported = await reportedMirror(app, chrome)
       report('windows, detection only', { eth, mirror: reported.fact, lines: reported.lines })
       expect(eth.result, JSON.stringify(eth)).toBe('page')
-      expect(reported.fact).toMatchObject({ source: 'windows', mode: 'detect', state: 'system', reason: 'detect' })
+      expect(reported.fact).toMatchObject({ source: 'windows', mode: 'detect', state: 'mirrored', reason: 'copied' })
       expect(['direct', 'unsure'], 'never the answer of a search that found something').toContain(reported.fact?.probe)
-      expect(reported.lines).toEqual(['[route] system proxy: left to the system (windows, detect, detect)'])
+      expect(reported.lines.at(-1)).toBe('[route] system proxy: copied (windows, detect, copied)')
     } finally {
       await closeElectronApp(app)
     }
@@ -426,7 +426,7 @@ describe.skipIf(!LINUX)('a computer whose KDE settings reverse the exceptions, w
 })
 
 describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry no proxy', () => {
-  it('reads and copies nothing, loads a .eth name, and the report says there is no proxy', async () => {
+  it('composes the script for no proxy, loads a .eth name, and the report says there is no proxy', async () => {
     const mac = macosProxy()
     try {
       await mac.off()
@@ -436,8 +436,8 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry no proxy', ()
         const reported = await reportedMirror(app, chrome)
         report('no proxy in macOS', { eth, mirror: reported.fact, lines: reported.lines })
         expect(eth.result, JSON.stringify(eth)).toBe('page')
-        expect(reported.fact).toEqual({ source: 'macos', mode: 'none', state: 'system', reason: 'no-proxy' })
-        expect(reported.lines).toEqual(['[route] system proxy: left to the system (macos, none, no-proxy)'])
+        expect(reported.fact).toEqual({ source: 'macos', mode: 'none', state: 'mirrored', reason: 'copied' })
+        expect(reported.lines).toEqual(['[route] system proxy: copied (macos, none, copied)'])
         for (const [kind, answer] of Object.entries(await resolved(app, 'https://example.com/'))) expect(answer, `${kind} session`).toBe('DIRECT')
       } finally {
         await closeElectronApp(app)
