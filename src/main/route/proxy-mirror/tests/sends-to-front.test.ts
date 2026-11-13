@@ -16,11 +16,11 @@ const ROUTINGS: ReadonlyArray<readonly [string, NameRouting]> = [
   ['the launch names off the integration path, left direct', routing({ integration: ['orv'] })],
   ['every other name on the front, the engine keeping .com', routing({ other: 'integration', engine: ['com'], integration: ['orv', 'sol'], launchHeld: ['eth', 'orivon'] })],
   ['every other name on the front, the launch names left direct', routing({ other: 'integration', integration: ['orv'], engine: ['com'] })],
-  ['a launch suffix of two labels', routing({ launchHeld: ['eth', 'lnr.og'], integration: ['orv'] })],
+  ['a launch suffix of two labels', routing({ launchHeld: ['eth', 'sub.ox'], integration: ['orv'] })],
   ['nothing on the front', routing({ integration: [], launchHeld: [], engine: [] })]
 ]
 
-const LABELS = ['eth', 'ETH', 'Orv', 'orv', 'orivon', 'og', 'lnr', 'sol', 'com', 'x-y', 'a', '0x', '0xZ', '1', '12', '-', '', '', 'K', 'ėth', 'café']
+const LABELS = ['eth', 'ETH', 'Orv', 'orv', 'orivon', 'ox', 'sub', 'sol', 'com', 'x-y', 'a', '0x', '0xZ', '1', '12', '-', '', '', 'K', 'ėth', 'café']
 const TAILS = ['', '', '', '.', '..', '...']
 
 /** A small deterministic generator, so a failure names a host that comes back. */
@@ -60,7 +60,7 @@ describe('what the fence asks of the script a session holds', () => {
       for (const host of hostsFrom(walker(7), 20_000)) expect(sends(host), JSON.stringify(host)).toBe(answer(`https://x/`, host) === FRONT)
     })
 
-    it.each(['vitalik.eth', 'vitalik.eth.', 'a.b.orv', 'a..orv', 'a.orv..b', 'ORIVON', 'x.orivon', 'x.og', 'x.lnr.og', 'x.sol', 'x.com', 'x.nothing', 'localhost', '10.0.0.1', '[::1]', '::1', 'a.0x7f', ''])('says what the script says for %j', (host) => {
+    it.each(['vitalik.eth', 'vitalik.eth.', 'a.b.orv', 'a..orv', 'a.orv..b', 'ORIVON', 'x.orivon', 'x.ox', 'x.sub.ox', 'x.sol', 'x.com', 'x.nothing', 'localhost', '10.0.0.1', '[::1]', '::1', 'a.0x7f', ''])('says what the script says for %j', (host) => {
       expect(sends(host)).toBe(answer('https://x/', host) === FRONT)
     })
   })

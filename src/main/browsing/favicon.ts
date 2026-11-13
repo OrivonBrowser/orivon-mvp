@@ -215,7 +215,7 @@ export async function captureFaviconInto (
   target.faviconOrigin = declaringOrigin
   // Except on a host the verifier serves: there a failure is gateways too slow to answer in time, not a page without
   // an icon, so the site's icon the tab already shows stays.
-  if (target.favicon !== null && BUILTIN_ADDRESSES.routesToVerifier(new URL(declaringPage).hostname)) return
+  if (target.favicon !== null && BUILTIN_ADDRESSES.servedByVerifier(new URL(declaringPage).hostname)) return
   rememberIcon(target, declaringOrigin, null)
   if (target.favicon === null) return
   target.favicon = null

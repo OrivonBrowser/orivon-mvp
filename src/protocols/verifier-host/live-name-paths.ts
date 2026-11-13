@@ -1,5 +1,5 @@
 // The paths of the top-level domains as the host holds them: the sets main's name router computed (`HostConfig.namePaths`, then `name-paths` while
-// the host runs). Nothing in the host reads them yet; the object is what a later reader asks.
+// the host runs). The service mirrors them into the host's name router, which every reader of the host asks.
 
 import { isDnsLabel } from '../resolution/dns-name.js'
 import { MAX_NAME_PATH_DOMAINS } from './name-resolver-protocol.js'

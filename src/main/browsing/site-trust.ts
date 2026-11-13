@@ -86,6 +86,8 @@ export interface SiteTrust {
   readonly sourceCap: SourceCap | undefined
   /** The source's cap is why `displayedLevel` is lower than the page's own level. */
   readonly cappedBySource: boolean
+  /** The integrations, by the names the person reads them under, that answered this page's name with the address of the server it was loaded from; absent for a page no integration sent to a server. */
+  readonly answeredBy?: readonly string[]
   /** `level.level`, a judged level over it, or `levelOverride` -- what every surface should
    * actually show (`../../trust/website-level.js`'s `displayedLevel`). */
   readonly displayedLevel: ScoreLevel
@@ -139,21 +141,22 @@ export interface Web3Score {
 export function web3Score (trust: SiteTrust | null): Web3Score | null {
   if (trust === null) return null
   const overridden = trust.levelOverride !== undefined
+  const sourceCapPending = trust.sourceCap?.pending === true && trust.cappedBySource
   return {
     level: trust.displayedLevel,
     overridden,
-    cappedBy: trust.cappedBySource ? trust.sourceCap?.source : undefined,
+    cappedBy: trust.cappedBySource && !sourceCapPending ? trust.sourceCap?.source : undefined,
     judgedBy: trust.judgedShown && trust.judged.status === 'judged' ? trust.judged.provider.name : undefined,
     disagreeing: trust.judged.status === 'judged' && !overridden && (trust.judgedShown || trust.mix.shown?.level === trust.displayedLevel) ? trust.mix.disagreeing : [],
     warnings: trust.mix.warnings,
-    pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending,
+    pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending || sourceCapPending,
     asking: trust.mix.providers.some((p) => p.says === 'asking'),
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,
     localDev: trust.ddoc.status === 'local-dev',
     ...(trust.look !== undefined && { look: trust.look }),
     markPending: trust.markPending,
-    unscored: !overridden && trust.displayedLevel === 2 && trust.judged.status !== 'judged',
+    unscored: !overridden && trust.displayedLevel === 2 && (trust.judged.status !== 'judged' || sourceCapPending),
     unprotected: !overridden && trust.displayedLevel === 1 && trust.server?.protected === false,
     server: trust.server?.host,
     noProvider: trust.judged.status === 'off',
@@ -251,8 +254,11 @@ export function buildSiteTrust (
   }
 }
 
-/** The level the Web3 Score providers rate the source of a row at, asking them for at most `waitMs`; `not rated` when none has. */
-export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated'>
+/**
+ * The level the Web3 Score providers rate the source of a row at, asking them for at most `waitMs`; `not rated` when none has. `pending` when the first
+ * provider in the order is still being asked about it for the first time, so what it says may yet lift the page: asking again soon gets it.
+ */
+export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated' | 'pending'>
 
 /**
  * What the source that loaded a page lends it: nothing is capped for a source Orivon ships, and a source an installed integration brought lends its own
@@ -261,9 +267,30 @@ export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly
 export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'builtIn' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
   if (loaded === undefined || loaded.builtIn) return undefined
   const rating = levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const)
+  if (rating === 'pending') return { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false, pending: true }
   return rating === 'not rated'
     ? { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false }
     : { level: rating.level, source: loaded.name, rated: true, by: rating.by }
+}
+
+/**
+ * What several integrations lend together, when the page came from one of them and the answer does not say which: the lowest of their caps, naming each, so that
+ * no integration the page may rest on is rated higher than the page is shown. Pending while any of them is, and not rated when any of them is not.
+ */
+export async function sourceCapOfAll (loaded: ReadonlyArray<Pick<LoadedFrom, 'row' | 'builtIn' | 'name'>>, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
+  const caps = (await Promise.all(loaded.map(async (source) => await sourceCapOf(source, levelFor, waitMs)))).filter((cap): cap is SourceCap => cap !== undefined)
+  const [first, ...rest] = caps
+  if (first === undefined) return undefined
+  if (rest.length === 0) return first
+  const lowest = caps.reduce((low, cap) => cap.level < low.level ? cap : low)
+  const rated = caps.every((cap) => cap.rated)
+  return {
+    level: lowest.level,
+    source: caps.map((cap) => cap.source).join(' and '),
+    rated,
+    ...(rated && lowest.by !== undefined ? { by: lowest.by } : {}),
+    ...(caps.some((cap) => cap.pending === true) ? { pending: true } : {})
+  }
 }
 
 /** The page's content identity, in the form a Web3 Score provider files it under, when DDOC holds:

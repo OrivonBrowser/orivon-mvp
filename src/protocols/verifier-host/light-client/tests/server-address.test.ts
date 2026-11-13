@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../builtin.js'
 import { installedNamesDescriptor } from '../../../installed-names.js'
+import { NAME_ROUTER } from '../../../name-router.js'
 import { HOME_NETWORK_SUFFIXES } from '../../../reserved-names.js'
 import { isInternetHost, serverAddressProblem } from '../server-address.js'
 
@@ -49,6 +50,19 @@ describe('serverAddressProblem: a name under a namespace an installed resolver c
 
     BUILTIN_ADDRESSES.claimNamespaces(undefined)
     expect(isInternetHost('rpc.orv')).toBe(true)
+  })
+})
+
+describe('serverAddressProblem: a name under a top-level domain on the integration path of the table the host holds', () => {
+  afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
+
+  it('is no server on the internet from the moment main sends its path, and any other name again when the path changes', () => {
+    expect(execution('https://rpc.ox/')).toBeUndefined()
+    NAME_ROUTER.setPaths({ integration: ['ox'], engine: [], other: 'engine' })
+    expect(isInternetHost('rpc.ox')).toBe(false)
+    expect(execution('https://rpc.ox/')).toMatch(/not a server on the internet/)
+    NAME_ROUTER.setPaths({ integration: [], engine: ['ox'], other: 'engine' })
+    expect(execution('https://rpc.ox/')).toBeUndefined()
   })
 })
 

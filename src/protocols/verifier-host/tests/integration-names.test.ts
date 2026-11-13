@@ -19,6 +19,7 @@ import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
 import type { FromHost, HostConfig, NameChainEntry, NameResolverEntry, TunnelRoute } from '../protocol.js'
 import { BUILTIN_ADDRESSES } from '../../builtin.js'
+import { NAME_ROUTER } from '../../name-router.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 
@@ -497,30 +498,30 @@ describe('the namespaces the host claims from the list of resolvers', () => {
 
   it('claims the namespace of each resolver it is started with, which a URL fence then holds', async () => {
     await hostWith({ nameResolvers: [ENTRY, ORV] })
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(true)
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('site.fixturens')).toBe(true)
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.org')).toBe(false)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('id.orv')).toBe(true)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('site.fixturens')).toBe(true)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('example.org')).toBe(false)
   })
 
   it('claims again at each change of the list, so a namespace installed or removed while it runs is held or let go at once', async () => {
     const { host } = await hostWith({ nameResolvers: [ENTRY] })
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(false)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('id.orv')).toBe(false)
     host.nameResolvers([ENTRY, ORV])
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(true)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('id.orv')).toBe(true)
     host.nameResolvers([SOL])
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('id.orv')).toBe(false)
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('name.sol')).toBe(true)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('id.orv')).toBe(false)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('name.sol')).toBe(true)
     host.nameResolvers([])
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('name.sol')).toBe(false)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('name.sol')).toBe(false)
   })
 
   it('never claims a namespace ICANN delegates or a protocol serves, whatever the list holds: a claimed .com would fence every public site', async () => {
     const { host } = await hostWith({ nameResolvers: [COM, ETH_ENTRY, ORV] })
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.com')).toBe(false)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('example.com')).toBe(false)
     expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual(['.orv'])
     host.nameResolvers([COM, { ...ETH_ENTRY, namespace: '.onion' }, { ...ORV, handle: 'r12', namespace: '.localhost' }])
     expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual([])
-    expect(BUILTIN_ADDRESSES.claimedByVerifier('example.com')).toBe(false)
+    expect(BUILTIN_ADDRESSES.namesClaimedHost('example.com')).toBe(false)
   })
 
   it('claims nothing for an engine row, a resolver that is off, stopped or revoked, or the row of every namespace', async () => {
@@ -595,5 +596,45 @@ describe('the question "what becomes of this host", asked of a running host', ()
       expect((await get(host.port, 'site.fixturens')).status).toBe(200)
       expect(calls).toHaveLength(1)
     })
+  })
+})
+
+describe('a host only a tunnel\'s front decided, reached with no tunnel mark', () => {
+  const OG = { ...ENTRY, namespace: '.ox' }
+  const PATHS = { integration: ['ox'], engine: [], other: 'engine' } as const
+  const unmapped = { namespaces: [], namePaths: PATHS, nameResolvers: [OG] } satisfies Partial<HostConfig>
+  /** The host's name router is one for the whole process, so a decision a test left would answer the next test's request. */
+  const forgetDecisions = (): void => { NAME_ROUTER.setPaths({ integration: [], engine: ['ox'], other: 'engine' }) }
+  afterEach(forgetDecisions)
+
+  it('is refused, since the shell marks every request of a tunnel profile\'s page and this one is not that page\'s', async () => {
+    const { host } = await hostWith(unmapped)
+    expect(await host.answer({ kind: 'name-outcome', host: 'site.ox', route: 'nym' })).toEqual({ kind: 'content' })
+    expect((await get(host.port, 'site.ox')).status).toBe(403)
+    expect((await get(host.port, 'site.ox', 'socks5')).status).not.toBe(403)
+    expect((await get(host.port, 'site.ox', 'nym')).status).not.toBe(403)
+  })
+
+  it('is refused for a stop a tunnel front spliced in as it is for content, and for each tunnel', async () => {
+    for (const route of ['nym', 'socks5', 'integration'] as const) {
+      const { host } = await hostWith(unmapped, { r1: { ownerDefault: null, records: [] } })
+      expect(await host.answer({ kind: 'name-outcome', host: 'site.ox', route })).toMatchObject({ kind: 'stop' })
+      expect((await get(host.port, 'site.ox')).status, route).toBe(403)
+      forgetDecisions()
+    }
+  })
+
+  it('is served to a front of the host\'s own road that decided it as well, and to a host no front asked about', async () => {
+    const { host } = await hostWith(unmapped)
+    expect((await get(host.port, 'quiet.ox')).status).not.toBe(403)
+    await host.answer({ kind: 'name-outcome', host: 'site.ox', route: 'nym' })
+    await host.answer({ kind: 'name-outcome', host: 'site.ox' })
+    expect((await get(host.port, 'site.ox')).status).not.toBe(403)
+  })
+
+  it('is served while the launch maps its namespace, which Chromium sends here with no front to decide it', async () => {
+    const { host } = await hostWith({ ...unmapped, namespaces: ['.ox'] })
+    await host.answer({ kind: 'name-outcome', host: 'site.ox', route: 'nym' })
+    expect((await get(host.port, 'site.ox')).status).toBe(200)
   })
 })

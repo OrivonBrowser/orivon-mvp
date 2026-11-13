@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { holdForVerifier, namesVerifiedHost, prewarmVerifier, provideVerifierAccess } from '../verifier-access.js'
 
 describe('namesVerifiedHost', () => {
@@ -63,5 +64,39 @@ describe('verifierServesName', () => {
     fresh.provideVerifierAccess({ start: () => {}, ready: async () => {}, servesName: (name) => name === 'vitalik.eth' })
     expect(fresh.verifierServesName('vitalik.eth')).toBe(true)
     expect(fresh.verifierServesName('other.eth')).toBe(false)
+  })
+})
+
+describe('a top-level domain a resolver put on the integration path while the browser runs', () => {
+  const start = vi.fn()
+  /** The resolver above the engine row, or the engine row above the resolver, which Chromium's own networking answers first. */
+  const feed = (order: 'resolver first' | 'engine first'): void => {
+    const rows = [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] as const
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: order === 'resolver first' ? rows : [...rows].reverse() }])
+  }
+  beforeEach(() => {
+    start.mockClear()
+    provideVerifierAccess({ start, ready: async () => {} })
+  })
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is typed as a name the verifier serves, and no longer once the person puts the engine above the resolver', () => {
+    expect(namesVerifiedHost('shop.ox')).toBe(false)
+    feed('resolver first')
+    expect(namesVerifiedHost('shop.ox')).toBe(true)
+    expect(namesVerifiedHost('https://shop.ox/a?b#c')).toBe(true)
+    feed('engine first')
+    expect(namesVerifiedHost('shop.ox')).toBe(false)
+  })
+
+  it('starts the host for a typed name and for a url of its own, and for no other once the table says the engine takes it', async () => {
+    feed('resolver first')
+    prewarmVerifier('shop.ox')
+    await holdForVerifier('https://shop.ox/')
+    expect(start).toHaveBeenCalledTimes(2)
+    feed('engine first')
+    prewarmVerifier('shop.ox')
+    await holdForVerifier('https://shop.ox/')
+    expect(start).toHaveBeenCalledTimes(2)
   })
 })

@@ -164,8 +164,21 @@ describe('electronFetch', () => {
   describe('for a name on the integration path', () => {
     afterEach(() => { installRelayCallers(undefined); NAME_ROUTER.setGroups([]) })
 
-    it('fetches nothing, and asks neither this computer\'s resolver nor the relay\'s lookup, whichever would have answered', async () => {
+    it('reads a name the chain answered with content from the verifier, which no resolver of this computer is asked for', async () => {
       NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+      NAME_ROUTER.record('shop.orv', 'content', undefined)
+      const lookup = vi.fn(async () => ['93.184.216.34'])
+      installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
+      requestMock.mockReturnValue(fakeRequest([]) as never)
+      await electronFetch('https://shop.orv/a.js', [], new AbortController().signal)
+      expect(lookup).not.toHaveBeenCalled()
+      expect(resolveHostMock).not.toHaveBeenCalled()
+      expect(requestMock).toHaveBeenCalledOnce()
+    })
+
+    it('fetches nothing for a name the chain answered with an address, and asks neither this computer\'s resolver nor the relay\'s lookup, whichever would have answered', async () => {
+      NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+      NAME_ROUTER.record('shop.orv', 'address', undefined)
       const lookup = vi.fn(async () => ['93.184.216.34'])
       resolveHostMock.mockResolvedValue({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } as never)
       await expect(electronFetch('https://shop.orv/a.js', ['93.184.216.34'], new AbortController().signal)).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)

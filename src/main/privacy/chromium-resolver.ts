@@ -10,7 +10,6 @@ import { isOnionHost, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import type { LookupAddress, OrivonError } from '../../contracts/index.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { isIntegrationHost } from '../../protocols/integration-path-host.js'
 import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 
@@ -69,7 +68,7 @@ export function chromiumResolvers (resolveHost: ChromiumResolveHost, options: Ch
     // A name the verifier serves is mapped to it by the launch's resolver rules, and one an installed resolver claims in the run
     // is mapped at the next start: until then Chromium would look it up in DNS.
     // A name on the integration path is dialled by a front, which judges its addresses, never by an app's own connection from here.
-    if (BUILTIN_ADDRESSES.namesClaimedHost(host) || isIntegrationHost(host)) throw refuseServed(host)
+    if (BUILTIN_ADDRESSES.onIntegrationPath(host)) throw refuseServed(host)
     let answers: LookupAddress[]
     try {
       answers = answersOf((await resolveHost(host)).endpoints)

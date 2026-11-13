@@ -14,6 +14,7 @@ import { createIntegrationNames } from './integration-names.js'
 import { createNameChains } from './name-chains.js'
 import type { NameChains } from './name-chains.js'
 import { createLiveNamePaths } from './live-name-paths.js'
+import { NAME_ROUTER } from '../name-router.js'
 import { loopbackAllowed } from './record-source.js'
 import type { ChunkCheckPool } from './chunk-check-pool.js'
 import { startProtocols } from './protocols.js'
@@ -50,6 +51,7 @@ import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { claimNamespacesOf } from './claimed-names.js'
+import { noteOutcome } from './serve/tunnel-decided.js'
 import { nameRecords } from './name-records.js'
 import { nameOwner } from './name-owner.js'
 import { dnslinkValuesOf } from './dnslink-values.js'
@@ -188,6 +190,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
+  // The readers of this process (the URL fence, the server's check of a host, the guard of its lookups) ask the table the browser's readers ask, which holds the sets main sent.
+  const followPaths = (): void => { NAME_ROUTER.setPaths(livePaths.current()) }
+  followPaths()
   // A name under a namespace a resolver claims is never fetched here, whether or not Chromium sends it: the claim is what the URL fence reads.
   claimNamespacesOf(names.entries())
   const namesOn = (via: RoutePace, tunnelled: boolean, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
@@ -272,7 +277,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       case 'name-records': return await nameRecords(request, request.route === undefined ? registry : tunnelSet(request.route).registry, cancelled)
       case 'name-outcome': {
         if (typeof request.host !== 'string') throw new Error('not a host name')
-        return await chainsOf(request.route).outcome(request.host, cancelled)
+        const outcome = await chainsOf(request.route).outcome(request.host, cancelled)
+        noteOutcome(request.host, request.route, outcome)
+        return outcome
       }
       case 'name-owner': {
         const fixtures = deps.fixturesAllowed ? config.fixtures : undefined
@@ -347,7 +354,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },
-    namePaths: (paths) => { livePaths.set(paths) },
+    namePaths: (paths) => { livePaths.set(paths); followPaths() },
     readNamePaths: livePaths.current,
     codeReply: (reply) => { ethNodes.asker.reply(reply) },
     shell: (message) => {

@@ -15,7 +15,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { placementOf } from '../browsing/site-home.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { shownAt } from '../browsing/shown-name.js'
-import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, sourceCapOfAll, withProviderVerdict } from '../browsing/site-trust.js'
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
@@ -53,6 +53,11 @@ export interface SiteTrustSources {
   readonly loadChoices?: LoadChoiceAccess
   /** The level of a source an installed integration brought, as the Web3 Score providers rate it; without it such a source counts as unrated. */
   readonly sourceLevelFor?: SourceLevelFor
+  /**
+   * The integrations that answered the host of `origin` with the address of a server, as the tab `webContentsId` asked: its row, and the name the person reads it under. The page was loaded
+   * from that server, so it is held to what those integrations are rated at. Empty for a host that was not answered so, and without it no page is.
+   */
+  readonly addressAnswerersFor?: (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[]
   /**
    * Whether the document the tab `webContentsId` shows at `origin`, or the document of another tab of its session at that origin, was served by a plain HTTP mount nothing
    * checked, as the verifier said on its answers (`../verifier/document-loads.ts`). Without it no document is known to have been.
@@ -150,9 +155,13 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const judgedId = providerIdFor(trust)
       const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      const cap = await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+      const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
+      const cap = answerers.length > 0
+        ? await sourceCapOfAll(answerers.map((answerer) => ({ ...answerer, builtIn: false })), trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+        : await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap, marks)
+      const observedAndAnswered = answerers.length > 0 ? { ...trust, answeredBy: answerers.map((answerer) => answerer.name) } : trust
+      return withProviderVerdict(loading === undefined ? observedAndAnswered : { ...observedAndAnswered, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap, marks)
     },
 
     async servedUnprotectedFor (url, webContentsId) {

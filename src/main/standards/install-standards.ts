@@ -61,7 +61,7 @@ import type { StandardsService } from './standards-service.js'
 export interface InstallStandardsInputs {
   readonly websiteScore: PageScoreLookup
   /** The Web3 Score providers' side of an installed provider's connection level. */
-  readonly connectionScores: Pick<MixedScoreClient, 'connectionFor' | 'connectionKnown'>
+  readonly connectionScores: Pick<MixedScoreClient, 'connectionFor' | 'connectionKnown'> & Partial<Pick<MixedScoreClient, 'connectionPending'>>
   readonly verifier: BuiltinVerifier
   /** How the nodes of the main process reach the network; without it they do not answer. */
   readonly nodes?: NodeSources
@@ -223,6 +223,7 @@ function connectionSourceOf (ctx: SubsystemContext, scores: InstallStandardsInpu
     known: (id) => {
       const known = scores.connectionKnown(id)
       return known !== undefined && isConnectionLevel(known.level) ? { level: known.level, by: known.by } : undefined
-    }
+    },
+    pending: (id) => scores.connectionPending?.(id) === true
   }
 }

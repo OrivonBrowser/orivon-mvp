@@ -4,7 +4,8 @@
 
 import type { Session, WebContents } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
-import { SHARED_ORIGIN, type RouteChangeCause, type RouteHub } from './route-hub.js'
+import { askRouteOfSession } from './ask-route.js'
+import { SHARED_ORIGIN, type FrontAskRoute, type RouteChangeCause, type RouteHub } from './route-hub.js'
 import { trackProxySet } from './proxy-answers.js'
 import type { TunnelKind } from './route-state.js'
 import { pinnedCredentials } from './name-relay/pinned-endpoint.js'
@@ -109,6 +110,8 @@ export interface RouteController {
    * either); undefined for a session that is not pointed at anything, whose requests follow the system.
    */
   tunnelOf: (session: object) => TunnelKind | 'held' | undefined
+  /** The route the front that carries `session` asks the name chain on, which the certificate check reads a host's decision under (`ask-route.ts`); never `tunnelOf`. */
+  askRouteOf: (session: object) => FrontAskRoute | undefined
   /** `systemConfig` now answers differently: every session that follows the system is set to it, except one on a front or the dead end, which takes it when it leaves. Resolves when the sets ended, with whether every one did so cleanly; the next call sets again a session that did not. */
   systemChanged: () => Promise<boolean>
   /** The requests made with no session are set again to what they were last set to: a network service that starts anew starts them on the launch's own proxy. */
@@ -422,6 +425,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     confineSite: confine,
     // The session that follows the system is stopped for an instant when it is made (before its maker has marked it), but it sends as the system does, so it is never reported as held.
     tunnelOf: (session) => deps.followsSystem?.(session as RouteSession) === true ? undefined : pointedVia.get(session as RouteSession) ?? (deps.ownProxy?.(session as RouteSession) === true ? 'held' : undefined),
+    askRouteOf: (session) => askRouteOfSession(session as RouteSession, known, temporarySessions, hub),
     // A routed origin's sessions are on its front, or being stopped and pointed at it.
     resendAppRequests: async () => { await appRequests.resend() },
     systemChanged: async () => (await Promise.all([follow.changed(following()), hub.isRouted(SHARED_ORIGIN) ? undefined : appRequests.point(false)]))[0],

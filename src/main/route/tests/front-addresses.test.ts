@@ -47,6 +47,34 @@ describe('a test build', () => {
   })
 })
 
+describe('the port a name is dialled on at an address', () => {
+  const PORT = { ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: '38443' }
+
+  it('is the port the name was asked on, in an ordinary build, whatever the environment says', async () => {
+    const { portDialledAt } = await load(false)
+    for (const address of ['127.0.0.1', '93.184.216.34']) expect(portDialledAt(address, 443, PORT)).toBe(443)
+  })
+
+  it('is the suite\'s own port for a loopback address in a test build that named one, and no other address\'s', async () => {
+    const { portDialledAt } = await load(true)
+    expect(portDialledAt('127.0.0.1', 443, PORT)).toBe(38443)
+    expect(portDialledAt('::1', 80, PORT)).toBe(38443)
+    expect(portDialledAt('93.184.216.34', 443, PORT)).toBe(443)
+    expect(portDialledAt('10.0.0.5', 443, PORT)).toBe(443)
+  })
+
+  it.each([
+    ['names none', { ORIVON_TEST_NAME_FRONT_LOOPBACK: '1' }],
+    ['does not allow loopback', { ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: '38443' }],
+    ['names a text', { ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: 'https' }],
+    ['names port 0', { ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: '0' }],
+    ['names a port past 65535', { ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: '65536' }]
+  ])('is the asked port when the environment %s', async (_why, env) => {
+    const { portDialledAt } = await load(true)
+    expect(portDialledAt('127.0.0.1', 443, env)).toBe(443)
+  })
+})
+
 describe('a URL about an address', () => {
   it('keeps the scheme, the port and the path, and names the address in place of the name', async () => {
     const { urlAboutAddress } = await load(false)
