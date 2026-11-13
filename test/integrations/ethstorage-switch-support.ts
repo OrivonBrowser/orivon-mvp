@@ -41,11 +41,12 @@ function heldGrants (app: ElectronApplication, principal: string): Array<{ id: s
 }
 
 /** The switch of the EthStorage need on the page of row `rowId`, and the words beside it. */
-export async function switchOf (running: ElectronApplication, chrome: Page, rowId: string): Promise<{ page: Page, words: string, isOn: boolean }> {
+export async function switchOf (running: ElectronApplication, chrome: Page, rowId: string): Promise<{ page: Page, words: string, typeWords: string, isOn: boolean }> {
   const page = await openIntegrations(running, chrome, entryPath(rowId))
   const line = page.locator('#section-grants .entry-grant', { hasText: SWITCH_WORDS })
   await line.waitFor({ timeout: 20_000 })
-  return { page, words: ((await line.textContent()) ?? '').trim(), isOn: await line.locator('input[type=checkbox]').isChecked() }
+  const type = page.locator('#section-grants .entry-grant', { hasText: 'Serves the pages of' }).first()
+  return { page, words: ((await line.textContent()) ?? '').trim(), typeWords: ((await type.textContent()) ?? '').trim(), isOn: await line.locator('input[type=checkbox]').isChecked() }
 }
 
 async function flip (running: ElectronApplication, chrome: Page, rowId: string, on: boolean): Promise<void> {
@@ -86,6 +87,7 @@ export async function ethstorageSwitchRun (running: ElectronApplication, chrome:
   const before = await switchOf(running, chrome, rowId)
   await shoot(before.page, `${rowId.replace(/[^a-z0-9]+/gi, '-')}-ethstorage-switch-off`)
   check(`Settings lists the server beside a switch that is off, with the reason it is wanted (${JSON.stringify(before.words)})`, !before.isOn && before.words.includes('Reads the files a web3:// address keeps in EthStorage'))
+  check(`the line of the protocol says it connects only to the servers named below (${JSON.stringify(before.typeWords)})`, before.typeWords.includes('and connects only to the servers named below'))
   check(`the record holds the need off (${JSON.stringify(heldGrants(running, principal))})`, heldGrants(running, principal).some((grant) => grant.id === `net:${ETHSTORAGE_NAME}:${String(ETHSTORAGE_PORT)}` && grant.optional && !grant.on))
 
   await clickAddressBarRetrying(chrome, address)

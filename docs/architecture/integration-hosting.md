@@ -205,8 +205,9 @@ floors are the core's (`src/standards/floors.ts`); no module, provider or agent 
 
 **Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel, protocol)
 that holds what carries its reach, and is typed to the three operations that open traffic. A network node, data gathering and a tunnel hold the
-grant of their type, which reaches whatever the egress rule allows; a protocol holds the servers its declaration names and the person
-switched on (`net`, see `integrations.md`) and reaches those over `https` and nothing else. A logic type
+grant of their type, which reaches whatever the egress rule allows, and so does a protocol whose declaration lists no servers; a protocol that
+lists them (`net`, see `integrations.md`), even as an empty list, holds the servers it names and the person switched on and reaches those over `https`
+and nothing else. A logic type
 (account, crypto, address list, payment, name resolution, library, standard, AI agent) has no way out but
 codes, and its session refuses every request that is not its own bundle. An AI agent that is not the one in use has no host at all. The agent that comes with the browser is held to the same seal: its files are served from the bundle embedded in the browser, through the same handler, to a session that refuses every other request. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.

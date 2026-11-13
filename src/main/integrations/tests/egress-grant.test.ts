@@ -75,7 +75,7 @@ describe('the seal of an AI agent', () => {
   })
 })
 
-describe('the reach of a protocol integration is the servers of the needs it holds', () => {
+describe('the reach of a protocol integration that names its servers is the servers of the needs it holds', () => {
   const STORAGE = 'rpc.mainnet.ethstorage.io:9545'
   const protocol: ProtocolIntegration = {
     type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html',
@@ -114,7 +114,7 @@ describe('the reach of a protocol integration is the servers of the needs it hol
     expect(egressReach(serviceOf(entries, record(['elsewhere.example:443', true, true], [STORAGE, true, true])), principal)).toEqual({ servers: [STORAGE] })
   })
 
-  it('does not take the grant of the type for a reach: a protocol holds the internet at large nowhere', () => {
+  it('does not take the grant of the type for a reach once it names servers: it holds the internet at large nowhere', () => {
     expect(holdsEgress(serviceOf(entries, grantFor(protocol)), principal)).toBe(false)
   })
 
@@ -131,6 +131,41 @@ describe('the reach of a protocol integration is the servers of the needs it hol
   it('keeps the reach a network node has by its type: the whole of what the egress rule allows', () => {
     const service = serviceOf(seeded(installed(node, 'BTC_NET_0_1')), grantFor(node))
     expect(egressReach(service, principalOf('node'))).toEqual({})
+  })
+})
+
+describe('the reach of a protocol integration that names no servers is the reach of its type', () => {
+  const open: ProtocolIntegration = { type: 'protocol', id: 'peers', name: 'Peers', schemes: ['peers'], entry: 'host.html' }
+  const closed: ProtocolIntegration = { ...open, id: 'closed', schemes: ['closed'], net: [] }
+  const typeGrant = (declaration: ProtocolIntegration, on = true): IntegrationGrant => grantFor(declaration, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on }] })
+
+  it('is every public server, as a network node: the grant of the type is all it takes', () => {
+    const service = serviceOf(seeded(installed(open, 'peers')), typeGrant(open))
+    expect(egressReach(service, principalOf('peers'))).toEqual({})
+    expect(holdsEgress(service, principalOf('peers'))).toBe(true)
+    expect(egressReachKey(service, principalOf('peers'))).toBe('type')
+  })
+
+  it('is none when the grant of the type is off, or the row is', () => {
+    expect(holdsEgress(serviceOf(seeded(installed(open, 'peers')), typeGrant(open, false)), principalOf('peers'))).toBe(false)
+    expect(holdsEgress(serviceOf(seeded(installed(open, 'peers')).map((entry) => ({ ...entry, state: 'off' as const })), typeGrant(open)), principalOf('peers'))).toBe(false)
+  })
+
+  it('is none for an empty list of servers, whatever the type holds: a list, even an empty one, narrows it', () => {
+    const service = serviceOf(seeded(installed(closed, 'closed')), typeGrant(closed))
+    expect(egressReach(service, principalOf('closed'))).toBeUndefined()
+    expect(egressReachKey(service, principalOf('closed'))).toBe('none')
+  })
+
+  it('is the same for a row the browser ships as for an installed one', () => {
+    const shipped = seeded(builtIn('peers', 'protocol', 'peers', { hosted: { origin: ORIGIN, declaration: open, declarationHash: declarationHashOf(open) } }))
+    expect(shipped[0]?.builtIn).toBe(true)
+    expect(egressReach(serviceOf(shipped, typeGrant(open)), principalOf('peers'))).toEqual({})
+  })
+
+  it('is none for a protocol whose declaration cannot be read: it says nothing about its servers', () => {
+    const unread = seeded(installed(open, 'peers')).map(({ declaration: _declaration, ...entry }) => entry)
+    expect(egressReach(serviceOf(unread, typeGrant(open)), principalOf('peers'))).toBeUndefined()
   })
 })
 

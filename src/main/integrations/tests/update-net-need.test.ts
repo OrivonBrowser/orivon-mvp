@@ -17,6 +17,8 @@ const A = 'rpc.a.example:9545'
 const B = 'rpc.b.example:443'
 const protocol = (...net: readonly { server: string, optional?: boolean, why: string }[]): ProtocolIntegration =>
   ({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html', ...(net.length === 0 ? {} : { net }) })
+/** A declaration with an empty list of servers: it reaches none, which is not the same as naming no list. */
+const none = (): ProtocolIntegration => ({ ...protocol(), net: [] })
 const need = (server: string, optional = false): { server: string, optional?: boolean, why: string } => ({ server, ...(optional ? { optional: true } : {}), why: `Reaches ${server}.` })
 
 describe('what an update widens in the servers a protocol reaches', () => {
@@ -24,6 +26,13 @@ describe('what an update widens in the servers a protocol reaches', () => {
     expect(integrationWideningFrom(protocol(need(A, true)), protocol(need(A, true), need(B, true)))).toEqual({ id: 'fix', net: [B] })
     expect(integrationWideningFrom(protocol(), protocol(need(A, true)))).toEqual({ id: 'fix', net: [A] })
     expect(integrationWideningFrom(protocol(need(A, true)), protocol(need(A)))).toEqual({ id: 'fix', net: [A] })
+  })
+
+  it('names a protocol that drops its list of servers, which reaches every public server now, and not one that adds a list or empties it', () => {
+    expect(integrationWideningFrom(protocol(need(A)), protocol())).toEqual({ id: 'fix', anyServer: true })
+    expect(integrationWideningFrom(none(), protocol())).toEqual({ id: 'fix', anyServer: true })
+    expect(integrationWideningFrom(protocol(), none())).toBeNull()
+    expect(integrationWideningFrom(protocol(need(A)), none())).toBeNull()
   })
 
   it('names nothing for a server dropped, one made optional, or a rewritten why', () => {
@@ -57,6 +66,13 @@ describe('the question an update asks about a server', () => {
     const asked = describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items: promptItemsOf(deps.standards, update), asks: update.asks })
     expect(asked.question.choices?.map((row) => row.message)).toContain(`Connects to ${A}`)
     expect(asked.question.detail).toContain(`It now reaches ${A}`)
+  })
+
+  it('says that a protocol which dropped its list of servers now reaches any public server, and asks', async () => {
+    const { update } = await updateOf(protocol(need(A, true)), protocol())
+    expect(update.items[0]?.kind).toBe('widened')
+    expect(update.items[0]?.facts).toEqual(['It now reaches any public server on the internet'])
+    expect(update.asks).toBe(true)
   })
 
   it('asks nothing for a declaration that only drops a server', async () => {

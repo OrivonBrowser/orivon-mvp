@@ -363,9 +363,11 @@ export interface IntegrationNet {
 export interface ProtocolIntegration extends IntegrationBase {
   readonly type: 'protocol'
   /**
-   * The servers it reaches, which are the whole of its reach: with none declared it has no sockets and no
-   * `window.orivonIntegration.net`. At most 8, each server once. A server it names after an install, or an optional
-   * need that becomes required, is asked again; one it names for the first time arrives off when it is optional.
+   * The servers it reaches, which narrow its reach to them. Omitted, its sockets reach any public server, as those of every
+   * other type that reaches the network, for a protocol whose peers cannot be listed. Present, even as an empty list, it
+   * reaches only the servers it names that are on (none for an empty list). At most 8, each server once. A server it names
+   * after an install, or an optional need that becomes required, is asked again; one it names for the first time arrives
+   * off when it is optional; dropping the list is a wider reach, which is asked again too.
    */
   readonly net?: readonly IntegrationNet[]
   /** Each a lower-case letter, then lower-case letters and digits, at most 31 characters in all (it becomes a host label). */

@@ -120,8 +120,8 @@ grant (`CreateBrokerOptions.integrationEgress.holds`) gets a caller key and a gr
 then a dial of the checked addresses only, then a second check of the address the socket ended up connected to. A
 caller on a route sends names unresolved to the route, so no lookup leaves this machine outside the tunnel.
 
-A caller can also be held to named servers (`integrationEgress.servers`, read on every call with `holds`): a protocol integration's reach is
-the `host:port` names it declared and the person switched on. Such a caller may open a `connectSecure` to one of those names, which
+A caller can also be held to named servers (`integrationEgress.servers`, read on every call with `holds`): a protocol integration that declared `net` has
+the `host:port` names it declared and the person switched on as its reach (one that declared none is not held to names). Such a caller may open a `connectSecure` to one of those names, which
 `planEgress` checks after the name is normalised and before anything is resolved, and nothing else: `connect` and `lookup` are `denied`
 for it, whatever the name. The address rule still applies to the name's answers.
 

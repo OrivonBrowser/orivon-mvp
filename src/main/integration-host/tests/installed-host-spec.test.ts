@@ -44,6 +44,15 @@ describe('installedHostSpec', () => {
     })
   })
 
+  it('starts a protocol that names no servers with the reach of its type, and one that names an empty list with none', () => {
+    const peers: Integration = { type: 'protocol', id: 'peers', name: 'Peers', schemes: ['peers'], entry: 'node.html' }
+    const who = integrationPrincipal(ORIGIN, 'peers')!
+    const typeOnly = (declaration: Integration): IntegrationGrant => grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: 'protocol', risk: 6, optional: false, on: true }] })
+    expect(specOf(seeded(installed(peers, 'peers')), typeOnly(peers), who)).toMatchObject({ egress: true, reach: 'type' })
+    const closed: Integration = { ...peers, net: [] }
+    expect(specOf(seeded(installed(closed, 'peers')), typeOnly(closed), who)).toMatchObject({ egress: false, reach: 'none' })
+  })
+
   it('resolves the declared entry against the origin, whatever way it is written', () => {
     expect(specOf(rows({ ...node, entry: 'app/./index.html' }))?.entryUrl).toBe(`${ORIGIN}/app/index.html`)
   })

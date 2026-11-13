@@ -306,8 +306,12 @@ describe('manifest.integrations: the servers a protocol reaches', () => {
     expect(read([withNet(net)]).integrations?.[0]).toMatchObject({ net })
   })
 
-  it('reads a declaration with none, so the protocol has no sockets', () => {
+  it('reads a declaration with none as none, so the protocol keeps the reach of its type', () => {
     expect((read([protocol]).integrations?.[0] as { net?: unknown }).net).toBeUndefined()
+  })
+
+  it('reads an empty list as an empty list, which is not the same as none: the protocol reaches no server', () => {
+    expect(read([withNet([])]).integrations?.[0]).toMatchObject({ net: [] })
   })
 
   it('names one lower-case host name and one port, the way a grant of it is named', () => {
@@ -329,12 +333,11 @@ describe('manifest.integrations: the servers a protocol reaches', () => {
     for (const bad of ['a\u0007b', 'a\u202eb', 'a\nb']) expect(rejection([withNet([{ ...need, why: bad }])]), JSON.stringify(bad)).toContain('integrations[0].net[0].why contains an unsafe character')
   })
 
-  it('takes at most eight needs and none twice, and an empty list or a list that is not one is refused', () => {
+  it('takes at most eight needs and none twice, and a value that is not a list is refused', () => {
     const many = (count: number): unknown[] => Array.from({ length: count }, (_, index) => ({ server: `s${String(index)}.example:443`, why: 'x' }))
     expect(read([withNet(many(8))]).integrations?.[0]).toMatchObject({ net: many(8) })
     expect(rejection([withNet(many(9))])).toContain('integrations[0].net')
     expect(rejection([withNet([need, need])])).toContain('integrations[0].net[1].server repeats an earlier need')
-    expect(rejection([withNet([])])).toContain('integrations[0].net must not be empty')
     for (const bad of ['a.example:443', { server: need.server, why: 'x' }, 7]) expect(rejection([withNet(bad)]), JSON.stringify(bad)).toContain('integrations[0].net must be an array')
     expect(rejection([withNet(['a.example:443'])])).toContain('integrations[0].net[0] must be an object')
   })

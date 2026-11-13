@@ -227,7 +227,6 @@ function readNet (entry: Fields, path: string): readonly Fields[] | undefined {
   if (raw === undefined) return undefined
   const field = `${path}.net`
   if (!Array.isArray(raw)) reject(`${field} must be an array, got ${describeValue(raw)}`)
-  if (raw.length === 0) reject(`${field} must not be empty when present -- omit the field instead`)
   if (raw.length > MAX_NET_NEEDS) reject(`${field} has ${String(raw.length)} entries, more than the ${String(MAX_NET_NEEDS)} allowed`)
   const seen = new Set<string>()
   return raw.map((need: unknown, index) => {

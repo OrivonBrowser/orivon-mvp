@@ -25,7 +25,7 @@ describe('a protocol in a plan', () => {
     const [item] = plan.items
     expect(item?.refusals).toEqual([])
     expect(item?.entries.map((entry) => entry.key)).toEqual(['fixproto', 'otherproto'])
-    expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends', optional: false }])
+    expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet', optional: false }])
   })
 
   it('names every scheme it lists in the question, the fifth and the last of them as the first', async () => {

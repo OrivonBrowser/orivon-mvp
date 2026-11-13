@@ -135,7 +135,7 @@ it('[app:web3-ethstorage-switch-holds-for-an-installed-copy] a site that offers 
     const install = await waitQuestion(running, 90_000)
     await install.waitForSelector('.q:not(.arming)')
     const asked = (await install.textContent('.q')) ?? ''
-    check(`the install question lists EthStorage's server as off until it is turned on, with the reason (${asked.slice(0, 300)})`, asked.includes(SWITCH_WORDS) && asked.includes('Off until you turn it on: Reads the files a web3:// address keeps in EthStorage'))
+    check(`the install question lists EthStorage's server as off until it is turned on, with the reason (${asked.slice(0, 300)})`, asked.includes(SWITCH_WORDS) && asked.includes('Off until you turn it on: Reads the files a web3:// address keeps in EthStorage') && asked.includes('and connects only to the servers named below'))
     await shoot(install, 'install-question-ethstorage-off')
     await answerQuestion(running, 'Add to browser')
     const replacing = await waitQuestion(running, 90_000)

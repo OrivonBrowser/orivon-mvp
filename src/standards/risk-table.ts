@@ -11,6 +11,7 @@ import { MAX_PATTERNS } from '../broker/policy/connect-preflight.js'
 import { LOCALHOST, hostSpecKind, parsePattern, parsePortSpec } from '../broker/policy/connect-patterns.js'
 import { effectiveRisk } from './floors.js'
 import type { Section } from './floors.js'
+import type { ProtocolReach } from './net-need.js'
 
 /** The risk from which a grant is broad: it reaches what a person keeps, is or runs, or reaches without a limit. */
 export const BROAD_RISK = 8
@@ -237,10 +238,18 @@ export function netServerRow (server: string): IntegrationGrantRow {
   return { risk: 5, words: `Connects to ${server}` }
 }
 
+/** What the row of a protocol says about the servers it reaches, after what it serves: the install question and Settings both close the row with it. */
+const PROTOCOL_REACH_WORDS: Readonly<Record<ProtocolReach, string>> = {
+  any: 'and connects to any public server on the internet',
+  named: 'and connects only to the servers named below',
+  none: 'and connects to no server'
+}
+
 /** The grant of a protocol integration, which names every scheme it serves (`web3://`): the person decides which addresses it answers for, so none is left to a count. Provisional wording. */
-export function protocolSchemesRow (schemes: readonly string[]): IntegrationGrantRow {
+export function protocolSchemesRow (schemes: readonly string[], reach: ProtocolReach = 'any'): IntegrationGrantRow {
   const named = schemes.map((scheme) => `${scheme}://`)
   const last = named.pop()
   const list = last === undefined ? '' : named.length > 0 ? `${named.join(', ')} and ${last}` : last
-  return { risk: TYPE_ROWS.protocol.risk, words: list === '' ? TYPE_ROWS.protocol.words : `Serves the pages of ${list} addresses in your browser, with no check by Orivon of what it sends` }
+  const serves = list === '' ? TYPE_ROWS.protocol.words : `Serves the pages of ${list} addresses in your browser, with no check by Orivon of what it sends`
+  return { risk: TYPE_ROWS.protocol.risk, words: `${serves}, ${PROTOCOL_REACH_WORDS[reach]}` }
 }

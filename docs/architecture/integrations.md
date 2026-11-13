@@ -172,15 +172,18 @@ scheme for the pages its site opens, while the site is open (section Running for
 **The servers a protocol reaches.** A protocol may list needs in `net`, at most eight, each `{ server, optional?, why }`: `server` is
 `host:port` (one lower-case host name of two labels or more whose last is not all digits, so never an address or a wildcard, and one port;
 at most 120 characters), `why` is one line of at most 160 characters, and `optional: true` says the protocol still works without it. A
-duplicate server, a non-boolean `optional` and an empty list refuse the declaration, an unknown member of a need skips the entry, and a browser that predates
-the field skips an entry that carries it. A protocol with no `net` has no sockets and no `orivonIntegration.net`: its type's grant carries no
-reach. Each need is a grant of its own, `net:<server>`, recorded beside the grant of the type:
+duplicate server and a non-boolean `optional` refuse the declaration, an unknown member of a need skips the entry, and a browser that predates
+the field skips an entry that carries it. **A protocol with no `net` keeps the reach of its type**, as a network node, data gathering and a tunnel do:
+its sockets reach any public server the egress rule allows, which a protocol whose peers cannot be listed (`hyper://`, `ssb://`) needs, and the
+install question and Settings say "connects to any public server on the internet". **One with `net` is narrowed to the servers it names that are on**, and
+an empty list is a protocol that connects to no server; its rows say "connects only to the servers named below" or "connects to no server". Each need
+is a grant of its own, `net:<server>`, recorded beside the grant of the type:
 
 - A required need is a row marked Required, on from the install.
 - An optional need is a row the install question draws as "Off until you turn it on: <why>", and accepting the install never turns it on.
 - On the integration's page in Settings (section What it may do) each optional need is a switch, as Background and a device filter are.
 
-What the protocol reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
+What a protocol that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
 port, which the broker checks before it resolves anything, with the certificate checked against the name and the address rule every
 integration's sockets meet (public addresses only, the person's route for the integration's origin beneath it). Any other host or port, a plain
 TCP connection and a name lookup are refused. One function (`egressReach`, `src/main/integrations/egress-grant.ts`) reads the record for the

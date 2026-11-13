@@ -96,6 +96,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.keys === true ? ['It now holds keys it did not'] : []),
     ...(widening.hid === true ? ['It now lists a device filter it did not'] : []),
     ...(net.length === 0 ? [] : [`It now reaches ${net.slice(0, MOST_LISTED).join(', ')}${net.length > MOST_LISTED ? ' and more' : ''}`]),
+    ...(widening.anyServer === true ? ['It now reaches any public server on the internet'] : []),
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
     ...(widening.definition === true && next.type === 'standard' ? [`It now defines ${next.code} another way, so sites that hold it will be asked again`] : [])
   ].map(clipped)

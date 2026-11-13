@@ -1,8 +1,9 @@
 // What an installed or shipped integration may reach with the browser's sockets now. Its type must reach the network (a Network node, Data gathering,
 // a Protocol or a Tunnel: `REACH_CLASS_BY_TYPE`), a row of it must be switched on, and the person's record must hold what carries the reach: for a Network
-// node, Data gathering and a Tunnel the grant of the type, which reaches whatever the egress rule allows; for a Protocol the grants of the servers its
-// declaration names (`net`) that are on, which reach those servers and nothing else. A row that ships with the browser is read exactly as an installed one,
-// from the same record. Read on every call by the broker's net path (`IntegrationEgress`) and when a host is started, never kept. Plain TypeScript over the stores.
+// node, Data gathering and a Tunnel the grant of the type, which reaches whatever the egress rule allows; for a Protocol the same, unless its declaration
+// has a `net` (even an empty one), which narrows it to the servers it names that are on and nothing else. A row that ships with the browser is read exactly
+// as an installed one, from the same record. Read on every call by the broker's net path (`IntegrationEgress`) and when a host is started, never kept.
+// Plain TypeScript over the stores.
 import type { Principal } from '../../broker/policy/principal.js'
 import { serverOfNetGrant } from '../../standards/net-need.js'
 import type { IntegrationsService } from './integrations-service.js'
@@ -10,7 +11,7 @@ import { REACH_CLASS_BY_TYPE } from './reach-tables.js'
 
 /** How far an integration's sockets reach. */
 export interface EgressReach {
-  /** The `https` servers (`host:port`) a protocol's sockets reach, and nothing else. Absent: whatever the egress rule allows. */
+  /** The `https` servers (`host:port`) a protocol that declared `net` reaches, and nothing else. Absent: whatever the egress rule allows. */
   readonly servers?: readonly string[]
 }
 
@@ -23,9 +24,12 @@ export function egressReach (integrations: Held, principal: Principal): EgressRe
   if (row === undefined || type === undefined || REACH_CLASS_BY_TYPE[type] !== 'egress') return undefined
   const record = integrations.grants.get(principal)
   if (record === undefined || record.type !== type) return undefined
-  if (type !== 'protocol') return record.grants.some((item) => item.id === type && item.on) ? {} : undefined
   if (!record.grants.some((item) => item.id === type && item.on)) return undefined
-  const declared = row.declaration?.type === 'protocol' ? row.declaration.net ?? [] : []
+  if (type !== 'protocol') return {}
+  // A protocol whose declaration cannot be read says nothing about its servers, so it holds none.
+  if (row.declaration?.type !== 'protocol') return undefined
+  const declared = row.declaration.net
+  if (declared === undefined) return {}
   const servers = declared.map((need) => need.server).filter((server) => record.grants.some((item) => item.on && serverOfNetGrant(item.id) === server))
   return servers.length === 0 ? undefined : { servers }
 }

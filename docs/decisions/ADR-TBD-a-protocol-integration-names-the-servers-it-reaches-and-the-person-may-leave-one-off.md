@@ -10,22 +10,28 @@
 
 ## Decision
 
-A `protocol` integration declares the servers it reaches with sockets of its own, in a new member `net`: a list of needs,
+A `protocol` integration may declare the servers it reaches with sockets of its own, in a new member `net`: a list of needs,
 each `{ server, optional?, why }`, the way `uses` lists the codes it calls (`{ code, optional?, why }`).
 
 - `server` is `host:port`: one lower-case host name, never a wildcard or an address, and one port.
 - `why` is one line of at most 160 characters.
 - `optional: true` says the integration still works without the server.
 - A manifest lists at most eight needs; a server is at most 120 characters, so that the id of its grant fits where a grant is named.
+- The list may be empty: `net: []` says the protocol connects to no server.
 
-**A declared need is the whole of a protocol's reach.** A protocol integration with no `net` has no sockets and no
-`window.orivonIntegration.net`. One with `net` reaches exactly the servers of the needs it holds, over `https`: the
-browser dials, verifies the certificate against the name it was given, and applies the rule every integration's sockets
-meet (public addresses only, the person's route for the integration's origin beneath them). A connection to any other
-host or port, a plain TCP connection and a name lookup are refused.
+**With no `net`, a protocol keeps the reach of its type; with `net`, it is narrowed to it.** A protocol integration that declares
+no `net` reaches what every other type that reaches the network reaches (a network node, data gathering, a tunnel): any
+public server the egress rule allows, on the grant of its type. That is what a protocol whose peers cannot be listed
+(`hyper://`, `ssb://`) needs, and it is how a protocol behaved before this decision. One that declares `net`, even an empty
+list, reaches exactly the servers of the needs it holds, over `https`: the browser dials, verifies the certificate against the
+name it was given, and applies the rule every integration's sockets meet (public addresses only, the person's route for the
+integration's origin beneath them). A connection to any other host or port, a plain TCP connection and a name lookup are
+refused for it, and an empty list holds no server.
 
 **What the person is asked.** Each need is a grant of its own, id `net:<server>`, recorded beside the grant of the type:
 
+- The row of the type says which of the two it is: "connects to any public server on the internet" with no `net`, "connects
+  only to the servers named below" with one, "connects to no server" with an empty one.
 - A required need is a row marked Required, on from the install.
 - An optional need is a row that starts off, saying "Off until you turn it on: <why>". Accepting the install never turns
   it on.
@@ -36,8 +42,8 @@ host or port, a plain TCP connection and a name lookup are refused.
 what an integration holds ends its host (its next call starts one with the new reach), and the sockets that no longer
 fit end at once. The integration reads the change as it reads a restart: `net` is there, or it is not.
 
-**An update** that names a server the person did not accept, or that makes an optional need required, asks again, as a new
-code does. A new optional need arrives off. A need the declaration drops loses its grant.
+**An update** that names a server the person did not accept, that makes an optional need required, or that drops the list a
+protocol declared (so that it reaches any public server), asks again, as a new code does. A new optional need arrives off. A need the declaration drops loses its grant.
 
 **Parity.** The browser reads one place for the reach of an integration, the record of what the person accepted, for a row
 that ships with the browser as for an installed one. Nothing on that path asks whether a row is built in. The record of a
@@ -65,6 +71,9 @@ had no way to be kept.
 
 - **A setting of the integration's own page.** Lost because a page cannot grant itself sockets, Settings could not show the
   switch among the other grants, and a setting the page keeps is a claim the browser cannot check.
+- **No sockets for a protocol that declares no `net`.** Lost because a protocol whose peers cannot be listed in eight exact
+  servers (a peer-to-peer one) could then never be installed, against the rule that any integration may serve its own
+  `[name]://`; a protocol that can name its servers chooses the narrower reach by declaring them.
 - **Keep the type's grant as the reach and add an `optional` flag to it.** Lost because the grant would still carry the
   whole internet: "off" could never be kept for a server the grant already reaches.
 - **A list of `https.connect` patterns, as a site's manifest declares.** Lost for now because a pattern may be `*:*`, and a
@@ -85,9 +94,10 @@ had no way to be kept.
 already keeps an item per optional grant and an `on` flag, and Settings already draws a switch for each. The change adds a
 kind of grant, not a new way of granting.
 
-**Least reach for the code the person did not write.** A protocol serves pages of a scheme from code the browser cannot
-check. Naming its servers makes the question say where it can send what it learns (the names and paths of the addresses
-opened through it), and makes "off" mean off.
+**Least reach for the code the person did not write, where the code can say it.** A protocol serves pages of a scheme from
+code the browser cannot check. Naming its servers makes the question say where it can send what it learns (the names and
+paths of the addresses opened through it), and makes "off" mean off; a protocol that cannot name them says so in the same
+question, in the words of its type's row, and gets what every other egress type gets.
 
 **Why `https` and exact names.** `connectSecure` binds the connection to the name by the certificate, so a named server is
 checked where a pattern over addresses could not be; refusing wildcards and literals keeps the question short and honest.
@@ -96,8 +106,9 @@ checked where a pattern over addresses could not be; refusing wildcards and lite
 
 - `src/contracts/integrations.ts` gains `IntegrationNet` and `ProtocolIntegration.net`. An app or integration written for
   the contract sees a new optional field; a browser that predates it skips an entry carrying it.
-- A protocol integration's reach is its `net`, so a protocol with none has no sockets. The type's own grant no longer
-  carries sockets for this type; the other egress types are unchanged.
+- A protocol integration's reach is its `net` when it declares one, and the reach of its type when it does not, so a
+  protocol with no `net` behaves as it did before and the other egress types are unchanged. `egressReach` is the one
+  function that says which, read by the broker, the host start and the check that a change moved the reach.
 - The broker's net path for an integration learns a set of servers a caller is held to (`IntegrationEgress.servers`), and
   refuses everything else for that caller.
 - A change of the switch ends the integration's host, and the handle of the scheme's claim names the reach the host holds, so the verifier
