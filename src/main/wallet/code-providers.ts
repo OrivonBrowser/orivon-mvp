@@ -19,6 +19,7 @@ import { rootOf } from './asking-place.js'
 import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NameChangeBook } from './name-change-book.js'
+import type { NameCalls } from './name-call-context.js'
 import type { NetReads } from './net-reads.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
 import { memoized, signPlan } from './sign-plan.js'
@@ -44,6 +45,8 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
+  /** What the sheet reads of a call to a contract a name system's integration declared. Left out, such a call reads as any unknown call does. */
+  readonly nameCalls?: NameCalls
 }
 
 const WHERE = 'this computer'
@@ -138,10 +141,12 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       const asked = placed?.args ?? args
       try {
         const ready = await prepared(crypto, fn, asked, session)
+        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
         const signature = await confirmAndSign(deps.flow, {
           session, context, code, verb, request: ready.request, style: 'parts',
           ...(placed === undefined || placed.rows.length === 0 ? {} : { rows: placed.rows }),
-          ...(change === undefined ? {} : { eth: { nameChange: change } })
+          ...(change === undefined ? {} : { eth: { nameChange: change } }),
+          ...(nameCall === undefined ? {} : { nameCall })
         })
         const answer = await finished(crypto, fn, asked, ready.carry, signature)
         // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.

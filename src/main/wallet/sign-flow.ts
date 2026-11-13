@@ -25,6 +25,7 @@ import { applyWords, readCall, sayWords } from './explained-sheet.js'
 import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
+import type { NameCallStart } from './name-call-context.js'
 import { heldKeyState, mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
@@ -62,6 +63,8 @@ export interface SignJob extends Common {
   readonly btc?: BtcDecoderContext
   /** What only the wallet knows about an Ethereum request: the name a resolver call changes. */
   readonly eth?: EthDecoderContext
+  /** A call to a contract a name system's integration declared, found in the bytes being signed. */
+  readonly nameCall?: NameCallStart
   /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
   readonly unreadable?: ConfirmFacts
   /** Rows the shell itself adds about the request, such as where it stands among the transactions of its address; drawn as the shell's, not as the request's. */
