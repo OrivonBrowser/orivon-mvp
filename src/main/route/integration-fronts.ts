@@ -12,6 +12,7 @@ import { loopbackPort } from '../verifier/loopback-port.js'
 import { startNameFront } from '../verifier/name-front.js'
 import type { NameFront } from '../verifier/name-front.js'
 import { createAskLimit } from './ask-limit.js'
+import { watchOutcomes } from './front-endpoints-test-seam.js'
 import { FrontRefusal } from './front.js'
 import { dialledAddresses } from './front-addresses.js'
 import { createFrontCounts, registerFrontCounts } from './integration-counts.js'
@@ -72,7 +73,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   const verifierPort = deps.verifierPort ?? loopbackPort
   const shared: IntegrationShared = {
     router: NAME_ROUTER,
-    askOutcome: deps.askOutcome ?? askNameOutcome,
+    askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
     verifierPort: (port) => port === 443 ? verifierPort() : undefined,
     // Chromium reads its resolver rules once, and the launch maps these domains to the verifier: it has no lookup for them in this run.
     engineHeld: (host) => BUILTIN_ADDRESSES.namesClaimedHost(host)

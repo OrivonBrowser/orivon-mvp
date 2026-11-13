@@ -70,6 +70,7 @@ import { installRelayCallers } from './name-relay/pinned-endpoint.js'
 import { createRelayLookup } from './name-relay/relay-lookup.js'
 import { startRelayListener } from './name-relay/relay-listener.js'
 import { createIntegrationFronts } from './integration-fronts.js'
+import { installFrontEndpointsSeam } from './front-endpoints-test-seam.js'
 import type { NameRelayLink } from './name-relay/relay-link.js'
 import { createRefusalLog, setNameRelayStatusSource, setRelayReasonSource } from './name-relay/relay-status.js'
 import { createRelaySwitch } from './name-relay/relay-switch.js'
@@ -306,6 +307,7 @@ export const routeSubsystem: Subsystem = {
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     // Listening from the start, though no session is pointed at it yet.
     await integrationFronts.start().catch((error: unknown) => { console.error('[route] the name front did not start:', error instanceof Error ? error.message : 'unexpected error') })
+    installFrontEndpointsSeam({ name: integrationFronts.nameFront, tunnel: async (origin) => await routes.hub.front(origin) })
     proxyMirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
