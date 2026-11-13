@@ -4,7 +4,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { RoutedStream, UseBudgets, UseCall, UseRouter } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import type { ProviderOutcomes } from '../../integrations/strikes.js'
-import type { CallContext, CallingPage } from '../../standards/call-context.js'
+import type { CallContext, CallingPage, CallLane } from '../../standards/call-context.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { CallTracker } from './call-tracker.js'
 import type { Billing } from './who-pays.js'
@@ -19,6 +19,11 @@ export interface ProviderContext {
   readonly depth: number
   readonly deadlineAt: number
   readonly signal: AbortSignal
+  /**
+   * Set when the call serves a page the person asked to open. Only the provider that hosts an integration reads it, to keep room for such a call
+   * on the channel: the integration is sent neither this nor anything that tells it which call is the person's.
+   */
+  readonly lane?: CallLane
 }
 
 /**
@@ -80,6 +85,8 @@ export interface InternalCallOptions {
   readonly parent?: CallContext | ProviderContext
   /** Fires when the answer is no longer wanted. */
   readonly signal?: AbortSignal
+  /** `'page'`: the call serves a page the person asked to open, so it has room beside the calls that serve anything else. Absent: any other call. Ignored when a `parent` is given, whose lane the call keeps. */
+  readonly lane?: CallLane
   /**
    * Where the lines the provider says of what it is doing go, when this call serves a page load someone watches. Only the first call of a chain has one: a
    * call made inside it (a `parent` is given) serves the same load but is not the step the person reads, and its lines are not that step's.
