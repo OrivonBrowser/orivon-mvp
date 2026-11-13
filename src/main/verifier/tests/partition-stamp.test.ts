@@ -17,11 +17,11 @@ vi.mock('../../sessions/web-request-owner.js', () => ({
 }))
 
 const { registerAppOrigin, retireAppOrigin } = await import('../../../loader/electron/app-partitions.js')
-const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } = await import('../partition-stamp.js')
+const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard, targetsVerifiedHost } = await import('../partition-stamp.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
 const { protocolScopes } = await import('../protocol-scopes-store.js')
 
 const HOST_ORIGIN = 'https://stamped.eth'
@@ -61,6 +61,15 @@ describe('the HTTP cache a request of a served app is kept out of', () => {
   it('leaves everything in the cache for an origin the shell does not serve', async () => {
     const request = await send(`${HOST_ORIGIN}/`, undefined, { 'Sec-Fetch-Site': 'none', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' })
     expect(request['If-Match']).toBeUndefined()
+  })
+})
+
+describe('the hosts the stamp is for', () => {
+  it('stamps a frame request to a served host with the origin of its top-level page, and names no address outside the served hosts, which a redirect of a row\'s answer leads to', async () => {
+    const page = 'https://hello.fixproto.orivon/'
+    expect((await send(`${page}offsite`, page, {}))[PARTITION_HEADER]).toBe('https://hello.fixproto.orivon')
+    expect(['https://outside.test/seen', 'https://127.0.0.1/', 'https://outside.test/x.orivon', 'http://hello.fixproto.orivon/'].map(targetsVerifiedHost)).toEqual([false, false, false, false])
+    expect(targetsVerifiedHost(`${page}offsite`)).toBe(true)
   })
 })
 
