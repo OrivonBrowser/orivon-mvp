@@ -21,7 +21,7 @@ import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
 import { forgetHost, forgetHostsWhere } from './site-entry.js'
 import type { Entry } from './site-entry.js'
-import { schemeHostOf, schemeRecord } from './scheme-mount.js'
+import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import type { SchemeMounter } from './scheme-mount.js'
 
 export type { ProgressPost, TunnelOfTable }
@@ -401,6 +401,8 @@ export class Sites {
       controller.signal.throwIfAborted()
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
       if (claimed !== undefined && this.schemes !== undefined) {
+        const held = schemeHold(claimed, choice.holdUnchecked)
+        if (held !== undefined) throw held
         stage = 'loading its content'
         return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress), claimed, this.now(), progress)
       }

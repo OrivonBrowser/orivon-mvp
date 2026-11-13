@@ -8,9 +8,11 @@ import type { ClaimSource } from './namespace-claims.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import { sourceCapFrom } from '../browsing/site-trust.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
+import { claimedPageOf } from './claimed-page.js'
 import { protocolEntryOf } from './scheme-claims.js'
 import { ratingOfIdentity, settledRating } from './source-level.js'
 import type { ProtocolRowOf } from './source-level.js'
@@ -29,6 +31,16 @@ export function protocolRowsOf (sources: readonly ClaimSource[], grantOf: (princ
   }
 }
 
+/** The registry of integrations as the rows of a claimed scheme read it: its rows, its revocations and the grants the person gave. */
+interface RegistryOfIntegrations extends ClaimSource {
+  readonly grants: { readonly get: (principal: Principal) => IntegrationGrant | undefined }
+}
+
+/** `protocolRowsOf` for the registry the app context holds, read at each use because the registry is published after the windows' services are made. */
+export function protocolRowsOfContext (ctx: { readonly integrations: RegistryOfIntegrations | undefined }): ProtocolRowOf {
+  return (handle) => ctx.integrations === undefined ? undefined : protocolRowsOf([ctx.integrations], (principal) => ctx.integrations?.grants.get(principal))(handle)
+}
+
 type Scores = Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationPending'>
 
 export interface ProtocolCap {
@@ -42,10 +54,10 @@ export interface ProtocolCap {
 }
 
 export function createProtocolCap (protocolRowOf: ProtocolRowOf, scores: Scores | undefined, addresses: Pick<ProtocolAddresses, 'integrationHost'> = BUILTIN_ADDRESSES): ProtocolCap {
-  const claimOf = (origin: string): { readonly by: { readonly row: string, readonly name: string } } | undefined => {
+  const claimOf = (origin: string): SchemeClaim | undefined => {
     if (!URL.canParse(origin)) return undefined
     const url = new URL(origin)
-    return url.protocol === 'https:' && url.port === '' ? addresses.integrationHost(url.hostname)?.claim : undefined
+    return url.protocol === 'https:' && url.port === '' ? claimedPageOf(url.hostname, addresses) : undefined
   }
   return {
     bindsAt (origin) {

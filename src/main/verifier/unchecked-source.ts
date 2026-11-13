@@ -15,6 +15,7 @@ import type { HeldRow, UncheckedSourceFacts } from '../consent/unchecked-source-
 import type { SourceHeldNotice } from '../../protocols/verifier-host/protocol.js'
 import type { HeldGrantSource } from './held-code-grants.js'
 import type { LoadChoicesStore } from './load-choices.js'
+import type { ProtocolCap } from './protocol-trust.js'
 
 /** A tab, as the question needs it: it can load its page again. */
 export interface Reloadable {
@@ -29,6 +30,8 @@ export interface UncheckedSourceDeps<Tab extends Reloadable> {
   readonly callerFor: (tab: Tab) => DialogCaller
   /** The kinds of grant, beside the capability grants, that a site is asked about again over a transport (`./held-code-grants.ts`). */
   readonly heldKinds?: readonly HeldGrantSource[]
+  /** What the integration of a claimed scheme lowers: a page it serves is held only while the integration is not judged Web3. Without it every page is held as any other. */
+  readonly protocolCap?: ProtocolCap
 }
 
 /** How a question put to a page that is about to use grants ended: `refused` is a Not now or any way out but Load, `withdrawn` a page that left or a request that gave up. */
@@ -43,6 +46,8 @@ export interface UseAnswer {
 export interface UncheckedSource {
   /** The transports over which a load of `origin` from a source nothing can check is held: it holds a broad grant that has not been confirmed over that transport. None when it holds no such grant. */
   readonly holds: (origin: string) => readonly HeldTransport[]
+  /** Asks the Web3 Score providers how well rated the integration serving `origin` is, when it is a page of a claimed scheme and a hold could depend on the answer, so that `holds` reads what they say. Never throws. */
+  readonly settle: (origin: string) => Promise<void>
   /** The host held a load and says so: asks, in a tab showing the site, unless that is being done or the person just said Not now to a file. */
   readonly held: (notice: Omit<SourceHeldNotice, 'type'>) => Promise<void>
   /**
@@ -72,6 +77,8 @@ function broadGrantsOf (entries: ReadonlyArray<{ readonly capability: string, re
 /** How long a page load waits for its tab to show the site, and how often it looks. */
 const TAB_WAIT_MS = 5_000
 const TAB_POLL_MS = 100
+/** How long a page load of a claimed scheme waits for the providers to rate its integration, before holding the page as for one nobody rated. */
+const RATING_WAIT_MS = 3_000
 
 export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSourceDeps<Tab>): UncheckedSource {
   const { broker, choices } = deps
@@ -154,6 +161,8 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   }
 
   const holdsOver = (origin: string, transport: HeldTransport): boolean => unconfirmed(origin, transport).length > 0 || unconfirmedOthers(origin, transport).length > 0
+  /** Whether the integration serving `origin` is judged Web3, so that nothing it serves is held: false for any page that is not one of a claimed scheme. */
+  const unlowered = (origin: string): boolean => deps.protocolCap?.bindsAt(origin) === false
 
   const reload = (origin: string): void => {
     for (const tab of deps.tabsOn(origin)) tab.reload()
@@ -175,6 +184,11 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
       return
     }
     await refresh(origin)
+    if (unlowered(origin)) {
+      // The integration was judged Web3 since the page was held: nothing it serves needs the person's word.
+      reload(origin)
+      return
+    }
     const transport: HeldTransport = notice.node !== undefined ? 'node' : notice.row === 'http' ? 'http' : 'https'
     const grants = unconfirmed(origin, transport)
     const others = unconfirmedOthers(origin, transport)
@@ -206,7 +220,11 @@ export function createUncheckedSource<Tab extends Reloadable> (deps: UncheckedSo
   return {
     heldAtUse,
     askAtUse,
-    holds: (origin) => HELD_TRANSPORTS.filter((transport) => holdsOver(origin, transport)),
+    holds: (origin) => unlowered(origin) ? [] : HELD_TRANSPORTS.filter((transport) => holdsOver(origin, transport)),
+    settle: async (origin) => {
+      if (deps.protocolCap?.bindsAt(origin) === undefined || !HELD_TRANSPORTS.some((transport) => holdsOver(origin, transport))) return
+      await deps.protocolCap.settle(origin, RATING_WAIT_MS)
+    },
     held: async function held (notice) {
       const origin = `https://${notice.host}`
       if (notice.navigation) declined.delete(origin)

@@ -9,10 +9,11 @@ import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { IPFS } from '../../../ipfs/descriptor.js'
 import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
-import { ResolutionError } from '../../../resolution/records.js'
+import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
 import type { GatheredFile, GatherRange, MountedSite } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
 import { NoIntegrationNow } from '../../scheme-answerer.js'
+import { FAILURE_HEADER, HELD_FAILURE } from '../../../../loader/fetch/content-root.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -248,5 +249,26 @@ describe('the endpoint of a scheme an integration claims', () => {
     expect(reply.status).toBe(404)
     expect(reply.text).toContain('No integration serves this address')
     registry.addresses.claimSchemes([claim()])
+  })
+})
+
+describe('a page of a scheme an integration claims, held back by the shell', () => {
+  it('is answered with the holding page, and the shell is told the integration is the server', async () => {
+    const notices: Array<{ host: string, row: string, server?: string, navigation: boolean }> = []
+    const held = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, (notice) => { notices.push(notice) }, undefined, async (_scheme, written) => written)
+    await new Promise<void>((resolve) => held.listen(0, '127.0.0.1', resolve))
+    const [kept, keptMounting] = [port, mounting]
+    port = (held.address() as AddressInfo).port
+    mounting = async () => { throw new SourceHeld('p0123456789ab', 'held', 'Fixture <Protocol>') }
+    try {
+      const reply = await get(HOST, '/', { 'sec-fetch-dest': 'document', 'sec-fetch-mode': 'navigate' })
+      expect(reply.headers[FAILURE_HEADER]).toBe(HELD_FAILURE)
+      expect(reply.status).toBe(503)
+      expect(notices).toEqual([{ host: HOST, row: 'p0123456789ab', server: 'Fixture <Protocol>', navigation: true }])
+    } finally {
+      port = kept
+      mounting = keptMounting
+      held.close()
+    }
   })
 })
