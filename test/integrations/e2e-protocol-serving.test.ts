@@ -89,11 +89,11 @@ it('[app:protocol-answer-is-the-page-under-the-core-headers] [app:protocol-failu
       const h = headers.headers
       check(`the headers an answer may carry are sent (${JSON.stringify(h)})`, headers.status === 200 && h['content-language'] === 'it' && h['referrer-policy'] === 'no-referrer' && h['x-frame-options'] === 'SAMEORIGIN' && h['access-control-allow-origin'] === '*')
       check(`the ones it may not carry are not (${JSON.stringify(DROPPED.filter((name) => h[name] !== undefined))})`, DROPPED.every((name) => h[name] === undefined) && !(await view.evaluate(() => document.cookie)).includes('fixture=1'))
-      check(`what the core sets stays its own: nosniff, no check, the identity of the mount as the entity tag (${JSON.stringify(h)})`, h['x-content-type-options'] === 'nosniff' && h['x-orivon-loaded-under'] === 'unchecked-https' && h.etag === '"fixproto:hello"' && h['cache-control'] === 'no-cache')
+      check(`what the core sets stays its own: nosniff, no check, the row and the identity of the mount as the entity tag (${JSON.stringify(h)})`, h['x-content-type-options'] === 'nosniff' && h['x-orivon-loaded-under'] === 'unchecked-https' && /^"p[0-9a-f]{12}\/fixproto:hello"$/.test(h.etag ?? '') && h['cache-control'] === 'no-cache')
       const policy = h['content-security-policy'] ?? ''
       check(`the answer's policy is sent beside the core's (${policy})`, policy.startsWith("treat-as-public-address; frame-ancestors 'self'") && policy.includes("img-src 'self'"))
       check('and its body is the page', headers.text === 'the headers this page was answered with')
-      check('a request that holds the entity tag is answered with no body', (await probe(view, '/page', { 'if-none-match': '"fixproto:hello"' })).status === 304)
+      check('a request that holds the entity tag is answered with no body', (await probe(view, '/page', { 'if-none-match': h.etag ?? '' })).status === 304)
 
       const gone = await probe(view, '/gone')
       check(`a status of the content's own is served with its body, never cached (${JSON.stringify([gone.status, gone.text.slice(0, 60), gone.headers['cache-control'], gone.headers.etag])})`, gone.status === 404 && gone.text.includes('<title>the content says 404</title>') && gone.headers['cache-control'] === 'no-store' && gone.headers.etag === undefined)

@@ -89,7 +89,7 @@ async function get (host: string, path = '/', headers: Record<string, string> = 
 const HOST = 'hello.fixproto.orivon'
 
 describe('a page of a scheme an integration claims', () => {
-  it('is served with the core\'s headers over the answer\'s, the answer\'s policy beside the core\'s, and its identity as the ETag', async () => {
+  it('is served with the core\'s headers over the answer\'s, the answer\'s policy beside the core\'s, and its row and identity as the ETag', async () => {
     seen.length = 0
     identity = 'fixproto:hello'
     answer = () => ({ contentType: 'text/plain; charset=utf-8', status: 200, headers: { 'content-language': 'it', 'content-security-policy': "default-src 'none'", 'x-frame-options': 'DENY', 'cache-control': 'public, max-age=999', etag: '"theirs"' } })
@@ -102,7 +102,7 @@ describe('a page of a scheme an integration claims', () => {
     expect(reply.headers['content-security-policy']).toBe("treat-as-public-address; frame-ancestors 'self', default-src 'none'")
     expect(reply.headers['x-content-type-options']).toBe('nosniff')
     expect(reply.headers['cache-control']).toBe('no-cache')
-    expect(reply.headers['etag']).toBe('"fixproto:hello"')
+    expect(reply.headers['etag']).toBe('"p0123456789ab/fixproto:hello"')
     expect(reply.headers['accept-ranges']).toBe('bytes')
     expect(reply.headers['content-length']).toBe('10')
     expect(reply.headers['x-orivon-loaded-under']).toBe('unchecked-https')
@@ -118,9 +118,9 @@ describe('a page of a scheme an integration claims', () => {
     identity = 'fixproto:hello'
   })
 
-  it('answers a revalidation of the identity with 304 and asks the row for nothing', async () => {
+  it('answers a revalidation of the row\'s identity with 304 and asks the row for nothing', async () => {
     seen.length = 0
-    const reply = await get(HOST, '/page', { 'if-none-match': '"fixproto:hello"' })
+    const reply = await get(HOST, '/page', { 'if-none-match': '"p0123456789ab/fixproto:hello"' })
     expect(reply.status).toBe(304)
     expect(seen).toHaveLength(0)
   })

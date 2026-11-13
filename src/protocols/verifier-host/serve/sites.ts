@@ -206,8 +206,10 @@ export class Sites {
     }
   }
 
+  /** A mount of a host under a claimed scheme is also named by the row that is the scheme's now: a mount another row made is not found once the claim moves, forgotten or not. */
   private keyOf (partition: string, host: string, choice: LoadChoice): string {
-    return `${partition} ${host} ${choiceKey(choice)} g${String(this.generation)}`
+    const row = this.schemes === undefined ? undefined : schemeHostOf(this.registry.addresses, host)?.claim.by.row
+    return `${partition} ${host} ${choiceKey(choice)}${row === undefined ? '' : ` row:${row}`} g${String(this.generation)}`
   }
 
   /** Starts a background re-prove, unless one is already running or a

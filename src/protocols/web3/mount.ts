@@ -7,7 +7,7 @@ import { Memo } from './memo.js'
 import type { Mode } from './mode.js'
 
 export class Web3Mount {
-  /** `eip155:1:<address>@<block>`: the content a score provider files and the page's ETag. */
+  /** `eip155:1:<address>@<block>`: the content a score provider files, and what the page's ETag is made from beside the row. */
   readonly identity: string
   readonly answers = new Memo<Answer>(LIMITS.cacheEntries, LIMITS.cacheBytes, (answer) => answer.held)
   readonly modes = new Memo<Mode>(LIMITS.cacheEntries)

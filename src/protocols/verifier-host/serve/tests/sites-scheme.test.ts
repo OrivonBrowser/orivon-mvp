@@ -60,6 +60,15 @@ describe('a host under a scheme an integration claims', () => {
     expect(mounted).toHaveLength(2)
   })
 
+  it('is kept apart for each row of the claim, so what one row mounted is never served as the next row\'s, forgotten or not', async () => {
+    const { sites, mounted, registry } = harness()
+    await sites.get('hello.fixproto.orivon', 'https://a.example')
+    registry.addresses.claimSchemes([{ ...CLAIM, by: { row: 'pbbbbbbbbbbbb', name: 'Second Protocol' } }])
+    const next = await sites.get('hello.fixproto.orivon', 'https://a.example')
+    expect(mounted).toEqual(['fixproto:hello', 'fixproto:hello'])
+    expect(next.site.servedFrom).toEqual({ source: 'pbbbbbbbbbbbb', checks: 'unchecked' })
+  })
+
   it('is mounted as any host is when the table has no way to ask a row, which finds no resolver for it', async () => {
     const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [], sources: [] })])
     registry.addresses.claimSchemes([CLAIM])
