@@ -3,18 +3,27 @@
 // another name of the namespace loads at once. The resolver is handed the same context keys for the page the person opened and for
 // the names the page embedded, so it cannot tell which is which.
 //
+// And a resolver that answers one call at a time is asked for the page the person opens before the lookups a site made that are still waiting:
+// a site the person let use names starts 16 lookups the resolver holds, the person then opens a name of the namespace, and the resolver has been
+// handed the page's call before the ninth lookup, because the browser hands it eight of the site's calls at once and keeps the rest in main.
+//
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-page-lane.test.ts
 import { afterAll, expect, it } from 'vitest'
+import type { ElectronApplication } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { visit } from '../support/qa-helpers.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { OTHER_LANE_WINDOW } from '../../src/main/integration-host/channel-lane.js'
 import { launchPhase, openTab, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { seam } from './install-seam-support.js'
+import { pageCall } from '../app-behaviours/app-behaviour-support.js'
+import { registerBareSite, startAppServer } from './use-support.js'
 
 const SITE = 'fixturens-resolver.eth'
 const ORIGIN = `https://${SITE}`
@@ -47,6 +56,17 @@ async function identifiers (): Promise<{ readonly page: string, readonly embed: 
   }
 }
 
+/** Installs the resolver's site through the install seam and answers the question the person is asked. */
+async function addResolver (app: ElectronApplication, check: (what: string, ok: boolean) => void): Promise<void> {
+  await app.evaluate((_, url) => {
+    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
+  }, `${ORIGIN}/`)
+  const asking = await waitQuestion(app, 90_000)
+  await asking.waitForSelector('.q:not(.arming)')
+  await answerQuestion(app, 'Add to browser')
+  check('the resolver is added', await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000))
+}
+
 interface AskedContext {
   readonly name: string
   readonly keys: readonly string[]
@@ -66,13 +86,7 @@ it('[app:name-resolver-lookups-leave-room-for-the-page-the-person-opens] a page 
       const principal = integrationPrincipal(ORIGIN, 'fixturens') ?? ''
       const asked = async (): Promise<AskedContext[]> => await seam<AskedContext[]>(app, 'call', principal, 'askedContexts')
 
-      await app.evaluate((_, url) => {
-        (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
-      }, `${ORIGIN}/`)
-      const asking = await waitQuestion(app, 90_000)
-      await asking.waitForSelector('.q:not(.arming)')
-      await answerQuestion(app, 'Add to browser')
-      check('the resolver is added', await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000))
+      await addResolver(app, check)
 
       // A first name starts the resolver's host, so what follows measures the wait for room and not the start of a page.
       await clickAddressBarRetrying(chrome, `https://${WARM}/`)
@@ -101,6 +115,70 @@ it('[app:name-resolver-lookups-leave-room-for-the-page-the-person-opens] a page 
       check('no question and no native dialog beyond the one answered', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
       await closeElectronApp(app)
     } finally {
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+/** More lookups than the window the browser hands the resolver, and no more than the router lets one site have in flight to one provider. */
+const SITE_LOOKUPS = 16
+
+it('[app:name-resolver-serves-the-page-the-person-opens-before-waiting-lookups] a resolver that answers one call at a time is asked for the page the person opens before the ninth of the 16 lookups a site made and the resolver still holds', async () => {
+  await runPhase('name-resolver-page-lane-order', async (check) => {
+    const { page: pageCid } = await identifiers()
+    const pointer = { ownerDefault: { type: 'ipfs', value: `ipfs://${pageCid}` } }
+    const resolver = await withDeclaredTree(fixturensResolverFiles({ serial: true, hold: true, names: { [WARM]: pointer, [NAME]: pointer } }))
+    const rig = await startRig({ resolver, page: PAGE }, {})
+    const site = await startAppServer()
+    try {
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: { ORIVON_TEST_KNOWN_NAMESPACES: FIXTURE_NAMESPACE } })
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      const principal = integrationPrincipal(ORIGIN, 'fixturens') ?? ''
+      const asked = async (): Promise<AskedContext[]> => await seam<AskedContext[]>(app, 'call', principal, 'askedContexts')
+      const slowAsked = async (): Promise<string[]> => (await asked()).map((entry) => entry.name).filter((name) => name.startsWith('slow-'))
+      await addResolver(app, check)
+      await clickAddressBarRetrying(chrome, `https://${WARM}/`)
+      check('the warm-up name opens', (await waitForTab(chrome, { title: 'page lane fixture' }, 60_000)).ok)
+
+      // A site the person let look up names starts 16 lookups of slow names; the resolver holds each until the spec lets it go.
+      await registerBareSite(app, site.origin, 'page-lane-order')
+      const view = await visit(app, chrome, `${site.origin}/`)
+      const asking = pageCall(site, view, async () => {
+        const orivon = (window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<Record<string, unknown> | null>> } }).orivon
+        try {
+          return { handles: (await orivon.use(['NAMES_0_1'])).length }
+        } catch (error) {
+          return { error: (error as { code?: string }).code ?? String(error) }
+        }
+      })
+      await waitQuestion(app)
+      await answerQuestion(app, 'Allow on this site')
+      check('the site is let use names', JSON.stringify(await asking) === '{"handles":1}')
+      await pageCall(site, view, async (count: number) => {
+        const w = window as unknown as { orivon: { use: (codes: string[]) => Promise<Array<{ resolve: (name: string) => Promise<unknown> }>> }, __lookups?: Array<Promise<string>> }
+        const [handle] = await w.orivon.use(['NAMES_0_1'])
+        w.__lookups = Array.from({ length: count }, (_, index) => handle!.resolve(`slow-${String(index)}.fixturens`).then(() => 'answered', (error: { code?: string }) => error.code ?? 'failed'))
+      }, SITE_LOOKUPS)
+      check(`the resolver is handed ${String(OTHER_LANE_WINDOW)} of the site's lookups`, await waitFor(async () => (await slowAsked()).length >= OTHER_LANE_WINDOW, 30_000))
+
+      // The person opens a name of the namespace while every lookup the resolver was handed is held.
+      await openTab(app, `https://${NAME}/`)
+      check('the resolver is handed the page the person opens', await waitFor(async () => (await asked()).some((entry) => entry.name === NAME), 30_000))
+      const arrived = (await asked()).map((entry) => entry.name)
+      const before = arrived.slice(0, arrived.indexOf(NAME)).filter((name) => name.startsWith('slow-'))
+      check(`it is handed before the ninth lookup of the site, which is held in main (${JSON.stringify(arrived)})`, before.length === OTHER_LANE_WINDOW && (await slowAsked()).length === OTHER_LANE_WINDOW)
+
+      await seam(app, 'call', principal, 'releaseSlow')
+      check('the tab opens once the resolver answers', (await waitForTab(chrome, { title: 'page lane fixture' }, 60_000)).ok)
+      const answers = await pageCall(site, view, async () => await Promise.all((window as unknown as { __lookups: Array<Promise<string>> }).__lookups))
+      check(`all ${String(SITE_LOOKUPS)} lookups are answered (${JSON.stringify(answers)})`, answers.length === SITE_LOOKUPS && answers.every((answer) => answer === 'answered'))
+      const all = (await asked()).map((entry) => entry.name)
+      check(`the page was asked before the ninth lookup, and every lookup was asked once (${JSON.stringify(all)})`, all.indexOf(NAME) < all.indexOf(all.filter((name) => name.startsWith('slow-'))[OTHER_LANE_WINDOW] ?? '') && all.filter((name) => name.startsWith('slow-')).length === SITE_LOOKUPS)
+      check('no question beyond the two answered and no native dialog', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
+      await closeElectronApp(app)
+    } finally {
+      await site.close()
       await rig.close()
     }
   })
