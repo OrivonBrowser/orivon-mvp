@@ -19,7 +19,6 @@ export function renderServedBy (trust: SiteTrust | null): HTMLElement | undefine
   if (trust === null || loaded?.protocol === undefined) return undefined
   const block = document.createElement('div')
   block.className = `loaded-from served-by ${loaded.tone}`
-  block.id = 'served-by'
   const text = document.createElement('p')
   text.className = 'loaded-text'
   const label = document.createElement('span')
