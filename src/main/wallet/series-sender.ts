@@ -209,9 +209,9 @@ export function createSeriesRun<S extends SendStep> (ports: SeriesSenderPorts, o
     }
   }
 
-  /** Whether the node answers for the network the person confirmed: false when it answers for another, undefined when it cannot be read until `until`. */
-  async function sameNetwork (g: SeriesGuards, until: number): Promise<boolean | undefined> {
-    const chain = await readUntil(ports, signal, until, pollMs, async () => {
+  /** Whether the node answers for the network the person confirmed: false when it answers for another, undefined when it could not be read for the window of a read. */
+  async function sameNetwork (g: SeriesGuards): Promise<boolean | undefined> {
+    const chain = await readUntil(ports, signal, ports.now() + CHECK_READ_MS, pollMs, async () => {
       const id = await g.read('chainId', [], signal)
       return isCount(id) ? id : undefined
     })
@@ -222,16 +222,15 @@ export function createSeriesRun<S extends SendStep> (ports: SeriesSenderPorts, o
   async function guardsBefore (g: SeriesGuards, at: number, step: S): Promise<SeriesEnd | undefined> {
     if (!await g.granted(signal)) return stopAt(at, step, 'revoked')
     signal.throwIfAborted()
-    const until = ports.now() + CHECK_READ_MS
     const checks = g.checks[at] ?? []
     const wrongNetwork = async (): Promise<SeriesEnd | undefined> => {
-      const same = await sameNetwork(g, until)
+      const same = await sameNetwork(g)
       signal.throwIfAborted()
       return same === true ? undefined : stopAt(at, step, same === false ? 'network-changed' : 'check-unreadable')
     }
     const early = await wrongNetwork()
     if (early !== undefined || checks.length === 0) return early
-    const verdict = await checksHold(g.read, ports, { signer: g.signer, checks, previousBlock: lastBlock, until, pollMs }, signal)
+    const verdict = await checksHold(g.read, ports, { signer: g.signer, checks, previousBlock: lastBlock, readMs: CHECK_READ_MS, pollMs }, signal)
     signal.throwIfAborted()
     if (!verdict.held) return stopAt(at, step, verdict.why, verdict.check)
     // Reading the conditions took time, and the person may have changed the network meanwhile.

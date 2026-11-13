@@ -14,7 +14,6 @@ interface Node {
   readonly calls: Array<{ fn: string, args: readonly unknown[] }>
   readonly sleeps: number[]
   readonly ports: { readonly now: () => number, readonly sleep: (ms: number, signal: AbortSignal) => Promise<void> }
-  readonly until: () => number
 }
 
 /** A node whose head answers `heads` one read at a time (the last one for ever) and whose `call` answers what `answer` says. */
@@ -27,7 +26,6 @@ function node (heads: Array<number | Error>, answer: (index: number) => unknown 
     calls: log,
     sleeps,
     ports: { now: () => time, sleep: async (ms) => { sleeps.push(ms); time += ms } },
-    until: () => 10_000 + CHECK_READ_MS,
     read: async (fn, args) => {
       log.push({ fn, args })
       if (fn === 'blockNumber') {
@@ -45,7 +43,7 @@ function node (heads: Array<number | Error>, answer: (index: number) => unknown 
 }
 
 const run = async (n: Node, checks: readonly SeriesCheck[], previousBlock: number | undefined = undefined, signal = new AbortController().signal): Promise<CheckVerdict> =>
-  await checksHold(n.read, n.ports, { signer: SIGNER, checks, previousBlock, until: n.until(), pollMs: 2_000 }, signal)
+  await checksHold(n.read, n.ports, { signer: SIGNER, checks, previousBlock, readMs: CHECK_READ_MS, pollMs: 2_000 }, signal)
 
 describe('the block a step is read at', () => {
   it('reads the head first and calls at that block as hex, from the signer, with CCIP-Read off', async () => {
