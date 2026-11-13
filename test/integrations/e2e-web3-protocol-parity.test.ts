@@ -1,7 +1,8 @@
 // The web3:// protocol the browser comes with and a site that offers the same protocol are one thing to the browser: built in means only
 // added already. A test site serves the exact files the browser bundles, under a manifest that declares the same integration, and is added
 // beside the built-in row, which Keep leaves in use. Then the site's row is made the one in use, and the pages of the same addresses, read
-// from the same node, come back with the same status, headers and body, the list shows the two rows with the same controls and health in
+// from the same node, come back with the same status, headers and body (the ETag names the row that served it, so only what follows that
+// differs between rows), the list shows the two rows with the same controls and health in
 // the same states, and their pages tell the same sections and the same uses.
 //   - not here: the level a page shows, the note that caps it and the hold, which a Web3 Score provider's verdict on each integration
 //     decides the same way (e2e-web3-protocol-trust.test.ts runs them through each row).
@@ -74,8 +75,8 @@ async function pagesRead (running: ElectronApplication, chrome: Page): Promise<R
     await view.waitForLoadState('load')
     for (const path of paths) {
       const { url: _url, redirected: _redirected, headers, ...answer } = await probe(view, path)
-      const { date: _date, ...kept } = headers
-      read[`${address}${path}`] = { ...answer, headers: kept }
+      const { date: _date, etag, ...kept } = headers
+      read[`${address}${path}`] = { ...answer, headers: { ...kept, etag: etag?.replace(/^"[^/]*\//, '"') } }
     }
   }
   await clickAddressBarRetrying(chrome, `web3://${EMPTY_ADDRESS}/`)
