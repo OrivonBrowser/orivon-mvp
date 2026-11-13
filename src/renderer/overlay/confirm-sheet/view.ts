@@ -1,5 +1,6 @@
 // What the confirmation sheet accepts from main, checked once at the edge so the drawing code can rely on the shape.
 // Anything else closes the sheet rather than drawing a half-formed confirmation.
+import type { RiskLevel } from '../../../main/consent/risk-scale.js'
 import type { ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -55,9 +56,22 @@ function isPaymentBody (value: Record<string, unknown>): boolean {
     Array.isArray(value['earlier']) && value['earlier'].every((each) => typeof each === 'string')
 }
 
+function isStepView (value: unknown): boolean {
+  return isRecord(value) && typeof value['number'] === 'number' && isFacts(value['facts']) && RISKS.includes(value['risk']) && isOperationScore(value['score']) &&
+    (value['explained'] === undefined || isExplained(value['explained'])) && optionalString(value['label']) &&
+    Array.isArray(value['checks']) && value['checks'].every((each) => typeof each === 'string') && typeof value['gas'] === 'string'
+}
+
+/** The body of a series sheet as main sends it: at least one step, each of the shape main writes. */
+function isSeriesBody (value: Record<string, unknown>): boolean {
+  const { steps } = value
+  return optionalString(value['title']) && Array.isArray(steps) && steps.length > 0 && steps.every(isStepView)
+}
+
 function isBody (value: unknown): boolean {
   if (!isRecord(value)) return false
   if (value['kind'] === 'payment') return isPaymentBody(value)
+  if (value['kind'] === 'series') return isSeriesBody(value)
   return value['kind'] === 'shell' || (value['kind'] === 'integration' && typeof value['origin'] === 'string' && typeof value['path'] === 'string')
 }
 
@@ -106,6 +120,27 @@ export const GRANTS_POWER_TAG = 'Grants power'
 export const moreParamsText = (count: number): string => `+${count.toString()} more`
 /** The line for calls a call makes that the block does not list. */
 export const moreItemsText = (count: number): string => `and ${count.toString()} more`
+
+/** The caption over the site's own words for a step and for the whole series, so the person knows whose words they are reading. */
+export const SITE_STEP_CAPTION = 'The site calls this step'
+export const SITE_SERIES_CAPTION = 'The site calls this series'
+
+/** What the browser does with a series, in its own voice, under the steps. */
+export const SERIES_CLOSING = 'Each step is sent only after the one before is in a block and succeeded. If a step fails or a condition no longer holds, nothing after it is sent.'
+
+/** A step's place in the series: `Step 2 of 6`. */
+export const stepName = (number: number, of: number): string => `Step ${String(number)} of ${String(of)}`
+
+const RISK_WORDS: Readonly<Record<RiskLevel, string>> = { low: 'Low risk', medium: 'Medium risk', high: 'High risk', severe: 'Severe' }
+
+/** A step's risk in words, the sheet's own table: a test holds it equal to `riskWord` of the view main builds. */
+export const riskWordOf = (risk: RiskLevel): string => RISK_WORDS[risk]
+
+/** The words of a step's contract score, like the operation's: `Contract L3 (Attila)`, `Contract not rated`. */
+export function stepScoreText (score: ConfirmView['operationScore']): string {
+  if (score === 'not rated') return 'Contract not rated'
+  return score.provider === undefined ? `Contract L${String(score.level)}` : `Contract L${String(score.level)} (${score.provider})`
+}
 
 /** The words of the operation's score: `Operation L3 (Attila)`, `Operation L3`, `Operation not rated`. */
 export function operationScoreText (score: ConfirmView['operationScore']): string {
