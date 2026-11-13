@@ -36,6 +36,7 @@ import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues, verifierNameOwner } from '../verifier/verifier-subsystem.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
+import { seedWeb3Grant } from '../builtin-web3/grants.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -132,6 +133,8 @@ export const integrationInstallSubsystem: Subsystem = {
       await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
+    // What the web3:// protocol the browser ships may use is recorded once, as an install's answer would have been.
+    seedWeb3Grant({ integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
     publishIntegrationInstall(ctx, install)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })
