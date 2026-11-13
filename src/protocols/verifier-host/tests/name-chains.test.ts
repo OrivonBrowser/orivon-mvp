@@ -158,9 +158,12 @@ describe('the outcome of a name', () => {
     await expect(chains.outcome('a.sol', stopped.signal)).rejects.toBeDefined()
   })
 
-  it('serves a name no resolver of the namespace has through the registry as not found, and does not serve one the engine takes', async () => {
-    const { registry } = chainsOver([row('.sol', 'r1'), { namespace: '.sol', kind: 'engine' }], { r1: NOTHING }, undefined, [defineProtocol(SOL, { resolvers: [] })])
-    await expect(registry.resolve('a.sol')).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('a.sol') })
+  it('serves a name no resolver of the namespace has through the registry as not found, whether or not the engine row follows, and serves none the engine would take', async () => {
+    for (const rows of [[row('.sol', 'r1')], [row('.sol', 'r1'), { namespace: '.sol', kind: 'engine' } as const]]) {
+      const { registry, chains } = chainsOver(rows, { r1: NOTHING }, undefined, [defineProtocol(SOL, { resolvers: [] })])
+      await expect(registry.resolve('a.sol')).rejects.toMatchObject({ failure: 'not-found', message: expect.stringContaining('a.sol'), said: 'No record was found for a.sol: Names r1 gave no usable answer.' })
+      expect((await chains.outcome('a.sol')).kind).toBe(rows.length === 1 ? 'stop' : 'engine')
+    }
   })
 })
 

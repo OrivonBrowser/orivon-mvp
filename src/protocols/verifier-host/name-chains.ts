@@ -214,7 +214,8 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
             return records
           }
           case 'stop': throw end.error
-          case 'engine': throw new ResolutionError('unavailable', `${name} is a name the browser's own networking takes, not one a name resolver serves`)
+          // A mount is a request that already reached this host, which the engine cannot serve: what the rows above it found is all there is to say.
+          case 'engine': throw new ResolutionError('not-found', `${name} is not one a name resolver serves: the rows above the browser's own networking found nothing for it`)
           case 'addresses': throw new ResolutionError('unavailable', `${name} is at the address of a server, which Orivon does not serve pages from`)
         }
       }
