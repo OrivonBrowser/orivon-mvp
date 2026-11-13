@@ -7,7 +7,6 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-install.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
@@ -16,7 +15,7 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { rowIds, seam, startInstall } from './install-seam-support.js'
-import { installedOutcomes, NAME_A, NAME_B, NAME_LAX, ORIGIN_A, ORIGIN_B, ORIGIN_LAX, ORIGIN_RESERVED, PROTOCOL_NAMES, protocolRows, startProtocolSites } from './protocol-support.js'
+import { addedGrants, installedOutcomes, NAME_A, NAME_B, NAME_LAX, ORIGIN_A, ORIGIN_B, ORIGIN_LAX, ORIGIN_RESERVED, PROTOCOL_NAMES, protocolRows, startProtocolSites } from './protocol-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
 const REPLACE_TITLE = 'Open fixproto:// addresses with'
@@ -42,14 +41,14 @@ it('a protocol is tested before it is added, listed under Protocols as the one t
       const reason = reserved?.refusals?.[0]
       check(`the install is refused for the scheme it may not serve (${JSON.stringify(reserved)})`, reserved?.outcome === 'refused' && reserved.refusals?.length === 1 && reason?.code === 'reserved-scheme')
       check(`the words say which scheme and why (${reason?.words})`, reason?.words === 'https is not an address scheme an integration can serve here: the internet or Orivon already uses it.')
-      check('nobody was asked, and nothing was written', await questionGone(app) && rowIds(userData).length === 0 && readStoredGrants(userData).length === 0)
+      check('nobody was asked, and nothing was written', await questionGone(app) && rowIds(userData).length === 0 && addedGrants(userData).length === 0)
 
       // ---- 2. a page that answers where the tests have it refuse is turned away the same way ----
       await startInstall(app, ORIGIN_LAX)
       const lax = (await waitFor(async () => (await installedOutcomes(running)).length === 2, 90_000)) ? (await installedOutcomes(app))[1] : undefined
       check(`it is refused for failing a test (${JSON.stringify(lax)})`, lax?.outcome === 'refused' && lax.refusals?.[0]?.code === 'conformance-failed')
       check(`the words name the code and how many tests failed (${lax?.refusals?.[0]?.words})`, lax?.refusals?.[0]?.words === `${NAME_LAX} did not pass the tests for PROTOCOL_0_1: 1 of 5 failed.`)
-      check('nobody was asked, nothing was written, and no host of it is left', await questionGone(app) && rowIds(userData).length === 0 && readStoredGrants(userData).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
+      check('nobody was asked, nothing was written, and no host of it is left', await questionGone(app) && rowIds(userData).length === 0 && addedGrants(userData).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
 
       // ---- 3. a working protocol is tested, asked about once, and added as the one that opens its scheme ----
       await startInstall(app, ORIGIN_A)
@@ -65,14 +64,15 @@ it('a protocol is tested before it is added, listed under Protocols as the one t
       const first = (await installedOutcomes(app))[2]
       check(`it is added (${JSON.stringify(first)})`, first?.outcome === 'installed' && first.ids?.length === 1)
       check(`its row is the one that opens fixproto, active (${JSON.stringify(protocolRows(userData))})`, JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'on']]))
-      const record = readStoredGrants(userData).find((candidate) => candidate.declarationId === 'fix')
+      const record = addedGrants(userData).find((candidate) => candidate.declarationId === 'fix')
       check(`its record holds the tests that passed (${JSON.stringify(record?.conformance)})`, record?.conformance?.passed === 5 && record.conformance.ran === 5 && record.conformance.failed.length === 0)
       check(`and the one grant of its type (${JSON.stringify(record?.grants)})`, record?.grants.length === 1 && record.grants[0]?.id === 'protocol' && record.grants[0].risk === 6 && record.grants[0].on)
 
       // ---- 4. the Integrations page lists it under Protocols, with the scheme it opens ----
       const page = await openIntegrations(app, chrome)
       check('the index has a row for Protocols', await indexRow(page, 'Protocols').count() === 1)
-      check('which counts one', await waitFor(async () => (await indexCount(page, 'Protocols').catch(() => '')) === '1', 20_000))
+      // The browser's own web3:// protocol is the other row.
+      check('which counts two', await waitFor(async () => (await indexCount(page, 'Protocols').catch(() => '')) === '2', 20_000))
       await openFromIndex(page, 'Protocols')
       check('the list names the scheme the row opens', await waitFor(async () => await page.locator('h3.group-head', { hasText: 'fixproto:// addresses' }).isVisible().catch(() => false), 20_000))
       check('and shows the protocol as the one in use', await waitFor(async () => await page.locator('.irow', { hasText: NAME_A }).locator('.default-badge').isVisible().catch(() => false), 20_000))
