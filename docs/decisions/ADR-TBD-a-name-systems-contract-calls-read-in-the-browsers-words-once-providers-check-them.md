@@ -53,8 +53,9 @@ mislabel a call but can never remove the High label or its two presses that the 
   publish it leaves every declaration dormant, which is the sheet of today.
 - A name system's description reads on the sheet only once a provider the person uses has checked it, and stops when its
   code, its implementation or the declaration changes.
-- A contract that delegates calls through anything but an ERC-1967 slot, or whose code holds a `DELEGATECALL` byte outside
-  PUSH data, cannot be declared, even when it is honest.
+- A contract that delegates calls through anything but an ERC-1967 slot, or whose code holds a `DELEGATECALL` or `CALLCODE`
+  instruction that can run (past PUSH data and code nothing can reach, the metadata trailer among it), cannot be declared, even
+  when it is honest.
 - The shapes are the browser's; a name system with an operation outside them waits for a browser release.
 - A name given only as its hash is not read in this version.
 
