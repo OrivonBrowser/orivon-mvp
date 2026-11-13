@@ -40,6 +40,8 @@ export type RunRefusalCode =
 export interface RunRefusal {
   readonly code: RunRefusalCode
   readonly words: string
+  /** The words of the same refusal in an update, for one whose words are about adding (`inUpdate`). */
+  readonly update?: string
 }
 
 const refusal = (code: RunRefusalCode, words: string): RunRefusal => ({ code, words })
@@ -88,11 +90,11 @@ export const conformanceFailed = (name: string, code: string, failed: number, ra
 
 /** `subject` is what was refused, as a sentence's start ("Its declaration of the contract at 0x1111...1111"), and `why` finishes it. Neither holds a word of the declaration. */
 export const contractDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
-  refusal('contract-declaration', `${name} was not added. ${subject} is refused: ${why}.`)
+  ({ ...refusal('contract-declaration', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 
 /** The same words for a declaration the chain does not bear out: what the person's node showed of the contract is not what the integration says. */
 export const contractCodeRefused = (name: string, subject: string, why: string): RunRefusal =>
-  refusal('contract-code', `${name} was not added. ${subject} is refused: ${why}.`)
+  ({ ...refusal('contract-code', `${name} was not added. ${subject} is refused: ${why}.`), update: `${name} was not updated, so nothing of this site was. ${subject} is refused: ${why}.` })
 
 /** `fn` is the first function of `code` that streams its result, in a group the component would provide. */
 export const componentStreams = (name: string, code: string, fn: string): RunRefusal =>
@@ -151,7 +153,7 @@ export function inUpdate (refused: RunRefusal): RunRefusal {
     case 'node-unchecked': return refusal('node-unchecked', 'This version of Orivon cannot test an integration of this site that runs as a page, so nothing of this site was updated.')
     case 'node-not-started': return refusal('node-not-started', 'Orivon could not start an integration of this site to test it, so nothing of this site was updated.')
     case 'node-not-stopped': return refusal('node-not-stopped', 'Orivon could not stop an integration of this site after testing it, so nothing of this site was updated.')
-    default: return refused
+    default: return refused.update === undefined ? refused : refusal(refused.code, refused.update)
   }
 }
 
