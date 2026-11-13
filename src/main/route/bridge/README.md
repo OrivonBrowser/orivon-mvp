@@ -12,7 +12,8 @@ Chromium would hand it, or straight to an address Chromium's resolver gave.
 |---|---|---|
 | `bridge-opener.ts` | The whole per-host decision, over the calls it is handed: onion refused, integration-path host to the chain's opener, held name refused, any other host to the computer's road; a 407 from the computer's proxy is counted, told to `onSignIn` and refused with the sentence for it | Durable: pure |
 | `direct-addresses.ts` | Which addresses a straight connection may be made to: public ones, and for a host the computer itself treats as local, any | Durable: pure |
-| `bridge-counts.ts` | What `orivon://report` says of the bridge: whether it listens, the name front's words for the integration-path hosts, the ordinary connections carried and made straight, each refusal word, the sign-ins met | Durable: pure |
+| `bridge-counts.ts` | What `orivon://report` says of the bridge: whether it listens, the name front's words for the integration-path hosts, the ordinary connections carried and made straight, each refusal word, the sign-ins met, and how many sessions were given the bridge's sign-in in advance and how many were not | Durable: pure |
+| `bridge-sheet.ts` | What the sheet over a tab says when a load in a session on the bridge fails with Chromium's tunnel or proxy code: the word the bridge noted for the host and port, or `carry` when it noted none, as a fixed sentence | Durable: pure |
 | `bridge-front.ts` | The listener assembled: `front.ts` with a secret of its own over the opener, the relay's carrier (`../name-relay/relay-opener.ts`, `createRelayCarrier`, `byName`) and the address rule | Tied to Node sockets, free of Electron |
 
 [`../listening-front.ts`](../listening-front.ts) keeps it listening (a start that fails is tried again with longer waits), as it does the name front.
@@ -41,6 +42,13 @@ name as local, and where it cannot be asked the answer is no: any doubt fails cl
 would reach it; the bridge cannot tell it from a name rebound to this computer. *Provisional*: stricter than Chromium, until a measured need shows a
 rule that tells the two apart. The rule is `createDirectAddresses`, with a test for each case.
 
+**An address answer is reached over the computer's road, so the computer's proxy sees the name.** A name a resolver answers with an address is dialled
+through the proxy the system names for that address, as `CONNECT <address>:<port>`, and the name is not in that line. It is in the TLS server name of an
+https request and in the `Host` header of a plain one, which cross the proxy in the clear as they would from Chromium: a proxy that inspects or logs either
+learns the name on every visit, and never resolves it. Refusing an address answer whose road is a proxy would close it at the cost of every such name
+behind a proxy, so the bridge carries it and this is written down as a boundary of this build (`docs/known-limitations.md`, the security model's row for
+the fronts). *Provisional*, until a need shows that a person would rather have the refusal.
+
 **What Chromium sends to no proxy, the bridge sends to none.** `<-loopback>` takes Chromium's own rule (`localhost`, `*.localhost`, the loopback and
 link-local addresses never go to a proxy) from the sessions, so that the bridge sees those requests, and `bypassesProxies` gives them back: the
 system is not asked about them and they are carried direct, as a page of the computer's own would have been, to the addresses Chromium's resolver gives
@@ -62,14 +70,28 @@ What the bridge never does is ask the proxy, or the system's script, about a nam
 answers a bridged `CONNECT` with is turned into a refusal in a fixed word, the counts record a sign-in, and `onSignIn` tells the mirror, which
 puts every session back on `{ mode: 'system' }` at once, so ordinary sites get Chromium's own sign-in prompt. A name on the integration path is
 then held, in the pending guard and the verifier name guard, with the page that says this network's proxy needs a sign-in
-(`../sign-in-hold.ts`). The mirror tries the bridge again at the next pass whose inputs differ from the ones it was carrying.
+(`../sign-in-hold.ts`). The bridge stays off for that setting of the computer for the rest of the run: the proxy that asked once asks again, and a
+bridge tried each time a pass differs would send a name on the integration path through a proxy that cannot pass. A setting of the computer that is
+another one (its proxy or its script changed) is tried again, and the sheet over a bridged tab says so in the same words (`BRIDGE_SIGN_IN`).
 
-**A request of main's own has its sign-in given in advance.** A page signs in to the bridge through the application's `login` event; `net.fetch`
-and `Session.fetch` raise none, so the bridge's 407 would end every request Orivon makes from main (an update check, a report, a score file)
+**A load that fails in a session on the bridge is explained by the bridge, not by a tunnel.** A `CONNECT` the bridge answers with a refusal loses its
+body in Chromium, and the load ends with the code for a tunnel or a proxy that did not connect, so the sheet's usual words ("the tunnel did not carry
+this page") are false in a session that has none. The bridge notes the fixed word of each refusal for its host and port for half a minute (the relay's
+`RelayFailures`, kept across a restart of the listener), and the sheet for a session last set to the bridge (`bridge-sheet.ts`) says that word's
+sentence, or a plain one when none was noted. A word that names a setting is not offered for a report; the plain one is.
+
+**A request of main's own has its sign-in given in advance, and waits for it.** A page signs in to the bridge through the application's `login` event;
+`net.fetch` and `Session.fetch` raise none, so the bridge's 407 would end every request Orivon makes from main (an update check, a report, a score file)
 in a session set to it. Chromium keeps a proxy's credentials once it has them and sends them with every later request, so
-[`../bridge-priming.ts`](../bridge-priming.ts) makes one request in each session as it is set to the bridge, to a host the bridge refuses itself
-(`BRIDGE_PRIMING_HOST`: it asks no road, counts nothing, and no site has the name), and answers its challenge as a page's is answered. A request
-of main's own made in a session before that ends still meets the 407.
+[`../bridge-priming.ts`](../bridge-priming.ts) makes one request in a session whenever its setting is sent to it as the bridge's: a new session, a session
+that moves to the bridge, and the re-send after Chromium's network service restarted and forgot the credentials. The request goes to a host the bridge
+refuses itself (`BRIDGE_PRIMING_HOST`: it asks no road, counts nothing, and no site has the name), and its challenge is answered as a page's is answered.
+Requests of main's own made in the session meanwhile wait in [`../priming-gate.ts`](../priming-gate.ts), from before the setting is sent until the
+priming ends (at most 15 s, then they go on as they would have); a page's request does not wait, since it signs in itself, and neither does the priming
+request. The hold of a new session and the hold of a network service restart ask the gate when they let a request go, because their handlers were
+composed with the request before the gate was on the session; the restart's own re-send exempts the priming request from its wait, which would
+otherwise wait for the re-send it is part of. A priming that fails (the request errors or is answered 407) is counted in `BridgeReading` and leaves the
+session as it was: a tab still signs in for itself, and a request of main's own in that session meets the 407.
 
 **The bridge costs what any local proxy costs.** Chromium sends no HTTP/3 through a proxy that carries TCP only; it opens at most 32 connections at
 once to one proxy, where it would open up to 6 for each site and 256 in all; and Orivon's main process carries every byte of every site on it

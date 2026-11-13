@@ -62,7 +62,13 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   proxy answers a connection with 407, every session goes back to the system's own setting at once, so ordinary sites work with
   Chromium's own sign-in, and a name the verifier serves cannot open there: the tab says this network's proxy needs a sign-in Orivon
   cannot pass on. To open the names, give the proxy a manual setting that lists `*.eth` and the other suffixes Orivon serves among
-  its exceptions (the hosts that bypass it), or turn a tunnel on. The bridge is tried again when the setting changes.
+  its exceptions (the hosts that bypass it), or turn a tunnel on. The bridge is not tried again for that setting for the rest of the run,
+  and is tried when the setting changes.
+
+  **A name that a name resolver answers with an address is still named to the computer's proxy.** The address is reached over the computer's own
+  network path like any site's, so through a proxy the proxy sees the address it is asked to connect to and, in the TLS server name or the plain
+  http `Host` header, the name; it never resolves the name. A proxy that inspects or logs either learns the name on every visit, behind the bridge and
+  behind a copy of the setting alike. A tunnel keeps it out.
 - **Behind a proxy, the proxy looks up the names you open, unless you turn on "Look up site addresses in Orivon, not in your
   proxy" (Settings > Privacy and network, off by default).** The proxy then learns each site's name when a secure connection starts,
   and finds the address with its own DNS. With the setting on, Orivon looks the name up itself over HTTPS with your Secure DNS
