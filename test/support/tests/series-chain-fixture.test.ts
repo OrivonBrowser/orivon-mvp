@@ -140,8 +140,10 @@ describe('mining', () => {
     expect(await ask(running, 'eth_blockNumber')).toBe(hex(HEAD + 1))
     const found = await receipt(running, hash as string)
     expect(found).toMatchObject({ transactionHash: hash, blockNumber: hex(HEAD + 1), status: '0x1', gasUsed: '0x5248', effectiveGasPrice: '0x3b9aca00', from: FIRST.address.toLowerCase(), to: TARGET })
-    await ask(running, 'eth_sendRawTransaction', await sign(SECOND, 5, STEP_TWO))
+    const next = await ask(running, 'eth_sendRawTransaction', await sign(SECOND, 5, STEP_TWO)) as string
     expect(running.head).toBe(HEAD + 2)
+    expect(await receipt(running, hash as string)).toMatchObject({ blockNumber: hex(HEAD + 1) })
+    expect(await receipt(running, next)).toMatchObject({ blockNumber: hex(HEAD + 2) })
     expect(running.mined.map((each) => each.block)).toEqual([HEAD + 1, HEAD + 2])
   })
 
