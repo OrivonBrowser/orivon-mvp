@@ -21,6 +21,7 @@ import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createReleasesOwed } from '../integrations/releases-owed.js'
 import { mappedBy } from '../integrations/restart-offer.js'
+import { systemLinkAppsOf } from '../os/system-link-apps.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../dashboard/widget-entries.js'
@@ -66,7 +67,9 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     const publisher = createPublisherReader({ nameOwner: verifierNameOwner, dnslinkValues: verifierDnslinkValues })
     const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
-    const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
+    // A scheme whose links the system hands to a program is not claimed by a protocol integration until the person says so.
+    const systemApp = systemLinkAppsOf(ctx.app)
+    const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), systemApp })
     const installDeps = {
       loader,
       integrations,
@@ -91,6 +94,7 @@ export const integrationInstallSubsystem: Subsystem = {
         return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
       },
       ask: askCaller,
+      systemApp,
       agentSwitch: { isOn: agentsOn, turnOn: () => { setAgentsOn(true) } },
       // Read at the moment of the offer: the wallet's codes are installed after the standards.
       replaceOffer: async (rows, caller, signal) => {

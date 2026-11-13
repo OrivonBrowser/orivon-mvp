@@ -254,6 +254,15 @@ describe('an orivon:open link that names a scheme an integration claims', () => 
     expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
   })
 
+  it('is refused while the scheme is claimed only for the pages one site opens, which no link from outside the browser may reach', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
+    expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
+    expect(parseOrivonLink('orivon:open?u=mynet://0xabc:1/page')).toBeUndefined()
+    expect(openableOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
+    claim()
+    expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toEqual({ target: 'mynet://hello/page' })
+  })
+
   it('keeps every refusal it has for the schemes it always read: a path that climbs, an escaped separator, a qualifier that is not digits, another scheme', () => {
     claim()
     for (const link of ['orivon:open?u=mynet://hello/../x', 'orivon:open?u=mynet://hello/a%252Fb', 'orivon:open?u=mynet://hello:abc/x', 'orivon:open?u=mynet://hello:1:2/x', 'orivon:open?u=othernet://hello/', 'orivon:open?u=ipfs://hello:1/']) {

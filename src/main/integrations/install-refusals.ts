@@ -31,6 +31,7 @@ export type RefusalCode =
   | 'reserved-scheme'
   | 'claimed-scheme'
   | 'bad-scheme'
+  | 'too-many-schemes'
   | 'account-reach'
   | 'payment-route'
   | 'wallet-coin'
@@ -211,6 +212,10 @@ export const claimedScheme = (scheme: string, by: string): Refusal =>
 
 export const badScheme = (scheme: string): Refusal =>
   refusal('bad-scheme', `${JSON.stringify(scheme)} cannot be the scheme of an address: it must be a lower-case letter, then lower-case letters and digits, at most 31 characters.`)
+
+/** A protocol that lists more schemes than the question that asks about them can name one by one. */
+export const tooManySchemes = (name: string, count: number, most: number): Refusal =>
+  refusal('too-many-schemes', `${name} lists ${String(count)} address schemes, and an integration may list at most ${String(most)}, so that the question that asks about them can name each one.`)
 
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)

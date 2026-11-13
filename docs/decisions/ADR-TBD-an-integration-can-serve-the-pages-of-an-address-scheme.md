@@ -44,14 +44,20 @@ nothing in serving, trust or Settings branches on where a row came from.
 - web and browser schemes, and every scheme starting `orivon`;
 - Chromium's own schemes, and schemes the external-link gate never hands out;
 - the link schemes read with a grammar of their own;
-- IANA's permanent schemes;
+- IANA's permanent and provisional schemes, except `web3` (a built-in row ships for it) and `ar` (the Arweave team's own registration), and the schemes Orivon registers itself;
 - the schemes a built-in descriptor serves, for as long as one does.
 
 **Link schemes.** `link-scheme` declarations install, as their documentation says: one active row per scheme, Ask
 each time until the person picks an app. While a scheme is claimed, its `link-scheme` rows receive no links.
 
+**Taking schemes.** A protocol lists at most eight schemes, which the install, update and on-the-fly checks enforce, so
+that the question that asks about them names every one. Each scheme is asked about alone: one another row serves asks the
+replace question, and one whose links an app opens now, the program the system hands them to or an app the person chose,
+starts idle and asks before its links open in the browser through the integration instead. Nothing is claimed unseen.
+
 **On the fly.** A site's on-the-fly protocol serves its scheme only for the pages opened from that site, while the
-site is open.
+site is open. Its Add to browser press is acted on only after the person's own click or key press in that tab, and only
+while no installed or built-in row serves the scheme.
 
 **First users.** `web3://` (ERC-6860, Ethereum mainnet) is the first built-in row, `builtin:web3`: a page-hosted
 integration bundled with the browser, as the built-in AI agent is, reading Ethereum only through
@@ -142,7 +148,7 @@ Using it unchanged keeps one rule, in one place, for every protocol.
 - A page served through a protocol row can reach Level 4 when its integration is judged Web3 and its address is judged
   4. The level then rests on the provider's judgement of the integration as much as on the page's own.
 - A name kept offchain (CCIP-Read) does not open through `builtin:web3`, as through any integration.
-- The reserved list grows with IANA's permanent schemes. It is a pinned snapshot, refreshed with the TLD list.
+- The reserved list grows with IANA's permanent and provisional schemes. It is a pinned snapshot, refreshed with the TLD list.
 - On-the-fly protocols need a per-tab scope token stamped by the shell. This is one more header the shell owns.
 
 **Owed by the release.**

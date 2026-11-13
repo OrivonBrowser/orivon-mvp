@@ -16,7 +16,7 @@ import { dialogCallerFor } from '../install/dialog-caller.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
-import { createReplaceUses } from '../integrations/replace-uses.js'
+import { replaceUsesFor } from '../integrations/replace-uses-wiring.js'
 import { isTurnedOff, turnedOffReason } from '../integrations/turned-off.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { integrationMarkFacts } from '../integrations/integration-marks.js'
@@ -155,7 +155,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   }
   const integrations = ctx.integrations
-  const replaceUses = createReplaceUses({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), ask: async (caller, spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec) })
+  const replaceUses = replaceUsesFor(ctx, integrations)
   const health = ctx.integrationHealth
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.

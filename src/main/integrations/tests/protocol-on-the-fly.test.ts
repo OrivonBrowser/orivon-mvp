@@ -5,7 +5,7 @@ import type { ProtocolScopes } from '../../../integrations/protocol-scopes.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { OnTheFly, OnTheFlyOffer } from '../on-the-fly.js'
-import { addToBrowserScheme, createProtocolOffer, protocolOfferQuestion, withProtocolScopes } from '../protocol-on-the-fly.js'
+import { addToBrowserScheme, createProtocolOffer, protocolOfferQuestion, scopeToAdd, withProtocolScopes } from '../protocol-on-the-fly.js'
 
 const ORIGIN = 'https://fixa.eth'
 const PRINCIPAL = 'integration:https://fixa.eth#fix'
@@ -110,6 +110,32 @@ describe('the Add to browser link', () => {
     expect(addToBrowserScheme('https://a.b.fixproto.orivon/#orivon-add-to-browser')).toBeUndefined()
     expect(addToBrowserScheme('http://hello.fixproto.orivon/#orivon-add-to-browser')).toBeUndefined()
     expect(addToBrowserScheme('not a url')).toBeUndefined()
+  })
+})
+
+describe('what may raise the Add to browser question', () => {
+  function held (): { scopes: ProtocolScopes, ask: (over?: { tab?: number, served?: boolean, personInput?: boolean }) => unknown } {
+    const scopes = scopesTable()
+    scopes.open(site, 7)
+    return { scopes, ask: (over = {}) => scopeToAdd('fixproto', over.tab ?? 9, { scopes, servedByRow: () => over.served === true, personInput: over.personInput ?? true })?.origin }
+  }
+
+  it('is the scope a tab outside every scope pressed, with a click or a key the person just made in that tab', () => {
+    expect(held().ask()).toBe(ORIGIN)
+  })
+
+  it('is nothing when the fragment was set with no click or key of the person, as a page that opened the tab can set it', () => {
+    expect(held().ask({ personInput: false })).toBeUndefined()
+  })
+
+  it('is nothing for a scheme an installed or built-in row serves, whose pages can name the fragment too', () => {
+    expect(held().ask({ served: true })).toBeUndefined()
+  })
+
+  it('is nothing in a tab inside the scope, which has pages of its own, and nothing for a scheme with no scope', () => {
+    const { scopes, ask } = held()
+    expect(ask({ tab: 7 })).toBeUndefined()
+    expect(scopeToAdd('otherproto', 9, { scopes, servedByRow: () => false, personInput: true })).toBeUndefined()
   })
 })
 
