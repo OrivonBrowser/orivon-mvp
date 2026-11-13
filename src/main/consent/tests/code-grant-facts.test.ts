@@ -55,6 +55,22 @@ describe('codeFactsOf', () => {
     expect(facts?.answeredBy.broadcast?.name).toBe('Helios')
   })
 
+  it('names the browser\'s own provider for the series group of ETH_0_1, which an installed provider that declares the code never answers', () => {
+    const service = createStandardsService()
+    service.providers.add(provider('crypto', ['ETH_0_1'], 'Another Crypto', 'a hidden page'))
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.series).toBeUndefined()
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.sign?.name).toBe('Another Crypto')
+    service.providers.add({ ...provider('own', ['ETH_0_1'], 'Orivon Ethereum'), groups: { ETH_0_1: ['series'] } }, { core: true })
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.series?.name).toBe('Orivon Ethereum')
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.sign?.name).toBe('Another Crypto')
+  })
+
+  it('tells a site what the series group teaches and says nothing of what it sends out beside it', () => {
+    const facts = codeFactsOf(createStandardsService())('ETH_0_1')
+    expect(facts?.learns.series).toBe('the transactions of each series you confirm, and how each ended: its hash, its block, what it cost, and which of the site\'s conditions no longer held')
+    expect(facts?.sends?.series).toBeUndefined()
+  })
+
   it('reads the providers of the module that defines a profile, never of the profile', () => {
     const service = createStandardsService()
     service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
