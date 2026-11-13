@@ -17,15 +17,16 @@ import { NodeCallFailed } from './node-asker.js'
 import type { NodeAsker } from './node-asker.js'
 import { checkUrl } from './url-fence.js'
 
-/** The pointer kinds an ENS contenthash can name, which is all a resolver's default may name. */
-const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave'])
+/** The pointer kinds an ENS contenthash can name, and a contract that serves a site through web3://: all a resolver's default may name. */
+const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave', 'web3'])
 
 /** What a resolver writes a default as (`NAMES_0_1`'s `ownerDefault.type`), and the text record parser and prefix that read it. */
 const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, readonly prefix: string }>> = {
   ipfs: { text: 'ipfs', prefix: 'ipfs://' },
   ipns: { text: 'ipfs', prefix: 'ipns://' },
   bzz: { text: 'bzz', prefix: 'bzz://' },
-  arw: { text: 'arw', prefix: 'ar://' }
+  arw: { text: 'arw', prefix: 'ar://' },
+  web3: { text: 'web3', prefix: 'web3://' }
 }
 
 const HOST_NAME = /^[a-z0-9.-]{1,253}$/

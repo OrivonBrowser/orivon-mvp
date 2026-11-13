@@ -41,10 +41,10 @@ function randomId (): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 }
 
-/** The client of one call: Ethereum is read through the call's own `use`, and what the person's nodes are told is filed under it. */
+/** The client of one call: Ethereum and the names are read through the call's own `use`, and what the person's nodes and name services are told is filed under it. */
 function clientFor (context: IntegrationCallContext): Web3Client {
   const chain = chainOver({ use: context.use })
-  return createWeb3Client({ chain, names: namesOver(chain) })
+  return createWeb3Client({ chain, names: namesOver(chain, context.use) })
 }
 
 const text = (words: string): Uint8Array => new TextEncoder().encode(words)

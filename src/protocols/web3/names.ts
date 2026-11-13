@@ -1,6 +1,6 @@
-// ERC-6821: a .eth name in the host of a web3:// address stands for a contract, by its `contentcontract` text record, else its
-// address record. The client resolves only that host name, and only through the `Web3Names` it is handed: a name in a path argument
-// or in a next-chunk address is never looked up, because a lookup is a request to servers a page chose.
+// ERC-6821: a name in the host of a web3:// address stands for a contract, by the contract record its name service holds, else (for a
+// name that has an address record) its address record. The client resolves only that host name, and only through the `Web3Names` it
+// is handed: a name in a path argument or in a next-chunk address is never looked up, because a lookup is a request to servers a page chose.
 
 import { toChecksumAddress, ZERO_ADDRESS, isHexAddress } from './eth-address.js'
 import { Web3Error } from './errors.js'
@@ -15,8 +15,8 @@ export interface NameRecords {
 
 export interface Web3Names {
   /**
-   * The records of `name` (lower case, under `.eth`) at `block`: the `contentcontract` text record and the address record, the
-   * address only needed when the text record is empty. Null when the name has no resolver. It never follows an offchain lookup; a
+   * The records of `name` (lower case) at `block`: the contract record and the address record, the address only needed when the
+   * contract record is empty. Null when the name has no resolver. It never follows an offchain lookup; a
    * resolver that asks for one rejects with `ChainError('offchain')`. Other failures reject with a `ChainError`.
    */
   resolve: (name: string, query: { readonly block: number, readonly signal?: AbortSignal }) => Promise<NameRecords | null>
@@ -30,22 +30,22 @@ export interface Contract {
   readonly via: 'address' | 'contentcontract' | 'addr'
 }
 
-/** The name in the form ENS hashes, or null when it cannot be an ENS name under `.eth`: lower case, a label or more before `.eth`, each label 1 to 63 letters, digits, hyphens or underscores. */
-export function normalizeEthName (text: string): string | null {
+/** The name as its name service takes it, or null when it cannot be a name of any: lower case, two labels or more, each 1 to 63 letters, digits, hyphens or underscores, the last with no underscore and not all digits. */
+export function normalizeName (text: string): string | null {
   const name = text.toLowerCase()
-  if (name.length > 253) return null
-  return /^(?:[a-z0-9_-]{1,63}\.)+eth$/.test(name) ? name : null
+  if (name.length > 253 || !/^(?:[a-z0-9_-]{1,63}\.)+[a-z0-9-]{1,63}$/.test(name)) return null
+  return /^[0-9]+$/.test(name.slice(name.lastIndexOf('.') + 1)) ? null : name
 }
 
-/** The host this build opens: an address, or a name under `.eth`. Another name service is refused. */
+/** The host this build opens: an address, or a name of any namespace. Whether a name service answers for the namespace is for the name step to find out. */
 export function openableHost (host: Host): Host {
   if (host.hostKind === 'address') return host
-  const name = normalizeEthName(host.host)
-  if (name === null) throw invalid('name-service', { suffix: host.host.includes('.') ? host.host.slice(host.host.lastIndexOf('.')).slice(0, 64) : '' })
+  const name = normalizeName(host.host)
+  if (name === null) throw invalid('name-service')
   return { hostKind: 'name', host: name }
 }
 
-/** The value of a `contentcontract` record: an address, `eth:` and an address, `es-m:` and an address (EthStorage), or another ERC-3770 chain, which is refused. */
+/** The value of a contract record: an address, `eth:` and an address, `es-m:` and an address (EthStorage), or another ERC-3770 chain, which is refused. */
 export function parseContentContract (value: string): { kind: 'ethereum' | 'ethstorage', address: string } {
   if (isHexAddress(value)) return { kind: 'ethereum', address: toChecksumAddress(value) }
   const prefixed = /^([A-Za-z0-9-]+):(0x[0-9a-fA-F]{40})$/.exec(value)

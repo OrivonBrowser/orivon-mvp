@@ -11,6 +11,7 @@ import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
+import { loadsFromSource } from './builtins/loading.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, ENS_FIRST_WORDS, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf, pinnedFirstId, withPinnedFirst } from '../../integrations/registry-model.js'
@@ -245,10 +246,10 @@ export function headingFor (type: IntegrationType, key: string, modules: readonl
 
 /**
  * The keys a type's rows are listed under even before any row answers them, so an unserved code is visible, and so is a
- * record type no source gathers yet (Loading draws it as 'no source yet').
+ * record type no source gathers yet (Loading draws it as 'no source yet'). A record type no load takes from a source is not one.
  */
 export function expectedKeys (type: IntegrationType, modules: readonly ModuleFacts[]): string[] {
-  if (type === 'data-gathering') return RECORD_TYPES.map((definition) => definition.recordType)
+  if (type === 'data-gathering') return RECORD_TYPES.map((definition) => definition.recordType).filter(loadsFromSource)
   if (KEY_KIND_BY_TYPE[type] !== 'code') return []
   const keys: string[] = []
   for (const module of modules) {

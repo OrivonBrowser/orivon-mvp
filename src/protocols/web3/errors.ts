@@ -4,7 +4,7 @@
 /**
  * invalid-url: the address cannot be read as a web3:// address, or one of its parts cannot be sent.
  * unsupported-chain: the address or the name's record points at a chain other than Ethereum mainnet.
- * name-not-found: the .eth name has no resolver, no record, or a zero address.
+ * name-not-found: the name has no resolver, no web3:// record, or a zero address.
  * no-contract: the address holds no code.
  * reverted: a call the page needs reverted.
  * bad-answer: the node or the contract answered something that is not what the protocol says.

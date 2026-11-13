@@ -122,8 +122,10 @@ The `web3://` protocol that comes with the browser is a row of the same kind (`b
 `web3`, origin `web3.orivon.invalid`), and everything above holds for it. Its page is bundled from [`src/builtin-web3/`](../../src/builtin-web3/)
 when the browser is built, with a manifest that declares it as any site that offers a protocol would, and the files are pinned and
 embedded the way the agent's are (one shared assembly, [`src/main/shipped-bundle/`](../../src/main/shipped-bundle/)). It reads Ethereum
-only through `ETH_NET_0_1_READONLY`, as the call it is answering was handed that code, so it reads from the Ethereum nodes the person
-chose and a node that is off is a node it does not use; with none answering, its row says "no Ethereum node". Serving, trust and
+only through `ETH_NET_0_1_READONLY` and names only through `NAMES_0_2_READONLY`, as the call it is answering was handed those codes, so it
+reads from the Ethereum nodes the person chose, and from the name service the person has for a name's namespace, and a node that is off
+is a node it does not use; with none answering, its row says "no Ethereum node" or "no name resolver". A name in an address stands for the
+contract of its `web3` record, whichever name system holds it, and no lookup is followed offchain. Serving, trust and
 Settings never name it and never ask whether a protocol row is built in: a protocol a site offers for `web3` is added beside it, made
 the one in use by the same question and the same two presses, and then serves the same pages and is listed the same way
 (`test/integrations/e2e-web3-protocol-parity.test.ts`).
@@ -303,7 +305,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
-| `builtin:web3` | Protocol (exclusive), `web3` | provides `PROTOCOL_0_1` for `web3`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:web3` | Protocol (exclusive), `web3` | provides `PROTOCOL_0_1` for `web3`, uses `ETH_NET_0_1_READONLY` and `NAMES_0_2_READONLY` | its row in the registry |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
