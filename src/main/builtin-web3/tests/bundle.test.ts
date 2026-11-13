@@ -1,5 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
+import { runInNewContext } from 'node:vm'
+import { RECORDED, pieceBytes, pieceHash as heldHash } from '../../../protocols/web3/ethstorage/tests/recorded-pieces.js'
 import { builtinWeb3Bundle, checkWeb3Script } from '../../../../scripts/builtin-web3-bundle.js'
 import { WEB3_DECLARATION, WEB3_ETHSTORAGE_WORKER_PATH, WEB3_ORIGIN, WEB3_SCRIPT_PATH } from '../../../builtin-web3/declaration.js'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
@@ -85,11 +87,21 @@ describe('the scripts the build makes from the source', () => {
     expect((await resolveVerifiedBundle(embeddedStorage(made), WEB3_ORIGIN)).ok).toBe(true)
   }, 60_000)
 
-  it('is a worker that carries the KZG library and the trusted setup and can reach nothing at all', async () => {
+  it('is a worker that carries the KZG library and the trusted setup, can reach nothing at all, and answers a piece with the hash Ethereum holds for it', async () => {
     const worker = (await builtinWeb3Bundle(ROOT)).files[WEB3_ETHSTORAGE_WORKER_PATH] ?? ''
     expect(worker.length).toBeGreaterThan(100_000)
     for (const reach of [...REACHES, 'fetch(', 'new Worker(']) expect(worker.includes(reach), `the worker names ${reach}`).toBe(false)
-  }, 60_000)
+    const posted: unknown[] = []
+    // The scope of a worker as a browser makes it: this realm's byte arrays (so the piece posted in is one to the script) and its text codecs.
+    const scope: Record<string, unknown> = { postMessage: (message: unknown) => { posted.push(message) }, Uint8Array, TextEncoder, TextDecoder }
+    scope['self'] = scope
+    runInNewContext(worker, scope, { timeout: 30_000 })
+    const piece = RECORDED['index.html']
+    ;(scope['onmessage'] as (event: { data: unknown }) => void)({ data: { id: 3, piece: pieceBytes(piece) } })
+    const [answer] = posted as [{ id: number, hash: Uint8Array }]
+    expect(answer.id).toBe(3)
+    expect(Buffer.from(answer.hash.subarray(0, 24))).toEqual(Buffer.from(heldHash(piece)))
+  }, 90_000)
 
   it('is refused by the build when what the page answers is not what the scheme file says', async () => {
     const wrong = 'window.orivonIntegration.provide("PROTOCOL_0_1", { canonical: async () => ({ name: "x", refusal: null }), mount: async () => ({ mountId: "1", identity: "x", problem: null, detail: null }), read: async () => ({}) })'

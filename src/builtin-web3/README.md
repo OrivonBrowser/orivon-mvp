@@ -14,6 +14,7 @@ Ethereum and ENS under it.
 | `row.ts` | The three functions of `PROTOCOL_0_1`: `canonical`, `mount` and `read`, each given the Ethereum reads of its own call; the mounts the page holds under ids only it can read back; a failure that is the address's or the contract's as a page that says so |
 | `chain.ts` | The client's `Web3Chain` over `ETH_NET_0_1_READONLY`: the block a mount fixes, a call and the code at an address, each at that block |
 | `names.ts` | The one name lookup, keyed by the namespace a host ends in: a `.eth` name's `contentcontract` text record, else its address, through ENS's Universal Resolver |
+| `ethstorage.ts`, `ethstorage-worker.ts` | The page's EthStorage: on while the integration holds the network, asking EthStorage's server through the page's `fetch`; and the worker script that hashes each piece |
 | `pages.ts`, `host.ts` | The one document and the script it loads, which hands `row.ts` to the browser |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; `host.ts` is the only file that
@@ -21,10 +22,12 @@ touches `window`. Durable: nothing here would change with the engine.
 
 **What it depends on.** [`../contracts/`](../contracts/) for the types of the host surface and of the declaration,
 [`../integrations/reserved-origin.ts`](../integrations/reserved-origin.ts) for the name its origin is built from,
-[`../protocols/web3/`](../protocols/web3/) for the client, and `@noble/hashes` (keccak-256) bundled into the script. None is a native module.
+[`../protocols/web3/`](../protocols/web3/) for the client, and `@noble/hashes` (keccak-256) bundled into the script. The worker script carries
+`micro-eth-signer` and the trusted setup. None is a native module.
 
 **What it must never import.** `electron`, anything under `../main/`, `../trust/` or `../protocols/verifier-host/`, or a module that
-reaches a network. The script is bundled alone and a test fails the build when it names a way out (`fetch`, a socket, `importScripts`, a worker).
+reaches a network. The page script is bundled alone and a test fails the build when it names a way out other than the one `fetch` of `ethstorage.ts` and the
+one worker it starts; the worker script is bundled alone and a test fails the build when it names any.
 
 **Owner stream.** `ens-ipfs`.
 
@@ -48,3 +51,13 @@ so a name kept offchain reverts with its lookup, which is refused with words tha
 
 **Safe block, else latest.** A mount fixes the newest block the node calls safe, so a reorganisation does not take back what a page
 showed; a node with no such block gives the latest. The identity of the mount names that block.
+
+**EthStorage is on while the integration holds the network, and that is nothing the page decides.** `ethstorage.ts` reads `surface.net`,
+which the browser hands a page integration only when its type reaches the network and it holds that reach, so a copy of this bundle
+installed from a site and this row differ exactly where their grants differ. Without the network the page has no way to ask EthStorage's
+server, and a file kept there answers that EthStorage files are turned off. The page keeps no setting of its own: the person has no place to
+change one, because Settings draws a switch only for the grants an integration declares as optional and the hidden page has no panel.
+
+**The worker is a file of the bundle, so it is pinned with it.** The hidden page starts `ethstorage-worker.js` from its own origin like
+any file of the bundle, and nothing else starts a worker. The KZG library and the 800 KB trusted setup live in that file alone, so a
+page that opens no EthStorage file never loads them.
