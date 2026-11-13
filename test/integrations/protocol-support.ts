@@ -1,6 +1,8 @@
 // What the specs of a protocol integration share: the sites that offer one for `fixproto://`, how they are served, and the rows the
 // registry holds of the type.
 import type { ElectronApplication } from 'playwright'
+import { WEB3_DECLARATION_ID } from '../../src/builtin-web3/declaration.js'
+import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
@@ -34,6 +36,9 @@ export async function startProtocolSites (): Promise<Rig> {
 /** What the registry holds of the protocols, as `[name, scheme, state]`, in the order of their rows. */
 export const protocolRows = (userData: string): Array<[string, string, string]> =>
   readInstalledEntries(userData).filter((entry) => entry.type === 'protocol').sort((a, b) => a.order - b.order).map((entry) => [entry.name, entry.key, entry.state])
+
+/** The grant records of what a person added: the browser's own web3:// protocol holds a record from the first start, and an install never makes or changes it. */
+export const addedGrants = (userData: string): ReturnType<typeof readStoredGrants> => readStoredGrants(userData).filter((record) => record.declarationId !== WEB3_DECLARATION_ID)
 
 interface InstallHook { readonly outcomes: Array<{ outcome: string, ids?: readonly string[], refusals?: ReadonlyArray<{ code: string, words: string }> }> }
 

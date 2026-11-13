@@ -9,7 +9,6 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-protocol-addresses.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
-import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { startAppServer, type AppServer } from '../app-behaviours/app-behaviour-support.js'
 import { fixtureLinkSchemeSiteFiles } from '../apps/integrations/fixture-link-scheme/site.mjs'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
@@ -23,7 +22,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { rowIds, startInstall } from './install-seam-support.js'
-import { installedOutcomes, NAME_A, ORIGIN_A, protocolRows, SITE_A } from './protocol-support.js'
+import { addedGrants, installedOutcomes, NAME_A, ORIGIN_A, protocolRows, SITE_A } from './protocol-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
 const HTML = 'text/html; charset=utf-8'
@@ -88,7 +87,7 @@ it('[app:protocol-address-opens-from-every-path] an address in a scheme a protoc
       const reason = refused?.refusals?.[0]
       check(`its install is refused (${JSON.stringify(refused)})`, refused?.outcome === 'refused' && refused.refusals?.length === 1 && reason?.code === 'claimed-scheme')
       check(`the words say which scheme and which integration opens it (${reason?.words})`, reason?.words === `fixproto: links open in the browser through ${NAME_A}, which serves fixproto:// addresses, so no app can take them.`)
-      check('nobody was asked, and only the protocol was written', await questionGone(app) && rowIds(userData).length === 1 && readStoredGrants(userData).length === 1)
+      check('nobody was asked, and only the protocol was written', await questionGone(app) && rowIds(userData).length === 1 && addedGrants(userData).length === 1)
 
       // ---- 3. typed in the address bar: the endpoint sends the tab to the protocol's own spelling of the name, the bar shows the address, nothing is asked about another program ----
       await clickAddressBarRetrying(chrome, 'fixproto://Hello/')

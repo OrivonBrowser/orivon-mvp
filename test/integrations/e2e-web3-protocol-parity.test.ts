@@ -1,0 +1,160 @@
+// The web3:// protocol the browser comes with and a site that offers the same protocol are one thing to the browser: built in means only
+// added already. A test site serves the exact files the browser bundles, under a manifest that declares the same integration, and is added
+// beside the built-in row, which Keep leaves in use. Then the site's row is made the one in use, and the pages of the same addresses, read
+// from the same node, come back with the same status, headers and body, the list shows the two rows with the same controls and health in
+// the same states, and their pages tell the same sections and the same uses.
+//   - not here: the level a page shows, the note that caps it and the hold, which a Web3 Score provider's verdict on each integration
+//     decides the same way (they are the specs of the trust code, which this one does not duplicate).
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-parity.test.ts
+import { fileURLToPath } from 'node:url'
+import type { ElectronApplication, Page } from 'playwright'
+import { afterAll, beforeAll, expect, it } from 'vitest'
+import { builtinWeb3Bundle } from '../../scripts/builtin-web3-bundle.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { WEB3_DECLARATION, web3Manifest } from '../../src/builtin-web3/declaration.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { EMPTY_ADDRESS, MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { builtIn, describeBuiltIns, entryPath, openIntegrations, rowFacts } from '../support/integrations-page-support.js'
+import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { findChrome, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+import { startWeb3Chain } from '../support/web3-chain-fixture.js'
+import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { seam, startInstall } from './install-seam-support.js'
+import { installedOutcomes } from './protocol-support.js'
+import { probe, shownPage } from './protocol-serving-support.js'
+import { ETHEREUM_CODE, originOf, WEB3_HEADING, WEB3_ROW_ID, WEB3_ROW_NAME } from './web3-protocol-support.js'
+
+const ROOT = fileURLToPath(new URL('../../', import.meta.url))
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 16 + DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 4 + 600_000
+const SITE = 'web3twin.eth'
+const ORIGIN = `https://${SITE}`
+const TWIN_ROW_ID = `${ORIGIN}#${WEB3_DECLARATION.id}`
+const ETHEREUM_NODE = { ...builtIn('Test node', 'network-node', ETHEREUM_CODE), provides: [ETHEREUM_CODE] }
+const REPLACE_TITLE = 'Open web3:// addresses with'
+
+/** The paths read from each contract. */
+const PATHS: ReadonlyArray<readonly [string, readonly string[]]> = [
+  [MANUAL_SITE, ['/', '/note.txt', '/echo?a=1&b=two', '/nope']],
+  [RESOURCE_SITE, ['/', '/echo?a=1&b=two%20words', '/nope', '/chunked/0']]
+]
+
+let chain: RunningEthRpcFixture
+let rig: Rig
+let app: ElectronApplication | undefined
+
+beforeAll(async () => {
+  chain = await startWeb3Chain()
+  const bundle = await builtinWeb3Bundle(ROOT)
+  const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js'] }
+  const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
+  rig = await startRig({ twin: await withDeclaredTree(files) }, {})
+}, 120_000)
+
+afterAll(async () => {
+  if (app !== undefined) await closeElectron(app).catch(() => {})
+  await rig?.close()
+  await chain?.close()
+  expect(await assertNoElectronSurvivors()).toEqual([])
+})
+
+/** What one read of each path of each contract came to, and what the page of an address with no contract says: everything the page could tell, the time of the answer apart. */
+async function pagesRead (running: ElectronApplication, chrome: Page): Promise<Record<string, unknown>> {
+  const read: Record<string, unknown> = {}
+  for (const [address, paths] of PATHS) {
+    await clickAddressBarRetrying(chrome, `web3://${address}/`)
+    expect(await waitFor(() => findViewShowing(running, chrome, `${originOf(address)}/`) !== undefined, 60_000)).toBe(true)
+    const view = findViewShowing(running, chrome, `${originOf(address)}/`) as Page
+    await view.waitForLoadState('load')
+    for (const path of paths) {
+      const { url: _url, redirected: _redirected, headers, ...answer } = await probe(view, path)
+      const { date: _date, ...kept } = headers
+      read[`${address}${path}`] = { ...answer, headers: kept }
+    }
+  }
+  await clickAddressBarRetrying(chrome, `web3://${EMPTY_ADDRESS}/`)
+  read[`${EMPTY_ADDRESS}/`] = await shownPage(running, chrome, `${originOf(EMPTY_ADDRESS)}/`)
+  return read
+}
+
+/** What a list row offers and says, apart from where it came from and the mark it carries. */
+const stripped = (row: { health: string, badge: number, makeDefault: boolean } | undefined): unknown => row === undefined ? undefined : { health: row.health, badge: row.badge, makeDefault: row.makeDefault }
+
+/** The sections of an integration's page and the uses it lists. */
+async function detailOf (running: ElectronApplication, chrome: Page, id: string): Promise<unknown> {
+  const page = await openIntegrations(running, chrome, entryPath(id))
+  await page.waitForSelector('section.entry-section')
+  return await page.evaluate(() => ({
+    // The actions section holds what only an added row has: removing it and asking its site for an update.
+    sections: [...document.querySelectorAll('section.entry-section')].filter((section) => section.id !== 'section-actions').map((section) => `${section.id}: ${section.querySelector('h3')?.textContent ?? ''}`),
+    uses: [...document.querySelectorAll('#section-uses .entry-use-line')].map((use) => (use.textContent ?? '').trim())
+  }))
+}
+
+it('a site that offers the same protocol, added beside the built-in row and made the one in use, serves the same pages and is listed with the same controls and health', async () => {
+  await runPhase('web3-protocol-parity', async (check) => {
+    app = await launchPhase(rig, { names: { [SITE]: 'twin' }, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+    const running = app
+    const chrome = findChrome(running) as Page
+    await stubNativeDialogs(running)
+    await describeBuiltIns(running, [ETHEREUM_NODE])
+    const userData = profileOf(running)
+    // The rows the person added are in the profile's store; the one the browser comes with is read from the list.
+    const added = (): Array<[string, string]> => readInstalledEntries(userData).filter((entry) => entry.type === 'protocol' && !entry.builtIn).map((entry) => [entry.id, entry.state])
+    const groupRows = async (count: number): Promise<Awaited<ReturnType<typeof rowFacts>>> => {
+      const page = await openIntegrations(running, chrome, '/type/protocol')
+      await waitFor(async () => (await rowFacts(page, WEB3_HEADING)).length === count, 20_000)
+      return await rowFacts(page, WEB3_HEADING)
+    }
+
+    // ---- 1. the built-in row alone: the pages it serves, and how the list shows it ----
+    check(`nothing is added, and the built-in row opens web3 (${JSON.stringify(added())})`, added().length === 0)
+    const builtInPages = await pagesRead(running, chrome)
+    const builtInActive = await groupRows(1)
+    const builtInDetail = await detailOf(running, chrome, WEB3_ROW_ID)
+    check(`its list row is the one in use and works (${JSON.stringify(builtInActive)})`, builtInActive.length === 1 && builtInActive[0]?.badge === 1 && builtInActive[0].health.startsWith('Working'))
+
+    // ---- 2. the site is added; Keep leaves the built-in row in use and the site's row idle ----
+    await startInstall(running, ORIGIN)
+    await waitQuestion(running, 90_000)
+    await answerQuestion(running, 'Add to browser')
+    const replacing = await waitQuestion(running, 90_000)
+    await replacing.waitForSelector('.q:not(.arming)')
+    check(`it is asked whether to open web3:// addresses with the site's row (${(await replacing.textContent('.q'))?.slice(0, 120)})`, ((await replacing.textContent('.q')) ?? '').includes(REPLACE_TITLE))
+    await answerQuestion(running, `Keep ${WEB3_ROW_NAME}`)
+    expect(await waitFor(async () => (await installedOutcomes(running)).length === 1, 90_000)).toBe(true)
+    check(`the site's row is added idle (${JSON.stringify(added())})`, await waitFor(() => JSON.stringify(added()) === JSON.stringify([[TWIN_ROW_ID, 'idle']]), 20_000))
+    const kept = await groupRows(2)
+    const twinIdle = kept.find((row) => row.origin.includes(SITE))
+    const builtInStillActive = kept.find((row) => !row.origin.includes(SITE))
+    check(`the list shows the site's row idle with Make default, as it shows any idle row (${JSON.stringify(kept)})`, twinIdle?.badge === 0 && twinIdle.makeDefault && builtInStillActive?.badge === 1)
+
+    // ---- 3. the site's row is made the one in use, by the same question and the same two presses ----
+    const page = await openIntegrations(running, chrome, '/type/protocol')
+    await page.getByRole('button', { name: `Make ${WEB3_ROW_NAME} the default` }).click()
+    await waitQuestion(running)
+    await answerQuestion(running, `Open with ${WEB3_ROW_NAME}`)
+    check(`the site's row is in use (${JSON.stringify(added())})`, await waitFor(() => JSON.stringify(added()) === JSON.stringify([[TWIN_ROW_ID, 'on']]), 20_000))
+
+    // ---- 4. the same addresses, read from the same node, through the site's row ----
+    const twinPages = await pagesRead(running, chrome)
+    const live = await seam<readonly string[]>(running, 'live')
+    check(`the site's host is the one that answered (${JSON.stringify(live)})`, live.includes(integrationPrincipal(ORIGIN, WEB3_DECLARATION.id) ?? ''))
+    for (const key of Object.keys(builtInPages)) check(`${key}: the same status, headers and body (${JSON.stringify(builtInPages[key]).slice(0, 160)})`, JSON.stringify(twinPages[key]) === JSON.stringify(builtInPages[key]), JSON.stringify([builtInPages[key], twinPages[key]]))
+
+    // ---- 5. the list shows each in each state the same way, and the pages of the two tell the same ----
+    const swapped = await groupRows(2)
+    const twinActive = swapped.find((row) => row.origin.includes(SITE))
+    const builtInIdle = swapped.find((row) => !row.origin.includes(SITE))
+    check(`the site's row in use reads as the built-in row did in use (${JSON.stringify([stripped(builtInActive[0]), stripped(twinActive)])})`, JSON.stringify(stripped(twinActive)) === JSON.stringify(stripped(builtInActive[0])))
+    check(`the built-in row idle reads as the site's row did idle (${JSON.stringify([stripped(twinIdle), stripped(builtInIdle)])})`, JSON.stringify(stripped(builtInIdle)) === JSON.stringify(stripped(twinIdle)))
+    const twinDetail = await detailOf(running, chrome, TWIN_ROW_ID)
+    check(`their pages list the same sections and the same uses (${JSON.stringify([builtInDetail, twinDetail])})`, JSON.stringify(twinDetail) === JSON.stringify(builtInDetail))
+    check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
+  })
+}, TEST_TIMEOUT_MS)

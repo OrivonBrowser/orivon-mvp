@@ -8,6 +8,8 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson, streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { runSchemeConformance } from '../../../standards/schemes/run.js'
+import type { SchemeFile } from '../../../standards/schemes/scheme.js'
 import { createDecoderRunner } from '../../standards/decoder-runner.js'
 import { runDecode } from '../../standards/decoder-host/run-decode.js'
 import { goodDecoder, importingDecoder } from '../../standards/decoder-host/tests/wasm-fixtures.js'
@@ -315,22 +317,24 @@ describe('checkProvides for a protocol', () => {
     expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 5 failed.' } })
   })
 
-  it('adds the vectors a caller names for the declaration to the module\'s, counts them together, and hands the hook the declaration and the code', async () => {
+  const schemeFileOf = (...vectors: ReturnType<typeof spelling>[]): SchemeFile => ({ format: 'orivon-scheme/1', scheme: 'fixproto', vectors } as unknown as SchemeFile)
+  const extraOver = (...vectors: ReturnType<typeof spelling>[]): ConformanceDeps['extraConformance'] => async (_declaration, _code, invoke) => await runSchemeConformance(schemeFileOf(...vectors), invoke)
+
+  it('adds the report of the tests a caller names for the declaration to the module\'s, counts them together, and hands the hook the declaration, the code and the way the page is reached', async () => {
     const seen: Array<[string, string]> = []
-    const extraVectors: ConformanceDeps['extraVectors'] = (declaration, code) => { seen.push([declaration.id, code]); return [spelling('ABC', 'abc')] }
-    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraVectors }))
+    const extraConformance: ConformanceDeps['extraConformance'] = async (declaration, code, invoke) => { seen.push([declaration.id, code]); return await extraOver(spelling('ABC', 'abc'))?.(declaration, code, invoke) }
+    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraConformance }))
     expect(result).toEqual({ report: { passed: 6, answered: 1, ran: 6, skipped: 0, failed: [] } })
     expect(seen).toEqual([['fix', 'PROTOCOL_0_1']])
   })
 
-  it('turns the install away when one of those vectors fails, counting it with the module\'s', async () => {
-    const extraVectors: ConformanceDeps['extraVectors'] = () => [spelling('ABC', 'ABC')]
-    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraVectors }))
+  it('turns the install away when one of those tests fails, counting it with the module\'s', async () => {
+    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraConformance: extraOver(spelling('ABC', 'ABC')) }))
     expect(result).toEqual({ refusal: { code: 'conformance-failed', words: 'Fix did not pass the tests for PROTOCOL_0_1: 1 of 6 failed.' } })
   })
 
-  it('runs only the module\'s vectors when the hook names none', async () => {
-    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraVectors: () => [] }))
+  it('runs only the module\'s vectors when the hook reports nothing', async () => {
+    const result = await checkProvides(protocol, 'Fix', depsOver({}, { registry: official, invokeFor: () => serving(), extraConformance: async () => undefined }))
     expect(result).toMatchObject({ report: { ran: 5 } })
   })
 })
