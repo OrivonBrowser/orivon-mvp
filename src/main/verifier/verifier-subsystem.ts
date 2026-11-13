@@ -51,6 +51,7 @@ import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
+import { documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
@@ -84,7 +85,6 @@ import { configureNodeRoute } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
 import { followNodes } from './node-notices.js'
-
 export { configurePinnedRecord } from './pinned-record.js'
 
 let hostThroughTunnel = false
@@ -311,7 +311,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch } = createVerifierRequests({

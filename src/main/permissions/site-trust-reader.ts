@@ -35,8 +35,11 @@ export interface SiteTrustSources {
   readonly hasOwnPartition?: (origin: string) => boolean
   readonly pinCoverageFor: (origin: string) => PinCoverageEvidence | undefined
   /** How a `.eth` name led to this origin's content; undefined for any other origin. */
-  /** `webContentsId` names the tab that asked, whose own tunnel choice the read follows; without it the first tab showing the origin does. */
-  readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number) => Promise<NameEvidence | undefined>
+  /**
+   * `webContentsId` names the tab that asked, whose own tunnel choice the read follows; without it the first tab showing the origin does. `shownIn` is the tab whose
+   * document the evidence is for, read for the scope it is in and the integration that served its document, never for a route.
+   */
+  readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number, shownIn?: number) => Promise<NameEvidence | undefined>
   /** A developer-only Website level override for this origin, or `undefined` (`../dev/score-levels.ts`). */
   readonly levelOverrideFor: (origin: string) => ScoreLevel | undefined
   /** Whether this origin's high-risk rows are shown softened (`../consent/score-softening.ts`); the developer override alone when absent. */
@@ -126,7 +129,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
     const [pin, published] = await Promise.all([loader.pinFor(origin), loader.ddocFor(origin)])
     const servedFromCache = (trustSources.isOriginPinnedSync ?? trustSources.isOriginServedFromCacheSync)(origin)
     const [name, localDevHash] = await Promise.all([
-      ownRoute ? trustSources.nameEvidenceFor(origin, pin, servedFromCache, webContentsId) : trustSources.nameEvidenceFor(origin, pin, servedFromCache),
+      trustSources.nameEvidenceFor(origin, pin, servedFromCache, ownRoute ? webContentsId : undefined, webContentsId),
       pin === null ? trustSources.localDdocHashFor(origin) : undefined
     ])
     // The mount the site holds is made again as other tabs and pages ask, so it can say the files were checked about a document an unprotected mount served.
