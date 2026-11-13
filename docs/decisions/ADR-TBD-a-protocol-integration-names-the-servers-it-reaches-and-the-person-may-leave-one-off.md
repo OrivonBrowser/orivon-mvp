@@ -44,11 +44,15 @@ fit end at once. The integration reads the change as it reads a restart: `net` i
 
 **An update** that names a server the person did not accept, that makes an optional need required, or that drops the list a
 protocol declared (so that it reaches any public server), asks again, as a new code does. A new optional need arrives off. A need the declaration drops loses its grant.
+An update from no list to a list narrows the reach from any public server to the ones named, so it asks nothing and is not worded as more
+reach; its servers are recorded as an accepted update records them (a required one on, an optional one off).
 
 **Parity.** The browser reads one place for the reach of an integration, the record of what the person accepted, for a row
 that ships with the browser as for an installed one. Nothing on that path asks whether a row is built in. The record of a
 shipped row holds each optional need off until the person turns it on, and a start of a newer build brings the record up to
-the declaration with every new optional need off and every switch the person turned kept.
+the declaration by the merge an accepted update of an installed copy uses, since a browser update is the accepted update of
+the shipped row: every new optional need off, a new required need on, an optional need that became required on, a need the
+declaration drops gone, and every other switch the person turned kept.
 
 **First user.** `web3://` declares one optional need: EthStorage's server for the files a `web3://` address keeps there
 (`rpc.mainnet.ethstorage.io:9545`), each piece checked inside the integration against the hash Ethereum holds. It

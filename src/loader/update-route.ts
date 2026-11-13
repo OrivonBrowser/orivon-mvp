@@ -178,9 +178,13 @@ function newDeviceFilter (old: Integration, declaration: Integration): boolean {
   return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
 }
 
-/** The servers `declaration` names as a protocol that `old` did not name, or named only as optional while it now requires them. */
+/**
+ * The servers `declaration` names as a protocol that `old` did not name, or named only as optional while it now requires them. A protocol that named no
+ * list reached any public server, so a list it now names narrows its reach and is no widening: nothing is new in it.
+ */
 function newServers (old: Integration, declaration: Integration): readonly string[] {
   if (declaration.type !== 'protocol') return []
+  if (old.type === 'protocol' && old.net === undefined) return []
   const was = old.type === 'protocol' ? old.net ?? [] : []
   return (declaration.net ?? []).filter((need) => {
     const prior = was.find((each) => each.server === need.server)

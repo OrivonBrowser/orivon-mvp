@@ -13,6 +13,7 @@ import { grantsOf } from '../integrations/install-plan.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { plannedUses } from '../integrations/planned-uses.js'
 import type { StandardsRead } from '../integrations/planned-uses.js'
+import { netGrantsAfter } from '../integrations/update-apply.js'
 import { WEB3_PRINCIPAL } from './host-spec.js'
 
 export interface Web3GrantDeps {
@@ -33,13 +34,18 @@ export function acceptedAll (standards: StandardsRead): ItemAnswer {
   }
 }
 
-/** The grants and uses of `held`, brought to what `given` (every group of today's declaration) lists: what the person switched is kept for what still exists, what is new is on, and what the declaration no longer names is gone. */
+/**
+ * The grants and uses of `held`, brought to what `given` (every group of today's declaration) lists, as an accepted update brings an installed copy: what
+ * the person switched is kept for what still exists, a new grant arrives as the install question draws it (a required one on, an optional one off), what
+ * the declaration no longer names is gone, and the servers go through `netGrantsAfter`, the merge of an accepted update, so a server that turned required
+ * is on. A browser update is the accepted update of the shipped row.
+ */
 function refreshed (held: IntegrationGrant, given: ItemAnswer): Pick<IntegrationGrant, 'grants' | 'uses'> {
   return {
-    grants: given.grants.map((grant) => {
+    grants: netGrantsAfter(given.grants.map((grant) => {
       const had = held.grants.find((each) => each.id === grant.id)
       return had === undefined ? grant : { ...grant, on: had.on }
-    }),
+    }), WEB3_DECLARATION),
     uses: given.uses.map((use) => {
       const had = held.uses.find((each) => each.code === use.code)
       return had === undefined ? use : { code: use.code, groups: had.groups.filter((group) => use.groups.includes(group)) }

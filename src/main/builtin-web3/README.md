@@ -32,8 +32,9 @@ Settings names it, or branches on a protocol row being built in.
 **Its host has a network only while the person holds a server of it.** An installed protocol is started with the browser's sockets (`egress`) when its
 record holds a server its declaration names and the person switched on, and this host is started the same way, from the same record, by the same function
 (`hostEgress`). It declares one server, EthStorage's, as an optional need, so the record holds it off and the host starts with no sockets: it reads
-Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its
-scripts name no way to reach out beyond the one `fetch` of its EthStorage reader. A file kept in EthStorage answers that EthStorage files are off, naming
+Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`. A unit test (`bundle.test.ts`)
+checks that the page script names none of the other ways to reach out (`XMLHttpRequest`, `WebSocket`, `EventSource`, `sendBeacon`, `RTCPeerConnection`
+and the like), has the one `fetch` of its EthStorage reader and starts one worker, and that the worker script names no way to reach out at all. A file kept in EthStorage answers that EthStorage files are off, naming
 where to turn them on, until the person turns the switch on in Settings; the host then starts again with that one server and the sockets reach it and
 nothing else. The switch is drawn as an installed row's is.
 
@@ -41,7 +42,10 @@ nothing else. The switch is drawn as an installed row's is.
 an install accepted as drawn would write (every group on, and each row the install question draws as off, such as EthStorage's server, off). When the declaration this build ships differs from the one the record was made for
 (a use added or dropped by an update), the next start brings the record up to it as an accepted update would: a use no longer declared is
 dropped, a new one is granted every group, and what the person switched off for a use that remains is kept. A use whose groups the person
-turned all off stays in the record with no group, so it stays off: only a use the declaration newly names arrives on.
+turned all off stays in the record with no group, so it stays off: only a use the declaration newly names arrives on. The servers of its network
+go through the merge an accepted update of an installed copy uses (`netGrantsAfter`), since a browser update is the accepted update of this row: a
+server the declaration newly requires, or one that turned from optional to required, is on, a new optional one is off, an optional one the person
+turned on stays on, and one the declaration no longer names is gone.
 
 **It is judged under its code, as an installed copy of the same files is.** The registry row carries the hash the build pinned the files
 under (`bundleHash`), so the identifier the providers are asked about it is `integration:<bundle hash>#web3`, the one an installed copy of

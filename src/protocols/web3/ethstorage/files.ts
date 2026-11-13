@@ -8,6 +8,7 @@ import { decode } from '../abi-decode.js'
 import { concat, strictText, toHex } from '../bytes.js'
 import { Web3Error } from '../errors.js'
 import type { Reader } from '../reader.js'
+import { MAX_PIECE_BYTES } from './blob.js'
 import { EthStorageError } from './errors.js'
 import { ETHSTORAGE_LIMITS } from './limits.js'
 
@@ -67,13 +68,18 @@ function count (value: unknown): number {
   return number
 }
 
-/** The name a FlatDirectory looks the request up under: the calldata without its leading slash, and `defaultFile` after it when it ends in one. */
+const nameTooLong = (): Web3Error => new Web3Error('too-large', { what: 'name', limit: ETHSTORAGE_LIMITS.nameBytes })
+
+/** The name a FlatDirectory looks the request up under: the calldata without its leading slash, and `defaultFile` after it when it ends in one. The path is already at most `LIMITS.pathChars`, so only `defaultFile` can make a name past `nameBytes`, and that is refused before any call that carries the name. */
 async function fileNameOf (reader: Reader, address: string, calldata: Uint8Array): Promise<Uint8Array | null> {
   if (calldata[0] !== 0x2f) return null
   const name = calldata.slice(1)
   if (calldata[calldata.length - 1] !== 0x2f) return name
   const fallback = await tryRead(reader, address, 'defaultFile()', [], ['bytes'])
-  return fallback === null ? null : concat(name, fallback[0] as Uint8Array)
+  if (fallback === null) return null
+  const whole = concat(name, fallback[0] as Uint8Array)
+  if (whole.length > ETHSTORAGE_LIMITS.nameBytes) throw nameTooLong()
+  return whole
 }
 
 /** The file a manual-mode request names, when the directory keeps it in blob storage; null when the contract is not a FlatDirectory or the file is not in blob mode. */
@@ -113,6 +119,9 @@ async function readChunkHashes (reader: Reader, info: FileInfo): Promise<Uint8Ar
   return found
 }
 
+/** The reasons a piece is `unavailable` for that are the browser's, not the server's: the check could not run, its checker was closed, or too many pieces wait for it. */
+const BROWSER_SIDE: ReadonlySet<string> = new Set(['checker', 'closed', 'busy'])
+
 /** What a failure of a piece means to a page: a bad answer, too much, or EthStorage's server not answering. */
 function webErrorOf (error: unknown, chunk: number): Web3Error {
   if (error instanceof Web3Error) return error
@@ -126,19 +135,22 @@ function webErrorOf (error: unknown, chunk: number): Web3Error {
       return new Web3Error('too-large', { what: 'piece' }, error)
     case 'timeout':
     case 'unavailable':
-      return new Web3Error('ethstorage-unavailable', { chunk, ...(typeof error.facts['status'] === 'number' ? { status: error.facts['status'] } : {}) }, error)
+      return new Web3Error('ethstorage-unavailable', { chunk, ...(typeof error.facts['status'] === 'number' ? { status: error.facts['status'] } : {}), ...(BROWSER_SIDE.has(String(error.facts['reason'])) ? { reason: error.facts['reason'] } : {}) }, error)
   }
 }
 
 /**
  * The file's bytes, piece by piece, each checked against the hash Ethereum holds for it. The assembled length must be the size Ethereum reports.
  * The pieces of one file share an `AbortController`: the first that fails, and the mount's own signal, abort it, and a piece in flight stops with it.
+ * The pieces are added up as they arrive: the one that takes them past the size ends the file, so what is fetched and held is the size and the pieces in
+ * flight, whatever the directory says of its pieces, and a size its pieces cannot hold is refused before any is asked for.
  * `Web3Error('ethstorage-off')` when EthStorage files are not on, with what Ethereum says about the file and no request to any server.
  */
 export async function readBlobFile (reader: Reader, info: FileInfo, ethstorage: EthStorage | undefined, signal: AbortSignal | undefined): Promise<Uint8Array> {
   if (ethstorage === undefined || !ethstorage.enabled()) throw new Web3Error('ethstorage-off', { address: info.address, name: info.name, size: info.size, chunks: info.chunks })
   if (info.chunks > ETHSTORAGE_LIMITS.fileChunks) throw new Web3Error('too-large', { what: 'chunks', limit: ETHSTORAGE_LIMITS.fileChunks })
   if (info.size > ETHSTORAGE_LIMITS.fileBytes) throw new Web3Error('too-large', { what: 'total', limit: ETHSTORAGE_LIMITS.fileBytes })
+  if (info.size > info.chunks * MAX_PIECE_BYTES) throw new Web3Error('bad-answer', { reason: 'ethstorage-size', step: 'ethstorage', expected: info.size, most: info.chunks * MAX_PIECE_BYTES })
   const hashes = await readChunkHashes(reader, info)
   const file = new AbortController()
   const cancel = (): void => { file.abort() }
@@ -146,6 +158,7 @@ export async function readBlobFile (reader: Reader, info: FileInfo, ethstorage: 
   signal?.addEventListener('abort', cancel, { once: true })
   const parts: Uint8Array[] = []
   let next = 0
+  let received = 0
   const worker = async (): Promise<void> => {
     try {
       while (next < info.chunks) {
@@ -153,12 +166,16 @@ export async function readBlobFile (reader: Reader, info: FileInfo, ethstorage: 
         const chunk = next++
         const held = hashes[chunk]
         if (held === undefined) throw new Web3Error('bad-answer', { reason: 'ethstorage-hash', step: 'ethstorage', chunk })
+        let piece: Uint8Array
         try {
-          parts[chunk] = await ethstorage.piece({ address: info.address, name: info.nameBytes, chunk, held }, file.signal)
+          piece = await ethstorage.piece({ address: info.address, name: info.nameBytes, chunk, held }, file.signal)
         } catch (error) {
           if (file.signal.aborted) throw new Web3Error('aborted')
           throw webErrorOf(error, chunk)
         }
+        received += piece.length
+        if (received > info.size) throw new Web3Error('bad-answer', { reason: 'ethstorage-size', step: 'ethstorage', expected: info.size, got: received })
+        parts[chunk] = piece
       }
     } catch (error) {
       file.abort()

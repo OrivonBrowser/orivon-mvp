@@ -1,5 +1,6 @@
 // An update that names a server a protocol did not name before, or that makes an optional server required, asks again; an optional new
-// server is drawn off; a server dropped loses its grant; what the person switched stays.
+// server is drawn off; a server dropped loses its grant; what the person switched stays. A protocol that named no list reached any public
+// server, so an update that names one narrows it and asks nothing.
 import { describe, expect, it } from 'vitest'
 import type { Integration, ProtocolIntegration } from '../../../contracts/index.js'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
@@ -24,8 +25,12 @@ const need = (server: string, optional = false): { server: string, optional?: bo
 describe('what an update widens in the servers a protocol reaches', () => {
   it('names the servers it did not name, and a server that was optional and is now required', () => {
     expect(integrationWideningFrom(protocol(need(A, true)), protocol(need(A, true), need(B, true)))).toEqual({ id: 'fix', net: [B] })
-    expect(integrationWideningFrom(protocol(), protocol(need(A, true)))).toEqual({ id: 'fix', net: [A] })
     expect(integrationWideningFrom(protocol(need(A, true)), protocol(need(A)))).toEqual({ id: 'fix', net: [A] })
+  })
+
+  it('names nothing for a protocol that had no list and now names one, even a required server: that narrows it from any public server', () => {
+    expect(integrationWideningFrom(protocol(), protocol(need(A, true)))).toBeNull()
+    expect(integrationWideningFrom(protocol(), protocol(need(A), need(B, true)))).toBeNull()
   })
 
   it('names a protocol that drops its list of servers, which reaches every public server now, and not one that adds a list or empties it', () => {
@@ -61,7 +66,7 @@ describe('the question an update asks about a server', () => {
   })
 
   it('says in a line under the question that it now reaches a server it did not', async () => {
-    const { deps, update } = await updateOf(protocol(), protocol(need(A, true)))
+    const { deps, update } = await updateOf(protocol(need(B, true)), protocol(need(B, true), need(A, true)))
     expect(update.items[0]?.facts).toEqual([`It now reaches ${A}`])
     const asked = describeUpdate({ origin: ORIGIN, score: { level: undefined, badge: undefined }, items: promptItemsOf(deps.standards, update), asks: update.asks })
     expect(asked.question.choices?.map((row) => row.message)).toContain(`Connects to ${A}`)
@@ -73,6 +78,12 @@ describe('the question an update asks about a server', () => {
     expect(update.items[0]?.kind).toBe('widened')
     expect(update.items[0]?.facts).toEqual(['It now reaches any public server on the internet'])
     expect(update.asks).toBe(true)
+  })
+
+  it('asks nothing of a protocol that had no list and now names one: it narrows the reach, and it is not worded as more', async () => {
+    const { update } = await updateOf(protocol(), protocol(need(A), need(B, true)))
+    expect(update.items[0]).toMatchObject({ kind: 'moved', widening: undefined, grants: [], facts: [] })
+    expect(update.asks).toBe(false)
   })
 
   it('asks nothing for a declaration that only drops a server', async () => {
@@ -93,6 +104,16 @@ describe('the record after an update that moved a protocol, for its servers', ()
   it('makes a grant the declaration now calls optional switchable, still on, and one it now requires fixed on', () => {
     expect(netGrantsAfter([item(`net:${A}`, false, true)], protocol(need(A, true)))).toEqual([item(`net:${A}`, true, true)])
     expect(netGrantsAfter([item(`net:${A}`, true, false)], protocol(need(A)))).toEqual([item(`net:${A}`, false, true)])
+  })
+
+  it('adds the grant of a server the declaration names and the record lacks as an accepted update records it: a required one on, an optional one off', () => {
+    expect(netGrantsAfter([item('protocol', false, true)], protocol(need(A), need(B, true)))).toEqual([item('protocol', false, true), item(`net:${A}`, false, true), item(`net:${B}`, true, false)])
+  })
+
+  it('records a protocol that went from no list to a list the same way, so a required server it now names is on', () => {
+    const held = [item('protocol', false, true)]
+    expect(netGrantsAfter(held, protocol(need(A)))).toContainEqual(item(`net:${A}`, false, true))
+    expect(netGrantsAfter(held, none())).toEqual(held)
   })
 
   it('holds no server for a declaration that is no protocol, and leaves its other grants', () => {

@@ -36,6 +36,7 @@ const NOT_FOUND: Readonly<Record<string, string>> = {
 const TOO_LARGE: Readonly<Record<string, string>> = {
   json: 'The answer, written as JSON, is larger than web3:// reads.',
   piece: 'EthStorage gave a piece larger than a piece can be.',
+  name: 'The name of this file is longer than web3:// sends to EthStorage.',
   chunks: 'The page is made of more chunks than a page may have.',
   total: 'The page is larger than a page of chunks may be.',
   return: 'The contract answered with more bytes than one call may return.'
@@ -69,6 +70,8 @@ export function wordsFor (error: Web3Error): string {
     case 'ethstorage-off':
       return `EthStorage files are turned off. To read this one, turn on "Connects to ${ETHSTORAGE_HOST}" in Settings, under Integrations.`
     case 'ethstorage-unavailable':
+      if (reason === 'busy') return 'This browser has too many EthStorage pieces waiting to be checked just now. Try again in a moment.'
+      if (reason === 'checker' || reason === 'closed') return 'This browser could not check this file just now.'
       return 'EthStorage did not give this file just now.'
     case 'aborted':
       return 'The read was cancelled.'

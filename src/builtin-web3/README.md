@@ -27,8 +27,8 @@ touches `window`. Durable: nothing here would change with the engine.
 bundled into the script. The worker script carries `micro-eth-signer` and the trusted setup. None is a native module.
 
 **What it must never import.** `electron`, anything under `../main/`, `../trust/` or `../protocols/verifier-host/`, or a module that
-reaches a network. The page script is bundled alone and a test fails the build when it names a way out other than the one `fetch` of `ethstorage.ts` and the
-one worker it starts; the worker script is bundled alone and a test fails the build when it names any.
+reaches a network. The page script is bundled alone and a unit test (`../main/builtin-web3/tests/bundle.test.ts`) fails when it names a way out other than the one `fetch` of `ethstorage.ts` and the
+one worker it starts; the worker script is bundled alone and the same test fails when it names any.
 
 **Owner stream.** `ens-ipfs`.
 
@@ -70,7 +70,8 @@ showed; a node with no such block gives the latest. The identity of the mount na
 
 **EthStorage is on while the integration holds the network, and that is nothing the page decides.** `ethstorage.ts` reads `surface.net`,
 which the browser hands a page integration only when it holds a server its declaration names, so a copy of this bundle installed from a site and
-this row differ exactly where their records differ. The declaration names EthStorage's server as an optional need (`net` in `declaration.ts`),
+this row differ exactly where their records differ. The page is not told which server, and the declaration names only EthStorage's, so holding the network is holding
+it; a unit test fails the day the declaration names another. The declaration names EthStorage's server as an optional need (`net` in `declaration.ts`),
 which the person turns on in Settings, on the page of the row, under What it may do. Without the network the page has no way to ask EthStorage's
 server, and a file kept there answers that EthStorage files are turned off and where to turn them on (`../protocols/web3/words.ts`). The page keeps no
 setting of its own.

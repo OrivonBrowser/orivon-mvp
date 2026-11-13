@@ -15,6 +15,8 @@ export const ETHSTORAGE_NAME = 'rpc.mainnet.ethstorage.io'
 export const ETHSTORAGE_PORT = 9545
 /** The piece the stand-in serves, and the file of the directory that keeps it. */
 export const STORED_FILE = RECORDED['index.html']
+/** The title of the stored page, which is what a tab shows once it has loaded the file and never what the page that says EthStorage files are off shows. */
+export const STORED_TITLE = /<title>([^<]*)<\/title>/.exec(new TextDecoder().decode(pieceBytes(STORED_FILE)))?.[1] ?? ''
 
 export interface EthStorageServer {
   /** The pieces asked of it, in order: `<file>#<chunk>`. */
