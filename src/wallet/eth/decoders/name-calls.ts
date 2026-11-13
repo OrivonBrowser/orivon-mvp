@@ -79,6 +79,9 @@ const LAYOUT: Readonly<Record<NameCallShape, { readonly need: readonly Role[], r
   unwrap: { need: ['token'], may: [] }
 }
 
+const NAME_RETURNS: ReadonlySet<NameCallRead['returns']> = new Set(['label-bytes32', 'dns-name', 'name-string'])
+const RECORD_RETURNS: ReadonlySet<NameCallRead['returns']> = new Set(['address', 'text', 'contenthash', 'bytes32'])
+
 /** What each shape's `now` read is called on the sheet: `Now` for a record, and the shape's own words for the rest. */
 const NOW_LABEL: Readonly<Partial<Record<NameCallShape, string>>> = {
   'claim-name': 'Holder now', 'give-name': 'Holder now', 'set-record': 'Now', 'clear-record': 'Now',
@@ -215,13 +218,19 @@ function partsOf (fn: NameCallFunction, values: readonly AbiValue[], context: Na
   return parts
 }
 
-/** Whether the arguments of `fn` are the ones its shape takes, each used once, and the read the shape needs is declared. */
+/** The kind of answer the `now` read of a shape has to give: an address, a name, or the kind of a record's value. */
+function nowFits (shape: NameCallShape, now: NameCallRead): boolean {
+  if (shape === 'set-primary' || shape === 'clear-primary') return NAME_RETURNS.has(now.returns)
+  return shape === 'set-record' || shape === 'clear-record' ? RECORD_RETURNS.has(now.returns) : now.returns === 'address'
+}
+
+/** Whether the arguments of `fn` are the ones its shape takes, each used once, and the read the shape needs is declared and answers in the kind the shape draws. */
 function fitsShape (fn: NameCallFunction): boolean {
   const layout = LAYOUT[fn.shape]
   const roles = fn.args.map((arg) => arg.role)
   if (new Set(roles).size !== roles.length || !layout.need.every((role) => roles.includes(role)) || !roles.every((role) => layout.need.includes(role) || layout.may.includes(role))) return false
-  if (fn.shape === 'unwrap') return fn.nameOf !== undefined
-  return NOW_LABEL[fn.shape] === undefined || fn.now !== undefined
+  if (fn.shape === 'unwrap') return fn.nameOf !== undefined && NAME_RETURNS.has(fn.nameOf.returns)
+  return NOW_LABEL[fn.shape] === undefined || (fn.now !== undefined && nowFits(fn.shape, fn.now))
 }
 
 interface Match {
@@ -234,7 +243,7 @@ interface Match {
 function matchCall (contract: string, chainId: bigint, data: Uint8Array, value: bigint, context: NameCallContext | undefined): Match | null {
   if (context === undefined || value !== 0n || data.length < 4) return null
   const { entry } = context
-  if (BigInt(entry.chainId) !== chainId || !sameAddress(entry.address, contract) || !NAMESPACE.test(entry.namespace)) return null
+  if (!Number.isSafeInteger(entry.chainId) || BigInt(entry.chainId) !== chainId || !sameAddress(entry.address, contract) || !NAMESPACE.test(entry.namespace)) return null
   const selector = `0x${bytesToHex(data.subarray(0, 4))}`
   for (const fn of entry.functions) {
     const signature = parseSignature(fn.signature)
