@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { delay, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { bridgePort, launchWithoutDesktop, proxyEnvironment, startLoggingProxy, startPageSite } from './system-proxy-support.js'
+import { bridgePort, launchWithoutDesktop, proxyEnvironment, startLoggingProxy } from './system-proxy-support.js'
 import type { LoggingProxy } from './system-proxy-support.js'
 
 const LINUX = process.platform === 'linux'
@@ -28,7 +28,6 @@ interface Request {
 }
 
 let proxy: LoggingProxy
-let sites: Array<Awaited<ReturnType<typeof startPageSite>>> = []
 let pageHits: string[]
 let closePage: () => Promise<void>
 let pageUrl: string
@@ -40,13 +39,9 @@ beforeAll(async () => {
   await new Promise<void>((resolve) => { page.listen(0, '127.0.0.1', resolve) })
   pageUrl = `http://127.0.0.1:${String((page.address() as AddressInfo).port)}`
   closePage = async () => { await new Promise<void>((resolve) => { page.close(() => { resolve() }) }) }
-  proxy = await startLoggingProxy()
-  // The bridge that carries the environment's proxy asks it for a site by its name, so each site's page comes through a tunnel.
-  for (const host of ['fast.test:8080', 'late.test:8080', 'other.test:8080']) {
-    const site = await startPageSite(`${host} via the proxy`)
-    sites.push(site)
-    proxy.tunnelTo(host, site.port)
-  }
+  // A stock proxy tunnels only to 443, so a plain site reaches it only if the bridge sends it a plain request as Chromium does.
+  proxy = await startLoggingProxy({ tunnelPorts: [443] })
+  for (const host of ['fast.test:8080', 'late.test:8080', 'other.test:8080']) proxy.serve(host, `${host} via the proxy`)
   // A desktop Chromium reads no proxy settings of its own for, so on Linux it reads the environment's.
   app = await launchWithoutDesktop(async () => await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(proxy.url) } }))
 }, SETUP_TIMEOUT_MS)
@@ -54,7 +49,6 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeElectronApp(app)
   await proxy.close()
-  for (const site of sites) await site.close()
   await closePage()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -130,7 +124,7 @@ describe('a session opened while the browser runs, whose first proxy setting is 
     expect(outcome.outcome).toContain('status 200')
     expect(outcome.outcome).toContain('late.test:8080 via the proxy')
     expect(outcome.at - startedAt).toBeGreaterThanOrEqual(HELD_MS - 500)
-    expect(seen('late.test')).toEqual(['CONNECT late.test:8080'])
+    expect(seen('late.test')).toEqual(['GET http://late.test:8080/late'])
     const answer = await app.evaluate(async ({ session }) => await session.fromPartition('held-proxy').resolveProxy('http://late.test:8080/'))
     expect(answer, 'its setting names the bridge, which asked the computer\'s proxy').toBe(`PROXY 127.0.0.1:${String(await bridgePort(app))}`)
   }, TEST_TIMEOUT_MS)
@@ -140,7 +134,7 @@ describe('a session opened while the browser runs, whose first proxy setting is 
     const outcome = await settled('fast-proxy')
     expect(outcome.outcome).toContain('fast.test:8080 via the proxy')
     expect(outcome.at - startedAt).toBeLessThan(HELD_MS - 500)
-    expect(proxy.seen.filter((line) => line.includes('fast.test'))).toEqual(['CONNECT fast.test:8080'])
+    expect(proxy.seen.filter((line) => line.includes('fast.test'))).toEqual(['GET http://fast.test:8080/fast'])
   }, TEST_TIMEOUT_MS)
 
   it('refuses nothing and logs no refusal: every held request waited and went on', () => {

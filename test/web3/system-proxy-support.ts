@@ -31,11 +31,16 @@ export interface LoggingProxy {
   close: () => Promise<void>
 }
 
+export interface LoggingProxyOptions {
+  /** The ports a `CONNECT` may be carried to, as a stock proxy allows only 443 (`http_access deny CONNECT !SSL_ports`): a `CONNECT` to another is answered 403 whatever `tunnelTo` says. Every port when left out. */
+  readonly tunnelPorts?: readonly number[]
+}
+
 /**
  * A proxy that logs what it is asked and refuses what it was not told to serve: a `CONNECT` is answered 502 unless
  * `tunnelTo` named its host, a plain-HTTP request 404 unless `serve` did.
  */
-export async function startLoggingProxy (): Promise<LoggingProxy> {
+export async function startLoggingProxy (options: LoggingProxyOptions = {}): Promise<LoggingProxy> {
   const seen: ProxyLog = []
   const connects: LoggingProxy['connects'] = []
   let signIn = false
@@ -57,6 +62,7 @@ export async function startLoggingProxy (): Promise<LoggingProxy> {
     // A tunnel with no answer here gets a refusal, and a program that resets its socket meanwhile (a proxy set in macOS's settings is every program's) must not end the run.
     client.on('error', () => { client.destroy() })
     if (signIn) { client.end('HTTP/1.1 407 Proxy Authentication Required\r\nproxy-authenticate: Basic realm="proxy"\r\ncontent-length: 0\r\nconnection: close\r\n\r\n'); return }
+    if (options.tunnelPorts !== undefined && !options.tunnelPorts.includes(Number(target.slice(target.lastIndexOf(':') + 1)))) { client.end('HTTP/1.1 403 Forbidden\r\nconnection: close\r\ncontent-length: 0\r\n\r\n'); return }
     const local = tunnels.get(target) ?? tunnels.get(target.replace(/:\d+$/, ''))
     if (local === undefined) { client.end('HTTP/1.1 502 Bad Gateway\r\nconnection: close\r\n\r\n'); return }
     const upstream = connect(local, '127.0.0.1', () => {
@@ -78,23 +84,6 @@ export async function startLoggingProxy (): Promise<LoggingProxy> {
     serve: (host, title, body = title) => { pages.set(host, { title, body }) },
     tunnelTo: (host, local) => { if (local === null) tunnels.delete(host); else tunnels.set(host, local) },
     askForSignIn: (on) => { signIn = on },
-    close: async () => {
-      for (const socket of sockets) socket.destroy()
-      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
-    }
-  }
-}
-
-/** A site on this computer that answers every request with a page of this title and body (the title, when none is given): what a proxy's `tunnelTo` carries a connection to, for a page that must come through a `CONNECT`. */
-export async function startPageSite (title: string, body = title): Promise<{ readonly port: number, close: () => Promise<void> }> {
-  const sockets = new Set<import('node:net').Socket>()
-  const server: Server = createServer((_request, response) => {
-    response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><meta charset="utf-8"><title>${title}</title><body>${body}</body>`)
-  })
-  server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => { sockets.delete(socket) }) })
-  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
-  return {
-    port: (server.address() as AddressInfo).port,
     close: async () => {
       for (const socket of sockets) socket.destroy()
       await new Promise<void>((resolve) => { server.close(() => { resolve() }) })

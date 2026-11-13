@@ -58,6 +58,7 @@ export async function startBridgeFront (deps: BridgeFrontDeps): Promise<BridgeFr
     directAddresses: createDirectAddresses({ systemAnswer: deps.systemAnswer }),
     // The proxy is handed the name, as Chromium would hand it: Orivon looks nothing up for a host that goes through one.
     byName: true,
+    ordinaryRoads: true,
     ...NO_LOOKUP,
     // Counted by the opener, in words; what the relay's sheet reads is the relay's own.
     failures: createRelayFailures(),
@@ -69,7 +70,7 @@ export async function startBridgeFront (deps: BridgeFrontDeps): Promise<BridgeFr
     pathOf: (host) => deps.shared.router.pathOf(host),
     held: deps.held ?? ((host) => BUILTIN_ADDRESSES.namesClaimedHost(host)),
     integration,
-    ordinary: async (target) => await ordinary(target),
+    ordinary: async (target, forwarded) => await ordinary(target, { forwarded }),
     onSignIn: deps.onSignIn,
     counts
   })

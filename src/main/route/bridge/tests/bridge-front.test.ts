@@ -3,84 +3,15 @@
 // proxy that answers 407 switches the sessions back once.
 
 import dns from 'node:dns'
-import { connect as netConnect } from 'node:net'
-import type { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { NameOutcome } from '../../../../protocols/name-outcome.js'
-import { NameRouter } from '../../../../protocols/name-router.js'
-import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../name-relay/tests/upstream-fixtures.test-helpers.js'
-import { createBridgeCounts } from '../bridge-counts.js'
-import type { BridgeCounts } from '../bridge-counts.js'
-import { startBridgeFront } from '../bridge-front.js'
-import type { BridgeFront } from '../bridge-front.js'
-
-const fronts: BridgeFront[] = []
+import { closeAll, startConnectProxy, startEcho } from '../../name-relay/tests/upstream-fixtures.test-helpers.js'
+import { closeFronts, connectThrough, echoed, rig } from './bridge-rig.test-helpers.js'
 
 afterEach(async () => {
   vi.restoreAllMocks()
-  for (const front of fronts.splice(0)) await front.close()
+  await closeFronts()
   await closeAll()
 })
-
-interface Rig {
-  readonly front: BridgeFront
-  readonly counts: BridgeCounts
-  readonly signedIn: number[]
-  readonly systemAsked: string[]
-  readonly directAsked: string[]
-  readonly chainAsked: string[]
-}
-
-/** `answer` is what the system says for every URL, or a function of the URL. `direct` is what Chromium's resolver gives for a name sent straight. */
-async function rig (options: { answer: string | ((url: string) => string), outcome?: NameOutcome, verifier?: number, direct?: readonly string[] }): Promise<Rig> {
-  const router = new NameRouter()
-  router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-  const signedIn: number[] = []
-  const systemAsked: string[] = []
-  const directAsked: string[] = []
-  const chainAsked: string[] = []
-  const counts = createBridgeCounts(() => true)
-  const answerFor = (url: string): string => typeof options.answer === 'function' ? options.answer(url) : options.answer
-  const front = await startBridgeFront({
-    shared: {
-      router,
-      askOutcome: async (host) => { chainAsked.push(host); return options.outcome ?? { kind: 'content' } },
-      verifierPort: (port) => port === 443 ? options.verifier : undefined
-    },
-    systemAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
-    engineAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
-    lookupDirect: async (host) => { directAsked.push(host); return options.direct ?? [] },
-    onSignIn: () => { signedIn.push(signedIn.length) },
-    counts,
-    held: (host) => host.endsWith('.mapped')
-  })
-  fronts.push(front)
-  return { front, counts, signedIn, systemAsked, directAsked, chainAsked }
-}
-
-async function echoed (socket: Socket): Promise<string> {
-  const back = readBytes(socket, 4)
-  socket.write('ping')
-  return await back
-}
-
-/** A CONNECT through the front: the status line, and the socket once it is tunnelled. */
-async function connectThrough (front: BridgeFront, target: string, secret: string | null = front.secret): Promise<{ status: string, socket: Socket }> {
-  const socket = keep(netConnect({ host: '127.0.0.1', port: front.port }))
-  await new Promise<void>((resolve) => { socket.once('connect', resolve) })
-  const authorization = secret === null ? '' : `Proxy-Authorization: Basic ${Buffer.from(`${front.username}:${secret}`).toString('base64')}\r\n`
-  socket.write(`CONNECT ${target} HTTP/1.1\r\nHost: ${target}\r\n${authorization}\r\n`)
-  const head = await new Promise<string>((resolve) => {
-    let text = ''
-    const onData = (chunk: Buffer): void => {
-      text += chunk.toString()
-      if (text.includes('\r\n\r\n')) { socket.off('data', onData); resolve(text) }
-    }
-    socket.on('data', onData)
-    socket.once('close', () => { resolve(text) })
-  })
-  return { status: head.split('\r\n')[0] ?? '', socket }
-}
 
 const watchDns = () => vi.spyOn(dns, 'lookup')
 

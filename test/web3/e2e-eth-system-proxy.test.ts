@@ -4,8 +4,8 @@
 // with the proxy is the proxy's.
 //
 // Where the computer's proxy comes from the environment (Linux with no desktop proxy setting, a shell profile that exports
-// `https_proxy`), the bridge carries it: every session is sent to the bridge, which opens a name through the name chain and an ordinary
-// site through the proxy by its name, so the names load and the proxy is never asked about one. Where it comes
+// `https_proxy`), the bridge carries it: every session is sent to the bridge, which opens a name through the name chain and asks the proxy for an
+// ordinary site as Chromium would (a plain request for plain http, a tunnel by name for https), so the names load and the proxy is never asked about one. Where it comes
 // from the desktop's own settings, GNOME's, KDE's or Windows' manual proxy is copied into the sessions with the suffixes left out and the names
 // load (e2e-eth-system-proxy-mirror.test.ts follows it as it changes, and e2e-eth-system-proxy-script.test.ts does the same for a
 // proxy script); where the settings cannot be copied (KDE's when its exceptions are reversed), the bridge carries them
@@ -29,7 +29,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, readShield } from '../support/e2e-helpers.js'
 import { activeTabInfo } from '../support/smoke-helpers.mjs'
-import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, startPageSite, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
+import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -95,18 +95,16 @@ const desktopProxy = (port: number): ReturnType<typeof gnomeProxy> => gnomeProxy
 
 describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the browser not on a tunnel', () => {
   let proxy: LoggingProxy
-  let pages: Array<Awaited<ReturnType<typeof startPageSite>>> = []
   let bridge = ''
   let running: Running
   let facts: { ordinary: Visit, eth: Visit, decoy: Visit, plain: Visit, subresources: Visit, plainTab: { address?: string, title?: string }, plainShield: unknown, sessions: Record<string, Record<string, string>>, refused: string[], fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
-    // The bridge asks the proxy for an ordinary site by its name, so its page comes through a tunnel.
-    pages = [await startPageSite('ordinary via the proxy'), await startPageSite('subresources', SUBRESOURCES_BODY)]
-    proxy.tunnelTo('ordinary.test:8080', pages[0]!.port)
-    proxy.tunnelTo('subresources.test:8080', pages[1]!.port)
+    // A stock proxy tunnels only to 443, so a plain site reaches it only if the bridge sends it a plain request as Chromium does.
+    proxy = await startLoggingProxy({ tunnelPorts: [443] })
+    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     proxy.serve('plain.eth', 'served by the proxy as plain.eth')
+    proxy.serve('subresources.test:8080', 'subresources', SUBRESOURCES_BODY)
     proxy.tunnelTo('decoy.eth', tls.port)
     running = await launchShell(proxyEnvironment(proxy.url))
     const { app, chrome } = running
@@ -130,12 +128,12 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the bro
   afterAll(async () => {
     await closeElectronApp(running.app)
     await proxy.close()
-    for (const page of pages) await page.close()
   })
 
-  it('an ordinary site is served through the system proxy, which the bridge asks for it by its name', () => {
+  it('an ordinary site is served through the system proxy, which the bridge asks for it as Chromium would: a plain request, never a tunnel to port 80', () => {
     expect(facts.ordinary.result).toBe('page')
-    expect(proxy.seen).toContain('CONNECT ordinary.test:8080')
+    expect(proxy.seen).toContain(`GET ${ORDINARY}`)
+    expect(proxy.seen.filter((line) => line.startsWith('CONNECT') && line.includes('ordinary.test'))).toEqual([])
   })
 
   it('a .eth name loads', () => {
@@ -318,15 +316,12 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
   let proxy: LoggingProxy
   let socks: Socks5Fixture
   let ordinaryServer: Server
-  let offsitePage: Awaited<ReturnType<typeof startPageSite>>
   let running: Running
   let facts: { ordinary: Visit, eth: Visit, offsite: Visit, directEth: Visit, sessions: Record<string, Record<string, string>> }
 
   beforeAll(async () => {
-    proxy = await startLoggingProxy()
-    // The bridge that carries the environment's proxy asks it for a site by its name, so the off site's page comes through a tunnel.
-    offsitePage = await startPageSite('off site via the proxy')
-    proxy.tunnelTo('offsite.test:8080', offsitePage.port)
+    proxy = await startLoggingProxy({ tunnelPorts: [443] })
+    proxy.serve('offsite.test:8080', 'off site via the proxy')
     ordinaryServer = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary via the tunnel</title><body>tunnel</body>') })
     await new Promise<void>((resolve) => { ordinaryServer.listen(0, '127.0.0.1', resolve) })
     socks = await startSocks5Fixture({ preferAuth: true, names: { 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
@@ -349,7 +344,6 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
     await socks.close()
     await new Promise<void>((resolve) => { ordinaryServer.close(() => { resolve() }); ordinaryServer.closeAllConnections() })
     await proxy.close()
-    await offsitePage.close()
   })
 
   it('an ordinary site goes through the tunnel, a website set to off through the system proxy', () => {
@@ -357,7 +351,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
     expect(socks.requests.some((request) => request.destination === 'ordinary.test'), 'the tunnel was asked for the ordinary site').toBe(true)
     expect(proxy.seen.filter((line) => line.includes('ordinary.test')), 'and the proxy was not').toEqual([])
     expect(facts.offsite.result).toBe('page')
-    expect(proxy.seen).toContain('CONNECT offsite.test:8080')
+    expect(proxy.seen).toContain('GET http://offsite.test:8080/')
   })
 
   it('a .eth name loads in the shared session, which the tunnel\'s front serves, and the proxy is never asked about it', () => {

@@ -7,7 +7,7 @@ import type { Socket } from 'node:net'
 import { isOnionHost, ONION_NEEDS_TOR } from '../../../broker/route/onion.js'
 import type { NamePath } from '../../../protocols/name-router.js'
 import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from '../front.js'
-import type { FrontTarget } from '../front.js'
+import type { ForwardJudge, FrontTarget } from '../front.js'
 import { asChromiumReads } from '../name-relay/relay-opener.js'
 import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { RefusalWord } from '../name-relay/relay-failures.js'
@@ -33,8 +33,8 @@ export interface BridgeOpenerDeps {
   readonly held: (host: string) => boolean
   /** The name chain's opener for a host on the integration path. */
   readonly integration: (target: FrontTarget) => Promise<Socket>
-  /** The road the computer's own setting gives any other host. */
-  readonly ordinary: (target: FrontTarget) => Promise<Socket>
+  /** The road the computer's own setting gives any other host. `forwarded` is what a plain http request sent to an HTTP proxy as it is has its answer judged by. */
+  readonly ordinary: (target: FrontTarget, forwarded: ForwardJudge) => Promise<Socket>
   /** The computer's proxy asked for a sign-in. May be called more than once. */
   readonly onSignIn: () => void
   readonly counts: BridgeCounting
@@ -46,18 +46,26 @@ export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarge
     throw new FrontRefusal(403, reason)
   }
 
+  /** The computer's proxy asked for a sign-in: counted, told, and refused with the sentence for it. */
+  function signedOut (): RelayRefusal {
+    deps.counts.signIn()
+    deps.onSignIn()
+    deps.counts.refused('sign-in')
+    return new RelayRefusal('sign-in', 502, BRIDGE_SIGN_IN)
+  }
+
+  /** What a plain http request sent to an HTTP proxy as it is, which answers 407 where a `CONNECT` would have been refused with it, comes to. */
+  const answered: ForwardJudge = (status) => status === 407 ? signedOut() : undefined
+
   /** `road`'s socket; the sign-in is told, and every other refusal passes as it is, a failure with no reason as one that did not reach the site. */
   async function through (road: () => Promise<Socket>): Promise<Socket> {
     try {
       return await road()
     } catch (error) {
       if (error instanceof RelayRefusal) {
-        if (error.word === 'sign-in') {
-          deps.counts.signIn()
-          deps.onSignIn()
-        }
+        if (error.word === 'sign-in') throw signedOut()
         deps.counts.refused(error.word)
-        throw error.word === 'sign-in' ? new RelayRefusal('sign-in', 502, BRIDGE_SIGN_IN) : error
+        throw error
       }
       throw error instanceof FrontRefusal ? error : new FrontRefusal(502, NOT_REACHED)
     }
@@ -72,7 +80,7 @@ export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarge
     if (isOnionHost(host)) return refuse(ONION_NEEDS_TOR, 'refused')
     if (deps.pathOf(host) === 'integration') return await through(async () => await deps.integration(target))
     if (deps.held(host)) return refuse(ROUTED_NAME_NOT_CARRIED, 'refused')
-    const socket = await through(async () => await deps.ordinary(target))
+    const socket = await through(async () => await deps.ordinary(target, answered))
     deps.counts.ordinary()
     return socket
   }
