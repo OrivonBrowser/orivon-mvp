@@ -22,13 +22,15 @@ export interface AppRequestsDeps {
   readonly unreachable: () => string
   /** The composed script the sessions that follow the system are set to now, while the mirror holds one. */
   readonly composed?: (() => AppProxyConfig | undefined) | undefined
+  /** What they are pointed at when no script is composed, in place of the system's proxy, which would ignore a proxy the start names: that proxy. */
+  readonly base?: AppProxyConfig | undefined
   readonly callMs: number
 }
 
 export interface AppRequests {
   /** Stops them now, ahead of the queue: a request fails until `point` runs and none goes direct. */
   readonly stop: () => void
-  /** Points them where the shared identity is: its front when `routed`, else the composed script or the system's proxy. Waits for a stop under way. */
+  /** Points them where the shared identity is: its front when `routed`, else the composed script, else the proxy the start names or the system's. Waits for a stop under way. */
   readonly point: (routed: boolean) => Promise<void>
   /** Sets them again to what they were last set to, for a network service that starts with the launch's own proxy: nothing when they were never set. */
   readonly resend: () => Promise<void>
@@ -60,7 +62,7 @@ export function createAppRequests (deps: AppRequestsDeps): AppRequests {
       try {
         const config: AppProxyConfig = routed
           ? { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(await deps.frontPort())}`, proxyBypassRules: deps.routedBypass() }
-          : deps.composed?.() ?? { mode: 'system' }
+          : deps.composed?.() ?? deps.base ?? { mode: 'system' }
         last = config
         await within(setAppProxy(config), callMs)
       } catch (error) {

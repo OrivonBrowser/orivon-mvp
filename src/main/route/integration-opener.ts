@@ -36,7 +36,6 @@ export const NAME_TIMED_OUT = 'Orivon did not get an answer for this name in tim
 export const NAME_NO_PUBLIC_ADDRESS = 'This name points at an address on your own computer or network, which Orivon does not connect to from a name.'
 export const NAME_NOT_REACHED = 'Orivon could not connect to this name.'
 export const NAME_BUSY = 'Orivon is looking up too many names at once. Try again in a moment.'
-export const NAME_ENGINE_NOT_OPENED = 'This name belongs to a top-level domain that Orivon answers itself in this run, so it cannot be opened through your computer\'s own network.'
 
 /** What every front shares: the table that says which path a host takes and keeps the decision, the chain's answer, and the verifier's listener. */
 export interface IntegrationShared {
@@ -52,7 +51,10 @@ export interface IntegrationShared {
   readonly dialVerifier?: (port: number, signal: AbortSignal) => Promise<Socket>
   /** Whether an address may be dialled; `front-addresses.ts`'s check, with the test seam, when left out. */
   readonly mayDial?: (address: string) => boolean
-  /** Whether the launch maps or claims `host`, which Chromium cannot look up in this run: an `engine` answer for it is refused. Nothing is held when left out. */
+  /**
+   * Whether the launch maps or claims `host`, which Chromium cannot look up in this run: an `engine` answer for it is handed to the verifier as `content`. Nothing is held when left out.
+   * Only the launch map makes this necessary: once the launch maps nothing, delete this option and its branch, and an `engine` answer is dialled for every name (README.md's Design notes).
+   */
   readonly engineHeld?: (host: string) => boolean
 }
 
@@ -133,6 +135,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     // What the route dials is the host as Chromium reads it, the one every decision here was made on, not the text of the request line.
     const read: FrontTarget = { ...target, host }
     if (target.port !== 443 && target.port !== 80) return refuse(403, NAME_PORT_NOT_CARRIED, 'port')
+    const carriedPort = target.port
 
     const budgetMs = paceOn(route.pace).mountTimeoutMs + OUTCOME_SLACK_MS
     const leave = route.asks.enter()
@@ -164,14 +167,18 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
       return socket
     }
 
+    /** Splices to the verifier's listener, which serves the page or the page that says why, and records the decision as content: its certificate check then accepts this run's certificate. */
+    const viaVerifier = async (): Promise<Socket> => {
+      const port = shared.verifierPort(carriedPort)
+      if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
+      shared.router.record(host, 'content', route.tunnel)
+      return await dialled(async () => await dialVerifier(port, target.signal), 'content')
+    }
+
     switch (outcome.kind) {
       case 'content':
-      case 'stop': {
-        const port = shared.verifierPort(target.port)
-        if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
-        shared.router.record(host, 'content', route.tunnel)
-        return await dialled(async () => await dialVerifier(port, target.signal), 'content')
-      }
+      case 'stop':
+        return await viaVerifier()
       case 'address': {
         const usable = outcome.addresses.filter(mayDial).slice(0, MAX_ADDRESSES_TRIED)
         if (usable.length === 0) return refuse(403, NAME_NO_PUBLIC_ADDRESS, 'no-public-address')
@@ -190,7 +197,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         }, 'address')
       }
       case 'engine':
-        if (shared.engineHeld?.(host) === true) return refuse(403, NAME_ENGINE_NOT_OPENED, 'engine-mapped')
+        // Dialling the name would reach the launch map, which sends it back to the verifier, so the verifier is handed it as it is (it answers a mount whose chain says engine with Nothing here).
+        if (shared.engineHeld?.(host) === true) return await viaVerifier()
         shared.router.record(host, 'engine', route.tunnel)
         return await dialled(async () => await route.dialEngine(read), 'engine')
     }

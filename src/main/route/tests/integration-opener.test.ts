@@ -10,7 +10,7 @@ import type { RoutePace } from '../../../protocols/route-pace.js'
 import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from '../front.js'
 import type { FrontTarget } from '../front.js'
 import { createFrontCounts } from '../integration-counts.js'
-import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_BUSY, NAME_ENGINE_NOT_OPENED, NAME_NEEDS_HTTPS, NAME_NO_PUBLIC_ADDRESS, NAME_NOT_HERE, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED, OUTCOME_SLACK_MS } from '../integration-opener.js'
+import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NO_PUBLIC_ADDRESS, NAME_NOT_HERE, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED, OUTCOME_SLACK_MS } from '../integration-opener.js'
 import { createAskLimit } from '../ask-limit.js'
 import type { AskLimit } from '../ask-limit.js'
 import { NameOutcomeBusy } from '../../verifier/name-outcome-asker.js'
@@ -283,15 +283,23 @@ describe('an engine answer', () => {
 })
 
 describe('an engine answer for a name the launch maps', () => {
-  // Chromium reads its resolver rules once, so until they stop mapping a top-level domain it cannot look a name under it up: the engine has nothing to give.
-  it('is refused with the words that say so, and nothing is recorded or dialled', async () => {
+  // Chromium reads its resolver rules once, so until they stop mapping a top-level domain it cannot look a name under it up, and dialling it by name would
+  // reach the launch map, which sends it back to the verifier: the verifier gets it as content, and answers a mount whose chain says engine itself.
+  it('is handed to the verifier as content: its listener is dialled, the decision is content, and the engine is not dialled', async () => {
     const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineHeld: (host) => host.endsWith('.orv') })
+    expect(tagOf(await open(targetOf('shop.orv'), route))).toBe('verifier:4443')
+    expect(dials).toEqual(['verifier:4443'])
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
+    expect(counts.reading()).toMatchObject({ content: 1, engine: 0, refused: 0, lastRefusal: null })
+  })
+
+  it('is refused where the front carries no content, and nothing is recorded or dialled', async () => {
+    const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineHeld: () => true, verifier: () => undefined })
     const refused = await refusal(open(targetOf('shop.orv'), route))
     expect(refused.status).toBe(403)
-    expect(refused.reason).toBe(NAME_ENGINE_NOT_OPENED)
     expect(dials).toEqual([])
     expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
-    expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'engine-mapped' })
+    expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'no-listener' })
   })
 
   it('is dialled as any engine answer when the launch does not map the domain', async () => {

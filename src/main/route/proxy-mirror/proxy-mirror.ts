@@ -42,7 +42,6 @@ export const SCRIPT_RECHECK_MS = 20_000
 /** How long a fetch of the script may hold a pass. */
 const SCRIPT_CALL_MS = 35_000
 
-const SYSTEM: SystemProxyConfig = { mode: 'system' }
 const SYSTEM_FACTS: ConfigFacts = { config: 'system' }
 const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 
@@ -56,6 +55,8 @@ type Verdict = 'agrees' | 'differs' | 'unanswered'
 
 export interface ProxyMirrorDeps {
   readonly source: SettingsSourceName
+  /** What the sessions are set to where nothing is copied or composed, in place of `{ mode: 'system' }`, which reads the computer's setting: the proxy the start names, whose settings `read` gives and whose answers `systemAnswer` is asked of. */
+  readonly fallback?: SystemProxyConfig
   /** Reads the settings, or undefined when this computer's cannot be read yet: the mirror then does nothing at all. Never rejects. */
   readonly read: (() => Promise<SystemSettings>) | undefined
   /** Nothing follows the system (a window held to a tunnel). */
@@ -64,7 +65,7 @@ export interface ProxyMirrorDeps {
   readonly fetchScript?: (url: string) => Promise<string>
   /** Makes Chromium's own session read its settings and its script again, so that it answers for the script as it is now. */
   readonly reloadSystem?: () => Promise<void>
-  /** Chromium's own answer for the address, from a session that stays on `{ mode: 'system' }`. */
+  /** Chromium's own answer for the address, from a session that stays on `{ mode: 'system' }`, or on the start's proxy where `fallback` is one. */
   readonly systemAnswer: (url: string) => Promise<string>
   /** A session of the mirror's own: set to a config to try, then asked. */
   readonly check: { readonly set: (config: SystemProxyConfig) => Promise<void>, readonly answer: (url: string) => Promise<string> }
@@ -85,7 +86,7 @@ export interface MirrorPass {
 }
 
 export interface ProxyMirror {
-  /** What the sessions that follow the system are set to now; `{ mode: 'system' }` until a copy has been checked. */
+  /** What the sessions that follow the system are set to now; `{ mode: 'system' }` (the start's proxy where `fallback` is one) until a copy has been checked. */
   config: () => SystemProxyConfig
   /** The composed script the sessions are set to now, or undefined when they are on a copy of the system's settings or on its own config. */
   composedConfig: () => SystemProxyConfig | undefined
@@ -114,6 +115,8 @@ function words (status: MirrorStatus): string {
 
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   const log = deps.log ?? ((line: string) => { console.info(line) })
+  /** The config the sessions stay on where nothing is copied or composed: the computer's own, or the start's proxy where the start names one. */
+  const SYSTEM: SystemProxyConfig = deps.fallback ?? { mode: 'system' }
   let applied: SystemProxyConfig = SYSTEM
   /** What `applied` is: set with it, before the sessions are told, since a listener of the change (the requests with no session) asks. */
   let appliedKind: MirrorConfigKind = 'system'

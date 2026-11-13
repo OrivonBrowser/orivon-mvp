@@ -290,6 +290,13 @@ describe('which configs hand a name to the system\'s own code', () => {
     for (const mode of ['direct', 'fixed_servers', 'pac_script']) expect(configRunsSystemCode({ mode }), mode).toBe(false)
     expect(configRunsSystemCode({}), 'no mode: Electron takes rules or a script from the other fields').toBe(false)
   })
+
+  it('include a script at an address that is not Orivon\'s own, such as the one the start names, which runs with the name it is asked about', () => {
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'http://127.0.0.1:9/proxy.pac' })).toBe(true)
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'file:///etc/proxy.pac' })).toBe(true)
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'data:text/plain;base64,AAAA' }), 'a data address that is not the one Orivon makes').toBe(true)
+    expect(configRunsSystemCode({ mode: 'pac_script', pacScript: 'data:application/x-ns-proxy-autoconfig;base64,AAAA' }), 'Orivon\'s own').toBe(false)
+  })
 })
 
 describe('whether a session may hand a name to the system\'s own code', () => {

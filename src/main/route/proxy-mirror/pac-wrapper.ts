@@ -61,8 +61,11 @@ loading = false;
 `
 }
 
+/** What every address of a script of Orivon's own starts with: `pacDataUrl` makes it, and a script at any other address is someone else's code. */
+export const PAC_DATA_PREFIX = 'data:application/x-ns-proxy-autoconfig;base64,'
+
 /** `source` as the `data:` address `setProxy` takes for `pacScript`; the source is the ASCII `wrapPacScript` makes, and anything else is refused, because base64 of Latin-1 would change what a character says. */
 export function pacDataUrl (source: string): string {
   if (!/^[\n\x20-\x7e]*$/.test(source)) throw new Error('a proxy script must be ASCII')
-  return `data:application/x-ns-proxy-autoconfig;base64,${Buffer.from(source, 'latin1').toString('base64')}`
+  return `${PAC_DATA_PREFIX}${Buffer.from(source, 'latin1').toString('base64')}`
 }

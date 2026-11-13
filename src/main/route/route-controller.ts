@@ -61,6 +61,8 @@ export interface RouteControllerDeps {
   readonly systemConfig?: () => RouteProxyConfig
   /** The composed script `systemConfig` answers with while the mirror holds one: the requests with no session take it too, and a session on it is told apart from one on a copy. */
   readonly composedConfig?: () => RouteProxyConfig | undefined
+  /** The proxy the start itself names: what the requests made with no session are pointed at where no composed script is held, in place of the system's proxy, which a start that names one outranks. */
+  readonly startProxy?: RouteProxyConfig
   /** The name relay while one runs: its config, while it has one, is what a session that follows the system is set to instead of `systemConfig`'s, and its listener's proxy challenge is answered. A pinned endpoint's challenge is answered whether or not a relay runs. */
   readonly relay?: () => NameRelayLink | undefined
   readonly nameFront?: NameRelayLink['credentials']
@@ -302,7 +304,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     return [...sessionsOf(origin)].filter(([session]) => origin !== SHARED_ORIGIN || (!claimed.has(session) && deps.ownProxy?.(session) !== true))
   }
 
-  const appRequests = createAppRequests({ setAppProxy: deps.setAppProxy, frontPort: async () => (await hub.front(SHARED_ORIGIN)).port, routedBypass, unreachable, composed: deps.composedConfig, callMs })
+  const appRequests = createAppRequests({ setAppProxy: deps.setAppProxy, frontPort: async () => (await hub.front(SHARED_ORIGIN)).port, routedBypass, unreachable, composed: deps.composedConfig, base: deps.startProxy, callMs })
 
   /**
    * What happens at once, ahead of the queue, when an identity is switched on: every session of it that is not yet pointed at a

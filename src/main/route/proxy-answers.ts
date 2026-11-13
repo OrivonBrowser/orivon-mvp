@@ -5,6 +5,7 @@
 // config each session was last set to is tracked too, since a session on the system's own config hands a name it is asked
 // about to whatever script the system names. Pure over the session it is handed: no `electron` import.
 
+import { PAC_DATA_PREFIX } from './proxy-mirror/pac-wrapper.js'
 import { proxySetDelay } from './proxy-set-test-seam.js'
 import { within } from './within.js'
 
@@ -27,10 +28,12 @@ export const PROXY_ASK_DRAIN_MS = 3_000
 /** The part of a proxy config that tells whose code answers a question: Electron's `setProxy` takes more, and none of it matters here. */
 export interface ProxyConfigKind {
   readonly mode?: string | undefined
+  readonly pacScript?: string | undefined
 }
 
-/** Whether a session set to `config` puts a name it is asked about to the system's own code: the system's config and automatic detection do, a fixed server, direct and a script of Orivon's own do not. */
+/** Whether a session set to `config` puts a name it is asked about to code that is not Orivon's: the system's config, automatic detection and a script at an address of someone else's (the one the start names) do, a fixed server, direct and a script of Orivon's own (a `data:` address it made) do not. */
 export function configRunsSystemCode (config: ProxyConfigKind): boolean {
+  if (config.mode === 'pac_script') return config.pacScript !== undefined && !config.pacScript.startsWith(PAC_DATA_PREFIX)
   return config.mode === 'system' || config.mode === 'auto_detect'
 }
 

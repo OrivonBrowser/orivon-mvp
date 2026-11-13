@@ -21,7 +21,6 @@ export type RefusalReason =
   | 'outcome-timeout'
   | 'busy'
   | 'no-public-address'
-  | 'engine-mapped'
   | 'dial-failed'
   | 'abandoned'
 

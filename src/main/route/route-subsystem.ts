@@ -17,7 +17,7 @@ import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import { setLeavingRoutes } from './leaving-routes.js'
 import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
-import { followsSystem, hasOwnProxy, markFollowsSystem, markOwnProxy } from './own-proxy.js'
+import { followsSystem, hasOwnProxy } from './own-proxy.js'
 import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
@@ -40,11 +40,10 @@ import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
 import { createPacFetch } from './proxy-mirror/pac-fetch.js'
 import { createProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
-import { environmentReader } from './proxy-mirror/read-environment.js'
-import { readKdeSettings } from './proxy-mirror/read-kde-files.js'
-import { readGnomeSettings, readMacosSettings, readWindowsSettings } from './proxy-mirror/run-readers.js'
-import { sourceOf } from './proxy-mirror/settings-source.js'
+import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { askHolderOfCopy } from './system-code.js'
+import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
+import { createSystemSessions } from './system-sessions.js'
 import { guardOfSession, namesVerifierHost, rootDotBypassRules, routedBypassRules, setNameFrontAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
@@ -70,7 +69,6 @@ import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
 import { launchedDeadEnd, releaseAppRequests, setLaunchDeadEnd } from './launch-dead-end.js'
 import { createProxiedLookup, providerFor } from './name-relay/proxied-lookup.js'
-import { quietSession } from './name-relay/quiet-session.js'
 import { setNameLookupForgetter } from './name-relay/lookup-forget.js'
 import { createRelayFailures } from './name-relay/relay-failures.js'
 import type { RefusalWord } from './name-relay/relay-failures.js'
@@ -101,6 +99,8 @@ export const routeSubsystem: Subsystem = {
   critical: true,
   // Listening starts before Electron can create a session: one made before `afterReady` is adopted then. Its requests wait for its first proxy setting from the moment it is made (`session-hold.ts`).
   beforeReady: () => {
+    // Before the dead end's own `--proxy-server`, which is not the start's.
+    rememberStartProxy(app.commandLine)
     setLaunchDeadEnd(app.commandLine)
     app.on('session-created', (made) => {
       holdNewSession(made)
@@ -124,6 +124,8 @@ export const routeSubsystem: Subsystem = {
     // Before any session is made: the folder a session opens is moved first, and the choice is not guessed when the settings cannot be read.
     migrateRouteKinds(store, () => moveNymProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
     const isolationSecret = profileIsolationSecret(userData)
+    // A proxy the start names outranks the computer's setting in Chromium (a session set to `{ mode: 'system' }` reads the computer's instead): it is the base the mirror composes over, read once.
+    const startProxy = startedWithProxy()
     // Set below, once the sessions it asks exist; until then, and wherever the system's settings cannot be copied, a session that follows the system is on its own config.
     let proxyMirror: ProxyMirror | undefined
     // The name relay while one runs; the controller sets the sessions that follow the system to its config and answers its listener's challenge.
@@ -177,8 +179,9 @@ export const routeSubsystem: Subsystem = {
         ownProxy: hasOwnProxy,
         followsSystem,
         deadEnd: deadEndRule,
-        systemConfig: () => proxyMirror?.config() ?? { mode: 'system' },
+        systemConfig: () => proxyMirror?.config() ?? startProxy ?? { mode: 'system' },
         composedConfig: () => proxyMirror?.composedConfig(),
+        ...(startProxy === undefined ? {} : { startProxy }),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,
         embedPartition: embedPartitionFor,
@@ -228,50 +231,16 @@ export const routeSubsystem: Subsystem = {
       webRequestOwnerFor(target).onBeforeRequest(VERIFIER_NAME_GUARD_ORDER, verifierNameFilter(), namesVerifierHost, verifierNameGuard(guardOfSession(target, routes.controller.tunnelOf)))
     })
 
-    // The session that asks what the system's proxy is (T20) never follows the tunnel and always stays on `{ mode: 'system' }`: Chromium's own answer.
-    let systemSession: Session | undefined
-    const systemProxySession = (): Session => {
-      if (systemSession === undefined) {
-        const made = quietSession(session.fromPartition('orivon-system-proxy'))
-        systemSession = made
-        markOwnProxy(made)
-        markFollowsSystem(made)
-        trackProxySet(made, async () => { await made.setProxy({ mode: 'system' }) }, undefined, { mode: 'system' }).catch((error: unknown) => { console.error('[route] could not put the system-proxy session on the system\'s proxy:', error) })
-      }
-      return systemSession
-    }
+    // The question session (T20) never follows the tunnel and stays on Chromium's own answer (the start's proxy where the start names one); the mirror's session carries Orivon's own direct requests; the check session tries a copy first.
+    const systemSessions = createSystemSessions({ makeSession: (partition) => session.fromPartition(partition), startProxy, follow: async (made) => { await routes.controller.mirrorSystem(made) } })
+    const { proxy: systemProxySession, mirror: systemMirrorSession, check: systemCheckSession } = systemSessions
     // Ordinary hosts only: a name the verifier serves is asked of the session that holds the copy below, which is never this one.
     setSystemProxyProbe(async (url) => await systemProxySession().resolveProxy(url), async (url) => await askHolderOfCopy(systemMirrorSession(), url))
     // Made now, so that the first question finds its proxy set.
     systemProxySession()
-    // Orivon's own direct requests and the lookups about a website set to off go through a session of their own that follows the system as the controller sets it (`systemConfig`), never the one above.
-    let mirrorSession: Session | undefined
-    let mirrorSet: Promise<void> = Promise.resolve()
-    const systemMirrorSession = (): Session => {
-      if (mirrorSession === undefined) {
-        const made = quietSession(session.fromPartition('orivon-system-mirror'))
-        mirrorSession = made
-        markOwnProxy(made)
-        markFollowsSystem(made)
-        mirrorSet = routes.controller.mirrorSystem(made).catch((error: unknown) => { console.error('[route] could not put the system-mirror session on the system\'s proxy:', error) })
-      }
-      return mirrorSession
-    }
-    // The copy of the system's settings is tried on a session of its own before any other takes it, and Chromium's answer for the same addresses is asked of the one above.
-    let checkSession: Session | undefined
-    const systemCheckSession = (): Session => {
-      if (checkSession === undefined) {
-        const made = quietSession(session.fromPartition('orivon-system-check'))
-        checkSession = made
-        markOwnProxy(made)
-        markFollowsSystem(made)
-      }
-      return checkSession
-    }
-    const source = sourceOf(process.platform, process.env)
     proxyMirror = createProxyMirror({
-      source,
-      read: source === 'gnome' ? readGnomeSettings : source === 'kde' ? readKdeSettings : source === 'windows' ? readWindowsSettings : source === 'macos' ? readMacosSettings : environmentReader(process.env),
+      ...settingsReader(process.platform, process.env, startProxy),
+      ...(startProxy === undefined ? {} : { fallback: startProxy }),
       held: heldToNym,
       // The text of the script the system names is fetched direct by a session of its own; the system's session is made to read it again when the text changed.
       fetchScript: createPacFetch(() => session.fromPartition('orivon-pac-fetch')),
@@ -322,7 +291,7 @@ export const routeSubsystem: Subsystem = {
       confine: () => { routes.controller.relayChanged() },
       reloadPages: () => { routes.controller.reloadRelayed() },
       forgetLookups: async () => { await relayLookups.close() },
-      mirrorConfig: () => proxyMirror?.copiedConfig() ?? { mode: 'system' },
+      mirrorConfig: () => proxyMirror?.copiedConfig() ?? startProxy ?? { mode: 'system' },
       mirrorStatus: () => proxyMirror?.status() ?? { source: 'none', mode: 'unknown', state: 'system', reason: 'starting' },
       routedBypass: () => routedBypassRules().join(';'),
       deadEnd: deadEndRule,
@@ -492,7 +461,7 @@ export const routeSubsystem: Subsystem = {
     await relay.settled()
     await routes.controller.settled()
     // Its first set waits for the stop its adoption gave it, so it is awaited here as well.
-    await mirrorSet
+    await systemSessions.mirrorSet()
     app.once('will-quit', () => {
       void Promise.all([routes.hub.dispose(), temporary.dispose(), deadEnd.close(), integrationFronts.dispose()]).catch((error: unknown) => { console.error('[route] stopping the fronts failed:', error) })
     })

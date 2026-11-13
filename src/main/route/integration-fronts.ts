@@ -76,7 +76,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     router: NAME_ROUTER,
     askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
     verifierPort: (port) => port === 443 ? verifierPort() : undefined,
-    // Chromium reads its resolver rules once, and the launch maps these domains to the verifier: it has no lookup for them in this run.
+    // Chromium reads its resolver rules once, and the launch maps these domains to the verifier: it has no lookup for them in this run, so an engine answer for one goes to the verifier.
     engineHeld: (host) => BUILTIN_ADDRESSES.namesClaimedHost(host)
   }
   let front: NameFront | undefined
