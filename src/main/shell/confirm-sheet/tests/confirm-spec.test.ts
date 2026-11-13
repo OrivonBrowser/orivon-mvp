@@ -3,6 +3,7 @@ import { providerNameShown, QUALIFIER } from '../../../../trust/provider-name.js
 import { MAX_PARAM_ROWS } from '../../../../wallet/eth/explained-draw.js'
 import { cleanConfirmSpec, cleanLine, cleanPanelName, MAX_EXPLAINED_ITEMS, MAX_EXPLAINED_PARAMS, MAX_ROW_VALUE, MAX_ROWS, needsTwoPresses, viewOf, type ConfirmExplained, type ConfirmSpec } from '../confirm-spec.js'
 import { MAX_EARLIER_LENGTH } from '../payment-body.js'
+import { MAX_SERIES_STEPS, MAX_STEP_CHECKS } from '../series-body.js'
 
 const SPEC: ConfirmSpec = {
   asker: { kind: 'site', origin: 'https://bisq.eth', scoreLevel: 4, provider: 'Attila' },
@@ -447,5 +448,124 @@ describe('the body of a payment sheet', () => {
     expect(viewOf('id', cleanConfirmSpec({ ...SPEC, step: 'Step 1 of 2:\nsign the swap' }), 'ask', undefined).step).toBe('Step 1 of 2: sign the swap')
     expect(viewOf('id', cleanConfirmSpec({ ...SPEC, step: 'x'.repeat(200) }), 'ask', undefined).step?.length).toBeLessThanOrEqual(80)
     expect(viewOf('id', cleanConfirmSpec(SPEC), 'ask', undefined).step).toBeUndefined()
+  })
+})
+
+describe('the body of a series sheet', () => {
+  const reading = (over: Record<string, unknown> = {}) => ({
+    headline: 'Call register(label) on 0x22..22',
+    rows: [{ label: 'To', value: '0x2222222222222222222222222222222222222222' }, { label: 'label', value: 'qaregister', payload: true }],
+    chips: [],
+    ...over
+  })
+  const step = (over: Record<string, unknown> = {}) => ({
+    number: 9,
+    facts: reading(),
+    risk: 'medium',
+    score: { level: 3, provider: 'Attila' },
+    label: 'Reserve the name',
+    checks: ['Sent only if balanceOf on 0xAbCd...1234 still answers your address'],
+    gas: '120,000',
+    ...over
+  })
+  const series = (over: Record<string, unknown> = {}): ConfirmSpec => ({ ...SPEC, body: { kind: 'series', title: 'Register qaregister.og', steps: [step(), step()], ...over } as never })
+  const bodyOf = (spec: ConfirmSpec): Extract<ConfirmSpec['body'], { kind: 'series' }> => cleanConfirmSpec(spec).body as never
+  const explained = { by: 'Attila', signature: 'register(label)', sentence: [{ text: 'Buy ' }, { value: 'qaregister' }], params: [], more: 0, movesValue: true, grantsPower: false }
+
+  it('keeps the steps in order and numbers them by their place, whatever number the caller gave', () => {
+    const body = bodyOf(series({ steps: [step({ number: 7 }), step({ number: 7 }), step({ number: 1 })] }))
+    expect(body.steps.map((each) => each.number)).toEqual([1, 2, 3])
+    expect(body.title).toBe('Register qaregister.og')
+  })
+
+  it('shows eight steps and refuses nine, because a sheet never lists fewer than the browser would sign', () => {
+    expect(MAX_SERIES_STEPS).toBe(8)
+    expect(bodyOf(series({ steps: Array.from({ length: 8 }, () => step()) })).steps).toHaveLength(8)
+    expect(() => cleanConfirmSpec(series({ steps: Array.from({ length: 9 }, () => step()) }))).toThrow(/at most 8/)
+    expect(() => cleanConfirmSpec(series({ steps: [] }))).toThrow(/needs steps/)
+    expect(() => cleanConfirmSpec(series({ steps: 'many' }))).toThrow()
+  })
+
+  it('refuses a step whose reading says nothing, so no step is drawn blank', () => {
+    expect(() => cleanConfirmSpec(series({ steps: [step(), step({ facts: reading({ headline: '\u200B\u202E' }) })] }))).toThrow(/step 2/)
+  })
+
+  it('spells hidden characters out in every string of a step, the title and the labels included', () => {
+    const body = bodyOf(series({
+      title: 'Register\u202E now',
+      steps: [step({
+        facts: reading({ headline: 'Call\u200B register', rows: [{ label: 'To', value: '0x22\u202E22' }], chips: [{ kind: 'caution', text: 'New\u2800contract' }] }),
+        label: 'Reserve\u200B the name\nLow risk',
+        checks: ['Sent only if\u202E it holds'],
+        gas: '120\u200B000',
+        explained: { ...explained, sentence: [{ text: 'Buy\u200B ' }, { value: 'qa\u2800' }] }
+      })]
+    }))
+    const [only] = body.steps
+    expect(body.title).toBe('Register\\u{202e} now')
+    expect(only?.facts.headline).toBe('Call\\u{200b} register')
+    expect(only?.facts.rows[0]?.value).toBe('0x22\\u{202e}22')
+    expect(only?.facts.chips[0]?.text).toBe('New\\u{2800}contract')
+    expect(only?.label).toBe('Reserve\\u{200b} the name Low risk')
+    expect(only?.checks).toEqual(['Sent only if\\u{202e} it holds'])
+    expect(only?.gas).toBe('120\\u{200b}000')
+    expect(only?.explained?.sentence).toEqual([{ text: 'Buy\\u{200b} ' }, { value: 'qa\\u{2800}' }])
+  })
+
+  it('keeps the site\'s words in their own fields: the title and the label, and nothing else of a step', () => {
+    const [only] = bodyOf(series({ steps: [step({ label: undefined })] })).steps
+    expect(only).not.toHaveProperty('label')
+    expect(Object.keys(only ?? {}).sort()).toEqual(['checks', 'facts', 'gas', 'number', 'risk', 'score'])
+    expect(bodyOf(series({ title: '  ' })).title).toBeUndefined()
+    expect(bodyOf(series({ title: 't'.repeat(300) })).title?.length).toBeLessThanOrEqual(160)
+    expect(bodyOf(series({ steps: [step({ label: 'l'.repeat(300) })] })).steps[0]?.label?.length).toBeLessThanOrEqual(160)
+  })
+
+  it('draws a row of a step in the shell\'s style only when its label is one the shell writes and it is the first of that label, as a single sheet does', () => {
+    const [only] = bodyOf(series({ steps: [step({ facts: reading({ rows: [{ label: 'To', value: '0x22' }, { label: 'To', value: '0x33' }, { label: 'Fee', value: 'x', payload: true }, { label: 'note', value: 'y' }] }) })] })).steps
+    expect(only?.facts.rows.map((row) => row.payload === true)).toEqual([false, true, true, true])
+  })
+
+  it('keeps the screening chips and the provider\'s sentence apart, each cleaned and bounded on its own', () => {
+    const chips = Array.from({ length: 6 }, (_, at) => ({ kind: at === 0 ? 'danger' : 'caution', text: `Chip ${String(at)}` }))
+    const [only] = bodyOf(series({ steps: [step({ facts: reading({ chips }), explained })] })).steps
+    expect(only?.facts.chips).toHaveLength(4)
+    expect(only?.facts.chips[0]).toEqual({ kind: 'danger', text: 'Chip 0' })
+    expect(only?.explained?.by).toBe('Attila')
+    expect(only?.explained?.sentence).toEqual([{ text: 'Buy ' }, { value: 'qaregister' }])
+    expect(JSON.stringify(only?.facts)).not.toContain('Attila')
+  })
+
+  it('leaves out a provider\'s sentence that says nothing, and keeps the step\'s own reading', () => {
+    const [only] = bodyOf(series({ steps: [step({ explained: { ...explained, sentence: [{ text: '\u200B' }] } })] })).steps
+    expect(only).not.toHaveProperty('explained')
+    expect(only?.facts.headline).toBe('Call register(label) on 0x22..22')
+  })
+
+  it('keeps up to four checks per step as the shell\'s lines, and refuses a step with more, so no condition is left unshown', () => {
+    expect(MAX_STEP_CHECKS).toBe(4)
+    const four = Array.from({ length: 4 }, (_, at) => `Sent only if check ${String(at)} holds`)
+    expect(bodyOf(series({ steps: [step({ checks: four })] })).steps[0]?.checks).toEqual(four)
+    expect(() => cleanConfirmSpec(series({ steps: [step({ checks: [...four, 'one more'] })] }))).toThrow(/at most 4 checks/)
+    expect(bodyOf(series({ steps: [step({ checks: ['', 'Sent only if x', 7] })] })).steps[0]?.checks).toEqual(['Sent only if x'])
+  })
+
+  it('reads a score that is not a level as not rated, and a risk that is not one of the four as severe', () => {
+    const [only] = bodyOf(series({ steps: [step({ score: { level: 9 }, risk: 'fine' })] })).steps
+    expect(only?.score).toBe('not rated')
+    expect(only?.risk).toBe('severe')
+  })
+
+  it('shows the risk of the worst step on the sheet, never lower than the spec said, and asks for two presses for it', () => {
+    const worst = cleanConfirmSpec({ ...series({ steps: [step({ risk: 'low' }), step({ risk: 'severe' }), step({ risk: 'medium' })] }), risk: 'low' })
+    expect(worst.risk).toBe('severe')
+    expect(cleanConfirmSpec({ ...series({ steps: [step({ risk: 'low' })] }), risk: 'high' }).risk).toBe('high')
+    expect(needsTwoPresses(worst)).toBe(true)
+    expect(viewOf('id', worst, 'ask')).toMatchObject({ risk: 'severe', riskWord: 'Severe', doublePress: true })
+  })
+
+  it('hands the page the body as cleaned, and leaves a spec of any other kind with the risk it said', () => {
+    expect(viewOf('id', cleanConfirmSpec(series()), 'ask').body.kind).toBe('series')
+    expect(cleanConfirmSpec({ ...SPEC, risk: 'low' }).risk).toBe('low')
   })
 })

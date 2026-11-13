@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { explainsCaption, GRANTS_POWER_TAG, isConfirmView, MOVES_VALUE_TAG, moreItemsText, moreParamsText, saysLabel, UNPROTECTED_LINE } from '../view.js'
+import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
+import { explainsCaption, GRANTS_POWER_TAG, isConfirmView, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, UNPROTECTED_LINE } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -98,5 +99,56 @@ describe('isConfirmView and the explanation of a call', () => {
     expect(GRANTS_POWER_TAG).toBe('Grants power')
     expect(moreParamsText(4)).toBe('+4 more')
     expect(moreItemsText(2)).toBe('and 2 more')
+  })
+})
+
+describe('isConfirmView and the steps of a series', () => {
+  const STEP = {
+    number: 1,
+    facts: { headline: 'Call register(label) on 0x22..22', rows: [{ label: 'To', value: '0x2222' }, { label: 'label', value: 'qaregister', payload: true }], chips: [{ kind: 'caution', text: 'New contract' }] },
+    risk: 'medium',
+    score: { level: 3, provider: 'Attila' },
+    explained: { by: 'Attila', signature: 'register(label)', sentence: [{ text: 'Buy ' }, { value: 'qaregister' }], params: [], more: 0, movesValue: true, grantsPower: false },
+    label: 'Reserve the name',
+    checks: ['Sent only if balanceOf on 0xAbCd...1234 still answers your address'],
+    gas: '120,000'
+  }
+  const SERIES = { kind: 'series', title: 'Register qaregister.og', steps: [STEP, { ...STEP, number: 2, score: 'not rated', explained: undefined, label: undefined, checks: [] }] }
+
+  it('takes a series body of the shape main sends, with or without a title, a label, a provider\'s sentence and checks', () => {
+    expect(isConfirmView({ ...VIEW, body: SERIES })).toBe(true)
+    expect(isConfirmView({ ...VIEW, body: { ...SERIES, title: undefined } })).toBe(true)
+  })
+
+  it('takes nothing else for a series: no steps, a step of another shape, a check that is not text', () => {
+    const bad: unknown[] = [
+      { ...SERIES, steps: [] }, { ...SERIES, steps: 'x' }, { ...SERIES, steps: [null] }, { ...SERIES, title: 4 },
+      { ...SERIES, steps: [{ ...STEP, number: '1' }] }, { ...SERIES, steps: [{ ...STEP, facts: 'x' }] }, { ...SERIES, steps: [{ ...STEP, risk: 'fine' }] },
+      { ...SERIES, steps: [{ ...STEP, score: { level: 9 } }] }, { ...SERIES, steps: [{ ...STEP, explained: { by: 'Attila' } }] }, { ...SERIES, steps: [{ ...STEP, label: 3 }] },
+      { ...SERIES, steps: [{ ...STEP, checks: 'Sent only if x' }] }, { ...SERIES, steps: [{ ...STEP, checks: [1] }] }, { ...SERIES, steps: [{ ...STEP, gas: 120_000 }] }
+    ]
+    for (const body of bad) expect(isConfirmView({ ...VIEW, body }), JSON.stringify(body)).toBe(false)
+  })
+
+  it('numbers a step by its place in the whole', () => {
+    expect(stepName(1, 6)).toBe('Step 1 of 6')
+    expect(stepName(8, 8)).toBe('Step 8 of 8')
+  })
+
+  it('words a step\'s contract score like the operation\'s, for the same levels and the same provider', () => {
+    expect(stepScoreText({ level: 3, provider: 'Attila' })).toBe('Contract L3 (Attila)')
+    expect(stepScoreText({ level: 1 })).toBe('Contract L1')
+    expect(stepScoreText('not rated')).toBe('Contract not rated')
+  })
+
+  it('words a step\'s risk as the sheet words its own, for all four levels', () => {
+    const spec = { asker: { kind: 'internal' as const, label: 'Orivon' }, verb: 'v', code: 'C', facts: { headline: 'h', rows: [], chips: [] }, operationScore: 'not rated' as const, body: { kind: 'shell' as const } }
+    for (const risk of ['low', 'medium', 'high', 'severe'] as const) expect(riskWordOf(risk)).toBe(viewOf('id', { ...spec, risk }, 'ask').riskWord)
+  })
+
+  it('says whose words the boxes hold, and what the browser does with the series, in the shell\'s own voice', () => {
+    expect(SITE_STEP_CAPTION).toBe('The site calls this step')
+    expect(SITE_SERIES_CAPTION).toBe('The site calls this series')
+    expect(SERIES_CLOSING).toBe('Each step is sent only after the one before is in a block and succeeded. If a step fails or a condition no longer holds, nothing after it is sent.')
   })
 })
