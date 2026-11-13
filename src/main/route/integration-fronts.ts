@@ -23,6 +23,7 @@ import { createFrontCounts, registerFrontCounts } from './integration-counts.js'
 import type { IntegrationShared } from './integration-opener.js'
 import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_UNDECIDED } from './integration-opener.js'
 import { keepListening } from './listening-front.js'
+import type { ListeningFront } from './listening-front.js'
 import type { RouteChallengeSource } from './lookup-session.js'
 import { mainRoutePace } from './main-pace.js'
 import type { DirectLookup, RelayIntegration } from './name-relay/relay-opener.js'
@@ -94,12 +95,16 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   }
   const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))
-  const nameCounts = registerFrontCounts(createFrontCounts('name', () => named.current() !== undefined))
-  const bridgeCounts = createBridgeCounts(() => bridged.current() !== undefined)
+  // A report reads these as soon as they are registered, before the fronts they say are up exist: they look the fronts up when asked.
+  const keepers: { name?: ListeningFront<NameFront>, bridge?: ListeningFront<BridgeFront> } = {}
+  const nameCounts = registerFrontCounts(createFrontCounts('name', () => keepers.name?.current() !== undefined))
+  const bridgeCounts = createBridgeCounts(() => keepers.bridge?.current() !== undefined)
   const reachCounts = registerFrontCounts(createFrontCounts('reach'))
   const reachAsks = createKeyedAskLimit()
   const named = keepListening(async () => await (deps.startFront ?? startNameFront)({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, counts: nameCounts }))
+  keepers.name = named
   const bridged = keepListening(async () => await (deps.startBridge ?? startBridgeFront)({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, onSignIn: deps.onSignIn ?? (() => {}), counts: bridgeCounts }))
+  keepers.bridge = bridged
   // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
   // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
   const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })

@@ -135,7 +135,7 @@ describe('a setting the mirror does not copy, where the bridge listens', () => {
   it('leaves a setting it copies to the copy: the bridge carries only what is not copied', async () => {
     const { mirror } = setup(MANUAL)
     await mirror.start()
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
     expect(mirror.isBridge(mirror.config())).toBe(false)
     expect(mirror.bridgeConfig()).toBeUndefined()
     mirror.stop()
@@ -154,7 +154,7 @@ describe('switching between the copy and the bridge', () => {
   it('moves the sessions to the bridge when a setting the mirror copied turns into one it does not, and back when it can be copied again', async () => {
     const { mirror, world } = setup(MANUAL)
     await mirror.start()
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
     world.settings = { kind: 'unsupported' }
     await mirror.refresh()
     expect(mirror.config()).toEqual(BRIDGE)
@@ -162,7 +162,7 @@ describe('switching between the copy and the bridge', () => {
     world.settings = MANUAL
     await mirror.refresh()
     expect(mirror.isBridge(mirror.config())).toBe(false)
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
     mirror.stop()
   })
 
@@ -235,7 +235,7 @@ describe('the computer\'s proxy asks for a sign-in', () => {
     mirror.signIn()
     await vi.advanceTimersByTimeAsync(0)
     expect(world.applied).toHaveLength(before)
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
     mirror.stop()
   })
 

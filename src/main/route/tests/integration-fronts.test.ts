@@ -57,6 +57,7 @@ describe('the name front of the route subsystem', () => {
     build()
     expect(frontReadings().map(({ label, content, address, engine, refused }) => ({ label, content, address, engine, refused }))).toEqual([
       { label: 'name', content: 0, address: 0, engine: 0, refused: 0 },
+      { label: 'bridge', content: 0, address: 0, engine: 0, refused: 0 },
       { label: 'tunnel', content: 0, address: 0, engine: 0, refused: 0 },
       { label: 'relay', content: 0, address: 0, engine: 0, refused: 0 },
       { label: 'reach', content: 0, address: 0, engine: 0, refused: 0 }

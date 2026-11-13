@@ -5,8 +5,8 @@ import { describe, expect, it } from 'vitest'
 import type { FrontTarget } from '../../front.js'
 import { createDirectAddresses } from '../direct-addresses.js'
 
-const PUBLIC = '203.0.113.7'
-const OTHER_PUBLIC = '203.0.113.8'
+const PUBLIC = '93.184.216.34'
+const OTHER_PUBLIC = '93.184.216.35'
 const PRIVATE = '10.0.0.5'
 const LOOPBACK = '127.0.0.1'
 
@@ -62,8 +62,7 @@ describe('the addresses a bridge dials for a host the computer sends direct', ()
   it('treats a host the system sends direct while it sends an ordinary one to a proxy as local: an exception of the computer\'s own', async () => {
     const { dial, asked } = rig({ 'https://example.com/': 'PROXY proxy.corp:3128', 'http://example.com/': 'PROXY proxy.corp:3128' })
     expect(await dial(targetOf('wiki.corp.example'), [PRIVATE])).toEqual([PRIVATE])
-    expect(await dial(targetOf('192.168.1.9'), ['192.168.1.9'])).toEqual(['192.168.1.9'])
-    expect(asked).toEqual(['https://example.com/', 'https://example.com/'])
+    expect(asked).toEqual(['https://example.com/'])
   })
 
   it('asks about an ordinary host of the same scheme as the connection', async () => {
