@@ -21,13 +21,12 @@ it from the wallet, and the site with `seriesCancel`. A signed step is sent once
 
 ## Context
 
-Some on-chain actions take several transactions in a fixed order (registering a `.og` name as an NFT takes six;
+Some on-chain actions take several transactions in a fixed order (registering a name and wrapping it as an NFT can take six;
 approve then swap takes two). A site asking one confirmation per step leaves people unsure what each is for, and one
 who stops halfway can lose the name or the funds. The browser already signs a series after one confirmation for its
 own EthFS node (`plan` group, `signTransactions`, ADR-TBD "EthFS files are read and stored through the person's
 Ethereum node, and a series is signed after one confirmation"), which rejected letting a page call `signTransactions`
-because a page could present transfers as a file upload under a summary sheet. Proposal PR-SERIES, from the `.og`
-names site.
+because a page could present transfers as a file upload under a summary sheet.
 
 ## Alternatives considered
 
