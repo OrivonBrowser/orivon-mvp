@@ -7,9 +7,13 @@
 // point here. Declaring an integration grants nothing and installs nothing:
 // the person installs it from the site, and the integration's own grants are
 // asked at that moment. An Orivon that predates this file ignores the fields,
-// and one that does not know a `type` skips that entry.
+// and one that does not know a `type` skips that entry. The Account document
+// is in ./account-descriptors.ts and the protocol type in
+// ./integration-protocols.ts, which hold the types that grew past this file.
 
+import type { AccountDescriptor } from './account-descriptors.js'
 import type { HidDeviceFilter } from './devices.js'
+import type { ProtocolIntegration } from './integration-protocols.js'
 import type { StandardCode } from './standards.js'
 
 /**
@@ -156,41 +160,6 @@ export interface IntegrationBase {
    * Changing it on an update is not a widening and asks nothing again.
    */
   readonly icon?: string
-}
-
-/** What an Account's algorithm is, in the words of the Account document. */
-export interface AccountAlgorithm {
-  readonly mode: string
-  readonly scheme: string
-  readonly capabilities: readonly string[]
-}
-
-/** Where an Account's key lives and which paths it can derive. */
-export interface AccountKey {
-  /** Which paths the Account can derive, in the grammar of the Account document (`m/44'/60'/0'/0/{0-*}`). */
-  readonly keyList: readonly string[]
-  /** Where the secret lives: on this computer, on a device, or somewhere else. */
-  readonly held: 'here' | 'device' | 'elsewhere'
-  /** With `held: 'elsewhere'`, the one network code the Account reaches the key through. */
-  readonly transport?: StandardCode
-}
-
-/** The chain an Account signs for and the largest payload it signs. */
-export interface AccountContext {
-  readonly chain?: string
-  readonly network?: string
-  /** The largest payload, in bytes, the Account will sign. */
-  readonly maxPayloadSize: number
-}
-
-/**
- * One kind of key an Account holds and what it can do with it. The words
- * for `mode`, `scheme` and `capabilities` are the Account document's.
- */
-export interface AccountDescriptor {
-  readonly algorithm: AccountAlgorithm
-  readonly key: AccountKey
-  readonly context: AccountContext
 }
 
 /** Keys held and signing done, for what the descriptors list. */
@@ -458,45 +427,6 @@ export interface AiAgentIntegration extends IntegrationBase {
    * so it has no network either, and it reaches the agent's `entry` with a `BroadcastChannel` and nothing else.
    */
   readonly panel: string
-}
-
-/**
- * A server a protocol integration reaches with sockets of its own, and why. The need is a grant of its own, as a code in `uses`
- * is: required, it is on from the install; `optional`, it starts off, the install question says so, and the person turns it on
- * and off on the integration's page.
- */
-export interface IntegrationNet {
-  /**
-   * `host:port`: one lower-case host name (never a wildcard or an address) and one port, at most 120 characters in all. The
-   * integration reaches this server over `https`, the name checked against its certificate, and no other.
-   */
-  readonly server: string
-  /**
-   * `true` when the integration still works without this server. Omitted, the need is required and the install question
-   * says so. An optional need starts off, and accepting the install never turns it on.
-   */
-  readonly optional?: boolean
-  /** One line of at most 160 characters, shown beside the server in the install question and the integration's page. */
-  readonly why: string
-}
-
-/** Serves the pages of the address schemes it lists: `<scheme>://<name>/<path>` opens in a tab at `https://<label>.<scheme>.orivon`, every answer the integration's. */
-export interface ProtocolIntegration extends IntegrationBase {
-  readonly type: 'protocol'
-  /**
-   * The servers it reaches, which narrow its reach to them. Omitted, its sockets reach any public server, as those of every
-   * other type that reaches the network, for a protocol whose peers cannot be listed. Present, even as an empty list, it
-   * reaches only the servers it names that are on (none for an empty list). At most 8, each server once. A server it names
-   * after an install, or an optional need that becomes required, is asked again; one it names for the first time arrives
-   * off when it is optional; dropping the list is a wider reach, which is asked again too.
-   */
-  readonly net?: readonly IntegrationNet[]
-  /** Each a lower-case letter, then lower-case letters and digits, at most 31 characters in all (it becomes a host label). */
-  readonly schemes: readonly string[]
-  /** A name under a top-level domain the browser serves (`.eth`) written after the scheme opens that name's own site, never asking this integration. `true` is the only accepted value. */
-  readonly followsNames?: true
-  /** Shown over a tab while one of its pages loads, as this integration's words under its name. */
-  readonly loadingScreen?: { readonly title: string, readonly detail?: string }
 }
 
 /** One integration a Web3site carries, told apart by `type`. */

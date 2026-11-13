@@ -29,17 +29,22 @@ export const CONTRACT_FILE = 'src/contracts/manifest.ts'
 const DEVICES_CONTRACT_FILE = 'src/contracts/devices.ts'
 const EMBED_CONTRACT_FILE = 'src/contracts/embed.ts'
 const INTEGRATIONS_CONTRACT_FILE = 'src/contracts/integrations.ts'
+const ACCOUNT_DESCRIPTORS_CONTRACT_FILE = 'src/contracts/account-descriptors.ts'
+const INTEGRATION_PROTOCOLS_CONTRACT_FILE = 'src/contracts/integration-protocols.ts'
 const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 
-/** The interfaces of src/contracts/integrations.ts, each with the loader array that must list its keys. */
+/**
+ * The integration interfaces, each with the loader array that must list its keys. Those of the Account document and of the
+ * protocol type are in their own contract files, named in `contractFile`.
+ */
 const INTEGRATION_INTERFACES = {
   IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
   IntegrationUse: { arrayName: 'INTEGRATION_USE_KEYS' },
-  IntegrationNet: { arrayName: 'INTEGRATION_NET_KEYS' },
-  AccountAlgorithm: { arrayName: 'ACCOUNT_ALGORITHM_KEYS' },
-  AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS' },
-  AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS' },
-  AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS' },
+  IntegrationNet: { arrayName: 'INTEGRATION_NET_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE },
+  AccountAlgorithm: { arrayName: 'ACCOUNT_ALGORITHM_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
+  AccountDescriptor: { arrayName: 'ACCOUNT_DESCRIPTOR_KEYS', contractFile: ACCOUNT_DESCRIPTORS_CONTRACT_FILE },
   AccountIntegration: { arrayName: 'ACCOUNT_INTEGRATION_KEYS' },
   CryptoIntegration: { arrayName: 'CRYPTO_INTEGRATION_KEYS' },
   AddressListIntegration: { arrayName: 'ADDRESS_LIST_INTEGRATION_KEYS' },
@@ -56,7 +61,7 @@ const INTEGRATION_INTERFACES = {
   DashboardIntegration: { arrayName: 'DASHBOARD_INTEGRATION_KEYS' },
   SearchIntegration: { arrayName: 'SEARCH_INTEGRATION_KEYS' },
   LinkSchemeIntegration: { arrayName: 'LINK_SCHEME_INTEGRATION_KEYS' },
-  ProtocolIntegration: { arrayName: 'PROTOCOL_INTEGRATION_KEYS' }
+  ProtocolIntegration: { arrayName: 'PROTOCOL_INTEGRATION_KEYS', contractFile: INTEGRATION_PROTOCOLS_CONTRACT_FILE }
 }
 
 /**
@@ -92,8 +97,8 @@ export const PARITY_MAP = [
   { interfaceName: 'DevicesCapability', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'DEVICES_CAPABILITY_KEYS', contractFile: DEVICES_CONTRACT_FILE },
   { interfaceName: 'HidDeviceFilter', loaderFile: 'src/loader/manifest/devices.ts', arrayName: 'HID_DEVICE_FILTER_KEYS', contractFile: DEVICES_CONTRACT_FILE },
   // The integration declarations live in their own file for the same reason.
-  ...Object.entries(INTEGRATION_INTERFACES).map(([interfaceName, { arrayName }]) =>
-    ({ interfaceName, loaderFile: INTEGRATIONS_LOADER_FILE, arrayName, contractFile: INTEGRATIONS_CONTRACT_FILE })),
+  ...Object.entries(INTEGRATION_INTERFACES).map(([interfaceName, { arrayName, contractFile = INTEGRATIONS_CONTRACT_FILE }]) =>
+    ({ interfaceName, loaderFile: INTEGRATIONS_LOADER_FILE, arrayName, contractFile })),
   { interfaceName: 'IntegrationWidget', loaderFile: 'src/loader/manifest/widgets.ts', arrayName: 'WIDGET_KEYS', contractFile: INTEGRATIONS_CONTRACT_FILE }
 ]
 
