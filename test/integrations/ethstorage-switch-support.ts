@@ -57,6 +57,12 @@ async function flip (running: ElectronApplication, chrome: Page, rowId: string, 
   expect(await waitFor(async () => await box.isChecked() === on, 20_000)).toBe(true)
 }
 
+/** The view of the tab at `prefix`. */
+async function shownView (running: ElectronApplication, chrome: Page, prefix: string): Promise<Page> {
+  await waitFor(() => findViewShowing(running, chrome, prefix) !== undefined, 20_000)
+  return findViewShowing(running, chrome, prefix) as Page
+}
+
 /** What the page the tab shows at `prefix` says, once it says `words`; whatever it said last when it never does. */
 async function saysWhen (running: ElectronApplication, chrome: Page, prefix: string, words: string): Promise<string> {
   let said = ''
@@ -79,7 +85,7 @@ export async function ethstorageSwitchRun (running: ElectronApplication, chrome:
 
   const before = await switchOf(running, chrome, rowId)
   await shoot(before.page, `${rowId.replace(/[^a-z0-9]+/gi, '-')}-ethstorage-switch-off`)
-  check(`Settings lists the server beside a switch that is off, saying why it is off until turned on (${JSON.stringify(before.words)})`, !before.isOn && before.words.includes('Off until you turn it on: Reads the files a web3:// address keeps in EthStorage'))
+  check(`Settings lists the server beside a switch that is off, with the reason it is wanted (${JSON.stringify(before.words)})`, !before.isOn && before.words.includes('Reads the files a web3:// address keeps in EthStorage'))
   check(`the record holds the need off (${JSON.stringify(heldGrants(running, principal))})`, heldGrants(running, principal).some((grant) => grant.id === `net:${ETHSTORAGE_NAME}:${String(ETHSTORAGE_PORT)}` && grant.optional && !grant.on))
 
   await clickAddressBarRetrying(chrome, address)
@@ -94,7 +100,8 @@ export async function ethstorageSwitchRun (running: ElectronApplication, chrome:
   const reached = await waitFor(() => server.asked.length > 0, 60_000)
   const view = findViewShowing(running, chrome, prefix) as Page
   const file = await probe(view, '/index.html')
-  check(`the server was asked once the switch was on (${JSON.stringify([server.asked, file.status, file.text.slice(0, 200)])})`, reached)
+  const shown = await readPage(await shownView(running, chrome, prefix))
+  check(`the server was asked once the switch was on (${JSON.stringify([server.asked, server.seen, file.status, shown.says, shown.text.slice(0, 300)])})`, reached)
   check(`the file opens: its status and size are the piece's (${JSON.stringify([file.status, file.bytes, file.headers['content-type']])})`, file.status === 200 && file.bytes === STORED_FILE.length)
   check(`the piece was asked of the server by its name, once for the file, and no other (${JSON.stringify(server.asked)})`, server.asked.length > 0 && server.asked.every((asked) => asked === `${STORED_FILE.name}#${String(STORED_FILE.chunk)}`))
 

@@ -19,6 +19,8 @@ export const STORED_FILE = RECORDED['index.html']
 export interface EthStorageServer {
   /** The pieces asked of it, in order: `<file>#<chunk>`. */
   readonly asked: readonly string[]
+  /** Every connection that reached it and every handshake that failed, for saying what went wrong when nothing was asked. */
+  readonly seen: readonly string[]
   /** The launch's environment and arguments that let the shell reach it by name and trust its certificate. */
   readonly launch: { readonly env: Record<string, string>, readonly args: readonly string[] }
   close: () => Promise<void>
@@ -30,6 +32,7 @@ export async function startEthStorageServer (): Promise<EthStorageServer> {
   const certFile = join(dir, 'ethstorage-ca.pem')
   writeFileSync(certFile, tls.cert)
   const asked: string[] = []
+  const seen: string[] = []
   const server: Server = createServer({ key: tls.key, cert: tls.cert }, (request, response) => {
     const chunks: Buffer[] = []
     request.on('data', (chunk: Buffer) => { chunks.push(chunk) })
@@ -45,12 +48,15 @@ export async function startEthStorageServer (): Promise<EthStorageServer> {
       response.writeHead(200, { 'content-type': 'application/json' }).end(rpcResult(readChunkAnswer(served ? pieceBytes(STORED_FILE) : new Uint8Array(0), served)))
     })
   })
+  server.on('secureConnection', () => { seen.push('handshake ok') })
+  server.on('tlsClientError', (error) => { seen.push(`handshake failed: ${error.message}`) })
   await new Promise<void>((resolve, reject) => {
     server.once('error', (error: NodeJS.ErrnoException) => { reject(new Error(error.code === 'EADDRINUSE' ? `port ${String(ETHSTORAGE_PORT)} is in use: the shell dials EthStorage's server on its own port, so no other process may hold it` : String(error))) })
     server.listen(ETHSTORAGE_PORT, '127.0.0.1', resolve)
   })
   return {
     asked,
+    seen,
     launch: {
       env: { NODE_EXTRA_CA_CERTS: certFile, ORIVON_TEST_INTEGRATION_LOOPBACK: '1' },
       args: [`--host-resolver-rules=MAP ${ETHSTORAGE_NAME} 127.0.0.1, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`]
