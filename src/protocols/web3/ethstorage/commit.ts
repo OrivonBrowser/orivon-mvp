@@ -20,12 +20,15 @@ export function versionedHash (commitment: Uint8Array): Uint8Array {
 /** The versioned hash Ethereum would hold for a piece EthStorage packed into a blob. */
 export const pieceHash = (piece: Uint8Array, commit: Committer): Uint8Array => versionedHash(commit(encodeBlob(piece)))
 
-/**
- * The piece, once its hash is the one Ethereum holds. A piece of the wrong hash is a `mismatch` and none of it is returned; a committer that
- * cannot run is `unavailable`, never a mismatch.
- */
-export function checkedPiece (piece: Uint8Array, held: Uint8Array, commit: Committer): Uint8Array {
+/** The piece, once `got` (the versioned hash its bytes make) starts with the 24 bytes `held` by Ethereum. Anything else is a `mismatch` and none of it is returned. */
+export function checkHash (piece: Uint8Array, got: Uint8Array, held: Uint8Array): Uint8Array {
   if (held.length !== HELD_HASH_BYTES) throw new TypeError('the hash Ethereum holds for a piece is 24 bytes')
+  if (!held.every((byte, at) => byte === got[at])) throw new EthStorageError('mismatch', { reason: 'hash', length: piece.length })
+  return piece
+}
+
+/** A piece checked against the hash Ethereum holds for it. A committer that cannot run is `unavailable`, never a mismatch. */
+export function checkedPiece (piece: Uint8Array, held: Uint8Array, commit: Committer): Uint8Array {
   if (piece.length > MAX_PIECE_BYTES) throw new EthStorageError('tooLarge', { what: 'piece', limit: MAX_PIECE_BYTES })
   let got: Uint8Array
   try {
@@ -33,6 +36,5 @@ export function checkedPiece (piece: Uint8Array, held: Uint8Array, commit: Commi
   } catch (error) {
     throw new EthStorageError('unavailable', { reason: 'checker' }, error)
   }
-  if (!held.every((byte, at) => byte === got[at])) throw new EthStorageError('mismatch', { reason: 'hash', length: piece.length })
-  return piece
+  return checkHash(piece, got, held)
 }

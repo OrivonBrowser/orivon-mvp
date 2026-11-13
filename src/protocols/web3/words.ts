@@ -33,6 +33,7 @@ const NOT_FOUND: Readonly<Record<string, string>> = {
 }
 
 const TOO_LARGE: Readonly<Record<string, string>> = {
+  piece: 'EthStorage gave a piece larger than a piece can be.',
   chunks: 'The page is made of more chunks than a page may have.',
   total: 'The page is larger than a page of chunks may be.',
   return: 'The contract answered with more bytes than one call may return.'
@@ -55,13 +56,17 @@ export function wordsFor (error: Web3Error): string {
     case 'reverted':
       return error.facts['offchainLookup'] === true ? 'This asked for an offchain lookup, which web3:// does not follow.' : 'The contract refused this request.'
     case 'bad-answer':
-      return 'The contract or the node answered with something web3:// cannot read.'
+      return reason === 'ethstorage-mismatch' ? 'EthStorage gave bytes that are not the ones Ethereum holds a hash for, so none of them were used.' : 'The contract or the node answered with something web3:// cannot read.'
     case 'too-large':
       return TOO_LARGE[String(error.facts['what'])] ?? 'The answer is larger than web3:// reads.'
     case 'unsupported-encoding':
       return 'The page names a content encoding a browser does not undo.'
     case 'chain-unavailable':
       return 'Ethereum could not be asked just now.'
+    case 'ethstorage-off':
+      return 'This file is kept in EthStorage, and EthStorage files are turned off, so nothing was asked of EthStorage.'
+    case 'ethstorage-unavailable':
+      return 'EthStorage did not give this file just now.'
     case 'aborted':
       return 'The read was cancelled.'
   }
@@ -74,10 +79,12 @@ export function problemOf (error: Web3Error): MountProblem {
     case 'no-contract':
       return 'not-found'
     case 'chain-unavailable':
+    case 'ethstorage-unavailable':
     case 'aborted':
       return 'unavailable'
     case 'unsupported-chain':
     case 'unsupported-encoding':
+    case 'ethstorage-off':
       return 'unsupported'
     case 'reverted':
       return error.facts['offchainLookup'] === true ? 'unsupported' : 'refused'

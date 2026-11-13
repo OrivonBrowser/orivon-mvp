@@ -9,6 +9,7 @@ import type { Piece } from './chunks.js'
 import { checkContentEncoding } from './encoding.js'
 import { Web3Error } from './errors.js'
 import { NEXT_CHUNK, readHeaders, servedHeaders, type Header } from './headers.js'
+import type { EthStorage } from './ethstorage/files.js'
 import { LIMITS } from './limits.js'
 import { readManual } from './manual.js'
 import { sniffMime } from './mime.js'
@@ -88,10 +89,10 @@ async function nextPiece (mount: Web3Mount, reader: Reader, next: string, fromUr
 }
 
 /** Reads `path` and `query` (null for none) from the mounted contract. */
-export async function buildAnswer (chain: Web3Chain, mount: Web3Mount, path: string, query: string | null): Promise<Answer> {
+export async function buildAnswer (chain: Web3Chain, mount: Web3Mount, path: string, query: string | null, ethstorage?: EthStorage): Promise<Answer> {
   const reader = openReader(chain, mount.block, mount.signal)
   if (mount.mode === 'manual') {
-    const page = await readManual(reader, mount.address, path, query)
+    const page = await readManual(reader, mount.address, path, query, { ...(ethstorage === undefined ? {} : { ethstorage }), signal: mount.signal })
     return wholeAnswer(200, typeHeader(page.mime, page.body), page.body)
   }
   if (mount.mode === 'auto') {

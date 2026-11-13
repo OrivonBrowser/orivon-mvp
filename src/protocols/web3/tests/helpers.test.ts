@@ -104,7 +104,7 @@ describe('percent-decoding', () => {
 
 describe('errors and limits', () => {
   it('has the closed list of codes, each with an HTTP-like status', () => {
-    expect(CODES).toEqual(['invalid-url', 'unsupported-chain', 'name-not-found', 'no-contract', 'reverted', 'bad-answer', 'too-large', 'unsupported-encoding', 'chain-unavailable', 'aborted'])
+    expect(CODES).toEqual(['invalid-url', 'unsupported-chain', 'name-not-found', 'no-contract', 'reverted', 'bad-answer', 'too-large', 'unsupported-encoding', 'chain-unavailable', 'ethstorage-off', 'ethstorage-unavailable', 'aborted'])
     for (const code of CODES) {
       const error = new Web3Error(code, { reason: 'x' })
       expect(error.status).toBe(STATUS[code])

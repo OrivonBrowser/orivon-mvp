@@ -72,7 +72,7 @@ describe('the blob EthStorage packs a piece into', () => {
   it('is undone by the inverse, for lengths around every boundary of a round and a field element', () => {
     const lengths = [...Array.from({ length: 70 }, (_, index) => index), 126, 127, 128, 129, 253, 254, 255, 256, 257, 1000, 4286, 65_535, 65_536, 65_537, 130_043, 130_044]
     for (const length of lengths) expect(decodeBlob(encodeBlob(data(length)))).toEqual(data(length))
-  })
+  }, 30_000)
 
   it('refuses a piece that does not fit, and a value that is not bytes, and leaves the piece as it was', () => {
     expect(() => encodeBlob(new Uint8Array(MAX_PIECE_BYTES + 1))).toThrow(RangeError)

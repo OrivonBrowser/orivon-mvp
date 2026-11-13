@@ -58,7 +58,6 @@ describe('mount', () => {
     ['a name with no resolver', 'unknown.eth', 'not-found', 'resolver'],
     ['a name that points at another chain', 'oeth.eth', 'unsupported', 'Optimism'],
     ['an offchain name', 'wild.eth', 'unsupported', 'offchain'],
-    ['a name that keeps its files in EthStorage', 'store.eth', 'unsupported', 'EthStorage'],
     ['a name with a zero address', 'zero.eth', 'not-found', 'zero address'],
     ['a name that cannot be an address', 'x.com', 'refused', 'under another suffix'],
     ['another chain written in the address', 'x.eth:10', 'unsupported', 'Optimism']
@@ -67,7 +66,6 @@ describe('mount', () => {
     const { client } = setup({ [MAIN]: manualContract({}) }, {
       'oeth.eth': { contentContract: `oeth:${MAIN}`, address: null },
       'wild.eth': 'offchain',
-      'store.eth': { contentContract: `es-m:${MAIN}`, address: null },
       'zero.eth': { contentContract: '0x0000000000000000000000000000000000000000', address: null }
     })
     const mounted = await client.mount(name)
