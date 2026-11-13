@@ -111,6 +111,15 @@ describe('a name of an installed resolver\'s namespace', () => {
     expect(page.body).not.toContain('no usable record')
   })
 
+  it('answers a name the resolver has nothing for as not found when the engine row follows it, as main lists every group: the name is on this host, which nothing else can serve', async () => {
+    const { host } = await hostWith({ nameResolvers: [ENTRY, { namespace: '.fixturens', kind: 'engine' }] }, { r1: { ownerDefault: null, records: [] } })
+    const page = await get(host.port, 'site.fixturens')
+    expect(page.status).toBe(404)
+    expect(page.body).toContain('No record was found for site.fixturens: Fixture names gave no usable answer.')
+    expect(page.body).not.toContain('name-resolver')
+    expect(page.body).not.toContain('own networking')
+  })
+
   it('says on its not-found page that no resolver is on for the namespace, once the last one is switched off', async () => {
     const { host } = await hostWith()
     host.nameResolvers([])
@@ -411,12 +420,18 @@ describe('the order of the rows of one namespace', () => {
     }
   })
 
-  it('skips a row that is off and does not let the engine row take a name the host serves', async () => {
+  it('skips a row that is off, and a name the rows above the engine row found nothing for is not found: the engine row never takes a name the host serves', async () => {
     const first = entry('.sol', 'ra', 'First')
     const second = entry('.sol', 'rb', 'Second')
     const over = registryOver(defineProtocol(SOL, { resolvers: [] }), [{ ...first, state: 'off' }, second, { namespace: '.sol', kind: 'engine' }], ['rb'])
-    await expect(over.resolve('bob.sol')).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('bob.sol') })
+    await expect(over.resolve('bob.sol')).rejects.toMatchObject({ failure: 'not-found', message: expect.stringContaining('bob.sol'), said: 'No record was found for bob.sol: Second gave no usable answer.' })
     expect(over.handles).toEqual(['rb'])
+  })
+
+  it('says so when the host\'s own resolvers found nothing and the engine row follows them, as it does a name no installed resolver was asked for', async () => {
+    const over = registryOver(builtIn([]), [ENS_ROW, { namespace: '.eth', kind: 'engine' }])
+    await expect(over.resolve('bisq.eth')).rejects.toMatchObject({ failure: 'not-found', said: expect.stringContaining('gave no usable answer') })
+    expect(over.handles).toEqual([])
   })
 })
 
