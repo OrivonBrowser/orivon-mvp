@@ -54,12 +54,13 @@ function pathIsSafe (rest: string): boolean {
   return !path.split('/').some((segment) => DOT_SEGMENT.test(segment))
 }
 
-/** The target, in its one spelling, when it is a `.eth` name, an ipfs:// or ipns:// address, or the address of a scheme an integration claims now. */
+/** The target, in its one spelling, when it is a `.eth` name, an ipfs:// or ipns:// address, or the address of a scheme an installed or built-in integration claims now. */
 function canonicalTarget (target: string): string | undefined {
   if (target === '' || FORBIDDEN_IN_TARGET.test(target)) return undefined
   const scheme = SCHEME.exec(target)?.[1]?.toLowerCase()
   if (scheme !== undefined) {
-    const claimed = BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme)
+    // A claim limited to one site's tabs is that site's own address, not one another program may hand to the browser.
+    const claimed = BUILTIN_ADDRESSES.claimedSchemes().some((claim) => claim.scheme === scheme && claim.onlyFrom === undefined)
     if (!ADDRESS_SCHEMES.has(scheme) && !claimed) return undefined
     const match = /^[^:]+:\/\/([^/?#]+)([/?#][^]*)?$/.exec(target)
     const name = match?.[1]

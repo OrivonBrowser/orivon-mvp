@@ -1,0 +1,132 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { CodeGrant } from '../../../broker/grants/code-grant-storage.js'
+import type { Grant } from '../../../contracts/index.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
+import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
+import type { DialogCaller } from '../../consent/request-grant.js'
+import { LoadChoicesStore } from '../load-choices.js'
+import { heldCodeGrants } from '../held-code-grants.js'
+import { createProtocolCap } from '../protocol-trust.js'
+
+// A grant a site is given while a protocol integration judged Web3 serves its page is recorded as given under a checked load, so the hold asks about
+// it, beside the capability grants, once an integration the cap binds serves the page, whether the person switched rows or the row updated.
+type Page = EventEmitter & { readonly session: object, readonly id: number, isDestroyed: () => boolean }
+const live = new Map<number, Page>()
+vi.mock('electron', () => ({ webContents: { fromId: (id: number) => live.get(id) } }))
+vi.mock('../../consent/unchecked-source-prompt.js', () => ({ askAboutUncheckedSource: vi.fn() }))
+const provenance = vi.fn<(origin: string) => Promise<SiteProvenance | null>>()
+let hold: { readonly lowers: (origin: string, row: string) => Promise<boolean | undefined> } | undefined
+vi.mock('../verifier-subsystem.js', () => ({ siteProvenance: (origin: string) => provenance(origin), uncheckedSourceNow: () => hold }))
+
+const { loadedUnderOrigin } = await import('../loaded-under-origin.js')
+const { documentLoads } = await import('../document-loads-store.js')
+const { createUncheckedSource } = await import('../unchecked-source.js')
+
+const PAGE = 'https://shop.web3.orivon'
+const OLD_ROW = 'p0123456789ab'
+const NEW_ROW = 'p0123456789ac'
+const claim = (row: string) => ({ scheme: 'web3', followsNames: false, by: { row, name: 'web3:// on Ethereum' } })
+const SIGN = 'CRYPTO_ACCESS_0_1'
+const view = { describe: (code: string) => ({ code, title: code, definedBy: code, groups: [{ id: 'sign', words: 'Signs for you', risk: 9 }] }) }
+
+let nextId = 1
+const SESSION = {}
+function opened (url: string, word: 'checked' | 'unchecked-https'): Page {
+  const page = Object.assign(new EventEmitter(), { session: SESSION, id: nextId++, isDestroyed: () => false }) as Page
+  live.set(page.id, page)
+  documentLoads.received(page as never, url, word)
+  page.emit('did-navigate', {}, url)
+  return page
+}
+
+beforeEach(() => { provenance.mockReset(); hold = undefined })
+afterEach(() => {
+  for (const page of live.values()) page.emit('destroyed')
+  live.clear()
+  BUILTIN_ADDRESSES.claimSchemes([])
+})
+
+describe('how a grant given on a page a protocol integration served is recorded', () => {
+  it('is checked while the integration that served the document is judged Web3, and unchecked-https while its cap binds', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    const lowers = vi.fn(async (): Promise<boolean> => false)
+    hold = { lowers }
+    expect(await loadedUnderOrigin(PAGE, page.id)).toBe('checked')
+    lowers.mockResolvedValue(true)
+    expect(await loadedUnderOrigin(PAGE, page.id)).toBe('unchecked-https')
+  })
+
+  it('asks about the integration that served the tab\'s document, not the one the scheme names by now', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    BUILTIN_ADDRESSES.claimSchemes([claim(NEW_ROW)])
+    const lowers = vi.fn(async (_origin: string, row: string) => row === NEW_ROW ? false : true)
+    hold = { lowers }
+    expect(await loadedUnderOrigin(PAGE, page.id)).toBe('unchecked-https')
+    expect(lowers).toHaveBeenCalledWith(PAGE, OLD_ROW)
+  })
+
+  it('reads the row from the mount for a tab with no record of its document', async () => {
+    provenance.mockResolvedValue({ pointers: [], servedFrom: { source: OLD_ROW, checks: 'unchecked' } } as unknown as SiteProvenance)
+    const lowers = vi.fn(async (): Promise<boolean> => false)
+    hold = { lowers }
+    expect(await loadedUnderOrigin(PAGE)).toBe('checked')
+    expect(lowers).toHaveBeenCalledWith(PAGE, OLD_ROW)
+  })
+
+  it('leaves a page no claimed scheme serves, and a browser with no hold yet, as the load said', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    hold = { lowers: async () => undefined }
+    expect(await loadedUnderOrigin(PAGE, page.id)).toBe('unchecked-https')
+    hold = undefined
+    expect(await loadedUnderOrigin(PAGE, page.id)).toBe('unchecked-https')
+  })
+})
+
+describe('a code grant given while the serving integration was judged Web3', () => {
+  type Rating = { level: number, by: string } | undefined
+  /** The hold for `PAGE`, with a real cap over a provider whose verdict on the integration the test changes. */
+  function holdWith (grants: CodeGrant[]) {
+    let settled: Rating = { level: 4, by: 'Attila' }
+    const scores = { integrationFor: async () => ({}) as never, integrationKnown: () => settled as never, integrationPending: () => false }
+    const cap = createProtocolCap((handle) => handle === OLD_ROW || handle === NEW_ROW ? { identity: { kind: 'builtin', rowId: `builtin:${handle}` } } : undefined, scores)
+    const use = {
+      granted: () => grants,
+      hasGrantsSync: () => grants.length > 0,
+      confirmGivenUnder: () => true,
+      revoke: () => true
+    }
+    const source = createUncheckedSource({
+      broker: { app: { grants: async () => [] as Grant[], persistedAppsSync: () => [] }, onGrantsChanged: () => () => {}, revokePersisted: async () => true },
+      choices: new LoadChoicesStore(null), protocolCap: cap,
+      tabsOn: () => [{ reload: () => {} }], callerFor: () => ({ id: 'tab' }) as unknown as DialogCaller,
+      heldKinds: [heldCodeGrants({ use: use as never, view: view as never, iconOf: () => 'code-network' })]
+    })
+    hold = source
+    return { source, judge: (next: Rating) => { settled = next } }
+  }
+
+  it('is asked about once the integration is no longer judged Web3, which a silent update or another row brings, and not before', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const grants: CodeGrant[] = []
+    const { source, judge } = holdWith(grants)
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    grants.push({ code: SIGN, group: 'sign', grantedAt: 1, givenUnder: await loadedUnderOrigin(PAGE, page.id) } as CodeGrant)
+    expect(source.holds(PAGE), 'while it is judged Web3 nothing is held').toEqual([])
+    judge(undefined)
+    expect(source.holds(PAGE), 'an update the provider has not judged, or a row nobody rates').toEqual(['https', 'http', 'node'])
+  })
+
+  it('is not asked about again for a grant given while the integration was already unjudged: the person saw the page capped then', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([claim(OLD_ROW)])
+    const grants: CodeGrant[] = []
+    const { source, judge } = holdWith(grants)
+    judge(undefined)
+    const page = opened(`${PAGE}/`, 'unchecked-https')
+    grants.push({ code: SIGN, group: 'sign', grantedAt: 1, givenUnder: await loadedUnderOrigin(PAGE, page.id) } as CodeGrant)
+    expect(source.holds(PAGE), 'seen over https; a weaker transport and a node are still asked about').toEqual(['http', 'node'])
+  })
+})

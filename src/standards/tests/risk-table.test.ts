@@ -207,10 +207,12 @@ describe('integrationGrantRow', () => {
     expect(isBroadRisk(paymentRoutesRow(['swap ETH to USDC']).risk)).toBe(false)
   })
 
-  it('names the schemes a protocol integration serves, at the protocol type\'s risk, and shortens a long list', () => {
+  it('names every scheme a protocol integration serves, at the protocol type\'s risk, and never counts them', () => {
     expect(protocolSchemesRow(['web3'])).toEqual({ risk: 6, words: 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends' })
     expect(protocolSchemesRow(['web3', 'fixproto']).words).toBe('Serves the pages of web3:// and fixproto:// addresses in your browser, with no check by Orivon of what it sends')
-    expect(protocolSchemesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Serves the pages of a://, b://, c://, d:// and 2 more addresses in your browser, with no check by Orivon of what it sends')
+    expect(protocolSchemesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Serves the pages of a://, b://, c://, d://, e:// and f:// addresses in your browser, with no check by Orivon of what it sends')
+    const nine = ['fixproto', 'docs', 'wiki', 'media', 'otpauth', 'tg', 'zoommtg', 'steam', 'crx']
+    for (const scheme of nine) expect(protocolSchemesRow(nine).words, scheme).toContain(`${scheme}://`)
     expect(protocolSchemesRow([])).toEqual(integrationGrantRow('protocol'))
     expect(isBroadRisk(protocolSchemesRow(['web3']).risk)).toBe(false)
     expect(integrationGrantRisk('protocol')).toBeGreaterThan(integrationGrantRisk('data-gathering'))

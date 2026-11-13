@@ -29,8 +29,24 @@ export const LIMITS = Object.freeze({
   headerValueChars: 1024,
   /** Encodings listed in one Content-Encoding value. */
   encodings: 4,
+  /** The text of a `returns=` answer: JSON writes a return of the widest integers in about 2.2 times its bytes, and one of control characters in 6 times, which is refused. */
+  jsonBytes: 3 * MIB,
   /** What one mount keeps: answers and the bytes in them, the contracts a body's chunks name, and the chunk bodies held for the next read. */
   cacheEntries: 64,
   cacheBytes: 8 * MIB,
-  windowBytes: 2 * MIB
+  windowBytes: 2 * MIB,
+  /** What an entry of those caches costs besides its value and its key, for the objects around it: about 1.5 KiB measured, 1 KiB counted. */
+  entryBytes: 1024,
+  /** What the place of one chunk of a body costs besides its strings, which are counted by their length: the record and its member of the set of what was read. */
+  positionBytes: 256,
+  /**
+   * How long work whose last reader left is kept before it is stopped: the host asks again 1.5 s and then 3 s after a read it gave up on, and a person
+   * who presses Try again does so within seconds, so 20 s lets the retry find the pieces already checked, and is two thirds of the 30 s a read is
+   * given, which bounds how long a file nobody asks for any more is held.
+   */
+  workGraceMs: 20_000,
+  /** The works one mount keeps parked at once, each holding at most the pieces of one file (16 MiB): the one parked longest ago is stopped for the next. */
+  parkedWorks: 4,
+  /** What all the mounts of a client keep together, the one used longest ago going first: eight full mounts or four of the largest EthStorage files, a small share of a page's memory. */
+  keptBytes: 64 * MIB
 })

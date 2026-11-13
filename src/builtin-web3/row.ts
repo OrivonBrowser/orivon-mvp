@@ -4,17 +4,19 @@
 // read back. A failure that is the contract's or the address's is a page that says so; one of Ethereum not answering is thrown, which the
 // browser reads as the integration being unable to answer now.
 import type { IntegrationCallContext } from '../contracts/index.js'
+import { ByteBudget } from '../protocols/web3/budget.js'
 import { createWeb3Client } from '../protocols/web3/client.js'
 import type { Web3Client } from '../protocols/web3/client.js'
 import { Web3Error } from '../protocols/web3/errors.js'
 import type { EthStorage } from '../protocols/web3/ethstorage/files.js'
+import { LIMITS } from '../protocols/web3/limits.js'
 import type { Web3Mount } from '../protocols/web3/mount.js'
 import { wordsFor } from '../protocols/web3/words.js'
 import { chainOver } from './chain.js'
 import { WEB3_SCHEME } from './declaration.js'
 import { namesOver } from './names.js'
 
-/** The mounts remembered at once, the bound the browser keeps on the ids it has been given. */
+/** The mounts remembered at once, the bound the browser keeps on the ids it has been given. A mount holding nothing costs about 2 KiB, so this is a few MiB beside the byte budget. */
 export const MAX_MOUNTS = 2048
 
 /** The statuses a page may carry (`ALLOWED_STATUSES`): a failure of size is a fault of the answer. */
@@ -34,6 +36,8 @@ export interface RowOptions {
   /** Mints the id of a mount; the default is random. */
   readonly newMountId?: () => string
   readonly maxMounts?: number
+  /** What the answers of every mount count against together; the default is one of `LIMITS.keptBytes`. */
+  readonly budget?: ByteBudget
   /** How a file kept in EthStorage is read; without one, such a file answers that EthStorage files are off. */
   readonly ethstorage?: EthStorage
 }
@@ -45,9 +49,9 @@ function randomId (): string {
 }
 
 /** The client of one call: Ethereum and the names are read through the call's own `use`, and what the person's nodes and name services are told is filed under it. */
-function clientFor (context: IntegrationCallContext, ethstorage: EthStorage | undefined): Web3Client {
+function clientFor (context: IntegrationCallContext, budget: ByteBudget, ethstorage: EthStorage | undefined): Web3Client {
   const chain = chainOver({ use: context.use })
-  return createWeb3Client({ chain, names: namesOver(chain, context.use), ...(ethstorage === undefined ? {} : { ethstorage }) })
+  return createWeb3Client({ chain, names: namesOver(chain, context.use), budget, ...(ethstorage === undefined ? {} : { ethstorage }) })
 }
 
 const text = (words: string): Uint8Array => new TextEncoder().encode(words)
@@ -61,6 +65,7 @@ export type Web3Row = {
 export function createWeb3Row (options: RowOptions = {}): Web3Row {
   const newMountId = options.newMountId ?? randomId
   const maxMounts = options.maxMounts ?? MAX_MOUNTS
+  const budget = options.budget ?? new ByteBudget(LIMITS.keptBytes)
   const mounts = new Map<string, Web3Mount>()
 
   const served = (scheme: unknown): void => {
@@ -76,7 +81,7 @@ export function createWeb3Row (options: RowOptions = {}): Web3Row {
     mount: async (context, scheme, name, _partition) => {
       served(scheme)
       context.progress('Asking your Ethereum nodes for the newest block')
-      const mounted = await clientFor(context, options.ethstorage).mount(String(name), { signal: context.signal })
+      const mounted = await clientFor(context, budget, options.ethstorage).mount(String(name), { signal: context.signal })
       if (mounted.mount === null) return { mountId: null, identity: null, problem: mounted.problem, detail: mounted.detail }
       const mountId = newMountId()
       mounts.set(mountId, mounted.mount)
@@ -92,8 +97,10 @@ export function createWeb3Row (options: RowOptions = {}): Web3Row {
     read: async (context, mountId, path, query, offset, length) => {
       const mount = typeof mountId === 'string' ? mounts.get(mountId) : undefined
       if (mount === undefined) throw refuse('not a mount of this protocol')
+      mounts.delete(String(mountId))
+      mounts.set(String(mountId), mount)
       try {
-        const answer = await clientFor(context, options.ethstorage).read(mount, String(path), String(query), Number(offset), Number(length), { signal: context.signal })
+        const answer = await clientFor(context, budget, options.ethstorage).read(mount, String(path), String(query), Number(offset), Number(length), { signal: context.signal })
         return { status: answer.status, headers: answer.headers, size: answer.size, bytes: answer.bytes, end: answer.end }
       } catch (error) {
         if (!(error instanceof Web3Error) || error.code === 'aborted' || error.code === 'chain-unavailable') throw error

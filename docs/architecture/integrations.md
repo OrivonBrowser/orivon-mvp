@@ -149,7 +149,9 @@ agent in every place that starts it. Stop and the switch each answer the agent's
 and panels.
 
 A `protocol` entry lists the address schemes it serves, each a lower-case letter then lower-case letters and digits, at most 31
-characters (a scheme becomes a label of the host `<label>.<scheme>.orivon` its pages open at), and at most 32 schemes. It may set
+characters (a scheme becomes a label of the host `<label>.<scheme>.orivon` its pages open at), and at most 32 schemes in a manifest. An
+install, an update and a site's own copy accept at most eight (`MAX_PROTOCOL_SCHEMES` in `src/standards/risk-table.ts`): the question that
+asks about them names every scheme, and eight fill about four lines, so a declaration with more is refused with the count and the most. It may set
 `followsNames: true`, the only value accepted, which says that a name under a top-level domain Orivon serves (`.eth`) written
 after the scheme opens that name's own site and never asks this integration; and a `loadingScreen`, a `title` of 1 to 48
 characters and an optional `detail` of 1 to 140, shown over a tab while one of its pages loads. A text with a control, format or
@@ -157,7 +159,12 @@ bidirectional character is refused, and an unknown member skips the entry, as fo
 provides the browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
 Its network is only what it declares (class egress, section Reach in [`integration-hosting.md`](integration-hosting.md)): see the next section.
 It is exclusive per scheme: the row added beside the active one for a scheme is idle, and choosing it asks 'Open `<scheme>://`
-addresses with <name>?' first, then makes the old one idle. The Integrations page lists the rows under Protocols, each as 'Opens
+addresses with <name>?' first, then makes the old one idle. The offer after an install or an update asks about each scheme alone. A scheme
+whose links an app opens now (the program the system hands them to, an app the person chose) or that the person has the browser ask about each time
+is added idle and asks 'Open `<scheme>:` links in the browser with <name>?', saying which app has them and that they would open in the browser
+through the integration instead; a system that cannot say which program opens the scheme (no `xdg-mime`, a sandbox) counts as an app on this
+computer opening it, so a missing tool never lets a row take links unasked. The system is read before the registry changes, never inside the change.
+Nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. The Integrations page lists the rows under Protocols, each as 'Opens
 `<scheme>://` addresses'. A protocol is installed, tested and listed, and its active row, when it is not turned off or revoked,
 claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
 scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
@@ -535,9 +542,12 @@ such an entry; a declaration pinned elsewhere or run on the fly meets the same w
 browser already means something by (`http`, `https`, `file`, `data`, `blob`, `about`, `mailto`, `javascript` and the rest of the
 protocol layer's own list), every scheme starting `orivon`, Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
 schemes the external-link gate never hands to the system, the link schemes read with a grammar of their own (`magnet`,
-`bitcoin`, `nostr`), every scheme IANA lists as permanent (a pinned snapshot, refreshed from the registry's CSV as the list of
-top-level domains is), and the schemes of the built-in protocols, read from their descriptors. `web3` is provisional at IANA and
-not reserved. The lists that live in `src/main/` stay there, and a unit test holds each to be reserved.
+`bitcoin`, `nostr`), every scheme IANA lists as permanent (a pinned snapshot, `src/protocols/iana-uri-schemes.json`, refreshed from the
+registry's CSV as the list of top-level domains is), the schemes Orivon registers itself (`crx`), and the schemes of the built-in
+protocols, read from their descriptors. A scheme IANA lists as provisional or historical is not reserved (`hyper`, `dat`, `ssb`, `ens`, `matrix`,
+`otpauth`, `ar`, `web3` and the rest): any integration may serve the scheme of its network. What keeps the links an app opens now from moving
+unseen is the install, which names every scheme, and the question asked before a row takes a scheme an app holds (section Protocols). The
+lists that live in `src/main/` stay there, and a unit test holds each to be reserved.
 
 **Claimed schemes.** The scheme of the active, working row of a protocol (not turned off, not revoked) is claimed: it joins the
 table every address reader uses, while the browser runs and with no restart, and leaves it when the row is turned off, removed
@@ -554,7 +564,8 @@ install, and an installed link scheme row of a scheme that becomes claimed stays
 the browser opens the scheme through Protocols. A `link-scheme` declaration is installable as the site's own page: its row is a
 candidate beside the scheme's first built-in ('Ask each time' for most schemes), which stays in use until the person picks the
 row in the question or makes it the default. A row's site is a candidate for the scheme of its row with no capability grant: the install question named the scheme, so adding the row is the person's consent to be offered its links, and the site's page reads them through `orivon.app`, as the question to make it the default and `isSchemeHandler` do. The row covers its own schemes and no other, and it stops counting once it is switched off, removed or revoked. A site that is only an app, listing a scheme in its manifest's `protocols`, is still a candidate only while it holds a grant, and so is not one for a scheme its row does not name. An address in a claimed scheme that only arrives in the launch arguments of a cold
-start (`orivon:open?u=...`) is read before the registry is, so it is a search until the browser is running.
+start (`orivon:open?u=...`) is read before the registry is, so it is a search until the browser is running. An `orivon:open` link opens only
+a scheme that an installed or a built-in row claims: a scheme claimed for one site's pages alone is that site's own address.
 
 **The pages of a claimed scheme.** `fixproto://Hello/a?x=1` is sent to `https://fixproto.orivon/Hello/a?x=1`, which asks the row for
 the one spelling it gives `Hello` (`canonical`, 5 s) and redirects to `https://hello.fixproto.orivon/a?x=1`; so one site has one
@@ -752,8 +763,10 @@ site's **scope**, held by main (`src/integrations/protocol-scopes.ts`, pure; the
 - **The claim.** While a scope is live its scheme is claimed (the address table's `onlyFrom` is the site), so the addresses load in
   the browser. A registry's claim for the scheme comes first, since an integration the person added answers for the whole
   browser. A load of the scheme outside every scope gets a page that says `<scheme>://` opens only from the site, with an Add to
-  browser button: a link to a fragment of the page itself, which main reads and answers with the ordinary install question
-  (`addOne`), loading the page again once the row is in.
+  browser button: a link to a fragment of the page itself, which main answers with the ordinary install question (`addOne`), loading
+  the page again once the row is in. Main acts on the fragment only when the person's own click or key press in that tab made it
+  and has not been spent, so a script that sets the fragment asks nothing; and not in a tab inside a scope, nor for a scheme that an
+  installed or built-in row serves, whose pages can name the fragment as any page can.
 - **How it is answered.** The router lists a scope's provider to the verifier for `PROTOCOL_0_1` alone, and the call names it; the
   provider is the declaration's own page in the sealed host of the site's on-the-fly integration, which ends with the site's last
   page.

@@ -36,13 +36,22 @@ one worker it starts; the worker script is bundled alone and a test fails the bu
 
 **Each call reads through its own `use`.** `row.ts` makes the client of a call when the call arrives, over `context.use`, so the reads
 a page load needs are filed under the call that asked and run on that call's deadline and depth. What survives between calls is the
-mount (the contract, the block and the answers read at it), held under an id the page minted. Work two reads share runs under the first
-reader's `use`, and a failure of it is forgotten, so the next read asks again.
+mount (the contract, the block and the answers read at it), held under an id the page minted, and never a way to read: a later slice of a body
+in chunks asks for its chunks through its own call, so none is filed as the integration's own. Work two reads share sends each request
+through the `use` of the newest read that waits for it, and none while no read waits (it is parked for a grace period, so a retry continues it
+under its own call), and a failure of it is forgotten, so the next read asks again.
+
+**The row remembers a bounded amount, however many pages ask.** The answers of every mount share one byte budget (`LIMITS.keptBytes`, 64 MiB),
+the least recently used going first (an answer in chunks first gives its bytes up and keeps a place for each chunk, so a slice that follows asks for one chunk), and the mounts themselves are `MAX_MOUNTS` ids, the one read longest ago going first. A mount that holds
+nothing costs about 2 KiB, so the ids are a few MiB beside the budget. A mount whose bytes were dropped is read again when a page asks, never
+refused; one whose id was dropped is refused as a mount this protocol never made.
 
 **A failure of the address is a page; a failure of Ethereum is not.** A path the contract cannot be asked, a contract that reverts, an
 answer that cannot be read, a content encoding a browser does not undo: each is a page with a status the browser lets through and the
 words of `../protocols/web3/words.ts`. Ethereum not answering (no node, a deadline, a call given up) is thrown, which the browser
-reads as the integration being unable to answer now, so its page offers another try.
+reads as the integration being unable to answer now, so its page offers another try. A name whose record cannot be read is the first
+kind: a record that is not what its type says, or a revert the Universal Resolver has no name for, would come back the same at the block the
+mount fixed, so a mount of it is `refused` with words about the record, and not offered another try.
 
 **The names step asks the name service, whoever it is.** `names.ts` calls `resolve` of `NAMES_0_2_READONLY`, the code a name service of any namespace
 answers and the profile that cannot change a name's records. The call is keyed by the namespace of the name, which the browser routes to the

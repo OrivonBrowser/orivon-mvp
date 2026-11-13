@@ -1,6 +1,8 @@
-// The top-level names and the address schemes no protocol and no installed integration may claim. Plain data with no
-// import, so the shell, the protocol descriptors and the registry of integrations (which adds the ICANN names and the
-// schemes of the built-in protocols to it) read one list.
+// The top-level names and the address schemes no protocol and no installed integration may claim. Plain data (the IANA
+// snapshot is a JSON file beside it) with no code imported, so the shell, the protocol descriptors and the registry of
+// integrations (which adds the ICANN names and the schemes of the built-in protocols to it) read one list.
+
+import iana from './iana-uri-schemes.json'
 
 /**
  * The names home and office networks use for their own machines (RFC 6762 appendix G, and the names ICANN set aside as
@@ -46,22 +48,22 @@ export const NEVER_EXTERNAL_SCHEMES: readonly string[] = [
 export const OWN_GRAMMAR_SCHEMES: readonly string[] = ['magnet', 'bitcoin', 'nostr']
 
 /**
- * Every scheme IANA lists as permanent (the URI Schemes registry), as a pinned snapshot: what means something outside the browser is
- * checked against it as namespaces are against the ICANN top-level domains. Refresh it from the registry's CSV, keeping the rows whose
- * status is Permanent. A scheme with a dot, a plus or a hyphen (`coap+tcp`, `z39.50r`) cannot be an address scheme here, so none is listed.
+ * The schemes IANA lists as permanent, as a pinned snapshot in `iana-uri-schemes.json`: what means something outside the browser is checked
+ * against it as namespaces are against the ICANN top-level domains. Refresh the file from the registry's CSV, as its `source` says, keeping
+ * the rows whose status is Permanent. A provisional scheme is registered by the program that handles it and stays open to an integration:
+ * the person is asked before a row takes the links an app opens now, which is what keeps that app's links from moving unseen.
  */
-export const IANA_PERMANENT_SCHEMES: ReadonlySet<string> = new Set([
-  'aaa', 'aaas', 'about', 'acap', 'acct', 'cap', 'cid', 'coap', 'coaps', 'crid', 'data', 'dav', 'dict', 'dns', 'doi',
-  'dtn', 'example', 'file', 'ftp', 'geo', 'go', 'gopher', 'h323', 'http', 'https', 'iax', 'icap', 'im', 'imap',
-  'info', 'ipn', 'ipp', 'ipps', 'iris', 'jabber', 'ldap', 'leaptofrogans', 'mailto', 'mid', 'msrp', 'msrps', 'mt',
-  'mtqp', 'mupdate', 'news', 'nfs', 'ni', 'nih', 'nntp', 'opaquelocktoken', 'pkcs11', 'pop', 'pres', 'reload',
-  'rtsp', 'rtsps', 'rtspu', 'service', 'session', 'shttp', 'sieve', 'sip', 'sips', 'sms', 'snmp', 'stun', 'stuns',
-  'tag', 'tel', 'telnet', 'tftp', 'thismessage', 'tip', 'tn3270', 'turn', 'turns', 'tv', 'urn', 'vemmi', 'vnc', 'ws',
-  'wss', 'xcon', 'xmpp'
-])
+export const IANA_PERMANENT_SCHEMES: ReadonlySet<string> = new Set(iana.permanent)
+
+/**
+ * The schemes Orivon registers with Electron for its own pages (`registerInternalScheme` in `src/main/pages/internal-session.ts`, which a unit test
+ * holds to this list and to the prefixes above): the ones no prefix covers.
+ */
+export const REGISTERED_BY_ORIVON_SCHEMES: readonly string[] = ['crx']
 
 const FIXED_RESERVED_SCHEMES: ReadonlySet<string> = new Set([
-  ...RESERVED_SCHEMES, 'chrome', 'devtools', 'view-source', ...NEVER_EXTERNAL_SCHEMES, ...OWN_GRAMMAR_SCHEMES, ...IANA_PERMANENT_SCHEMES
+  ...RESERVED_SCHEMES, 'chrome', 'devtools', 'view-source', ...NEVER_EXTERNAL_SCHEMES, ...OWN_GRAMMAR_SCHEMES, ...REGISTERED_BY_ORIVON_SCHEMES,
+  ...IANA_PERMANENT_SCHEMES
 ])
 
 /** Whether `scheme` is one of the fixed lists above or starts with a reserved prefix. The schemes a built-in descriptor serves are not in it: `isReservedScheme` in `src/integrations/reserved.ts` adds them. */

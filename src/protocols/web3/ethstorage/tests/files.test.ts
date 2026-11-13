@@ -261,6 +261,50 @@ describe('what a page may ask of EthStorage', () => {
     mount.close()
     expect((await pending).code).toBe('aborted')
   })
+
+  it('withdraws the request for a piece when the call that asked for the file is cancelled and no other call comes in the grace period, and asks for no other', async () => {
+    const pieces = Array.from({ length: 8 }, (_, seed) => bytesOf(30, seed))
+    let reached = 0
+    let withdrawn = 0
+    const hang: Fetch = (_url, init) => new Promise((_resolve, reject) => {
+      reached++
+      init.signal?.addEventListener('abort', () => { withdrawn++; reject(new DOMException('aborted', 'AbortError')) })
+    })
+    const setup = setupFiles({ 'a.bin': stored(pieces) }, ethstorageOver(hang), { graceMs: 30 })
+    const mount = await open(setup.client, STORE)
+    const call = new AbortController()
+    const pending = failed(setup.client.read(mount, '/a.bin', '', 0, 1000, { signal: call.signal }))
+    while (reached === 0) await new Promise((resolve) => { setTimeout(resolve, 1) })
+    call.abort()
+    expect((await pending).code).toBe('aborted')
+    await new Promise((resolve) => { setTimeout(resolve, 10) })
+    expect(withdrawn).toBe(0)
+    await new Promise((resolve) => { setTimeout(resolve, 60) })
+    expect(withdrawn).toBe(reached)
+    expect(reached).toBeLessThanOrEqual(ETHSTORAGE_LIMITS.chunksAtOnce)
+  })
+
+  it('goes on for a second call that waits for the same file when the first gives up', async () => {
+    const pieces = [bytesOf(30, 1), bytesOf(30, 2)]
+    const asked: Asked[] = []
+    let release: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const answer = serverOf({ 'a.bin': pieces }, asked)
+    const held: Fetch = async (url, init) => {
+      await gate
+      return await answer(url, init)
+    }
+    const setup = setupFiles({ 'a.bin': stored(pieces) }, ethstorageOver(held))
+    const mount = await open(setup.client, STORE)
+    const impatient = new AbortController()
+    const first = failed(setup.client.read(mount, '/a.bin', '', 0, 1000, { signal: impatient.signal }))
+    const second = setup.client.read(mount, '/a.bin', '', 0, 1000, { signal: new AbortController().signal })
+    impatient.abort()
+    expect((await first).code).toBe('aborted')
+    release()
+    expect((await second).bytes).toEqual(Uint8Array.of(...pieces[0] ?? [], ...pieces[1] ?? []))
+    expect(asked).toHaveLength(2)
+  })
 })
 
 describe('a piece of the recorded mainnet site, under the real commitment', () => {

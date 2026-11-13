@@ -5,9 +5,9 @@ import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { PublisherRead } from '../../integrations/publisher.js'
 import { add } from '../../integrations/registry-edit.js'
-import type { RegistryEdit } from '../../integrations/registry-edit.js'
+import type { NewEntry, RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, scopeOfKey } from '../../integrations/registry-model.js'
-import type { EntryRef } from '../../integrations/registry-model.js'
+import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -30,6 +30,10 @@ import { withAskEachTime } from './link-scheme-rows.js'
 import { checkAll } from './item-run-checks.js'
 import type { Checked, CheckPin } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
+import { offerReplace } from './replace-offer.js'
+import type { ReplaceOffer } from './replace-offer.js'
+import { heldSchemes, readSystemApps } from './scheme-holder.js'
+import type { SystemApp, SystemApps } from './scheme-holder.js'
 import type { NodeHosting } from './node-hosting.js'
 import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
@@ -62,7 +66,9 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
   readonly restartOffer?: RestartOffer
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
-  readonly replaceOffer?: (rows: readonly EntryRef[], caller: DialogCaller | undefined, signal: AbortSignal | undefined) => Promise<void>
+  readonly replaceOffer?: ReplaceOffer
+  /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
+  readonly systemApp?: SystemApp
   /** The person's switch for AI agents. Adding an AI agent turns it on, and the question says so while it is off. Absent, an agent is added with the switch as it is. */
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
@@ -180,6 +186,8 @@ interface Writing {
 /** Writes in the order that leaves the least to take back: files, standards, code grants, records, and the rows last. `undo` holds what to take back, newest first. */
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
   const { plan, items, answers, bundle, pin, checked, publisher } = work
+  // Read before anything is written: the system may take a moment to say, and the registry's change must not wait for it.
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => item.entries).flatMap((input) => 'declaration' in input && input.declaration.type === 'protocol' ? [input.key] : []))
   let bundleHash: string | undefined = pin?.hash()
   // A library is kept by its hash among the shared copies, so the site's bundle is pinned only for what else runs from it.
   if (bundleHash !== undefined && pin !== undefined) {
@@ -253,7 +261,7 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
           edit = withAskEachTime(edit.entries, input.key)
           if (!edit.ok) break
         }
-        edit = add(edit.entries, input)
+        edit = add(edit.entries, startedBy(edit.entries, input, apps))
       }
       return edit
     })
@@ -409,21 +417,11 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   }
 }
 
-/** The rows of an item the person is asked about once they are in the registry: each coin of a Crypto, each scheme of a protocol and the AI agent, one of which is in use at a time. */
-function replaceable (item: PlanItem): readonly EntryRef[] {
-  if (item.declaration.type === 'crypto') return item.declaration.codes.map((key): EntryRef => ({ id: item.id, key }))
-  return item.declaration.type === 'ai-agent' || item.declaration.type === 'protocol' ? item.entries.map((entry): EntryRef => ({ id: item.id, key: entry.key })) : []
-}
-
-/** The Crypto, protocol and AI agent rows the items added, which the person is asked about once they are in the registry. A question that cannot be shown leaves them idle. */
-async function offerReplace (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[]): Promise<void> {
-  const rows = items.flatMap(replaceable)
-  if (deps.replaceOffer === undefined || rows.length === 0) return
-  try {
-    await deps.replaceOffer(rows, request.caller, request.signal)
-  } catch (error) {
-    console.warn(`[integrations] the offer to replace what is in use could not be shown: ${String(error)}`)
-  }
+/** `input`, added idle when it is a protocol row for a scheme an app opens the links of now, or the browser asks about each time: it takes them only once the person says so. */
+function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps: SystemApps): NewEntry {
+  if (input.builtIn) return input
+  if (input.declaration.type !== 'protocol' || heldSchemes(entries, [input.key], apps).length === 0) return input
+  return { ...input, idle: true }
 }
 
 /** The result of an install that wrote, with the namespaces that open after a restart when the person was told. Asked after the write: what the answer is never undoes it. */
@@ -451,10 +449,13 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
       if (finished.notAdded !== undefined) await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message: finished.notAdded, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
       if (finished.result.outcome === 'installed') {
         const installed = await withRestartOffer(deps, request, [...finished.updated, ...finished.items], finished.result)
-        await offerReplace(deps, request, finished.items)
+        await offerReplace(deps.replaceOffer, request.caller, request.signal, [...finished.updated, ...finished.items])
         return installed
       }
-      if (finished.updated.length > 0 && deps.restartOffer !== undefined) await offerRestart(deps.restartOffer, deps.ask, finished.updated, request.caller, request.signal)
+      if (finished.updated.length > 0) {
+        if (deps.restartOffer !== undefined) await offerRestart(deps.restartOffer, deps.ask, finished.updated, request.caller, request.signal)
+        await offerReplace(deps.replaceOffer, request.caller, request.signal, finished.updated)
+      }
       return finished.result
     }
   }

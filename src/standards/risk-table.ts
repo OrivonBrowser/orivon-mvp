@@ -214,7 +214,13 @@ export function nameResolutionRow (codes: readonly string[] | undefined): Integr
 }
 
 const MAX_ROUTES_NAMED = 4
-const MAX_SCHEMES_NAMED = 4
+
+/**
+ * The most address schemes one protocol declaration may list: the install question names every one of them, as `scheme://` and at
+ * most 31 characters each, so eight fill about four lines of it, and each scheme an app or another integration already holds is asked about
+ * alone as well, so a longer list would be a long run of questions. AI-chosen: a protocol serves one to three, until one needs more.
+ */
+export const MAX_PROTOCOL_SCHEMES = 8
 
 /** The grant of a payment integration, which names the routes it offers (`swap ETH to USDC`) because those are what it will be asked to quote and carry out. */
 export function paymentRoutesRow (routes: readonly string[]): IntegrationGrantRow {
@@ -231,11 +237,10 @@ export function netServerRow (server: string): IntegrationGrantRow {
   return { risk: 5, words: `Connects to ${server}` }
 }
 
-/** The grant of a protocol integration, which names the schemes it serves (`web3://`): the person decides which addresses it answers for. Provisional wording. */
+/** The grant of a protocol integration, which names every scheme it serves (`web3://`): the person decides which addresses it answers for, so none is left to a count. Provisional wording. */
 export function protocolSchemesRow (schemes: readonly string[]): IntegrationGrantRow {
-  const named = schemes.slice(0, MAX_SCHEMES_NAMED).map((scheme) => `${scheme}://`)
-  const rest = schemes.length - named.length
+  const named = schemes.map((scheme) => `${scheme}://`)
   const last = named.pop()
-  const list = last === undefined ? '' : rest > 0 ? `${[...named, last].join(', ')} and ${String(rest)} more` : named.length > 0 ? `${named.join(', ')} and ${last}` : last
+  const list = last === undefined ? '' : named.length > 0 ? `${named.join(', ')} and ${last}` : last
   return { risk: TYPE_ROWS.protocol.risk, words: list === '' ? TYPE_ROWS.protocol.words : `Serves the pages of ${list} addresses in your browser, with no check by Orivon of what it sends` }
 }

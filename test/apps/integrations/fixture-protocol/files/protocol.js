@@ -2,7 +2,7 @@
 // name in lower case, refuses one with an underscore and spells `hi` as `hello`; `mount` knows the names of the table, answers a problem for the
 // names that stand for one (`down` is unavailable, `locked` is refused, `odd` is unsupported) and takes its time over `slow`, saying so; `read`
 // answers a slice of a page with the status and headers the table gives it. It refuses what the standard's tests ask of a provider: a scheme it
-// does not serve, and a mount id it never minted. A site's configuration (`PROTOCOL_CONFIG`) names the scheme served, how long `slow` takes, and
+// does not serve, and a mount id it never minted. A site's configuration (`PROTOCOL_CONFIG`) names the scheme served (or the list `schemes`), how long `slow` takes, and
 // may make the page lax, which answers a mount for any scheme, as a provider that failed a test would.
 const config = window.PROTOCOL_CONFIG
 const encoder = new TextEncoder()
@@ -20,7 +20,7 @@ const mounts = new Map()
 let minted = 0
 
 function served (scheme) {
-  if (scheme !== config.scheme) throw refuse('invalid', `not a scheme of this protocol: ${scheme}`)
+  if (!(config.schemes ?? [config.scheme]).includes(scheme)) throw refuse('invalid', `not a scheme of this protocol: ${scheme}`)
 }
 
 function pathKey (path) {

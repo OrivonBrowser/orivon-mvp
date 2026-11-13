@@ -24,14 +24,14 @@ import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
 import { netGrantId } from '../../standards/net-need.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow } from '../../standards/risk-table.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, RESOURCE_SHARING_WORDS, SHARE_GRANT_ID, codeGroupRisk, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, paymentRoutesRow, protocolSchemesRow, MAX_PROTOCOL_SCHEMES } from '../../standards/risk-table.js'
 import type { SofteningAnswer, SofteningLookup } from '../consent/score-softening.js'
 import { accountRefusals } from './account-checks.js'
 import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, claimedScheme } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, claimedScheme, tooManySchemes } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { paymentRefusals } from './payment-checks.js'
@@ -104,13 +104,17 @@ function namespaceRefusals (declaration: Integration): readonly Refusal[] {
   })
 }
 
-/** Each scheme a protocol serves that cannot become a label of an address host, or that the browser or the internet already uses. */
+/**
+ * A protocol that lists more schemes than the question names one by one, and each scheme it serves that cannot become a label of an address host,
+ * or that the browser or the internet already uses.
+ */
 function schemeRefusals (declaration: Integration): readonly Refusal[] {
   if (declaration.type !== 'protocol') return []
-  return declaration.schemes.flatMap((scheme): Refusal[] => {
+  const over = declaration.schemes.length > MAX_PROTOCOL_SCHEMES ? [tooManySchemes(declaration.name, declaration.schemes.length, MAX_PROTOCOL_SCHEMES)] : []
+  return [...over, ...declaration.schemes.flatMap((scheme): Refusal[] => {
     if (!SCHEME.test(scheme)) return [badScheme(scheme)]
     return isReservedScheme(scheme) ? [reservedScheme(scheme)] : []
-  })
+  })]
 }
 
 /**

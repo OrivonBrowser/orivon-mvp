@@ -7,6 +7,7 @@ import { createAgentReplace } from './agent-replace.js'
 import type { DomainReply } from './integrations-domain.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { createProtocolReplace } from './protocol-replace.js'
+import type { SystemApp } from './scheme-holder.js'
 
 export interface ReplaceUsesDeps {
   readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
@@ -14,6 +15,8 @@ export interface ReplaceUsesDeps {
   readonly turnedOff: (entry: IntegrationEntry) => boolean
   /** Asks `spec` in the tab of `caller`, and answers what the person pressed. */
   readonly ask: (caller: InternalCaller, spec: QuestionSpec) => Promise<QuestionResult>
+  /** The program the system hands a scheme's links to; absent, only an app the person chose, or the browser asking each time, counts as holding them. */
+  readonly systemApp?: SystemApp
 }
 
 export interface ReplaceUses {

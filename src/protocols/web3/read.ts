@@ -2,7 +2,7 @@
 // before the work it bounds: the request is checked before a call, a return before it is decoded, and a chunk chain before the next
 // chunk is asked for.
 
-import type { Answer } from './answer.js'
+import type { Answer, SliceCall } from './answer.js'
 import { chunkedAnswer, wholeAnswer } from './answer.js'
 import { buildAutoRequest, processAutoAnswer } from './auto.js'
 import type { Piece } from './chunks.js'
@@ -18,6 +18,7 @@ import type { Web3Chain } from './chain.js'
 import type { Web3Mount } from './mount.js'
 import { openReader, revertError, type Reader } from './reader.js'
 import { decodeResourceAnswer, resourceCalldata } from './resource.js'
+import { sharedChain } from './shared-work.js'
 import { formatWeb3Url, parseWeb3Url, resolveReference } from './url.js'
 
 /** Refuses a request that is past what a read may carry, before any work is done for it. */
@@ -72,27 +73,37 @@ async function readResource (mount: Web3Mount, reader: Reader, path: string, que
   const served = servedHeaders(found, guessType ? 1 : 0)
   const headers = guessType ? [{ name: 'content-type', value: sniffMime(first.body) }, ...served] : served
   if (first.next === null) return wholeAnswer(first.status, headers, first.body)
-  return chunkedAnswer(first.status, headers, first, (next, fromUrl) => nextPiece(mount, reader, next, fromUrl))
+  return chunkedAnswer(first.status, headers, first, (call) => ({
+    request: (next, fromUrl) => nextPiece(mount, call, next, fromUrl),
+    first: () => requestPiece(openReader(call.chain, mount.block, call.signal), mount.address, path, query)
+  }))
 }
 
-/** The chunk a next-chunk header names. Only the contract being read, or a contract written as an address, is followed: a name is not looked up. */
-async function nextPiece (mount: Web3Mount, reader: Reader, next: string, fromUrl: string): Promise<Piece> {
+/** The signal of work a mount shares between its readers: it ends when none of them waits, and when the mount does. */
+const lasting = (mount: Web3Mount, work: AbortSignal): AbortSignal => AbortSignal.any([work, mount.signal])
+
+/**
+ * The chunk a next-chunk header names, read as the call that needs it: through its chain and until its signal fires. Only the contract being read,
+ * or a contract written as an address, is followed: a name is not looked up.
+ */
+async function nextPiece (mount: Web3Mount, call: SliceCall, next: string, fromUrl: string): Promise<Piece> {
   const target = parseWeb3Url(resolveReference(fromUrl, next))
   let address: string
   if (target.hostKind === 'address') address = target.host
   else if (target.host === mount.name) address = mount.address
   else throw new Web3Error('bad-answer', { reason: 'chunk-name', step: 'chunk' })
-  if (address !== mount.address && await mount.modes.get(address, () => resolveMode(reader, address)) !== '5219') {
+  if (address !== mount.address && await mount.modes.get(address, call.signal, (work, turns) => resolveMode(openReader(sharedChain(work, turns), mount.block, lasting(mount, work)), address), call.chain) !== '5219') {
     throw new Web3Error('bad-answer', { reason: 'chunk-mode', step: 'chunk', address })
   }
-  return await requestPiece(reader, address, target.path, target.query)
+  return await requestPiece(openReader(call.chain, mount.block, call.signal), address, target.path, target.query)
 }
 
-/** Reads `path` and `query` (null for none) from the mounted contract. */
-export async function buildAnswer (chain: Web3Chain, mount: Web3Mount, path: string, query: string | null, ethstorage?: EthStorage): Promise<Answer> {
-  const reader = openReader(chain, mount.block, mount.signal)
+/** Reads `path` and `query` (null for none) from the mounted contract, until `work` ends or the mount does. */
+export async function buildAnswer (chain: Web3Chain, mount: Web3Mount, path: string, query: string | null, work: AbortSignal, ethstorage?: EthStorage): Promise<Answer> {
+  const signal = lasting(mount, work)
+  const reader = openReader(chain, mount.block, signal)
   if (mount.mode === 'manual') {
-    const page = await readManual(reader, mount.address, path, query, { ...(ethstorage === undefined ? {} : { ethstorage }), signal: mount.signal })
+    const page = await readManual(reader, mount.address, path, query, { ...(ethstorage === undefined ? {} : { ethstorage }), signal })
     return wholeAnswer(200, typeHeader(page.mime, page.body), page.body)
   }
   if (mount.mode === 'auto') {

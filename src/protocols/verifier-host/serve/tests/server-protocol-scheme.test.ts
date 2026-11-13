@@ -28,6 +28,7 @@ let answer: (path: string) => Made = () => ({})
 let mounting: () => Promise<void> = async () => {}
 let identity: string | undefined = 'fixproto:hello'
 const canonicalCalls: string[] = []
+const canonicalPartitions: Array<string | undefined> = []
 let canonicalAnswer: (written: string) => Promise<string> = async (written) => written.toLowerCase()
 
 function siteOf (): MountedSite {
@@ -66,7 +67,7 @@ let port: number
 
 beforeAll(async () => {
   registry.addresses.claimSchemes([claim()])
-  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, async (_scheme, written) => { canonicalCalls.push(written); return await canonicalAnswer(written) })
+  server = createVerifierServer(registry, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, async (_scheme, written, _signal, _scope, partition) => { canonicalCalls.push(written); canonicalPartitions.push(partition); return await canonicalAnswer(written) })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
@@ -208,6 +209,15 @@ describe('the endpoint of a scheme an integration claims', () => {
     expect(reply.status).toBe(301)
     expect(reply.headers['location']).toBe('https://hello.fixproto.orivon/some/path?x=1')
     expect(canonicalCalls).toEqual(['Hello'])
+  })
+
+  it('asks the row in the space of the page the request is stamped for, and in none when it is stamped for no page', async () => {
+    canonicalCalls.length = 0
+    canonicalPartitions.length = 0
+    canonicalAnswer = async (written) => written.toLowerCase()
+    await get('fixproto.orivon', '/Hello/', { 'x-orivon-partition': 'https://some.page.example' })
+    await get('fixproto.orivon', '/Hello/')
+    expect(canonicalPartitions).toEqual(['https://some.page.example', undefined])
   })
 
   it('shows the row\'s refusal as the integration\'s words and sends nowhere', async () => {

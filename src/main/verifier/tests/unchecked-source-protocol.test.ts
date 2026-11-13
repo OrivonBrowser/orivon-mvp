@@ -108,6 +108,36 @@ describe('settling the rating before a page load is held', () => {
   })
 })
 
+describe('whether the integration that served a page lowers it', () => {
+  const OTHER_ROW = 'p0123456789ac'
+
+  it('is false once the providers say Web3 for the integration, and true while it is unjudged, judged below Web3 or still asked', async () => {
+    const { source, judged, willJudge } = setup()
+    judged({ level: 4, by: 'Attila' })
+    expect(await source.lowers(PAGE, HANDLE)).toBe(false)
+    judged({ level: 3, by: 'Attila' })
+    expect(await source.lowers(PAGE, HANDLE)).toBe(true)
+    judged(undefined)
+    expect(await source.lowers(PAGE, HANDLE)).toBe(true)
+    willJudge({ level: 3, by: 'Attila' })
+    expect(await source.lowers(PAGE, HANDLE), 'still asked, then judged below Web3').toBe(true)
+  })
+
+  it('asks the providers about a rating still being settled before it answers, so a grant is not recorded under a verdict that is about to arrive', async () => {
+    const { source, willJudge, integrationFor } = setup()
+    willJudge({ level: 4, by: 'Attila' })
+    expect(await source.lowers(PAGE, HANDLE)).toBe(false)
+    expect(integrationFor).toHaveBeenCalledWith(IDENTITY, 3_000)
+  })
+
+  it('answers for a row the scheme no longer names as for an integration nobody rates, and nothing for a site no claimed scheme serves', async () => {
+    const { source, judged } = setup()
+    judged({ level: 4, by: 'Attila' })
+    expect(await source.lowers(PAGE, OTHER_ROW)).toBe(true)
+    expect(await source.lowers(OTHER, HANDLE)).toBeUndefined()
+  })
+})
+
 describe('a page held before its integration was judged Web3', () => {
   it('is loaded again without a question once the providers say Web3', async () => {
     const { source, judged, reloads } = setup()

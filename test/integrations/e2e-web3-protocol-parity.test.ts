@@ -1,7 +1,8 @@
 // The web3:// protocol the browser comes with and a site that offers the same protocol are one thing to the browser: built in means only
 // added already. A test site serves the exact files the browser bundles, under a manifest that declares the same integration, and is added
 // beside the built-in row, which Keep leaves in use. Then the site's row is made the one in use, and the pages of the same addresses, read
-// from the same node, come back with the same status, headers and body, the list shows the two rows with the same controls and health in
+// from the same node, come back with the same status, headers and body (the ETag names the row that served it, so only what follows that
+// differs between rows), the list shows the two rows with the same controls and health in
 // the same states, and their pages tell the same sections and the same uses. Last, the files a `web3://` address keeps in EthStorage follow the
 // switch of the site's row as they follow the switch of the built-in one (e2e-web3-ethstorage-switch.test.ts): off as the install leaves it,
 // read from EthStorage's server once turned on in Settings, off again when turned off.
@@ -84,8 +85,7 @@ async function pagesRead (running: ElectronApplication, chrome: Page): Promise<R
     for (const path of paths) {
       const { url: _url, redirected: _redirected, headers, ...answer } = await probe(view, path)
       const { date: _date, etag, ...kept } = headers
-      // An entity tag opens with the handle of the row that served it, so a tag one row gave never validates what another row serves: the rest of it is the page's own and is compared.
-      read[`${address}${path}`] = { ...answer, headers: { ...kept, ...(etag === undefined ? {} : { etag: etag.replace(/^"p[0-9a-f]{12}\//, '"') }) } }
+      read[`${address}${path}`] = { ...answer, headers: { ...kept, etag: etag?.replace(/^"[^/]*\//, '"') } }
     }
   }
   await clickAddressBarRetrying(chrome, `web3://${EMPTY_ADDRESS}/`)

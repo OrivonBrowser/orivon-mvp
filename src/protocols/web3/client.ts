@@ -3,6 +3,7 @@
 // asked of the `Web3Chain` and the one name lookup of the host is asked of the `Web3Names` it is handed.
 
 import type { Answer } from './answer.js'
+import { ByteBudget } from './budget.js'
 import { canonicalHost } from './canonical.js'
 import type { Web3Chain } from './chain.js'
 import { Web3Error } from './errors.js'
@@ -14,10 +15,11 @@ import { resolveMode } from './mode.js'
 import { resolveContentName, type Contract, type Web3Names } from './names.js'
 import { abortable, openReader, pinBlock } from './reader.js'
 import { buildAnswer, checkRequest } from './read.js'
+import { sharedChain, sharedEthStorage } from './shared-work.js'
 import { problemOf, wordsFor, type MountProblem } from './words.js'
 
 export interface CallOptions {
-  /** Stops waiting for the call; work shared with other reads of the mount goes on until the mount is closed. */
+  /** Stops waiting for the call. Work shared with other reads of the mount goes on for them, and for a grace period for none, sending nothing while no read waits for it. */
   readonly signal?: AbortSignal
 }
 
@@ -52,8 +54,17 @@ function checkSlice (offset: number, length: number): void {
   if (!Number.isSafeInteger(length) || length < 0 || length > LIMITS.readBytes) throw new RangeError(`length must be a whole number of bytes from 0 to ${LIMITS.readBytes}`)
 }
 
-export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly names: Web3Names, readonly ethstorage?: EthStorage }): Web3Client {
+export function createWeb3Client (deps: {
+  readonly chain: Web3Chain
+  readonly names: Web3Names
+  readonly ethstorage?: EthStorage
+  /** What every mount of this client keeps counts against it; by default one of `LIMITS.keptBytes` for this client alone. */
+  readonly budget?: ByteBudget
+  /** Milliseconds work whose last reader left is kept for a read that comes after; `LIMITS.workGraceMs` by default. */
+  readonly graceMs?: number
+}): Web3Client {
   const { chain, names, ethstorage } = deps
+  const budget = deps.budget ?? new ByteBudget(LIMITS.keptBytes)
 
   async function mountContract (name: string, signal: AbortSignal | undefined): Promise<Web3Mount> {
     const host = canonicalHost(name)
@@ -62,7 +73,7 @@ export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly na
       ? { kind: 'ethereum', address: host.host, via: 'address' }
       : await resolveContentName(names, host.host, block, signal)
     const mode = await resolveMode(openReader(chain, block, signal), contract.address)
-    return new Web3Mount(contract.address, block, mode, host.hostKind === 'name' ? host.host : null)
+    return new Web3Mount(contract.address, block, mode, host.hostKind === 'name' ? host.host : null, budget, deps.graceMs)
   }
 
   return {
@@ -88,8 +99,13 @@ export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly na
     async read (mount, path, query, offset, length, options = {}) {
       checkSlice(offset, length)
       checkRequest(path, query)
-      const answer: Answer = await abortable(mount.answers.get(`${path.length}|${path}|${query}`, () => buildAnswer(chain, mount, path, query === '' ? null : query, ethstorage)), options.signal)
-      const { bytes, end } = await abortable(answer.slice(offset, length), options.signal)
+      const call = options.signal === undefined ? mount.signal : AbortSignal.any([options.signal, mount.signal])
+      const key = `${path.length}|${path}|${query}`
+      const answer: Answer = await mount.answers.get(key, call, (work, turns) => buildAnswer(sharedChain(work, turns), mount, path, query === '' ? null : query, work, ethstorage === undefined ? undefined : sharedEthStorage(ethstorage, turns)), chain)
+      const slicing = answer.slice(offset, length, { chain, signal: call })
+      const measured = (): void => { mount.answers.measure(key) }
+      void slicing.then(measured, measured)
+      const { bytes, end } = await abortable(slicing, call)
       return { status: answer.status, headers: answer.headers, size: answer.size, bytes, end }
     }
   }

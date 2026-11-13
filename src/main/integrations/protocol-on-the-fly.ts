@@ -92,6 +92,26 @@ export function addToBrowserScheme (url: string): string | undefined {
   return scheme
 }
 
+/** What decides whether a press of Add to browser is the person's, and for which site. */
+export interface AddToBrowserFacts {
+  readonly scopes: Pick<ProtocolScopes, 'claimOf' | 'scopeOfTab'>
+  /** Whether an installed or built-in integration serves `scheme`: its pages can name the fragment as any page can. */
+  readonly servedByRow: (scheme: string) => boolean
+  /** The person clicked or pressed a key in the tab just now and has not spent that input: a script that sets the fragment never gives it. */
+  readonly personInput: boolean
+}
+
+/**
+ * The scope the press of Add to browser in tab `tabId` is for, or undefined when it is not a press to act on: made with no click or key of the
+ * person's, in a tab inside a scope (which has pages of its own), or for a scheme an installed or built-in integration serves, or for a scheme no
+ * scope serves any more.
+ */
+export function scopeToAdd (scheme: string, tabId: number, facts: AddToBrowserFacts): ReturnType<ProtocolScopes['claimOf']> {
+  if (!facts.personInput || facts.servedByRow(scheme)) return undefined
+  const scope = facts.scopes.claimOf(scheme)
+  return scope === undefined || facts.scopes.scopeOfTab(tabId) !== undefined ? undefined : scope
+}
+
 /** The tab a link was clicked in, and the site of its page. */
 export interface OfferFrom<T> {
   readonly tab: T

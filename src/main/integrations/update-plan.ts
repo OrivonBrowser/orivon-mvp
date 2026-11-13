@@ -67,12 +67,29 @@ const MAX_LINE = 200
 
 const clipped = (line: string): string => line.length <= MAX_LINE ? line : `${line.slice(0, MAX_LINE - 1)}…`
 
+/** The schemes a protocol update newly serves, named in full: a scheme left to "and more" would be served unseen. */
+function addedSchemes (installed: Integration, next: Integration): readonly string[] {
+  return installed.type === 'protocol' && next.type === 'protocol' ? next.schemes.filter((scheme) => !installed.schemes.includes(scheme)) : []
+}
+
+/** The protocol rows an update added for schemes the installed integration did not serve, each as an item that lists only those, so the replace offer asks about them and no row the person had already answered for. */
+export function protocolRowsAddedBy (items: readonly UpdateItem[]): readonly PlanItem[] {
+  return items.flatMap((item) => {
+    const next = item.next
+    if (next === undefined || next.declaration.type !== 'protocol') return []
+    const held = item.installed.type === 'protocol' ? item.installed.schemes : []
+    const entries = next.entries.filter((entry) => !held.includes(entry.key))
+    return entries.length === 0 ? [] : [{ ...next, entries }]
+  })
+}
+
 function factsOf (installed: Integration, next: Integration, widening: IntegrationWidening | undefined, kind: UpdateKind): readonly string[] {
   if (kind === 'type-changed') return [`Its type changes from ${typeWords(installed.type)} to ${typeWords(next.type)}`]
   if (widening === undefined) return []
-  const provides = widening.provides ?? []
+  const schemes = addedSchemes(installed, next)
+  const provides = (widening.provides ?? []).filter((item) => !schemes.includes(item))
   const net = widening.net ?? []
-  return [
+  const lines = [
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.reach === true ? ['It now reaches an address it did not'] : []),
@@ -82,6 +99,7 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
     ...(widening.definition === true && next.type === 'standard' ? [`It now defines ${next.code} another way, so sites that hold it will be asked again`] : [])
   ].map(clipped)
+  return schemes.length === 0 ? lines : [`It now serves the pages of ${schemes.map((scheme) => `${scheme}://`).join(', ')} addresses in your browser`, ...lines]
 }
 
 /** The installed integrations of `origin`, one for each declaration, from the snapshot their rows hold. */

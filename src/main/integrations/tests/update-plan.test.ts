@@ -7,6 +7,8 @@ import type { NodeHosting, StartedNode } from '../node-hosting.js'
 import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { pngOf } from './icon-fixtures.js'
+import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { declarationHashOf } from '../../../loader/manifest/integrations.js'
 import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
 import { installedOf, planUpdate } from '../update-plan.js'
@@ -171,6 +173,20 @@ describe('what the next version of a site would do to what is installed', () => 
     )
     expect(update.items[0]).toMatchObject({ kind: 'widened', widening: { definition: true } })
     expect(update.items[0]?.facts[0]).toBe(`It now defines ${TRADE} another way, so sites that hold it will be asked again`)
+  })
+
+  it('names every scheme a version of a protocol newly serves, in full, and no scheme it served already', async () => {
+    const protocol = (...schemes: string[]): Integration => ({ type: 'protocol', id: 'net', name: 'Net', schemes, entry: 'p.html' })
+    const made = createRig({ site: { integrations: [protocol('aa', 'bb', 'cc', 'dd', 'hidden', 'tg', 'zoommtg', 'lastone')], files: { 'p.html': '<!doctype html>' } } })
+    rigs.push(made)
+    const held = protocol('aa')
+    const principal = integrationPrincipal(ORIGIN, 'net')
+    if (principal === null) throw new Error('no principal')
+    const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
+    if (!read.ok) throw new Error(read.refusal.words)
+    const update = planUpdate(made.deps, [{ id: `${ORIGIN}#net`, principal, declaration: held, declarationHash: declarationHashOf(held) }], read.plan)
+    expect(update.items[0]?.kind).toBe('widened')
+    expect(update.items[0]?.facts).toEqual(['It now serves the pages of bb://, cc://, dd://, hidden://, tg://, zoommtg://, lastone:// addresses in your browser'])
   })
 
   it('refuses a version whose declaration fails an install check', async () => {

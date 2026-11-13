@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { SCHEME } from '../../protocols/protocol.js'
-import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, RESERVED_SCHEMES } from '../../protocols/reserved-names.js'
+import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES } from '../../protocols/reserved-names.js'
 import { RESERVED_NAMESPACES, isReservedCode, isReservedNamespace, isReservedScheme } from '../reserved.js'
 
 describe('the reserved namespaces', () => {
@@ -84,7 +84,15 @@ describe('the reserved schemes', () => {
     expect(served).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz', 'eth']))
   })
 
-  it.each(['web3', 'fixproto', 'pages', 'solana', 'mynet', 'ssh', 'git', 'ar', 'zeronet'])('leave %s to an integration: IANA lists it as provisional or not at all, and no built-in protocol serves it', (scheme) => {
+  it.each(['hyper', 'dat', 'ssb', 'dweb', 'lbry', 'ens', 'matrix', 'otpauth', 'ar', 'web3', 'steam', 'ethereum', 'spotify', 'sftp', 'ssh', 'git', 'irc'])('leave %s, which IANA lists as provisional or not at all, to an integration: what protects the links an app opens is the question asked before a row takes them', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(false)
+  })
+
+  it.each(['crx', 'orivon-file', 'orivon-shell'])('reserve %s, a scheme Orivon registers itself', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(['web3', 'fixproto', 'pages', 'solana', 'mynet', 'ar', 'zeronet'])('leave %s to an integration', (scheme) => {
     expect(isReservedScheme(scheme)).toBe(false)
   })
 
@@ -96,9 +104,13 @@ describe('the reserved schemes', () => {
     expect(isReservedScheme('')).toBe(false)
   })
 
-  it('keeps an IANA snapshot of lower-case names an address scheme could spell, with no provisional scheme in it', () => {
+  it('keeps a snapshot of the schemes IANA lists as permanent, as lower-case names an address scheme could spell, and none of the provisional ones', () => {
     expect(IANA_PERMANENT_SCHEMES.size).toBeGreaterThan(80)
     for (const scheme of IANA_PERMANENT_SCHEMES) expect(SCHEME.test(scheme), scheme).toBe(true)
-    for (const provisional of ['web3', 'ipfs', 'ipns', 'magnet', 'bitcoin', 'nostr', 'git', 'ssh']) expect(IANA_PERMANENT_SCHEMES.has(provisional), provisional).toBe(false)
+    for (const provisional of ['web3', 'ipfs', 'ipns', 'otpauth', 'git', 'ssh']) expect(IANA_PERMANENT_SCHEMES.has(provisional), provisional).toBe(false)
+  })
+
+  it('lists the schemes Orivon registers that no prefix covers', () => {
+    expect(REGISTERED_BY_ORIVON_SCHEMES).toContain('crx')
   })
 })

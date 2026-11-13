@@ -34,6 +34,7 @@ const NOT_FOUND: Readonly<Record<string, string>> = {
 }
 
 const TOO_LARGE: Readonly<Record<string, string>> = {
+  json: 'The answer, written as JSON, is larger than web3:// reads.',
   piece: 'EthStorage gave a piece larger than a piece can be.',
   chunks: 'The page is made of more chunks than a page may have.',
   total: 'The page is larger than a page of chunks may be.',
@@ -57,7 +58,8 @@ export function wordsFor (error: Web3Error): string {
     case 'reverted':
       return error.facts['offchainLookup'] === true ? 'This asked for an offchain lookup, which web3:// does not follow.' : 'The contract refused this request.'
     case 'bad-answer':
-      return reason === 'ethstorage-mismatch' ? 'EthStorage gave bytes that are not the ones Ethereum holds a hash for, so none of them were used.' : 'The contract or the node answered with something web3:// cannot read.'
+      if (reason === 'ethstorage-mismatch') return 'EthStorage gave bytes that are not the ones Ethereum holds a hash for, so none of them were used.'
+      return error.facts['step'] === 'name' ? 'The record of this name is not something web3:// can read.' : 'The contract or the node answered with something web3:// cannot read.'
     case 'too-large':
       return TOO_LARGE[String(error.facts['what'])] ?? 'The answer is larger than web3:// reads.'
     case 'unsupported-encoding':

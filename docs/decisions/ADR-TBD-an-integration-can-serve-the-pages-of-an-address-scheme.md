@@ -44,14 +44,20 @@ nothing in serving, trust or Settings branches on where a row came from.
 - web and browser schemes, and every scheme starting `orivon`;
 - Chromium's own schemes, and schemes the external-link gate never hands out;
 - the link schemes read with a grammar of their own;
-- IANA's permanent schemes;
+- IANA's permanent schemes and the schemes Orivon registers itself; IANA's provisional and historical schemes stay open, since the person is asked before a row takes the links an app opens now;
 - the schemes a built-in descriptor serves, for as long as one does.
 
 **Link schemes.** `link-scheme` declarations install, as their documentation says: one active row per scheme, Ask
 each time until the person picks an app. While a scheme is claimed, its `link-scheme` rows receive no links.
 
+**Taking schemes.** A protocol lists at most eight schemes, which the install, update and on-the-fly checks enforce, so
+that the question that asks about them names every one. Each scheme is asked about alone: one another row serves asks the
+replace question, and one whose links an app opens now (the program the system hands them to, an app the person chose, or the browser asking each time),
+or whose holder the system cannot name, starts idle and asks before its links open in the browser through the integration instead. Nothing is claimed unseen.
+
 **On the fly.** A site's on-the-fly protocol serves its scheme only for the pages opened from that site, while the
-site is open.
+site is open. Its Add to browser press is acted on only after the person's own click or key press in that tab, and only
+while no installed or built-in row serves the scheme.
 
 **First users.** `web3://` (ERC-6860, Ethereum mainnet) is the first built-in row, `builtin:web3`: a page-hosted
 integration bundled with the browser, as the built-in AI agent is, reading Ethereum only through

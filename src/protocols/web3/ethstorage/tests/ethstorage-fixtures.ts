@@ -79,8 +79,9 @@ export interface Setup {
 }
 
 /** A client over a chain with one FlatDirectory at `STORE`. */
-export function setupFiles (files: Readonly<Record<string, Stored>>, ethstorage: EthStorage | undefined, directory: { readonly defaultFile?: string, readonly noBatch?: boolean } = {}): Setup {
+export function setupFiles (files: Readonly<Record<string, Stored>>, ethstorage: EthStorage | undefined, directory: { readonly defaultFile?: string, readonly noBatch?: boolean, readonly graceMs?: number } = {}): Setup {
   const seen: string[] = []
-  const chain = fakeChain({ contracts: { [STORE]: flatDirectory({ files: Object.fromEntries(Object.entries(files).map(([name, one]) => [name, one.file])), ...directory }, seen) } })
-  return { chain, seen, client: createWeb3Client({ chain, names: fakeNames({}), ...(ethstorage === undefined ? {} : { ethstorage }) }) }
+  const { graceMs, ...kept } = directory
+  const chain = fakeChain({ contracts: { [STORE]: flatDirectory({ files: Object.fromEntries(Object.entries(files).map(([name, one]) => [name, one.file])), ...kept }, seen) } })
+  return { chain, seen, client: createWeb3Client({ chain, names: fakeNames({}), ...(ethstorage === undefined ? {} : { ethstorage }), ...(graceMs === undefined ? {} : { graceMs }) }) }
 }
