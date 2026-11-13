@@ -3,9 +3,9 @@
 // CONNECT to the name front, and to the front of a tunnel profile (a website whose entry is Nym, over the Nym stand-in), as Chromium would, and reads what each
 // front did and what the host answered it. (a) The name front asks on the host's own road and takes a name its resolver answered to the verifier.
 // (b) The Nym profile's front asks on Nym's route for the same name, and for a name no resolver knows, which the chain sends on to the engine: a name under
-// a namespace a resolver claims is never opened by the engine, so each front refuses it and the tunnel's own sockets, which the stand-in records, are never
-// asked to dial it. (c) A resolver the tunnel may not carry ends the name in a stop on that route, never in the engine, and the very same name is
-// answered by the resolver on the host's own road. A page-hosted resolver makes no request of its own, so what shows that its lookup leaves by Nym's
+// a namespace a resolver claims is never opened by the engine, so each front hands it to the verifier, which says that no resolver serves it, and the tunnel's
+// own sockets, which the stand-in records, are never asked to dial it. (c) A resolver the tunnel may not carry ends the name in a stop on that route, never in
+// the engine, and the very same name is answered by the resolver on the host's own road. A page-hosted resolver makes no request of its own, so what shows that its lookup leaves by Nym's
 // route is the route the host walked and the refusal of a resolver Nym cannot carry.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-outcome-routes.test.ts
@@ -155,7 +155,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`and asked the host on its own road, which answered content (${(await answers(ANSWERED)).join(',')})`, (await answers(ANSWERED)).join(',') === 'own:content')
       check('it counted the name as carried to the verifier', (await reading('name')).content === nameBefore.content + 1)
 
-      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes on to the engine, which never opens a claimed namespace.
+      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes on to the engine, which never opens a claimed namespace: the verifier is handed it.
       const nymBefore = await reading('tunnel')
       const throughNym = await connectVia(nym, `${ANSWERED}:443`)
       throughNym.socket.destroy()
@@ -164,11 +164,12 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       const unknown = await connectVia(nym, `${UNKNOWN}:443`)
       unknown.socket.destroy()
       check(`a name no resolver knows is answered the engine on Nym's route (${(await answers(UNKNOWN)).join(',')})`, (await answers(UNKNOWN)).join(',') === 'nym:engine')
-      check(`and refused by the Nym front (status ${String(unknown.status)}), not carried`, unknown.status === 403 && (await reading('tunnel')).refused === nymBefore.refused + 1)
-      check(`the tunnel's own sockets were never asked to dial it (${nymLines().join('|')})`, !dialledByNym(UNKNOWN) && (await reading('tunnel')).engine === nymBefore.engine)
+      const nymAfter = await reading('tunnel')
+      check(`and handed to the verifier by the Nym front (status ${String(unknown.status)}), counted as content: neither refused nor dialled (${JSON.stringify(nymAfter)})`, unknown.status === 200 && nymAfter.content === nymBefore.content + 2 && nymAfter.refused === nymBefore.refused && nymAfter.engine === nymBefore.engine)
+      check(`the tunnel's own sockets were never asked to dial it (${nymLines().join('|')})`, !dialledByNym(UNKNOWN))
       const direct = await connectVia(name, `${UNKNOWN}:443`)
       direct.socket.destroy()
-      check(`the name front asks on the host's own road for it, and refuses it too (${(await answers(UNKNOWN)).join(',')}, status ${String(direct.status)})`, (await answers(UNKNOWN)).join(',') === 'nym:engine,own:engine' && direct.status === 403)
+      check(`the name front asks on the host's own road for it, and hands it to the verifier too (${(await answers(UNKNOWN)).join(',')}, status ${String(direct.status)})`, (await answers(UNKNOWN)).join(',') === 'nym:engine,own:engine' && direct.status === 200 && (await reading('name')).content === nameBefore.content + 2)
 
       // (c) A resolver that uses other codes cannot be carried by a tunnel: on Nym's route the name ends in a stop, and the engine is never asked.
       const engineBefore = (await reading('tunnel')).engine
