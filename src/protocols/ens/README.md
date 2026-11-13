@@ -7,12 +7,13 @@ CCIP-Read on, and the contenthash decoded (ENSIP-7) into an IPFS CID, a Swarm re
 domain, an Arweave id, an EthFS file (a contenthash that starts with the bytes of `eth://`, followed by the text of the
 address; any other `eth://` prefix is refused as malformed), or a kind this build does not load. [`contenthash-encode.ts`](contenthash-encode.ts) writes the other way: an `ipfs://`, `ipns://` (a key, never a DNS name) or `bzz://` address, with no path, as the bytes a resolver stores, and spells a stored value as one of the three. The name's text records are read with it: the
 `content.*` keys and ENSIP-5's `url`, spelled in one place ([`record-keys.ts`](record-keys.ts)) and parsed by
-[`text-records.ts`](text-records.ts).
+[`text-records.ts`](text-records.ts). [`coin-types.ts`](coin-types.ts) holds the checks of an account a name is paid to (`NAMES_PAY_0_1`): which coin types a name
+may be paid on (Bitcoin, Ethereum and an EVM chain) and the account of a coin read from text or from ENSIP-9 bytes.
 
 **Not tied to Electron.** Durable. It runs in the verifier host, but nothing here knows that.
 
 **What it depends on.** [`../resolution/`](../resolution/), `viem` (ENS name hashing,
-normalisation, ABI coding and CCIP-Read), and `multiformats` (CIDs).
+normalisation, ABI coding and CCIP-Read), `multiformats` (CIDs), and `@scure/btc-signer` (the addresses and scripts of Bitcoin).
 
 **What it must never import.** `electron`, any `node:*` module, and every other `src/` directory.
 It is given the person's Ethereum nodes ([`eth-net-selection.ts`](eth-net-selection.ts)) and owns none:

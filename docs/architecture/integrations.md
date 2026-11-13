@@ -79,7 +79,7 @@ lower-case hexadecimal digits.
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
-| `name-resolution` | The records of a namespace such as `.sol` | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`; `NAMES_0_1` when left out) | `page` |
+| `name-resolution` | The records of a namespace such as `.sol`, and the account a name is paid to | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`, `NAMES_PAY_0_1`; `NAMES_0_1` when left out, and `NAMES_PAY_0_1` only beside one of the other three) | `page` |
 | `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?` | `page`; `data` when only `endpoint` is given |
 | `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
@@ -486,6 +486,15 @@ the check a DNS answer passes (`isPublicUnicast`, security model T12): no loopba
 documentation, benchmarks or multicast, in either family or written inside an IPv6 address. The connection keeps the name, so the site's own certificate is
 checked as for any site. In this build the manifest reads `*` and a delegated label, and the install checks above still refuse both: the routing of a name to a
 resolver's address answer follows in this build.
+
+**The account a name is paid to.** The names standard `NAMES_PAY_0_1` (`src/standards/official/names-pay-0-1.json`) holds one function, `payTo(name, coinType)`,
+which answers the account the name is paid to on one coin: a `recipient`, an account of that coin or `null`, with the provenance of `resolve`. It is a code of its own and
+a resolver lists it in `codes` beside a code that looks names up (`NAMES_0_1`, `NAMES_0_2` or `NAMES_0_3`): a function added to one of those would break every resolver
+that provides it, and a payment power inside `NAMES_0_3` would tie it to the power to send a name to a server. The manifest refuses `NAMES_PAY_0_1` alone, because a row
+that answered payments and nothing else would leave every name of its namespace unloadable. A resolver that lists it says so at install ("says which account a name is paid
+to"), at the risk of the type, and its reach is `sends`, as `resolve`'s is. The coin type is ENSIP-9's number: `0` Bitcoin, `60` Ethereum, `0x80000000` together with a chain id from 2 for an EVM chain.
+`src/protocols/ens/coin-types.ts` says which of them a name may be paid on and reads an account from text or from ENSIP-9 bytes: an EVM account in EIP-55 case, the zero account
+as `null`, a mainnet Bitcoin address in lower case and never a testnet one. In this build the router's checks of the coin type and of the answer, and the rule that one resolver answers, follow.
 
 **The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
 holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
