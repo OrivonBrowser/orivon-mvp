@@ -26,6 +26,7 @@ import { permissionGateSubsystem } from './sessions/permission-gate.js'
 import { sessionAttributionSubsystem } from './sessions/session-attribution.js'
 import { localFilesSubsystem } from './local-files/local-files-subsystem.js'
 import { verifierSubsystem } from './verifier/verifier-subsystem.js'
+import { nameOutcomeSubsystem } from './verifier/name-outcome-subsystem.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
@@ -84,6 +85,7 @@ export const subsystems: Subsystem[] = [
   localFilesSubsystem,
   verifierSubsystem, // .eth names: resolver rules, certificate check, verifier host -> src/main/verifier/. Reads neither ctx.broker nor ctx.loader.
   verifierNetworkServiceSubsystem, // sends the certificate check and a restart of the verifier host again when Chromium's network service restarts -> src/main/verifier/network-service-reapply.ts. Reads neither ctx.broker nor ctx.loader.
+  nameOutcomeSubsystem, // gives the fronts the verifier host's answer for a name once the verifier is up -> src/main/verifier/name-outcome-subsystem.ts. Reads neither ctx.broker nor ctx.loader -- must stay below verifierSubsystem and above routeSubsystem, whose fronts ask.
   signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.
   // The network route an app can have: its store, fronts and Chromium sessions -> src/main/route/. Critical. Publishes ctx.routes, which brokerIpcSubsystem reads -- must stay above it. Reads ctx.broker only when a route changes. Listed ahead of the extensions on purpose: with the whole browser on the tunnel, the default session is stopped and pointed at the front before the first extension loads into it.
   routeSubsystem,

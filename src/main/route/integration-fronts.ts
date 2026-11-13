@@ -11,15 +11,18 @@ import { askNameOutcome } from '../verifier/name-outcome-asker.js'
 import { loopbackPort } from '../verifier/loopback-port.js'
 import { startNameFront } from '../verifier/name-front.js'
 import type { NameFront } from '../verifier/name-front.js'
+import { createAskLimit, createKeyedAskLimit } from './ask-limit.js'
+import { watchOutcomes } from './front-endpoints-test-seam.js'
 import { FrontRefusal } from './front.js'
 import { dialledAddresses } from './front-addresses.js'
 import { createFrontCounts, registerFrontCounts } from './integration-counts.js'
 import type { IntegrationShared } from './integration-opener.js'
-import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED } from './integration-opener.js'
+import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_UNDECIDED } from './integration-opener.js'
 import type { RouteChallengeSource } from './lookup-session.js'
 import { mainRoutePace } from './main-pace.js'
 import type { DirectLookup, RelayIntegration } from './name-relay/relay-opener.js'
 import { connectDirect } from './name-relay/upstream.js'
+import type { TunnelKind } from './route-state.js'
 import { createTunnelIntegration } from './tunnel-integration.js'
 import type { TunnelIntegration } from './tunnel-integration.js'
 
@@ -43,8 +46,12 @@ export interface IntegrationFronts {
   readonly tunnel: TunnelIntegration
   /** What the name relay's listener sends a host on the integration path to. */
   readonly relay: RelayIntegration
-  /** How an app's third-party reach opens a host on the integration path over the route `route` names (undefined: none, so straight from this computer). */
-  readonly reach: { readonly through: (route: () => RouteProvider | undefined) => Pick<RouteProvider, 'connect'> }
+  /**
+   * How an app's third-party reach opens a host on the integration path over the route `route` names (undefined: none, so straight from this computer). `tunnel` is the tunnel
+   * profile the app's route leaves by (`RouteHub.kindOf`), read together with `route` when the request begins: the chain is asked on it, and on the host's own road for an app with no route.
+   * `origin` is the app: the requests of one app wait for the chain in places of its own, so an app that names many hosts at once cannot take the places of another app or of a page.
+   */
+  readonly reach: { readonly through: (route: () => RouteProvider | undefined, tunnel: () => TunnelKind | undefined, origin: string) => Pick<RouteProvider, 'connect'> }
   /** Answers the proxy challenge of the name front's port, and of no other; undefined for a caller until the front listens. */
   readonly nameFrontCredentials: RouteChallengeSource
   /** The name front while it listens: its port is what a session that follows the computer is pointed at. */
@@ -67,7 +74,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   const verifierPort = deps.verifierPort ?? loopbackPort
   const shared: IntegrationShared = {
     router: NAME_ROUTER,
-    askOutcome: deps.askOutcome ?? askNameOutcome,
+    askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
     verifierPort: (port) => port === 443 ? verifierPort() : undefined,
     // Chromium reads its resolver rules once, and the launch maps these domains to the verifier: it has no lookup for them in this run.
     engineHeld: (host) => BUILTIN_ADDRESSES.namesClaimedHost(host)
@@ -77,6 +84,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))
   const nameCounts = registerFrontCounts(createFrontCounts('name', () => front !== undefined))
   const reachCounts = registerFrontCounts(createFrontCounts('reach'))
+  const reachAsks = createKeyedAskLimit()
   // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
   // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
   const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })
@@ -127,13 +135,21 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   return {
     tunnel: createTunnelIntegration(shared, tunnelCounts),
     reach: {
-      through: (route) => ({
+      through: (route, tunnel, origin) => ({
         connect: async (host, port, signal) => {
           // The route in force when the request began is the one every dial of it uses: a tunnel switched off meanwhile never turns it into a direct connection nobody asked T20 about.
+          // Its tunnel is read in the same turn, so the chain is asked on the route the dial leaves by; a route with no tunnel to name is refused, never asked on the host's own road.
           const provider = route()
+          const asked = provider === undefined ? undefined : tunnel()
+          if (provider !== undefined && asked === undefined) {
+            reachCounts.refused('outcome-failed')
+            throw new FrontRefusal(503, NAME_UNDECIDED)
+          }
           return await reachOpen({ host, port, url: urlOf(host, port), signal }, {
             counts: reachCounts,
             pace: mainRoutePace(provider !== undefined),
+            tunnel: asked,
+            asks: reachAsks.of(origin),
             dialAddress: async (_target, address) => {
               if (provider !== undefined) return await provider.connect(address, port, signal)
               await unproxied(deps.systemAnswer(urlOf(address, port)))
@@ -148,7 +164,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
         }
       })
     },
-    relay: { open: createIntegrationOpener(shared), counts: relayCounts, pace: DIRECT_ROUTE, clientWaitMs: CHROMIUM_CONNECT_WAIT_MS, router: NAME_ROUTER },
+    relay: { open: createIntegrationOpener(shared), counts: relayCounts, pace: DIRECT_ROUTE, asks: createAskLimit(), clientWaitMs: CHROMIUM_CONNECT_WAIT_MS, router: NAME_ROUTER },
     nameFront: () => front,
     nameFrontCredentials: (info) => front?.credentials(info),
     start,

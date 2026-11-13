@@ -19,6 +19,7 @@ export type RefusalReason =
   | 'no-listener'
   | 'outcome-failed'
   | 'outcome-timeout'
+  | 'busy'
   | 'no-public-address'
   | 'engine-mapped'
   | 'dial-failed'

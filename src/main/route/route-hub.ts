@@ -38,8 +38,27 @@ export const DIRECT_PROFILE_ORIGIN = 'orivon-direct-profile'
 
 const PROFILE_ORIGINS: Readonly<Record<Profile, string>> = { nym: NYM_PROFILE_ORIGIN, socks5: PROXY_PROFILE_ORIGIN, integration: THIRD_PARTY_PROFILE_ORIGIN, direct: DIRECT_PROFILE_ORIGIN }
 const PROFILE_ORIGIN_SET: ReadonlySet<string> = new Set(Object.values(PROFILE_ORIGINS))
-/** Whether the front of this identity may carry a host on the integration path: the shared identity's and a tunnel profile's, never an app's. */
-const carriesIntegration = (identity: string): boolean => identity === SHARED_ORIGIN || PROFILE_ORIGIN_SET.has(identity)
+/** The route a front asks the name chain on: a tunnel profile, or `undefined`, the verifier host's own road. */
+export interface FrontAskRoute {
+  readonly route: TunnelKind | undefined
+}
+
+/**
+ * The route the front of `identity` asks the name chain on, which is also the route its decisions are filed under (`NAME_ROUTER.record`) and the one the certificate check reads for
+ * the sessions that front carries. This is the one place that says it: the fronts are made with it, and the check asks the hub for it (`RouteHub.askRouteOf`), never the controller's
+ * `tunnelOf`, which names the tunnel a session is pointed through and is another thing.
+ *
+ * - A tunnel profile's front asks on its tunnel.
+ * - The shared identity's front asks on the host's own road (`route: undefined`), whichever tunnel the whole browser is on: while the whole browser is on a tunnel that tunnel is the
+ *   host's own road, and the sessions it carries are the ones a page of the default session mounts a name on.
+ * - A front that carries no host on the integration path (an app's, the direct profile's, which is never routed) asks nothing and files nothing: undefined.
+ */
+export function askRouteOfIdentity (identity: string): FrontAskRoute | undefined {
+  if (identity === SHARED_ORIGIN) return { route: undefined }
+  if (identity === DIRECT_PROFILE_ORIGIN) return undefined
+  const profile = (Object.keys(PROFILE_ORIGINS) as Profile[]).find((candidate) => PROFILE_ORIGINS[candidate] === identity)
+  return profile === undefined ? undefined : { route: kindOfProfile(profile) }
+}
 
 /** The identity a profile's session is prepared under. */
 export function profileOrigin (profile: Profile): string {
@@ -90,8 +109,8 @@ export interface RouteHubOptions {
   readonly thirdPartyPending?: () => boolean
   /**
    * Opens a host on the integration path through the tunnel a front leaves by, for the fronts of the shared identity and of the tunnel profiles: the sessions
-   * the verifier can answer for, since a name's answer does not depend on which app asks. An app's front, and a temporary session's, never get it: the verifier is
-   * not told which route an app has, so it refuses these hosts there as it refuses every name it serves. Left out, no front carries one.
+   * the verifier can answer for, since a name's answer does not depend on which app asks. An app's front, and a temporary session's, never get it: they are given
+   * no route to ask the chain on, so they refuse these hosts as they refuse every name the verifier serves. Left out, no front carries one.
    */
   readonly integrationOpen?: TunnelIntegration
 }
@@ -104,6 +123,8 @@ export interface RouteHub {
   isApp: (origin: string) => boolean
   /** The tunnel the traffic of `origin` goes through now, or undefined when it is not routed. */
   kindOf: (origin: string) => TunnelKind | undefined
+  /** The route the front that carries `origin`'s requests asks the name chain on, and files its decisions under (`askRouteOfIdentity`); undefined for an origin whose front carries no host on the integration path. */
+  askRouteOf: (origin: string) => FrontAskRoute | undefined
   /** The tunnels something goes through now: the default one while the whole browser is on a tunnel or the list cannot be read, and the ones origins have an entry for. */
   kindsInUse: () => TunnelKind[]
   /** The profile a website at `origin` runs in: the one its entry names, or the default tunnel's profile while the store cannot be read. Undefined for a website that follows the default session, and for an app. */
@@ -275,6 +296,7 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
     isRouted: routed,
     isApp,
     kindOf,
+    askRouteOf: (origin) => askRouteOfIdentity(identityOf(origin)),
     kindsInUse: () => {
       const kinds = new Set<TunnelKind>()
       if (everywhere()) kinds.add(defaultKind())
@@ -297,9 +319,10 @@ export function createRouteHub (options: RouteHubOptions): RouteHub {
       if (running === undefined) {
         // Recorded as listening only while it is still the app's front: one that was switched off meanwhile is closing.
         const provider = (): RouteProvider | undefined => targetFor(origin) === undefined ? undefined : routeFor(origin)?.provider
+        const asks = askRouteOfIdentity(origin)
         const starting: Promise<RouteFront> = startRouteFront({
           provider,
-          ...(options.integrationOpen === undefined || !carriesIntegration(origin) ? {} : { integration: options.integrationOpen(provider) }),
+          ...(options.integrationOpen === undefined || asks === undefined ? {} : { integration: options.integrationOpen(provider, asks.route) }),
           // Its secret answers a proxy challenge for its port alone, so it goes with the port: a program that takes the port next is never answered.
           onClosed: () => { void starting.then((front) => { if (started.get(origin) === front) { started.delete(origin); fronts.delete(origin) } }, () => {}) }
         }).then((front) => { if (fronts.get(origin) === starting) started.set(origin, front); return front })

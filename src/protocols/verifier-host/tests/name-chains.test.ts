@@ -387,6 +387,123 @@ describe('a walk the list changed under', () => {
   })
 })
 
+describe('a walk no question waits for any more', () => {
+  /** A resolver that never answers by itself: it fails only when the call it was handed is aborted. */
+  function stalling (): { readonly asker: { readonly ask: (call: { readonly provider: string }, signal?: AbortSignal) => Promise<unknown> }, readonly signals: AbortSignal[] } {
+    const signals: AbortSignal[] = []
+    const asker = {
+      ask: async (_call: { readonly provider: string }, signal?: AbortSignal): Promise<unknown> => await new Promise((_resolve, reject) => {
+        if (signal !== undefined) signals.push(signal)
+        signal?.addEventListener('abort', () => { reject(signal.reason) })
+      })
+    }
+    return { asker, signals }
+  }
+
+  it('is stopped, and so is the call of the resolver it was asking, when the only question that waited for it is cancelled', async () => {
+    const { asker, signals } = stalling()
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    const cancel = new AbortController()
+    const waiting = chains.outcome('a.sol', cancel.signal)
+    await vi.waitFor(() => { expect(signals).toHaveLength(1) })
+    expect(signals[0]?.aborted).toBe(false)
+    cancel.abort(new Error('closed'))
+    await expect(waiting).rejects.toThrow('closed')
+    expect(signals[0]?.aborted).toBe(true)
+  })
+
+  it('goes on while another question waits for it, and is stopped when the last of them is cancelled', async () => {
+    const { asker, signals } = stalling()
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    const first = new AbortController()
+    const second = new AbortController()
+    const one = chains.outcome('a.sol', first.signal)
+    const two = chains.outcome('a.sol', second.signal)
+    await vi.waitFor(() => { expect(signals).toHaveLength(1) })
+    first.abort(new Error('first closed'))
+    await expect(one).rejects.toThrow('first closed')
+    expect(signals[0]?.aborted).toBe(false)
+    second.abort(new Error('second closed'))
+    await expect(two).rejects.toThrow('second closed')
+    expect(signals[0]?.aborted).toBe(true)
+    expect(signals).toHaveLength(1)
+  })
+
+  it('goes on for a question that asked without a way to cancel', async () => {
+    const { asker, signals } = stalling()
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    const cancel = new AbortController()
+    const patient = chains.outcome('a.sol')
+    const leaving = chains.outcome('a.sol', cancel.signal)
+    await vi.waitFor(() => { expect(signals).toHaveLength(1) })
+    cancel.abort(new Error('closed'))
+    await expect(leaving).rejects.toThrow('closed')
+    expect(signals[0]?.aborted).toBe(false)
+    patient.catch(() => {})
+  })
+
+  it('leaves no answer behind, and the next question for the name walks it afresh', async () => {
+    const { asker, signals } = stalling()
+    const chains = createNameChains([], createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    const cancel = new AbortController()
+    const cancelled = chains.outcome('a.sol', cancel.signal)
+    await vi.waitFor(() => { expect(signals).toHaveLength(1) })
+    cancel.abort(new Error('closed'))
+    await expect(cancelled).rejects.toThrow('closed')
+    const again = new AbortController()
+    const next = chains.outcome('a.sol', again.signal)
+    await vi.waitFor(() => { expect(signals).toHaveLength(2) })
+    expect(signals[1]?.aborted).toBe(false)
+    again.abort(new Error('closed again'))
+    await expect(next).rejects.toThrow('closed again')
+  })
+
+  it('leaves no stop for the mount that follows when it was stopped half way', async () => {
+    const calls: boolean[] = []
+    const asker = {
+      ask: async (_call: unknown, signal?: AbortSignal): Promise<unknown> => {
+        calls.push(signal?.aborted === true)
+        if (calls.length > 1) return FOUND
+        return await new Promise((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(signal.reason) }) })
+      }
+    }
+    const chains = createNameChains([defineProtocol(SOL, { resolvers: [] })], createIntegrationNames([row('.sol', 'r1')], asker as never), ROUTE)
+    const registry = new ProtocolRegistry(chains.protocols)
+    const cancel = new AbortController()
+    const cancelled = chains.outcome('a.sol', cancel.signal)
+    await vi.waitFor(() => { expect(calls).toHaveLength(1) })
+    cancel.abort(new Error('closed'))
+    await expect(cancelled).rejects.toThrow('closed')
+    await registry.resolve('a.sol')
+    expect(calls).toEqual([false, false])
+  })
+
+  it('is stopped by the cancel of the questions it was made again for, when the list changed under it', async () => {
+    const signals: AbortSignal[] = []
+    const releases: Array<() => void> = []
+    const asker = {
+      ask: async (_call: unknown, signal?: AbortSignal): Promise<unknown> => {
+        if (signal !== undefined) signals.push(signal)
+        if (signals.length === 1) await new Promise<void>((resolve) => { releases.push(resolve) })
+        else await new Promise((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(signal.reason) }) })
+        return FOUND
+      }
+    }
+    const names = createIntegrationNames([row('.sol', 'r1')], asker as never)
+    const chains = createNameChains([], names, ROUTE)
+    const cancel = new AbortController()
+    const waiting = chains.outcome('a.sol', cancel.signal)
+    await vi.waitFor(() => { expect(signals).toHaveLength(1) })
+    names.set([row('.sol', 'r2')])
+    releases[0]?.()
+    await vi.waitFor(() => { expect(signals).toHaveLength(2) })
+    expect(signals[1]?.aborted).toBe(false)
+    cancel.abort(new Error('closed'))
+    await expect(waiting).rejects.toThrow('closed')
+    expect(signals[1]?.aborted).toBe(true)
+  })
+})
+
 describe('the answers kept for the questions and the mount that follow', () => {
   const sol = (): readonly Protocol[] => [defineProtocol(SOL, { resolvers: [] })]
 

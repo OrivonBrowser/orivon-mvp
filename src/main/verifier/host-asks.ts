@@ -13,6 +13,7 @@ import { createEthereumNodes } from './ethereum-nodes.js'
 import type { EthereumNodes } from './ethereum-nodes.js'
 import { createGatherAnswerer } from './gather-answerer.js'
 import type { GatherSourceFacts } from './gather-answerer.js'
+import { nameResolversMoved } from './name-outcome-asker.js'
 import { createNameResolvers } from './name-resolvers.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
@@ -77,7 +78,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     // The groups the name router holds, read from the same registry, so the host asks the rows in the order the router decided a path from.
     groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }) },
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
-    send: (resolvers) => { send({ type: 'name-resolvers', resolvers }) }
+    // A question the fronts ask after the host is told the list never joins a walk begun before it.
+    send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })
   const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
   let generation = 0

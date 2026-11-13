@@ -118,11 +118,13 @@ export interface VerifierRequests {
   verifierNameOwner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-owner']>
   verifierDnslinkValues: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
   /**
-   * What becomes of the host `host`: the rows of its group walked in the person's order on the route the page travels (`webContentsId`: the tab that asks), ending in
-   * content the verifier serves, the address of a server, the built-in engine, or a stop. It waits as long as a mount of a name does on that route. A host the verifier
-   * cannot spell as a name is a stop of `invalid-name`; a verifier that is down rejects. Nothing is mounted: content is served by the next load of the name.
+   * What becomes of the host `host`: the rows of its group walked in the person's order on `route`, the tunnel profile the front that asks travels in (undefined: a front on none,
+   * which the host answers on its own road), ending in content the verifier serves, the address of a server, the built-in engine, or a stop. It waits as long as a mount of a name
+   * does on that route. When `signal` ends the host is told to cancel the question: it stops the walk, with the call of each resolver the walk is making, once no other question
+   * waits for it, and keeps no answer of a walk it stopped; the request stays open until the host has said it stopped, or its wait runs out, so the caller's count of walks stays
+   * true. A host the verifier cannot spell as a name is a stop of `invalid-name`; a verifier that is down rejects. Nothing is mounted: content is served by the next load of the name.
    */
-  askOutcome: (host: string, signal?: AbortSignal, webContentsId?: number) => Promise<NameOutcome>
+  askOutcome: (host: string, route: TunnelRoute | undefined, signal?: AbortSignal) => Promise<NameOutcome>
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
@@ -232,14 +234,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     }
   }
 
-  async function askOutcome (host: string, signal?: AbortSignal, webContentsId?: number): Promise<NameOutcome> {
-    const origin = originOfHost(host)
-    if (origin === undefined) return { kind: 'stop', reason: 'invalid-name' }
+  async function askOutcome (host: string, route: TunnelRoute | undefined, signal?: AbortSignal): Promise<NameOutcome> {
+    if (originOfHost(host) === undefined) return { kind: 'stop', reason: 'invalid-name' }
     const supervisor = await readySupervisor()
-    // The route and the tunnel flag are read once the host is up, as a mount's are: the ceiling must match the one the host itself waits for.
-    const routed = routeForProfile(profileFor(origin, webContentsId))
-    const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
-    const outcome = await supervisor.request({ kind: 'name-outcome', host, ...routed }, ceilingMs, signal)
+    // The tunnel flag is read once the host is up, as a mount's is: the ceiling must match the one the host itself waits for.
+    const ceilingMs = mountCeilingMs(inputs.throughTunnel() || route !== undefined) + MOUNT_GRACE_MS
+    const outcome = await supervisor.request({ kind: 'name-outcome', host, ...(route === undefined ? {} : { route }) }, ceilingMs, signal)
     if (!(inputs.outcomeAdmitted ?? servedOnly)(host, outcome)) {
       console.error('[verifier] dropped a name-outcome reply from the host that the groups main sent it do not allow')
       throw new Error('the verifier host answered name-outcome with something that is not one')

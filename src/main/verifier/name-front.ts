@@ -10,6 +10,7 @@ import type { RelayFailures } from '../route/name-relay/relay-failures.js'
 import { createRelayCarrier } from '../route/name-relay/relay-opener.js'
 import type { DirectLookup } from '../route/name-relay/relay-opener.js'
 import type { UpstreamOptions } from '../route/name-relay/upstream.js'
+import { createAskLimit } from '../route/ask-limit.js'
 import { startRouteFront } from '../route/front.js'
 import { createFrontCounts, registerFrontCounts } from '../route/integration-counts.js'
 import type { FrontCounts } from '../route/integration-counts.js'
@@ -67,9 +68,12 @@ export async function startNameFront (deps: NameFrontDeps): Promise<NameFront> {
     ...(deps.maxOpen === undefined ? {} : { maxOpen: deps.maxOpen }),
     ...(deps.upstream === undefined ? {} : { upstream: deps.upstream })
   })
+  // The sessions that follow the computer are on no tunnel profile: the chain is asked on the host's own road.
   const route: IntegrationRoute = {
     counts,
     pace: DIRECT_ROUTE,
+    tunnel: undefined,
+    asks: createAskLimit(),
     clientWaitMs: CHROMIUM_CONNECT_WAIT_MS,
     dialAddress: async (target, address) => await carry(target, { pinned: [address] }),
     dialEngine: async (target) => await carry(target, { engine: true })

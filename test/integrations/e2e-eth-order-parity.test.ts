@@ -17,6 +17,7 @@ import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/
 
 const ETH_HEADING = 'Names ending .eth'
 const ENS = "Orivon's ENS resolver"
+const ENGINE = 'Chromium'
 const INSTALL_SITE = 'fixturens-parity.eth'
 const HELD = 'fixturens-held.eth'
 const ROW_ID = `https://${INSTALL_SITE}#fixturens`
@@ -112,7 +113,8 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
       const above = await move(page, ROW_ID, 0)
       check(`main accepts a move above ENS (${JSON.stringify(above)})`, JSON.stringify(above) === JSON.stringify({ ok: true }))
-      check('the page lists the installed resolver above ENS', await waitFor(async () => JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify(['Parity names', ENS])))
+      const listed = await waitFor(async () => JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify(['Parity names', ENS, ENGINE]))
+      check(`the page lists the installed resolver above ENS, and Chromium last (${JSON.stringify(await namesUnder(page, ETH_HEADING))})`, listed)
       await clickAddressBarRetrying(chrome, `https://${HELD}/?order=installed`)
       const second = await bodyOf(app, chrome, 'Answered by the installed resolver')
       check(`the installed resolver answers once it is above ENS (${second.text})`, second.ok && second.text.includes('the installed resolver answered'))

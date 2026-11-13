@@ -16,6 +16,7 @@ import { dialledAddresses, urlAboutAddress } from '../front-addresses.js'
 import { heldHost } from '../pending-namespace-guard.js'
 import { ROUTED_NAME_NOT_CARRIED } from '../front.js'
 import type { FrontTarget } from '../front.js'
+import type { AskLimit } from '../ask-limit.js'
 import type { FrontCounts } from '../integration-counts.js'
 import type { IntegrationOpen } from '../integration-opener.js'
 import { keepResolverOrder, MAX_ADDRESSES, orderForProxy } from './addresses.js'
@@ -34,11 +35,12 @@ export const RELAY_MAX_OPEN = 512
 /** The addresses this computer gives `host`, for a connection the system sends outside any proxy. A rejection counts as no address. */
 export type DirectLookup = (host: string, signal: AbortSignal) => Promise<readonly string[]>
 
-/** What the relay needs to carry a host on the integration path as its own front: the opener, the counts and pace of this front, and the table that says which host is on the path. */
+/** What the relay needs to carry a host on the integration path as its own front: the opener, the counts and pace of this front, the places it has for connections waiting on the chain, and the table that says which host is on the path. The relay is on no tunnel profile: the chain is asked on the host's own road. */
 export interface RelayIntegration {
   readonly open: IntegrationOpen
   readonly counts: FrontCounts
   readonly pace: RoutePace
+  readonly asks: AskLimit
   /** How long the relay's client waits for a connection before it gives up itself (`IntegrationRoute.clientWaitMs`). */
   readonly clientWaitMs?: number
   readonly router?: Pick<NameRouter, 'pathOf'>
@@ -302,6 +304,8 @@ export function createRelayOpener (deps: RelayOpenerDeps): (target: FrontTarget)
       return await integration.open(target, {
         counts: integration.counts,
         pace: integration.pace,
+        tunnel: undefined,
+        asks: integration.asks,
         ...(integration.clientWaitMs === undefined ? {} : { clientWaitMs: integration.clientWaitMs }),
         dialAddress: async (dialled, address) => await carry(dialled, { pinned: [address] }),
         dialEngine: async (dialled) => await carry(dialled, { engine: true })
