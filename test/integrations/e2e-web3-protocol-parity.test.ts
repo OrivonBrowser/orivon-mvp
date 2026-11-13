@@ -83,8 +83,9 @@ async function pagesRead (running: ElectronApplication, chrome: Page): Promise<R
     await view.waitForLoadState('load')
     for (const path of paths) {
       const { url: _url, redirected: _redirected, headers, ...answer } = await probe(view, path)
-      const { date: _date, ...kept } = headers
-      read[`${address}${path}`] = { ...answer, headers: kept }
+      const { date: _date, etag, ...kept } = headers
+      // An entity tag opens with the handle of the row that served it, so a tag one row gave never validates what another row serves: the rest of it is the page's own and is compared.
+      read[`${address}${path}`] = { ...answer, headers: { ...kept, ...(etag === undefined ? {} : { etag: etag.replace(/^"p[0-9a-f]{12}\//, '"') }) } }
     }
   }
   await clickAddressBarRetrying(chrome, `web3://${EMPTY_ADDRESS}/`)

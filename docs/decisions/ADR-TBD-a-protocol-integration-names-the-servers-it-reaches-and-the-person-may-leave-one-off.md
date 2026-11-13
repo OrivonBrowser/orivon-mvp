@@ -100,7 +100,9 @@ checked where a pattern over addresses could not be; refusing wildcards and lite
   carries sockets for this type; the other egress types are unchanged.
 - The broker's net path for an integration learns a set of servers a caller is held to (`IntegrationEgress.servers`), and
   refuses everything else for that caller.
-- A change of the switch ends the integration's host, so a page being served at that moment reads "reload the page" once.
+- A change of the switch ends the integration's host, and the handle of the scheme's claim names the reach the host holds, so the verifier
+  drops the names it mounted through the old host and mounts them anew at the next load; a page being served at that moment reads
+  "reload the page" once.
 - The ethstorage server is one constant of the `web3://` integration, with no setting for another.
 
 ## Reversibility

@@ -179,7 +179,7 @@ integration's sockets meet (public addresses only, the person's route for the in
 TCP connection and a name lookup are refused. One function (`egressReach`, `src/main/integrations/egress-grant.ts`) reads the record for the
 broker, for the host that is started and for the check that a change moved the reach, for a row that ships with the browser as for an installed
 one. `net` is fixed when a host starts, so a change in what the integration holds ends its host and the sockets that no longer fit (the next call
-starts one with what is held now, and a page open at that moment reads "reload the page" once). An update that names a server the person did
+starts one with what is held now; the claim of the scheme names the reach, so what the old host mounted is dropped and the names are mounted anew, and a page open at that moment reads "reload the page" once). An update that names a server the person did
 not accept, or makes an optional need required, asks again; a new optional need arrives off, and a need the declaration drops loses its grant
 (`docs/decisions/ADR-TBD-a-protocol-integration-names-the-servers-it-reaches-and-the-person-may-leave-one-off.md`).
 
