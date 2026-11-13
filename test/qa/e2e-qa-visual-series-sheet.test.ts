@@ -1,6 +1,6 @@
 // Visual QA of the confirmation sheet of a series: six transactions on one sheet, each step with its own reading, warnings, contract score, the site's
 // label as the site's words and its conditions in the shell's words, over the dimmed page, in light and in dark. The steps scroll under the totals and the
-// two buttons never move, so the sheet is shown at the top, at its severe step and at its end.
+// two buttons never move, so the sheet is shown at the top, at the end of the steps that hold the provider's block and the conditions, at its severe step and at its end.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
@@ -34,32 +34,73 @@ const PAGE = `<!doctype html><meta charset="utf-8"><title>Bisq exchange</title>
 <body style="margin:0;font:16px sans-serif;background:#f4f1ea;color:#222"><h1 style="padding:24px">Bisq exchange</h1><p style="padding:0 24px">Your open offers appear here.</p>
 <div style="margin:24px;padding:24px;background:#fff;border:1px solid #ccc;width:420px">Sell 0.50 ETH for 1,310 EUR</div></body>`
 
-const SHELL = 'The page "Bisq exchange" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it one sheet centred in the tab area. Header: a round grey letter mark "B", the bold origin "https://bisq.eth", a green shield badge "L4 · Attila", the line "asks you to send 6 transactions, one after another" and, at the right, "Operation not rated". Under it the framed facts strip with a red stripe on its left edge: the bold headline "Send 6 transactions in a row" with a red pill "Severe" carrying a small circled mark, one amber chip "Your balance may not cover every step", and the plain rows Network, From, Steps, Amount, Fee, Most it can cost and Nonces.'
+const SHELL = 'The page "Bisq exchange" is dimmed under a translucent wash that stops at the address bar and the tab strip. On it one sheet centred in the tab area. Header: a round grey letter mark "B", the bold origin "https://bisq.eth", a green shield badge "L4 · Attila", the line "asks you to send 6 transactions, one after another" and, at the right, "Operation not rated". Under it the framed facts strip with a red stripe on its left edge: the bold headline "Send 6 transactions in a row" with a red pill "Severe" carrying a small circled mark, one amber chip "Your balance may not cover every step", and the plain rows Network, From, Steps, Amount, Fee, Most it can cost and Nonces, all shown whole. Under the strip a box that scrolls on its own, with a thin scrollbar thumb at its right edge, holds the steps.'
+const FOOT = 'The footer is unchanged: "Only Reject and Send all here answer" and two buttons at the right, an outlined "Reject" and an accent-coloured "Send all (press twice)", neither pushed out of the sheet. Nothing overlaps and nothing is cut except by the steps\' own box.'
 
-const EXPECTED: Record<string, Record<'light' | 'dark', string>> = {
-  top: {
-    light: `${SHELL} Below the strip, scrolled to its start, a dashed box captioned "The site calls this series" holding the monospace words "List my offer on the exchange", then the numbered steps. Step 1 is a card with an amber stripe on its left edge: a round grey "1", the bold line "Let 0x4a1f...a9e1 spend up to 1,000 USDC", an amber pill "Medium risk", the grey line "Contract L3 (Attila)", an amber chip "First time you approve this contract", and the rows. The steps run on below, cut by the bottom edge of their box. The footer shows "Only Reject and Send all here answer" and two buttons, an outlined "Reject" and an accent "Send all (press twice)", not pushed out of the sheet. Nothing overlaps.`,
-    dark: `${SHELL} The same sheet in the dark scheme: the dashed box "The site calls this series" with "List my offer on the exchange", then step 1 as a dark card with an amber stripe, "1", "Let 0x4a1f...a9e1 spend up to 1,000 USDC", the amber pill "Medium risk", "Contract L3 (Attila)", the amber chip and its rows, cut by the box's bottom edge, then the footer with "Reject" and "Send all (press twice)". Text is legible on the dark ground and nothing overlaps.`
+/** Where the steps are scrolled to, and what a correct picture shows there. A step too tall for its box is shown by its start or by its end, whichever holds what the state is about. */
+interface Place { readonly name: string, readonly at: 'top' | 'end' | { readonly step: number, readonly align: 'start' | 'end' }, readonly said: string, readonly expected: Record<'light' | 'dark', string> }
+
+const PLACES: readonly Place[] = [
+  {
+    name: 'top',
+    at: 'top',
+    said: '',
+    expected: {
+      light: `${SHELL} The box is at its start: a dashed box captioned "THE SITE CALLS THIS SERIES" holding, in monospace, "List my offer on the exchange"; then step 1, a card with a stripe on its left edge in the medium-risk colour (dark amber in the light scheme, yellow in the dark): a round grey "1", the bold line "Let 0x4a1f...a9e1 spend up to 1,000 USDC", an amber pill "Medium risk", the grey line "Contract L3 (Attila)  Gas limit 62,000", an amber chip "First time you approve this contract", the plain row "Spender  0x4a1f...a9e1", and the start of a dashed box "FROM THE REQUEST" whose first monospace row "Token  USDC" is cut by the bottom edge of the steps' box. ${FOOT}`,
+      dark: `${SHELL} The same in the dark scheme, the box at its start: the dashed box "THE SITE CALLS THIS SERIES" with "List my offer on the exchange", then step 1 as a dark card with a yellow stripe: "1", "Let 0x4a1f...a9e1 spend up to 1,000 USDC", the amber pill "Medium risk", "Contract L3 (Attila)  Gas limit 62,000", the amber chip "First time you approve this contract", the row "Spender  0x4a1f...a9e1" and the start of the dashed box "FROM THE REQUEST" with "Token  USDC" cut by the box's bottom edge. Text is legible on the dark ground. ${FOOT}`
+    }
   },
-  severe: {
-    light: `${SHELL} The steps are scrolled so that step 4 is at the top of their box: a card with a thick red stripe on its left edge, a round grey "4", the bold line "Send all future payouts to 0x9f4c...a321", a red pill "Severe" with a small circled mark, the grey line "Contract L1", a red chip "Address never seen before" with a small circled mark, plain rows, and a dashed box "From the request" with the monospace row "payee  0x9f4c...a321", a dashed box "The site calls this step" with "Update payout address". The footer is unchanged with "Send all (press twice)".`,
-    dark: `${SHELL} The same, in the dark scheme, with step 4 at the top of the steps' box: the card with a thick red stripe, "4", "Send all future payouts to 0x9f4c...a321", the red pill "Severe", "Contract L1", the red chip "Address never seen before", the rows, the dashed box "From the request" with "payee  0x9f4c...a321" and the dashed box "The site calls this step" with "Update payout address". Legible, nothing overlaps.`
+  {
+    name: 'step-2-end',
+    at: { step: 2, align: 'end' },
+    said: ' and scrolled its steps so that the end of step 2 shows',
+    expected: {
+      light: `${SHELL} The box is scrolled so that the bottom of step 2 is at its foot: the lower part of the framed block under the provider's name, "ATTILA EXPLAINS", with the monospace line "deposit(amount)", the sentence "Move 1,000 USDC from your account into the exchange" (the amount on a pale chip) and an amber tag "Moves value"; then a dashed box "FROM THE REQUEST" with "amount  1,000 USDC"; a dashed box "THE SITE CALLS THIS STEP" holding the monospace words with the hidden character spelled out, "Deposit\\u{200b}the funds"; and, under the boxes, one line in the shell's plain type with a thin line at its left, "Sent only if allowance(address,address) on 0xA0b8...eB48 still answers 1,000 USDC". Above the block, the lower edge of the steps' top part is cut by the box. ${FOOT}`,
+      dark: `${SHELL} The same in the dark scheme, scrolled so that the bottom of step 2 is at the box's foot: the lower part of the block "ATTILA EXPLAINS" with "deposit(amount)", the sentence "Move 1,000 USDC from your account into the exchange" and the amber tag "Moves value"; the dashed box "FROM THE REQUEST" with "amount  1,000 USDC"; the dashed box "THE SITE CALLS THIS STEP" with "Deposit\\u{200b}the funds"; and the condition line "Sent only if allowance(address,address) on 0xA0b8...eB48 still answers 1,000 USDC". Legible on the dark ground. ${FOOT}`
+    }
   },
-  end: {
-    light: `${SHELL} The steps are scrolled to their end: step 6 "Call publish() on 0x4a1f...a9e1" with its pill "Low risk", "Contract L3 (Attila)", its rows and the dashed box "The site calls this step" with "Make it visible", and under the last card the small grey line "Each step is sent only after the one before is in a block and succeeded. If a step fails or a condition no longer holds, nothing after it is sent." The footer is unchanged.`,
-    dark: `${SHELL} The same, in the dark scheme, scrolled to the end: step 6 "Call publish() on 0x4a1f...a9e1" with "Low risk" and "Contract L3 (Attila)", the dashed box "The site calls this step" with "Make it visible", and under it the grey line "Each step is sent only after the one before is in a block and succeeded. If a step fails or a condition no longer holds, nothing after it is sent." The footer is unchanged.`
+  {
+    name: 'step-3-end',
+    at: { step: 3, align: 'end' },
+    said: ' and scrolled its steps so that the end of step 3 shows',
+    expected: {
+      light: `${SHELL} The box is scrolled so that the bottom of step 3 is at its foot: a dashed box "FROM THE REQUEST" with the monospace rows "price  1,310 EUR" and "size  0.50 ETH"; a dashed box "THE SITE CALLS THIS STEP" with "List the offer"; and two condition lines in the shell's plain type, each with a thin line at its left: "Sent only if ownerOf(uint256) on 0x4a1f...a9e1 still answers your address, 0x12ab...90ef" (wrapped on two lines) and "Sent only if balanceOf(address) on 0xA0b8...eB48 still answers 1,000 USDC". The step's own stripe is pale (low risk). ${FOOT}`,
+      dark: `${SHELL} The same in the dark scheme, scrolled so that the bottom of step 3 is at the box's foot: the dashed box "FROM THE REQUEST" with "price  1,310 EUR" and "size  0.50 ETH"; the dashed box "THE SITE CALLS THIS STEP" with "List the offer"; and the two condition lines, "Sent only if ownerOf(uint256) on 0x4a1f...a9e1 still answers your address, 0x12ab...90ef" and "Sent only if balanceOf(address) on 0xA0b8...eB48 still answers 1,000 USDC". ${FOOT}`
+    }
+  },
+  {
+    name: 'severe',
+    at: { step: 4, align: 'start' },
+    said: ' and scrolled its steps to step 4',
+    expected: {
+      light: `${SHELL} The box is scrolled so that step 4 is at its top: a card with a thick red stripe on its left edge, a round grey "4", the bold line "Send all future payouts to 0x9f4c...a321", a red pill "Severe" with a small circled mark, the grey line "Contract L1  Gas limit 48,000", a red chip "Address never seen before" with a small circled mark, the plain row "To  0x4a1f...a9e1", a dashed box "FROM THE REQUEST" with the monospace row "payee  0x9f4c...a321", and the start of a dashed box "THE SITE CALLS THIS STEP" with "Update payout address". ${FOOT}`,
+      dark: `${SHELL} The same in the dark scheme with step 4 at the top of the box: the card with a thick red stripe, "4", "Send all future payouts to 0x9f4c...a321", the red pill "Severe", "Contract L1  Gas limit 48,000", the red chip "Address never seen before", the row "To  0x4a1f...a9e1", the dashed box "FROM THE REQUEST" with "payee  0x9f4c...a321" and the dashed box "THE SITE CALLS THIS STEP" with "Update payout address". Legible, nothing overlaps. ${FOOT}`
+    }
+  },
+  {
+    name: 'end',
+    at: 'end',
+    said: ' and scrolled its steps to their end',
+    expected: {
+      light: `${SHELL} The box is scrolled to its end: the last line of step 5's conditions, then step 6, a card with a pale stripe: "6", "Call publish() on 0x4a1f...a9e1", a grey pill "Low risk", "Contract L3 (Attila)  Gas limit 44,000", the row "To  0x4a1f...a9e1", a dashed box "THE SITE CALLS THIS STEP" with "Make it visible"; and under the card, in small grey type, "Each step is sent only after the one before is in a block and succeeded. If a step fails or a condition no longer holds, nothing after it is sent." ${FOOT}`,
+      dark: `${SHELL} The same in the dark scheme, scrolled to the end: the last line of step 5's conditions, step 6 "Call publish() on 0x4a1f...a9e1" with "Low risk", "Contract L3 (Attila)  Gas limit 44,000", the row "To  0x4a1f...a9e1", the dashed box "THE SITE CALLS THIS STEP" with "Make it visible", and under it the grey line "Each step is sent only after the one before is in a block and succeeded. If a step fails or a condition no longer holds, nothing after it is sent." ${FOOT}`
+    }
   }
-}
+]
 
-/** Puts the steps of the sheet at `place` and draws the window again, since a scroll made by the test can leave a pixel of the frame before it. */
-async function scrollSteps (sheet: Page, place: 'top' | 'severe' | 'end'): Promise<void> {
+/** Scrolls the steps to `at`, by where the boxes stand in the window, so the same picture comes whatever the steps' heights. */
+async function scrollSteps (sheet: Page, at: Place['at']): Promise<void> {
   await sheet.evaluate((where) => {
     const body = document.querySelector<HTMLElement>('.cs-series')
     if (body === null) return
-    if (where === 'top') body.scrollTop = 0
-    else if (where === 'end') body.scrollTop = body.scrollHeight
-    else body.scrollTop = (document.querySelectorAll<HTMLElement>('.cs-sstep')[3]?.offsetTop ?? 0) - body.offsetTop
-  }, place)
+    if (where === 'top') { body.scrollTop = 0; return }
+    if (where === 'end') { body.scrollTop = body.scrollHeight; return }
+    const step = document.querySelectorAll<HTMLElement>('.cs-sstep')[where.step - 1]
+    if (step === undefined) return
+    const box = body.getBoundingClientRect()
+    const edge = step.getBoundingClientRect()
+    body.scrollTop += where.align === 'start' ? edge.top - box.top : edge.bottom - box.bottom
+  }, at)
 }
 
 for (const scheme of SCHEMES) {
@@ -93,11 +134,11 @@ for (const scheme of SCHEMES) {
         check('the steps scroll in their own box under the totals, which keep their height whole, and both buttons stay in the window', JSON.stringify(reach) === JSON.stringify({ stepsScroll: true, totalsWhole: true, lastReachable: true, buttonsInPage: true }), JSON.stringify(reach))
 
         await prepareWindow(app)
-        for (const place of ['top', 'severe', 'end'] as const) {
-          await scrollSteps(sheet, place)
-          checkState(check, await captureState(app, `series-sheet-${place}-${scheme}`, {
-            expected: EXPECTED[place]?.[scheme] ?? '',
-            action: `Opened a page and put to it the confirmation of a series of six transactions, then waited out the sheet's guard${place === 'top' ? '' : ` and scrolled its steps to ${place === 'end' ? 'their end' : 'step 4'}`}.`,
+        for (const place of PLACES) {
+          await scrollSteps(sheet, place.at)
+          checkState(check, await captureState(app, `series-sheet-${place.name}-${scheme}`, {
+            expected: place.expected[scheme],
+            action: `Opened a page and put to it the confirmation of a series of six transactions, then waited out the sheet's guard${place.said}.`,
             audit: { pages: [sheet], verticalScroll: 'allow' },
             ignore: [FIXTURE_ADDRESS]
           }))
