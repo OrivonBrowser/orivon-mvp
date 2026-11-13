@@ -44,6 +44,7 @@ function isContentPointer (value: unknown): value is ContentPointer {
     case 'arweave': return typeof value['id'] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value['id'])
     case 'magnet': return typeof value['infohash'] === 'string' && ((value['version'] === 1 && /^[0-9a-f]{40}$/.test(value['infohash'])) || (value['version'] === 2 && /^[0-9a-f]{64}$/.test(value['infohash'])))
     case 'ethfs': return typeof value['pointer'] === 'string' && /^0x[0-9a-f]{40}$/.test(value['pointer'])
+    case 'web3': return typeof value['address'] === 'string' && /^0x[0-9a-f]{40}$/.test(value['address']) && typeof value['chain'] === 'string' && /^[a-z0-9-]{1,32}$/.test(value['chain'])
     case 'ddoc-root': return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
     case 'link': return isWebUrl(value['url'])
     case 'ipfs': return typeof value['cid'] === 'string'

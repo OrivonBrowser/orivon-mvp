@@ -201,6 +201,9 @@ describe('isHostReplyValue, for the widened record model', () => {
     { kind: 'magnet', infohash: 'a'.repeat(40), version: 1 },
     { kind: 'magnet', infohash: 'b'.repeat(64), version: 2 },
     { kind: 'ethfs', pointer: `0x${'d'.repeat(40)}` },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'eth' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'es-m' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'oeth' },
     { kind: 'ddoc-root', bundleHash: `sha256:${'c'.repeat(64)}` },
     { kind: 'link', url: 'https://example.com/about' }
   ])('accepts the pointer %j', (pointer) => {
@@ -227,6 +230,13 @@ describe('isHostReplyValue, for the widened record model', () => {
     { kind: 'ethfs', pointer: `0x${'d'.repeat(39)}` },
     { kind: 'ethfs', pointer: `0x${'d'.repeat(41)}` },
     { kind: 'ethfs' },
+    { kind: 'web3', address: `0x${'D'.repeat(40)}`, chain: 'eth' },
+    { kind: 'web3', address: `0x${'d'.repeat(39)}`, chain: 'eth' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'OETH' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: '' },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}`, chain: 'a'.repeat(33) },
+    { kind: 'web3', address: `0x${'d'.repeat(40)}` },
+    { kind: 'web3', chain: 'eth' },
     ...[5, null].map((pointer) => ({ kind: 'ethfs', pointer })),
     { kind: 'ddoc-root', bundleHash: '' },
     { kind: 'ddoc-root', bundleHash: 'c'.repeat(64) },

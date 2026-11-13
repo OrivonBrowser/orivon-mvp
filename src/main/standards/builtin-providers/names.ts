@@ -40,11 +40,12 @@ export function createEnsNamesProvider (verifier: BuiltinVerifier, env: BuiltinE
         return refused ? failedWith('unavailable', OFFCHAIN_NOT_FOLLOWED) : failedWith(codeFailureCode(reply.failure))
       }
       env.noteNameLookup?.('answered')
-      // Rebuilt field by field: what the page is handed is the module's shape and not whatever else a reply carried.
+      // Rebuilt field by field: what the page is handed is the module's shape and not whatever else a reply carried. NAMES_0_1's record types were fixed before
+      // `web3` was one, so a caller of that code is told of no such record.
       const { ownerDefault, records, provenance } = reply
       return {
         ownerDefault: ownerDefault === null ? null : { type: ownerDefault.type, value: ownerDefault.value },
-        records: records.map((record) => ({ type: record.type, value: record.value })),
+        records: records.filter((record) => code !== 'NAMES_0_1' || record.type !== 'web3').map((record) => ({ type: record.type, value: record.value })),
         provenance: { by: provenance.by, proven: provenance.proven, ...(provenance.block !== undefined && { block: provenance.block }) }
       }
     }
