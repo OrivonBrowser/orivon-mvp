@@ -5,9 +5,11 @@
 import type { Session } from 'electron'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import type { DecisionRoute, NameRouter } from '../../protocols/name-router.js'
 import { noteCertificate } from '../auth/note-certificate.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import { ACCEPT, CHROMIUM_VERDICT, REJECT, refusalNote, unroutedRefusalNote, verifierCertificateVerdict } from './certificate-check.js'
+import { ACCEPT, CHROMIUM_VERDICT, REJECT, certificateJudgeOf, refusalNote, unroutedRefusalNote, verifierCertificateVerdict } from './certificate-check.js'
 import { installFirstContact, noteAcceptedConnection } from './first-contact-sessions.js'
 import type { ListeningGate } from './listening-gate.js'
 import { targetsVerifiedHost, verifiedHostFilter } from './partition-stamp.js'
@@ -19,25 +21,47 @@ export interface SessionHookInputs {
   readonly hostAsleep: () => boolean
   readonly startHost: () => void
   readonly listeningGate: ListeningGate
+  /**
+   * The route the front that carries `session`'s requests asks the name chain on, which is where it files the decision of every host
+   * (`../route/route-hub.ts`'s `askRouteOfIdentity`, asked through the route controller); undefined for a session whose front files none.
+   */
+  readonly askRouteOf: (session: Session) => { readonly route: DecisionRoute } | undefined
 }
 
+/** What the certificate check reads of the browser's names: the path of a host and the decision made for it, and the launch's own pending names. */
+export interface CertificateNames {
+  readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf'>
+  readonly addresses: Pick<ProtocolAddresses, 'pendingSuffixOf'>
+}
+
+const BROWSERS_NAMES: CertificateNames = { router: NAME_ROUTER, addresses: BUILTIN_ADDRESSES }
+
 /**
- * The certificate check of one session. A host the verifier serves or is to serve (`claimedByVerifier`: mapped at launch, or
- * claimed by a resolver installed since) is accepted only with this run's certificate: a claimed name Chromium was not told
- * to send here reaches whatever DNS answers, and that server's certificate is never taken for it. Chromium keeps the verdict
- * it reached for a host before the claim for as long as the network service caches it (up to 30 minutes), because Electron
- * has no call that forgets one; the guard of `../route/pending-namespace-guard.ts` cancels a new request to such a name that
- * Chromium's web-request events see before the cache, the pool and this check are consulted, so that verdict is never used for
- * one (a connection already open, a back-forward cache restore and a tab already open are not new requests).
+ * The certificate check of one session. Who judges a host's certificate comes from `certificateJudgeOf`, over the path the name router puts the host on
+ * and the decision the front on this session's own route recorded for it: this run's certificate alone for a name the verifier serves, Chromium's verdict for
+ * a host on the engine path and for an address the chain gave. The decision is read under the route the session's front asks on
+ * (`SessionHookInputs.askRouteOf`), never under the tunnel the session is pointed through: a session on the shared identity asks on the host's own road
+ * whichever tunnel it leaves by.
+ *
+ * A host the launch did not map (a namespace an installed resolver brought since) reaches whatever DNS answers, and that server's certificate is never taken
+ * for it. Chromium keeps the verdict it reached for a host before the claim for as long as the network service caches it (up to 30 minutes), because Electron
+ * has no call that forgets one; the guard of `../route/pending-namespace-guard.ts` cancels a new request to such a name that Chromium's web-request events see,
+ * before the cache, the pool and this check are consulted, so that verdict is never used for one (a connection already open, a back-forward cache restore and
+ * a tab already open are not new requests).
  */
-export function installCertificateCheck (target: Session, inputs: SessionHookInputs, addresses: Pick<ProtocolAddresses, 'claimedByVerifier' | 'routesToVerifier'> = BUILTIN_ADDRESSES): void {
+export function installCertificateCheck (target: Session, inputs: SessionHookInputs, names: CertificateNames = BROWSERS_NAMES): void {
   target.setCertificateVerifyProc((request, callback) => {
     const fingerprint = inputs.fingerprint()
     const down = inputs.hostDown()
-    const verdict = verifierCertificateVerdict(request.hostname, request.certificate.fingerprint, fingerprint, (host) => addresses.claimedByVerifier(host))
+    const path = names.router.pathOf(request.hostname)
+    const asks = path === 'integration' ? inputs.askRouteOf(target) : undefined
+    const decision = asks === undefined ? undefined : names.router.decisionOf(request.hostname, asks.route)
+    const judge = certificateJudgeOf(path, decision)
+    const verdict = verifierCertificateVerdict(judge, request.certificate.fingerprint, fingerprint)
     if (verdict === REJECT) {
       const hostState = down !== undefined ? `down: ${down}` : inputs.hostAsleep() ? 'asleep' : 'running'
-      console.error(addresses.routesToVerifier(request.hostname) ? refusalNote(request.hostname, request.certificate.fingerprint, fingerprint, hostState) : unroutedRefusalNote(request.hostname, request.certificate.fingerprint))
+      const unrouted = request.hostname.endsWith('.') || names.addresses.pendingSuffixOf(request.hostname) !== undefined
+      console.error(unrouted ? unroutedRefusalNote(request.hostname, request.certificate.fingerprint) : refusalNote(request.hostname, request.certificate.fingerprint, fingerprint, hostState))
     }
     // Only a connection that was accepted can describe the page that loaded: Chromium's own checks passed, or the verifier's certificate matched.
     noteCertificate(request.hostname, verdict === ACCEPT || (verdict === CHROMIUM_VERDICT && request.errorCode === 0), request.validatedCertificate, request.certificate)

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createServer } from 'node:net'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { ACCEPT, CHROMIUM_VERDICT, REJECT, refusalNote, unroutedRefusalNote, verifierCertificateVerdict } from '../certificate-check.js'
+import { NameRouter } from '../../../protocols/name-router.js'
+import { ACCEPT, CHROMIUM_VERDICT, REJECT, certificateJudgeOf, refusalNote, unroutedRefusalNote, verifierCertificateVerdict } from '../certificate-check.js'
 import { loopbackPort } from '../loopback-port.js'
 import { answerNamesHere, composeResolverRules } from '../resolver-rules.js'
 
@@ -82,8 +83,9 @@ describe('answerNamesHere', () => {
 
 describe('verifierCertificateVerdict', () => {
   const RUN = 'sha256/abc='
-  const routed = (host: string): boolean => BUILTIN_ADDRESSES.routesToVerifier(host)
-  const verdict = (host: string, fingerprint: string, expected: string | undefined): number => verifierCertificateVerdict(host, fingerprint, expected, routed)
+  const router = new NameRouter()
+  router.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'builtin:ens', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
+  const verdict = (host: string, fingerprint: string, expected: string | undefined): number => verifierCertificateVerdict(certificateJudgeOf(router.pathOf(host), undefined), fingerprint, expected)
 
   it("accepts a .eth or address host only with the run's fingerprint", () => {
     expect(verdict('bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon', RUN, RUN)).toBe(ACCEPT)
