@@ -25,8 +25,8 @@ export interface SystemFollowDeps<S extends object> {
   readonly composed?: (() => SystemProxyConfig | undefined) | undefined
   /** Whether `config` points a session at the bridge: a session last set to such a config is on the bridge, which carries every host the computer's setting does not let Orivon copy. */
   readonly isBridge?: ((config: SystemProxyConfig) => boolean) | undefined
-  /** Gives a session just set to the bridge its sign-in in advance: a request of main's own cannot sign in when the bridge asks. Never rejects. */
-  readonly prime?: ((session: S) => Promise<void>) | undefined
+  /** Runs `change`, the sending of `config` to `session`, and where `config` is the bridge's gives the session its sign-in in advance, since a request of main's own cannot sign in when the bridge asks. Rejects as `change` does. */
+  readonly around?: ((session: S, config: SystemProxyConfig, change: () => Promise<void>) => Promise<void>) | undefined
   /** Sets `session` to `config`, tracked and bounded; rejects when the call fails or takes too long. */
   readonly set: (session: S, config: SystemProxyConfig) => Promise<void>
   /** Whether `session` is not to be set to the system's config now: on a front, stopped, in a tunnel of its own, or setting a proxy of its own. Read inside the session's turn. */
@@ -64,10 +64,13 @@ export function createSystemFollow<S extends object> (deps: SystemFollowDeps<S>)
 
   async function put (session: S): Promise<void> {
     const config = current()
-    await deps.set(session, config)
-    took.set(session, JSON.stringify(config))
-    tookConfig.set(session, config)
-    if (deps.isBridge?.(config) === true) await deps.prime?.(session)
+    const change = async (): Promise<void> => {
+      await deps.set(session, config)
+      took.set(session, JSON.stringify(config))
+      tookConfig.set(session, config)
+    }
+    if (deps.around === undefined) await change()
+    else await deps.around(session, config, change)
   }
 
   async function follow (session: S): Promise<void> {

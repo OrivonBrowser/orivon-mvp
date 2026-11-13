@@ -35,7 +35,9 @@ import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
 import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
 import { holdNewSession } from './session-hold.js'
-import { createBridgePrimer } from './bridge-priming.js'
+import { createBridgePriming } from './bridge-priming.js'
+import { isPrimingRequest, primingGate } from './priming-gate.js'
+import { letThroughNetworkServiceHold } from '../sessions/network-service-hold.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
 import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
@@ -142,7 +144,7 @@ export const routeSubsystem: Subsystem = {
     const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host), onSignIn: () => { proxyMirror?.signIn() } })
     // What a script of Orivon's own is composed under: the name front's port, the router's sets and a developer run's names, none while the front does not listen.
     const nameRouting = createNameFeed({ router: NAME_ROUTER, frontPort: () => integrationFronts.nameFront()?.port, launchSuffixes: () => BUILTIN_ADDRESSES.routedSuffixes(), developerHosts: () => devEthNames().names })
-    const primeBridge = createBridgePrimer(net, answerRouteChallenge)
+    const bridgePriming = createBridgePriming({ net, answer: answerRouteChallenge, isBridge: (config) => proxyMirror?.isBridge(config) === true, gate: primingGate, primed: integrationFronts.bridgePrimed })
     const routes = createRouteService({
       integrationOpen: integrationFronts.tunnel,
       store,
@@ -185,7 +187,7 @@ export const routeSubsystem: Subsystem = {
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? startProxy ?? { mode: 'system' },
         composedConfig: () => proxyMirror?.composedConfig(),
-        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, prime: async (made) => { await primeBridge(made as Session) } },
+        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, around: async (made, config, change) => { await bridgePriming.around(made as Session, config, change) } },
         ...(startProxy === undefined ? {} : { startProxy }),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,
@@ -224,10 +226,12 @@ export const routeSubsystem: Subsystem = {
     // The default session is the shared identity's, and is stopped before anything else is done while the whole browser is on the tunnel.
     adopt(session.defaultSession)
     routes.controller.startShared()
-    // A network service that starts anew starts every session, and the requests made with no session, on the launch's own proxy: each is set again to what it was last set to.
+    // A network service that starts anew starts every session, and the requests made with no session, on the launch's own proxy: each is set again to what it was last set to,
+    // and a session set to the bridge is given its sign-in again, which the new service forgot; the request that does so is let through the hold that waits for these very settings.
+    letThroughNetworkServiceHold(isPrimingRequest)
     reapplyToSessionsAfterNetworkServiceRestart('proxy', async (made) => {
       const config = lastProxyConfig<RouteProxyConfig>(made)
-      if (config !== undefined) await trackProxySet(made, async () => { await made.setProxy(config) }, undefined, config)
+      if (config !== undefined) await bridgePriming.around(made, config, async () => { await trackProxySet(made, async () => { await made.setProxy(config) }, undefined, config) })
     })
     reapplyAfterNetworkServiceRestart('proxy of the requests with no session', () => {
       routes.controller.resendAppRequests().catch((error: unknown) => { console.error('[route] could not set the runtime\'s own requests again after the network service restarted:', error) })

@@ -8,7 +8,7 @@ import type { Session } from 'electron'
 import type { Subsystem } from '../registry.js'
 import { NetworkServiceRecovery, holdLine, untilAnswered } from './network-service-recovery.js'
 import type { ServiceSetting, SessionSetting } from './network-service-recovery.js'
-import { HOLD_BOUND_MS, networkServiceRestart, onHoldEnded } from './network-service-hold.js'
+import { HOLD_BOUND_MS, heldByNetworkServiceRestart, networkServiceRestart, onHoldEnded } from './network-service-hold.js'
 import { isNetworkServiceEnd } from './network-service-restart.js'
 import { noteHoldEnded, noteServiceEnded, noteSettingsResent, reapplyDelayMs } from './network-service-test-seam.js'
 import { webRequestOwnerFor } from './web-request-owner.js'
@@ -56,7 +56,7 @@ onHoldEnded((report) => {
 
 function hold (target: Session): void {
   if (holds.has(target)) return
-  holds.set(target, webRequestOwnerFor(target).onBeforeRequest(HOLD_ORDER, NETWORK_REQUESTS, () => true, async (_details, current) => {
+  holds.set(target, webRequestOwnerFor(target).onBeforeRequest(HOLD_ORDER, NETWORK_REQUESTS, heldByNetworkServiceRestart, async (_details, current) => {
     await restart.whenOpen()
     return current
   }))

@@ -585,6 +585,8 @@ export interface SystemProxyDetail extends SystemProxyFact {
     readonly ordinary: { readonly carried: number, readonly direct: number }
     readonly refused: Readonly<Record<string, number>>
     readonly signIns: number
+    /** How many sessions were given the bridge's sign-in in advance, and how many did not get it. */
+    readonly priming: { readonly done: number, readonly failed: number }
   }
 }
 

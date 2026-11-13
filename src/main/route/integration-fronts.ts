@@ -72,6 +72,8 @@ export interface IntegrationFronts {
   readonly bridgeCredentials: RouteChallengeSource
   /** What the bridge did, for a report: counts and fixed words, whether or not it listens. */
   readonly bridgeReading: () => BridgeReading
+  /** A session was given the bridge's sign-in in advance (`ok`), or was not: counted for the report. */
+  readonly bridgePrimed: (ok: boolean) => void
   /** Starts the name front and the bridge. Rejects when one cannot listen, and each tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Each starts only once while it listens. */
   readonly start: () => Promise<void>
   readonly dispose: () => Promise<void>
@@ -161,6 +163,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     bridge: bridged.current,
     bridgeCredentials: (info) => bridged.current()?.credentials(info),
     bridgeReading: bridgeCounts.reading,
+    bridgePrimed: bridgeCounts.primed,
     start: async () => {
       const failed = (await Promise.allSettled([named.start(), bridged.start()])).find((result) => result.status === 'rejected')
       if (failed !== undefined) throw failed.reason

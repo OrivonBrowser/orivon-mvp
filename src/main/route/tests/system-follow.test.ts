@@ -269,7 +269,7 @@ describe('which sessions are on the composed script', () => {
     expect(countKinds([a, b, c].map(follow.kindOf)).bridge).toBe(2)
   })
 
-  it('gives a session the bridge\'s sign-in once it is set to the bridge, and a session set to any other config none', async () => {
+  it('sends the config to each session through `around`, which sees the config and runs the change: the bridge\'s sign-in is given by it, once the session is set', async () => {
     const bridge: SystemProxyConfig = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41000', proxyBypassRules: '<-loopback>' }
     const order: string[] = []
     let config: SystemProxyConfig = bridge
@@ -277,14 +277,55 @@ describe('which sessions are on the composed script', () => {
       config: () => config,
       isBridge: (candidate) => candidate === bridge,
       set: async (session) => { order.push(`set ${session.name}`) },
-      prime: async (session) => { order.push(`prime ${session.name}`) },
+      around: async (session, given, change) => {
+        order.push(`around ${session.name} ${given === bridge ? 'bridge' : 'other'}`)
+        await change()
+        if (given === bridge) order.push(`prime ${session.name}`)
+      },
       kept: () => false,
       inTurn: async (_session, work) => { await work() }
     })
     await follow.changed([fake('a')])
     config = MIRRORED
     await follow.changed([fake('b')])
-    expect(order).toEqual(['set a', 'prime a', 'set b'])
+    expect(order).toEqual(['around a bridge', 'set a', 'prime a', 'around b other', 'set b'])
+  })
+
+  it('records what a session took as soon as the change ended, before whatever `around` does after it', async () => {
+    const bridge: SystemProxyConfig = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41000', proxyBypassRules: '<-loopback>' }
+    const seen: string[] = []
+    let release: () => void = () => {}
+    const slow = new Promise<void>((resolve) => { release = resolve })
+    const session = fake('a')
+    const follow = createSystemFollow<Fake>({
+      config: () => bridge,
+      isBridge: (candidate) => candidate === bridge,
+      set: async () => {},
+      around: async (_session, _config, change) => { await change(); seen.push(follow.kindOf(session)); await slow },
+      kept: () => false,
+      inTurn: async (_session, work) => { await work() }
+    })
+    const done = follow.changed([session])
+    await Promise.resolve()
+    await new Promise<void>((resolve) => { setImmediate(resolve) })
+    expect(seen).toEqual(['bridge'])
+    release()
+    await done
+  })
+
+  it('does not record a config the change failed to set, and rejects as the change does', async () => {
+    const bridge: SystemProxyConfig = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41000', proxyBypassRules: '<-loopback>' }
+    const session = fake('a')
+    const follow = createSystemFollow<Fake>({
+      config: () => bridge,
+      isBridge: () => true,
+      set: async () => { throw new Error('the call failed') },
+      around: async (_session, _config, change) => { await change() },
+      kept: () => false,
+      inTurn: async (_session, work) => { await work() }
+    })
+    expect(await follow.changed([session])).toBe(false)
+    expect(follow.kindOf(session)).toBe('unset')
   })
 
   it('does not set a session again to the composed script it already has, without comparing the script\'s text', async () => {
