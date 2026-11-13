@@ -4,7 +4,8 @@
 // A body in chunks is read in slices by offset, as the host asks for it. The walk is the only way to learn where a chunk starts,
 // so it is kept: each chunk's place and next address are remembered, a slice walks on only as far as it needs, and the bodies of
 // the last few chunks are held for the slice that follows. A chunk that fell out of that window is read again and must come back
-// the same. The walk is bounded in count and bytes before each chunk is asked for, and ends on a loop.
+// the same. The walk is bounded in count and bytes before each chunk is asked for, and ends on a loop. The body holds no way to read: every
+// slice brings the request of the call it serves and the signal that ends the slice, so a chunk is asked for by the call that needs it.
 
 import { keccak_256 } from '@noble/hashes/sha3.js'
 import { concat, toHex } from './bytes.js'
@@ -24,6 +25,12 @@ export interface Piece {
 /** Reads the chunk `next` names, relative to the piece at `fromUrl`. */
 export type RequestChunk = (next: string, fromUrl: string) => Promise<Piece>
 
+/** What one slice reads with: how to ask for a chunk, and the signal after which it asks for none. */
+export interface ChunkReads {
+  readonly request: RequestChunk
+  readonly signal?: AbortSignal
+}
+
 interface Entry {
   readonly start: number
   readonly length: number
@@ -32,6 +39,10 @@ interface Entry {
   readonly next: string | null
   /** Of the body, so a chunk read again can be told from the one read first. */
   readonly digest: string
+}
+
+const stopIfAborted = (reads: ChunkReads): void => {
+  if (reads.signal?.aborted === true) throw new Web3Error('aborted')
 }
 
 const digestOf = (body: Uint8Array): string => toHex(keccak_256(body).subarray(0, 16))
@@ -52,7 +63,7 @@ export class ChunkedBody {
   private known = 0
   private tail: Promise<unknown> = Promise.resolve()
 
-  constructor (private readonly first: Piece, private readonly request: RequestChunk, private readonly limits: ChunkLimits = DEFAULT_LIMITS) {
+  constructor (private readonly first: Piece, private readonly limits: ChunkLimits = DEFAULT_LIMITS) {
     if (first.body.length > limits.maxBytes) throw new Web3Error('too-large', { what: 'total', limit: limits.maxBytes })
     this.push(first)
   }
@@ -63,14 +74,15 @@ export class ChunkedBody {
   }
 
   /** The bytes from `offset` up to `length` of them, walking on through the chunks only as far as that needs; `end` says they reach the end of the body. */
-  slice (offset: number, length: number): Promise<{ bytes: Uint8Array, end: boolean }> {
+  slice (offset: number, length: number, reads: ChunkReads): Promise<{ bytes: Uint8Array, end: boolean }> {
     return this.exclusive(async () => {
+      stopIfAborted(reads)
       const wanted = offset + length
       const fresh = new Map<number, Uint8Array>()
       while (!this.complete && this.known < wanted) {
         const index = this.entries.length
         const start = this.known
-        const piece = await this.fetchNext()
+        const piece = await this.fetchNext(reads)
         if (start + piece.body.length > offset && start < wanted) fresh.set(index, piece.body)
       }
       const stop = Math.min(wanted, this.known)
@@ -78,7 +90,7 @@ export class ChunkedBody {
       for (const [index, entry] of this.entries.entries()) {
         const last = entry.start + entry.length
         if (last <= offset || entry.start >= stop) continue
-        const body = await this.bodyOf(index, fresh)
+        const body = await this.bodyOf(index, fresh, reads)
         parts.push(body.subarray(Math.max(offset, entry.start) - entry.start, Math.min(stop, last) - entry.start))
       }
       const bytes = concat(...parts)
@@ -110,24 +122,26 @@ export class ChunkedBody {
     }
   }
 
-  private async fetchNext (): Promise<Piece> {
+  private async fetchNext (reads: ChunkReads): Promise<Piece> {
     const last = this.entries[this.entries.length - 1] as Entry
     const next = last.next as string
     if (this.entries.length >= this.limits.maxChunks) throw new Web3Error('too-large', { what: 'chunks', limit: this.limits.maxChunks })
-    const piece = await this.request(next, last.url)
+    stopIfAborted(reads)
+    const piece = await reads.request(next, last.url)
     if (this.seen.has(piece.key)) throw new Web3Error('bad-answer', { reason: 'chunk-loop', step: 'chunk', next: next.slice(0, 128) })
     if (this.known + piece.body.length > this.limits.maxBytes) throw new Web3Error('too-large', { what: 'total', limit: this.limits.maxBytes })
     this.push(piece)
     return piece
   }
 
-  private async bodyOf (index: number, fresh: ReadonlyMap<number, Uint8Array>): Promise<Uint8Array> {
+  private async bodyOf (index: number, fresh: ReadonlyMap<number, Uint8Array>, reads: ChunkReads): Promise<Uint8Array> {
     if (index === 0) return this.first.body
     const held = fresh.get(index) ?? this.window.get(index)
     if (held !== undefined) return held
     const entry = this.entries[index] as Entry
     const before = this.entries[index - 1] as Entry
-    const piece = await this.request(before.next as string, before.url)
+    stopIfAborted(reads)
+    const piece = await reads.request(before.next as string, before.url)
     if (piece.key !== entry.key || piece.next !== entry.next || digestOf(piece.body) !== entry.digest) throw new Web3Error('bad-answer', { reason: 'chunk-changed', step: 'chunk', chunk: index })
     this.keep(index, piece.body)
     return piece.body

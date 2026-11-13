@@ -27,7 +27,7 @@ export interface EthereumReads {
   readonly use: OrivonUse
 }
 
-/** The `Web3Chain` of one call. The handle is asked for once, when the first read needs it. */
+/** The `Web3Chain` of one call. The handle is asked for once, when the first read needs it. A read whose `signal` has fired is not sent. */
 export function chainOver ({ use }: EthereumReads): Web3Chain {
   let opened: Promise<CodeHandle> | undefined
   const handle = async (): Promise<CodeHandle> => {
@@ -44,8 +44,14 @@ export function chainOver ({ use }: EthereumReads): Web3Chain {
     return await opened
   }
 
-  async function ask (fn: string, args: readonly unknown[]): Promise<unknown> {
+  const stopIfWithdrawn = (signal: AbortSignal | undefined): void => {
+    if (signal?.aborted === true) throw new ChainError('unavailable', 'the read is no longer wanted')
+  }
+
+  async function ask (fn: string, args: readonly unknown[], signal: AbortSignal | undefined): Promise<unknown> {
+    stopIfWithdrawn(signal)
     const reads = await handle()
+    stopIfWithdrawn(signal)
     const read = reads[fn]
     if (typeof read !== 'function') throw new ChainError('unavailable', `the Ethereum node does not answer ${fn}`)
     try {
@@ -58,22 +64,22 @@ export function chainOver ({ use }: EthereumReads): Web3Chain {
   const wrong = (what: string): ChainError => new ChainError('badAnswer', `the Ethereum node answered ${what} in a shape web3:// cannot read`)
 
   return {
-    async block () {
+    async block (options) {
       // The newest block the node calls safe is a block a reorganisation has not taken back; a node with no such block gives the latest.
       try {
-        const safe = await ask('getBlock', ['safe'])
+        const safe = await ask('getBlock', ['safe'], options?.signal)
         const number = typeof safe === 'object' && safe !== null ? (safe as { number?: unknown }).number : undefined
         if (typeof number === 'number' && Number.isSafeInteger(number) && number >= 0) return number
       } catch (error) {
         if (error instanceof ChainError && error.reason === 'timeout') throw error
       }
-      const latest = await ask('blockNumber', [])
+      const latest = await ask('blockNumber', [], options?.signal)
       if (typeof latest !== 'number') throw wrong('a block number')
       return latest
     },
 
-    async call ({ to, data, block }): Promise<ChainCall> {
-      const answer = await ask('call', [{ to, data }, quantity(block), { ccipRead: false }])
+    async call ({ to, data, block, signal }): Promise<ChainCall> {
+      const answer = await ask('call', [{ to, data }, quantity(block), { ccipRead: false }], signal)
       if (typeof answer !== 'object' || answer === null) throw wrong('a call')
       const { data: value, revert, offchainLookup } = answer as { data?: unknown, revert?: unknown, offchainLookup?: unknown }
       if (isBytes(value)) return { data: value }
@@ -83,8 +89,8 @@ export function chainOver ({ use }: EthereumReads): Web3Chain {
       throw wrong('a call')
     },
 
-    async getCode ({ address, block }) {
-      const code = await ask('getCode', [address, quantity(block)])
+    async getCode ({ address, block, signal }) {
+      const code = await ask('getCode', [address, quantity(block)], signal)
       if (!isBytes(code)) throw wrong('the code of an address')
       return code
     }

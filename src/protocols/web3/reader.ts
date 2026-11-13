@@ -40,9 +40,10 @@ export function abortable<T> (work: Promise<T>, signal: AbortSignal | undefined)
   })
 }
 
-/** What a failure of the node means to a read: an answer of the wrong shape is `bad-answer`, an offchain lookup `reverted`, anything else `chain-unavailable`. */
+/** What a failure of the node means to a read: an answer of the wrong shape, an ABI one included, is `bad-answer`, an offchain lookup `reverted`, anything else `chain-unavailable`. */
 export function fromChainError (error: unknown, step = 'chain'): Web3Error {
   if (error instanceof Web3Error) return error
+  if (error instanceof AbiError) return new Web3Error('bad-answer', { reason: 'abi', step }, error)
   if (error instanceof ChainError && error.reason === 'badAnswer') return new Web3Error('bad-answer', { reason: 'node', step }, error)
   if (error instanceof ChainError && error.reason === 'offchain') return new Web3Error('reverted', { step, offchainLookup: true }, error)
   return new Web3Error('chain-unavailable', { chainReason: error instanceof ChainError ? error.reason : 'unavailable', step }, error)

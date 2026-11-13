@@ -62,6 +62,23 @@ describe('the words of a failure', () => {
     expect(wordsFor(new Web3Error('chain-unavailable'))).toContain('Ethereum')
   })
 
+  it('says the record of a name cannot be read when a bad answer comes from the name step, and names the contract or node otherwise', () => {
+    const record = wordsFor(new Web3Error('bad-answer', { reason: 'node', step: 'name' }))
+    expect(record).toBe('The record of this name is not something web3:// can read.')
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'contentcontract', step: 'name' }))).toBe(record)
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'node', step: 'call' }))).toContain('contract or the node')
+    expect(problemOf(new Web3Error('bad-answer', { reason: 'node', step: 'name' }))).toBe('refused')
+  })
+
+  it('says each bound that can be passed, the JSON of a returns= attribute among them', () => {
+    const json = wordsFor(new Web3Error('too-large', { what: 'json' }))
+    expect(json).toContain('JSON')
+    expect(json).not.toBe(wordsFor(new Web3Error('too-large', { what: 'no-such-bound' })))
+    for (const what of ['piece', 'chunks', 'total', 'return']) {
+      expect(wordsFor(new Web3Error('too-large', { what })), what).not.toBe(wordsFor(new Web3Error('too-large', { what: 'no-such-bound' })))
+    }
+  })
+
   it('says what an offchain lookup is, apart from any other revert', () => {
     expect(wordsFor(new Web3Error('reverted', { offchainLookup: true }))).toContain('offchain')
     expect(wordsFor(new Web3Error('reverted', { offchainLookup: false }))).not.toContain('offchain')

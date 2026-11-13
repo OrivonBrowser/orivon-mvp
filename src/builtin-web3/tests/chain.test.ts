@@ -58,4 +58,26 @@ describe('the chain a call reads through', () => {
     const timed = handing({ getBlock: () => { throw Object.assign(new Error('late'), { code: 'timeout' }) }, blockNumber: () => 9 })
     expect(await reason(chainOver({ use: timed }).block())).toBe('timeout')
   })
+
+  it('sends nothing for a read whose call was withdrawn, before the code is asked for or while it is', async () => {
+    const ethereum = fakeEthereum({ contracts: { [MAIN]: manualContract({}) } })
+    const gone = new AbortController()
+    gone.abort()
+    const early = chainOver({ use: ethereum.use })
+    expect(await reason(early.call({ ...ASK, signal: gone.signal }))).toBe('unavailable')
+    expect(await reason(early.getCode({ address: MAIN, block: 1, signal: gone.signal }))).toBe('unavailable')
+    expect(await reason(early.block({ signal: gone.signal }))).toBe('unavailable')
+    expect(ethereum.codes).toEqual([])
+    expect(ethereum.seen).toEqual([])
+
+    let open: () => void = () => undefined
+    const gate = new Promise<void>((resolve) => { open = resolve })
+    const slow: OrivonUse = (async (code: string) => { await gate; return await (ethereum.use as unknown as (given: string) => Promise<unknown>)(code) }) as unknown as OrivonUse
+    const left = new AbortController()
+    const waiting = reason(chainOver({ use: slow }).call({ ...ASK, signal: left.signal }))
+    left.abort()
+    open()
+    expect(await waiting).toBe('unavailable')
+    expect(ethereum.seen).toEqual([])
+  })
 })

@@ -6,7 +6,7 @@
 import { OFFCHAIN_NOT_FOLLOWED } from '../protocols/ens/offchain-words.js'
 import { parseWeb3Target } from '../protocols/resolution/web3-target.js'
 import { decode } from '../protocols/web3/abi-decode.js'
-import { encodeCall, selector } from '../protocols/web3/abi.js'
+import { AbiError, encodeCall, selector } from '../protocols/web3/abi.js'
 import { concat, toHex, utf8 } from '../protocols/web3/bytes.js'
 import { ChainError } from '../protocols/web3/chain.js'
 import type { Web3Chain } from '../protocols/web3/chain.js'
@@ -57,6 +57,16 @@ export function dnsEncode (name: string): Uint8Array {
 
 const bad = (what: string): ChainError => new ChainError('badAnswer', `the answer holds ${what}, in a shape web3:// cannot read`)
 
+/** `decode` for what the Universal Resolver returned: a shape that does not fit is a bad answer, which asking again at the same block would not change. */
+function decoded (types: readonly string[], data: Uint8Array, what: string): readonly unknown[] {
+  try {
+    return decode(types, data)
+  } catch (error) {
+    if (error instanceof AbiError) throw bad(what)
+    throw error
+  }
+}
+
 type Reading = { readonly kind: 'value', readonly bytes: Uint8Array } | { readonly kind: 'none' } | { readonly kind: 'absent' }
 
 /** What the Universal Resolver says to the address call: the resolver's answer, a name with no resolver, or a record that is not held; anything else is a failure. */
@@ -64,7 +74,7 @@ async function ask (chain: Web3Chain, name: string, profile: Uint8Array, query: 
   const data = encodeCall(RESOLVE, [dnsEncode(name), profile, [LOCAL_BATCH_GATEWAY]])
   const answer = await chain.call({ to: UNIVERSAL_RESOLVER, data, block: query.block, ...(query.signal === undefined ? {} : { signal: query.signal }) })
   if ('data' in answer) {
-    const [result] = decode(['bytes', 'address'], answer.data)
+    const [result] = decoded(['bytes', 'address'], answer.data, 'a result that is not bytes and a resolver')
     if (!(result instanceof Uint8Array)) throw bad('a result that is not bytes')
     return { kind: 'value', bytes: result }
   }
@@ -81,14 +91,15 @@ async function ask (chain: Web3Chain, name: string, profile: Uint8Array, query: 
       // A wrapped error that cannot be read is the resolver failing.
     }
   }
-  throw new ChainError('unavailable', 'the name resolver could not answer')
+  // A revert at the block a mount fixed is the same every time, so it is an answer web3:// cannot read, not a network failure to try again.
+  throw bad('a revert the name resolver has no name for')
 }
 
 async function address (chain: Web3Chain, name: string, query: { readonly block: number, readonly signal?: AbortSignal }): Promise<string | null | 'none'> {
   const reading = await ask(chain, name, encodeCall('addr(bytes32)', [namehash(name)]), query)
   if (reading.kind === 'none') return 'none'
   if (reading.kind === 'absent' || reading.bytes.length === 0) return null
-  const [value] = decode(['address'], reading.bytes)
+  const [value] = decoded(['address'], reading.bytes, 'an address record that is not an address')
   if (typeof value !== 'string') throw bad('an address record that is not an address')
   return value.toLowerCase() === ZERO_ADDRESS ? null : value
 }
