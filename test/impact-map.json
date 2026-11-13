@@ -222,6 +222,7 @@
     { "prefix": "test/apps/integrations/component-background", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/echo-net-component", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/fixturens-resolver", "run": ["integrations"] },
+    { "prefix": "test/apps/integrations/web2-resolver", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/relay-tunnel", "run": ["integrations"] },
     { "prefix": "test/apps/integrations/widget-fixture", "run": ["integrations"] },
     { "prefix": "test/apps/webauthn-rp", "run": ["integrations"] },
