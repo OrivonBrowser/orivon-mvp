@@ -9,6 +9,7 @@ import { createHash } from 'node:crypto'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { Integration, IntegrationHosting, IntegrationType } from '../../contracts/index.js'
 import { canonicalJson } from '../../standards/canonical-json.js'
+import { MAX_NET_NEEDS, MAX_NET_SERVER, MAX_NET_WHY, parseNetServer } from '../../standards/net-need.js'
 import { readDevices } from './devices.js'
 import { checkId, checkStandardCode, compact, bundlePath, present, rejectionReason, requiredText, sha256, skip, skipReason, stringList } from './integration-values.js'
 import type { Fields } from './integration-values.js'
@@ -18,6 +19,7 @@ import { describeValue, extraKey, isRecord, reject } from './manifest.js'
 /** The parity guard (scripts/check-manifest-parity.mjs) reads these lists against `contracts/integrations.ts`. */
 const INTEGRATION_BASE_KEYS = ['id', 'name', 'hosting', 'entry', 'module', 'hash', 'export', 'onTheFly', 'background', 'uses', 'panel', 'icon']
 const INTEGRATION_USE_KEYS = ['code', 'optional', 'why']
+const INTEGRATION_NET_KEYS = ['server', 'optional', 'why']
 const ACCOUNT_ALGORITHM_KEYS = ['mode', 'scheme', 'capabilities']
 const ACCOUNT_KEY_KEYS = ['keyList', 'held', 'transport']
 const ACCOUNT_CONTEXT_KEYS = ['chain', 'network', 'maxPayloadSize']
@@ -39,7 +41,7 @@ const DASHBOARD_INTEGRATION_KEYS = ['type']
 const SEARCH_INTEGRATION_KEYS = ['type', 'url', 'suggest']
 const LINK_SCHEME_INTEGRATION_KEYS = ['type', 'schemes']
 const AI_AGENT_INTEGRATION_KEYS = ['type']
-const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen']
+const PROTOCOL_INTEGRATION_KEYS = ['type', 'schemes', 'followsNames', 'loadingScreen', 'net']
 
 const TYPE_KEYS: Readonly<Record<IntegrationType, readonly string[]>> = {
   account: ACCOUNT_INTEGRATION_KEYS,
@@ -160,7 +162,7 @@ function readEntry (entry: unknown, path: string): Integration | string {
     const extra = extraKey(entry, [...INTEGRATION_BASE_KEYS, ...TYPE_KEYS[known]])
     if (extra !== null) skip(`${path} has an unrecognised field: ${describeValue(extra)}`)
 
-    const own = known === 'account' ? readAccount(entry, path) : TYPE_READERS[known](entry, path)
+    const own = known === 'account' ? readAccount(entry, path) : known === 'protocol' ? { ...TYPE_READERS.protocol(entry, path), net: readNet(entry, path) } : TYPE_READERS[known](entry, path)
     const common = readCommon(entry, path)
     checkConsistency(known, common, own, path)
     return compact({ type, ...common, ...own }) as unknown as Integration
@@ -216,6 +218,29 @@ function readUses (entry: Fields, path: string): readonly Fields[] | undefined {
     const optional = present(use, 'optional')
     if (optional !== undefined && typeof optional !== 'boolean') reject(`${at}.optional must be true or false, got ${describeValue(optional)}`)
     return compact({ code, optional, why: requiredText(use, at, 'why', MAX_WHY) })
+  })
+}
+
+/** The servers a protocol reaches: each one a need of its own, once, with the words the install question and the integration's page show. */
+function readNet (entry: Fields, path: string): readonly Fields[] | undefined {
+  const raw = present(entry, 'net')
+  if (raw === undefined) return undefined
+  const field = `${path}.net`
+  if (!Array.isArray(raw)) reject(`${field} must be an array, got ${describeValue(raw)}`)
+  if (raw.length > MAX_NET_NEEDS) reject(`${field} has ${String(raw.length)} entries, more than the ${String(MAX_NET_NEEDS)} allowed`)
+  const seen = new Set<string>()
+  return raw.map((need: unknown, index) => {
+    const at = `${field}[${String(index)}]`
+    if (!isRecord(need)) return reject(`${at} must be an object, got ${describeValue(need)}`)
+    const extra = extraKey(need, INTEGRATION_NET_KEYS)
+    if (extra !== null) skip(`${at} has an unrecognised field: ${describeValue(extra)}`)
+    const server = requiredText(need, at, 'server', MAX_NET_SERVER)
+    if (parseNetServer(server) === undefined) reject(`${at}.server must be one lower-case host name and one port, such as rpc.example.org:9545 (no wildcard, address, path or range), got ${describeValue(server)}`)
+    if (seen.has(server)) reject(`${at}.server repeats an earlier need: ${describeValue(server)}`)
+    seen.add(server)
+    const optional = present(need, 'optional')
+    if (optional !== undefined && typeof optional !== 'boolean') reject(`${at}.optional must be true or false, got ${describeValue(optional)}`)
+    return compact({ server, optional, why: requiredText(need, at, 'why', MAX_NET_WHY) })
   })
 }
 

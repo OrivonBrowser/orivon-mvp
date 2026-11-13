@@ -69,10 +69,11 @@ The name is read as the service answers now, and not at the block the mount fixe
 showed; a node with no such block gives the latest. The identity of the mount names that block.
 
 **EthStorage is on while the integration holds the network, and that is nothing the page decides.** `ethstorage.ts` reads `surface.net`,
-which the browser hands a page integration only when its type reaches the network and it holds that reach, so a copy of this bundle
-installed from a site and this row differ exactly where their grants differ. Without the network the page has no way to ask EthStorage's
-server, and a file kept there answers that EthStorage files are turned off. The page keeps no setting of its own: the person has no place to
-change one, because Settings draws a switch only for the grants an integration declares as optional and the hidden page has no panel.
+which the browser hands a page integration only when it holds a server its declaration names, so a copy of this bundle installed from a site and
+this row differ exactly where their records differ. The declaration names EthStorage's server as an optional need (`net` in `declaration.ts`),
+which the person turns on in Settings, on the page of the row, under What it may do. Without the network the page has no way to ask EthStorage's
+server, and a file kept there answers that EthStorage files are turned off and where to turn them on (`../protocols/web3/words.ts`). The page keeps no
+setting of its own.
 
 **The worker is a file of the bundle, so it is pinned with it.** The hidden page starts `ethstorage-worker.js` from its own origin like
 any file of the bundle, and nothing else starts a worker. The KZG library and the 800 KB trusted setup live in that file alone, so a

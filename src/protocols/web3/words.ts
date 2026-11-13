@@ -2,6 +2,7 @@
 // said is never put into it, because the words are shown as the integration's own. At most 140 characters, the bound `PROTOCOL_0_1` sets.
 
 import type { Web3Error } from './errors.js'
+import { ETHSTORAGE_HOST } from './ethstorage/pieces.js'
 
 export type MountProblem = 'not-found' | 'unavailable' | 'unsupported' | 'refused'
 
@@ -66,7 +67,7 @@ export function wordsFor (error: Web3Error): string {
     case 'chain-unavailable':
       return error.facts['step'] === 'name' ? 'No name service could read this name just now.' : 'Ethereum could not be asked just now.'
     case 'ethstorage-off':
-      return 'This file is kept in EthStorage, and EthStorage files are turned off, so nothing was asked of EthStorage.'
+      return `EthStorage files are turned off. To read this one, turn on "Connects to ${ETHSTORAGE_HOST}" in Settings, under Integrations.`
     case 'ethstorage-unavailable':
       return 'EthStorage did not give this file just now.'
     case 'aborted':

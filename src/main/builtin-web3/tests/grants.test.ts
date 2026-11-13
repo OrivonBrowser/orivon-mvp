@@ -11,6 +11,7 @@ import { acceptedAll, seedWeb3Grant } from '../grants.js'
 import type { Web3GrantDeps } from '../grants.js'
 
 const standards = standardsWith()
+const ETHSTORAGE_GRANT = 'net:rpc.mainnet.ethstorage.io:9545'
 
 function setup (over: { readonly put?: (record: IntegrationGrant) => void, readonly standards?: Web3GrantDeps['standards'] } = {}) {
   const held = new Map<string, IntegrationGrant>()
@@ -34,7 +35,7 @@ describe('what the built-in web3:// integration holds from the first start', () 
     const record = held.get(WEB3_PRINCIPAL)
     expect(record).toMatchObject({ principal: WEB3_PRINCIPAL, origin: WEB3_ORIGIN, declarationId: WEB3_DECLARATION.id, type: 'protocol', declarationHash: declarationHashOf(WEB3_DECLARATION), grantedAt: 99 })
     expect(record?.bundleHash).toBeUndefined()
-    expect(record?.grants).toEqual([{ id: 'protocol', risk: 6, optional: false, on: true }])
+    expect(record?.grants).toEqual([{ id: 'protocol', risk: 6, optional: false, on: true }, { id: ETHSTORAGE_GRANT, risk: 5, optional: true, on: false }])
     expect(record?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY', 'NAMES_0_2_READONLY'])
     expect(record?.uses[0]?.groups.length).toBeGreaterThan(0)
     expect(record?.uses[1]?.groups).toEqual(['resolve'])
@@ -81,6 +82,25 @@ describe('what the built-in web3:// integration holds from the first start', () 
     held.set(WEB3_PRINCIPAL, { ...first, declarationHash: 'f'.repeat(64), uses: [{ code: ethereum.code, groups: [kept as string, 'a-group-retired'] }, { code: 'ETH_NET_0_1_SIGNING', groups: ['sign'] }, ...first.uses.slice(1)] })
     expect(seedWeb3Grant(deps)).toBe('updated')
     expect(held.get(WEB3_PRINCIPAL)?.uses).toEqual([{ code: ethereum.code, groups: [kept] }, ...first.uses.slice(1)])
+  })
+
+  it('holds the server of an optional need off, as the install question does until the person turns it on', () => {
+    const { deps, held } = setup()
+    seedWeb3Grant(deps)
+    expect(held.get(WEB3_PRINCIPAL)?.grants.find((grant) => grant.id === ETHSTORAGE_GRANT)).toEqual({ id: ETHSTORAGE_GRANT, risk: 5, optional: true, on: false })
+  })
+
+  it('brings a record that holds no such need up to the declaration with the need off, and keeps the switch the person turned on', () => {
+    const { deps, held } = setup()
+    seedWeb3Grant(deps)
+    const first = held.get(WEB3_PRINCIPAL) as IntegrationGrant
+    held.set(WEB3_PRINCIPAL, { ...first, declarationHash: 'f'.repeat(64), grants: first.grants.filter((grant) => grant.id === 'protocol') })
+    expect(seedWeb3Grant(deps)).toBe('updated')
+    expect(held.get(WEB3_PRINCIPAL)?.grants.find((grant) => grant.id === ETHSTORAGE_GRANT)?.on).toBe(false)
+
+    held.set(WEB3_PRINCIPAL, { ...first, declarationHash: 'e'.repeat(64), grants: first.grants.map((grant) => grant.id === ETHSTORAGE_GRANT ? { ...grant, on: true } : grant) })
+    expect(seedWeb3Grant(deps)).toBe('updated')
+    expect(held.get(WEB3_PRINCIPAL)?.grants.find((grant) => grant.id === ETHSTORAGE_GRANT)?.on).toBe(true)
   })
 
   it('keeps a code the person switched fully off in Settings off when the declaration changes, so only a code the declaration newly uses arrives on', () => {
@@ -165,6 +185,6 @@ describe('what the built-in web3:// integration holds from the first start', () 
   it('names what the person would have allowed the same way the install question does', () => {
     const given = acceptedAll(standards)
     expect(given.id).toBe(WEB3_DECLARATION.id)
-    expect(given.grants.every((grant) => grant.on)).toBe(true)
+    expect(given.grants.map((grant) => [grant.id, grant.on])).toEqual([['protocol', true], [ETHSTORAGE_GRANT, false]])
   })
 })

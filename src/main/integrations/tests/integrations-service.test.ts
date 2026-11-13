@@ -472,6 +472,29 @@ describe('an integration that waits for the person to accept its publisher', () 
   })
 })
 
+describe('a protocol whose reach the person moves', () => {
+  const protocol = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html', net: [{ server: 'a.example:443', optional: true, why: 'A.' }] } as const
+  const record = (on: boolean) => grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: 'net:a.example:443', risk: 5, optional: true, on }] })
+
+  it('is announced to whoever listens to the rows, and the row says what it reaches now, so a claim of its scheme can name it', () => {
+    const service = open(profile())
+    expect(service.install(installed(protocol, 'pages')).ok).toBe(true)
+    const row = (): IntegrationEntry => service.entries().find((entry) => entry.type === 'protocol') as IntegrationEntry
+    service.grants.put(record(false))
+    expect(service.reachOf(row())).toBe('none')
+    let heard = 0
+    service.onChange(() => { heard += 1 })
+    service.grants.put(record(true))
+    expect(heard).toBe(1)
+    expect(service.reachOf(row())).toBe('servers:a.example:443')
+    service.grants.put({ ...record(true), grantedAt: 77 })
+    expect(heard).toBe(1)
+    service.grants.put(record(false))
+    expect(heard).toBe(2)
+    expect(service.reachOf(row())).toBe('none')
+  })
+})
+
 describe('the order of the widgets', () => {
   const widget = (id: string) => ({ id, name: id, entry: `${id}.html` })
   const widgetIds = (service: IntegrationsService): string[] => service.entries().filter((entry) => entry.widget !== undefined).map((entry) => entry.id)

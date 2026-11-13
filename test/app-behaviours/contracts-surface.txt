@@ -278,6 +278,7 @@ export type { EmbedCapability } from './embed.js'
 export type {
   IntegrationType,
   IntegrationHosting,
+  IntegrationNet,
   IntegrationUse,
   IntegrationBase,
   AccountAlgorithm,
@@ -586,8 +587,14 @@ export interface AiAgentIntegration extends IntegrationBase {
   readonly type: 'ai-agent'
   readonly panel: string
 }
+export interface IntegrationNet {
+  readonly server: string
+  readonly optional?: boolean
+  readonly why: string
+}
 export interface ProtocolIntegration extends IntegrationBase {
   readonly type: 'protocol'
+  readonly net?: readonly IntegrationNet[]
   readonly schemes: readonly string[]
   readonly followsNames?: true
   readonly loadingScreen?: { readonly title: string, readonly detail?: string }

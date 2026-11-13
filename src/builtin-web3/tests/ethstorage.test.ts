@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { pieceHash } from '../../protocols/web3/ethstorage/commit.js'
+import { ETHSTORAGE_HOST } from '../../protocols/web3/ethstorage/pieces.js'
 import { STORE, bytesOf, quickCommit, readChunkAnswer, rpcResult, stored } from '../../protocols/web3/ethstorage/tests/ethstorage-fixtures.js'
 import { flatDirectory } from '../../protocols/web3/ethstorage/tests/flat-directory.js'
+import { netServerRow } from '../../standards/risk-table.js'
 import { WEB3_ETHSTORAGE_WORKER_PATH } from '../declaration.js'
 import { ethstorageOf } from '../ethstorage.js'
 import { createWeb3Row } from '../row.js'
@@ -78,7 +80,10 @@ describe('a web3:// page whose file is kept in EthStorage', () => {
     const answer = await (await opened(one)).read()
     expect(answer.status).toBe(501)
     expect(answer.headers).toEqual([{ name: 'content-type', value: 'text/plain; charset=utf-8' }])
-    expect(new TextDecoder().decode(answer.bytes)).toContain('EthStorage files are turned off')
+    const words = new TextDecoder().decode(answer.bytes)
+    expect(words).toContain('EthStorage files are turned off')
+    expect(words).toContain(`"${netServerRow(ETHSTORAGE_HOST).words}"`)
+    expect(words).toContain('Settings')
     expect(asked).toEqual([])
     one.close()
   })

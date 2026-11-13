@@ -8,6 +8,7 @@ import { keysOf } from '../../integrations/registry-model.js'
 import { integrationWideningFrom } from '../../loader/update-route.js'
 import type { IntegrationWidening } from '../../loader/load-result.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
+import { netGrantId } from '../../standards/net-need.js'
 import { BACKGROUND_GRANT_ID, HID_GRANT_ID } from '../../standards/risk-table.js'
 import type { UnreadHold } from './entry-codec.js'
 import { runFilesOf, runnableRefusal } from './install-plan.js'
@@ -87,12 +88,15 @@ function factsOf (installed: Integration, next: Integration, widening: Integrati
   if (widening === undefined) return []
   const schemes = addedSchemes(installed, next)
   const provides = (widening.provides ?? []).filter((item) => !schemes.includes(item))
+  const net = widening.net ?? []
   const lines = [
     ...(widening.hosting === true ? ['It now runs another way'] : []),
     ...(provides.length === 0 ? [] : [`It now supplies ${provides.slice(0, MOST_LISTED).join(', ')}${provides.length > MOST_LISTED ? ' and more' : ''}`]),
     ...(widening.reach === true ? ['It now reaches an address it did not'] : []),
     ...(widening.keys === true ? ['It now holds keys it did not'] : []),
     ...(widening.hid === true ? ['It now lists a device filter it did not'] : []),
+    ...(net.length === 0 ? [] : [`It now reaches ${net.slice(0, MOST_LISTED).join(', ')}${net.length > MOST_LISTED ? ' and more' : ''}`]),
+    ...(widening.anyServer === true ? ['It now reaches any public server on the internet'] : []),
     ...(widening.panel === true ? ['It now draws a panel inside confirmations'] : []),
     ...(widening.definition === true && next.type === 'standard' ? [`It now defines ${next.code} another way, so sites that hold it will be asked again`] : [])
   ].map(clipped)
@@ -120,7 +124,7 @@ function itemOf (held: InstalledRow, offered: InstallPlan): UpdateItem {
     ...base,
     kind: 'widened',
     widening,
-    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID)),
+    grants: next.grants.filter((grant) => (widening.background === true && grant.id === BACKGROUND_GRANT_ID) || (widening.hid === true && grant.id === HID_GRANT_ID) || (widening.net ?? []).some((server) => grant.id === netGrantId(server))),
     uses: next.uses.filter((use) => widening.uses?.includes(use.code) === true),
     facts: factsOf(held.declaration, next.declaration, widening, 'widened')
   }

@@ -90,7 +90,7 @@ lower-case hexadecimal digits.
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
 | `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
-| `protocol` | The pages of the address schemes it lists, such as `web3://`, answered over `PROTOCOL_0_1` | `schemes`, `followsNames?`, `loadingScreen?` | `page` |
+| `protocol` | The pages of the address schemes it lists, such as `web3://`, answered over `PROTOCOL_0_1` | `schemes`, `followsNames?`, `loadingScreen?`, `net?` | `page` |
 
 The defaults are provisional until the install step reads them; what would settle them is the first
 integration of each type installed from a real site.
@@ -137,7 +137,9 @@ Settings never name it and never ask whether a protocol row is built in: a proto
 the one in use by the same question and the same two presses, and then serves the same pages and is listed the same way
 (`test/integrations/e2e-web3-protocol-parity.test.ts`); a site's row is told from the shipped one by its site, which the question,
 the list and the page that says an integration failed show beside a name the two share. Its grant is recorded at every start for the
-declaration this build ships, as an accepted update would record it.
+declaration this build ships, as an accepted update would record it, with each need the install question draws as off (below) held off until
+the person turns it on. It declares one optional server, EthStorage's, so the files a `web3://` address keeps there open only while the
+person has turned that switch on, in the shipped row and in a copy a site offers alike.
 
 An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
 in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
@@ -153,9 +155,9 @@ asks about them names every scheme, and eight fill about four lines, so a declar
 `followsNames: true`, the only value accepted, which says that a name under a top-level domain Orivon serves (`.eth`) written
 after the scheme opens that name's own site and never asks this integration; and a `loadingScreen`, a `title` of 1 to 48
 characters and an optional `detail` of 1 to 140, shown over a tab while one of its pages loads. A text with a control, format or
-bidirectional character is refused, and an unknown member skips the entry, as for every type. A protocol has the network (class
-egress, section Reach in [`integration-hosting.md`](integration-hosting.md)), runs as a page or a component, and provides the
-browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
+bidirectional character is refused, and an unknown member skips the entry, as for every type. A protocol runs as a page or a component, and
+provides the browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
+Its network is only what it declares (class egress, section Reach in [`integration-hosting.md`](integration-hosting.md)): see the next section.
 It is exclusive per scheme: the row added beside the active one for a scheme is idle, and choosing it asks 'Open `<scheme>://`
 addresses with <name>?' first, then makes the old one idle. The offer after an install or an update asks about each scheme alone. A scheme
 whose links an app opens now (the program the system hands them to, an app the person chose) or that the person has the browser ask about each time
@@ -166,6 +168,30 @@ Nothing is claimed until the person answers, and a question that cannot be shown
 `<scheme>://` addresses'. A protocol is installed, tested and listed, and its active row, when it is not turned off or revoked,
 claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
 scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
+
+**The servers a protocol reaches.** A protocol may list needs in `net`, at most eight, each `{ server, optional?, why }`: `server` is
+`host:port` (one lower-case host name of two labels or more whose last is not all digits, so never an address or a wildcard, and one port;
+at most 120 characters), `why` is one line of at most 160 characters, and `optional: true` says the protocol still works without it. A
+duplicate server and a non-boolean `optional` refuse the declaration, an unknown member of a need skips the entry, and a browser that predates
+the field skips an entry that carries it. **A protocol with no `net` keeps the reach of its type**, as a network node, data gathering and a tunnel do:
+its sockets reach any public server the egress rule allows, which a protocol whose peers cannot be listed (`hyper://`, `ssb://`) needs, and the
+install question and Settings say "connects to any public server on the internet". **One with `net` is narrowed to the servers it names that are on**, and
+an empty list is a protocol that connects to no server; its rows say "connects only to the servers named below" or "connects to no server". Each need
+is a grant of its own, `net:<server>`, recorded beside the grant of the type:
+
+- A required need is a row marked Required, on from the install.
+- An optional need is a row the install question draws as "Off until you turn it on: <why>", and accepting the install never turns it on.
+- On the integration's page in Settings (section What it may do) each optional need is a switch, as Background and a device filter are.
+
+What a protocol that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
+port, which the broker checks before it resolves anything, with the certificate checked against the name and the address rule every
+integration's sockets meet (public addresses only, the person's route for the integration's origin beneath it). Any other host or port, a plain
+TCP connection and a name lookup are refused. One function (`egressReach`, `src/main/integrations/egress-grant.ts`) reads the record for the
+broker, for the host that is started and for the check that a change moved the reach, for a row that ships with the browser as for an installed
+one. `net` is fixed when a host starts, so a change in what the integration holds ends its host and the sockets that no longer fit (the next call
+starts one with what is held now; the claim of the scheme names the reach, so what the old host mounted is dropped and the names are mounted anew, and a page open at that moment reads "reload the page" once). An update that names a server the person did
+not accept, or makes an optional need required, asks again; a new optional need arrives off, and a need the declaration drops loses its grant
+(`docs/decisions/ADR-TBD-a-protocol-integration-names-the-servers-it-reaches-and-the-person-may-leave-one-off.md`).
 
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.

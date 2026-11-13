@@ -20,9 +20,12 @@ function source (initial: readonly IntegrationEntry[]) {
   const listeners = new Set<() => void>()
   let entries = initial
   let revoked: (entry: IntegrationEntry) => string | undefined = () => undefined
+  let reach = 'none'
   return {
     entries: () => entries,
     revocationOf: (entry: IntegrationEntry) => revoked(entry),
+    reachOf: () => reach,
+    moveReach (next: string) { reach = next; for (const listener of [...listeners]) listener() },
     onChange: (listener: () => void) => { listeners.add(listener); return () => { listeners.delete(listener) } },
     change (next: readonly IntegrationEntry[], withRevoked = revoked) { entries = next; revoked = withRevoked; for (const listener of [...listeners]) listener() },
     listeners
@@ -314,5 +317,32 @@ describe('the schemes a site serves for its own pages', () => {
     const { scopes, sources } = scopeRig(entries)
     const scope = scopes.open(site(), 7)
     expect(protocolProviderOf(sources, scope?.handle ?? '', 'fixproto', scope?.token, scopes)).toBeUndefined()
+  })
+})
+
+describe('the handle of a claim names the reach its row was started under', () => {
+  const handleOf = (addresses: ProtocolAddresses): string => addresses.claimedSchemes().find((claim) => claim.scheme === 'mynet')?.by.row as string
+
+  it('stays the same for a row that holds no reach, and is new once the row holds one, so the verifier drops what the old one mounted', () => {
+    const { addresses, sources, following } = rig(rows('mynet', ['mynet']))
+    const none = handleOf(addresses)
+    sources[0]?.moveReach('servers:a.example:443')
+    const held = handleOf(addresses)
+    expect(held).not.toBe(none)
+    expect(following.rowOf(held)).toEqual({ row: installedId('mynet'), scheme: 'mynet' })
+    expect(following.rowOf(none)).toBeUndefined()
+    sources[0]?.moveReach('none')
+    expect(handleOf(addresses)).toBe(none)
+  })
+
+  it('is the one the row is answered for: the entry of an old handle is refused and the new one is the row', () => {
+    const only = source(rows('mynet', ['mynet']))
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    followSchemeClaims([only], addresses, () => undefined)
+    const before = handleOf(addresses)
+    only.moveReach('servers:a.example:443')
+    const after = handleOf(addresses)
+    expect(protocolEntryOf([only], before, 'mynet')).toBeUndefined()
+    expect(protocolEntryOf([only], after, 'mynet')?.id).toBe(installedId('mynet'))
   })
 })

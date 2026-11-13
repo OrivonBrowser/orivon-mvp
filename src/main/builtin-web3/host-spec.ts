@@ -1,6 +1,6 @@
 // What it takes to start the host of the built-in web3:// integration: the HostSpec an installed protocol's host is started from, read from the
-// same registry row. The two differ where the files come from (the browser's own embedded bundle, pinned when the browser was built, in place
-// of the pin the person accepted), and in the network: the shipped page is given none, since it reads Ethereum only through `context.use`.
+// same registry row. The two differ where the files come from: the browser's own embedded bundle, pinned when the browser was built, in place of
+// the pin the person accepted. The network is read the same way for both, from the record of what the person accepted.
 import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { WEB3_DECLARATION_ID, WEB3_ORIGIN, WEB3_ROW_ID } from '../../builtin-web3/declaration.js'
@@ -10,6 +10,7 @@ import type { HostSource } from '../integration-host/host-handler.js'
 import type { HostSpec } from '../integration-host/host-pool.js'
 import { hostProvides } from '../integration-host/installed-host-spec.js'
 import type { FunctionsOf } from '../integration-host/installed-host-spec.js'
+import { hostEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { embeddedStorage } from '../shipped-bundle/storage.js'
 import { embeddedWeb3Bundle } from './embedded.js'
@@ -32,7 +33,7 @@ export function web3HostSource (): HostSource {
  * The spec of the built-in web3:// host, or null when `principal` is not its principal, its row lets no host run (`runsHost`), the row does not carry
  * the declaration the browser ships, or the build has no files for it.
  */
-export function builtinWeb3Spec (integrations: Pick<IntegrationsService, 'entries'>, principal: Principal, functionsOf: FunctionsOf, source: () => HostSource = web3HostSource, log: (message: string) => void = () => {}): HostSpec | null {
+export function builtinWeb3Spec (integrations: Pick<IntegrationsService, 'entries' | 'grants'>, principal: Principal, functionsOf: FunctionsOf, source: () => HostSource = web3HostSource, log: (message: string) => void = () => {}): HostSpec | null {
   if (principal !== WEB3_PRINCIPAL) return null
   const row = integrations.entries().find((entry) => entry.builtIn && entry.id === WEB3_ROW_ID && entry.principal === principal)
   const declaration = row?.declaration
@@ -47,7 +48,7 @@ export function builtinWeb3Spec (integrations: Pick<IntegrationsService, 'entrie
       kind: 'installed',
       allowedInPrivate: allowedInPrivateWindows(row),
       background: false,
-      egress: false,
+      ...hostEgress(integrations, principal),
       provides: hostProvides(declaration, functionsOf),
       tunnel: false,
       entryUrl: `${WEB3_ORIGIN}${path}`,
