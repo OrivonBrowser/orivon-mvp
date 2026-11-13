@@ -1,7 +1,8 @@
 // The one proxy script Orivon composes for a session that follows the computer: a host on the integration path is answered with the
-// name front, a host the launch rules map is `DIRECT`, and every other host gets the answer the computer's own setting gives, as the
-// mirror read it. The base is no proxy (or detection that finds none), a manual proxy translated rule by rule, or the script the
-// computer names, wrapped. The front's answer never carries a fallback to `DIRECT`, so a front that is down fails the request. Pure.
+// name front, a host the launch rules map is `DIRECT` (a name of a developer run first of all), and every other host gets the answer
+// the computer's own setting gives, as the mirror read it. The base is no proxy (or detection that finds none), a manual proxy
+// translated rule by rule, or the script the computer names, wrapped. The front's answer never carries a fallback to `DIRECT`, so a
+// front that is down fails the request. Pure.
 
 import { createHash } from 'node:crypto'
 import type { SystemProxyConfig } from '../system-follow.js'

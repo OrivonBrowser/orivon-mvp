@@ -55,6 +55,7 @@ import { kindOfProfile, profilePartition, profilePartitionFor } from './site-par
 import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
 import type { SiteSession } from './site-sessions.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { devEthNames } from '../dev/eth-resolver.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { createNameFeed } from './proxy-mirror/name-feed.js'
 import { frontAnswerOf } from './proxy-mirror/name-test.js'
@@ -139,8 +140,8 @@ export const routeSubsystem: Subsystem = {
     setNameLookupForgetter(relayLookups.clear)
     // The fronts that carry a host on the integration path; `relayDirect` is read when a name is first carried, after it is defined.
     const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host), onSignIn: () => { proxyMirror?.signIn() } })
-    // What a script of Orivon's own is composed under: the name front's port and the router's sets, none while the front does not listen.
-    const nameRouting = createNameFeed({ router: NAME_ROUTER, frontPort: () => integrationFronts.nameFront()?.port, launchSuffixes: () => BUILTIN_ADDRESSES.routedSuffixes() })
+    // What a script of Orivon's own is composed under: the name front's port, the router's sets and a developer run's names, none while the front does not listen.
+    const nameRouting = createNameFeed({ router: NAME_ROUTER, frontPort: () => integrationFronts.nameFront()?.port, launchSuffixes: () => BUILTIN_ADDRESSES.routedSuffixes(), developerHosts: () => devEthNames().names })
     const primeBridge = createBridgePrimer(net, answerRouteChallenge)
     const routes = createRouteService({
       integrationOpen: integrationFronts.tunnel,

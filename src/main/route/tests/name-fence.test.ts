@@ -23,6 +23,7 @@ const MAPPED = 'vitalik.eth'
 const LAUNCH_MAPPED = 'site.mapped'
 const PENDING = 'site.pending'
 const OTHER = 'shop.anything'
+const DEVELOPER = 'clipboardprobe.eth'
 
 interface World {
   readonly fence: (target: object, host: string) => ReturnType<ReturnType<typeof createNameFence>>
@@ -38,7 +39,7 @@ interface World {
   readonly signIn: { on: boolean }
 }
 
-function world (otherOnFront = true): World {
+function world (otherOnFront = true, developerHosts: readonly string[] = []): World {
   const router = new NameRouter()
   const table = new ProtocolAddresses(BUILTIN_PROTOCOLS)
   table.mapNamespaces(installedNamesDescriptor(['.mapped']))
@@ -46,7 +47,7 @@ function world (otherOnFront = true): World {
   const rows = [group('eth', [integration('ens')]), group('mapped', [integration('m')]), group('pending', [integration('p')])]
   router.setGroups(otherOnFront ? [...rows, group('*', [integration('any'), ENGINE])] : rows)
   const composer = createNameComposer()
-  const routing = createNameFeed({ router, frontPort: () => 4321, launchSuffixes: () => table.routedSuffixes() })
+  const routing = createNameFeed({ router, frontPort: () => 4321, launchSuffixes: () => table.routedSuffixes(), developerHosts: () => developerHosts })
   const tunnelled = new Set<object>()
   const bridges = new WeakSet<object>()
   const signIn = { on: false }
@@ -80,6 +81,13 @@ describe('what a session that follows the computer holds back', () => {
       const w = world()
       expect(w.fence(await w.composedSession(), host)).toBeUndefined()
       expect(w.fence(await w.session({ mode: 'system' }), host)).toBeUndefined()
+    })
+
+    it('leaves a developer host, which the script answers DIRECT for the launch rules to carry, and its root-dot spelling, which the front refuses, to the verifier-name guard', async () => {
+      const w = world(true, [DEVELOPER])
+      const target = await w.composedSession()
+      expect(w.fence(target, DEVELOPER)).toBeUndefined()
+      expect(w.fence(target, `${DEVELOPER}.`)).toBeUndefined()
     })
   })
 

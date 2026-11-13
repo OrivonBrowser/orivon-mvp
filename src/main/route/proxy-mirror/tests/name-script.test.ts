@@ -162,6 +162,45 @@ describe('the composed script', () => {
     })
   })
 
+  describe('the hosts a developer run maps to loopback', () => {
+    const DEVELOPER = ['clipboardprobe.eth', 'thelounge.orivonstack.eth']
+    const MAPPED_HERE = routing({ developerHosts: DEVELOPER })
+
+    it.each(BASES)('are answered DIRECT, ahead of the front and of the computer\'s own answer (%s)', (_, base) => {
+      const { answer } = runComposed(base, MAPPED_HERE)
+      for (const host of [...DEVELOPER, 'CLIPBOARDPROBE.ETH', 'TheLounge.OrivonStack.eth']) expect(answer(`http://${host}/`, host), host).toBe('DIRECT')
+    })
+
+    it.each(BASES)('are exact: a name under one, a parent, a root-dot spelling and any other .eth name still go to the front (%s)', (_, base) => {
+      const { answer } = runComposed(base, MAPPED_HERE)
+      for (const host of ['clipboardprobe.eth.', 'clipboardprobe.eth..', 'x.clipboardprobe.eth', 'orivonstack.eth', 'x.thelounge.orivonstack.eth', 'thelounge.orivonstack.eth.', 'other.eth']) expect(answer(`https://${host}/`, host), host).toBe(FRONT)
+    })
+
+    it('are DIRECT where nothing else maps their suffix, while the rest of it keeps the computer\'s answer', () => {
+      const { answer } = runComposed(script(SENDS_ALL), routing({ integration: ['orv'], launchHeld: [], engine: ['eth'], developerHosts: DEVELOPER }))
+      expect(answer('http://clipboardprobe.eth/', 'clipboardprobe.eth')).toBe('DIRECT')
+      expect(answer('http://other.eth/', 'other.eth')).toBe(COMPUTER)
+    })
+
+    it('add two statements to the script and change nothing else, so that a run with none composes the script it always did', () => {
+      for (const [, base] of BASES) {
+        const ordinary = composedSource(base, routing()) ?? ''
+        const developer = composedSource(base, routing({ developerHosts: DEVELOPER })) ?? ''
+        expect(ordinary).not.toContain('DEVELOPER')
+        expect(developer).not.toBe(ordinary)
+        expect(developer.replace(/^var DEVELOPER = .*\n/m, '').replace(/^ {2}if \(labelIn\(host, 0, host\.length, DEVELOPER\)\) return KIND_DIRECT;\n/m, '')).toBe(ordinary)
+      }
+    })
+
+    it('answer every other host as a run with none does', () => {
+      for (const [, base] of BASES) {
+        const ordinary = runComposed(base, routing())
+        const developer = runComposed(base, MAPPED_HERE)
+        for (const host of ['ordinary.test', 'x.orv', 'x.orivon', 'orivonstack.eth', 'localhost', '1.2.3.4', '::1']) expect(developer.answer(`https://${host}/`, host), host).toBe(ordinary.answer(`https://${host}/`, host))
+      }
+    })
+  })
+
   describe('refuses to be made', () => {
     it.each([
       ['a manual proxy with a rule Chromium reads another way', manual('quic://q:1')],
@@ -179,6 +218,8 @@ describe('the composed script', () => {
     it('for a domain that is not lower-case labels', () => {
       expect(() => nameScriptSource(DIRECT_BASE, routing({ integration: ['e"th'] }))).toThrow()
       expect(() => nameScriptSource(DIRECT_BASE, routing({ integration: ['.eth'] }))).toThrow()
+      expect(() => nameScriptSource(DIRECT_BASE, routing({ developerHosts: ['Probe.eth'] }))).toThrow()
+      expect(() => nameScriptSource(DIRECT_BASE, routing({ developerHosts: ['probe.eth", "x'] }))).toThrow()
     })
   })
 
