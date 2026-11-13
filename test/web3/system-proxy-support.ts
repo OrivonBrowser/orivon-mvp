@@ -565,25 +565,36 @@ export function macosProxy (): MacosProxy {
 
 export interface SystemProxyFact { readonly source: string, readonly mode: string, readonly state: string, readonly reason: string, readonly probe?: string }
 
+/** What the mirror's report says besides the words of `SystemProxyFact`: the kind of config the sessions follow, what it was composed from, how it was last checked, and how big it is (never its text). */
+export interface SystemProxyDetail extends SystemProxyFact {
+  readonly config?: 'composed' | 'copied' | 'system'
+  readonly composedFrom?: 'direct' | 'manual' | 'script'
+  readonly check?: 'agrees' | 'differs' | 'unanswered' | 'skipped'
+  readonly bytes?: number
+  readonly sessions?: Readonly<Record<'composed' | 'script' | 'copy' | 'system' | 'unset', number>>
+}
+
 /** Opens `orivon://report` and reads the mirror's fact, the log lines it wrote and the whole preview text, once main has built the preview. The log is read from the report because the lines a launch prints first reach a test's capture of the output only by chance. */
-export async function reportedMirror (app: ElectronApplication, chrome: Page): Promise<{ fact: SystemProxyFact | undefined, lines: string[], text: string }> {
+export async function reportedMirror (app: ElectronApplication, chrome: Page): Promise<{ fact: SystemProxyFact | undefined, detail: SystemProxyDetail | undefined, lines: string[], text: string }> {
   await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
   expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://report') && !w.isClosed()))).toBe(true)
   const page = app.windows().find((w) => w.url().startsWith('orivon://report') && !w.isClosed()) as Page
   await page.waitForSelector('#report-what')
   let text = ''
   let fact: SystemProxyFact | undefined
+  let detail: SystemProxyDetail | undefined
   let lines: string[] = []
   await waitFor(async () => {
     text = await page.locator('#report-preview').textContent() ?? ''
     try {
-      const shown = JSON.parse(text === '' ? '{}' : text) as { log?: string[] | null, diagnostics?: { browser?: { systemProxy?: SystemProxyFact } } }
-      fact = shown.diagnostics?.browser?.systemProxy
+      const shown = JSON.parse(text === '' ? '{}' : text) as { log?: string[] | null, diagnostics?: { browser?: { systemProxy?: SystemProxyDetail } } }
+      detail = shown.diagnostics?.browser?.systemProxy
+      fact = detail === undefined ? undefined : { source: detail.source, mode: detail.mode, state: detail.state, reason: detail.reason, ...(detail.probe === undefined ? {} : { probe: detail.probe }) }
       lines = (shown.log ?? []).filter((line) => line.includes('[route] system proxy:')).map((line) => line.slice(line.indexOf('[route]')))
     } catch { fact = undefined }
     return fact !== undefined
   }, 15_000)
-  return { fact, lines, text }
+  return { fact, detail, lines, text }
 }
 
 /** Waits until the default session answers `url` as `expected` says, which is how a change of the copy shows. A change is followed within a few seconds (the question to Chromium is asked every 2 s; the settings are read every 30 s), so the bound is far under the read's. */

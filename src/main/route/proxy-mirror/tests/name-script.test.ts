@@ -166,7 +166,7 @@ describe('the composed script', () => {
     it.each([
       ['a manual proxy with a rule Chromium reads another way', manual('quic://q:1')],
       ['a bypass list with <-loopback>', manual('a.test:80', ['<-loopback>'])],
-      ['a bypass list with a bare IPv6 address', manual('a.test:80', ['2001:db8::1'])]
+      ['a bypass list with an IPv6 address behind a scheme', manual('a.test:80', ['http://2001:db8::1'])]
     ])('for %s', (_, base) => {
       expect(createNameComposer().compose(base, routing())).toBeUndefined()
       expect(nameScriptSource(base, routing())).toBeUndefined()

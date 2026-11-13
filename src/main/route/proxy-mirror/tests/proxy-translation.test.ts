@@ -14,7 +14,7 @@ import { DIRECT_BASE, manual, normalised, pacHost, routing, runComposed } from '
 const REFUSED_THOUGH_READ = new Set(['foo:0', 'Bücher.example', 'foo bar:80', 'PROXY foo:80'])
 /** Lists Chromium reads and this refuses: `<-loopback>` (a script is never asked about those hosts), an address in a spelling it turns into another, a character class it takes literally. */
 const BYPASS_REFUSED = new Set([
-  '<-loopback>', '::1', '2001:db8::1', 'socks5://foo.com', 'http://<local>', 'http://192.168.0.0/16', '<local>:8080', 'foo.com bar.com',
+  '<-loopback>', 'socks5://foo.com', 'http://<local>', 'http://192.168.0.0/16', '<local>:8080', 'foo.com bar.com',
   'foo.com,<-loopback>', '<-loopback>,foo.com', 'localhost,<-loopback>', '<local>,<-loopback>', '<-loopback>,127.0.0.1', '0x7f.1', '127.1',
   'a\\*', '[abc]oo.com', 'foo.com\\', 'fo[o].com', '{a,b}.com', '01.2.3.4;001.002.003.004;1.2.3.04'
 ])

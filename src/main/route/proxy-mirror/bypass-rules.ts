@@ -80,7 +80,7 @@ function numericLastLabel (pattern: string): boolean {
   return /^\d+$/.test(last) || /^0x[0-9a-f]*$/.test(last)
 }
 
-/** `skip`: an entry that Chromium reads as no rule. */
+/** `skip`: an entry that Chromium reads as no rule, or as one that matches no host: an address with colons and no brackets (`::1`, the GNOME default) is the second. */
 type Parsed = BypassRule | 'skip' | undefined
 
 function parseEntry (raw: string): Parsed {
@@ -108,7 +108,7 @@ function parseEntry (raw: string): Parsed {
     portText = after === '' ? undefined : after.slice(1)
   } else {
     const colons = rest.split(':').length - 1
-    if (colons > 1) return undefined
+    if (colons > 1) return scheme === undefined && ipv6Bytes(rest) !== undefined ? 'skip' : undefined
     const colon = rest.indexOf(':')
     host = (colon === -1 ? rest : rest.slice(0, colon)).toLowerCase()
     portText = colon === -1 ? undefined : rest.slice(colon + 1)

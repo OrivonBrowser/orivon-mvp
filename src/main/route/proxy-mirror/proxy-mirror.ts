@@ -100,6 +100,11 @@ const STAY_REASON: Readonly<Record<Exclude<SystemSettings['kind'], 'manual' | 's
   none: 'no-proxy', detect: 'detect', unsupported: 'unsupported', unreadable: 'unreadable'
 }
 
+/** The log line for a status: what the mirror did with the settings, in words that stay the same however the sessions are set. */
+function words (status: MirrorStatus): string {
+  return `[route] system proxy: ${status.state === 'mirrored' ? 'copied' : 'left to the system'} (${status.source}, ${status.mode}, ${status.reason})`
+}
+
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   const log = deps.log ?? ((line: string) => { console.info(line) })
   let applied: SystemProxyConfig = SYSTEM
@@ -115,6 +120,9 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   let status: MirrorStatus = { source: deps.source, mode: 'unknown', state: 'system', reason: deps.held === true ? 'held' : deps.read === undefined ? 'no-reader' : 'starting' }
   /** What the last pass looked at, so a pass that sees the same does nothing. */
   let lastInputs = ''
+  /** The last two lines the mirror logged, so that a pass that changes neither says nothing. */
+  let lastSaid = words(status)
+  let lastScriptSaid: string | undefined
   let lastAnswers = ''
   /** Moves when a read comes in: an answer of Chromium's taken before it says nothing of the settings it found. */
   let readGeneration = 0
@@ -353,7 +361,12 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     lastRouting = routing
     const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.config === SYSTEM ? 'system' : 'mirrored', reason: outcome.reason, ...(deps.routing === undefined ? {} : outcome.facts) }
     const publish = (): void => {
-      if (JSON.stringify(next) !== JSON.stringify(status)) log(`[route] system proxy: ${next.state === 'mirrored' ? `copied as ${next.config ?? 'a copy'}` : 'left to the system'} (${next.source}, ${next.mode}, ${next.reason}${next.check === undefined ? '' : `, check ${next.check}`})`)
+      const said = words(next)
+      if (said !== lastSaid) log(said)
+      lastSaid = said
+      const script = next.config === undefined ? undefined : `[route] name script: ${next.config}${next.composedFrom === undefined ? '' : ` from ${next.composedFrom}`}${next.bytes === undefined ? '' : `, ${String(next.bytes)} bytes`}${next.check === undefined ? '' : `, check ${next.check}`}`
+      if (script !== undefined && script !== lastScriptSaid) log(script)
+      lastScriptSaid = script
       status = next
       interim = undefined
     }
