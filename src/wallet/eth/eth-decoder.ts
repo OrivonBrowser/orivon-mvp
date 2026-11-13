@@ -10,6 +10,8 @@ import { readKnownCall, selectorOf } from './eth-calldata.js'
 import { readEthfsCall } from './decoders/ethfs.js'
 import { readNameRecordCall } from './decoders/ens-resolver.js'
 import type { NameChangeContext } from './decoders/ens-resolver.js'
+import { NAME_CALL_CODE_CHANGED, nameCallCodeChanged, readNameCall } from './decoders/name-calls.js'
+import type { NameCallContext } from './decoders/name-calls.js'
 import { readThorchainRouterCall } from './decoders/thorchain-router.js'
 import { readUniversalRouterCall } from './decoders/universal-router.js'
 import { clip, factsLine, MAX_SIGN_IN_LINE, shortAddress } from './eth-facts.js'
@@ -21,6 +23,7 @@ import { typedDataReading } from './eth-typed-facts.js'
 /** What only the wallet knows about the request in hand. Each part is used only when the payload proves it fits. */
 export interface EthDecoderContext {
   readonly nameChange?: NameChangeContext
+  readonly nameCall?: NameCallContext
 }
 
 const MAX_TEXT_SHOWN = 200
@@ -66,10 +69,13 @@ function transactionReading (tx: EthTransaction, context: EthDecoderContext): Et
     const extra: FactRow[] = tx.value > 0n ? [{ label: 'Also sends', value: nativeAmount(tx.chainId, tx.value) }] : []
     return { ...call, rows: [...call.rows, ...extra, feeRow(tx)], warnings: [...call.warnings, ...warnings], ...chain }
   }
+  const named = readNameCall(to, tx.chainId, tx.data, tx.value, feeRow(tx), context.nameCall)
+  if (named !== null) return { ...named, warnings: [...named.warnings, ...warnings], ...chain }
   const selector = selectorOf(tx.data)
+  const stale = nameCallCodeChanged(to, tx.chainId, tx.data, tx.value, context.nameCall) ? [NAME_CALL_CODE_CHANGED] : []
   const callRows = [...rows, { label: 'Data', value: `${tx.data.length.toString()} bytes` }]
   return {
-    kind: 'contract-call', ...chain, rows: callRows, warnings,
+    kind: 'contract-call', ...chain, rows: callRows, warnings: [...stale, ...warnings],
     headline: selector === null ? `Contract call (${tx.data.length.toString()} bytes of data)` : `Contract call (unknown function ${selector})`,
     contract: to,
     ...(selector !== null && { unclaimed: { data: tx.data, value: tx.value } })
