@@ -53,6 +53,8 @@ export interface RigOptions {
   readonly provideWaitMs?: number
   readonly connected?: Promise<unknown>
   readonly provide?: boolean
+  /** Takes what the channel posts to the document, in place of keeping it in `sent`. */
+  readonly send?: ChannelDeps['send']
   /** Also defines, grants and lets the integration use the official ETH_NET_0_1, which the double provider answers as well. */
   readonly eth?: boolean
   /** The Account's door for a site's own integration; the integration then declares the Account among what it uses, and the Account's module is defined. */
@@ -90,7 +92,7 @@ export function rig (options: RigOptions = {}): Rig {
   const lacks: Rig['lacks'] = []
   const channel = createChannel({
     principal,
-    send: (message) => { sent.push(message) },
+    send: options.send ?? ((message) => { sent.push(message) }),
     router: router.forBroker,
     doors: {
       handleFor: (code, handleOptions) => use.handleForPrincipal(principal, code, handleOptions),

@@ -12,3 +12,10 @@ export const PAGE_LANE_ROOM = 8
 export function placesFor (lane: CallLane | undefined, limit: number): number {
   return lane === 'page' ? limit : limit - PAGE_LANE_ROOM
 }
+
+/**
+ * How many calls that serve anything but a page the person asked to open the integration is handed at once: the rest wait in main,
+ * oldest first. An integration that answers one call at a time serves the page's call after at most this many, never after every call
+ * a site already made. Provisional: a measured count of a busy resolver's open calls would settle it.
+ */
+export const OTHER_LANE_WINDOW = 8

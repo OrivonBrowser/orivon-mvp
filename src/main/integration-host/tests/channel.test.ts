@@ -3,7 +3,7 @@ import { USE_LIMITS } from '../../../contracts/index.js'
 import { HOP_MARGIN_MS } from '../../../standards/call-context.js'
 import type { InboundCall } from '../channel.js'
 import { MAX_IN_FLIGHT, PROVIDE_WAIT_MS, REQUEST_BUCKET } from '../channel.js'
-import { PAGE_LANE_ROOM } from '../channel-lane.js'
+import { OTHER_LANE_WINDOW, PAGE_LANE_ROOM } from '../channel-lane.js'
 import { ETH, NET, NODE, OTHER_SITE, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -28,6 +28,13 @@ async function ask (r: Rig, overrides: Parameters<typeof inbound>[0] = {}): Prom
   const sent = callsOf(r.sent)
   expect(sent.length).toBe(before + 1)
   return { id: sent[sent.length - 1]?.id ?? 0, settled }
+}
+
+/** Asks the document for a call and does not wait for it to be sent: a call held in main has not been. */
+function offer (r: Rig, overrides: Parameters<typeof inbound>[0] = {}): Promise<unknown> {
+  const settled = r.channel.call(inbound(overrides))
+  settled.catch(() => {})
+  return settled
 }
 
 describe('a call to the integration', () => {
@@ -202,10 +209,12 @@ describe('a call to the integration', () => {
     await expect(none.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
   })
 
-  it('keeps at most 24 calls that serve anything but a page the person opened in flight, and ends every one when the host exits', async () => {
+  it('keeps at most 24 calls that serve anything but a page the person opened in flight, those waiting in main included, and ends every one when the host exits', async () => {
     const r = rig()
     const calls = []
-    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) calls.push((await ask(r)).settled)
+    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) calls.push(offer(r))
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
     r.channel.close()
     for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'unavailable' })
@@ -214,23 +223,25 @@ describe('a call to the integration', () => {
 
   it('keeps the other eight of its 32 places for the calls that serve a page the person opened, and no more than 32 in all', async () => {
     const r = rig()
-    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) await ask(r)
+    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) offer(r)
+    await settle()
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
     for (let index = 0; index < PAGE_LANE_ROOM; index++) await ask(r, { lane: 'page' })
     await expect(r.channel.call(inbound({ lane: 'page' }))).rejects.toMatchObject({ code: 'limit' })
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
-    expect(callsOf(r.sent)).toHaveLength(MAX_IN_FLIGHT)
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + PAGE_LANE_ROOM)
   })
 
   it('gives a place back when a call that took one of the kept places ends', async () => {
     const r = rig()
-    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) await ask(r)
+    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) offer(r)
+    await settle()
     const pages = []
     for (let index = 0; index < PAGE_LANE_ROOM; index++) pages.push(await ask(r, { lane: 'page' }))
     r.channel.receive({ type: 'reply', id: pages[0]?.id ?? 0, ok: true, value: 1 })
     await settle()
     await ask(r, { lane: 'page' })
-    expect(callsOf(r.sent)).toHaveLength(MAX_IN_FLIGHT + 1)
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + PAGE_LANE_ROOM + 1)
   })
 
   it('sends the document the same message for a call that serves a page the person opened as for any other: nothing tells it which is which', async () => {
@@ -245,6 +256,153 @@ describe('a call to the integration', () => {
     expect(JSON.stringify(r.sent)).not.toMatch(/lane|page|fixturens/)
     r.channel.receive({ type: 'reply', id: other.id, ok: true, value: 1 })
     r.channel.receive({ type: 'reply', id: page.id, ok: true, value: 1 })
+  })
+})
+
+describe('the calls the integration is handed at once', () => {
+  const fill = async (r: Rig): Promise<Array<{ id: number, settled: Promise<unknown> }>> => {
+    const posted = []
+    for (let index = 0; index < OTHER_LANE_WINDOW; index++) posted.push(await ask(r))
+    return posted
+  }
+
+  it('posts a page the person opened at once when eight other calls are posted and unanswered, and holds the ninth other call in main', async () => {
+    const r = rig()
+    await fill(r)
+    const ninth = offer(r, { args: ['ninth'] })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
+    expect(callsOf(r.sent).some((call) => call.args[0] === 'ninth')).toBe(false)
+    const page = await ask(r, { lane: 'page', args: ['page'] })
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + 1)
+    expect(callsOf(r.sent).at(-1)?.args).toEqual(['page'])
+    r.channel.receive({ type: 'reply', id: page.id, ok: true, value: 1 })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + 1)
+    r.channel.close()
+    await expect(ninth).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('posts the oldest waiting call when an answer comes, and one only', async () => {
+    const r = rig()
+    const posted = await fill(r)
+    for (const name of ['first', 'second', 'third']) offer(r, { args: [name] })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
+    r.channel.receive({ type: 'reply', id: posted[3]?.id ?? 0, ok: true, value: 1 })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + 1)
+    expect(callsOf(r.sent).at(-1)?.args).toEqual(['first'])
+    r.channel.receive({ type: 'reply', id: posted[0]?.id ?? 0, ok: false, code: 'invalid' })
+    await settle()
+    expect(callsOf(r.sent).at(-1)?.args).toEqual(['second'])
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + 2)
+  })
+
+  it('posts the next waiting call when a call it posted times out or its asker leaves', async () => {
+    const r = rig()
+    const leaving = new AbortController()
+    await ask(r, { signal: leaving.signal })
+    for (let index = 1; index < OTHER_LANE_WINDOW - 1; index++) await ask(r)
+    const timing = await ask(r, { deadlineAt: Date.now() + 2_000 })
+    offer(r, { args: ['one'] })
+    offer(r, { args: ['two'] })
+    await settle()
+    leaving.abort()
+    await settle()
+    expect(callsOf(r.sent).at(-1)?.args).toEqual(['one'])
+    await settle(2_000)
+    await expect(timing.settled).rejects.toMatchObject({ code: 'timeout' })
+    expect(callsOf(r.sent).at(-1)?.args).toEqual(['two'])
+  })
+
+  it('drops a waiting call whose deadline passes, answers it timeout and never posts it', async () => {
+    const r = rig()
+    await fill(r)
+    const waiting = offer(r, { args: ['late'], deadlineAt: Date.now() + 3_000 })
+    await settle(3_000)
+    await expect(waiting).rejects.toMatchObject({ code: 'timeout' })
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
+    expect(r.sent.filter((message) => message.type === 'cancel')).toEqual([])
+    for (const call of callsOf(r.sent)) r.channel.receive({ type: 'reply', id: call.id, ok: true, value: 1 })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
+  })
+
+  it('drops a waiting call whose asker leaves, answers it closed and never posts it', async () => {
+    const r = rig()
+    const posted = await fill(r)
+    const asker = new AbortController()
+    const waiting = offer(r, { args: ['gone'], signal: asker.signal })
+    const after = offer(r, { args: ['after'] })
+    await settle()
+    asker.abort()
+    await expect(waiting).rejects.toMatchObject({ code: 'closed' })
+    expect(r.sent.filter((message) => message.type === 'cancel')).toEqual([])
+    r.channel.receive({ type: 'reply', id: posted[0]?.id ?? 0, ok: true, value: 1 })
+    await settle()
+    expect(callsOf(r.sent).some((call) => call.args[0] === 'gone')).toBe(false)
+    expect(callsOf(r.sent).at(-1)?.args).toEqual(['after'])
+    r.channel.close()
+    await expect(after).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('refuses a call whose asker left before it was offered, without letting it wait', async () => {
+    const r = rig()
+    await fill(r)
+    const asker = new AbortController()
+    asker.abort()
+    await expect(r.channel.call(inbound({ signal: asker.signal }))).rejects.toMatchObject({ code: 'closed' })
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
+  })
+
+  it('counts the calls waiting in main among the 24 an other call may have in flight, and refuses past them as limit', async () => {
+    const r = rig()
+    await fill(r)
+    const waiting = []
+    for (let index = OTHER_LANE_WINDOW; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) waiting.push(offer(r))
+    await settle()
+    await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
+    await ask(r, { lane: 'page' })
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + 1)
+    r.channel.close()
+    for (const call of waiting) await expect(call).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('does not hold a page the person opened behind the calls waiting for a place, and gives its own place back when it ends', async () => {
+    const r = rig()
+    await fill(r)
+    for (let index = 0; index < 10; index++) offer(r)
+    await settle()
+    const pages = []
+    for (let index = 0; index < PAGE_LANE_ROOM; index++) pages.push(await ask(r, { lane: 'page' }))
+    for (const page of pages) r.channel.receive({ type: 'reply', id: page.id, ok: true, value: 1 })
+    await settle()
+    expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW + PAGE_LANE_ROOM)
+  })
+
+  it('gives its place to the next waiting call when the document cannot be sent a call', async () => {
+    const r = rig({ send: (message) => { if (message.type === 'call' && message.args[0] === 'unsendable') throw new Error('port closed'); r.sent.push(message) } })
+    const posted = await fill(r)
+    const unsendable = offer(r, { args: ['unsendable'] })
+    offer(r, { args: ['next'] })
+    await settle()
+    r.channel.receive({ type: 'reply', id: posted[0]?.id ?? 0, ok: true, value: 1 })
+    await settle()
+    await expect(unsendable).rejects.toMatchObject({ code: 'unavailable' })
+    expect(r.strikes).toHaveLength(1)
+    expect(callsOf(r.sent).at(-1)?.args).toEqual(['next'])
+  })
+
+  it('posts only the keys a call always had, whether the call waited or not', async () => {
+    const r = rig()
+    const posted = await fill(r)
+    offer(r, { args: ['queued'] })
+    await settle()
+    r.channel.receive({ type: 'reply', id: posted[0]?.id ?? 0, ok: true, value: 1 })
+    await settle()
+    for (const call of callsOf(r.sent)) expect(Object.keys(call).sort()).toEqual(['args', 'code', 'deadlineAt', 'depth', 'fn', 'id', 'type'])
+    expect(JSON.stringify(r.sent)).not.toMatch(/lane|page|wait|window/)
   })
 })
 
