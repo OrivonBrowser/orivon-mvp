@@ -119,11 +119,19 @@ function jsonOf (type: AbiType, value: AbiValue): unknown {
   }
 }
 
+/** The text of a JSON answer as the page body, refused when it is past `LIMITS.jsonBytes` before it is kept. */
+function jsonBody (values: unknown): Uint8Array {
+  const text = JSON.stringify(values)
+  const body = text.length > LIMITS.jsonBytes ? null : utf8(text)
+  if (body === null || body.length > LIMITS.jsonBytes) throw new Web3Error('too-large', { what: 'json', limit: LIMITS.jsonBytes })
+  return body
+}
+
 /** What the contract answered, as the page body: its ABI-decoded `bytes`, or the JSON array of `returns=`. */
 export function processAutoAnswer (request: AutoRequest, data: Uint8Array): { body: Uint8Array, mime: string } {
   const { returns } = request
   if (returns === null) return { body: decodeBytesAnswer(data, 'call'), mime: request.mime }
-  if ('raw' in returns) return { body: utf8(JSON.stringify(['0x' + toHex(data)])), mime: request.mime }
+  if ('raw' in returns) return { body: jsonBody(['0x' + toHex(data)]), mime: request.mime }
   let values: AbiValue[]
   try {
     values = decodeTypes(returns.types, data)
@@ -131,5 +139,5 @@ export function processAutoAnswer (request: AutoRequest, data: Uint8Array): { bo
     if (!(error instanceof AbiError)) throw error
     throw new Web3Error('bad-answer', { reason: 'abi', step: 'call', detail: error.message }, error)
   }
-  return { body: utf8(JSON.stringify(values.map((value, index) => jsonOf(returns.types[index] as AbiType, value)))), mime: request.mime }
+  return { body: jsonBody(values.map((value, index) => jsonOf(returns.types[index] as AbiType, value))), mime: request.mime }
 }

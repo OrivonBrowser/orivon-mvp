@@ -15,7 +15,7 @@ answers: `canonical` (the one spelling of a name), `mount` (what one page load r
 | [`host.ts`](host.ts), [`url.ts`](url.ts), [`canonical.ts`](canonical.ts), [`percent.ts`](percent.ts) | The address: host, chain, path, query; references resolved against it; the one canonical spelling |
 | [`mode.ts`](mode.ts), [`manual.ts`](manual.ts), [`auto.ts`](auto.ts), [`auto-args.ts`](auto-args.ts), [`resource.ts`](resource.ts) | The resolve mode and each mode's request and answer |
 | [`read.ts`](read.ts), [`answer.ts`](answer.ts), [`chunks.ts`](chunks.ts), [`headers.ts`](headers.ts), [`encoding.ts`](encoding.ts) | One read into an `Answer`: status, headers, size, and slices of the body, followed through its chunks |
-| [`mount.ts`](mount.ts), [`memo.ts`](memo.ts), [`reader.ts`](reader.ts) | What a mount keeps, shared work that survives a caller giving up, and the pinned view of the chain |
+| [`mount.ts`](mount.ts), [`memo.ts`](memo.ts), [`budget.ts`](budget.ts), [`reader.ts`](reader.ts) | What a mount keeps, work shared by the readers that wait for it, the one byte budget over the mounts of a client, and the pinned view of the chain |
 | [`abi.ts`](abi.ts), [`abi-decode.ts`](abi-decode.ts), [`eth-address.ts`](eth-address.ts), [`bytes.ts`](bytes.ts), [`mime.ts`](mime.ts) | ABI types, encoding and decoding with the budget below; EIP-55; hex and UTF-8; media types and a sniff |
 | [`limits.ts`](limits.ts), [`errors.ts`](errors.ts), [`words.ts`](words.ts) | Every bound; the twelve error codes; the words a failure is shown in and the problem a mount reports |
 | [`ethstorage/`](ethstorage/README.md) | A file kept in EthStorage's blob storage: what Ethereum holds of it, each piece fetched through an injected `fetch` and checked against the hash Ethereum holds |
@@ -44,7 +44,9 @@ error's facts.
 
 **A limit is checked before the work it bounds.** `LIMITS` is the one table. A path and a query are measured before a call, a
 URL before it is scanned, calldata before it is sent, a return before it is decoded, a type's text before it is parsed (and its
-depth before it recurses), a list of `returns` before it is split, and a chain of chunks before the next chunk is asked for.
+depth before it recurses), a list of `returns` before it is split, the JSON a `returns=` answer comes to before it is kept (a return of
+control characters is six times as long once escaped, so it is refused past `LIMITS.jsonBytes`), and a chain of chunks before the next chunk is
+asked for.
 
 **The ABI decoder pays per word.** A decode starts with a budget of the answer's words and a little more; every value costs one,
 and a `bytes` or `string` costs the words of its length, charged before it is copied. Offsets that overlap therefore cannot
@@ -56,7 +58,9 @@ next address, nothing else. A body is only measured by walking it, so `read` ans
 last chunk is reached. `ChunkedBody` remembers where each chunk starts, walks only as far as a slice needs, serialises slices,
 keeps the first body and a window of recent ones, and reads a chunk that fell out of the window again, comparing its next
 address and a digest of its bytes with what it first said: a node that changes its answer between two reads is a `bad-answer`
-(`chunk-changed`), not a page with two versions in it.
+(`chunk-changed`), not a page with two versions in it. The body keeps bytes and positions and never a way to read: every slice brings
+the request of the call that asked for it and the signal that ends the slice, so each chunk is asked for through that call's own chain, on its
+deadline, and no chunk is asked for once the call is gone.
 
 **The client sets no header of its own and drops two.** A contract's headers are served as it wrote them, lower-cased, the last
 of a name winning, at most 32 and printable ASCII. `content-length` is dropped because the host knows the bytes it serves, and
@@ -67,10 +71,17 @@ the body is not encoded.
 the client serves the bytes as they came and the header beside them, and refuses a name a browser does not undo
 (`unsupported-encoding`). A body that inflates a thousand-fold costs the client its compressed size.
 
-**Shared work belongs to the mount, not to the caller.** A read's answer is kept by path and query and joined by every read that
-asks for it while it is under way, a failure is forgotten so the next read asks again, and the work runs under the mount's own
-signal. A caller's signal only stops that caller waiting, so a second reader of the same page does not lose the answer the first
-gave up on. `mount.close()` ends what is still under way.
+**Shared work lasts as long as some caller waits for it.** A read's answer is kept by path and query and joined by every read that
+asks for it while it is under way, and a failure is forgotten so the next read asks again. A caller's signal only stops that caller
+waiting, so a second reader of the same page does not lose the answer the first gave up on; when the last caller has gone, or the mount
+ends (`mount.close()`), the work is told to stop, so a file that EthStorage's server is still being asked for, or a hash Ethereum is
+still being asked for, is not fetched for nobody. The work goes through the chain of the call that started it.
+
+**What the mounts of a client keep is one budget.** `LIMITS.keptBytes` is counted over the answers and the contracts a body's chunks name
+that every mount of the client holds, each for its bytes, its key and `LIMITS.entryBytes` for the objects around them, and the entry used
+longest ago goes first, whichever mount holds it. A mount keeps to `LIMITS.cacheBytes` besides. What goes is only what a mount kept: a read of it
+asks Ethereum again and is answered, so a page open for a long time never loses its mount to the memory other pages used. Closing a mount
+gives its bytes back.
 
 **A name that keeps its files in EthStorage mounts as the directory it names.** A record that says `es-m:` and an address is a contract on
 Ethereum like any other; what differs is its files, which a node cannot read (see [`ethstorage/README.md`](ethstorage/README.md)). The

@@ -3,6 +3,7 @@
 // asked of the `Web3Chain` and the one name lookup of the host is asked of the `Web3Names` it is handed.
 
 import type { Answer } from './answer.js'
+import { ByteBudget } from './budget.js'
 import { canonicalHost } from './canonical.js'
 import type { Web3Chain } from './chain.js'
 import { Web3Error } from './errors.js'
@@ -52,8 +53,15 @@ function checkSlice (offset: number, length: number): void {
   if (!Number.isSafeInteger(length) || length < 0 || length > LIMITS.readBytes) throw new RangeError(`length must be a whole number of bytes from 0 to ${LIMITS.readBytes}`)
 }
 
-export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly names: Web3Names, readonly ethstorage?: EthStorage }): Web3Client {
+export function createWeb3Client (deps: {
+  readonly chain: Web3Chain
+  readonly names: Web3Names
+  readonly ethstorage?: EthStorage
+  /** What every mount of this client keeps counts against it; by default one of `LIMITS.keptBytes` for this client alone. */
+  readonly budget?: ByteBudget
+}): Web3Client {
   const { chain, names, ethstorage } = deps
+  const budget = deps.budget ?? new ByteBudget(LIMITS.keptBytes)
 
   async function mountContract (name: string, signal: AbortSignal | undefined): Promise<Web3Mount> {
     const host = canonicalHost(name)
@@ -62,7 +70,7 @@ export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly na
       ? { kind: 'ethereum', address: host.host, via: 'address' }
       : await resolveContentName(names, host.host, block, signal)
     const mode = await resolveMode(openReader(chain, block, signal), contract.address)
-    return new Web3Mount(contract.address, block, mode, host.hostKind === 'name' ? host.host : null)
+    return new Web3Mount(contract.address, block, mode, host.hostKind === 'name' ? host.host : null, budget)
   }
 
   return {
@@ -88,8 +96,9 @@ export function createWeb3Client (deps: { readonly chain: Web3Chain, readonly na
     async read (mount, path, query, offset, length, options = {}) {
       checkSlice(offset, length)
       checkRequest(path, query)
-      const answer: Answer = await abortable(mount.answers.get(`${path.length}|${path}|${query}`, () => buildAnswer(chain, mount, path, query === '' ? null : query, ethstorage)), options.signal)
-      const { bytes, end } = await abortable(answer.slice(offset, length), options.signal)
+      const call = options.signal === undefined ? mount.signal : AbortSignal.any([options.signal, mount.signal])
+      const answer: Answer = await mount.answers.get(`${path.length}|${path}|${query}`, call, (work) => buildAnswer(chain, mount, path, query === '' ? null : query, work, ethstorage))
+      const { bytes, end } = await abortable(answer.slice(offset, length, { chain, signal: call }), call)
       return { status: answer.status, headers: answer.headers, size: answer.size, bytes, end }
     }
   }
