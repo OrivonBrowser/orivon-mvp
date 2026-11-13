@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import type { ProtocolIntegration } from '../../../contracts/index.js'
+import type { Integration, ProtocolIntegration } from '../../../contracts/index.js'
+import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import { createProtocolReplace, replaceQuestion } from '../protocol-replace.js'
 import type { ProtocolReplaceDeps } from '../protocol-replace.js'
+import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { ORIGIN, OTHER_ORIGIN, builtIn, installed, seeded } from './support.js'
 
 const mine: ProtocolIntegration = { type: 'protocol', id: 'mine', name: 'Mine', schemes: ['mynet'], entry: 'p.html' }
@@ -122,5 +124,69 @@ describe('opening the addresses of a scheme with another integration', () => {
     const { replace, stateOf } = setup(twoRows())
     await expect(replace.offer([YOURS], async () => { throw new Error('no window') })).resolves.toBeUndefined()
     expect(stateOf(YOURS)).toBe('idle')
+  })
+})
+
+describe('opening the links of a scheme an app takes', () => {
+  const telegram: ProtocolIntegration = { type: 'protocol', id: 'tgnet', name: 'Telegram on the web', schemes: ['tg', 'tgother'], entry: 'p.html' }
+  const chat: Integration = { type: 'link-scheme', id: 'chat', name: 'Chat app', schemes: ['tg'] }
+  const TG = { id: `${ORIGIN}#tgnet`, key: 'tg' }
+  const TG_OTHER = { id: `${ORIGIN}#tgnet`, key: 'tgother' }
+  const systemApp = (scheme: string): string | undefined => scheme === 'tg' ? 'Telegram Desktop' : undefined
+
+  /** The rows of a protocol for two schemes added idle, as an install does for a scheme an app takes; `tgother` has none. */
+  const idleRows = (): readonly IntegrationEntry[] => seeded(installed(telegram, 'tg', ORIGIN, { idle: true }), installed(telegram, 'tgother'))
+
+  it('asks before the row takes links the system hands to an app, naming the scheme and the app, and takes them only on the second button', async () => {
+    const { replace, ask, asked, stateOf } = setup(idleRows(), { systemApp })
+    expect(await replace.use(TG, ask)).toEqual({ ok: true })
+    const [question] = asked
+    expect(question?.title).toBe('Open tg: links in the browser with Telegram on the web?')
+    expect(question?.message).toContain('tg: links')
+    expect(question?.message).toContain('Telegram Desktop')
+    expect(question?.message).toContain('browser')
+    expect(question?.buttons).toEqual(['Keep links as they are', 'Open with Telegram on the web'])
+    expect(question?.doublePress).toEqual([1])
+    expect(question?.cancelId).toBe(0)
+    expect(question?.focus).toBe(0)
+    expect(stateOf(TG)).toBe('on')
+  })
+
+  it.each([
+    ['the first button', pressed(0)],
+    ['a way out of the question', { response: 0, checkboxChecked: false } satisfies QuestionResult],
+    ['a press of the second button that was not a click', { response: 1, checkboxChecked: false } satisfies QuestionResult]
+  ])('leaves the scheme with its app when the answer is %s', async (_name, answer) => {
+    const { replace, ask, stateOf } = setup(idleRows(), { systemApp }, answer)
+    expect(await replace.use(TG, ask)).toMatchObject({ ok: false, reason: 'declined' })
+    expect(stateOf(TG)).toBe('idle')
+  })
+
+  it('asks the same of a scheme an app the person chose takes, naming that app and the site it comes from', async () => {
+    const chosen = replaceActive(seeded(askEachTimeRow('tg'), installed(chat, 'tg', OTHER_ORIGIN), installed(telegram, 'tg', ORIGIN, { idle: true })), { id: `${OTHER_ORIGIN}#chat`, key: 'tg' })
+    if (!chosen.ok) throw new Error('the app was not chosen')
+    const { replace, ask, asked, stateOf } = setup(chosen.entries)
+    expect(await replace.use(TG, ask)).toEqual({ ok: true })
+    expect(asked[0]?.title).toBe('Open tg: links in the browser with Telegram on the web?')
+    expect(asked[0]?.message).toContain('Chat app')
+    expect(asked[0]?.message).toContain('other.example')
+    expect(stateOf(TG)).toBe('on')
+  })
+
+  it('asks nothing for a scheme no app takes, and nothing of a row that already opens its scheme', async () => {
+    const free = setup(idleRows(), { systemApp })
+    expect(await free.replace.use(TG_OTHER, free.ask)).toEqual({ ok: true })
+    expect(free.asked).toEqual([])
+    const open = setup(seeded(installed(telegram, 'tg')), { systemApp })
+    expect(await open.replace.use(TG, open.ask)).toEqual({ ok: true })
+    expect(open.asked).toEqual([])
+  })
+
+  it('asks, when a row for two schemes is offered, only about the scheme an app holds, and takes the other without a question', async () => {
+    const { replace, ask, asked, stateOf } = setup(idleRows(), { systemApp })
+    await replace.offer([TG, TG_OTHER], ask)
+    expect(asked.map((question) => question.title)).toEqual(['Open tg: links in the browser with Telegram on the web?'])
+    expect(stateOf(TG)).toBe('on')
+    expect(stateOf(TG_OTHER)).toBe('on')
   })
 })

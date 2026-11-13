@@ -1,12 +1,16 @@
 // Making a protocol integration the one that opens the addresses of a scheme. It serves every page of the scheme and Orivon does not check
 // what it sends, so it takes the place of the row in use only on the person's answer, a second press. The row it replaces stays installed
-// and idle, one click back. A row the browser ships is asked about exactly as an installed one is: only where it came from differs.
+// and idle, one click back. A scheme whose links an app opens now, one the system hands over or one the person chose, is asked about
+// the same way, since its links then open in the browser instead. A row the browser ships is asked about exactly as an installed one is:
+// only where it came from differs.
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import type { DomainReply } from './integrations-domain.js'
 import type { IntegrationsService } from './integrations-service.js'
+import { holderWords, schemeHolder } from './scheme-holder.js'
+import type { SchemeHolder, SystemApp } from './scheme-holder.js'
 
 const KEEP = 0
 const REPLACE = 1
@@ -18,6 +22,8 @@ export interface ProtocolReplaceDeps {
   readonly service: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'>
   /** Why Orivon turned a row off, if it did. */
   readonly turnedOff: (entry: IntegrationEntry) => boolean
+  /** The program the system hands a scheme's links to. Absent, only an app the person chose counts as holding them. */
+  readonly systemApp?: SystemApp
 }
 
 /** The question: which scheme, which row leaves and which takes its place, answered by a second press. Nothing changes by the first. */
@@ -34,6 +40,24 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
     cancelId: KEEP,
     doublePress: [REPLACE],
     doublePressNote: `Press Open with ${next.name} twice: it would serve every ${scheme}:// page you open.`,
+    focus: KEEP
+  }
+}
+
+/** The question when the row would take the links of a scheme an app opens now: which scheme, which app, and that they would open in the browser instead. */
+export function takeLinksQuestion (next: IntegrationEntry, holder: SchemeHolder): QuestionSpec {
+  const scheme = next.key
+  return {
+    kind: 'consent',
+    title: `Open ${scheme}: links in the browser with ${next.name}?`,
+    message: `Now ${scheme}: links open in ${holderWords(holder)}. If ${next.name} takes them, they open in the browser through ${next.name} instead, with everything the link carries.`,
+    detail: `${next.name} would serve the pages of ${scheme}:// addresses in your browser, with no check by Orivon of what it sends. You can go back in one click (Integrations > Protocols).`,
+    warning: true,
+    risk: 'high',
+    buttons: ['Keep links as they are', `Open with ${next.name}`],
+    cancelId: KEEP,
+    doublePress: [REPLACE],
+    doublePressNote: `Press Open with ${next.name} twice: ${scheme}: links would stop opening in ${holder.name}.`,
     focus: KEEP
   }
 }
@@ -58,6 +82,13 @@ export function createProtocolReplace (deps: ProtocolReplaceDeps): ProtocolRepla
     if (replaced !== undefined) {
       const answer = await ask(replaceQuestion(row, replaced))
       if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${replaced.name} stays as it was: you did not replace it.` }
+    } else if (row.state !== 'on') {
+      // No protocol row serves the scheme yet, so its links still go where they went: to the app that holds them.
+      const holder = schemeHolder(deps.service.entries(), row.key, deps.systemApp)
+      if (holder !== undefined) {
+        const answer = await ask(takeLinksQuestion(row, holder))
+        if (answer.clicked !== true || answer.response !== REPLACE) return { ok: false, reason: 'declined', detail: `${row.key}: links stay with ${holder.name}.` }
+      }
     }
     const changed = deps.service.change((entries) => replaceActive(entries, ref))
     return changed.ok ? { ok: true } : { ok: false, reason: changed.reason }

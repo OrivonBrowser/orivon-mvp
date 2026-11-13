@@ -24,6 +24,8 @@ import { movesKeptBundle } from './kept-bundle.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
+import { heldSchemes } from './scheme-holder.js'
+import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { bundleUnavailable, fileMissing, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -42,6 +44,8 @@ export interface ApplyDeps extends CheckDeps {
   readonly hosts: { readonly sleep: (principal: Principal) => Promise<void>, readonly end: (principal: Principal) => Promise<void> }
   /** Starts again the hosts that run in the background. Never rejects. */
   readonly relaunch: () => Promise<void>
+  /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names starts idle, as an install's does. */
+  readonly systemApp?: SystemApp
 }
 
 export type ApplyResult =
@@ -273,7 +277,8 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         }
         if (!edit.ok) break
       }
-      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at })
+      const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, deps.systemApp) : []
+      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys })
     }
     return edit
   })
