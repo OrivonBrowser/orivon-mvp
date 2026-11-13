@@ -285,11 +285,11 @@ describe('faviconTimeoutMs for a name of a top-level domain a resolver put on th
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   it('gives the long budget to a host the chain answers with content, and the short one to a host it answered with an address', () => {
-    expect(faviconTimeoutMs('https://shop.og/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    expect(faviconTimeoutMs('https://shop.og/favicon.ico')).toBe(VERIFIED_FAVICON_TIMEOUT_MS)
-    NAME_ROUTER.record('shop.og', 'address', undefined)
-    expect(faviconTimeoutMs('https://shop.og/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
+    expect(faviconTimeoutMs('https://shop.ox/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(faviconTimeoutMs('https://shop.ox/favicon.ico')).toBe(VERIFIED_FAVICON_TIMEOUT_MS)
+    NAME_ROUTER.record('shop.ox', 'address', undefined)
+    expect(faviconTimeoutMs('https://shop.ox/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
   })
 })
 

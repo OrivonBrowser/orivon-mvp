@@ -27,10 +27,10 @@ describe('the address Orivon serves itself, read from the table when it is asked
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   it('is a name of a top-level domain a resolver put on the integration path, and undefined once the engine takes it', () => {
-    expect(servedOrigin('https://shop.og/')).toBeUndefined()
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    expect(servedOrigin('https://shop.og/a')).toBe('https://shop.og')
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
-    expect(servedOrigin('https://shop.og/')).toBeUndefined()
+    expect(servedOrigin('https://shop.ox/')).toBeUndefined()
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(servedOrigin('https://shop.ox/a')).toBe('https://shop.ox')
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(servedOrigin('https://shop.ox/')).toBeUndefined()
   })
 })

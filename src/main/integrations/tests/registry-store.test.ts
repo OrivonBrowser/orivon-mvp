@@ -367,7 +367,7 @@ describe('the namespaces a resolver row routes, at launch and while the browser 
   it('passes a built-in resolver, the engine row and a row of a delegated domain or of every other name, as it passes an installed row of a name no one uses', () => {
     const base = resolverRow(resolverDeclaration('sol', ['.sol']), '.sol')
     const revoked = (): string => 'It was withdrawn.'
-    for (const key of ['.eth', '.com', '*', '.og']) {
+    for (const key of ['.eth', '.com', '*', '.ox']) {
       expect(routableResolverRow({ ...base, key, builtIn: true, id: 'builtin:ens' }, revoked), key).toEqual({ routable: true })
       expect(routableResolverRow({ ...base, key }, none), key).toEqual({ routable: true })
     }
@@ -387,9 +387,9 @@ describe('the namespaces a resolver row routes, at launch and while the browser 
 
   it('routes a row of a two-letter namespace no country has, and refuses one ISO 3166-1 holds', () => {
     const base = resolverRow(resolverDeclaration('sol', ['.sol']), '.sol')
-    expect(routableResolverRow({ ...base, key: '.og' }, none)).toEqual({ routable: true })
+    expect(routableResolverRow({ ...base, key: '.ox' }, none)).toEqual({ routable: true })
     for (const key of ['.uk', '.bl', '.zz']) expect(routableResolverRow({ ...base, key }, none)).toEqual({ routable: false, why: 'the name is reserved' })
-    expect(claimedNamespacesOf([{ ...base, key: '.og' }, { ...base, key: '.uk' }], none)).toEqual(['.og'])
+    expect(claimedNamespacesOf([{ ...base, key: '.ox' }, { ...base, key: '.uk' }], none)).toEqual(['.ox'])
   })
 
   it('claim each namespace once, in the order the rows are, and none for rows that are not routable', () => {

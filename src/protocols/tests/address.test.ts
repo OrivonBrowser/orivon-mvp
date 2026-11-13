@@ -403,10 +403,10 @@ describe('onIntegrationPath', () => {
     expect(mine.onIntegrationPath('id.orv')).toBe(true)
     router.setGroups([engineGroup('.orv')])
     expect(mine.onIntegrationPath('id.orv')).toBe(false)
-    router.setGroups([integrationGroup('.orv'), integrationGroup('.og')])
-    expect(mine.onIntegrationPath('shop.og')).toBe(true)
+    router.setGroups([integrationGroup('.orv'), integrationGroup('.ox')])
+    expect(mine.onIntegrationPath('shop.ox')).toBe(true)
     router.setGroups([])
-    expect(mine.onIntegrationPath('shop.og')).toBe(false)
+    expect(mine.onIntegrationPath('shop.ox')).toBe(false)
   })
 
   it('is true for every name with a dot while a resolver of every other name is above the engine, and for no address or single label', () => {

@@ -70,11 +70,11 @@ describe('an address as written', () => {
   })
 
   it('refuses a name of a top-level domain a resolver put on the integration path while the browser runs, and takes it again on the engine path', () => {
-    expect(refusal('https://shop.og/')).toBeUndefined()
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    expect(refusal('https://shop.og/')).toBe('not-public')
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
-    expect(refusal('https://shop.og/')).toBeUndefined()
+    expect(refusal('https://shop.ox/')).toBeUndefined()
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(refusal('https://shop.ox/')).toBe('not-public')
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(refusal('https://shop.ox/')).toBeUndefined()
   })
 
   it('resolves a redirect against the address it came from, and judges the result', () => {

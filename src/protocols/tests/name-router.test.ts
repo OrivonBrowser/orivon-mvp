@@ -428,11 +428,11 @@ describe('the paths another process computed', () => {
 
   it('forgets the decision of a host whose path changed, and keeps the others', () => {
     const router = new NameRouter()
-    router.setPaths({ integration: ['orv', 'og'], engine: [], other: 'engine' })
+    router.setPaths({ integration: ['orv', 'ox'], engine: [], other: 'engine' })
     router.record('id.orv', 'address', undefined)
-    router.record('shop.og', 'address', undefined)
-    router.setPaths({ integration: ['og'], engine: ['orv'], other: 'engine' })
+    router.record('shop.ox', 'address', undefined)
+    router.setPaths({ integration: ['ox'], engine: ['orv'], other: 'engine' })
     expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
-    expect(router.decisionOf('shop.og', undefined)).toBe('address')
+    expect(router.decisionOf('shop.ox', undefined)).toBe('address')
   })
 })

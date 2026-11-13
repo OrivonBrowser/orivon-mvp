@@ -58,14 +58,14 @@ describe('manifest.integrations: one valid declaration of every type', () => {
     expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
   })
 
-  it.each([['a namespace the internet does not use', '.sol'], ['a delegated top-level domain', '.com'], ['a two-letter label', '.og'], ['a label with digits and a hyphen', '.web-3']])(
+  it.each([['a namespace the internet does not use', '.sol'], ['a delegated top-level domain', '.com'], ['a two-letter label', '.ox'], ['a label with digits and a hyphen', '.web-3']])(
     'reads %s as a namespace: %s', (_label, namespace) => {
       const sample = { ...SAMPLES['name-resolution'], namespaces: [namespace] }
       expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
     })
 
   it('reads a star as a namespace, alone or beside the namespaces of one resolver', () => {
-    for (const namespaces of [['*'], ['.sol', '*'], ['*', '.com', '.og']]) {
+    for (const namespaces of [['*'], ['.sol', '*'], ['*', '.com', '.ox']]) {
       const sample = { ...SAMPLES['name-resolution'], namespaces }
       expect(read([sample]), namespaces.join(' ')).toEqual({ integrations: [sample], ignored: [] })
     }

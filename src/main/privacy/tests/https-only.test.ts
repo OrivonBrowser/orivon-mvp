@@ -57,12 +57,12 @@ describe('upgradeTarget', () => {
   })
 
   it('upgrades a name of a top-level domain a resolver put above the engine, and any name under Every other name: the front answers a plain http request for a site over an address, and for content with a refusal, so upgrading only helps', () => {
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    expect(upgradeTarget('http://shop.og/', none)).toBe('https://shop.og/')
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(upgradeTarget('http://shop.ox/', none)).toBe('https://shop.ox/')
     NAME_ROUTER.setGroups([{ key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] }, { key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] }])
-    for (const url of ['http://bank.example.com/login?next=/', 'http://shop.og/', 'http://news.example.org/', 'http://shop.example.com./']) expect(upgradeTarget(url, none), url).toBe(url.replace('http:', 'https:'))
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
-    expect(upgradeTarget('http://shop.og/', none)).toBe('https://shop.og/')
+    for (const url of ['http://bank.example.com/login?next=/', 'http://shop.ox/', 'http://news.example.org/', 'http://shop.example.com./']) expect(upgradeTarget(url, none), url).toBe(url.replace('http:', 'https:'))
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(upgradeTarget('http://shop.ox/', none)).toBe('https://shop.ox/')
   })
 
   it('exempts the names a protocol routes to the verifier, the table notwithstanding', () => {

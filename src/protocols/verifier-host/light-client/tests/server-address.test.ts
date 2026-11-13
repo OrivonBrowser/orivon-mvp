@@ -57,12 +57,12 @@ describe('serverAddressProblem: a name under a top-level domain on the integrati
   afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
 
   it('is no server on the internet from the moment main sends its path, and any other name again when the path changes', () => {
-    expect(execution('https://rpc.og/')).toBeUndefined()
-    NAME_ROUTER.setPaths({ integration: ['og'], engine: [], other: 'engine' })
-    expect(isInternetHost('rpc.og')).toBe(false)
-    expect(execution('https://rpc.og/')).toMatch(/not a server on the internet/)
-    NAME_ROUTER.setPaths({ integration: [], engine: ['og'], other: 'engine' })
-    expect(execution('https://rpc.og/')).toBeUndefined()
+    expect(execution('https://rpc.ox/')).toBeUndefined()
+    NAME_ROUTER.setPaths({ integration: ['ox'], engine: [], other: 'engine' })
+    expect(isInternetHost('rpc.ox')).toBe(false)
+    expect(execution('https://rpc.ox/')).toMatch(/not a server on the internet/)
+    NAME_ROUTER.setPaths({ integration: [], engine: ['ox'], other: 'engine' })
+    expect(execution('https://rpc.ox/')).toBeUndefined()
   })
 })
 

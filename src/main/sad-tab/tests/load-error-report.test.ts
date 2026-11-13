@@ -93,11 +93,11 @@ describe('an address Orivon resolves itself, read from the table when the load f
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   it('is a name of a top-level domain a resolver put on the integration path, and no other once the engine takes it', () => {
-    expect(isOrivonAddress('https://shop.og/')).toBe(false)
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    expect(isOrivonAddress('https://shop.og/a')).toBe(true)
-    expect(fails(-105, 'https://shop.og/')).toBe(true)
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
-    expect(isOrivonAddress('https://shop.og/')).toBe(false)
+    expect(isOrivonAddress('https://shop.ox/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(isOrivonAddress('https://shop.ox/a')).toBe(true)
+    expect(fails(-105, 'https://shop.ox/')).toBe(true)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(isOrivonAddress('https://shop.ox/')).toBe(false)
   })
 })

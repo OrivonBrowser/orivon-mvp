@@ -198,15 +198,15 @@ describe('a name under a top-level domain on the integration path of the table t
   afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
 
   it('is fenced without being resolved from the moment main sends its path, with no claim and no launch mapping, and is an ordinary name on the engine path', async () => {
-    const h = host({ 'id.og': ['93.184.216.34'] })
-    expect(await checkUrl('https://id.og/', h, HTTPS), 'on the engine path it is any other name').toMatchObject({ ok: true })
-    NAME_ROUTER.setPaths({ integration: ['og'], engine: [], other: 'engine' })
+    const h = host({ 'id.ox': ['93.184.216.34'] })
+    expect(await checkUrl('https://id.ox/', h, HTTPS), 'on the engine path it is any other name').toMatchObject({ ok: true })
+    NAME_ROUTER.setPaths({ integration: ['ox'], engine: [], other: 'engine' })
     h.asked.length = 0
-    expect(await refusal('https://id.og/x', h, HTTPS)).toMatch(/not a public name/)
-    expect(await refusal('https://sub.id.og./x', h, HTTPS)).toMatch(/not a public name/)
-    expect(await refusal('https://id.og/x', host({}, true), HTTPS), 'nor is a tunnel\'s far end').toMatch(/not a public name/)
+    expect(await refusal('https://id.ox/x', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://sub.id.ox./x', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://id.ox/x', host({}, true), HTTPS), 'nor is a tunnel\'s far end').toMatch(/not a public name/)
     expect(h.asked, 'no resolver is asked about it').toEqual([])
-    NAME_ROUTER.setPaths({ integration: [], engine: ['og'], other: 'engine' })
-    expect(await checkUrl('https://id.og/x', h, HTTPS)).toMatchObject({ ok: true })
+    NAME_ROUTER.setPaths({ integration: [], engine: ['ox'], other: 'engine' })
+    expect(await checkUrl('https://id.ox/x', h, HTTPS)).toMatchObject({ ok: true })
   })
 })

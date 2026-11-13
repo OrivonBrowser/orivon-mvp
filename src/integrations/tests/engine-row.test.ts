@@ -85,7 +85,7 @@ describe('the engine row', () => {
 
 describe('placement at install', () => {
   it('puts a row for a name the internet does not use above the engine row, under the rows already above it', () => {
-    for (const namespace of ['.orv', '.og']) {
+    for (const namespace of ['.orv', '.ox']) {
       const first = seeded(installed(nameResolver('a', namespace), namespace))
       expect(rowsOf(first, namespace)).toEqual(['A:on', 'Chromium:on'])
       const second = accepted(add(first, installed(nameResolver('b', namespace), namespace)))

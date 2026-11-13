@@ -25,7 +25,7 @@ describe('the reserved namespaces', () => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 
-  it.each(['.og', '.OG', '.zy', '.vx', '.ww'])('leave %s, a two-letter label no country has, to a resolver', (namespace) => {
+  it.each(['.ox', '.OX', '.zy', '.vx', '.ww'])('leave %s, a two-letter label no country has, to a resolver', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(false)
   })
 
@@ -54,7 +54,7 @@ describe('the namespaces the internet\'s DNS answers', () => {
     expect(isEngineFirstNamespace(namespace)).toBe(true)
   })
 
-  it.each(['.eth', '.orv', '.og', '.sol', '.bonk', '.localhost'])('leave out %s, a name no delegated domain uses', (namespace) => {
+  it.each(['.eth', '.orv', '.ox', '.sol', '.bonk', '.localhost'])('leave out %s, a name no delegated domain uses', (namespace) => {
     expect(isEngineFirstNamespace(namespace)).toBe(false)
   })
 })

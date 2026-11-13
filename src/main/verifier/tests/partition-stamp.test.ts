@@ -225,22 +225,22 @@ describe('a tunnel profile\'s page opening a host that only a resolver put on th
 
   async function sendOn (tunnel: 'nym' | 'socks5' | undefined, url: string, headers: Record<string, string>): Promise<Record<string, string>> {
     installPartitionStamp({} as Session, tunnel, () => ({ crossCheck: false }), () => ({ route: tunnel }))
-    const answered = await captured.handler?.({ url, resourceType: 'script', frame: { top: { url: 'https://shop.og/' } } }, { requestHeaders: headers })
+    const answered = await captured.handler?.({ url, resourceType: 'script', frame: { top: { url: 'https://shop.ox/' } } }, { requestHeaders: headers })
     return answered?.requestHeaders ?? {}
   }
 
   it('marks each request with the profile\'s tunnel once the profile\'s front decided the host content, a host the launch never mapped included, and replaces a mark the page set itself', async () => {
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    expect(targetsVerifiedHost('https://shop.og/app.js')).toBe(true)
-    for (const route of ['nym', 'socks5', undefined] as const) NAME_ROUTER.record('shop.og', 'content', route)
-    expect((await sendOn('nym', 'https://shop.og/app.js', {}))[ROUTE_HEADER]).toBe('nym')
-    expect((await sendOn('socks5', 'https://shop.og/app.js', { [ROUTE_HEADER]: 'nym' }))[ROUTE_HEADER]).toBe('socks5')
-    expect(ROUTE_HEADER in await sendOn(undefined, 'https://shop.og/app.js', { [ROUTE_HEADER]: 'nym' })).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.ox/app.js')).toBe(true)
+    for (const route of ['nym', 'socks5', undefined] as const) NAME_ROUTER.record('shop.ox', 'content', route)
+    expect((await sendOn('nym', 'https://shop.ox/app.js', {}))[ROUTE_HEADER]).toBe('nym')
+    expect((await sendOn('socks5', 'https://shop.ox/app.js', { [ROUTE_HEADER]: 'nym' }))[ROUTE_HEADER]).toBe('socks5')
+    expect(ROUTE_HEADER in await sendOn(undefined, 'https://shop.ox/app.js', { [ROUTE_HEADER]: 'nym' })).toBe(false)
   })
 
   it('stamps nothing of a host on the engine path, so a profile\'s ordinary sites are not touched', async () => {
-    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
-    expect(targetsVerifiedHost('https://shop.og/app.js')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.ox/app.js')).toBe(false)
   })
 })
 
