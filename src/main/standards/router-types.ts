@@ -81,6 +81,13 @@ export interface InternalCallOptions {
   /** Fires when the answer is no longer wanted. */
   readonly signal?: AbortSignal
   /**
+   * Called with a promise for each provider the call asks, before the call answers or fails: it settles when that provider's work no longer counts against the
+   * calls in flight of the code, which is when the work ended, or `USE_LIMITS.maxCallMs` after the call's deadline if it never does. A caller that stops
+   * waiting does not stop a provider that hangs, so a caller that bounds what it asks of one provider counts the call until this settles. Not called for a
+   * call refused before a provider was asked.
+   */
+  readonly onWork?: (ended: Promise<void>) => void
+  /**
    * Where the lines the provider says of what it is doing go, when this call serves a page load someone watches. Only the first call of a chain has one: a
    * call made inside it (a `parent` is given) serves the same load but is not the step the person reads, and its lines are not that step's.
    */

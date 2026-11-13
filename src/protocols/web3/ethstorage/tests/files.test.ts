@@ -262,7 +262,7 @@ describe('what a page may ask of EthStorage', () => {
     expect((await pending).code).toBe('aborted')
   })
 
-  it('withdraws the request for a piece when the call that asked for the file is cancelled, and asks for no other', async () => {
+  it('withdraws the request for a piece when the call that asked for the file is cancelled and no other call comes in the grace period, and asks for no other', async () => {
     const pieces = Array.from({ length: 8 }, (_, seed) => bytesOf(30, seed))
     let reached = 0
     let withdrawn = 0
@@ -270,7 +270,7 @@ describe('what a page may ask of EthStorage', () => {
       reached++
       init.signal?.addEventListener('abort', () => { withdrawn++; reject(new DOMException('aborted', 'AbortError')) })
     })
-    const setup = setupFiles({ 'a.bin': stored(pieces) }, ethstorageOver(hang))
+    const setup = setupFiles({ 'a.bin': stored(pieces) }, ethstorageOver(hang), { graceMs: 30 })
     const mount = await open(setup.client, STORE)
     const call = new AbortController()
     const pending = failed(setup.client.read(mount, '/a.bin', '', 0, 1000, { signal: call.signal }))
@@ -278,6 +278,8 @@ describe('what a page may ask of EthStorage', () => {
     call.abort()
     expect((await pending).code).toBe('aborted')
     await new Promise((resolve) => { setTimeout(resolve, 10) })
+    expect(withdrawn).toBe(0)
+    await new Promise((resolve) => { setTimeout(resolve, 60) })
     expect(withdrawn).toBe(reached)
     expect(reached).toBeLessThanOrEqual(ETHSTORAGE_LIMITS.chunksAtOnce)
   })

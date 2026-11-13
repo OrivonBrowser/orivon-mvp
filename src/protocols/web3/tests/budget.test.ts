@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ByteBudget } from '../budget.js'
 import { LIMITS } from '../limits.js'
 import { Memo } from '../memo.js'
+import type { Turns } from '../memo.js'
 import { failure } from './synthetic.test-helpers.js'
 
 const forever = new AbortController().signal
@@ -77,7 +78,72 @@ describe('a budget over the memos of several mounts', () => {
   })
 })
 
+describe('a budget that lets a value give up its bytes before it is dropped', () => {
+  /** A value whose bytes can be shed while its place stays: it costs `PLACES` after. */
+  const PLACES = 20
+  interface Sheddable { bytes: number }
+  const sheddableMemo = (budget: ByteBudget): Memo<Sheddable> => new Memo<Sheddable>(64, Infinity, (value) => value.bytes, budget, { shed: (value) => { value.bytes = PLACES } })
+
+  it('sheds the entries used longest ago before it drops any, and keeps the one just added whole', async () => {
+    const budget = new ByteBudget(cost(100) + cost(PLACES) + 10)
+    const memo = sheddableMemo(budget)
+    const first: Sheddable = { bytes: 100 }
+    const second: Sheddable = { bytes: 100 }
+    await memo.get('a', forever, () => Promise.resolve(first))
+    await memo.get('b', forever, () => Promise.resolve(second))
+    expect(first.bytes).toBe(PLACES)
+    expect(second.bytes).toBe(100)
+    expect(budget.held).toBe(cost(PLACES) + cost(100))
+    expect(await memo.get('a', forever, () => Promise.reject(new Error('made again')))).toBe(first)
+  })
+
+  it('drops the shed entries too, the oldest first, when giving up their bytes was not enough', async () => {
+    const budget = new ByteBudget(2 * cost(PLACES) + 10)
+    const memo = sheddableMemo(budget)
+    const made: string[] = []
+    const make = (key: string) => (): Promise<Sheddable> => { made.push(key); return Promise.resolve({ bytes: 100 }) }
+    await memo.get('a', forever, make('a'))
+    await memo.get('b', forever, make('b'))
+    await memo.get('c', forever, make('c'))
+    expect(budget.held).toBeLessThanOrEqual(2 * cost(PLACES) + 10 + cost(100))
+    await memo.get('a', forever, make('a'))
+    expect(made).toEqual(['a', 'b', 'c', 'a'])
+  })
+
+  it('counts a value again as what it holds now once it was measured', async () => {
+    const budget = new ByteBudget(10 * cost(100))
+    const memo = sheddableMemo(budget)
+    const value: Sheddable = { bytes: 10 }
+    await memo.get('a', forever, () => Promise.resolve(value))
+    expect(budget.held).toBe(cost(10))
+    value.bytes = 500
+    memo.measure('a')
+    expect(budget.held).toBe(cost(500))
+    memo.measure('missing')
+    expect(budget.held).toBe(cost(500))
+  })
+})
+
+describe('a memo\'s own bound is met before the budget it shares is asked', () => {
+  it('drops this memo\'s oldest answer rather than another memo\'s, when the memo itself is over its bound', async () => {
+    const budget = new ByteBudget(2 * cost(40) + 10)
+    const other = bytesMemo(budget)
+    const own = bytesMemo(budget, cost(40) + 10)
+    const { made, make } = maker()
+    await other.get('x', forever, make('x', 40))
+    await own.get('a', forever, make('a', 40))
+    await own.get('b', forever, make('b', 40))
+    await other.get('x', forever, make('x', 40))
+    expect(made).toEqual(['x', 'a', 'b'])
+  })
+})
+
 describe('work shared by the callers that wait for it', () => {
+  const GRACE = 1_000
+
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
   /** Work that ends when told to, and says whether it was. */
   function hanging () {
     const state = { started: 0, stopped: 0 }
@@ -88,6 +154,8 @@ describe('work shared by the callers that wait for it', () => {
     return { state, make }
   }
 
+  const memoWith = (options: { readonly maxParked?: number } = {}): Memo<Uint8Array, string> => new Memo<Uint8Array, string>(64, Infinity, (value) => value.length, undefined, { graceMs: GRACE, ...options })
+
   it('starts nothing for a caller that has already given up', async () => {
     const memo = bytesMemo()
     const gone = new AbortController()
@@ -97,8 +165,8 @@ describe('work shared by the callers that wait for it', () => {
     expect(state.started).toBe(0)
   })
 
-  it('goes on while one caller still waits, and stops when the last has given up', async () => {
-    const memo = bytesMemo()
+  it('goes on while one caller still waits, parks the work when the last has given up, and stops it once the grace period passes', async () => {
+    const memo = memoWith()
     const { state, make } = hanging()
     const one = new AbortController()
     const two = new AbortController()
@@ -110,26 +178,154 @@ describe('work shared by the callers that wait for it', () => {
     expect(state.stopped).toBe(0)
     two.abort()
     expect((await second).code).toBe('aborted')
+    await vi.advanceTimersByTimeAsync(GRACE - 1)
+    expect(state.stopped).toBe(0)
+    await vi.advanceTimersByTimeAsync(1)
     expect(state.stopped).toBe(1)
   })
 
-  it('asks again for what its last caller gave up on', async () => {
-    const memo = bytesMemo()
-    const { state, make } = hanging()
+  it('gives a read that comes in the grace period the work its last reader left, and asks again only after the period', async () => {
+    const memo = memoWith()
+    let finish: (value: Uint8Array) => void = () => undefined
+    let started = 0
+    const make = (): Promise<Uint8Array> => new Promise((resolve) => { started++; finish = resolve })
     const gone = new AbortController()
     const first = failure(memo.get('a', gone.signal, make))
     gone.abort()
     await first
-    void memo.get('a', forever, make).catch(() => undefined)
-    expect(state.started).toBe(2)
+    await vi.advanceTimersByTimeAsync(GRACE - 1)
+    const retry = memo.get('a', forever, make)
+    await vi.advanceTimersByTimeAsync(5 * GRACE)
+    finish(new Uint8Array(3))
+    expect((await retry).length).toBe(3)
+    expect(started).toBe(1)
+
+    const left = new AbortController()
+    const again = failure(memo.get('b', left.signal, make))
+    left.abort()
+    await again
+    await vi.advanceTimersByTimeAsync(GRACE)
+    void memo.get('b', forever, make).catch(() => undefined)
+    expect(started).toBe(3)
   })
 
-  it('stops the work still under way when the memo is cleared', async () => {
-    const memo = bytesMemo()
+  it('keeps what a work finished while it was parked, so the next read is answered from it', async () => {
+    const memo = memoWith()
+    let finish: (value: Uint8Array) => void = () => undefined
+    let started = 0
+    const make = (): Promise<Uint8Array> => new Promise((resolve) => { started++; finish = resolve })
+    const gone = new AbortController()
+    const first = failure(memo.get('a', gone.signal, make))
+    gone.abort()
+    await first
+    finish(new Uint8Array(7))
+    await vi.advanceTimersByTimeAsync(10 * GRACE)
+    expect((await memo.get('a', forever, make)).length).toBe(7)
+    expect(started).toBe(1)
+  })
+
+  it('stops the work still under way when the memo is cleared, parked or not', async () => {
+    const memo = memoWith()
     const { state, make } = hanging()
     const waiting = memo.get('a', forever, make).catch(() => 'stopped')
     memo.clear()
     expect(await waiting).toBe('stopped')
     expect(state.stopped).toBe(1)
+
+    const gone = new AbortController()
+    const parked = failure(memo.get('b', gone.signal, make))
+    gone.abort()
+    await parked
+    memo.clear()
+    expect(state.stopped).toBe(2)
+  })
+
+  it('stops the work parked longest ago when more are parked than a memo keeps', async () => {
+    const memo = memoWith({ maxParked: 2 })
+    const { state, make } = hanging()
+    for (const key of ['a', 'b', 'c']) {
+      const gone = new AbortController()
+      const waiting = failure(memo.get(key, gone.signal, make))
+      gone.abort()
+      await waiting
+    }
+    expect(state.started).toBe(3)
+    expect(state.stopped).toBe(1)
+  })
+
+  describe('what parked work sends', () => {
+    it('asks the newest reader, so a retry that comes in the grace period is the one that carries what is left', async () => {
+      const memo = memoWith()
+      const through: string[] = []
+      let release: () => void = () => undefined
+      const hold = new Promise<void>((resolve) => { release = resolve })
+      const make = async (_work: AbortSignal, turns: Turns<string>): Promise<Uint8Array> => {
+        through.push((await turns()).via)
+        await hold
+        through.push((await turns()).via)
+        return new Uint8Array(1)
+      }
+      const gone = new AbortController()
+      const first = failure(memo.get('a', gone.signal, make, 'first'))
+      await vi.advanceTimersByTimeAsync(0)
+      gone.abort()
+      await first
+      release()
+      await vi.advanceTimersByTimeAsync(10)
+      expect(through).toEqual(['first'])
+      const retry = memo.get('a', forever, make, 'retry')
+      await vi.advanceTimersByTimeAsync(0)
+      expect((await retry).length).toBe(1)
+      expect(through).toEqual(['first', 'retry'])
+    })
+
+    it('holds a request until a reader comes, and ends it aborted when the grace period passes with none', async () => {
+      const memo = memoWith()
+      const outcome: string[] = []
+      let proceed: () => void = () => undefined
+      const gate = new Promise<void>((resolve) => { proceed = resolve })
+      const make = async (_work: AbortSignal, turns: Turns<string>): Promise<Uint8Array> => {
+        await gate
+        try {
+          await turns()
+          outcome.push('sent')
+        } catch (error) {
+          outcome.push((error as { code?: string }).code ?? 'other')
+          throw error
+        }
+        return new Uint8Array(0)
+      }
+      const gone = new AbortController()
+      const first = failure(memo.get('a', gone.signal, make, 'first'))
+      gone.abort()
+      await first
+      proceed()
+      await vi.advanceTimersByTimeAsync(GRACE - 1)
+      expect(outcome).toEqual([])
+      await vi.advanceTimersByTimeAsync(1)
+      expect(outcome).toEqual(['aborted'])
+    })
+
+    it('tells a reader that left apart from the others, so a request it carried can be sent again', async () => {
+      const memo = memoWith()
+      const lefts: boolean[] = []
+      let release: () => void = () => undefined
+      const hold = new Promise<void>((resolve) => { release = resolve })
+      const make = async (_work: AbortSignal, turns: Turns<string>): Promise<Uint8Array> => {
+        const turn = await turns()
+        await hold
+        lefts.push(turn.left.aborted)
+        return new Uint8Array(0)
+      }
+      const gone = new AbortController()
+      const first = failure(memo.get('a', gone.signal, make, 'first'))
+      await vi.advanceTimersByTimeAsync(0)
+      const second = memo.get('a', forever, make, 'second')
+      gone.abort()
+      await first
+      release()
+      await second
+      expect(lefts).toEqual([true])
+    })
   })
 })
