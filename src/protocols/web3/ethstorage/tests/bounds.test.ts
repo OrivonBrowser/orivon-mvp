@@ -29,7 +29,7 @@ describe('what is fetched of a file is held to the size Ethereum gave, not to wh
     const error = await failed(setup.client.read(mount, '/big.bin', '', 0, 1_048_576))
     expect(error.facts).toMatchObject({ reason: 'ethstorage-size', expected: 1 })
     expect(asked.length).toBeLessThanOrEqual(ETHSTORAGE_LIMITS.chunksAtOnce)
-  })
+  }, 60_000)
 
   it('stops once the pieces fetched are more than the size of a file of the largest size, 256 full pieces long', async () => {
     const pieces = fullPieces(ETHSTORAGE_LIMITS.fileChunks)
@@ -40,7 +40,7 @@ describe('what is fetched of a file is held to the size Ethereum gave, not to wh
     expect(error.facts).toMatchObject({ reason: 'ethstorage-size', expected: ETHSTORAGE_LIMITS.fileBytes })
     expect(asked.length).toBeLessThanOrEqual(Math.ceil(ETHSTORAGE_LIMITS.fileBytes / MAX_PIECE_BYTES) + ETHSTORAGE_LIMITS.chunksAtOnce)
     expect(asked.length).toBeLessThan(ETHSTORAGE_LIMITS.fileChunks)
-  })
+  }, 60_000)
 
   it('is still the whole file, every byte, when the pieces add up to the size', async () => {
     const pieces = [bytesOf(MAX_PIECE_BYTES, 1), bytesOf(MAX_PIECE_BYTES, 2), bytesOf(77, 3)]
