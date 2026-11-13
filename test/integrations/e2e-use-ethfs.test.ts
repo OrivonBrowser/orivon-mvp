@@ -110,12 +110,18 @@ it('[app:ethfs-0-1-write-needs-its-group] holds the upload functions only for a 
   expect(ethfs.sent).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
-it('[app:eth-0-1-series-signing-is-not-offered-to-a-page] gives no page the signing of a series, whichever groups of ETH_0_1 it holds', async () => {
-  const wallet = await site('ethfs-wallet', ['addresses', 'sign'], 'ETH_0_1')
-  const handle = await runCode(wallet.server, wallet.view, 'ETH_0_1', [{ fn: 'signTransactions', args: [[]] }], { groups: wallet.groups })
+it('[app:eth-0-1-series-signing-is-not-offered-to-a-page] [app:eth-0-1-series-group-is-answered-by-the-browser] gives no page the signing of a series, whichever groups of ETH_0_1 it holds, and answers the series group it can be given', async () => {
+  const wallet = await site('ethfs-wallet', ['addresses', 'sign', 'series'], 'ETH_0_1')
+  const handle = await runCode(wallet.server, wallet.view, 'ETH_0_1', [
+    { fn: 'signTransactions', args: [[]] },
+    { fn: 'sendSeries', args: [{ chainId: 1, steps: [] }] },
+    { fn: 'seriesStatus', args: ['0'] },
+    { fn: 'seriesCancel', args: ['0'] }
+  ], { groups: wallet.groups })
   expect(handle.functions).toContain('signMessage')
+  expect(handle.functions).toEqual(expect.arrayContaining(['sendSeries', 'seriesStatus', 'seriesCancel']))
   expect(handle.functions).not.toContain('signTransactions')
-  expect(handle.steps).toEqual([{ ok: false, code: 'absent' }])
+  expect(steps(handle).map((step) => step.ok ? step.value : step.code)).toEqual(['absent', 'invalid', null, false])
   expect(await confirmGone(app)).toBe(true)
   expect(ethfs.sent).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
