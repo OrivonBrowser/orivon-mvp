@@ -196,7 +196,7 @@ body[data-overlay='confirm-sheet'] .cs:has(.cs-pay) .cs-facts { flex: none; }
 /* A series: every step as a card with a stripe in its own risk colour, the shell's lines in plain type, the request's rows in the dashed monospace box and the site's
    words in a dashed box under a caption of their own. The totals above keep their height whole and the steps are what scrolls (as a payment's routes are). */
 body[data-overlay='confirm-sheet'] .cs:has(.cs-series) .cs-facts { flex: none; }
-body[data-overlay='confirm-sheet'] .cs-series { display: flex; flex-direction: column; gap: 8px; }
+body[data-overlay='confirm-sheet'] .cs-series { display: flex; flex-direction: column; gap: 8px; padding-right: 8px; }
 body[data-overlay='confirm-sheet'] .cs-series > * { flex: none; }
 body[data-overlay='confirm-sheet'] .cs-sstep-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
 body[data-overlay='confirm-sheet'] .cs-sstep { display: flex; flex-direction: column; gap: 6px; padding: 8px 10px 10px; border: 1px solid var(--wborder); border-left: 4px solid var(--wrisk-low-fg); border-radius: 8px; background: var(--wsurface); }
@@ -212,7 +212,7 @@ body[data-overlay='confirm-sheet'] .cs-sstep-risk .icon { width: 12px; height: 1
 body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='medium'] .cs-sstep-risk { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
 body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='high'] .cs-sstep-risk { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
 body[data-overlay='confirm-sheet'] .cs-sstep[data-risk='severe'] .cs-sstep-risk { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
-body[data-overlay='confirm-sheet'] .cs-sstep-score { font-size: 12px; font-weight: 600; color: var(--wink-dim); overflow-wrap: anywhere; }
+body[data-overlay='confirm-sheet'] .cs-sstep-meta { display: flex; flex-wrap: wrap; gap: 0 14px; font-size: 12px; font-weight: 600; color: var(--wink-dim); overflow-wrap: anywhere; }
 body[data-overlay='confirm-sheet'] .cs-sstep .cs-rows { font-size: 12.5px; }
 body[data-overlay='confirm-sheet'] .cs-sstep .cs-payload-rows { font-size: 12px; }
 body[data-overlay='confirm-sheet'] .cs-site-words { margin: 0; overflow-wrap: anywhere; }

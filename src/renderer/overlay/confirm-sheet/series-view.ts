@@ -20,8 +20,7 @@ const siteWords = (caption: string, words: string): HTMLElement =>
 
 function stepItem (step: SeriesStepView, of: number): HTMLElement {
   const name = stepName(step.number, of)
-  // The gas limit is the shell's row, after the ones the decoder read from the step's bytes.
-  const shellRows: ConfirmRow[] = [...step.facts.rows.filter((row) => row.payload !== true), { label: GAS_LABEL, value: step.gas }]
+  const shellRows = step.facts.rows.filter((row) => row.payload !== true)
   const payloadRows = step.facts.rows.filter((row) => row.payload === true)
   const risk = h('span', { className: 'cs-sstep-risk', title: riskWordOf(step.risk) }, step.risk === 'severe' ? stopIcon() : null, riskWordOf(step.risk))
   const item = h('li', { className: 'cs-sstep', ariaLabel: `${name}: ${step.facts.headline}` },
@@ -29,9 +28,9 @@ function stepItem (step: SeriesStepView, of: number): HTMLElement {
       h('span', { className: 'cs-sstep-num', title: name }, String(step.number)),
       h('p', { className: 'cs-sstep-headline' }, step.facts.headline),
       risk),
-    h('p', { className: 'cs-sstep-score' }, ...withQualifier(stepScoreText(step.score))),
+    h('p', { className: 'cs-sstep-meta' }, h('span', { className: 'cs-sstep-score' }, ...withQualifier(stepScoreText(step.score))), h('span', { className: 'cs-sstep-gas' }, `${GAS_LABEL} ${step.gas}`)),
     step.facts.chips.length === 0 ? null : h('ul', { className: 'cs-chips' }, ...step.facts.chips.map((chip) => h('li', { className: `cs-chip ${chip.kind}` }, chip.kind === 'danger' ? stopIcon() : null, chip.text))),
-    rowList(shellRows, 'cs-rows'),
+    shellRows.length === 0 ? null : rowList(shellRows, 'cs-rows'),
     step.explained === undefined ? null : explainBlock(step.explained, true),
     payloadRows.length === 0 ? null : h('div', { className: 'cs-payload' }, h('p', { className: 'cs-payload-caption' }, 'From the request'), rowList(payloadRows, 'cs-rows cs-payload-rows')),
     step.label === undefined ? null : siteWords(SITE_STEP_CAPTION, step.label),
