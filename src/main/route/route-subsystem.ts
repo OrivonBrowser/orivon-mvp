@@ -41,6 +41,7 @@ import { readKdeSettings } from './proxy-mirror/read-kde-files.js'
 import { readGnomeSettings, readMacosSettings, readWindowsSettings } from './proxy-mirror/run-readers.js'
 import { sourceOf } from './proxy-mirror/settings-source.js'
 import { askHolderOfCopy } from './system-code.js'
+import { startProxyConfig } from './start-proxy.js'
 import { guardOfSession, namesVerifierHost, rootDotBypassRules, routedBypassRules, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
@@ -111,6 +112,8 @@ export const routeSubsystem: Subsystem = {
     // Before any session is made: the folder a session opens is moved first, and the choice is not guessed when the settings cannot be read.
     migrateRouteKinds(store, () => moveNymProfileToProxy(userData), settingsFileProblem(join(userData, 'settings.json')) === undefined)
     const isolationSecret = profileIsolationSecret(userData)
+    // A proxy the start itself names outranks the computer's setting in Chromium, so it is the config a session that follows the system is given, read once; a session set to the system's would read the computer's instead.
+    const startProxy = startProxyConfig(app.commandLine)
     // Set below, once the sessions it asks exist; until then, and wherever the system's settings cannot be copied, a session that follows the system is on its own config.
     let proxyMirror: ProxyMirror | undefined
     // The name relay while one runs; the controller sets the sessions that follow the system to its config and answers its listener's challenge.
@@ -162,7 +165,7 @@ export const routeSubsystem: Subsystem = {
         ownProxy: hasOwnProxy,
         followsSystem,
         deadEnd: deadEndRule,
-        systemConfig: () => proxyMirror?.config() ?? { mode: 'system' },
+        systemConfig: () => startProxy ?? proxyMirror?.config() ?? { mode: 'system' },
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,
         embedPartition: embedPartitionFor,
