@@ -185,6 +185,29 @@ describe('opening the links of a scheme an app takes', () => {
     expect(stateOf(TG)).toBe('on')
   })
 
+  it('asks, naming an app on this computer, when the system cannot say which program opens the scheme: a missing tool never lets the row take the links unasked', async () => {
+    const cannotSay = async (): Promise<string | undefined> => { throw new Error('xdg-mime: not found') }
+    const { replace, ask, asked, stateOf } = setup(idleRows(), { systemApp: cannotSay })
+    expect(await replace.use(TG, ask)).toEqual({ ok: true })
+    expect(asked[0]?.title).toBe('Open tg: links in the browser with Telegram on the web (site.example)?')
+    expect(asked[0]?.message).toContain('Now tg: links open in an app on this computer.')
+    expect(stateOf(TG)).toBe('on')
+    const declined = setup(idleRows(), { systemApp: cannotSay }, pressed(0))
+    expect(await declined.replace.use(TG, declined.ask)).toMatchObject({ ok: false, reason: 'declined', detail: 'tg: links stay with an app on this computer.' })
+    expect(declined.stateOf(TG)).toBe('idle')
+  })
+
+  it('asks, naming the browser asking each time, when that is what the person has for the scheme', async () => {
+    const { replace, ask, asked, stateOf } = setup(seeded(askEachTimeRow('tg'), installed(telegram, 'tg', ORIGIN, { idle: true })))
+    expect(await replace.use(TG, ask)).toEqual({ ok: true })
+    expect(asked[0]?.message).toContain('Now tg: links open in the app you choose each time.')
+    expect(asked[0]?.doublePressNote).toContain('tg: links would stop opening in the app you choose each time.')
+    expect(stateOf(TG)).toBe('on')
+    const kept = setup(seeded(askEachTimeRow('tg'), installed(telegram, 'tg', ORIGIN, { idle: true })), {}, pressed(0))
+    expect(await kept.replace.use(TG, kept.ask)).toMatchObject({ ok: false, reason: 'declined' })
+    expect(kept.stateOf(TG)).toBe('idle')
+  })
+
   it('asks nothing for a scheme no app takes, and nothing of a row that already opens its scheme', async () => {
     const free = setup(idleRows(), { systemApp })
     expect(await free.replace.use(TG_OTHER, free.ask)).toEqual({ ok: true })

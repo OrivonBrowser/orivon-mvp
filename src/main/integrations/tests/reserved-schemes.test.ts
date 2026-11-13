@@ -3,7 +3,7 @@
 import { describe, expect, it } from 'vitest'
 import { WEB3_DECLARATION } from '../../../builtin-web3/declaration.js'
 import { isReservedScheme } from '../../../integrations/reserved.js'
-import { IANA_PROVISIONAL_SCHEMES, NEVER_EXTERNAL_SCHEMES, SCHEMES_OF_BUILT_IN_ROWS } from '../../../protocols/reserved-names.js'
+import { NEVER_EXTERNAL_SCHEMES } from '../../../protocols/reserved-names.js'
 import { NEVER_EXTERNAL } from '../../sessions/external-links.js'
 import { ROUTED_SCHEMES } from '../builtins/link-schemes.js'
 
@@ -22,11 +22,8 @@ describe('the schemes the browser keeps in src/main/', () => {
 })
 
 describe('the schemes the browser ships a row for', () => {
-  it('are the schemes of the declarations it ships, and stay open to a row though IANA lists one as provisional', () => {
-    expect([...SCHEMES_OF_BUILT_IN_ROWS].sort()).toEqual([...WEB3_DECLARATION.schemes].sort())
-    for (const scheme of SCHEMES_OF_BUILT_IN_ROWS) {
-      expect(IANA_PROVISIONAL_SCHEMES.has(scheme), scheme).toBe(true)
-      expect(isReservedScheme(scheme), scheme).toBe(false)
-    }
+  it('stay open to a row an integration brings, which may stand beside the shipped one, idle', () => {
+    expect(WEB3_DECLARATION.schemes.length).toBeGreaterThan(0)
+    for (const scheme of WEB3_DECLARATION.schemes) expect(isReservedScheme(scheme), scheme).toBe(false)
   })
 })

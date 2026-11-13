@@ -2,7 +2,8 @@
 // links: its row is a candidate beside "Ask each time", which stays the one in use, so a link of the scheme asks which program opens it,
 // naming the site. Opening the link with the site shows the site and hands it that link; making its row the default sends every later
 // link there with no question, and making "Ask each time" the default asks again. A scheme a protocol serves as an address is no link
-// scheme for apps any more: its group says the browser opens it through Protocols. The sites are the fixtures of
+// scheme for apps any more: the protocol asks before it takes the links a scheme that asks each time has, and once the person says so its
+// group says the browser opens it through Protocols. The sites are the fixtures of
 // test/apps/integrations/fixture-link-scheme/ and fixture-protocol/, and the links come from an ordinary loopback page.
 // NOTHING LAUNCHES: the system's openers are stubs on PATH that record their argument.
 //
@@ -192,6 +193,13 @@ it('[app:scheme-link-installed-site-takes-links] a site that declares a link sch
       await startInstall(app, ORIGIN_A)
       await waitQuestion(app, 90_000)
       await answerQuestion(app, 'Add to browser')
+      // The scheme asks which program opens a link, so the protocol waits idle until the person says its row may take the links instead.
+      const taking = await waitQuestion(app, 90_000)
+      await taking.waitForSelector('.q:not(.arming)')
+      const takeWords = await readQuestion(taking)
+      check(`the protocol asks before it takes the links the scheme asks about (${JSON.stringify([takeWords.title, takeWords.message])})`,
+        takeWords.title === `Open fixproto: links in the browser with ${NAME_A} (${SITE_A})?` && takeWords.message.includes('Now fixproto: links open in the app you choose each time.'))
+      await answerQuestion(app, `Open with ${NAME_A} (${SITE_A})`)
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 3, 90_000)).toBe(true)
       check(`both are added (${JSON.stringify((await installedOutcomes(app)).map((each) => each.outcome))})`, (await installedOutcomes(app)).every((each) => each.outcome === 'installed'))
       await openIntegrations(app, chrome, '/type/link-scheme')
