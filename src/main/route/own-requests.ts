@@ -21,10 +21,10 @@ export interface OwnRequests {
   /** A request made in a session that follows the system's proxy, for an origin set to off. */
   readonly direct: OwnFetch
   /**
-   * What reads a name the name front carries: `carries` says whether the router puts a URL's host on the integration path, and `fetch` is a request in the
+   * What reads a name the name front carries: `carries` says whether the router puts a URL's host on the integration path, and `signedIn` is a request in the
    * default session that answers the name front's sign-in itself. Absent before routes run.
    */
-  readonly names?: { readonly carries: (url: string) => boolean, readonly fetch: OwnFetch }
+  readonly names?: { readonly carries: (url: string) => boolean, readonly signedIn: OwnFetch }
   /** That session, for a caller that makes its own requests with `net.request`. */
   readonly directSession: () => object
   /**
@@ -160,7 +160,7 @@ async function carryingOnion (onion: boolean, current: OwnRequests, origin: stri
 export function fetchSigningInToNames (plain: OwnFetch): OwnFetch {
   return async (url, init) => {
     const names = source?.names
-    return await (names?.carries(url) === true ? names.fetch : plain)(url, init)
+    return await (names?.carries(url) === true ? names.signedIn : plain)(url, init)
   }
 }
 

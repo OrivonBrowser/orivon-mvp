@@ -220,7 +220,7 @@ describe('a read of a name the name front carries', () => {
   const carries = (url: string): boolean => new URL(url).hostname.endsWith('.eth')
 
   it('is made with the request that answers the front\'s sign-in, and any other URL with the one it was given', async () => {
-    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, names: { carries, fetch: signedIn } })
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, names: { carries, signedIn } })
     const init = { redirect: 'follow' } as const
     expect(await (await fetchSigningInToNames(ordinary)('https://scores.eth/score/provider.json', init)).text()).toBe('signed in')
     expect(signedIn).toHaveBeenCalledWith('https://scores.eth/score/provider.json', init)

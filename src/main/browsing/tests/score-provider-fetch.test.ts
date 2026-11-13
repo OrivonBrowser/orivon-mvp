@@ -128,7 +128,7 @@ describe('netFetchJson, for a provider the verifier serves', () => {
   it('is read by a request that signs in to the name front when the router puts the name on the integration path, since the default fetch ends at the front\'s 407', async () => {
     resolveProxy.mockResolvedValue('DIRECT')
     const signedIn = vi.fn(async () => new Response('{"a":2}', { status: 200 }))
-    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel: signedIn, direct: signedIn, directSession: () => ({}), names: { carries: () => true, fetch: signedIn } })
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel: signedIn, direct: signedIn, directSession: () => ({}), names: { carries: () => true, signedIn } })
 
     expect(await netFetchJson('https://scores-front.eth/provider.json')).toEqual({ kind: 'ok', body: { a: 2 } })
 
