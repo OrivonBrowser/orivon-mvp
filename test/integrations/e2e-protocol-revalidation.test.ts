@@ -63,7 +63,7 @@ it('[app:protocol-revalidated-page-stays-its-rows-own] a page a row serves keeps
       await waitQuestion(app, 90_000)
       await answerQuestion(app, 'Add to browser')
       await waitQuestion(app, 90_000)
-      await answerQuestion(app, `Open with ${NAME_B}`)
+      await answerQuestion(app, `Open with ${NAME_B} (${SITE_B})`)
       check(`the second row is now the scheme's row (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'idle'], [NAME_B, 'fixproto', 'on']]), 60_000))
       const shown = findViewShowing(app, chrome, `${HELLO}/`) as Page
       await shown.reload()
