@@ -13,8 +13,10 @@ vi.mock('electron', () => ({
   session: { fromPartition: vi.fn(() => fakeInternal) }
 }))
 
-const { installInternalSession } = await import('../internal-session.js')
+const { installInternalSession, registerInternalScheme } = await import('../internal-session.js')
 const { webRequestOwnerFor } = await import('../../sessions/web-request-owner.js')
+const { isFixedReservedScheme } = await import('../../../protocols/reserved-names.js')
+const { protocol } = await import('electron')
 
 describe('installInternalSession -- the session\'s listener is the module\'s own', () => {
   it('stays in place when the web-request owner is given a handler, or loses one, later: the owner never calls Electron for the event the module sets', () => {
@@ -26,5 +28,14 @@ describe('installInternalSession -- the session\'s listener is the module\'s own
     guard.remove()
 
     expect(fakeInternal.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('registerInternalScheme -- the schemes Orivon registers with Electron are schemes no integration may claim', () => {
+  it('registers crx, and every scheme it registers is reserved', () => {
+    registerInternalScheme()
+    const registered = (vi.mocked(protocol.registerSchemesAsPrivileged).mock.calls[0]?.[0] ?? []).map((entry) => entry.scheme)
+    expect(registered).toContain('crx')
+    for (const scheme of registered) expect(isFixedReservedScheme(scheme), scheme).toBe(true)
   })
 })

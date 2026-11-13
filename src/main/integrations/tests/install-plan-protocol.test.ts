@@ -28,9 +28,28 @@ describe('a protocol in a plan', () => {
     expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends', optional: false }])
   })
 
-  it('names four schemes and counts the rest', async () => {
-    const plan = await planOf([protocol(['aa', 'bb', 'cc', 'dd', 'ee', 'ff'])])
-    expect(plan.items[0]?.grants[0]?.words).toBe('Serves the pages of aa://, bb://, cc://, dd:// and 2 more addresses in your browser, with no check by Orivon of what it sends')
+  it('names every scheme it lists in the question, the fifth and the last of them as the first', async () => {
+    const plan = await planOf([protocol(['fixproto', 'docs', 'wiki', 'media', 'hidden', 'tg', 'zoommtg', 'steamgames'])])
+    const words = plan.items[0]?.grants[0]?.words ?? ''
+    for (const scheme of ['fixproto', 'docs', 'wiki', 'media', 'hidden', 'tg', 'zoommtg', 'steamgames']) expect(words, scheme).toContain(`${scheme}://`)
+    expect(words).not.toMatch(/\bmore\b/)
+    expect(plan.items[0]?.refusals).toEqual([])
+  })
+
+  it('lists no more schemes than the question reads in full, and says so in words when it lists more', async () => {
+    const plan = await planOf([protocol(['xa', 'xb', 'xc', 'xd', 'xe', 'xf', 'xg', 'xh', 'xi'])])
+    const refusals = plan.items[0]?.refusals ?? []
+    expect(refusals.map((refusal) => refusal.code)).toEqual(['too-many-schemes'])
+    expect(refusals[0]?.words).toBe('Fix lists 9 address schemes, and an integration may list at most 8, so that the question that asks about them can name each one.')
+    expect(await codesOf(protocol(['xa', 'xb', 'xc', 'xd', 'xe', 'xf', 'xg', 'xh']))).toEqual([])
+  })
+
+  it('is refused for too many schemes on the fly and at an update as it is at an install', () => {
+    const { deps } = planDeps(manifestRead(undefined))
+    const context = { origin: ORIGIN, entries: [], standards: deps.standards, revocationFor: () => undefined }
+    const nine = ['xa', 'xb', 'xc', 'xd', 'xe', 'xf', 'xg', 'xh', 'xi']
+    expect(checkDeclaration(protocol(nine), context).map((refusal) => refusal.code)).toEqual(['too-many-schemes'])
+    expect(checkDeclaration(protocol(nine), { ...context, onTheFly: true }).map((refusal) => refusal.code)).toEqual(['too-many-schemes'])
   })
 
   it('is runnable hosted as a page or as a component, and in no other way', async () => {
@@ -50,7 +69,7 @@ describe('a protocol in a plan', () => {
 })
 
 describe('the schemes a protocol may claim', () => {
-  it.each(['https', 'http', 'data', 'file', 'about', 'blob', 'mailto', 'chrome', 'orivon', 'orivonid', 'devtools', 'javascript', 'magnet', 'bitcoin', 'nostr', 'ftp', 'ws', 'wss', 'tel', 'urn'])('is refused the scheme %s, which the internet or Orivon already uses', async (scheme) => {
+  it.each(['https', 'http', 'data', 'file', 'about', 'blob', 'mailto', 'chrome', 'orivon', 'orivonid', 'devtools', 'javascript', 'magnet', 'bitcoin', 'nostr', 'ftp', 'ws', 'wss', 'tel', 'urn', 'otpauth', 'steam', 'ethereum', 'ssh', 'git', 'crx'])('is refused the scheme %s, which the internet or Orivon already uses', async (scheme) => {
     expect(await codesOf(protocol([scheme]))).toEqual(['reserved-scheme'])
   })
 
@@ -65,7 +84,7 @@ describe('the schemes a protocol may claim', () => {
     expect(refusals[0]?.words).toBe('https is not an address scheme an integration can serve here: the internet or Orivon already uses it.')
   })
 
-  it('may claim a scheme IANA lists as provisional, such as web3', async () => {
+  it('may claim web3, which IANA lists as provisional and which the browser ships a row for', async () => {
     expect(await codesOf(protocol(['web3']))).toEqual([])
   })
 
