@@ -19,6 +19,8 @@ export interface ConnectionSource {
   ask (id: string, waitMs?: number): Promise<void>
   /** What the score providers last settled for `id`: the first provider in the person's order that rated it. */
   known (id: string): ConnectionRating | undefined
+  /** The first provider in the person's order has yet to answer for `id`, so what it says may yet rate content nobody has. A source that cannot tell leaves this out, and nothing is ever pending. */
+  pending? (id: string): boolean
 }
 
 export interface ConnectionLevels {
@@ -38,6 +40,8 @@ export interface ConnectionLevels {
   refreshContent (id: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
   /** Asks the score providers about an installed provider's pinned content, then answers `levelOf`. A curated level, or a provider with no pinned content, asks no one. Never rejects. */
   refresh (providerId: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
+  /** Whether `levelOf` reads "not rated" only because the first score provider has yet to answer for the provider's pinned content: asking again soon may rate it. Asks no one. */
+  pending (providerId: string): boolean
 }
 
 /** The line shown beside a provider: "Connection L2 · Orivon". */
@@ -76,6 +80,16 @@ export function createConnectionLevels (): ConnectionLevels {
     return settled === undefined ? 'not rated' : { level: settled.level, by: settled.by }
   }
 
+  function pending (providerId: string, hops = 0): boolean {
+    if (rated.has(providerId)) return false
+    if (followed.has(providerId)) {
+      const target = followedBy(providerId)
+      return target !== undefined && hops < MAX_FOLLOWED && pending(target, hops + 1)
+    }
+    const id = source?.contentIdOf(providerId)
+    return id !== undefined && settledFor(id) === 'not rated' && source?.pending?.(id) === true
+  }
+
   async function ask (id: string, waitMs: number | undefined): Promise<void> {
     try {
       await source?.ask(id, waitMs)
@@ -107,6 +121,7 @@ export function createConnectionLevels (): ConnectionLevels {
     forget: (providerId) => { rated.delete(providerId); followed.delete(providerId) },
     attach: (next) => { source = next },
     refresh: async (providerId, waitMs) => await refresh(providerId, waitMs),
+    pending: (providerId) => pending(providerId),
     async refreshContent (id, waitMs) {
       await ask(id, waitMs)
       return settledFor(id)

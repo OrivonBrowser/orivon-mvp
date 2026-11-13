@@ -372,6 +372,7 @@ button.rung-help {
 button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(--wink) 8%, transparent); }
 .level-because { margin: 0; font-size: 12px; }
 .level-capped { margin: 0; font-size: 12px; font-weight: 600; }
+.level-answered-by { margin: 0; font-size: 12px; }
 .dev-note {
   margin: 0;
   padding: 7px 10px;

@@ -73,6 +73,8 @@ interface Held {
   readonly decision: NameDecision
   readonly at: number
   readonly spelling: Spelling
+  /** For an `address` decision: the integration rows that could have answered, as the group stood when the front decided. */
+  readonly answerers: readonly string[]
 }
 
 /**
@@ -138,6 +140,18 @@ const decisionKey = (spelling: Extract<Spelling, { readonly key: string }>, rout
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((item) => b.has(item))
 
+/** The integration rows of a group that are on and asked before the chain ends: those above the engine row, up to a row that is stopped or revoked, which ends it. */
+function askedRows (rows: readonly NameRow[]): string[] {
+  const asked: string[] = []
+  for (const row of rows) {
+    if (row.state === 'off') continue
+    if (row.kind === 'engine') break
+    if (row.state !== 'on') break
+    asked.push(row.id)
+  }
+  return asked
+}
+
 export class NameRouter {
   readonly #now: () => number
   readonly #log: (message: string) => void
@@ -145,6 +159,7 @@ export class NameRouter {
   readonly #decisions = new Map<string, Held>()
   /** The rows that were revoked at the last `setGroups`, as `domain`, a line break and the row's id: a row revoked since is a change no path shows. */
   #revoked: ReadonlySet<string> = new Set()
+  #rows: ReadonlyMap<string, readonly NameRow[]> = new Map()
   #sets: Sets = { integration: new Set([ADDRESS_SUFFIX]), engine: new Set(), other: 'engine' }
 
   constructor (options: NameRouterOptions = {}) {
@@ -176,7 +191,7 @@ export class NameRouter {
     }
     const revokedNow = [...revoked].filter((key) => !this.#revoked.has(key)).map((key) => key.slice(0, key.indexOf('\n')))
     this.#revoked = revoked
-    this.#replace({ integration, engine, other })
+    this.#replace({ integration, engine, other }, rowsOf)
     if (revokedNow.length > 0) this.#forgetDecisionsOf(new Set(revokedNow))
   }
 
@@ -197,12 +212,13 @@ export class NameRouter {
    * leaves them: `orivon` is on the integration path whatever the sets say. A decision of a host whose path changed is forgotten; listeners hear of a change.
    */
   setPaths (paths: PathSets): void {
-    this.#replace({ integration: new Set([...paths.integration, ADDRESS_SUFFIX]), engine: new Set(paths.engine), other: paths.other })
+    this.#replace({ integration: new Set([...paths.integration, ADDRESS_SUFFIX]), engine: new Set(paths.engine), other: paths.other }, new Map())
   }
 
-  #replace (after: Sets): void {
+  #replace (after: Sets, rows: ReadonlyMap<string, readonly NameRow[]>): void {
     const before = this.#sets
     this.#sets = after
+    this.#rows = rows
     for (const [key, held] of this.#decisions) if (pathIn(before, held.spelling) !== pathIn(after, held.spelling)) this.#decisions.delete(key)
     if (sameSet(before.integration, after.integration) && sameSet(before.engine, after.engine) && before.other === after.other) return
     for (const listener of [...this.#listeners]) {
@@ -249,7 +265,7 @@ export class NameRouter {
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return
     const key = decisionKey(spelling, route)
     this.#decisions.delete(key)
-    this.#decisions.set(key, { decision, at: this.#now(), spelling })
+    this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [] })
     while (this.#decisions.size > MAX_DECISIONS) {
       const oldest = this.#decisions.keys().next()
       if (oldest.done === true) break
@@ -267,6 +283,30 @@ export class NameRouter {
     if (this.#now() - held.at < DECISION_TTL_MS) return held.decision
     this.#decisions.delete(key)
     return undefined
+  }
+
+  /**
+   * The integration rows that answered `host` with an address on `route`: every row of its group that was on above the engine row when the front decided, since the
+   * answer does not say which of them gave it. One row when a group has one, and every one that could have when it has several. None for a host the front did not
+   * answer with an address, one never decided and one whose decision expired.
+   */
+  answeredBy (host: string, route: DecisionRoute): readonly string[] {
+    const spelling = spell(host)
+    if (spelling.kind !== 'name' && spelling.kind !== 'single') return []
+    const key = decisionKey(spelling, route)
+    const held = this.#decisions.get(key)
+    if (held === undefined || held.decision !== 'address') return []
+    if (this.#now() - held.at >= DECISION_TTL_MS) {
+      this.#decisions.delete(key)
+      return []
+    }
+    return [...held.answerers]
+  }
+
+  #answerersOf (spelling: Spelling): readonly string[] {
+    if (spelling.kind !== 'name') return []
+    const domain = spelling.labels[spelling.labels.length - 1] ?? ''
+    return askedRows(this.#rows.get(domain) ?? this.#rows.get('*') ?? [])
   }
 
   snapshot (): NameRouterSnapshot {

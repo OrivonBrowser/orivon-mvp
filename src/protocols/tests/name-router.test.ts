@@ -334,6 +334,56 @@ describe('the decision of a host', () => {
   })
 })
 
+describe('the rows that answered an address', () => {
+  it('are the integration rows that are on above the engine row of the host\'s own group, as they stood when the front decided', () => {
+    const { router } = rig(group('.com', integration('off-one', 'off'), integration('first'), integration('second'), engine(), integration('below')))
+    router.record('example.com', 'address', undefined)
+    expect(router.answeredBy('example.com', undefined)).toEqual(['first', 'second'])
+    expect(router.answeredBy('EXAMPLE.com.', undefined)).toEqual(['first', 'second'])
+  })
+
+  it('are read from the group of every other name for a domain with no group of its own, and from the domain\'s own group otherwise', () => {
+    const { router } = rig(group('*', integration('star'), engine()), group('.net', integration('net'), engine()))
+    router.record('a.example', 'address', undefined)
+    router.record('a.example.net', 'address', undefined)
+    expect(router.answeredBy('a.example', undefined)).toEqual(['star'])
+    expect(router.answeredBy('a.example.net', undefined)).toEqual(['net'])
+  })
+
+  it('stop at a row that ends the chain, since nothing below it is asked', () => {
+    const { router } = rig(group('*', integration('first'), integration('stopped', 'stopped'), integration('never'), engine()))
+    router.record('example.org', 'address', undefined)
+    expect(router.answeredBy('example.org', undefined)).toEqual(['first'])
+  })
+
+  it('stay what they were when the list changes afterwards, and are kept for the route that asked alone', () => {
+    const { router } = rig(group('*', integration('first'), engine()))
+    router.record('example.org', 'address', 'nym')
+    router.setGroups([group('*', integration('second'), integration('first'), engine())])
+    expect(router.answeredBy('example.org', 'nym')).toEqual(['first'])
+    expect(router.answeredBy('example.org', undefined)).toEqual([])
+  })
+
+  it('are none for a decision that was not an address, for a host never decided and after the decision expires', () => {
+    const { router, advance } = rig(group('*', integration('first'), engine()))
+    router.record('content.example', 'content', undefined)
+    router.record('engine.example', 'engine', undefined)
+    router.record('address.example', 'address', undefined)
+    expect(router.answeredBy('content.example', undefined)).toEqual([])
+    expect(router.answeredBy('engine.example', undefined)).toEqual([])
+    expect(router.answeredBy('unknown.example', undefined)).toEqual([])
+    advance(DECISION_TTL_MS)
+    expect(router.answeredBy('address.example', undefined)).toEqual([])
+  })
+
+  it('are a copy: changing what is read changes nothing the router holds', () => {
+    const { router } = rig(group('*', integration('first'), engine()))
+    router.record('example.org', 'address', undefined);
+    (router.answeredBy('example.org', undefined) as string[]).push('forged')
+    expect(router.answeredBy('example.org', undefined)).toEqual(['first'])
+  })
+})
+
 describe('the snapshot', () => {
   it('holds the three sets and the count of decisions, and never a host', () => {
     const { router } = rig(group('.orv', integration('a')), group('.com', engine()), group('*', integration('x')))

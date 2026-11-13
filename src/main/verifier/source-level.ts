@@ -12,6 +12,10 @@ export function entryIdOfRow (row: string): string {
 export function sourceLevelOf (ctx: { readonly standards: Pick<StandardsService, 'connectionLevels'> | undefined }): SourceLevelFor {
   return async (row, waitMs) => {
     const levels = ctx.standards?.connectionLevels
-    return levels === undefined ? 'not rated' : await levels.refresh(entryIdOfRow(row), waitMs)
+    if (levels === undefined) return 'not rated'
+    const entryId = entryIdOfRow(row)
+    const rating = await levels.refresh(entryId, waitMs)
+    // Nothing yet from a provider that has yet to answer is not the same as nothing from one that did.
+    return rating === 'not rated' && levels.pending(entryId) ? 'pending' : rating
   }
 }

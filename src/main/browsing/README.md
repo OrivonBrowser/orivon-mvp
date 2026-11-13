@@ -89,7 +89,7 @@ nothing is settled), `integrationKnown` reads nothing, since a later provider's 
 `pendingFirst`; once the first has answered, settled or not, a later provider's word shows, and an ask again does not hold it back. The client remembers 2048
 integrations' settled verdicts, more than the 1024 rows a profile stores and the built-ins together and apart from the pages' and the connections', so listing integrations
 never evicts a rating a list is about to ask for again and browsing never evicts an integration's. `../integrations/integration-verdicts.ts` is the one caller: it reads
-these settled and asks in the background.
+these settled and asks in the background. `connectionPending(id, origin)` is the same question for the connection rating of an installed integration's content: true until the provider has answered for that content, settled or not, so a page loaded through an integration the provider is still being asked about is held at a pending cap (`../../trust/website-level.ts`'s `SourceCap.pending`) and never at a settled Level 2.
 
 **No verdict is kept for an operation.** `operation-score.ts` turns the contract an operation
 calls into its `caip10:` identifier (`../../trust/operation-subject.ts`) and asks `mixed-score-client.ts`'s `operationFor`, which asks
