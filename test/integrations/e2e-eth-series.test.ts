@@ -278,8 +278,9 @@ it('[app:eth-0-1-series-stops-where-a-check-fails] sends the first step, skips t
   await confirmSheet()
   const again = await answerAfter(view, next)
   expect(again.ok).toBe(true)
-  expect((await statusUntil(view, (again as { value: Progress }).value.id, (progress) => progress.state !== 'sending')).state).toBe('done')
+  await sentCount(before + 2)
   expect(chain.sent.at(-1)?.nonce).toBe(first + 1)
+  expect((await statusUntil(view, (again as { value: Progress }).value.id, (progress) => progress.state !== 'sending')).state).toBe('done')
   expect(await endLine(id)).toBe('ended failed: 1 of 3 mined')
 }, QA_TEST_TIMEOUT_MS * 2)
 
