@@ -290,6 +290,11 @@ export type {
   PaymentIntegration,
   NetworkNodeIntegration,
   TunnelIntegration,
+  NameCallShape,
+  NameCallArg,
+  NameCallRead,
+  NameCallFunction,
+  NameCallContract,
   NameResolutionIntegration,
   DataGatheringIntegration,
   Web3ScoreIntegration,
@@ -532,10 +537,49 @@ export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
 }
+export type NameCallShape =
+  | 'claim-name'
+  | 'give-name'
+  | 'set-record'
+  | 'clear-record'
+  | 'set-manager'
+  | 'clear-manager'
+  | 'set-primary'
+  | 'clear-primary'
+  | 'prepare-wrap'
+  | 'wrap'
+  | 'unwrap'
+export type NameCallArg =
+  | { readonly role: 'name', readonly as: 'label-bytes32' | 'dns-name' | 'name-string' }
+  | { readonly role: 'key' }
+  | { readonly role: 'account' }
+  | { readonly role: 'token' }
+  | { readonly role: 'value', readonly as: 'address' | 'text' | 'contenthash' | 'bytes32' }
+export interface NameCallRead {
+  readonly signature: string
+  readonly args: readonly ('name' | 'key' | 'signer' | 'token')[]
+  readonly returns: 'address' | 'text' | 'contenthash' | 'bytes32' | 'label-bytes32' | 'dns-name' | 'name-string'
+}
+export interface NameCallFunction {
+  readonly signature: string
+  readonly shape: NameCallShape
+  readonly args: readonly NameCallArg[]
+  readonly now?: NameCallRead
+  readonly nameOf?: NameCallRead
+}
+export interface NameCallContract {
+  readonly chainId: number
+  readonly address: string
+  readonly codeHash: string
+  readonly implementation?: { readonly address: string, readonly codeHash: string }
+  readonly namespace: string
+  readonly functions: readonly NameCallFunction[]
+}
 export interface NameResolutionIntegration extends IntegrationBase {
   readonly type: 'name-resolution'
   readonly namespaces: readonly string[]
   readonly codes?: readonly StandardCode[]
+  readonly contracts?: readonly NameCallContract[]
 }
 export interface DataGatheringIntegration extends IntegrationBase {
   readonly type: 'data-gathering'
