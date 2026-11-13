@@ -91,18 +91,83 @@ describe('a series that goes on after the call that asked', () => {
     expect(sent.map(nonceOf)).toEqual([0])
   })
 
-  it('stops at the next step when the site no longer holds the grant, and says so', async () => {
+  it('stops at the next step when the person removes a remembered grant, and says so', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
     const { sent, gate } = watched(fixture, { open: false })
     const progress = await sendSeries(fixture, seriesOf([transfer(), call()]))
     await settle()
-    fixture.grant.held = false
+    fixture.grant.remove()
     gate.open = true
     const ended = await untilEnds(fixture, progress.id)
     expect(ended.state).toBe('cancelled')
     expect(ended.steps[1]).toMatchObject({ state: 'skipped', reason: 'revoked' })
     expect(sent.map(nonceOf)).toEqual([0])
+  })
+
+  it('goes on to its end when the site\'s last page closes and takes a this-time grant with it: the person confirmed the whole series', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.grant.give('this-time')
+    const { sent, gate } = watched(fixture, { open: false })
+    const tab = fixture.newTab(1)
+    const progress = await sendSeries(fixture, seriesOf([transfer(), call(), transfer('0x1')]), tab)
+    await settle()
+    tab.alive = false
+    fixture.grant.closeLastPage()
+    gate.open = true
+    const ended = await untilEnds(fixture, progress.id)
+    expect(ended.state).toBe('done')
+    expect(ended.steps.map((step) => [step.state, step.reason])).toEqual([['mined', null], ['mined', null], ['mined', null]])
+    expect(sent.map(nonceOf)).toEqual([0, 1, 2])
+  })
+
+  it('stops at the next step when the person removes a this-time grant while a page of the site is open, and says so', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.grant.give('this-time')
+    const { sent, gate } = watched(fixture, { open: false })
+    const progress = await sendSeries(fixture, seriesOf([transfer(), call()]))
+    await settle()
+    fixture.grant.remove()
+    gate.open = true
+    const ended = await untilEnds(fixture, progress.id)
+    expect(ended.state).toBe('cancelled')
+    expect(ended.steps[1]).toMatchObject({ state: 'skipped', reason: 'revoked' })
+    expect(sent.map(nonceOf)).toEqual([0])
+  })
+
+  it('stops all the same when the page closes after the person removed the grant and before the next step', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    fixture.grant.give('this-time')
+    const { sent, gate } = watched(fixture, { open: false })
+    const tab = fixture.newTab(1)
+    const progress = await sendSeries(fixture, seriesOf([transfer(), call()]), tab)
+    await settle()
+    fixture.grant.remove()
+    tab.alive = false
+    fixture.grant.closeLastPage()
+    gate.open = true
+    const ended = await untilEnds(fixture, progress.id)
+    expect(ended.steps[1]).toMatchObject({ state: 'skipped', reason: 'revoked' })
+    expect(sent.map(nonceOf)).toEqual([0])
+  })
+
+  it('listens to the grant while the series goes on and no longer once it is over', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    const { gate } = watched(fixture, { open: false })
+    const progress = await sendSeries(fixture, seriesOf([transfer(), call()]))
+    expect(fixture.grant.listening()).toBe(1)
+    gate.open = true
+    await untilEnds(fixture, progress.id)
+    for (let turn = 0; turn < 50 && fixture.grant.listening() > 0; turn += 1) await settle()
+    expect(fixture.grant.listening()).toBe(0)
+    const refused = await walletFixture()
+    refused.auto.answer = 'reject'
+    expect(await codeOf(sendSeries(refused, seriesOf([transfer()])))).toBe('denied')
+    expect(refused.grant.listening()).toBe(0)
   })
 
   it('sends nothing when the grant of the site cannot be read at all', async () => {

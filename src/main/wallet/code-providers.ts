@@ -21,6 +21,7 @@ import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NameChangeBook } from './name-change-book.js'
 import type { NetReads } from './net-reads.js'
 import { seriesCall } from './series-call.js'
+import type { SeriesGrantWatch } from './series-grant.js'
 import type { SeriesStore } from './series-store.js'
 import { confirmAndCipher, confirmAndSign } from './sign-flow.js'
 import { memoized, signPlan } from './sign-plan.js'
@@ -46,8 +47,8 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly nameChanges?: NameChangeBook
   /** The records of the series sites send. Left out, a series is unavailable. */
   readonly series?: SeriesStore
-  /** Whether `principal` still holds the grant of the `series` group of ETH_0_1, asked before each step of a series is sent. Left out, none does, and a series stops at its first step. */
-  readonly seriesGranted?: (principal: string) => boolean
+  /** The watch of the grant of the `series` group of ETH_0_1 that `principal` holds for the site `root`, taken when a series was confirmed and asked before each step is sent. Left out, none is held, and a series stops at its first step. */
+  readonly seriesGrants?: (principal: string, root: string) => SeriesGrantWatch | null
 }
 
 const WHERE = 'this computer'

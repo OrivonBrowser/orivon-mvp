@@ -37,6 +37,9 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
   const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
   const signed = await signSeries(deps.flow, { session, context, crypto, net, ask: asked, place })
   const wire = deps.reads.series(parties)
+  // What the person confirmed is read here and not before, once every signature is made: a grant that cannot be read is not held, so the series stops at its first step rather
+  // than send for a site that may have lost its permission. One that ended with the site's last page does not stop it; one the person removed does (`series-grant.ts`).
+  const watch = deps.seriesGrants?.(parties.caller, rootOf(parties)) ?? null
   try {
     return store.start(owner, {
       chainId: signed.chainId,
@@ -46,10 +49,11 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
       checks: signed.checks,
       wire: seriesWireOver(wire),
       read: wire.read,
-      // A grant that cannot be read is not held: the series stops rather than send for a site that may have lost its permission.
-      granted: async () => deps.seriesGranted?.(parties.caller) === true
+      granted: async () => watch?.stands() === true,
+      release: () => { watch?.release() }
     })
   } catch (error) {
+    watch?.release()
     for (const each of signed.placed) each.unsigned()
     throw error
   }

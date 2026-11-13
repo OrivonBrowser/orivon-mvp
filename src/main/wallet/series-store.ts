@@ -56,6 +56,8 @@ export interface SeriesStart {
   readonly read: SeriesRead
   /** Whether the site still holds the grant the series was confirmed under. */
   readonly granted: (signal: AbortSignal) => Promise<boolean>
+  /** Told once, when the series is over or was never started, so that what was held for it (a listener on the grant) goes. */
+  readonly release?: () => void
 }
 
 export type SeriesStoreOptions = Pick<SeriesSenderOptions, 'nonces' | 'pollMs' | 'mineTimeoutMs'>
@@ -82,6 +84,7 @@ interface Job {
   stoppedBy: 'the site' | 'the person' | undefined
   /** The lines of this series' end are written once, whichever way it ended. */
   reported: boolean
+  readonly release: (() => void) | undefined
 }
 
 const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
@@ -222,6 +225,7 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
       conclude(job, 'cancelled')
     } finally {
       job.run.release()
+      job.release?.()
       report(job)
     }
   }
@@ -253,9 +257,10 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
         if (ownedBy(owner).length >= MAX_KEPT_PER_OWNER) throw fail('limit', `${String(MAX_KEPT_PER_OWNER)} series are kept for this site already; they are forgotten an hour after they end`)
       } catch (error) {
         run.release()
+        start.release?.()
         throw error
       }
-      const job: Job = { id: randomUUID(), owner, signer: start.signer.toLowerCase(), chainId: start.chainId, steps, abort, run, state: 'sending', finishedAt: undefined, stoppedBy: undefined, reported: false }
+      const job: Job = { id: randomUUID(), owner, signer: start.signer.toLowerCase(), chainId: start.chainId, steps, abort, run, state: 'sending', finishedAt: undefined, stoppedBy: undefined, reported: false, release: start.release }
       jobs.set(job.id, job)
       ports.log(`${name(job)} started: ${String(count)} transaction${count === 1 ? '' : 's'}`)
       sendAll(job).catch((error: unknown) => { console.error('[wallet] a series task failed after its own handling:', error) })

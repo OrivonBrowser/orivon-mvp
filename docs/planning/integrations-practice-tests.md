@@ -11177,3 +11177,16 @@ PT-OGP-3f-3  A series does not send anything once the browser has been restarted
   Evidence:  The node's log of the transactions it received, `cast nonce` and the answer of seriesStatus
   Status:    open
 ````
+
+````
+PT-OGP-3f-4  A series goes on when the site's last page closes under a this-time grant, and stops when the person removes the grant
+  Added:     2026-11-13, OGP-3f, branch wip/int-OGP-3f
+  Check:     That a series confirmed under "Only this time" is sent to its end after its tab closes, that the grant the person removes in Settings while the tab is open stops it at the next step with the words for a removed permission, and that a remembered grant removed mid-run stops it too
+  Why here:  The unit tests move a fake broker and a fake count of open pages; only the real browser orders the close of the last tab, the end of the this-time grant and the person's removal as the series meets them, with a real node that mines when told
+  Setup:     The setup of PT-OGP-3f-1, with the site's grant of the `series` group answered "Only this time" for steps 1 and 2 and "Remember" for step 3
+  Steps:     1. Call sendSeries with three steps and confirm, with the node holding every block. 2. Close the site's only tab, then mine one block, and from a second tab on the same profile (the site is not open) read the node: `cast nonce <address>` after each further block. 3. Repeat steps 1 and 2's start, but instead of closing the tab, open Settings in a second tab, remove the site's permission for the series group, then mine one block and read seriesStatus from the site's tab. 4. Repeat with a remembered grant: remove it in Settings mid-run with the site's tab closed, mine one block, and open the site and read seriesStatus
+  Expected:  Step 2: every block mines the next transaction, the count rises to 3 and no stop is told. Step 3: after the block the first step is mined, the second is skipped, and its reason reads "you removed the site's permission, so this step was not sent", and the node's count stays at 1. Step 4: the same stop, and the count stays at 1
+  Failure:   A series that stops with a removed-permission sentence after the tab closed under a this-time grant: the end of the visit is read as a removal. A series that goes on after the person removed the grant: the removal is read as the end of the visit
+  Evidence:  `cast nonce` after each block, the answers of seriesStatus, and the screenshot of Settings after the removal
+  Status:    open
+````

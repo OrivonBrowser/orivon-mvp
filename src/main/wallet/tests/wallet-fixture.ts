@@ -29,6 +29,7 @@ import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import type { NameChangeBook } from '../name-change-book.js'
 import { createNetReads } from '../net-reads.js'
+import { watchSeriesGrant } from '../series-grant.js'
 import { createSeriesStore } from '../series-store.js'
 import type { SeriesStore } from '../series-store.js'
 import type { SiteNonces } from '../site-nonces.js'
@@ -39,6 +40,7 @@ import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
 import { sleepOrAbort } from '../../../protocols/resolution/timing.js'
 import { PHRASE_A, make } from './keystore-support.js'
+import { seriesGrantFake } from './series-grant-fake.js'
 
 export const SITE = 'https://shop.example'
 export const OTHER_SITE = 'https://other.example'
@@ -196,8 +198,8 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const btcNet = netProvider('BTC_NET_0_1', (fn, args) => reply.btc(fn, args))
 
   const logs: string[] = []
-  /** Whether the site still holds the grant of the series group, as the broker's grants say; a test takes it away to revoke. */
-  const grant = { held: true }
+  /** The site's grant of the series group, a remembered one at first, and its pages: a test removes the grant, or closes the site's last page, which takes a this-time grant with it. */
+  const grant = seriesGrantFake('remembered', SITE)
   const series = options.series === null ? undefined : options.series ?? createSeriesStore({ now: Date.now, sleep: sleepOrAbort, log: (line) => { logs.push(line) } }, { pollMs: 5, ...(options.nonces === undefined ? {} : { nonces: options.nonces }) })
   const holder: { table: ProviderTable | undefined } = { table: undefined }
   const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: (code) => holder.table?.coreFor(code) ?? [] }, now: Date.now })
@@ -223,7 +225,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
     ...(options.cryptos === undefined ? {} : { cryptos: options.cryptos }),
     ...(series === undefined ? {} : { series }),
-    ...(options.grantUnread === true ? {} : { seriesGranted: () => grant.held })
+    ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }
   const wallet = createWalletProviders(providerDeps)
   const core = createWalletCoreProviders(providerDeps)

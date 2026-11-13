@@ -312,6 +312,47 @@ describe('a record that cannot start', () => {
   })
 })
 
+describe('what a series is released from', () => {
+  it('is told once when the series ends, done or cancelled, and not before', async () => {
+    const held = holdingReceipts()
+    const { start, store, over } = rig({ wire: { receipt: held.receipt } })
+    let released = 0
+    const { id } = start(SITE, 2, { release: () => { released += 1 } })
+    await held.waiting()
+    expect(released).toBe(0)
+    expect(store.cancel(SITE, id)).toBe(true)
+    held.releases[0]?.()
+    await over(SITE, id)
+    expect(released).toBe(1)
+    const plain = rig()
+    let again = 0
+    await plain.over(SITE, plain.start(SITE, 2, { release: () => { again += 1 } }).id)
+    expect(again).toBe(1)
+  })
+
+  it('is told when the series never started, for the numbers it was given or the records the site already has', async () => {
+    const { start, over } = rig()
+    let released = 0
+    expect(() => start(SITE, 3, { checks: [[], []], release: () => { released += 1 } })).toThrow()
+    expect(released).toBe(1)
+    for (const id of Array.from({ length: MAX_KEPT_PER_OWNER }, () => start(SITE, 1).id)) await over(SITE, id)
+    expect(() => start(SITE, 2, { release: () => { released += 1 } })).toThrow(expect.objectContaining({ code: 'limit' }))
+    expect(released).toBe(2)
+  })
+
+  it('is told when the browser quits on a series that is going on', async () => {
+    const held = holdingReceipts()
+    const { start, store } = rig({ wire: { receipt: held.receipt } })
+    let released = 0
+    const { id } = start(SITE, 2, { release: () => { released += 1 } })
+    await held.waiting()
+    store.stopAll()
+    for (let turn = 0; turn < 100 && released === 0; turn += 1) await tick()
+    expect(released).toBe(1)
+    expect(store.status(SITE, id)?.state).toBe('stopping')
+  })
+})
+
 describe('what is written for a report of a problem', () => {
   const allLines = async (options: RigOptions, stopAtQuit = false): Promise<string[]> => {
     const { start, over, lines, store } = rig(options)
