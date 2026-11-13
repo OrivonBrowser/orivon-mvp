@@ -88,6 +88,27 @@ describe('isFromHost code-wait', () => {
   })
 })
 
+describe('isFromHost code-call, for the lane a call serves', () => {
+  const call = { type: 'code-call', id: 3, code: 'ETH_NET_0_1_READONLY', fn: 'getBlock', args: ['latest'], deadlineMs: 20_000, onBehalfOf: 'load of bisq.eth', provider: 'a1b2c3' }
+
+  it('accepts a call with no lane, as it always was, and a call in the page lane', () => {
+    expect(isFromHost(call)).toBe(true)
+    expect(isFromHost({ ...call, lane: 'page' })).toBe(true)
+    expect(isFromHost({ ...call, code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], onBehalfOf: 'load of site.fixturens', lane: 'page', deadlineMs: 5_000 })).toBe(true)
+  })
+
+  it.each([
+    ['another word', 'urgent'],
+    ['the word in another case', 'Page'],
+    ['a number', 1],
+    ['true', true],
+    ['null', null],
+    ['an object', { lane: 'page' }]
+  ])('refuses a lane that is %s', (_what, lane) => {
+    expect(isFromHost({ ...call, lane })).toBe(false)
+  })
+})
+
 describe('isFromHost gather-call', () => {
   const KEY = 'k'.repeat(43)
   const ask = (call: Record<string, unknown>, over: Record<string, unknown> = {}): Record<string, unknown> =>

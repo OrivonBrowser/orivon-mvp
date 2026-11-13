@@ -14,9 +14,10 @@ import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { nested, topLevel } from '../../standards/call-context.js'
-import type { CallContext } from '../../standards/call-context.js'
+import type { CallContext, CallLane } from '../../standards/call-context.js'
 import { createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
+import { placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams } from './channel-streams.js'
@@ -85,6 +86,7 @@ export interface InboundCall {
   readonly serves: CallContext
   /** Where main relays the lines the integration says of this call, when the call serves a page load someone may watch; without it, main drops them. Nothing of it is sent. */
   readonly progress?: LineSink
+  readonly lane?: CallLane
 }
 
 export interface IntegrationChannel {
@@ -189,7 +191,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (closed) throw fail('unavailable', 'the host is gone')
       if (target === undefined) throw fail('unavailable', 'the integration has not provided this code')
       if (request.signal.aborted) throw fail('closed', 'the call is no longer wanted')
-      if (pending.size >= MAX_IN_FLIGHT) throw fail('limit', 'too many calls in flight on this host')
+      if (pending.size >= placesFor(request.lane, MAX_IN_FLIGHT)) throw fail('limit', 'too many calls in flight on this host')
       const id = nextId++
       return await new Promise<unknown>((resolve, reject) => {
         const ended = new AbortController()

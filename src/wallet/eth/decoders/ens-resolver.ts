@@ -99,7 +99,7 @@ function parse (data: Uint8Array): Call | null {
 }
 
 /** How a contenthash reads: its address, `none` for an empty one, or the start of its bytes for one that is not an address of the three kinds. */
-function wordsOf (value: Uint8Array): { readonly text: string, readonly address: string | null } {
+export function wordsOf (value: Uint8Array): { readonly text: string, readonly address: string | null } {
   if (value.length === 0) return { text: 'none', address: null }
   const address = spellContenthash(value)
   if (address !== null) return { text: address, address }
