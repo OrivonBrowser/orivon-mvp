@@ -21,6 +21,8 @@ export type RunRefusalCode =
   | 'decoder-unchecked'
   | 'decoder-failed'
   | 'conformance-failed'
+  | 'contract-declaration'
+  | 'contract-code'
   | 'component-stream'
   | 'account-transport'
   | 'node-unchecked'
@@ -83,6 +85,14 @@ export const decoderFailed = (path: string, why: string): RunRefusal =>
 
 export const conformanceFailed = (name: string, code: string, failed: number, ran: number): RunRefusal =>
   refusal('conformance-failed', `${name} did not pass the tests for ${code}: ${String(failed)} of ${String(ran)} failed.`)
+
+/** `subject` is what was refused, as a sentence's start ("Its declaration of the contract at 0x1111...1111"), and `why` finishes it. Neither holds a word of the declaration. */
+export const contractDeclarationRefused = (name: string, subject: string, why: string): RunRefusal =>
+  refusal('contract-declaration', `${name} was not added. ${subject} is refused: ${why}.`)
+
+/** The same words for a declaration the chain does not bear out: what the person's node showed of the contract is not what the integration says. */
+export const contractCodeRefused = (name: string, subject: string, why: string): RunRefusal =>
+  refusal('contract-code', `${name} was not added. ${subject} is refused: ${why}.`)
 
 /** `fn` is the first function of `code` that streams its result, in a group the component would provide. */
 export const componentStreams = (name: string, code: string, fn: string): RunRefusal =>

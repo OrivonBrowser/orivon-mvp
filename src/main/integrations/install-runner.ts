@@ -57,6 +57,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Where a library's module is kept for the next site that carries it. Absent in a run with no store. */
   readonly libraries?: Pick<LibraryStore, 'keep'>
   readonly invokeFor?: ConformanceDeps['invokeFor']
+  /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked. */
+  readonly chain?: ConformanceDeps['chain']
   /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
   readonly restartOffer?: RestartOffer
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
