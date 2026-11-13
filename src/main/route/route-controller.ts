@@ -12,8 +12,7 @@ import { createFetchSessions } from './fetch-sessions.js'
 import { createRelayConfinement } from './relay-confinement.js'
 import type { NameRelayLink } from './name-relay/relay-link.js'
 import { CONFINED_BYPASS, createAppRequests } from './app-requests.js'
-import { countKinds, createSystemFollow } from './system-follow.js'
-import type { FollowKind } from './system-follow.js'
+import { countKinds, createSystemFollow, type FollowKind } from './system-follow.js'
 import { within } from './within.js'
 
 export type RouteSession = Pick<Session, 'setProxy' | 'closeAllConnections'>
