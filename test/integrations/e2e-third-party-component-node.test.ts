@@ -20,7 +20,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
-import { bundleDirectory, outcome, outcomes, rowIds, seam, startInstall } from './install-seam-support.js'
+import { bundleDirectory, outcome, outcomes, rowIds, seam, siteGrants, startInstall } from './install-seam-support.js'
 import { COMPONENT_NODE_CODE, COMPONENT_NODE_SITE, componentNodeSiteFiles } from '../apps/integrations/component-node/site.mjs'
 
 const ORIGIN = `https://${COMPONENT_NODE_SITE}`
@@ -62,7 +62,7 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
       check(`the question offers the standard and the node together (${asked.title})`, asked.title === `Add 2 integrations from ipfs://${COMPONENT_NODE_SITE} to your browser?`)
       check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 3 tests passed'))
       check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Connection: Calculator node Not rated'))
-      check(`nothing is added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && readStoredGrants(userData).length === 0)
+      check(`nothing is added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && siteGrants(userData, ORIGIN).length === 0)
       check('the host that ran the tests is gone', (await seam<unknown[]>(app, 'hosts')).length === 0)
       await answerQuestion(app, 'Add to browser')
       const added = await outcome(app, 1)
@@ -98,7 +98,7 @@ it('[app:integration-component-node-tested-at-install] a node a site offers as a
       check(`it is refused for failing its tests (${JSON.stringify(refused)})`, refused.outcome === 'refused' && reason?.code === 'conformance-failed')
       check(`the words name the code and how many failed (${reason?.words})`, reason?.words === `Calculator node did not pass the tests for ${CODE}: 2 of 3 failed.`)
       check('nobody was asked', await questionGone(app))
-      check(`no row, record or standard was written (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && readStoredGrants(userData).length === 0)
+      check(`no row, record or standard was written (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && siteGrants(userData, ORIGIN).length === 0)
       check('none of its files were kept', !existsSync(join(bundleDirectory(userData, ORIGIN), 'pin.json')) && !existsSync(join(bundleDirectory(userData, ORIGIN), 'staging')))
       check('no host of it is left', !(await seam<string[]>(app, 'live')).includes(NODE) && (await seam<unknown[]>(app, 'hosts')).length === 0)
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

@@ -4,7 +4,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { bucketFile, bucketOf } from '../web3/score-provider-support.js'
+import { bucketFile, bucketOf, shippedSourceFiles } from '../web3/score-provider-support.js'
 
 export const PROVIDER_NAME = 'Journey score'
 
@@ -18,10 +18,14 @@ export async function identifierOf (files: Record<string, string | Uint8Array>):
   }
 }
 
-/** The files of a Web3 Score provider, in the format its tooling publishes, that rates `pageId` at `level` under the name `name`. */
+/**
+ * The files of a Web3 Score provider, in the format its tooling publishes, that rates `pageId` at `level` under the name `name`, and every source Orivon
+ * ships at Level 4: a page shows no more than the level of the source that loaded it, and the pages here are loaded through the gateways row.
+ */
 export function providerTree (pageId: string, level: number, name: string): Record<string, string> {
   return {
     'score/provider.json': JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 }),
+    ...Object.fromEntries([...shippedSourceFiles(4)].map(([path, body]) => [path.slice(1), body])),
     [`score/website/${bucketOf(pageId)}.json`]: bucketFile(pageId, level, [name])
   }
 }

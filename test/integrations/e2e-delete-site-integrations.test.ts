@@ -15,7 +15,6 @@ import type { ElectronApplication } from 'playwright'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
-import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { readRegistry } from '../../src/main/extensions/registry-runner.js'
 import { moduleJson } from '../../src/standards/tests/module-fixture.js'
@@ -25,6 +24,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, run
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { launchShell, visit } from '../support/qa-helpers.js'
+import { siteGrants } from './install-seam-support.js'
 import { askUseTracked, dismissMissingProviderSheet, readRows, registerBareSite, startAppServer } from './use-support.js'
 import { deleteButton, removeChoice, removeChoices, userDataOf } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
@@ -137,7 +137,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       check('the second press deletes: the row leaves the list', await waitFor(async () => await settings.locator('li.w3s-site', { hasText: 'Score site' }).count() === 0, 60_000))
       check('and the list says nothing was removed from the browser', await waitFor(async () => /^Deleted .+: its files, browser storage, permissions and offline copy\.$/.test(await settings.locator('li.w3s-status').first().textContent() ?? ''), 15_000))
       check(`the three integrations are still installed (${JSON.stringify(installedIds(userData))})`, installedIds(userData).length === 3)
-      check('with their records and the code grant the provider held', readStoredGrants(userData).length === 3 && codesOf(userData, 'score').length === 1)
+      check('with their records and the code grant the provider held', siteGrants(userData, ORIGIN).length === 3 && codesOf(userData, 'score').length === 1)
       check('and the files they run from', existsSync(join(bundleDirectory(userData), 'pin.json')))
       check('the extension is still registered and loaded', carried() === 1 && (await loadedExtensions(app)).includes(NAME))
 
@@ -159,7 +159,7 @@ it('[app:integration-remove-clears-grants] [app:site-delete-keeps-what-it-added-
       check(`and the list names what went with the site (${JSON.stringify(await status())})`, named)
       check(`the ticked integration is gone and the others stay (${JSON.stringify(installedIds(userData))})`, await waitFor(() => installedIds(userData).join() === `${ORIGIN}#catalogue,${ORIGIN}#trade`, 15_000))
       check('its code grant went with it', codesOf(userData, 'score').length === 0)
-      check(`and its record, while the records of the two that stay are kept (${JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId))})`, JSON.stringify(readStoredGrants(userData).map((grant) => grant.declarationId).sort()) === JSON.stringify(['catalogue', 'trade']))
+      check(`and its record, while the records of the two that stay are kept (${JSON.stringify(siteGrants(userData, ORIGIN).map((grant) => grant.declarationId))})`, JSON.stringify(siteGrants(userData, ORIGIN).map((grant) => grant.declarationId).sort()) === JSON.stringify(['catalogue', 'trade']))
       check('the extension is unregistered and unloaded', await waitFor(async () => carried() === 0 && !(await loadedExtensions(app!)).includes(NAME), 30_000))
       check('the files stay for the integrations that remain', existsSync(join(bundleDirectory(userData), 'pin.json')))
       check('the shell asked nothing more and opened no native message box', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
