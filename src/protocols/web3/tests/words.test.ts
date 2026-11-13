@@ -49,6 +49,19 @@ describe('the words of a failure', () => {
     expect(wordsFor(new Web3Error('unsupported-chain', { chainName: null }))).not.toContain('null')
   })
 
+  it('says a name with no web3:// site has none, and a name with no ending is not a name', () => {
+    expect(wordsFor(new Web3Error('name-not-found', { reason: 'no-record' }))).toBe('This name has no web3:// site.')
+    expect(wordsFor(new Web3Error('invalid-url', { reason: 'name-service' }))).toContain('name and its ending')
+  })
+
+  it('says it was the name service that could not answer when the name step failed, and Ethereum otherwise', () => {
+    const names = wordsFor(new Web3Error('chain-unavailable', { chainReason: 'unavailable', step: 'name' }))
+    expect(names).toContain('name service')
+    expect(names).not.toContain('Ethereum')
+    expect(wordsFor(new Web3Error('chain-unavailable', { chainReason: 'unavailable', step: 'chain' }))).toContain('Ethereum')
+    expect(wordsFor(new Web3Error('chain-unavailable'))).toContain('Ethereum')
+  })
+
   it('says what an offchain lookup is, apart from any other revert', () => {
     expect(wordsFor(new Web3Error('reverted', { offchainLookup: true }))).toContain('offchain')
     expect(wordsFor(new Web3Error('reverted', { offchainLookup: false }))).not.toContain('offchain')

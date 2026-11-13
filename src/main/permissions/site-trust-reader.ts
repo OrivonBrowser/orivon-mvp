@@ -96,9 +96,9 @@ function servedOverPlainHttp (name: NameEvidence | undefined): NameEvidence {
   }
 }
 
-/** Whether the mount the site holds says its files were checked: a CID, a hash tree or a reported identity that no node's unproven word chose, loaded by a source that vouched for the bytes. */
+/** Whether the mount the site holds says its files were checked: a CID, a hash tree or a reported identity that no node's unproven word chose, loaded by a source that vouched for the bytes. A page an integration served for its scheme is never one: its bytes are the integration's word, whatever the document says. */
 function mountChecked ({ content, loadedFrom }: NameEvidence): boolean {
-  return content !== undefined && !('server' in content) && content.unprovenBy === undefined && (loadedFrom === undefined || loadedFrom.tone === 'ok')
+  return content !== undefined && !('server' in content) && !('address' in content) && content.unprovenBy === undefined && (loadedFrom === undefined || loadedFrom.tone === 'ok')
 }
 
 /** The evidence of a page whose document a server over HTTPS sent, or a node's unproven word chose, that nothing checked, for a mount the site holds that says its files were: the server's word, which sits at Level 1 with the Web2 mark. */
@@ -146,7 +146,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       if (observed === null) return null
       const { loader, origin, pin, name, localDevHash, trust } = observed
       const choices = trustSources.loadChoices
-      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
+      const loading = name === undefined || choices === undefined || name.loadedFrom?.protocol !== undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin), sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)])

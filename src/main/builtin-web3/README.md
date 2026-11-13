@@ -30,7 +30,7 @@ this folder and the line in `builtins/index.ts` that lists the row; `tests/no-pr
 Settings names it, or branches on a protocol row being built in.
 
 **Its host has no network.** An installed protocol that holds its type's grant is started with the browser's sockets (`egress`). This host is
-started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')`, and the build checks that its scripts name no way to
+started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its scripts name no way to
 reach out beyond the one `fetch` of its EthStorage reader, which has no socket to use here. So a file kept in EthStorage answers that EthStorage
 files are off until this host can be handed a network the way an installed row's is. The switch for the type's grant is recorded and drawn as an
 installed row's is.

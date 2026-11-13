@@ -4,6 +4,8 @@
 import type { LoadProgress } from '../../resolution/progress.js'
 import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { MountedSite, ServedFrom } from '../../resolution/providers.js'
+import { SourceHeld } from '../../resolution/records.js'
+import type { HeldTransport } from '../../resolution/walk.js'
 import type { ProtocolAddresses } from '../../address.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import type { SiteRecord } from './sites.js'
@@ -24,6 +26,16 @@ export interface SchemeHost {
 export function schemeHostOf (addresses: Pick<ProtocolAddresses, 'integrationHost'>, host: string): SchemeHost | undefined {
   const found = addresses.integrationHost(host)
   return found?.name === undefined || found.claim === undefined ? undefined : { scheme: found.scheme, name: found.name, claim: found.claim }
+}
+
+/**
+ * The hold on a claimed host whose site holds a broad grant the person has not confirmed for a source nothing checks. A row's bytes travel over
+ * https and no hash covers them, so the hold over https is the one that stops them; main stamps it only while the integration is not judged Web3
+ * (`createUncheckedSource.holds`), and names the integration where a server would be.
+ */
+export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | undefined): SourceHeld | undefined {
+  if (held?.includes('https') !== true) return undefined
+  return new SourceHeld(at.claim.by.row, `${at.scheme}://${at.name} holds permissions it was given while its files were checked, and ${at.claim.by.name} serves bytes nothing checks, so the page is held back until the person answers`, at.claim.by.name)
 }
 
 /**

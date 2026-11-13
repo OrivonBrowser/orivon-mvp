@@ -470,9 +470,11 @@ your Ethereum node...".
 **Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
 name itself, and the router reads the namespace (`.eth`, `.sol`, and others) from the name's last label. A
 result holds the owner's default record (null when there is none), up to 16 other records of type
-`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc`, and the provenance: who answered,
-whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
-an ENS name, written as `eth://` and the pointer of the file. The `ddoc` type carries the `content.ddoc`
+`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc` (`NAMES_0_2` and `NAMES_0_3` also `web3`), and the
+provenance: who answered, whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
+an ENS name, written as `eth://` and the pointer of the file. The `web3` type carries the `contentcontract` key of an ENS name (ERC-6821):
+the contract that serves the name's website, written as `web3://` and its address, with a colon and the chain after it when the contract is not
+on Ethereum; `NAMES_0_1` is told of no such record, and `NAMES_0_2` has a `READONLY` profile that keeps its `resolve` group. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
 `NAMES_0_3` adds the types `ipv4` and `ipv6`: the address of a server a name is at, which the browser takes only from a
 resolver that provides that code and dials only when it passes the public-address check

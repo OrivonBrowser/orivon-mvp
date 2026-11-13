@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { ResolutionError } from '../../../resolution/records.js'
+import { ResolutionError, SourceHeld } from '../../../resolution/records.js'
 import type { MountedSite } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
 import { hostIsUnder } from '../scheme-mount.js'
@@ -64,6 +64,29 @@ describe('a host under a scheme an integration claims', () => {
     const registry = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [], sources: [] })])
     registry.addresses.claimSchemes([CLAIM])
     await expect(new Sites(registry).get('hello.fixproto.orivon', 'https://a.example')).rejects.toMatchObject({ failure: 'not-found' })
+  })
+})
+
+describe('a host under a scheme an integration claims, held for a broad grant not confirmed', () => {
+  it('is held before the row is asked, naming the integration where the server is', async () => {
+    const { sites, mounted } = harness()
+    const held = await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false, holdUnchecked: ['https'] }).catch((error: unknown) => error)
+    expect(held).toBeInstanceOf(SourceHeld)
+    expect(held).toMatchObject({ row: 'p0123456789ab', server: 'Fixture Protocol' })
+    expect(mounted).toEqual([])
+  })
+
+  it.each([[undefined], [[]], [['http']], [['node']]] as const)('is mounted when the hold is %j, which no broad grant over https asks for', async (holdUnchecked) => {
+    const { sites, mounted } = harness()
+    await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false, ...(holdUnchecked === undefined ? {} : { holdUnchecked }) })
+    expect(mounted).toEqual(['fixproto:hello'])
+  })
+
+  it('is mounted once the hold is lifted, apart from the mount that was held', async () => {
+    const { sites, mounted } = harness()
+    await expect(sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false, holdUnchecked: ['https'] })).rejects.toBeInstanceOf(SourceHeld)
+    await sites.get('hello.fixproto.orivon', 'https://a.example', false, false, { crossCheck: false })
+    expect(mounted).toEqual(['fixproto:hello'])
   })
 })
 

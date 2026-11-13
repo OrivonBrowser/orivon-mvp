@@ -113,7 +113,7 @@ the 45 bytes of the minimal proxy a copy starts with, or of the whole code of an
 no need to fetch the code. `evmcodeFor` is pure over that hash and the 32-byte word of the implementation slot, and fails closed: no identifier for a hash that
 is no code's (none, the hash of no code, zero), for a word that is not an address, or for a chain this build has no subject for.
 
-**Website level evidence is a union of three, because a name's content can be named in three ways.**
+**Website level evidence is a union of four, because a page's content can be named in four ways.**
 `ContentEvidence` in [`website-level.ts`](website-level.ts) is a CID (`cid`), a DDOC hash tree (`tree`, the
 bundle hash) or only a web server (`server`). The first two are Level 2 and say what a Web3 Score provider
 would assess (a CID, or the bundle hash); a server is Level 1 and has nothing to assess, because a server's
@@ -122,6 +122,11 @@ what lets the Delivery level reach D2: a name proven on Ethereum that points at 
 in the server's hands. A server over plain HTTP (`protected: false`) is shown by the red Unprotected mark
 instead of Web2, because a page nobody checked and anyone on the path could change is worse than one only its
 server can.
+
+The fourth is a page an integration served for a scheme it claims (`address`). Its bytes are the integration's word, so it is Level 2 with
+nothing to assess but its address, `<scheme>://<name>`, which a provider files as `address:<scheme>://<name>` (`scoreIdOf`); `isContentAddressed` is false for it, as for
+a server. What shows is the least of that level and the integration's own rating (`sourceCapBinds` says when the second binds), exactly as for any
+page a source loaded, whether Orivon ships the integration or the person added it. Who served it is evidence beside the level, never in it.
 
 **A provider's mark is data Orivon writes back, never text it passes on** ([`mark-values.ts`](mark-values.ts),
 [`provider-marks.ts`](provider-marks.ts)). The internal pages allow inline styles and data images, so a colour, a label or a shape

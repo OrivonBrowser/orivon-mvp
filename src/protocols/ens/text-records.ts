@@ -8,6 +8,7 @@ import { base36 } from 'multiformats/bases/base36'
 import * as Digest from 'multiformats/hashes/digest'
 import { dnsName } from '../resolution/dns-name.js'
 import { isAbsoluteUrlOf, parseArweaveId, parseEthUrl, parseMagnet } from '../resolution/pointer-text.js'
+import { parseWeb3Target } from '../resolution/web3-target.js'
 import type { ContentPointer } from '../resolution/records.js'
 import { ipnsPointer, swarmPointerOfReference } from './contenthash.js'
 import type { TextRecordType } from './record-keys.js'
@@ -114,6 +115,10 @@ export function parseTextRecord (type: TextRecordType, value: string): ContentPo
     case 'ethfs': {
       const pointer = parseEthUrl(value)
       return pointer === undefined ? undefined : { kind: 'ethfs', pointer }
+    }
+    case 'web3': {
+      const target = parseWeb3Target(value)
+      return target === undefined ? undefined : { kind: 'web3', address: target.address, chain: target.chain }
     }
     case 'https':
     case 'http':

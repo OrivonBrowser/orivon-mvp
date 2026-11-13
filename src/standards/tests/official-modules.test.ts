@@ -587,10 +587,26 @@ describe('NAMES_0_2', () => {
     expect(byCode('NAMES_0_2')?.functions['setRecord']?.effect).toBe('account')
   })
 
-  it('answers resolve in the shape of NAMES_0_1', () => {
+  it('answers resolve in the shape of NAMES_0_1, with the web3 record type besides the others', () => {
     expect(registry.checkCall('NAMES_0_2', 'resolve', ['bisq.eth']).ok).toBe(true)
     expect(registry.checkResult('NAMES_0_2', 'resolve', { ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 1 } }).ok).toBe(true)
-    expect(JSON.stringify(byCode('NAMES_0_2')?.functions['resolve']?.result)).toBe(JSON.stringify(byCode('NAMES_0_1')?.functions['resolve']?.result))
+    const withoutTypes = (code: string): string => JSON.stringify(byCode(code)?.functions['resolve']?.result, (key, value: unknown) => key === 'values' ? undefined : value)
+    expect(withoutTypes('NAMES_0_2')).toBe(withoutTypes('NAMES_0_1'))
+    const typesOf = (code: string): unknown => (byCode(code)?.functions['resolve']?.result as unknown as { fields: { records: { items: { fields: { type: { values: unknown } } } } } }).fields.records.items.fields.type.values
+    expect(typesOf('NAMES_0_2')).toEqual([...(typesOf('NAMES_0_1') as string[]).slice(0, 6), 'web3', ...(typesOf('NAMES_0_1') as string[]).slice(6)])
+  })
+
+  it('takes a web3 record, which NAMES_0_1 never answered and still may not', () => {
+    const answer = (code: string): boolean => registry.checkResult(code, 'resolve', { ownerDefault: null, records: [{ type: 'web3', value: `web3://0x${'ab'.repeat(20)}` }], provenance: { by: 'Resolver', proven: false } }).ok
+    expect(answer('NAMES_0_2')).toBe(true)
+    expect(answer('NAMES_0_1')).toBe(false)
+  })
+
+  it('has a READONLY profile that keeps the resolve group and nothing that changes a name', () => {
+    expect([...registry.groupsFor('NAMES_0_2_READONLY')]).toEqual(['resolve'])
+    expect([...registry.functionsFor('NAMES_0_2_READONLY')]).toEqual(['resolve'])
+    expect(registry.checkCall('NAMES_0_2_READONLY', 'resolve', ['bisq.eth']).ok).toBe(true)
+    expect(registry.keyOf('NAMES_0_2_READONLY', 'resolve', ['bisq.eth'])).toEqual({ kind: 'namespace', value: 'bisq.eth' })
   })
 
   it('takes a name, the contenthash type and an address of at most 300 characters, and no other type', () => {

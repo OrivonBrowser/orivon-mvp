@@ -200,6 +200,11 @@
     "functions": {
       "resolve": "resolve",
       "setRecord": "manage"
+    },
+    "profiles": {
+      "READONLY": [
+        "resolve"
+      ]
     }
   },
   "NAMES_0_3": {

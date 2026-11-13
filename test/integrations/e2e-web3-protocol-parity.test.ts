@@ -4,7 +4,7 @@
 // from the same node, come back with the same status, headers and body, the list shows the two rows with the same controls and health in
 // the same states, and their pages tell the same sections and the same uses.
 //   - not here: the level a page shows, the note that caps it and the hold, which a Web3 Score provider's verdict on each integration
-//     decides the same way (they are the specs of the trust code, which this one does not duplicate).
+//     decides the same way (e2e-web3-protocol-trust.test.ts runs them through each row).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-protocol-parity.test.ts
 import { fileURLToPath } from 'node:url'

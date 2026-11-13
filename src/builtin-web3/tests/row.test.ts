@@ -33,7 +33,7 @@ describe('canonical', () => {
 
   it('refuses what cannot be a host with words, asking Ethereum nothing', async () => {
     const { row, context, ethereum } = rig()
-    const refused = await row.canonical(context, 'web3', 'example.com') as { name: null, refusal: string }
+    const refused = await row.canonical(context, 'web3', 'localhost') as { name: null, refusal: string }
     expect(refused.name).toBeNull()
     expect(refused.refusal.length).toBeGreaterThan(10)
     expect(ethereum.codes).toEqual([])
@@ -75,9 +75,9 @@ describe('mount', () => {
     expect(result).toMatchObject({ mountId: null, identity: null, problem: 'not-found', detail: 'No contract lives at this address on Ethereum.' })
   })
 
-  it('refuses a host that is not an address or a .eth name, and a chain that is not Ethereum, before any read', async () => {
+  it('refuses a host that is not an address or a name, and a chain that is not Ethereum, before any read', async () => {
     const made = rig()
-    expect(await made.mount('example.com')).toMatchObject({ mountId: null, problem: 'refused' })
+    expect(await made.mount('localhost')).toMatchObject({ mountId: null, problem: 'refused' })
     expect(await made.mount(`${MAIN}:10`)).toMatchObject({ mountId: null, problem: 'unsupported' })
     expect(made.ethereum.codes).toEqual([])
   })
@@ -111,11 +111,13 @@ describe('mount', () => {
 
 describe('mount of a name (ERC-6821)', () => {
   const contracts = { [MAIN]: manualContract({ '/': 'from the contract' }), [OTHER]: manualContract({ '/': 'from the address record' }) }
+  const web3 = (value: string) => ({ records: [{ type: 'web3', value }] })
 
-  it('opens the contract the contentcontract record names', async () => {
+  it('opens the contract the web3 record of a name under eth names, which is its contentcontract text record', async () => {
     const made = await mounted('site.eth', { contracts, names: { 'site.eth': { contentcontract: MAIN, addr: OTHER } } })
     expect(made.identity).toBe(`eip155:1:${MAIN}@4242`)
-    expect(made.ethereum.names).toEqual(['site.eth'])
+    expect(made.ethereum.lookups).toEqual(['site.eth'])
+    expect(made.ethereum.names).toEqual([])
     expect(text((await made.read(made.id)).bytes)).toBe('from the contract')
   })
 
@@ -124,15 +126,30 @@ describe('mount of a name (ERC-6821)', () => {
     expect(made.identity).toBe(`eip155:1:${MAIN}@4242`)
   })
 
-  it('opens its address when there is no contentcontract record', async () => {
+  it('opens the address of a name under eth when it has no web3 record', async () => {
     const made = await mounted('site.eth', { contracts, names: { 'site.eth': { addr: OTHER } } })
     expect(made.identity).toBe(`eip155:1:${OTHER}@4242`)
-    expect(made.ethereum.names).toEqual(['site.eth', 'site.eth'])
+    expect(made.ethereum.names).toEqual(['site.eth'])
   })
 
-  it('says a name with neither record stands for no contract', async () => {
-    expect(await rig({ names: { 'site.eth': {} } }).mount('site.eth')).toMatchObject({ problem: 'not-found', detail: 'This name has no contract record and no address record.' })
+  it('opens the contract the web3 record of a name in any namespace names, whoever answers for the namespace', async () => {
+    const made = await mounted('site.zone', { contracts, services: { 'site.zone': web3(`web3://${MAIN}`) } })
+    expect(made.identity).toBe(`eip155:1:${MAIN}@4242`)
+    expect([...new Set(made.ethereum.codes)].sort()).toEqual(['ETH_NET_0_1_READONLY', 'NAMES_0_2_READONLY'])
+    expect(made.ethereum.lookups).toEqual(['site.zone'])
+    expect(text((await made.read(made.id)).bytes)).toBe('from the contract')
+  })
+
+  it('says a name with neither record stands for no site', async () => {
+    expect(await rig({ names: { 'site.eth': {} } }).mount('site.eth')).toMatchObject({ problem: 'not-found', detail: 'This name has no web3:// site.' })
     expect(await rig({ names: { 'site.eth': 'unsupported' } }).mount('site.eth')).toMatchObject({ problem: 'not-found' })
+    expect(await rig({ services: { 'site.zone': { records: [{ type: 'ipfs', value: 'ipfs://x' }] } } }).mount('site.zone')).toMatchObject({ problem: 'not-found', detail: 'This name has no web3:// site.' })
+  })
+
+  it('does not take the address of a name outside eth for its contract, since only ENS holds one', async () => {
+    const made = rig({ contracts, services: { 'site.zone': {} } })
+    expect(await made.mount('site.zone')).toMatchObject({ problem: 'not-found' })
+    expect(made.ethereum.seen.filter((entry) => entry.fn === 'call')).toEqual([])
   })
 
   it('says a name with no resolver stands for no contract', async () => {
@@ -145,21 +162,27 @@ describe('mount of a name (ERC-6821)', () => {
     const result = await made.mount('site.eth') as MountFailed
     expect(result).toMatchObject({ mountId: null, problem: 'unsupported' })
     expect(result.detail).toContain('offchain')
-    expect(made.ethereum.seen.filter((entry) => entry.fn === 'call').every((entry) => JSON.stringify(entry.args[2]) === '{"ccipRead":false}')).toBe(true)
+    expect(made.ethereum.seen.filter((entry) => entry.fn === 'call')).toEqual([])
   })
 
-  it('refuses a name under another suffix, which this build does not read', async () => {
-    const made = rig({ names: { 'site.xyz': { contentcontract: MAIN } } })
-    expect(await made.mount('site.xyz')).toMatchObject({ problem: 'refused' })
+  it('says no name service could read a name of a namespace nobody answers for, which is a try again', async () => {
+    const made = rig({ names: { 'site.zone': { contentcontract: MAIN } } })
+    expect(await made.mount('site.zone')).toMatchObject({ problem: 'unavailable', detail: 'No name service could read this name just now.' })
     expect(made.ethereum.names).toEqual([])
+  })
+
+  it('says the same when the person granted no name lookup', async () => {
+    expect(await rig({ noNames: true, services: { 'site.zone': web3(`web3://${MAIN}`) } }).mount('site.zone')).toMatchObject({ problem: 'unavailable', detail: 'No name service could read this name just now.' })
   })
 
   it('refuses a name whose record names another chain, never opening it as a contract here', async () => {
     expect(await rig({ contracts, names: { 'site.eth': { contentcontract: `oeth:${MAIN}` } } }).mount('site.eth')).toMatchObject({ problem: 'unsupported' })
+    expect(await rig({ contracts, services: { 'site.zone': web3(`web3://${MAIN}:10`) } }).mount('site.zone')).toMatchObject({ problem: 'unsupported', detail: expect.stringContaining('Optimism') })
   })
 
-  it('opens a name whose record names an EthStorage contract as the directory it names on Ethereum', async () => {
+  it('opens a name whose record names an EthStorage contract as the directory it names on Ethereum, in either record', async () => {
     expect(await rig({ contracts, names: { 'site.eth': { contentcontract: `es-m:${MAIN}` } } }).mount('site.eth')).toMatchObject({ problem: null })
+    expect(await rig({ contracts, services: { 'site.zone': web3(`web3://${MAIN}:es-m`) } }).mount('site.zone')).toMatchObject({ problem: null })
   })
 })
 

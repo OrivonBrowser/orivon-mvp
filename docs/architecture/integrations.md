@@ -122,8 +122,10 @@ The `web3://` protocol that comes with the browser is a row of the same kind (`b
 `web3`, origin `web3.orivon.invalid`), and everything above holds for it. Its page is bundled from [`src/builtin-web3/`](../../src/builtin-web3/)
 when the browser is built, with a manifest that declares it as any site that offers a protocol would, and the files are pinned and
 embedded the way the agent's are (one shared assembly, [`src/main/shipped-bundle/`](../../src/main/shipped-bundle/)). It reads Ethereum
-only through `ETH_NET_0_1_READONLY`, as the call it is answering was handed that code, so it reads from the Ethereum nodes the person
-chose and a node that is off is a node it does not use; with none answering, its row says "no Ethereum node". Serving, trust and
+only through `ETH_NET_0_1_READONLY` and names only through `NAMES_0_2_READONLY`, as the call it is answering was handed those codes, so it
+reads from the Ethereum nodes the person chose, and from the name service the person has for a name's namespace, and a node that is off
+is a node it does not use; with none answering, its row says "no Ethereum node" or "no name resolver". A name in an address stands for the
+contract of its `web3` record, whichever name system holds it, and no lookup is followed offchain. Serving, trust and
 Settings never name it and never ask whether a protocol row is built in: a protocol a site offers for `web3` is added beside it, made
 the one in use by the same question and the same two presses, and then serves the same pages and is listed the same way
 (`test/integrations/e2e-web3-protocol-parity.test.ts`).
@@ -303,7 +305,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
-| `builtin:web3` | Protocol (exclusive), `web3` | provides `PROTOCOL_0_1` for `web3`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:web3` | Protocol (exclusive), `web3` | provides `PROTOCOL_0_1` for `web3`, uses `ETH_NET_0_1_READONLY` and `NAMES_0_2_READONLY` | its row in the registry |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
@@ -544,6 +546,16 @@ the words the row used (its refusal of a name, the detail of a problem) are show
 the browser's own lead. The loading screen lists "Checking the address" and "Loading the content" under the integration's name and
 shows the progress lines the row reports while it works. A row sees a name, a path and a query to load them, the name of the load
 they are for, and one opaque key for the profile space, never the origin of the page asking.
+
+**The trust of a page a claimed scheme serves.** Nothing checks the bytes of such a page, so it is observed at Level 2 and judged by its address, as
+the Web3 Score provider filed `address:<scheme>://<name>`, and it shows no more than the integration that served it is rated: an integration no provider
+rates lends Level 2, one rated Level n lends n, and one rated Level 4 caps nothing. The integration is filed under what every integration is
+([`web3-score-provider.md`](web3-score-provider.md) section Integration identifiers), so a row Orivon ships and a row a site offered, of one declaration,
+get one level, and nothing in the serving, the level, the question or Settings asks whether a row is built in. The Web3 Score page and the site info say "Served by
+<integration>" with a mark at the integration's own rating, the address and what the mount reads, which is evidence beside the level and never in it. A site
+that holds a broad permission it was given while its files were checked is held before the row is asked while the integration is not rated Level 4, with the
+question naming the integration where it names a server; once a provider rates the integration Level 4 the same page loads with no question. While the first
+provider is still asked about the integration the shield shows Level 2 and "still checking", and asks again.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,

@@ -42,6 +42,13 @@ describe("the person's choice a request carries", () => {
     expect(choiceKey({ crossCheck: false, scope: token })).not.toBe(choiceKey({ crossCheck: false, scope: 'ZZZDEF_-123abcDEF_-123' }))
   })
 
+  it('is in the scope a read of the shell names, for a token of the same shape alone', () => {
+    const token = 'abcDEF_-123abcDEF_-123'
+    expect(choiceOfRequest({ scope: token })).toEqual({ crossCheck: false, scope: token })
+    for (const forged of ['', 'short', `${token}x`, 'abcDEF_-123abcDEF_-12!']) expect(choiceOfRequest({ scope: forged }), forged).toEqual({ crossCheck: false })
+    expect(choiceKey(choiceOfRequest({ scope: token }))).toBe(choiceKey(loadChoiceOf(request({ 'x-orivon-protocol-scope': token }))))
+  })
+
   it('is no choice for a value that is not exactly what the shell stamps', () => {
     for (const forged of ['IPFS-NODE', 'my-server', 'ipfs-node,https', '', ' ipfs-node']) expect(loadChoiceOf(request({ 'x-orivon-load-from': forged })), forged).toEqual({ crossCheck: false })
     for (const forged of ['true', '0', 'yes', '', '1 ']) expect(loadChoiceOf(request({ 'x-orivon-cross-check': forged })), forged).toEqual({ crossCheck: false })

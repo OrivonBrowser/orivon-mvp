@@ -1,7 +1,10 @@
-// The one name lookup web3:// makes: the host of an address, read as ERC-6821 says. A name stands for the contract its `contentcontract`
-// text record names, else its address record. The lookup is keyed by the namespace the name ends in, so a namespace this build does not
-// read is one entry away; `eth` goes through ENS's Universal Resolver, called with `ETH_NET_0_1_READONLY`, since `NAMES_0_1` answers
-// neither of these records. A name kept offchain is never followed: the Universal Resolver's answer for one is a lookup, which is refused.
+// The one name lookup web3:// makes: the host of an address, read as ERC-6821 says. A name stands for the contract its `web3` record names.
+// The record comes from the name service of the namespace the name ends in, asked through `NAMES_0_2_READONLY` as any integration may ask it,
+// so a namespace is served by whoever the person has for it and this file spells none. The one thing NAMES has no record for is the address
+// of an `eth` name, which ERC-6821 falls back on: that is read from ENS's Universal Resolver through the Ethereum code the integration holds.
+// A name answered offchain is never followed: the service refuses it, and the Universal Resolver's answer for one is a lookup, which is refused.
+import { OFFCHAIN_NOT_FOLLOWED } from '../protocols/ens/offchain-words.js'
+import { parseWeb3Target } from '../protocols/resolution/web3-target.js'
 import { decode } from '../protocols/web3/abi-decode.js'
 import { encodeCall, selector } from '../protocols/web3/abi.js'
 import { concat, toHex, utf8 } from '../protocols/web3/bytes.js'
@@ -9,6 +12,9 @@ import { ChainError } from '../protocols/web3/chain.js'
 import type { Web3Chain } from '../protocols/web3/chain.js'
 import type { NameRecords, Web3Names } from '../protocols/web3/names.js'
 import { keccak_256 } from '@noble/hashes/sha3.js'
+import type { CodeHandle, OrivonUse } from '../contracts/index.js'
+import { chainFailure } from './chain.js'
+import { NAMES_CODE } from './declaration.js'
 
 /** ENS's Universal Resolver on Ethereum mainnet. */
 export const UNIVERSAL_RESOLVER = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee'
@@ -17,7 +23,6 @@ export const UNIVERSAL_RESOLVER = '0xeeeeeeee14d718c2b47d9923deab1335e144eeee'
 const LOCAL_BATCH_GATEWAY = 'x-batch-gateway:true'
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
-const CONTENT_CONTRACT = 'contentcontract'
 const RESOLVE = 'resolveWithGateways(bytes,bytes,string[])'
 
 /** The errors of the Universal Resolver that say a name has no resolver, as the hex of their selectors. */
@@ -50,11 +55,11 @@ export function dnsEncode (name: string): Uint8Array {
   return concat(...parts, Uint8Array.of(0))
 }
 
-const bad = (what: string): ChainError => new ChainError('badAnswer', `the Universal Resolver answered ${what} in a shape web3:// cannot read`)
+const bad = (what: string): ChainError => new ChainError('badAnswer', `the answer holds ${what}, in a shape web3:// cannot read`)
 
 type Reading = { readonly kind: 'value', readonly bytes: Uint8Array } | { readonly kind: 'none' } | { readonly kind: 'absent' }
 
-/** What the Universal Resolver says to one profile call: the resolver's answer, a name with no resolver, or a record that is not held; anything else is a failure. */
+/** What the Universal Resolver says to the address call: the resolver's answer, a name with no resolver, or a record that is not held; anything else is a failure. */
 async function ask (chain: Web3Chain, name: string, profile: Uint8Array, query: { readonly block: number, readonly signal?: AbortSignal }): Promise<Reading> {
   const data = encodeCall(RESOLVE, [dnsEncode(name), profile, [LOCAL_BATCH_GATEWAY]])
   const answer = await chain.call({ to: UNIVERSAL_RESOLVER, data, block: query.block, ...(query.signal === undefined ? {} : { signal: query.signal }) })
@@ -79,15 +84,6 @@ async function ask (chain: Web3Chain, name: string, profile: Uint8Array, query: 
   throw new ChainError('unavailable', 'the name resolver could not answer')
 }
 
-async function text (chain: Web3Chain, name: string, key: string, query: { readonly block: number, readonly signal?: AbortSignal }): Promise<string | null | 'none'> {
-  const reading = await ask(chain, name, encodeCall('text(bytes32,string)', [namehash(name), key]), query)
-  if (reading.kind === 'none') return 'none'
-  if (reading.kind === 'absent' || reading.bytes.length === 0) return null
-  const [value] = decode(['string'], reading.bytes)
-  if (typeof value !== 'string') throw bad('a record that is not text')
-  return value === '' ? null : value
-}
-
 async function address (chain: Web3Chain, name: string, query: { readonly block: number, readonly signal?: AbortSignal }): Promise<string | null | 'none'> {
   const reading = await ask(chain, name, encodeCall('addr(bytes32)', [namehash(name)]), query)
   if (reading.kind === 'none') return 'none'
@@ -102,30 +98,71 @@ interface Query {
   readonly signal?: AbortSignal
 }
 
-/** Reads the records of a name in one namespace. Null when the name has no resolver. */
-type NamespaceReader = (chain: Web3Chain, name: string, query: Query) => Promise<NameRecords | null>
-
-const ethereumName: NamespaceReader = async (chain, name, query) => {
-  const contentContract = await text(chain, name, CONTENT_CONTRACT, query)
-  if (contentContract === 'none') return null
-  if (contentContract !== null) return { contentContract, address: null }
-  const record = await address(chain, name, query)
-  return record === 'none' ? null : { contentContract: null, address: record }
-}
-
-/** The namespaces this build reads a host name in, by the label a name ends in. */
-const NAMESPACES: ReadonlyMap<string, NamespaceReader> = new Map([['eth', ethereumName]])
+/** The only namespace whose names have an address record to fall back on: NAMES answers no address, so it is read from ENS. */
+const ADDRESS_NAMESPACE = 'eth'
 
 /** The label a name ends in: `eth` for `vitalik.eth`. */
 export const namespaceOf = (name: string): string => name.slice(name.lastIndexOf('.') + 1)
 
-/** The `Web3Names` of one call: a host name's records, read in the namespace it ends in. */
-export function namesOver (chain: Web3Chain): Web3Names {
+const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
+
+const codeOf = (error: unknown): unknown => isObject(error) ? error['code'] : undefined
+
+/** Whether a failed call is the service saying the name is answered off the chain, which it does not follow. */
+const refusedOffchain = (error: unknown): boolean => codeOf(error) === 'unavailable' && isObject(error) && typeof error['message'] === 'string' && error['message'].includes(OFFCHAIN_NOT_FOLLOWED)
+
+/** The value of the `web3` record of an answer of `resolve`: the owner's default when it is one, else the first record of the type. Null when there is none. */
+function web3Record (answer: unknown): string | null {
+  if (!isObject(answer)) throw bad('an answer that is not an object')
+  const { ownerDefault, records } = answer
+  const recorded = isObject(ownerDefault) && ownerDefault['type'] === 'web3' ? ownerDefault : Array.isArray(records) ? records.find((record) => isObject(record) && record['type'] === 'web3') : undefined
+  if (recorded === undefined) return null
+  const value = (recorded as Record<string, unknown>)['value']
+  if (typeof value !== 'string') throw bad('a web3 record that is not text')
+  return value
+}
+
+/** A `web3` record as the client reads a contract record: the address, with the chain before it when the contract is not on Ethereum. */
+function contentContractOf (record: string): string {
+  const target = parseWeb3Target(record)
+  if (target === undefined) throw bad('a web3 record that is not the address of a contract')
+  return target.chain === 'eth' ? target.address : `${target.chain}:${target.address}`
+}
+
+/** The `Web3Names` of one call: a host name's contract, read from the name service of the namespace it ends in. */
+export function namesOver (chain: Web3Chain, use: OrivonUse): Web3Names {
+  let opened: Promise<CodeHandle> | undefined
+  const service = async (): Promise<CodeHandle> => {
+    opened ??= (async () => {
+      let found: CodeHandle | null
+      try {
+        found = await use(NAMES_CODE)
+      } catch (error) {
+        throw chainFailure(error)
+      }
+      if (found === null) throw new ChainError('unavailable', 'no name service is set to answer')
+      return found
+    })()
+    return await opened
+  }
+
   return {
     async resolve (name, query) {
-      const read = NAMESPACES.get(namespaceOf(name))
-      if (read === undefined) throw new ChainError('invalid', `no name service of this build reads names ending in .${namespaceOf(name)}`)
-      return await read(chain, name, query)
+      const resolve = (await service())['resolve']
+      if (typeof resolve !== 'function') throw new ChainError('unavailable', 'the name service does not answer resolve')
+      let answer: unknown
+      try {
+        answer = await (resolve as (given: string) => Promise<unknown>)(name)
+      } catch (error) {
+        if (refusedOffchain(error)) throw new ChainError('offchain', `${name} is answered off the chain`, error)
+        if (codeOf(error) === 'invalid') return null
+        throw chainFailure(error)
+      }
+      const record = web3Record(answer)
+      if (record !== null) return { contentContract: contentContractOf(record), address: null }
+      if (namespaceOf(name) !== ADDRESS_NAMESPACE) return { contentContract: null, address: null }
+      const owner = await address(chain, name, query)
+      return owner === 'none' ? null : { contentContract: null, address: owner }
     }
   }
 }

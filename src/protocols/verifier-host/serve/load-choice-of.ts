@@ -50,7 +50,8 @@ export function choiceOfRequest (request: HostLoadChoice & { readonly only?: unk
   const from = rowOf(request.loadFrom)
   const only = onlyOf(request.only)
   const held = Array.isArray(request.holdUnchecked) ? transportsAmong(request.holdUnchecked) : undefined
-  return { ...(from !== undefined && { from }), crossCheck: request.crossCheck === true, ...(only !== undefined && { only }), ...(held !== undefined && { holdUnchecked: held }), ...(request.holdsSiteData === true && { holdsSiteData: true as const }) }
+  const scope = scopeOf(request.scope)
+  return { ...(from !== undefined && { from }), crossCheck: request.crossCheck === true, ...(only !== undefined && { only }), ...(held !== undefined && { holdUnchecked: held }), ...(request.holdsSiteData === true && { holdsSiteData: true as const }), ...(scope !== undefined && { scope }) }
 }
 
 /** What names a mount besides its host and partition: the same site mounted under another choice, held to a record, held back from unchecked sources, or in another scope, is another mount. */

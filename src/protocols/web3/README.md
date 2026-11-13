@@ -11,7 +11,7 @@ answers: `canonical` (the one spelling of a name), `mount` (what one page load r
 | File | What it does |
 |---|---|
 | [`client.ts`](client.ts) | `createWeb3Client({ chain, names })`: `canonical`, `mount`, `read` |
-| [`chain.ts`](chain.ts), [`names.ts`](names.ts) | The two interfaces it is handed: `Web3Chain` (a block, the code at an address, a call, each at a block) and `Web3Names` (the records of one `.eth` name) |
+| [`chain.ts`](chain.ts), [`names.ts`](names.ts) | The two interfaces it is handed: `Web3Chain` (a block, the code at an address, a call, each at a block) and `Web3Names` (the records of one name, in any namespace) |
 | [`host.ts`](host.ts), [`url.ts`](url.ts), [`canonical.ts`](canonical.ts), [`percent.ts`](percent.ts) | The address: host, chain, path, query; references resolved against it; the one canonical spelling |
 | [`mode.ts`](mode.ts), [`manual.ts`](manual.ts), [`auto.ts`](auto.ts), [`auto-args.ts`](auto-args.ts), [`resource.ts`](resource.ts) | The resolve mode and each mode's request and answer |
 | [`read.ts`](read.ts), [`answer.ts`](answer.ts), [`chunks.ts`](chunks.ts), [`headers.ts`](headers.ts), [`encoding.ts`](encoding.ts) | One read into an `Answer`: status, headers, size, and slices of the body, followed through its chunks |

@@ -54,6 +54,8 @@ export interface LoadedFrom {
   readonly choice?: 'chosen'
   /** Present while the cross-check is on for the site. */
   readonly crossCheck?: CrossCheckWords
+  /** Present when an integration served the page for a scheme it claims: the surfaces say "Served by" and it is no row of the load order, so nothing about it can be chosen. */
+  readonly protocol?: { readonly scheme: string, readonly address: string }
 }
 
 export interface NameEvidence {
@@ -115,6 +117,7 @@ function addressLine (pointer: ContentPointer, viaFeed: boolean): string {
     case 'arweave': return 'The address names Arweave content'
     case 'magnet': return 'The address names a torrent, by its info-hash'
     case 'ethfs': return 'The address names an EthFS file, by the pointer of its File'
+    case 'web3': return 'The address names a contract that serves a site through web3://'
     case 'ddoc-root': return 'The address names a DDOC bundle, by its hash'
     case 'link': return 'The address is a link, which is shown and never loaded'
     case 'unsupported': return `The address names ${pointer.protocol} content, which this build cannot load`
