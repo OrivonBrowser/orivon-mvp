@@ -32,7 +32,7 @@ out through the `fetch` the page hands in.
 size Ethereum reports. The first piece that fails ends the file: the others in flight are aborted, and a mismatch, a short or long
 piece and a hash the directory did not give are each their own error.
 
-**The switch is the integration's, and a file is read only while it is on.** `EthStorage.enabled` is read at each file. Off, the file
+**The switch is the integration's, and a file is read only while it is on.** The person turns it on in Settings, as the optional need of the integration that serves `web3://`. `EthStorage.enabled` is read at each file. Off, the file
 answers `ethstorage-off` with what Ethereum says about it and no request goes to any server. The server learns which pieces of which
 directory are read, and from the person's route: that is the cost of turning it on.
 

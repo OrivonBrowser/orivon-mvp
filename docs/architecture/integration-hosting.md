@@ -203,8 +203,10 @@ confirmed by the person, each time and never for the session, in a question that
 them under a label saying the agent wrote it. A call the person does not allow rejects `'denied'`, the same code whatever the reason. The
 floors are the core's (`src/standards/floors.ts`); no module, provider or agent changes them.
 
-**Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel)
-that holds the grant, and is typed to the three operations that open traffic. A logic type
+**Reach.** `net` is present only on a type of the egress class (network node, data gathering, tunnel, protocol)
+that holds what carries its reach, and is typed to the three operations that open traffic. A network node, data gathering and a tunnel hold the
+grant of their type, which reaches whatever the egress rule allows; a protocol holds the servers its declaration names and the person
+switched on (`net`, see `integrations.md`) and reaches those over `https` and nothing else. A logic type
 (account, crypto, address list, payment, name resolution, library, standard, AI agent) has no way out but
 codes, and its session refuses every request that is not its own bundle. An AI agent that is not the one in use has no host at all. The agent that comes with the browser is held to the same seal: its files are served from the bundle embedded in the browser, through the same handler, to a session that refuses every other request. The person's route for the
 integration's origin lies beneath `net`, so the integration can add a layer and never remove it.
@@ -215,8 +217,9 @@ HTTP the way any page does while every byte leaves on a broker socket. The socke
 request arrives on a channel of the host's web contents of its own and is answered
 ([`src/main/integration-host/net-bridge.ts`](../../src/main/integration-host/net-bridge.ts)) for the principal the pool bound
 to the host, only from its main frame; each socket's bytes travel on a port that only that frame receives. A host is given
-`net` only when it is started, from the declaration's type and the grant then held; the broker reads the grant at every call, and
-a change that takes it away ends the sockets already open. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server. A datagram socket and a listening server are refused.
+`net` only when it is started, from the declaration's type and what is then held; the broker reads it at every call, and
+a change that takes it away ends the sockets already open. A change that moves what a protocol reaches (a server switched on or off) also ends its host, since
+its `net` was fixed at the start. The host of a tunnel that holds the grant is also given `provideTunnel`, from the same two facts, and a change that takes the grant away stops that tunnel's server. A datagram socket and a listening server are refused.
 
 **Tunnels.** An integration whose type is `tunnel` calls `provideTunnel(open)` once. The browser calls
 `open({ host, port, isolation })` for each connection routed through it and takes back the stream: `readable` and

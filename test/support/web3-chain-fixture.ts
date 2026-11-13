@@ -60,7 +60,7 @@ export async function startChainOf (contracts: ReadonlyMap<string, Contract>): P
   })
 }
 
-/** The endpoint `ORIVON_TEST_ETH_RPC` names, holding the two sites at the addresses `devnets/web3-sites.ts` gives them and nothing at any other. */
-export async function startWeb3Chain (): Promise<RunningEthRpcFixture> {
-  return await startChainOf(CONTRACTS)
+/** The endpoint `ORIVON_TEST_ETH_RPC` names, holding the two sites at the addresses `devnets/web3-sites.ts` gives them, `more` (lower-case address to contract), and nothing at any other. */
+export async function startWeb3Chain (more: ReadonlyMap<string, Contract> = new Map()): Promise<RunningEthRpcFixture> {
+  return await startChainOf(new Map([...CONTRACTS, ...more]))
 }
