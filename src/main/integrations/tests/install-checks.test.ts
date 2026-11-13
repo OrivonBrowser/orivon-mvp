@@ -279,6 +279,11 @@ describe('the module kind of a provided code', () => {
     expect(codesOf(nodeDeclaration('n', ['ALLCORE_NET_0_1@bisq.eth']), { standards })).toContain('core-answered')
     expect(codesOf(nodeDeclaration('n', ['SOMECORE_NET_0_1@bisq.eth']), { standards })).not.toContain('core-answered')
   })
+
+  it('keeps a Crypto of ETH_0_1, though the core answers its series group', () => {
+    const crypto: Integration = { type: 'crypto', id: 'c', name: 'C', codes: ['ETH_0_1'], entry: 'crypto.html' }
+    expect(codesOf(crypto, { skipRunnableGate: true })).not.toContain('core-answered')
+  })
 })
 
 describe('who may define a code', () => {
@@ -375,6 +380,7 @@ describe('a logic integration that holds keys or addresses', () => {
     expect(words('IPFS_0_1')).toContain('through IPFS (add)')
     expect(words('BTC_NET_0_1')).toBe('A crypto cannot use BTC_NET_0_1, which can send data out through Bitcoin (broadcast).')
     expect(words('ETH_NET_0_1')).toContain('Ethereum (broadcast)')
+    expect(words('ETH_0_1')).toBe('A crypto cannot use ETH_0_1, which can send data out through Ethereum (a series of transactions you confirm).')
   })
 
   it('cannot use a code Orivon does not define, or one it has not classified', () => {

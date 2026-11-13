@@ -122,6 +122,20 @@ describe('chromiumResolvers: a name the verifier serves or is to serve', () => {
     expect(unknown).toMatchObject({ code: 'unreachable', message: 'could not resolve site.unclaimed' })
   })
 
+  it('is refused with the platform code Chromium gives a name it cannot resolve, so an app cannot tell the two apart', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    const { resolveHost, resolveLookup } = chromiumResolvers(failing('net::ERR_NAME_NOT_RESOLVED'))
+    const endOf = async (resolve: (host: string) => Promise<unknown>, host: string): Promise<{ code?: string, message?: string, platformCode?: string | undefined }> => {
+      const refused = await resolve(host).then(() => undefined, (error: unknown) => error as { code: string, message: string, platformCode?: string })
+      return refused === undefined ? {} : { code: refused.code, message: refused.message.replace(host, '<name>'), platformCode: refused.platformCode }
+    }
+    for (const resolve of [resolveHost, resolveLookup]) {
+      const held = await endOf(resolve, `site.${PENDING}`)
+      expect(held).toEqual({ code: 'unreachable', message: 'could not resolve <name>', platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
+      expect(held).toEqual(await endOf(resolve, 'site.gone'))
+    }
+  })
+
   it('leaves every other name to Chromium, and a namespace is asked again once its claim is gone', async () => {
     const asked: string[] = []
     const { resolveHost } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } })
@@ -130,5 +144,56 @@ describe('chromiumResolvers: a name the verifier serves or is to serve', () => {
     BUILTIN_ADDRESSES.claimNamespaces(undefined)
     expect(await resolveHost(`site.${PENDING}`)).toEqual(['93.184.216.34'])
     expect(asked).toEqual(['example.com', `${PENDING}.example.com`, PENDING, 'eth.example.com', `site.${PENDING}`])
+  })
+})
+
+// A refusal is a line orivon://report shows: which kind of name was refused, for what, and that it was answered as a name that does not resolve.
+// It names the namespace of a pending name and never the name, which is the site an app means.
+describe('chromiumResolvers: the line a refused name leaves in the log', () => {
+  const PENDING = 'pendingns'
+  const answers = async (): Promise<{ endpoints: Endpoint[] }> => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] })
+
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('is one line for a pending name, naming its namespace and never the name, from the dial and the lookup alike', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    const lines: string[] = []
+    const { resolveHost, resolveLookup } = chromiumResolvers(answers, { log: (line) => { lines.push(line) } })
+    await resolveHost(`secret-site.${PENDING}`).catch(() => undefined)
+    await resolveLookup(`SECRET-SITE.${PENDING.toUpperCase()}.`).catch(() => undefined)
+    const expected = `[net] refused to look up a name under .${PENDING}, which opens after the next start, for a call of an app, and answered it as a name that does not resolve`
+    expect(lines).toEqual([expected, expected])
+    expect(lines.join('\n').toLowerCase()).not.toContain('secret-site')
+  })
+
+  it('is one line for a name the verifier serves, which names no namespace', async () => {
+    const lines: string[] = []
+    const { resolveHost } = chromiumResolvers(answers, { log: (line) => { lines.push(line) } })
+    await resolveHost('vitalik.eth').catch(() => undefined)
+    expect(lines).toEqual(['[net] refused to look up a name the verifier serves, for a call of an app, and answered it as a name that does not resolve'])
+  })
+
+  it('is no line for a name that is looked up, a name that does not resolve or an onion name', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    const lines: string[] = []
+    const { resolveHost } = chromiumResolvers(async (host) => host === 'gone.example' ? await Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED')) : await answers(), { log: (line) => { lines.push(line) } })
+    await resolveHost('example.com')
+    await resolveHost('gone.example').catch(() => undefined)
+    await resolveHost('abc.onion').catch(() => undefined)
+    expect(lines).toEqual([])
+  })
+
+  it('is at most five lines a minute, and the rest are counted once the minute ends, so a loop of calls cannot fill the log', async () => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    const lines: string[] = []
+    let now = 0
+    const timers: Array<() => void> = []
+    const { resolveHost } = chromiumResolvers(answers, { log: (line) => { lines.push(line) }, clock: { now: () => now, setTimer: (callback) => { timers.push(callback); return undefined } } })
+    for (let call = 0; call < 8; call++) await resolveHost(`site.${PENDING}`).catch(() => undefined)
+    expect(lines).toHaveLength(5)
+    now = 60_000
+    for (const timer of timers) timer()
+    expect(lines).toHaveLength(6)
+    expect(lines[5]).toBe('[net] 3 more names the verifier serves or is to serve were refused to calls of apps in the last minute')
   })
 })

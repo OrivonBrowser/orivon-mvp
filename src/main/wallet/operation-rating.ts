@@ -23,7 +23,7 @@ export interface Rating {
   readonly score: OperationScore
   /** What the providers explain of the contract a request calls, when it gives no address power over the person's assets. */
   readonly functions: readonly ProviderFunctions[]
-  /** Every provider that was asked about the contract a request calls, in the person's order, whatever it said; none for a request that gives an address power. */
+  /** Every provider that was asked about the contract a request calls, in the person's order, whatever it said and with the name calls it confirms (`confirmedBy`); none for a request that gives an address power. */
   readonly providers: readonly MixProvider[]
   /** What the first provider that judged the address that gains power calls it. */
   readonly spender: OperationNamed | null
