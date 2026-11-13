@@ -25,7 +25,7 @@ describe('a protocol in a plan', () => {
     const [item] = plan.items
     expect(item?.refusals).toEqual([])
     expect(item?.entries.map((entry) => entry.key)).toEqual(['fixproto', 'otherproto'])
-    expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends', optional: false }])
+    expect(item?.grants).toEqual([{ id: 'protocol', risk: 6, words: 'Serves the pages of fixproto:// and otherproto:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet', optional: false }])
   })
 
   it('names every scheme it lists in the question, the fifth and the last of them as the first', async () => {
@@ -65,6 +65,28 @@ describe('a protocol in a plan', () => {
     const { entry: _, ...bare } = protocol()
     expect(await codesOf(bare)).toEqual(['no-page'])
     expect(await codesOf(bare, { skipRunnableGate: true })).toEqual(['no-page'])
+  })
+})
+
+const STORAGE = 'rpc.mainnet.ethstorage.io:9545'
+
+describe('the servers a protocol reaches, in a plan', () => {
+  const net = (...needs: readonly { server: string, optional?: boolean, why: string }[]): Partial<ProtocolIntegration> => ({ net: needs })
+
+  it('adds a grant for each server beside the grant of the type, naming it and carrying its why', async () => {
+    const plan = await planOf([protocol(['fixproto'], net({ server: STORAGE, optional: true, why: 'Fetches files kept in EthStorage.' }, { server: 'index.example:443', why: 'Lists names.' }))])
+    const grants = plan.items[0]?.grants ?? []
+    expect(grants.map((grant) => grant.id)).toEqual(['protocol', `net:${STORAGE}`, 'net:index.example:443'])
+    expect(grants[1]).toEqual({ id: `net:${STORAGE}`, risk: 5, words: `Connects to ${STORAGE}`, optional: true, startsOff: true, own: true, detail: 'Off until you turn it on: Fetches files kept in EthStorage.' })
+    expect(grants[2]).toEqual({ id: 'net:index.example:443', risk: 5, words: 'Connects to index.example:443', optional: false, own: true, detail: 'Lists names.' })
+  })
+
+  it('asks nothing for a server when the declaration names none', async () => {
+    expect((await planOf([protocol()])).items[0]?.grants.map((grant) => grant.id)).toEqual(['protocol'])
+  })
+
+  it('refuses nothing for a server: the reader already holds it to its grammar', async () => {
+    expect(await codesOf(protocol(['fixproto'], net({ server: STORAGE, optional: true, why: 'x' })))).toEqual([])
   })
 })
 

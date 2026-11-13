@@ -22,7 +22,7 @@ const REPLACE_TITLE = 'Open fixproto:// addresses with'
 /** A row a site offered is named in the question beside its site, so that a row cannot pass for another by carrying its name. */
 const SHOWN_A = `${NAME_A} (${SITE_A})`
 const SHOWN_B = `${NAME_B} (${SITE_B})`
-const GRANT_WORDS = 'Protocol: serves the pages of fixproto:// addresses in your browser, with no check by Orivon of what it sends'
+const GRANT_WORDS = 'Protocol: serves the pages of fixproto:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 

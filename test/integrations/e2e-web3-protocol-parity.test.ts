@@ -3,7 +3,9 @@
 // beside the built-in row, which Keep leaves in use. Then the site's row is made the one in use, and the pages of the same addresses, read
 // from the same node, come back with the same status, headers and body (the ETag names the row that served it, so only what follows that
 // differs between rows), the list shows the two rows with the same controls and health in
-// the same states, and their pages tell the same sections and the same uses.
+// the same states, and their pages tell the same sections and the same uses. Last, the files a `web3://` address keeps in EthStorage follow the
+// switch of the site's row as they follow the switch of the built-in one (e2e-web3-ethstorage-switch.test.ts): off as the install leaves it,
+// read from EthStorage's server once turned on in Settings, off again when turned off.
 //   - not here: the level a page shows, the note that caps it and the hold, which a Web3 Score provider's verdict on each integration
 //     decides the same way (e2e-web3-protocol-trust.test.ts runs them through each row).
 //
@@ -16,16 +18,20 @@ import { readInstalledEntries } from '../../src/main/integrations/registry-store
 import { WEB3_DECLARATION, web3Manifest } from '../../src/builtin-web3/declaration.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { EMPTY_ADDRESS, MANUAL_SITE, RESOURCE_SITE } from '../support/devnets/web3-sites.js'
+import { startEthStorageServer } from '../support/ethstorage-server.js'
+import type { EthStorageServer } from '../support/ethstorage-server.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { builtIn, describeBuiltIns, entryPath, openIntegrations, rowFacts } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
+import { ETHSTORAGE_SITE, ethstorageDirectory } from '../support/web3-ethstorage-chain.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { SWITCH_WORDS, ethstorageSwitchRun, shoot } from './ethstorage-switch-support.js'
 import { seam, startInstall } from './install-seam-support.js'
 import { installedOutcomes } from './protocol-support.js'
 import { probe, shownPage } from './protocol-serving-support.js'
@@ -47,11 +53,13 @@ const PATHS: ReadonlyArray<readonly [string, readonly string[]]> = [
 ]
 
 let chain: RunningEthRpcFixture
+let server: EthStorageServer
 let rig: Rig
 let app: ElectronApplication | undefined
 
 beforeAll(async () => {
-  chain = await startWeb3Chain()
+  chain = await startWeb3Chain(new Map([[ETHSTORAGE_SITE, ethstorageDirectory([])]]))
+  server = await startEthStorageServer()
   const bundle = await builtinWeb3Bundle(ROOT)
   const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js', 'ethstorage-worker.js'] }
   const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', 'ethstorage-worker.js': bundle.files['/ethstorage-worker.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
@@ -61,6 +69,7 @@ beforeAll(async () => {
 afterAll(async () => {
   if (app !== undefined) await closeElectron(app).catch(() => {})
   await rig?.close()
+  await server?.close()
   await chain?.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -98,9 +107,9 @@ async function detailOf (running: ElectronApplication, chrome: Page, id: string)
   }))
 }
 
-it('a site that offers the same protocol, added beside the built-in row and made the one in use, serves the same pages and is listed with the same controls and health', async () => {
+it('[app:web3-ethstorage-switch-holds-for-an-installed-copy] a site that offers the same protocol, added beside the built-in row and made the one in use, serves the same pages and is listed with the same controls and health, and reads EthStorage files only while its own switch is on', async () => {
   await runPhase('web3-protocol-parity', async (check) => {
-    app = await launchPhase(rig, { names: { [SITE]: 'twin' }, env: { ORIVON_TEST_ETH_RPC: chain.url } })
+    app = await launchPhase(rig, { names: { [SITE]: 'twin' }, env: { ORIVON_TEST_ETH_RPC: chain.url, ...server.launch.env }, args: [...server.launch.args] })
     const running = app
     const chrome = findChrome(running) as Page
     await stubNativeDialogs(running)
@@ -123,7 +132,11 @@ it('a site that offers the same protocol, added beside the built-in row and made
 
     // ---- 2. the site is added; Keep leaves the built-in row in use and the site's row idle ----
     await startInstall(running, ORIGIN)
-    await waitQuestion(running, 90_000)
+    const install = await waitQuestion(running, 90_000)
+    await install.waitForSelector('.q:not(.arming)')
+    const asked = (await install.textContent('.q')) ?? ''
+    check(`the install question lists EthStorage's server as off until it is turned on, with the reason (${asked.slice(0, 300)})`, asked.includes(SWITCH_WORDS) && asked.includes('Off until you turn it on: Reads the files a web3:// address keeps in EthStorage') && asked.includes('and connects only to the servers named below'))
+    await shoot(install, 'install-question-ethstorage-off')
     await answerQuestion(running, 'Add to browser')
     const replacing = await waitQuestion(running, 90_000)
     await replacing.waitForSelector('.q:not(.arming)')
@@ -157,6 +170,9 @@ it('a site that offers the same protocol, added beside the built-in row and made
     check(`the built-in row idle reads as the site's row did idle (${JSON.stringify([stripped(twinIdle), stripped(builtInIdle)])})`, JSON.stringify(stripped(builtInIdle)) === JSON.stringify(stripped(twinIdle)))
     const twinDetail = await detailOf(running, chrome, TWIN_ROW_ID)
     check(`their pages list the same sections and the same uses (${JSON.stringify([builtInDetail, twinDetail])})`, JSON.stringify(twinDetail) === JSON.stringify(builtInDetail))
+
+    // ---- 6. the files kept in EthStorage follow the site's switch as they follow the built-in row's ----
+    await ethstorageSwitchRun(running, chrome, TWIN_ROW_ID, integrationPrincipal(ORIGIN, WEB3_DECLARATION.id) ?? '', server, check)
     check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
   })
 }, TEST_TIMEOUT_MS)

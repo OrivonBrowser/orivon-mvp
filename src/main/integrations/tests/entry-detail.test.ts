@@ -358,6 +358,19 @@ describe('its grants', () => {
     expect(detailOf(all, `${ORIGIN}#ledger`, grant).grants.find((item) => item.id === 'hid')?.detail).toBeUndefined()
   })
 
+  it('words the grant of each server a protocol reaches by the server, with the why the declaration gave, and marks an optional one a switch', () => {
+    const storage = 'rpc.mainnet.ethstorage.io:9545'
+    const protocol: Integration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], net: [{ server: storage, optional: true, why: 'Fetches the files kept in EthStorage.' }, { server: 'index.example:443', why: 'Lists names.' }] }
+    const all = seeded(installed(protocol, 'pages'))
+    const grant = grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: `net:${storage}`, risk: 5, optional: true, on: false }, { id: 'net:index.example:443', risk: 5, optional: false, on: true }, { id: 'net:gone.example:443', risk: 5, optional: true, on: true }] })
+    expect(detailOf(all, `${ORIGIN}#pages`, grant).grants).toEqual([
+      { id: 'protocol', words: 'Serves the pages of pages:// addresses in your browser, with no check by Orivon of what it sends, and connects only to the servers named below', risk: 6, optional: false, on: true },
+      { id: `net:${storage}`, words: `Connects to ${storage}`, detail: 'Fetches the files kept in EthStorage.', risk: 5, optional: true, on: false },
+      { id: 'net:index.example:443', words: 'Connects to index.example:443', detail: 'Lists names.', risk: 5, optional: false, on: true },
+      { id: 'net:gone.example:443', words: 'Connects to gone.example:443', risk: 5, optional: true, on: true }
+    ])
+  })
+
   it('has none for a built-in, and none for an integration whose record is gone', () => {
     const all = seeded(helios, installed(NODE, READ))
     expect(detailOf(all, 'builtin:helios').grants).toEqual([])

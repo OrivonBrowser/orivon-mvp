@@ -35,6 +35,7 @@ const INTEGRATIONS_LOADER_FILE = 'src/loader/manifest/integrations.ts'
 const INTEGRATION_INTERFACES = {
   IntegrationBase: { arrayName: 'INTEGRATION_BASE_KEYS' },
   IntegrationUse: { arrayName: 'INTEGRATION_USE_KEYS' },
+  IntegrationNet: { arrayName: 'INTEGRATION_NET_KEYS' },
   AccountAlgorithm: { arrayName: 'ACCOUNT_ALGORITHM_KEYS' },
   AccountKey: { arrayName: 'ACCOUNT_KEY_KEYS' },
   AccountContext: { arrayName: 'ACCOUNT_CONTEXT_KEYS' },

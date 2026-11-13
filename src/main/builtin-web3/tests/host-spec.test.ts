@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
 import { WEB3_DECLARATION, WEB3_DECLARATION_ID, WEB3_ORIGIN, WEB3_ROW_ID } from '../../../builtin-web3/declaration.js'
+import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { LoaderStorage } from '../../../loader/index.js'
 import type { HostSource } from '../../integration-host/host-handler.js'
@@ -17,12 +18,17 @@ const functionsOf = (code: string): readonly string[] => FUNCTIONS[code] ?? []
 const shipped = describeBuiltins(builtinEnv()).filter((row) => row.id === WEB3_ROW_ID)
 const own = (): readonly IntegrationEntry[] => seeded(...shipped)
 
-function specOf (entries: readonly IntegrationEntry[], who: Principal = WEB3_PRINCIPAL, source: () => HostSource = () => SOURCE, log: (message: string) => void = () => {}): ReturnType<typeof builtinWeb3Spec> {
-  return builtinWeb3Spec({ entries: () => entries }, who, functionsOf, source, log)
+const SERVER = 'rpc.mainnet.ethstorage.io:9545'
+const recordWith = (on: boolean, origin = WEB3_ORIGIN): IntegrationGrant => grantFor(WEB3_DECLARATION, origin, {
+  grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: `net:${SERVER}`, risk: 5, optional: true, on }]
+})
+
+function specOf (entries: readonly IntegrationEntry[], who: Principal = WEB3_PRINCIPAL, source: () => HostSource = () => SOURCE, log: (message: string) => void = () => {}, record?: IntegrationGrant): ReturnType<typeof builtinWeb3Spec> {
+  return builtinWeb3Spec({ entries: () => entries, grants: { get: (asked: string) => asked === record?.principal ? record : undefined } as never }, who, functionsOf, source, log)
 }
 
 describe('the host of the built-in web3:// integration', () => {
-  it('starts from the row the browser describes, as a hidden page at the origin of its bundle that answers the protocol code and has no network', () => {
+  it('starts from the row the browser describes, as a hidden page at the origin of its bundle that answers the protocol code and has no network while the person holds none', () => {
     expect(specOf(own())).toEqual({
       principal: WEB3_PRINCIPAL,
       origin: WEB3_ORIGIN,
@@ -31,6 +37,7 @@ describe('the host of the built-in web3:// integration', () => {
       allowedInPrivate: true,
       background: false,
       egress: false,
+      reach: 'none',
       provides: FUNCTIONS,
       tunnel: false,
       entryUrl: `${WEB3_ORIGIN}/index.html`,
@@ -38,17 +45,25 @@ describe('the host of the built-in web3:// integration', () => {
     })
   })
 
-  it('has the spec an installed protocol of the same declaration has, apart from where it is served from, its network and the private windows it is allowed in', () => {
-    const everythingOn = grantFor(WEB3_DECLARATION, ORIGIN, { bundleHash: 'b'.repeat(64), grants: [{ id: 'protocol', risk: 6, optional: false, on: true }] })
+  it('has the spec an installed protocol of the same declaration has, apart from where it is served from and the private windows it is allowed in, whichever need the person holds', () => {
     const principal = integrationPrincipal(ORIGIN, WEB3_DECLARATION_ID) as Principal
-    const grants = { get: (asked: string) => asked === principal ? everythingOn : undefined }
-    const theirs = installedHostSpec({ entries: () => seeded(installed(WEB3_DECLARATION, 'web3')), grants } as unknown as Parameters<typeof installedHostSpec>[0], {} as unknown as LoaderStorage, principal, functionsOf, false)
-    const ours = specOf(own())
-    expect(theirs).not.toBeNull()
-    expect(ours).not.toBeNull()
-    const { principal: _a, origin: _b, entryUrl: _c, source: _d, egress: _e, allowedInPrivate: _f, ...theirRest } = theirs ?? {}
-    const { principal: _g, origin: _h, entryUrl: _i, source: _j, egress: _k, allowedInPrivate: _l, ...ourRest } = ours ?? {}
-    expect(ourRest).toEqual(theirRest)
+    for (const on of [false, true]) {
+      const theirRecord = { ...recordWith(on, ORIGIN), bundleHash: 'b'.repeat(64) }
+      const grants = { get: (asked: string) => asked === principal ? theirRecord : undefined }
+      const theirs = installedHostSpec({ entries: () => seeded(installed(WEB3_DECLARATION, 'web3')), grants } as unknown as Parameters<typeof installedHostSpec>[0], {} as unknown as LoaderStorage, principal, functionsOf, false)
+      const ours = specOf(own(), WEB3_PRINCIPAL, () => SOURCE, () => {}, recordWith(on))
+      expect(theirs).not.toBeNull()
+      expect(ours).not.toBeNull()
+      const { principal: _a, origin: _b, entryUrl: _c, source: _d, allowedInPrivate: _f, ...theirRest } = theirs ?? {}
+      const { principal: _g, origin: _h, entryUrl: _i, source: _j, allowedInPrivate: _l, ...ourRest } = ours ?? {}
+      expect(ourRest, `need ${on ? 'on' : 'off'}`).toEqual(theirRest)
+      expect(ours?.egress).toBe(on)
+    }
+  })
+
+  it('has no network while its optional need is off, and the network of the servers held once the person turned it on', () => {
+    expect(specOf(own(), WEB3_PRINCIPAL, () => SOURCE, () => {}, recordWith(false))).toMatchObject({ egress: false, reach: 'none' })
+    expect(specOf(own(), WEB3_PRINCIPAL, () => SOURCE, () => {}, recordWith(true))).toMatchObject({ egress: true, reach: `servers:${SERVER}` })
   })
 
   it('has no host while its row is off', () => {

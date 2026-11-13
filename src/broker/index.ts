@@ -110,7 +110,7 @@ export function createBroker (deps: CreateBrokerOptions): Broker {
   // header, and README.md's design notes, for why the split lands here.
   const listeners = createListenerRegistry()
   // The integrations the net path serves, over main's own answer to who holds a network grant (broker-options.ts).
-  const egress = createEgressCallers(handleTable, (principal) => deps.integrationEgress?.holds(principal) === true)
+  const egress = createEgressCallers(handleTable, (principal) => deps.integrationEgress?.holds(principal) === true, (principal) => deps.integrationEgress?.servers?.(principal))
   const net = createNetCapability({ deps, handleTable, ledger, canonical, listeners, egress, socketAllowance: socketAllowanceSync })
 
   // orivon.id's two entry points (publicKey, sign) -- built alongside

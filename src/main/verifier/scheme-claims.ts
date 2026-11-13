@@ -35,17 +35,22 @@ export interface SchemeClaimFollowing {
 }
 
 /**
- * A handle for a row, the scheme it serves and the code it runs, which the host hands back to name it: lower case letters and digits, and nothing of the row's
- * id. The code is what a provider judges the row by (`identityOfEntry`), so a version of a row that runs other files is another handle: what the older version
- * served, and a tag it gave, name nothing once it is replaced. A row nothing pins has no code to name.
+ * A handle for a row, the scheme it serves, the code it runs and the reach it holds, which the host hands back to name it: lower case letters and digits, and
+ * nothing of the row's id. The code is what a provider judges the row by (`identityOfEntry`), so a version of a row that runs other files is another handle: what
+ * the older version served, and a tag it gave, name nothing once it is replaced. A row nothing pins has no code to name. A row that reaches something is named with
+ * that reach too, so a change of it is another handle; a row that reaches nothing keeps the handle it always had.
  */
-const handleOf = (row: string, scheme: string, code: string | undefined): string => `p${createHash('sha256').update(`${row}\n${scheme}\n${code ?? ''}`).digest('hex').slice(0, 12)}`
+const handleOf = (row: string, scheme: string, code: string | undefined, reach = 'none'): string => {
+  const named = `${row}\n${scheme}\n${code ?? ''}`
+  return `p${createHash('sha256').update(reach === 'none' ? named : `${named}\n${reach}`).digest('hex').slice(0, 12)}`
+}
 
 /** The handle of the claim `found` is, in the registry `source` reads. */
 function handleFor (source: ClaimSource, entries: readonly IntegrationEntry[], found: Pick<ClaimedScheme, 'row' | 'scheme'>): string {
   const entry = entries.find((each) => each.id === found.row && each.key === found.scheme)
-  const identity = entry === undefined ? undefined : identityOfEntry(entry, (principal) => source.grants?.get(principal))
-  return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity))
+  if (entry === undefined) return handleOf(found.row, found.scheme, undefined)
+  const identity = identityOfEntry(entry, (principal) => source.grants?.get(principal))
+  return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity), source.reachOf?.(entry) ?? 'none')
 }
 
 /**

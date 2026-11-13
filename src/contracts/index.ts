@@ -65,6 +65,7 @@ export type { EmbedCapability } from './embed.js'
 export type {
   IntegrationType,
   IntegrationHosting,
+  IntegrationNet,
   IntegrationUse,
   IntegrationBase,
   AccountAlgorithm,

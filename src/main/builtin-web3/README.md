@@ -29,14 +29,16 @@ that holds each call to the active row of its scheme, the trust code and Setting
 this folder and the line in `builtins/index.ts` that lists the row; `tests/no-privilege.test.ts` fails when a file of serving, trust or
 Settings names it, or branches on a protocol row being built in.
 
-**Its host has no network.** An installed protocol that holds its type's grant is started with the browser's sockets (`egress`). This host is
-started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its scripts name no way to
-reach out beyond the one `fetch` of its EthStorage reader, which has no socket to use here. So a file kept in EthStorage answers that EthStorage
-files are off until this host can be handed a network the way an installed row's is. The switch for the type's grant is recorded and drawn as an
-installed row's is.
+**Its host has a network only while the person holds a server of it.** An installed protocol is started with the browser's sockets (`egress`) when its
+record holds a server its declaration names and the person switched on, and this host is started the same way, from the same record, by the same function
+(`hostEgress`). It declares one server, EthStorage's, as an optional need, so the record holds it off and the host starts with no sockets: it reads
+Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its
+scripts name no way to reach out beyond the one `fetch` of its EthStorage reader. A file kept in EthStorage answers that EthStorage files are off, naming
+where to turn them on, until the person turns the switch on in Settings; the host then starts again with that one server and the sockets reach it and
+nothing else. The switch is drawn as an installed row's is.
 
 **The grant is recorded at the start, not asked.** The person is not asked about something that comes with the browser, and the record is what
-an install accepted as drawn would write (every group on). When the declaration this build ships differs from the one the record was made for
+an install accepted as drawn would write (every group on, and each row the install question draws as off, such as EthStorage's server, off). When the declaration this build ships differs from the one the record was made for
 (a use added or dropped by an update), the next start brings the record up to it as an accepted update would: a use no longer declared is
 dropped, a new one is granted every group, and what the person switched off for a use that remains is kept. A use whose groups the person
 turned all off stays in the record with no group, so it stays off: only a use the declaration newly names arrives on.
