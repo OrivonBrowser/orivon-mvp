@@ -2,9 +2,9 @@
 // browser. Nothing here loads Electron beyond its type: the caller hands over how the system is asked.
 //
 // Test builds only: ORIVON_TEST_SYSTEM_LINK_APPS=tg=Telegram Desktop,otpauth=Authenticator stands the system's table in with those
-// pairs (a name of ? stands in a system that cannot say), so an end-to-end run never depends on which programs the machine has
-// installed. Gated on the compiled-in flag the developer grant uses (../dev/dev-grant.ts): scripts/check-dev-grant-absent.mjs looks for
-// the variable's name in an ordinary build.
+// pairs (a name of ? stands in a system that cannot say), and with none given stands in no program at all, so an end-to-end run never
+// depends on which programs the machine has installed. Gated on the compiled-in flag the developer grant uses (../dev/dev-grant.ts):
+// scripts/check-dev-grant-absent.mjs looks for the variable's name in an ordinary build.
 import type { App } from 'electron'
 import type { SystemApp } from '../integrations/scheme-holder.js'
 import { linuxLinkApp, realLinuxLinkHost } from './linux-link-handler.js'
@@ -24,11 +24,13 @@ export function parseSystemLinkApps (raw: string | undefined): ReadonlyMap<strin
   return apps
 }
 
-/** Undefined outside a test build, where SEAM_ENABLED is a literal `false` and this whole branch is dead code. */
+/**
+ * Undefined outside a test build, where SEAM_ENABLED is a literal `false` and this whole branch is dead code. A test build with no pairs given
+ * has none, so the machine's own table, or a missing xdg-mime, never decides whether a run is asked a question.
+ */
 export function testSystemLinkApps (env: NodeJS.ProcessEnv = process.env): ReadonlyMap<string, string> | undefined {
   if (!SEAM_ENABLED) return undefined
-  const raw = env['ORIVON_TEST_SYSTEM_LINK_APPS']
-  return raw === undefined ? undefined : parseSystemLinkApps(raw)
+  return parseSystemLinkApps(env['ORIVON_TEST_SYSTEM_LINK_APPS'])
 }
 
 export interface SystemLinkAppsHost {
