@@ -69,6 +69,8 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     const codes = stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be ${orList(NAMES_CODES)}, got ${describeValue(item)}`) })
     // The names of a namespace load through its resolver's lookup code, so a row that answers payments alone would answer nothing else for the whole group.
     if (codes?.includes(PAYMENT_CODE) === true && !codes.some((code) => LOOKUP_CODES.includes(code))) reject(`${path}.codes lists ${PAYMENT_CODE} without ${orList(LOOKUP_CODES)}: list one beside it, so the resolver answers the pages of its names as well as their payments`)
+    // The member is named so the contract and the loader agree, and no value is read until the install checks that vet a declaration exist: an entry that carries one is skipped.
+    if (present(raw, 'contracts') !== undefined) skip(`${path}.contracts: this build does not read it yet`)
     return compact({ namespaces, codes })
   },
   'data-gathering': (raw, path) => {
