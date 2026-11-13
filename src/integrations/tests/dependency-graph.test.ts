@@ -67,16 +67,16 @@ describe('providesOf', () => {
   })
 
   it('gives a resolver that lists the payment code that code beside the lookup code, in the order written', () => {
-    const resolver = { type: 'name-resolution', id: 'og', name: 'Og', namespaces: ['.og'] } as const
+    const resolver = { type: 'name-resolution', id: 'alt', name: 'Alt', namespaces: ['.alt'] } as const
     expect(providesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
     expect(providesOf({ ...resolver, codes: ['NAMES_PAY_0_1', 'NAMES_0_2'] })).toEqual(['NAMES_PAY_0_1', 'NAMES_0_2'])
-    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.og'))[0] as IntegrationEntry)
+    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.alt'))[0] as IntegrationEntry)
     expect(providedBy({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
     expect(hostCodesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
   })
 
   it('holds a row that provides NAMES_PAY_0_1 to a use of that code and of no names code that looks a name up, and the lookup codes to no use of it', () => {
-    const [, provided] = providesOf({ type: 'name-resolution', id: 'og', name: 'Og', namespaces: ['.og'], codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })
+    const [, provided] = providesOf({ type: 'name-resolution', id: 'alt', name: 'Alt', namespaces: ['.alt'], codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })
     expect(satisfiesCode(provided as string, 'NAMES_PAY_0_1')).toBe(true)
     for (const other of ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']) expect(satisfiesCode(provided as string, other), other).toBe(false)
     for (const lookup of [NAMES_CODE, 'NAMES_0_2', 'NAMES_0_3']) expect(satisfiesCode(lookup, 'NAMES_PAY_0_1'), lookup).toBe(false)
