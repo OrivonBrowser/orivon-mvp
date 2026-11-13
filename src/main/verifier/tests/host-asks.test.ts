@@ -189,7 +189,7 @@ describe('what the verifier host asks of an installed name resolver main reaches
     expect(sent).toEqual([])
     rows.listed = true
     asks.nameResolvers.changed()
-    expect(sent).toMatchObject([{ type: 'name-resolvers', resolvers: [{ namespace: '.fixturens', name: 'Fixture names' }] }])
+    expect(sent).toMatchObject([{ type: 'name-resolvers', resolvers: [{ namespace: '.fixturens', name: 'Fixture names' }, { namespace: '.fixturens', kind: 'engine', state: 'on' }] }])
     expect(asks.events(() => undefined).integrationNames()).toEqual(new Set(['Fixture names']))
   })
 
