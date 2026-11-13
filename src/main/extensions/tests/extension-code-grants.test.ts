@@ -68,14 +68,14 @@ describe('what an extension asks for at install', () => {
       icon: 'code-network',
       learns: {},
       answeredBy: { read: ens },
-      answerers: { read: [{ ...ens, endings: ['.eth'] }, { name: 'OG names', where: 'this computer', connection: 'not rated', endings: ['.og'] }] }
+      answerers: { read: [{ ...ens, endings: ['.eth'] }, { name: 'Alt names', where: 'this computer', connection: 'not rated', endings: ['.alt'] }] }
     }
     const { use } = build()
     const grants = createExtensionCodeGrants(() => ({ use }) as unknown as Broker, () => (code) => code === NET ? facts : undefined)
     const reads = grants.rowsFor([NET]).filter((row) => row.words === 'Names (read)')
     expect(reads.map((row) => row.detail)).toEqual([[
       "Answered by Orivon's ENS resolver (this computer) for .eth · Connection not rated",
-      'Answered by OG names (this computer) for .og · Connection not rated',
+      'Answered by Alt names (this computer) for .alt · Connection not rated',
       "A name's ending picks who answers it, and a name system added later answers its own endings."
     ].join('\n')])
   })
