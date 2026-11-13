@@ -80,10 +80,10 @@ const COMPUTERS: ReadonlyArray<{ readonly name: string, readonly source: string,
   { name: 'Windows settings, with detection on beside the proxy,', source: 'windows', applies: WINDOWS, set: (port) => windowsProxy('both', port, true) }
 ]
 
-/** Waits until the sessions carry a copy of the proxy at `port`: the proxy answers for an ordinary name and the verifier for a .eth name, through the name front unless `nameAnswer` says another answer (a plain copy sends it `DIRECT`). Chromium follows a proxy turned on by itself before that, and the guard refuses a name meanwhile. */
-async function waitForCopy (app: ElectronApplication, port: number, nameAnswer?: string): Promise<void> {
+/** Waits until the sessions carry a copy of the proxy at `port`: the proxy answers for an ordinary name and the name front for a .eth name. Chromium follows a proxy turned on by itself before that, and the guard refuses a name meanwhile. */
+async function waitForCopy (app: ElectronApplication, port: number): Promise<void> {
   await waitForAnswer(app, 'https://ordinary.test/', new RegExp(`^PROXY 127\\.0\\.0\\.1:${String(port)}$`))
-  await waitForAnswer(app, 'https://fixture.eth/', exactly(nameAnswer ?? await nameFrontAnswer(app)))
+  await waitForAnswer(app, 'https://fixture.eth/', exactly(await nameFrontAnswer(app)))
 }
 
 /** Waits until every session kind answers `url` as `expected` says. A partition is made the first time it is named and its proxy is set a moment later (the guard waits for that), so the facts about the profiles are read once each has taken the copy. */
@@ -288,7 +288,9 @@ describe.skipIf(!WINDOWS)('a computer whose Windows settings only detect the pro
 })
 
 /** What KDE's exceptions cover: a bare name, which Chromium reads as a suffix, and a dotted one. */
-const KDE_EXCEPTIONS = ['localhost', '127.0.0.0/8', '::1', 'lan.test', '.corp.test']
+const KDE_EXCEPTIONS = ['localhost', '127.0.0.0/8', 'lan.test', '.corp.test']
+/** The same with a bare IPv6 address, which Chromium's reader makes a suffix rule of (`*::1`) and the composed script cannot say exactly. */
+const KDE_EXCEPTIONS_THE_COMPOSER_REFUSES = [...KDE_EXCEPTIONS, '::1']
 
 describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', () => {
   let first: LoggingProxy
@@ -306,7 +308,8 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', ()
     desktop = kdeProxy(mkdtempSync(join(scratch, 'kde-home-')), first.port, KDE_EXCEPTIONS)
     running = await launchShell(desktop.env)
     const { app, chrome } = running
-    await waitForEverySession(app, 'https://fixture.eth/', /^DIRECT$/)
+    front = await nameFrontAnswer(app)
+    await waitForEverySession(app, 'https://fixture.eth/', exactly(front))
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the first proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     const fromMain = await app.evaluate(async ({ net }) => { try { const response = await net.fetch('https://fixture.eth/'); return `status ${String(response.status)}` } catch (error) { return String(error) } })
@@ -338,10 +341,10 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', ()
     expect(tunnelsOpened(first.seen)).toEqual([])
   })
 
-  it('answers DIRECT for a name the verifier serves in every session kind, as a plain copy does, and the proxy for an ordinary one', () => {
-    expect(reported.detail).toMatchObject({ config: 'copied' })
+  it('answers the name front for a name the verifier serves in every session kind, and the proxy for an ordinary one', () => {
+    expect(reported.detail).toMatchObject({ config: 'composed' })
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(front)
       expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(`PROXY 127.0.0.1:${String(first.port)}`)
     }
   })
@@ -368,7 +371,7 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', ()
 
   it('follows a proxy moved to another address: the new proxy is asked for the ordinary site and the .eth name still opens', async () => {
     desktop.write(second.port)
-    await waitForCopy(running.app, second.port, 'DIRECT')
+    await waitForCopy(running.app, second.port)
     const ordinary = await visitReporting(running.app, running.chrome, ORDINARY, 'ordinary via the second proxy')
     const eth = await visitReporting(running.app, running.chrome, 'https://fixture.eth/', 'verified fixture')
     expect(ordinary.result).toBe('page')
@@ -389,7 +392,7 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', ()
 
   it('follows a proxy turned on again, and the proxy is still never asked about a name the verifier serves', async () => {
     desktop.write(first.port)
-    await waitForCopy(running.app, first.port, 'DIRECT')
+    await waitForCopy(running.app, first.port)
     const ordinary = await visitReporting(running.app, running.chrome, ORDINARY, 'ordinary via the first proxy')
     const eth = await visitReporting(running.app, running.chrome, 'https://fixture.eth/', 'verified fixture')
     expect(ordinary.result).toBe('page')
@@ -431,6 +434,47 @@ describe.skipIf(!LINUX)('a computer whose KDE settings reverse the exceptions, w
   it('tells the report that the bridge carries the settings, and why', () => {
     expect(reported.fact).toEqual({ source: 'kde', mode: 'unsupported', state: 'bridged', reason: 'unsupported' })
     expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (kde, unsupported, unsupported)'])
+  })
+})
+
+describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy with an exception the composed script cannot say', () => {
+  let proxy: LoggingProxy
+  let running: Running
+  let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, sessions: Record<string, string> }
+  let reported: Awaited<ReturnType<typeof reportedMirror>>
+
+  beforeAll(async () => {
+    proxy = await startLoggingProxy()
+    serveOrdinary(proxy, 'ordinary via the proxy')
+    running = await launchShell(kdeProxy(mkdtempSync(join(scratch, 'kde-home-')), proxy.port, KDE_EXCEPTIONS_THE_COMPOSER_REFUSES).env)
+    const { app, chrome } = running
+    const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
+    const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
+    facts = { ordinary, eth, sessions: await resolved(app, 'https://fixture.eth/') }
+    reported = await reportedMirror(app, chrome)
+    report('KDE manual proxy the composer refuses', { ...facts, mirror: reported.fact, lines: reported.lines, seen: proxy.seen.filter((line) => !line.includes('gvt1.com')) })
+  }, SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await closeElectronApp(running.app)
+    await proxy.close()
+  })
+
+  it('carries the setting by the bridge, which opens a .eth name without asking the proxy and serves an ordinary site through it by name, plain http as a GET', () => {
+    expect(facts.eth, JSON.stringify(facts.eth)).toMatchObject({ result: 'page' })
+    expect(facts.ordinary.result).toBe('page')
+    expect(proxy.seen).toContain(`GET ${ORDINARY}`)
+    expect(verifierNames(proxy.seen)).toEqual([])
+    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
+    expect(new Set(Object.values(facts.sessions)).size).toBe(1)
+    expect(Object.values(facts.sessions)[0]).not.toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
+  })
+
+  it('tells the report that the bridge carries the settings, and why, without the proxy\'s address or an exception', () => {
+    expect(reported.fact).toEqual({ source: 'kde', mode: 'manual', state: 'bridged', reason: 'unsupported' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (kde, manual, unsupported)'])
+    expect(reported.text).not.toContain(String(proxy.port))
+    expect(reported.text).not.toContain('lan.test')
   })
 })
 
