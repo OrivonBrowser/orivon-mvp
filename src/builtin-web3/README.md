@@ -37,11 +37,12 @@ one worker it starts; the worker script is bundled alone and a test fails the bu
 **Each call reads through its own `use`.** `row.ts` makes the client of a call when the call arrives, over `context.use`, so the reads
 a page load needs are filed under the call that asked and run on that call's deadline and depth. What survives between calls is the
 mount (the contract, the block and the answers read at it), held under an id the page minted, and never a way to read: a later slice of a body
-in chunks asks for its chunks through its own call, so none is filed as the integration's own. Work two reads share runs under the first
-reader's `use` for as long as some read waits for it, and a failure of it is forgotten, so the next read asks again.
+in chunks asks for its chunks through its own call, so none is filed as the integration's own. Work two reads share sends each request
+through the `use` of the newest read that waits for it, and none while no read waits (it is parked for a grace period, so a retry continues it
+under its own call), and a failure of it is forgotten, so the next read asks again.
 
 **The row remembers a bounded amount, however many pages ask.** The answers of every mount share one byte budget (`LIMITS.keptBytes`, 64 MiB),
-the least recently used going first, and the mounts themselves are `MAX_MOUNTS` ids, the one read longest ago going first. A mount that holds
+the least recently used going first (an answer in chunks first gives its bytes up and keeps a place for each chunk, so a slice that follows asks for one chunk), and the mounts themselves are `MAX_MOUNTS` ids, the one read longest ago going first. A mount that holds
 nothing costs about 2 KiB, so the ids are a few MiB beside the budget. A mount whose bytes were dropped is read again when a page asks, never
 refused; one whose id was dropped is refused as a mount this protocol never made.
 

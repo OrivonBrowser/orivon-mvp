@@ -70,9 +70,10 @@ describe('what the mounts of one client keep', () => {
     const mounted = await client.mount(MAIN)
     if (mounted.mount === null) throw new Error('no mount')
     expect(text((await client.read(mounted.mount, '/', '', 0, 100)).bytes)).toBe('onetwo')
-    const answer = 3 + LIMITS.windowBytes + '1|/|'.length * 2 + LIMITS.entryBytes
     const mode = OTHER.length * 2 + LIMITS.entryBytes
-    expect(budget.held).toBe(answer + mode)
+    expect((mounted.mount.modes as unknown as { bytes: number }).bytes).toBe(mode)
+    expect(heldBy(mounted.mount)).toBeGreaterThan(6 + '1|/|'.length * 2 + LIMITS.entryBytes)
+    expect(budget.held).toBe(heldBy(mounted.mount) + mode)
   })
 
   it('lets go of a mount\'s bytes when it is closed', async () => {

@@ -231,11 +231,11 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
 }
 
 /** `https://<scheme>.orivon/<name>/<path>` of a scheme an integration claims: redirected to the origin of the spelling its row gives the name, which is asked first. */
-async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: SchemeClaim, canonical: CanonicalOf, url: URL, res: ServerResponse, left: AbortSignal, scope: string | undefined): Promise<void> {
+async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: SchemeClaim, canonical: CanonicalOf, url: URL, res: ServerResponse, left: AbortSignal, scope: string | undefined, partition: string | undefined): Promise<void> {
   const [, written = '', path = '/'] = /^\/([^/]*)(\/.*)?$/.exec(url.pathname) ?? []
   const shown = `${claim.scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
   try {
-    redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left, scope), path, url.search)
+    redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left, scope, partition), path, url.search)
   } catch (error) {
     if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by)
   }
@@ -277,7 +277,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   if (integration?.claim !== undefined && integration.name === undefined && canonical !== undefined) {
     const stop = new AbortController()
     res.once('close', () => { stop.abort(new Error('the client went away')) })
-    await redirectToClaimedAddress(registry, integration.claim, canonical, url, res, stop.signal, loadChoiceOf(req).scope)
+    await redirectToClaimedAddress(registry, integration.claim, canonical, url, res, stop.signal, loadChoiceOf(req).scope, partitionOf(req, host))
     return
   }
   const scheme = registry.addresses.schemeEndpoint(host)

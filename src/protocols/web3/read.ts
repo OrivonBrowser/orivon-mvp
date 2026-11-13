@@ -18,6 +18,7 @@ import type { Web3Chain } from './chain.js'
 import type { Web3Mount } from './mount.js'
 import { openReader, revertError, type Reader } from './reader.js'
 import { decodeResourceAnswer, resourceCalldata } from './resource.js'
+import { sharedChain } from './shared-work.js'
 import { formatWeb3Url, parseWeb3Url, resolveReference } from './url.js'
 
 /** Refuses a request that is past what a read may carry, before any work is done for it. */
@@ -72,7 +73,10 @@ async function readResource (mount: Web3Mount, reader: Reader, path: string, que
   const served = servedHeaders(found, guessType ? 1 : 0)
   const headers = guessType ? [{ name: 'content-type', value: sniffMime(first.body) }, ...served] : served
   if (first.next === null) return wholeAnswer(first.status, headers, first.body)
-  return chunkedAnswer(first.status, headers, first, (call) => (next, fromUrl) => nextPiece(mount, call, next, fromUrl))
+  return chunkedAnswer(first.status, headers, first, (call) => ({
+    request: (next, fromUrl) => nextPiece(mount, call, next, fromUrl),
+    first: () => requestPiece(openReader(call.chain, mount.block, call.signal), mount.address, path, query)
+  }))
 }
 
 /** The signal of work a mount shares between its readers: it ends when none of them waits, and when the mount does. */
@@ -88,7 +92,7 @@ async function nextPiece (mount: Web3Mount, call: SliceCall, next: string, fromU
   if (target.hostKind === 'address') address = target.host
   else if (target.host === mount.name) address = mount.address
   else throw new Web3Error('bad-answer', { reason: 'chunk-name', step: 'chunk' })
-  if (address !== mount.address && await mount.modes.get(address, call.signal, (work) => resolveMode(openReader(call.chain, mount.block, lasting(mount, work)), address)) !== '5219') {
+  if (address !== mount.address && await mount.modes.get(address, call.signal, (work, turns) => resolveMode(openReader(sharedChain(work, turns), mount.block, lasting(mount, work)), address), call.chain) !== '5219') {
     throw new Web3Error('bad-answer', { reason: 'chunk-mode', step: 'chunk', address })
   }
   return await requestPiece(openReader(call.chain, mount.block, call.signal), address, target.path, target.query)

@@ -4,7 +4,6 @@
 // that hands one id to two sites must not let one site's read reach the other's mount). Every row is asked this way, whatever it is.
 
 import type { Principal } from '../../broker/policy/principal.js'
-import { USE_LIMITS } from '../../contracts/index.js'
 import { GATHER_FAILURES, PROTOCOL_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, FromHost, GatherFailure, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { InternalCallOptions } from '../standards/standard-router.js'
@@ -14,8 +13,9 @@ export const MAX_BOUND_PROTOCOL_MOUNTS = 2048
 /** The most providers whose mounts are remembered; the one used least recently is let go of past it, so the integrations of scopes that ended do not add up. */
 const MAX_PROVIDER_MOUNT_TABLES = 256
 /**
- * The most calls one profile space has open to one provider, counting a call the router gave up waiting for (`timeout`) until `USE_LIMITS.maxCallMs` has passed: the
- * router counts the work of a provider that does not end, shared by every space, against `USE_LIMITS.inFlightPerCode`, so one space may not hold all of them.
+ * The most calls one profile space has open to one provider, counting a call the host cancelled or the router gave up waiting for until the router lets go of the
+ * provider's work for it: the router counts the work of a provider that does not end, shared by every space, against `USE_LIMITS.inFlightPerCode`, so one space may not
+ * hold all of them.
  */
 export const MAX_PARTITION_PROTOCOL_CALLS = 4
 
@@ -122,7 +122,7 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
       const busy = counted.get(space) ?? 0
       if (busy >= MAX_PARTITION_PROTOCOL_CALLS) return { ok: false, code: 'limit' }
       counted.set(space, busy + 1)
-      let working = false
+      const working: Promise<void>[] = []
       const controller = new AbortController()
       open.set(message.id, controller)
       // Only while the call is open: a line that comes after the reply, or after the host stopped waiting, is not told.
@@ -130,7 +130,7 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
         ? (detail: string, fraction?: number): void => { if (open.get(message.id) === controller) line({ type: 'call-progress', kind: 'protocol', id: message.id, detail, ...(fraction === undefined ? {} : { fraction }) }) }
         : undefined
       try {
-        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }) })
+        const value = await call('internal:verifier', PROTOCOL_CODE, asked.fn, args, { onBehalfOf: message.onBehalfOf, provider, signal: controller.signal, onWork: (ended) => { working.push(ended) }, ...(progress === undefined ? {} : { progress }) })
         if (asked.fn === 'mount') {
           const mountId = typeof value === 'object' && value !== null ? (value as { mountId?: unknown }).mountId : undefined
           // A mount that answers with a problem minted no id, so there is nothing to bind.
@@ -138,14 +138,12 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
         }
         return { ok: true, value }
       } catch (error) {
-        const code = codeOf(error)
-        // The router stopped waiting at the deadline, which does not stop a provider that hangs: the call counts until the router lets go of it too.
-        working = code === 'timeout'
-        return { ok: false, code }
+        return { ok: false, code: codeOf(error) }
       } finally {
         open.delete(message.id)
-        if (working) setTimeout(() => { give(space) }, USE_LIMITS.maxCallMs).unref()
-        else give(space)
+        // The host's deadline and the router's both end the wait and not a provider that hangs: the call counts until the router lets go of the provider's work for it.
+        if (working.length === 0) give(space)
+        else void Promise.all(working).then(() => { give(space) }) // orivon:floating-ok -- each promise of `working` only settles when a slot is freed and never rejects
       }
     },
     cancel (id) {
