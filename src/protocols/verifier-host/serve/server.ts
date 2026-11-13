@@ -29,7 +29,7 @@ import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
 import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
-import { withAnswerHeaders } from './answer-headers.js'
+import { entityTagOf, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
@@ -140,7 +140,7 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
  * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that
  * carries it says that root has no such path, where one without it may say the name has no content.
  */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: string): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by']): void {
   if (error instanceof OpensOnlyFrom) {
     const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
     res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(html)
@@ -148,8 +148,8 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   }
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
   const said = error instanceof ResolutionError ? error.said : undefined
-  // What a row of a claimed scheme worded is shown as the integration's own, under its name: never as the browser's, which is the lead and the detail.
-  const says = integration !== undefined && said !== undefined ? { name: integration, said } : undefined
+  // What a row of a claimed scheme worded is shown as the integration's own, under its name and site: never as the browser's, which is the lead and the detail.
+  const says = integration !== undefined && said !== undefined ? { name: integration.name, ...(integration.site === undefined ? {} : { site: integration.site }), said } : undefined
   const detail = says !== undefined && error instanceof Error ? error.message : said ?? (error instanceof Error ? error.message : String(error))
   // The page speaks to the person; what the registry itself said goes to the log, which orivon://report carries.
   if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
@@ -237,7 +237,7 @@ async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: Sche
   try {
     redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left, scope), path, url.search)
   } catch (error) {
-    if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by.name)
+    if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by)
   }
 }
 
@@ -344,7 +344,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
       res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(integration !== undefined ? 'a page an integration serves cannot install a service worker' : 'a page Orivon could not check cannot install a service worker')
       return
     }
-    const etag = root === undefined ? undefined : `"${root}"`
+    // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
+    const claim = integration?.claim
+    if (claim !== undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
+    const etag = root === undefined ? undefined : entityTagOf(root, claim?.by.row)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return
@@ -354,7 +357,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
     const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
     if (unchanged && !forComparison) {
-      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP, ...loadedUnder }).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
       return
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
@@ -379,7 +382,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
       crossCheck?.passOver(url.pathname)
       await release(file)
-      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP, ...loadedUnder }).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
       return
     }
     // A protocol's page may answer with a status of its own (a 404 page, a redirect): it is served whole, as the answer to this request alone, with no range and nothing to revalidate.
@@ -443,7 +446,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by.name)
+      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
     }
   } finally {
     if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))
@@ -455,10 +458,9 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
-export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay, canonical?: CanonicalOf): Server {
-  // One budget for every request this server ever handles, not one per
+export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay, canonical?: CanonicalOf, budget: BufferBudget = new BufferBudget()): Server {
+  // `budget` is one for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
-  const budget = new BufferBudget()
   return createServer({ key: certificate.keyPem, cert: certificate.certPem }, (req, res) => {
     // A rejection left unobserved would end the host process, and with it every protocol's page.
     handle(registry, sites, routes, consent, onHeld, shell, canonical, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {

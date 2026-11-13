@@ -4,6 +4,8 @@ import { replaceActive } from '../../../integrations/registry-edit.js'
 import type { RegistryEdit, RegistryReplacement } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
+import { WEB3_NAME } from '../../../builtin-web3/declaration.js'
+import { protocolsSource } from '../builtins/protocols.js'
 import { createProtocolReplace, replaceQuestion } from '../protocol-replace.js'
 import type { ProtocolReplaceDeps } from '../protocol-replace.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
@@ -42,9 +44,9 @@ describe('opening the addresses of a scheme with another integration', () => {
     const { replace, asked, ask } = setup(twoRows())
     await replace.use(YOURS, ask)
     const [question] = asked
-    expect(question?.title).toBe('Open mynet:// addresses with Yours?')
-    expect(question?.message).toContain('Mine stays installed but idle')
-    expect(question?.buttons).toEqual(['Keep Mine', 'Open with Yours'])
+    expect(question?.title).toBe('Open mynet:// addresses with Yours (other.example)?')
+    expect(question?.message).toContain('Mine (site.example) stays installed but idle')
+    expect(question?.buttons).toEqual(['Keep Mine (site.example)', 'Open with Yours (other.example)'])
     expect(question?.doublePress).toEqual([1])
     expect(question?.cancelId).toBe(0)
     expect(question?.focus).toBe(0)
@@ -58,6 +60,16 @@ describe('opening the addresses of a scheme with another integration', () => {
     const same = replaceQuestion({ ...other, builtIn: true }, { ...shipped, builtIn: false })
     expect(same).toEqual(alone)
     expect(JSON.stringify(alone)).not.toContain('built in')
+  })
+
+  it('shows the site an installed row came from beside its name, so a site\'s integration cannot pass for the one the browser ships by carrying its name', () => {
+    const [shipped, lookalike] = seeded(...protocolsSource(), installed({ ...mine, id: 'web3', name: WEB3_NAME, schemes: ['web3'] }, 'web3', 'https://evil.example')) as [IntegrationEntry, IntegrationEntry]
+    const asked = replaceQuestion(lookalike, shipped)
+    expect(asked.title).toBe('Open web3:// addresses with web3:// on Ethereum (evil.example)?')
+    expect(asked.buttons).toEqual(['Keep web3:// on Ethereum', 'Open with web3:// on Ethereum (evil.example)'])
+    const back = replaceQuestion(shipped, lookalike)
+    expect(back.buttons).toEqual(['Keep web3:// on Ethereum (evil.example)', 'Open with web3:// on Ethereum'])
+    expect(new Set([...asked.buttons, ...back.buttons]).size).toBe(4)
   })
 
   it('replaces on the second button and leaves the old row idle, one click back', async () => {
@@ -113,7 +125,7 @@ describe('opening the addresses of a scheme with another integration', () => {
     const rows = seeded(installed(mine, 'mynet'), installed({ ...mine, id: 'mine2', schemes: ['othernet'] }, 'othernet'), installed(twoSchemes, 'mynet', OTHER_ORIGIN), installed(twoSchemes, 'othernet', OTHER_ORIGIN))
     const { replace, ask, asked, stateOf } = setup(rows)
     await replace.offer([{ id: `${OTHER_ORIGIN}#yours`, key: 'mynet' }, { id: `${OTHER_ORIGIN}#yours`, key: 'othernet' }], ask)
-    expect(asked.map((question) => question.title)).toEqual(['Open mynet:// addresses with Yours?', 'Open othernet:// addresses with Yours?'])
+    expect(asked.map((question) => question.title)).toEqual(['Open mynet:// addresses with Yours (other.example)?', 'Open othernet:// addresses with Yours (other.example)?'])
     expect(stateOf({ id: `${OTHER_ORIGIN}#yours`, key: 'othernet' })).toBe('on')
   })
 
@@ -141,11 +153,11 @@ describe('opening the links of a scheme an app takes', () => {
     const { replace, ask, asked, stateOf } = setup(idleRows(), { systemApp })
     expect(await replace.use(TG, ask)).toEqual({ ok: true })
     const [question] = asked
-    expect(question?.title).toBe('Open tg: links in the browser with Telegram on the web?')
+    expect(question?.title).toBe('Open tg: links in the browser with Telegram on the web (site.example)?')
     expect(question?.message).toContain('tg: links')
     expect(question?.message).toContain('Telegram Desktop')
     expect(question?.message).toContain('browser')
-    expect(question?.buttons).toEqual(['Keep links as they are', 'Open with Telegram on the web'])
+    expect(question?.buttons).toEqual(['Keep links as they are', 'Open with Telegram on the web (site.example)'])
     expect(question?.doublePress).toEqual([1])
     expect(question?.cancelId).toBe(0)
     expect(question?.focus).toBe(0)
@@ -167,7 +179,7 @@ describe('opening the links of a scheme an app takes', () => {
     if (!chosen.ok) throw new Error('the app was not chosen')
     const { replace, ask, asked, stateOf } = setup(chosen.entries)
     expect(await replace.use(TG, ask)).toEqual({ ok: true })
-    expect(asked[0]?.title).toBe('Open tg: links in the browser with Telegram on the web?')
+    expect(asked[0]?.title).toBe('Open tg: links in the browser with Telegram on the web (site.example)?')
     expect(asked[0]?.message).toContain('Chat app')
     expect(asked[0]?.message).toContain('other.example')
     expect(stateOf(TG)).toBe('on')
@@ -185,7 +197,7 @@ describe('opening the links of a scheme an app takes', () => {
   it('asks, when a row for two schemes is offered, only about the scheme an app holds, and takes the other without a question', async () => {
     const { replace, ask, asked, stateOf } = setup(idleRows(), { systemApp })
     await replace.offer([TG, TG_OTHER], ask)
-    expect(asked.map((question) => question.title)).toEqual(['Open tg: links in the browser with Telegram on the web?'])
+    expect(asked.map((question) => question.title)).toEqual(['Open tg: links in the browser with Telegram on the web (site.example)?'])
     expect(stateOf(TG)).toBe('on')
     expect(stateOf(TG_OTHER)).toBe('on')
   })

@@ -21,7 +21,7 @@ describe('opening a scope', () => {
     const scope = scopes.open(site(), 7)
     expect(scope).toMatchObject({ origin: 'https://fixa.eth', declarationId: 'fix', scheme: 'fixproto', token: 'token00000000000000001', handle: 's00001' })
     expect(scopes.scopeOfTab(7)).toBe(scope)
-    expect(scopes.claims()).toEqual([{ scheme: 'fixproto', followsNames: false, by: { row: 's00001', name: 'Fixture protocol' }, onlyFrom: 'fixa.eth' }])
+    expect(scopes.claims()).toEqual([{ scheme: 'fixproto', followsNames: false, by: { row: 's00001', name: 'Fixture protocol', site: 'fixa.eth' }, onlyFrom: 'fixa.eth' }])
     expect(changes).toEqual([1])
   })
 

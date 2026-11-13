@@ -42,13 +42,82 @@ describe('what the built-in web3:// integration holds from the first start', () 
     expect(granted[0]?.answer.groups).toEqual(record?.uses.map((use) => ({ code: use.code, groups: use.groups })))
   })
 
-  it('records nothing again once a record is held, so what the person turned off stays off', () => {
+  it('records nothing again once a record is held that matches the declaration, so what the person turned off stays off', () => {
     const { deps, held, granted } = setup()
     seedWeb3Grant(deps)
     const first = held.get(WEB3_PRINCIPAL) as IntegrationGrant
     held.set(WEB3_PRINCIPAL, { ...first, uses: [{ ...(first.uses[0] as IntegrationGrant['uses'][number]), groups: [] }] })
     expect(seedWeb3Grant(deps)).toBe('held')
     expect(held.get(WEB3_PRINCIPAL)?.uses[0]?.groups).toEqual([])
+    expect(granted).toHaveLength(1)
+  })
+
+  it('brings a record from an earlier release up to what the browser describes now: a code it newly uses is granted whole, as an install of today\'s declaration would', () => {
+    const { deps, held, granted, forgotten } = setup()
+    seedWeb3Grant(deps)
+    const first = held.get(WEB3_PRINCIPAL) as IntegrationGrant
+    const earlier: IntegrationGrant = { ...first, declarationHash: 'f'.repeat(64), uses: first.uses.filter((use) => use.code === 'ETH_NET_0_1_READONLY'), grantedAt: 5 }
+    held.set(WEB3_PRINCIPAL, earlier)
+    expect(seedWeb3Grant(deps)).toBe('updated')
+    const record = held.get(WEB3_PRINCIPAL)
+    expect(record?.declarationHash).toBe(declarationHashOf(WEB3_DECLARATION))
+    expect(record?.uses.map((use) => use.code)).toEqual(['ETH_NET_0_1_READONLY', 'NAMES_0_2_READONLY'])
+    expect(record?.uses[1]?.groups).toEqual(['resolve'])
+    expect(record?.uses[0]).toEqual(earlier.uses[0])
+    expect(record?.grantedAt).toBe(5)
+    expect(forgotten).toEqual([WEB3_PRINCIPAL])
+    expect(granted).toHaveLength(2)
+    expect(granted[1]?.answer.groups).toEqual(record?.uses.map((use) => ({ code: use.code, groups: use.groups })))
+  })
+
+  it('keeps a group the person turned off, and drops a code the declaration no longer uses and a group the code no longer has', () => {
+    const { deps, held } = setup()
+    seedWeb3Grant(deps)
+    const first = held.get(WEB3_PRINCIPAL) as IntegrationGrant
+    const ethereum = first.uses[0] as IntegrationGrant['uses'][number]
+    const [kept] = ethereum.groups
+    held.set(WEB3_PRINCIPAL, { ...first, declarationHash: 'f'.repeat(64), uses: [{ code: ethereum.code, groups: [kept as string, 'a-group-retired'] }, { code: 'ETH_NET_0_1_SIGNING', groups: ['sign'] }, ...first.uses.slice(1)] })
+    expect(seedWeb3Grant(deps)).toBe('updated')
+    expect(held.get(WEB3_PRINCIPAL)?.uses).toEqual([{ code: ethereum.code, groups: [kept] }, ...first.uses.slice(1)])
+  })
+
+  it('keeps a switch of the type\'s grant the person turned off', () => {
+    const { deps, held } = setup()
+    seedWeb3Grant(deps)
+    const first = held.get(WEB3_PRINCIPAL) as IntegrationGrant
+    held.set(WEB3_PRINCIPAL, { ...first, declarationHash: 'f'.repeat(64), grants: first.grants.map((grant) => ({ ...grant, on: false })) })
+    expect(seedWeb3Grant(deps)).toBe('updated')
+    expect(held.get(WEB3_PRINCIPAL)?.grants).toEqual(first.grants.map((grant) => ({ ...grant, on: false })))
+  })
+
+  it('writes nothing when the record already holds what today\'s declaration asks', () => {
+    const { deps, granted, forgotten } = setup()
+    seedWeb3Grant(deps)
+    expect(seedWeb3Grant(deps)).toBe('held')
+    expect(granted).toHaveLength(1)
+    expect(forgotten).toEqual([])
+  })
+
+  it('puts the ledger back to the earlier record when the refreshed one cannot be kept', () => {
+    let failing = false
+    const { deps, held, granted, forgotten } = setup({ put: (record) => { if (failing) throw new Error('disk full'); held.set(record.principal, record) } })
+    seedWeb3Grant(deps)
+    const first = held.get(WEB3_PRINCIPAL) as IntegrationGrant
+    const earlier: IntegrationGrant = { ...first, declarationHash: 'f'.repeat(64), uses: first.uses.slice(0, 1) }
+    held.set(WEB3_PRINCIPAL, earlier)
+    failing = true
+    expect(seedWeb3Grant(deps)).toBe('failed')
+    expect(held.get(WEB3_PRINCIPAL)).toEqual(earlier)
+    expect(forgotten).toEqual([WEB3_PRINCIPAL, WEB3_PRINCIPAL])
+    expect(granted.at(-1)?.answer.groups).toEqual(earlier.uses.map((use) => ({ code: use.code, groups: use.groups })))
+  })
+
+  it('leaves a record as it is while the browser describes none of the codes it uses', () => {
+    const { deps, held, granted } = setup()
+    seedWeb3Grant(deps)
+    const empty = { view: { describe: () => undefined, lookup: () => null, groupsFor: () => [], functionsFor: () => [] } } as unknown as Web3GrantDeps['standards']
+    held.set(WEB3_PRINCIPAL, { ...(held.get(WEB3_PRINCIPAL) as IntegrationGrant), declarationHash: 'f'.repeat(64) })
+    expect(seedWeb3Grant({ ...deps, standards: empty })).toBe('held')
     expect(granted).toHaveLength(1)
   })
 

@@ -4,9 +4,18 @@
 // plain text, and a database copied from one profile means nothing in another.
 
 import { createHash } from 'node:crypto'
+import type { FetchRoute } from './protocol.js'
 
 export function partitionStoreKey (saltHex: string, partition: string): string {
   return createHash('sha256').update(Buffer.from(saltHex, 'hex')).update(partition).digest('base64url')
+}
+
+/**
+ * `partition` as an integration is told of it on `route`: the direct route's is the partition itself, a tunnel's is under the tunnel's own name, so an integration
+ * cannot tell that a site read through a tunnel is the one it saw read directly (the Swarm chunks are kept apart the same way, `swarm-chunk-sites.ts`).
+ */
+export function partitionOnRoute (route: FetchRoute, partition: string): string {
+  return route === 'direct' ? partition : `${route}\n${partition}`
 }
 
 /**

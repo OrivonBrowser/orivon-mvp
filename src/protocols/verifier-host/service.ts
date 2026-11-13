@@ -65,6 +65,7 @@ import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
+import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
 import { INTEGRATION_NOT_TUNNELLED } from './integration-source.js'
@@ -199,9 +200,14 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const schemeRows = createSchemeRows(config.protocolSchemes)
   const protocolAsker = createProtocolAsker(deps.post)
   // The pages of a claimed scheme are read from its row, through main, in whichever table the site's profile uses; a table in a tunnel reads them only where the person let integrations serve its sites, as every integration's pages are.
-  const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address) })
-  const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter =>
-    tunnel === undefined || config.tunnelSitesReadIntegrations?.[tunnel] === true ? schemeAnswerer : { mount: async () => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) } }
+  // The server's own budget, so what a row's answers hold in memory (the chunks kept, an answer held whole) counts against the partition's share with the files it sends.
+  const buffered = new BufferBudget()
+  const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
+  const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter => {
+    if (tunnel === undefined) return schemeAnswerer
+    if (config.tunnelSitesReadIntegrations?.[tunnel] !== true) return { mount: async () => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) } }
+    return { mount: async (scheme, name, partition, signal, progress, scope) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
+  }
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
   // Its own pages spell a name the way the address bar does: by the scheme main kept from earlier runs, then by the row this host chose for it.
@@ -244,7 +250,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope) => await schemeAnswerer.canonical(scheme, written, signal, scope))
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope) => await schemeAnswerer.canonical(scheme, written, signal, scope), buffered)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)

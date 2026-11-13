@@ -3,6 +3,7 @@
 // and idle, one click back. A scheme whose links an app opens now, one the system hands over or one the person chose, is asked about
 // the same way, since its links then open in the browser instead. A row the browser ships is asked about exactly as an installed one is:
 // only where it came from differs.
+import { offeringSite } from '../../integrations/claimed-schemes.js'
 import { replaceActive } from '../../integrations/registry-edit.js'
 import { findEntry } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -26,20 +27,27 @@ export interface ProtocolReplaceDeps {
   readonly systemApp?: SystemApp
 }
 
+/** A row's name with the site that offered it: the question must tell two rows apart whatever they are named, since a site's row can carry the browser's own row's name. A row no site offered is its name alone. */
+function shownAs (row: IntegrationEntry): string {
+  const site = offeringSite(row)
+  return site === undefined ? row.name : `${row.name} (${site})`
+}
+
 /** The question: which scheme, which row leaves and which takes its place, answered by a second press. Nothing changes by the first. */
 export function replaceQuestion (next: IntegrationEntry, current: IntegrationEntry): QuestionSpec {
   const scheme = next.key
+  const [leaving, taking] = [shownAs(current), shownAs(next)]
   return {
     kind: 'consent',
-    title: `Open ${scheme}:// addresses with ${next.name}?`,
-    message: `${current.name} stays installed but idle, so you can go back in one click (Integrations > Protocols).`,
-    detail: `${next.name} would serve the pages of ${scheme}:// addresses in your browser, with no check by Orivon of what it sends.`,
+    title: `Open ${scheme}:// addresses with ${taking}?`,
+    message: `${leaving} stays installed but idle, so you can go back in one click (Integrations > Protocols).`,
+    detail: `${taking} would serve the pages of ${scheme}:// addresses in your browser, with no check by Orivon of what it sends.`,
     warning: true,
     risk: 'high',
-    buttons: [`Keep ${current.name}`, `Open with ${next.name}`],
+    buttons: [`Keep ${leaving}`, `Open with ${taking}`],
     cancelId: KEEP,
     doublePress: [REPLACE],
-    doublePressNote: `Press Open with ${next.name} twice: it would serve every ${scheme}:// page you open.`,
+    doublePressNote: `Press Open with ${taking} twice: it would serve every ${scheme}:// page you open.`,
     focus: KEEP
   }
 }
@@ -47,17 +55,18 @@ export function replaceQuestion (next: IntegrationEntry, current: IntegrationEnt
 /** The question when the row would take the links of a scheme an app opens now: which scheme, which app, and that they would open in the browser instead. */
 export function takeLinksQuestion (next: IntegrationEntry, holder: SchemeHolder): QuestionSpec {
   const scheme = next.key
+  const taking = shownAs(next)
   return {
     kind: 'consent',
-    title: `Open ${scheme}: links in the browser with ${next.name}?`,
-    message: `Now ${scheme}: links open in ${holderWords(holder)}. If ${next.name} takes them, they open in the browser through ${next.name} instead, with everything the link carries.`,
-    detail: `${next.name} would serve the pages of ${scheme}:// addresses in your browser, with no check by Orivon of what it sends. You can go back in one click (Integrations > Protocols).`,
+    title: `Open ${scheme}: links in the browser with ${taking}?`,
+    message: `Now ${scheme}: links open in ${holderWords(holder)}. If ${taking} takes them, they open in the browser through ${taking} instead, with everything the link carries.`,
+    detail: `${taking} would serve the pages of ${scheme}:// addresses in your browser, with no check by Orivon of what it sends. You can go back in one click (Integrations > Protocols).`,
     warning: true,
     risk: 'high',
-    buttons: ['Keep links as they are', `Open with ${next.name}`],
+    buttons: ['Keep links as they are', `Open with ${taking}`],
     cancelId: KEEP,
     doublePress: [REPLACE],
-    doublePressNote: `Press Open with ${next.name} twice: ${scheme}: links would stop opening in ${holder.name}.`,
+    doublePressNote: `Press Open with ${taking} twice: ${scheme}: links would stop opening in ${holder.name}.`,
     focus: KEEP
   }
 }

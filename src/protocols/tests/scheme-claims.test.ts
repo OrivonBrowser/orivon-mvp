@@ -157,6 +157,11 @@ describe('acceptedClaims', () => {
     expect(kept.map((each) => [each.scheme, each.loadingScreen])).toEqual([['fixproto', undefined], ['other', undefined], ['third', { title: 'Trimmed', detail: 'ok' }]])
   })
 
+  it('keeps the site an integration came from, so an error page can name the integration with it, and leaves out a site a screen may not show', () => {
+    const kept = acceptedClaims([claim('one', { by: { row: 'r1', name: 'Name', site: 'evil.example' } }), claim('two', { by: { row: 'r2', name: 'Name', site: 'x'.repeat(129) } }), claim('three', { by: { row: 'r3', name: 'Name', site: 'bad\u202esite' } })])
+    expect(kept.map((each) => each.by)).toEqual([{ row: 'r1', name: 'Name', site: 'evil.example' }, { row: 'r2', name: 'Name' }, { row: 'r3', name: 'Name' }])
+  })
+
   it('drops no field of a claim it keeps, and adds none that says whether a row is built in', () => {
     const [kept] = acceptedClaims([{ ...claim('fixproto'), builtIn: true, extra: 1, by: { row: 'r1', name: 'Name', builtIn: true } }])
     expect(kept).toEqual({ scheme: 'fixproto', followsNames: false, by: { row: 'r1', name: 'Name' } })

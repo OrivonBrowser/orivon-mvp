@@ -22,8 +22,8 @@ describe('claimedSchemes', () => {
   it('names each scheme whose protocol row is the active one, with the words its declaration gives', () => {
     const entries = seeded(...rowsOf(protocolOf('mynet', ['mynet', 'othernet'], { followsNames: true, loadingScreen: { title: 'Reading', detail: 'A moment' } })))
     expect(claimedSchemes(entries, none)).toEqual([
-      { scheme: 'mynet', followsNames: true, loadingScreen: { title: 'Reading', detail: 'A moment' }, row: installedId('mynet'), name: 'MYNET' },
-      { scheme: 'othernet', followsNames: true, loadingScreen: { title: 'Reading', detail: 'A moment' }, row: installedId('mynet'), name: 'MYNET' }
+      { scheme: 'mynet', followsNames: true, loadingScreen: { title: 'Reading', detail: 'A moment' }, row: installedId('mynet'), name: 'MYNET', site: 'site.example' },
+      { scheme: 'othernet', followsNames: true, loadingScreen: { title: 'Reading', detail: 'A moment' }, row: installedId('mynet'), name: 'MYNET', site: 'site.example' }
     ])
   })
 
@@ -41,6 +41,14 @@ describe('claimedSchemes', () => {
     const offered = seeded(installed(protocolOf('web3', ['web3']), 'web3'))
     expect(claimedSchemes(shipped, none)).toEqual([{ scheme: 'web3', followsNames: false, row: 'builtin:web3', name: 'WEB3' }])
     expect(claimedSchemes(offered, none).map(({ scheme, followsNames }) => ({ scheme, followsNames }))).toEqual([{ scheme: 'web3', followsNames: false }])
+  })
+
+  it('names the site that offered a row, and none for a row whose files the browser carries under a name no site can hold', () => {
+    const declaration = protocolOf('web3', ['web3'])
+    const carried = seeded(builtIn('web3', 'protocol', 'web3', { hosted: { origin: 'https://web3.orivon.invalid', declaration, declarationHash: 'c'.repeat(64) } }))
+    const offered = seeded(installed(declaration, 'web3'))
+    expect(claimedSchemes(carried, none).map((claim) => claim.site)).toEqual([undefined])
+    expect(claimedSchemes(offered, none).map((claim) => claim.site)).toEqual(['site.example'])
   })
 
   it('claims nothing for a row of another type, nor for a scheme the browser or the internet keeps', () => {

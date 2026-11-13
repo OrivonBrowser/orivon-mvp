@@ -5,6 +5,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
+import { listedName } from '../../integrations/claimed-schemes.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -337,7 +338,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
   const heldBack = first.builtIn || first.origin === undefined ? undefined : facts.updateHeldBack?.(first.origin)
   return {
     id,
-    name: first.name,
+    name: listedName(first, all),
     type: first.type,
     builtIn: first.builtIn,
     ...(first.origin === undefined ? {} : { origin: first.origin, site: siteOf(first.origin) }),

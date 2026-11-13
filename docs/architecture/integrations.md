@@ -118,6 +118,13 @@ published at (`agent.orivon.invalid`), and nothing is granted to it until the pe
 Going back to it from an installed agent asks nothing; it is the one already trusted. Where its path differs from an installed
 agent's is listed in [`src/main/builtin-agent/README.md`](../../src/main/builtin-agent/README.md).
 
+A row that runs files the browser ships is identified to the Web3 Score providers by those files, as an installed copy of the same bundle is:
+`integration:<bundle hash>#<declaration id>`, the hash the build pinned them under (`NewBuiltIn.hosted.bundleHash`). A release that ships
+new files is unjudged until a provider judges it, and a verdict on one release never covers the next. The build writes the identifier beside
+the browser's code (`out/main/shipped-integrations/<name>.json`, from `scripts/embed-bundle-plugin.ts`) so that a provider can read it. The
+revocation list names such a row as it names an installed one, by its declaration or its origin. A built-in with no code of its own (a
+network node, a name service) keeps its row id as its identifier.
+
 The `web3://` protocol that comes with the browser is a row of the same kind (`builtin:web3`, a `protocol` integration for the scheme
 `web3`, origin `web3.orivon.invalid`), and everything above holds for it. Its page is bundled from [`src/builtin-web3/`](../../src/builtin-web3/)
 when the browser is built, with a manifest that declares it as any site that offers a protocol would, and the files are pinned and
@@ -128,7 +135,9 @@ is a node it does not use; with none answering, its row says "no Ethereum node" 
 contract of its `web3` record, whichever name system holds it, and no lookup is followed offchain. Serving, trust and
 Settings never name it and never ask whether a protocol row is built in: a protocol a site offers for `web3` is added beside it, made
 the one in use by the same question and the same two presses, and then serves the same pages and is listed the same way
-(`test/integrations/e2e-web3-protocol-parity.test.ts`).
+(`test/integrations/e2e-web3-protocol-parity.test.ts`); a site's row is told from the shipped one by its site, which the question,
+the list and the page that says an integration failed show beside a name the two share. Its grant is recorded at every start for the
+declaration this build ships, as an accepted update would record it.
 
 An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
 in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the

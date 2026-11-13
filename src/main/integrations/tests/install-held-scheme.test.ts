@@ -49,7 +49,7 @@ describe('a protocol row added for a scheme an app opens the links of', () => {
       }
       const up = updatesRig(made, { nodes, replaceOffer, systemApp })
       expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
-      expect(asked.map((spec) => spec.title)).toEqual(['Open tg: links in the browser with Chat on the web?'])
+      expect(asked.map((spec) => spec.title)).toEqual(['Open tg: links in the browser with Chat on the web (app.example.com)?'])
       return rowsOf(made)
     }
     expect(await answered(pressed(1))).toEqual([['tg', 'on']])
@@ -65,7 +65,7 @@ describe('a protocol row added for a scheme an app opens the links of', () => {
       await replace.offer(rows, async (spec) => { asked.push(spec); return pressed(1) })
     }
     expect(await updatesRig(made, { nodes, replaceOffer, systemApp }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
-    expect(asked.map((spec) => spec.title)).toEqual(['Open tg: links in the browser with Chat on the web?', 'Open chatnet:// addresses with Chat on the web?'])
+    expect(asked.map((spec) => spec.title)).toEqual(['Open tg: links in the browser with Chat on the web (app.example.com)?', 'Open chatnet:// addresses with Chat on the web (app.example.com)?'])
     expect(rowsOf(made)).toEqual([['tg', 'on'], ['chatnet', 'on'], ['free', 'on']])
     expect(rowsOf(made, 'first')).toEqual([['chatnet', 'idle']])
   })

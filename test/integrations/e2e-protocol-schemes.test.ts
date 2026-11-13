@@ -24,6 +24,8 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEO
 const SITE_MANY = 'fixmany.eth'
 const SITE_OVER = 'fixover.eth'
 const NAME_MANY = 'Many schemes protocol'
+/** How a question names the row: with the site that offered it. */
+const SHOWN_MANY = `${NAME_MANY} (${SITE_MANY})`
 /** Eight schemes: the fifth, `tg`, is one a program of the system opens the links of. */
 const SCHEMES = ['fixproto', 'fixdocs', 'fixwiki', 'fixmedia', 'tg', 'zoommtg', 'steamgames', 'fixlast']
 const HELD = 'tg'
@@ -70,8 +72,8 @@ it('[app:protocol-install-names-every-scheme-and-asks-before-taking-links] a pro
       await holding.waitForSelector('.q:not(.arming)')
       const links = await readQuestion(holding)
       check(`the question names the scheme and says its links would open in the browser (${JSON.stringify([links.title, links.message])})`,
-        links.title === `Open ${HELD}: links in the browser with ${NAME_MANY}?` && links.message.includes(`${HELD}: links open in ${SYSTEM_APP}`) && links.message.includes('in the browser'))
-      check(`its first button keeps the links and the second takes two presses (${JSON.stringify(links.buttons)})`, links.buttons.join() === `Keep links as they are,Open with ${NAME_MANY}` && links.doubleNote !== '' && links.warning)
+        links.title === `Open ${HELD}: links in the browser with ${SHOWN_MANY}?` && links.message.includes(`${HELD}: links open in ${SYSTEM_APP}`) && links.message.includes('in the browser'))
+      check(`its first button keeps the links and the second takes two presses (${JSON.stringify(links.buttons)})`, links.buttons.join() === `Keep links as they are,Open with ${SHOWN_MANY}` && links.doubleNote !== '' && links.warning)
       await shoot(app, chrome, holding, 'protocol-schemes-links')
       await answerQuestion(app, 'Keep links as they are')
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 2, 90_000)).toBe(true)
@@ -86,13 +88,13 @@ it('[app:protocol-install-names-every-scheme-and-asks-before-taking-links] a pro
       await group.getByRole('button', { name: `Make ${NAME_MANY} the default` }).click()
       const again = await waitQuestion(app)
       await again.waitForSelector('.q:not(.arming)')
-      check('the same question is asked when the person chooses it on the page', (await readQuestion(again)).title === `Open ${HELD}: links in the browser with ${NAME_MANY}?`)
+      check('the same question is asked when the person chooses it on the page', (await readQuestion(again)).title === `Open ${HELD}: links in the browser with ${SHOWN_MANY}?`)
       await answerQuestion(app, 'Keep links as they are')
       check('the page says the links stay as they were', await waitFor(async () => await page.getByText(`${HELD}: links stay with ${SYSTEM_APP}`).isVisible().catch(() => false), 20_000))
       check(`and ${HELD} is still idle`, protocolRows(userData).some(([, key, state]) => key === HELD && state === 'idle'))
       await group.getByRole('button', { name: `Make ${NAME_MANY} the default` }).click()
       await waitQuestion(app)
-      await answerQuestion(app, `Open with ${NAME_MANY}`)
+      await answerQuestion(app, `Open with ${SHOWN_MANY}`)
       check(`${HELD} is in use once the second button was pressed twice (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => protocolRows(userData).some(([, key, state]) => key === HELD && state === 'on'), 20_000))
 
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)

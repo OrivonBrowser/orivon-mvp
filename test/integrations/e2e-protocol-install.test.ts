@@ -15,10 +15,13 @@ import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNative
 import { launchPhase, profileOf } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { rowIds, seam, startInstall } from './install-seam-support.js'
-import { addedGrants, installedOutcomes, NAME_A, NAME_B, NAME_LAX, ORIGIN_A, ORIGIN_B, ORIGIN_LAX, ORIGIN_RESERVED, PROTOCOL_NAMES, protocolRows, startProtocolSites } from './protocol-support.js'
+import { addedGrants, installedOutcomes, NAME_A, NAME_B, NAME_LAX, ORIGIN_A, ORIGIN_B, ORIGIN_LAX, ORIGIN_RESERVED, PROTOCOL_NAMES, protocolRows, SITE_A, SITE_B, startProtocolSites } from './protocol-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 600_000
 const REPLACE_TITLE = 'Open fixproto:// addresses with'
+/** A row a site offered is named in the question beside its site, so that a row cannot pass for another by carrying its name. */
+const SHOWN_A = `${NAME_A} (${SITE_A})`
+const SHOWN_B = `${NAME_B} (${SITE_B})`
 const GRANT_WORDS = 'Protocol: serves the pages of fixproto:// addresses in your browser, with no check by Orivon of what it sends'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -86,9 +89,9 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       await replacing.waitForSelector('.q:not(.arming)')
       const keep = await readQuestion(replacing)
       check(`the question asks to open the scheme with the new one, naming both (${JSON.stringify([keep.title, keep.message])})`,
-        keep.title === `${REPLACE_TITLE} ${NAME_B}?` && keep.message.includes(NAME_A) && keep.warning)
-      check(`its first button keeps the one in use and the second takes two presses (${JSON.stringify(keep.buttons)})`, keep.buttons.join() === `Keep ${NAME_A},Open with ${NAME_B}` && keep.doubleNote !== '')
-      await answerQuestion(app, `Keep ${NAME_A}`)
+        keep.title === `${REPLACE_TITLE} ${SHOWN_B}?` && keep.message.includes(SHOWN_A) && keep.warning)
+      check(`its first button keeps the one in use and the second takes two presses (${JSON.stringify(keep.buttons)})`, keep.buttons.join() === `Keep ${SHOWN_A},Open with ${SHOWN_B}` && keep.doubleNote !== '')
+      await answerQuestion(app, `Keep ${SHOWN_A}`)
       expect(await waitFor(async () => (await installedOutcomes(running)).length === 4, 60_000)).toBe(true)
       check(`the second is added idle and the first stays in use (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'on'], [NAME_B, 'fixproto', 'idle']]), 20_000))
       check('the list shows the second with Make default and the first as the default', await waitFor(async () => {
@@ -102,13 +105,13 @@ it('[app:protocol-install-tests-before-it-adds-and-lists-under-protocols] a prot
       await choose.click()
       const again = await waitQuestion(app)
       await again.waitForSelector('.q:not(.arming)')
-      check('the same question is asked when the person chooses it on the page', (await readQuestion(again)).title === `${REPLACE_TITLE} ${NAME_B}?`)
-      await answerQuestion(app, `Keep ${NAME_A}`)
+      check('the same question is asked when the person chooses it on the page', (await readQuestion(again)).title === `${REPLACE_TITLE} ${SHOWN_B}?`)
+      await answerQuestion(app, `Keep ${SHOWN_A}`)
       check('the page says the protocol stays as it was', await waitFor(async () => await page.getByText('stays as it was').isVisible().catch(() => false), 20_000))
       check('and nothing changed', JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'on'], [NAME_B, 'fixproto', 'idle']]))
       await choose.click()
       await waitQuestion(app)
-      await answerQuestion(app, `Open with ${NAME_B}`)
+      await answerQuestion(app, `Open with ${SHOWN_B}`)
       check(`the second opens the scheme and the first is idle (${JSON.stringify(protocolRows(userData))})`, await waitFor(() => JSON.stringify(protocolRows(userData)) === JSON.stringify([[NAME_A, 'fixproto', 'idle'], [NAME_B, 'fixproto', 'on']]), 20_000))
       check('the page shows the second as the default and offers Make default on the first', await waitFor(async () =>
         await page.locator('.irow', { hasText: NAME_B }).locator('.default-badge').isVisible().catch(() => false) &&

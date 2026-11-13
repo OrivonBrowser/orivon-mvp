@@ -35,6 +35,7 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 16 + DEFAULT_ACTION_TIME
 const SITE = 'web3twin.eth'
 const ORIGIN = `https://${SITE}`
 const TWIN_ROW_ID = `${ORIGIN}#${WEB3_DECLARATION.id}`
+const TWIN_NAME = `${WEB3_ROW_NAME} (${SITE})`
 const ETHEREUM_NODE = { ...builtIn('Test node', 'network-node', ETHEREUM_CODE), provides: [ETHEREUM_CODE] }
 const REPLACE_TITLE = 'Open web3:// addresses with'
 
@@ -51,8 +52,8 @@ let app: ElectronApplication | undefined
 beforeAll(async () => {
   chain = await startWeb3Chain()
   const bundle = await builtinWeb3Bundle(ROOT)
-  const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js'] }
-  const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
+  const manifest = { ...(JSON.parse(web3Manifest([])) as Record<string, unknown>), id: 'web3.twin.example', name: 'Twin of web3://', assets: ['host.js', 'ethstorage-worker.js'] }
+  const files = { 'index.html': bundle.files['/index.html'] ?? '', 'host.js': bundle.files['/host.js'] ?? '', 'ethstorage-worker.js': bundle.files['/ethstorage-worker.js'] ?? '', '.well-known/orivon.json': JSON.stringify(manifest, null, 2) }
   rig = await startRig({ twin: await withDeclaredTree(files) }, {})
 }, 120_000)
 
@@ -136,9 +137,9 @@ it('a site that offers the same protocol, added beside the built-in row and made
 
     // ---- 3. the site's row is made the one in use, by the same question and the same two presses ----
     const page = await openIntegrations(running, chrome, '/type/protocol')
-    await page.getByRole('button', { name: `Make ${WEB3_ROW_NAME} the default` }).click()
+    await page.getByRole('button', { name: `Make ${TWIN_NAME} the default` }).click()
     await waitQuestion(running)
-    await answerQuestion(running, `Open with ${WEB3_ROW_NAME}`)
+    await answerQuestion(running, `Open with ${TWIN_NAME}`)
     check(`the site's row is in use (${JSON.stringify(added())})`, await waitFor(() => JSON.stringify(added()) === JSON.stringify([[TWIN_ROW_ID, 'on']]), 20_000))
 
     // ---- 4. the same addresses, read from the same node, through the site's row ----

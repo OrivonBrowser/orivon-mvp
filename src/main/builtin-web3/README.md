@@ -8,10 +8,10 @@ host is started from that row, and every page it serves is answered through the 
 
 | File | Job |
 |---|---|
-| `assemble.ts` | Names the files (the page and the script) and hands them to the shipped-bundle assembly; the build runs it once |
-| `embedded.ts` | The one place the build leaves the bundle, and the throw when it left none |
+| `assemble.ts` | Names the files (the page, its script and the EthStorage worker) and hands them to the shipped-bundle assembly; the build runs it once |
+| `embedded.ts` | The one place the build leaves the bundle: the throw when it left none, and `embeddedWeb3BundleHash`, the hash the row is judged under, which is absent when there is none |
 | `host-spec.ts` | `WEB3_PRINCIPAL`, and `builtinWeb3Spec`: the `HostSpec` of the host, read from its registry row like an installed protocol's |
-| `grants.ts` | `seedWeb3Grant`: the grant of the type and every group of the Ethereum code it reads through, recorded once when no record exists |
+| `grants.ts` | `seedWeb3Grant`: the grant of the type and every group of the code it uses, brought up to the declaration this build ships at each start |
 
 **Tied to Electron?** `host-spec.ts` (through the host service types) is tied to Electron; the other files import nothing from `electron` and run under plain vitest.
 
@@ -30,11 +30,22 @@ this folder and the line in `builtins/index.ts` that lists the row; `tests/no-pr
 Settings names it, or branches on a protocol row being built in.
 
 **Its host has no network.** An installed protocol that holds its type's grant is started with the browser's sockets (`egress`). This host is
-started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its script names no way to
-reach out. The switch for the type's grant is recorded and drawn as an installed row's is.
+started without them: it reads Ethereum only through `context.use('ETH_NET_0_1_READONLY')` and names only through `context.use('NAMES_0_2_READONLY')`, and the build checks that its scripts name no way to
+reach out beyond the one `fetch` of its EthStorage reader, which has no socket to use here. So a file kept in EthStorage answers that EthStorage
+files are off until this host can be handed a network the way an installed row's is. The switch for the type's grant is recorded and drawn as an
+installed row's is.
 
 **The grant is recorded at the start, not asked.** The person is not asked about something that comes with the browser, and the record is what
-an install accepted as drawn would write (every group on). A switch the person turns off in Settings is kept: no later start writes over a record.
+an install accepted as drawn would write (every group on). When the declaration this build ships differs from the one the record was made for
+(a use added or dropped by an update), the next start brings the record up to it as an accepted update would: a use no longer declared is
+dropped, a new one is granted every group, and what the person switched off for a use that remains is kept. A use whose groups the person
+had all turned off reads as a use never granted, so it comes back on once.
+
+**It is judged under its code, as an installed copy of the same files is.** The registry row carries the hash the build pinned the files
+under (`bundleHash`), so the identifier the providers are asked about it is `integration:<bundle hash>#web3`, the one an installed copy of
+the same bundle has; a build that ships new files is unjudged until a provider judges them. A build with no embedded files (a unit test)
+names no integration. The build writes the identifier beside the browser's code (`shipped-integrations/builtin-web3.json`, see
+[`../shipped-bundle/`](../shipped-bundle/)). The revocation list names the row as it names any row: by its declaration or its origin.
 
 **The build runs the page against the scheme file before it pins it.** `scripts/builtin-web3-bundle.ts` runs the bundled script's
 `PROTOCOL_0_1` through the offline vectors of `src/standards/schemes/web3.json`, the same vectors an installed row for `web3` is held to at

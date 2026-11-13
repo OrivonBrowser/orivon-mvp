@@ -53,8 +53,10 @@ export interface NewBuiltIn {
   /**
    * A built-in that runs a bundle of files the browser ships, declared as any integration is: the origin the bundle is served as and its
    * declaration. The row then has the principal, origin and declaration an installed row has, and its host is held to the same seal.
+   * `bundleHash` is the hash the build pinned those files under, as an install record holds a site's (`sha256:` and 64 hex characters): the
+   * row is judged by it as an installed copy of the same files is. Absent when the build embedded no files, which leaves nothing to judge.
    */
-  readonly hosted?: { readonly origin: string, readonly declaration: Integration, readonly declarationHash: string }
+  readonly hosted?: { readonly origin: string, readonly declaration: Integration, readonly declarationHash: string, readonly bundleHash?: string }
   readonly installedAt: number
 }
 

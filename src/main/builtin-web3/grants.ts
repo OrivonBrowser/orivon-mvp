@@ -1,7 +1,7 @@
-// What the built-in web3:// integration holds from the first start: what an installed protocol would hold had the person accepted every row of the
-// install question as it is first drawn (the grant of its type, and every group of each code it uses). It is recorded once, when no record
-// of its principal exists, in the two places an install records into: the code-grant ledger and the integrations' record. From then on the
-// person's switches in Settings are the only thing that changes it, and a start never writes over them.
+// What the built-in web3:// integration holds: what an installed protocol would hold had the person accepted every row of the install question as it
+// is first drawn (the grant of its type, and every group of each code it uses), recorded in the two places an install records into: the code-grant ledger
+// and the integrations' record. A later start brings it up to what the declaration asks for then, as an accepted update would, and never writes over a
+// switch the person turned in Settings for something the declaration still names.
 import { WEB3_DECLARATION, WEB3_ORIGIN } from '../../builtin-web3/declaration.js'
 import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -33,37 +33,65 @@ export function acceptedAll (standards: StandardsRead): ItemAnswer {
   }
 }
 
+/** The grants and uses of `held`, brought to what `given` (every group of today's declaration) lists: what the person switched is kept for what still exists, what is new is on, and what the declaration no longer names is gone. */
+function refreshed (held: IntegrationGrant, given: ItemAnswer): Pick<IntegrationGrant, 'grants' | 'uses'> {
+  return {
+    grants: given.grants.map((grant) => {
+      const had = held.grants.find((each) => each.id === grant.id)
+      return had === undefined ? grant : { ...grant, on: had.on }
+    }),
+    uses: given.uses.map((use) => {
+      const had = held.uses.find((each) => each.code === use.code)
+      return had === undefined ? use : { code: use.code, groups: had.groups.filter((group) => use.groups.includes(group)) }
+    })
+  }
+}
+
+/** What the ledger is told is allowed: the record's own uses, as an install records them. */
+const answerOfRecord = (record: Pick<IntegrationGrant, 'grants' | 'uses'>): ItemAnswer => ({ id: WEB3_DECLARATION.id, grants: record.grants, uses: record.uses })
+
 /**
- * Records the grants if none are held. `held` when a record exists; `failed` when what was allowed could not be kept (nothing is left half-written),
- * or when the browser describes none of the codes it uses yet, which a later start settles.
+ * Brings what the browser's web3:// integration holds up to what its declaration asks for, at every start. With no record it records what an install
+ * accepted as drawn would hold. With a record of another declaration, a code the declaration newly uses is granted whole, a code or group it no
+ * longer names is dropped, and every switch the person turned for what remains is kept, as an accepted update of an installed row leaves it. A record
+ * holds no code the person switched fully off, so that code cannot be told from one never granted: it is granted again, once, when the declaration changes.
+ * `held` when the record is of today's declaration; `updated` when it was brought up to date; `failed` when what was allowed could not be kept (nothing
+ * is left half-written), or when the browser describes none of the codes it uses yet, which a later start settles.
  */
-export function seedWeb3Grant (deps: Web3GrantDeps): 'held' | 'seeded' | 'failed' {
-  if (deps.integrations.grants.get(WEB3_PRINCIPAL) !== undefined) return 'held'
+export function seedWeb3Grant (deps: Web3GrantDeps): 'held' | 'seeded' | 'updated' | 'failed' {
+  const held = deps.integrations.grants.get(WEB3_PRINCIPAL)
+  const declarationHash = declarationHashOf(WEB3_DECLARATION)
+  if (held?.declarationHash === declarationHash) return 'held'
   const given = acceptedAll(deps.standards)
   if (given.uses.length === 0) {
     deps.log('[builtin-web3] the browser describes none of the codes it uses, so nothing is recorded yet')
-    return 'failed'
+    return held === undefined ? 'failed' : 'held'
   }
+  const wanted = held === undefined ? { grants: given.grants, uses: given.uses } : refreshed(held, given)
   const uses = plannedUses(WEB3_DECLARATION, deps.standards)
-  deps.use.grantPrincipal(WEB3_PRINCIPAL, offered(uses, WEB3_ORIGIN), answerOf(given), { askedAtInstall: true })
-  const record: IntegrationGrant = {
-    principal: WEB3_PRINCIPAL,
-    origin: WEB3_ORIGIN,
-    declarationId: WEB3_DECLARATION.id,
-    type: 'protocol',
-    scope: BROWSER_SCOPE,
-    grants: given.grants,
-    uses: given.uses,
-    providerOverrides: {},
-    declarationHash: declarationHashOf(WEB3_DECLARATION),
-    grantedAt: deps.now()
-  }
+  // The ledger is told afresh: what it kept of an earlier record is not added to, so a code the declaration dropped is not left granted.
+  if (held !== undefined) deps.use.forgetPrincipal(WEB3_PRINCIPAL)
+  deps.use.grantPrincipal(WEB3_PRINCIPAL, offered(uses, WEB3_ORIGIN), answerOf(answerOfRecord(wanted)), { askedAtInstall: true })
+  const record: IntegrationGrant = held === undefined
+    ? {
+        principal: WEB3_PRINCIPAL,
+        origin: WEB3_ORIGIN,
+        declarationId: WEB3_DECLARATION.id,
+        type: 'protocol',
+        scope: BROWSER_SCOPE,
+        ...wanted,
+        providerOverrides: {},
+        declarationHash,
+        grantedAt: deps.now()
+      }
+    : { ...held, ...wanted, declarationHash }
   try {
     deps.integrations.grants.put(record)
   } catch (error) {
     deps.use.forgetPrincipal(WEB3_PRINCIPAL)
+    if (held !== undefined && held.uses.length > 0) deps.use.grantPrincipal(WEB3_PRINCIPAL, offered(uses, WEB3_ORIGIN), answerOf(answerOfRecord(held)), { askedAtInstall: true })
     deps.log(`[builtin-web3] what it may use was not kept: ${String(error)}`)
     return 'failed'
   }
-  return 'seeded'
+  return held === undefined ? 'seeded' : 'updated'
 }
