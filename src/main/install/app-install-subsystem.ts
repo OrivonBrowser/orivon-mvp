@@ -51,7 +51,7 @@ import { extensionNamesForOrigin } from '../extensions/site-reach-runner.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { hasOwnPartition } from '../shell/app-session.js'
 import { outsideOriginQueue, withOriginQueue } from './origin-queue.js'
-import { ownFetch } from '../route/own-requests.js'
+import { fetchSigningInToNames, ownFetch } from '../route/own-requests.js'
 import { blockOpenTabs } from '../app-setup/block-tabs.js'
 import { pagesOfOrigin } from '../app-setup/pages-of-origin.js'
 import { enteringTab } from '../app-setup/entering-tab.js'
@@ -102,7 +102,7 @@ export async function readCapped (response: Response, capBytes: number): Promise
 export async function fetchGrantManifest (url: string): Promise<{ ok: boolean, status: number, text: string }> {
   // Through the tunnel while the whole browser is on it, unless the app's origin is set to off (`ownFetch`). The mark rides in the
   // request itself, so it reaches the host whichever way the request leaves; a manifest read of a served name is the shell's own.
-  const response = await ownFetch(async (target, init) => await net.fetch(target, init), new URL(url).origin)(url, { redirect: 'error', signal: AbortSignal.timeout(GRANT_MANIFEST_TIMEOUT_MS), headers: asOwnRead(url) })
+  const response = await ownFetch(fetchSigningInToNames(async (target, init) => await net.fetch(target, init)), new URL(url).origin)(url, { redirect: 'error', signal: AbortSignal.timeout(GRANT_MANIFEST_TIMEOUT_MS), headers: asOwnRead(url) })
   return { ok: response.ok, status: response.status, text: await readCapped(response, MAX_MANIFEST_BYTES) }
 }
 

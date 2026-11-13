@@ -310,6 +310,9 @@ export const routeSubsystem: Subsystem = {
     proxyMirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })
+    const onIntegrationPath = (url: string): boolean => {
+      try { return NAME_ROUTER.pathOf(new URL(url).hostname) === 'integration' } catch { return false }
+    }
     const directFetch = createDirectFetch(net, systemMirrorSession(), answerChallengeOnly(() => nameRelay?.credentials))
     // A website with a tunnel of its own, or one a tab with a tunnel choice shows or is loading, is asked about (its app manifest, its files by the loader) in that tunnel's profile session, never the default one, which is direct while the whole browser is off the tunnel and may be the other tunnel when it is on.
     const siteTunnelled = (origin: string): boolean => {
@@ -335,7 +338,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, carriesOnion: (origin) => lookupKind(origin) === 'socks5' })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, fetch: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, carriesOnion: (origin) => lookupKind(origin) === 'socks5' })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
+import { fetchSigningInToNames, ownDirectSession, ownFetch, ownFetchForTab, ownRequestsSettled, ownRequestsTunnelled, ownRouteFor, ownSiteSession, setOwnRequests } from '../own-requests.js'
 
 const ordinary = vi.fn(async () => new Response('ordinary'))
 const tunnel = vi.fn(async () => new Response('tunnel'))
@@ -212,5 +212,26 @@ describe('an onion address asked for by Orivon itself', () => {
   it('leaves every other address as it was', async () => {
     world(false)
     expect(await (await ownFetch(ordinary)('https://abc.onion.example/x')).text()).toBe('ordinary')
+  })
+})
+
+describe('a read of a name the name front carries', () => {
+  const signedIn = vi.fn(async () => new Response('signed in'))
+  const carries = (url: string): boolean => new URL(url).hostname.endsWith('.eth')
+
+  it('is made with the request that answers the front\'s sign-in, and any other URL with the one it was given', async () => {
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel, direct, directSession: () => SESSION, names: { carries, fetch: signedIn } })
+    const init = { redirect: 'follow' } as const
+    expect(await (await fetchSigningInToNames(ordinary)('https://scores.eth/score/provider.json', init)).text()).toBe('signed in')
+    expect(signedIn).toHaveBeenCalledWith('https://scores.eth/score/provider.json', init)
+    expect(await (await fetchSigningInToNames(ordinary)('https://api.example/x')).text()).toBe('ordinary')
+    expect(ordinary).toHaveBeenCalledTimes(1)
+  })
+
+  it('is made as it was before routes run, and where no name is carried', async () => {
+    expect(await (await fetchSigningInToNames(ordinary)('https://scores.eth/x')).text()).toBe('ordinary')
+    world(false)
+    expect(await (await fetchSigningInToNames(ordinary)('https://scores.eth/x')).text()).toBe('ordinary')
+    expect(signedIn).not.toHaveBeenCalled()
   })
 })
