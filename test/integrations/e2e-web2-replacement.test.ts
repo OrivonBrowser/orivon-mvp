@@ -39,7 +39,6 @@ import type { LoggingProxy, Visit } from '../web3/system-proxy-support.js'
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
 
-const LINUX = process.platform === 'linux'
 const ENGINE = 'Chromium'
 const RESOLVER = 'Web2 names'
 const PAGE_TITLE = 'web2 replacement fixture'
@@ -289,10 +288,10 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
   })
 }
 
-it.skipIf(!LINUX)('[app:names-0-3-answers-the-address-of-a-server] a resolver for every other name, placed above Chromium, opens a host from the address it gave with the site\'s own certificate and the site sheet names it; a host it lacks takes Chromium\'s path, Chromium off ends the host in nothing, and the resolver stays on while Chromium is off', async () => {
+it.skipIf(process.platform !== 'linux')('[app:names-0-3-answers-the-address-of-a-server] a resolver for every other name, placed above Chromium, opens a host from the address it gave with the site\'s own certificate and the site sheet names it; a host it lacks takes Chromium\'s path, Chromium off ends the host in nothing, and the resolver stays on while Chromium is off', async () => {
   await proveReplacement(STAR, 'web2-replacement-star')
 }, TEST_TIMEOUT_MS)
 
-it.skipIf(!LINUX)('[app:integration-namespace-star-and-delegated-domains] a resolver for .com replaces the internet\'s DNS for the names it answers in that group, with the group\'s own sheet, and the same rules hold', async () => {
+it.skipIf(process.platform !== 'linux')('[app:integration-namespace-star-and-delegated-domains] a resolver for .com replaces the internet\'s DNS for the names it answers in that group, with the group\'s own sheet, and the same rules hold', async () => {
   await proveReplacement(COM, 'web2-replacement-com')
 }, TEST_TIMEOUT_MS)
