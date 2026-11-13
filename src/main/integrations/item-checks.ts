@@ -6,7 +6,7 @@ import type { ConformanceReport } from '../../standards/conformance.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import { isWalletDeclaration, providesOf } from '../../integrations/dependency-graph.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
-import { checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
+import { checkNameContracts, checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
 import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from './provider-checks.js'
 import { checkWalletCode } from './wallet-code-checks.js'
@@ -48,6 +48,12 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
     case 'search': {
       const failed = refused(checkSearchTemplate(declaration))
       if (failed !== undefined) return failed
+      break
+    }
+    case 'name-resolution': {
+      // The contracts it declares are vetted first: a declaration that claims more than its shape, or that the chain does not bear out, refuses the install.
+      const vetted = await checkNameContracts(declaration, deps.conformance)
+      if ('refusal' in vetted) return { ok: false, refusal: vetted.refusal }
       break
     }
     case 'standard': {

@@ -30,6 +30,11 @@ export function chainName (chainId: number | bigint): string {
   return known === undefined ? `network ${chainId.toString()}` : `${known.name} (${chainId.toString()})`
 }
 
+/** The network named by its chain id with no number after it, as a sentence names it; `network <id>` for one this table does not know. */
+export function chainTitle (chainId: number | bigint): string {
+  return CHAINS.get(Number(chainId))?.name ?? `network ${chainId.toString()}`
+}
+
 /** The significant digits a network fee is written in: enough to compare two fees, few enough to read at a glance. */
 const FEE_DIGITS = 3
 
