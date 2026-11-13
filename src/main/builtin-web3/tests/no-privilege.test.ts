@@ -1,4 +1,4 @@
-// test:changed reads src/protocols/verifier-host, src/main/verifier, src/trust, src/main/web3-score, src/main/integrations
+// test:changed reads src/protocols/verifier-host/ src/main/verifier/ src/trust/ src/main/web3-score/ src/main/integrations/
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
