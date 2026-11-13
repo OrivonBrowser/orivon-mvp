@@ -317,8 +317,11 @@ is dropped and its ports are closed. The types and their validators are in
   in each of the three counts that refuse a lookup: the host's 64 open calls (others stop at 56), the router's calls in flight to one provider
   (16 for the others, 8 more for the lane, a call made inside a lane's call keeping it), and this channel's 32 places (others stop at 24). The
   provider hands the channel the lane through the context main hands out, which never leaves main; the `call` message to the document carries
-  `type`, `id`, `code`, `fn`, `args`, `depth` and `deadlineAt` as before. What is left is that a resolver which counts its own open calls can infer that a call sent
-  while 24 others are open is the person's, under saturation and only then. A flag on the call, which would tell it on every call, is not given:
+  `type`, `id`, `code`, `fn`, `args`, `depth` and `deadlineAt` as before. The channel also hands the document at most eight of the calls that serve anything but such a page at once and keeps the rest in
+  main, oldest first, so a resolver that answers one call at a time serves the page the person opened after at most eight calls and never after every call a site
+  made; a call held in main still takes one of the channel's places, ends at its deadline or when its asker leaves without being posted, and a stream holds its place in
+  the window until it ends. What is left is that a resolver which counts its own open calls can infer that a call sent while eight others are open is the
+  person's, under saturation and only then. A flag on the call, which would tell it on every call, is not given:
   it would hand the integration a history of what the person opens, and the split view the context's rule against naming the request exists to prevent. The
   figures are provisional.
 - **Every wait ends.** A call to the document has a timer at its deadline; a request of the integration is withdrawn when the

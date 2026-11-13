@@ -217,7 +217,7 @@ describe('a call to the integration', () => {
     expect(callsOf(r.sent)).toHaveLength(OTHER_LANE_WINDOW)
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
     r.channel.close()
-    for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'unavailable' })
+    for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'unavailable', message: expect.stringContaining('the host is gone') })
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
   })
 
