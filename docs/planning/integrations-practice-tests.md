@@ -11209,3 +11209,30 @@ PT-OGP-5b-1  A real name resolver that answers one lookup at a time serves a nam
   Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the count of step 4
   Status:    open
 ````
+### OGP-2f The signing sheet words a call to a contract a name-resolution integration declares, once the person's providers confirm it
+
+````
+PT-OGP-2f-1  A confirmed call to a declared name contract reads in the browser's words with what the name holds now from the browser's own light client, on Windows and macOS
+  Added:     2026-11-13, OGP-2f, branch wip/int-OGP-2f
+  Check:     That a transaction to a real deployed name contract, which an installed resolver declares and which every Web3 Score provider the person uses lists the declaration of, opens a signing sheet titled in the browser's words (a name and what is done to it), with a row for what the name holds now that the browser's own light client read and proved, and a row naming the resolver and the providers that checked it, and that the sheet's risk and its number of presses are the ones the same call has when the resolver is not installed
+  Why here:  The spec answers from a fixture node whose code and storage the test build treats as proven and whose view calls are never proven, so it shows the value marked "(not verified)" and never a value the light client proved. Only the real light client on a real connection shows that the holder it reads is the chain's and that the mark is gone
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, with the Ethereum network on its built-in light client. A site that offers a name resolver for an ending of its own whose declaration lists one deployed Ethereum mainnet contract (its address, the keccak-256 of its code, and a name-claiming function with a view that gives the name's holder), installed from its question. A Web3 Score provider the person hosts, installed as the only one, whose operation file for that contract lists the sha256 of the declared entry in `nameCalls`. A page that asks the built-in Account, through `ETH_0_1`, to sign a transaction that calls the claiming function for a name no one holds, and the same for a name someone holds
+  Steps:     1. Open the page and press its button for the free name. 2. Read the sheet, then press Reject. 3. Press the button for the held name, read the sheet and press Reject. 4. Remove the resolver from orivon://settings/integrations, press the first button again and read the sheet
+  Expected:  Step 2: a title that says a name is registered and names it, a row for the name, a row for what it holds now that says none, a row that names the resolver and the provider, no mark saying the value is not verified, and one line in the log that says the call was read and that the value and the code were proven. Step 3: the same with the holder's address, and a caution that the name already belongs to another address. Step 4: the title and rows of an unknown contract call, the same risk label and the same number of presses as step 2, and no line about a declaration in the log
+  Failure:   A sheet that is titled as an unknown call while the resolver and the provider are in place; a value marked not verified on a synchronised light client; a name or holder in the log; a risk label or a press count that differs between step 2 and step 4; a sheet that takes longer than about six seconds to open
+  Evidence:  A screenshot of each sheet and the log lines of each step, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2f-2  A declaration one provider does not list, or a contract whose code changed, draws the sheet of an unknown call and says why, on Windows and macOS
+  Added:     2026-11-13, OGP-2f, branch wip/int-OGP-2f
+  Check:     That the sheet of the same call is the sheet of an unknown contract call, with one line of fixed words in the log, when a second Web3 Score provider the person uses does not list the declaration, and that a contract whose deployed code is not the code the declaration names draws the sheet of an unknown call with the browser's warning that the contract changed since it was checked, drawn as a danger
+  Why here:  The spec fakes the providers and the chain. Only real providers answering at their own pace show that a provider that is slow or silent is waited for no longer than the sheet's bound, and only a real contract whose code differs from the one declared shows the browser's own reading of the chain refusing the declaration
+  Setup:     PT-OGP-2f-1 passed on the computer. A second provider the person hosts, installed after the first, that judges the contract and lists no `nameCalls`. A second site whose resolver declares the same contract with the keccak-256 of other code, and a provider that lists that declaration
+  Steps:     1. Press the button of the page for the free name and read the sheet. 2. Remove the second provider, install the second site's resolver in place of the first and press the button again. 3. Read the sheet and the log. 4. Block the computer's internet and press the button again, timing the opening of the sheet by a clock
+  Expected:  Step 1: the sheet of an unknown contract call, and a log line that says the declaration was not read because it is not confirmed. Step 3: the sheet of an unknown call with a danger saying the contract changed since it was checked, and a log line that says the code changed. Step 4: the sheet opens within about six seconds as an unknown call, and the log says the code was not read
+  Failure:   A sheet in the browser's words while a provider does not list the declaration; a sheet in the browser's words for code that is not the declared code; a sheet that waits more than about six seconds for a node that does not answer; a name, key or value in a log line
+  Evidence:  A screenshot of each sheet, the clock reading of step 4 and the log lines of each step, on each system
+  Status:    open
+````
