@@ -38,17 +38,21 @@ export const KIND_DIRECT = 2
  * Statements that define `kindOf(host)` in the scope they are put in: `KIND_FRONT` (answer `FRONT_ANSWER`), `KIND_DIRECT`
  * (answer `DIRECT`) or `KIND_BASE` (the computer's answer). With no `port` there is no front: a host the lists would send
  * there is the computer's own, and a host that is not a string is `DIRECT`, as the launch rules' check has always read it.
+ * A host that is exactly one of `lists.developer` (in either case, with no root dot) is `DIRECT` before any other test; the
+ * statements for them are left out when there are none, so a script without any is the one it always was.
  */
 export function nameTestSource (lists: NameLists, port: number | undefined): string {
   if (port !== undefined && (!Number.isInteger(port) || port < 1 || port > 65535)) throw new Error('the name front needs a port')
   const front = port === undefined ? [] : lists.front
+  const developer = lists.developer.length === 0 ? '' : `var DEVELOPER = ${spellings(lists.developer, false)};\n`
+  const developerKind = lists.developer.length === 0 ? '' : '  if (labelIn(host, 0, host.length, DEVELOPER)) return KIND_DIRECT;\n'
   return `var FRONT_ANSWER = ${port === undefined ? 'undefined' : JSON.stringify(frontAnswerOf(port))};
 var KIND_BASE = ${String(KIND_BASE)};
 var KIND_FRONT = ${String(KIND_FRONT)};
 var KIND_DIRECT = ${String(KIND_DIRECT)};
 var FRONT = ${spellings(front, false)};
 var ENGINE = ${spellings(lists.engine, false)};
-var DIRECTED = ${spellings(lists.direct, true)};
+${developer}var DIRECTED = ${spellings(lists.direct, true)};
 var OTHER_ON_FRONT = ${String(port !== undefined && lists.otherOnFront)};
 function routed (host) {
   var end = host.length;
@@ -95,7 +99,7 @@ function numeric (host, from, to) {
 }
 function kindOf (host) {
   if (typeof host !== 'string') return FRONT_ANSWER === undefined ? KIND_DIRECT : KIND_FRONT;
-  var end = host.length;
+${developerKind}  var end = host.length;
   while (end > 0 && host[end - 1] === '.') end -= 1;
   var start = 0;
   var last = 0;

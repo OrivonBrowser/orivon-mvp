@@ -6,8 +6,13 @@ import type { NameRouting } from '../name-routing.js'
 import { sendsToFront } from '../name-routing.js'
 import { DIRECT_BASE, FRONT, routing, runComposed } from './name-script.test-helpers.js'
 
+const DEVELOPER = ['clipboardprobe.eth', 'thelounge.orivonstack.eth']
+
 const ROUTINGS: ReadonlyArray<readonly [string, NameRouting]> = [
   ['the launch names on the front', routing()],
+  ['developer hosts under a suffix on the front', routing({ developerHosts: DEVELOPER })],
+  ['developer hosts under a suffix the table keeps off the integration path, the launch names left direct', routing({ integration: ['orv'], developerHosts: DEVELOPER })],
+  ['developer hosts with every other name on the front, the engine keeping .eth', routing({ other: 'integration', engine: ['eth'], integration: ['orv'], launchHeld: [], developerHosts: DEVELOPER })],
   ['the launch names off the integration path, left direct', routing({ integration: ['orv'] })],
   ['every other name on the front, the engine keeping .com', routing({ other: 'integration', engine: ['com'], integration: ['orv', 'sol'], launchHeld: ['eth', 'orivon'] })],
   ['every other name on the front, the launch names left direct', routing({ other: 'integration', integration: ['orv'], engine: ['com'] })],
@@ -36,10 +41,20 @@ function hostsFrom (next: () => number, count: number): string[] {
   })
 }
 
+/** `name` with every other letter capitalised. */
+const alternating = (name: string): string => [...name].map((letter, at) => at % 2 === 0 ? letter.toUpperCase() : letter).join('')
+
 describe('what the fence asks of the script a session holds', () => {
   describe.each(ROUTINGS)('under %s', (_, under) => {
     const { answer } = runComposed(DIRECT_BASE, under)
     const sends = sendsToFront(under)
+
+    it('says what the script says for a developer host in any case, behind another label, with root dots or a port, which only its exact spelling is answered DIRECT for', () => {
+      for (const name of DEVELOPER) for (const spelled of [name, name.toUpperCase(), alternating(name)]) for (const prefix of ['', 'x.', '.', '..', 'K.']) for (const tail of ['', '.', '..', '...', '..x', ':8080']) {
+        const host = `${prefix}${spelled}${tail}`
+        expect(sends(host), JSON.stringify(host)).toBe(answer('https://x/', host) === FRONT)
+      }
+    })
 
     it('says what the script says for 20000 spellings, root dots, empty labels, capitals, a port and an address included', () => {
       for (const host of hostsFrom(walker(7), 20_000)) expect(sends(host), JSON.stringify(host)).toBe(answer(`https://x/`, host) === FRONT)
