@@ -11127,3 +11127,17 @@ PT-FX-128-1  An allowed site whose own worker keeps what it fetches shows the ch
   Evidence:  A screenshot of the page and the Cache Storage list at steps 3 and 5
   Status:    open
 ````
+### OGP-5a Other lookups of a name resolver never leave the page the person opens without room
+
+````
+PT-OGP-5a-1  A real page that names dozens of slow names of one resolver's namespace leaves the next name the person opens loading, on Windows and macOS
+  Added:     2026-11-13, OGP-5a, branch wip/int-OGP-5a
+  Check:     That while a page of a real site embeds sixty images and frames whose names a real installed name resolver answers slowly or not at all, a tab the person opens at another name of that namespace loads within the time the resolver itself takes to answer it, and is never answered with a refusal for too many lookups; and that the slow names are still looked up, a few at a time
+  Why here:  The end-to-end spec runs one fixture resolver on one machine, with a wait it sets itself. Only a real resolver behind a real connection shows whether the room the browser keeps is enough when the resolver's own pace and the network's are not the test's, and whether the loading screen of the page the person opened reads as one load of its own and not as a wait for the others
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and a real name resolver installed for a namespace such as `.orv` or `.og` (the Name Resolution list in orivon://settings/integrations). A page, served from a name of that namespace or of `.eth`, whose HTML holds at least sixty `<img>` elements whose `src` are `https://<n>.<namespace>/x.png` for names that do not exist, so each lookup waits for the resolver's own answer
+  Steps:     1. Open the page and wait until its first images are asking. 2. In a new tab, type a name of the same namespace that the resolver knows and press Enter, timing it by a clock. 3. Read the loading screen of that tab while it loads. 4. Open orivon://report and read the last loads in the technical details
+  Expected:  Step 2: the name loads in about the time it takes with no other page open, not after the sixty names have each been answered. Step 3: the screen lists the name's own steps, and none says it waits for a free place. Step 4: no load lists a refusal for too many lookups, and the sixty lookups are listed as loads that ended with the resolver's answer, or with the time they were allowed
+  Failure:   A name that loads only after the page's names have been answered or have run out of time, a load that ends "too many calls" or "could not be verified within 45 s", a screen that waits for a place, a report that lists the page lane or any word that tells the resolver which lookup was the person's
+  Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the text of the last loads in the report
+  Status:    open
+````

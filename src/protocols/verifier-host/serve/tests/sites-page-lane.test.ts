@@ -53,7 +53,7 @@ describe('the mount of a page the person asked to open', () => {
     expect(r.seen).toEqual([{ name: 'page.eth', options: { lane: 'page' } }, { name: 'file.eth', options: undefined }])
   })
 
-  it('keeps the lane it started with for a request that joins it: the resolver is asked once', async () => {
+  it('keeps the lane it started with for a request that joins a mount which holds its place: the resolver is asked once', async () => {
     const r = rig()
     const first = r.sites.get('page.eth', P, false, true, undefined, undefined, 'page')
     const second = r.sites.get('page.eth', P)
@@ -86,6 +86,36 @@ describe('the mount of a page the person asked to open', () => {
     r.release()
     await waiting
     expect(names(r)).toContain('late.eth')
+    await Promise.all(others)
+  })
+
+  it('takes over a mount that still waits for a place of the other mounts when a page asks for the same name, and asks the resolver as a page', async () => {
+    vi.useFakeTimers()
+    const r = rig()
+    const others = Array.from({ length: OTHER_PLACES }, (_, index) => r.sites.get(`slow-${String(index)}.eth`, P).catch(() => undefined))
+    await flush()
+    const read = r.sites.get('page.eth', P)
+    await flush()
+    expect(names(r)).not.toContain('page.eth')
+    const page = r.sites.get('page.eth', P, false, true, undefined, undefined, 'page')
+    await flush()
+    expect(r.seen.filter((each) => each.name === 'page.eth')).toEqual([{ name: 'page.eth', options: { lane: 'page' } }])
+    expect((await Promise.all([read, page]))[0]).toBe(await page)
+    r.release()
+    await Promise.all(others)
+  })
+
+  it('leaves a mount that waits for a place of the others waiting when the request that joins it is not for a page', async () => {
+    vi.useFakeTimers()
+    const r = rig()
+    const others = Array.from({ length: OTHER_PLACES }, (_, index) => r.sites.get(`slow-${String(index)}.eth`, P).catch(() => undefined))
+    await flush()
+    const first = r.sites.get('late.eth', P)
+    const second = r.sites.get('late.eth', P, false, true)
+    await flush()
+    expect(names(r)).not.toContain('late.eth')
+    r.release()
+    await Promise.all([first, second])
     await Promise.all(others)
   })
 

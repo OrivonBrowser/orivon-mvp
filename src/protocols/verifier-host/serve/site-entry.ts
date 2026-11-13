@@ -36,6 +36,8 @@ export interface Entry {
   retryAt: number | undefined
   /** Present on a mount held to one record (`LoadChoice.only`), which is what `held` looks for. */
   readonly held?: { readonly host: string, readonly partition: string }
+  /** Present on a mount that was not for a page the person opened: a page that asks for the same name aborts it, and the mount then waits for any place if it was still waiting for the others'. */
+  readonly toPage?: AbortController
   /** The steps of the mount `settled` first waited on, for a page load that joins it before it ends. Gone once a re-prove replaced the record. */
   progress?: LoadProgress | undefined
 }

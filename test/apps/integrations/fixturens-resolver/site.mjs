@@ -18,17 +18,18 @@ function walk (directory) {
 }
 
 /**
- * @param {{ version?: string, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], title?: string, hosting?: string }} [options]
+ * @param {{ version?: string, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], title?: string, hosting?: string, delayMs?: number }} [options]
  *   `names`: the table, by full name (`site.fixturens`); `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
- *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart
+ *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart;
+ *   `delayMs`: how long a name that starts with `slow-` waits before it is answered (none by default)
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], title = 'Fixture names' } = {}) {
+export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], title = 'Fixture names', delayMs = 0 } = {}) {
   const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
     ...files,
-    'records.js': `window.fixtureRecords = ${JSON.stringify(names)}`,
+    'records.js': `window.fixtureRecords = ${JSON.stringify(names)}\nwindow.fixtureDelayMs = ${JSON.stringify(delayMs)}`,
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
       id: 'fixturens.resolver.example',
