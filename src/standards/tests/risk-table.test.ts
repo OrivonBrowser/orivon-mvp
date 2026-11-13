@@ -253,6 +253,38 @@ describe('nameResolutionRow', () => {
   })
 })
 
+describe('nameResolutionRow of a resolver that says which account a name is paid to', () => {
+  const lookup = integrationGrantRow('name-resolution').words
+  const addresses = `${lookup}, and can send a name to a server it chooses`
+
+  it('adds that it says which account a name is paid to to the words of the type, at the risk of the type', () => {
+    for (const codes of [['NAMES_0_1', 'NAMES_PAY_0_1'], ['NAMES_PAY_0_1', 'NAMES_0_2'], ['NAMES_PAY_0_1']]) {
+      const row = nameResolutionRow(codes)
+      expect(row.words, codes.join()).toBe('Looks up the records of names, and says which account a name is paid to')
+      expect(row.risk, codes.join()).toBe(integrationGrantRisk('name-resolution'))
+    }
+  })
+
+  it('says both when a resolver answers addresses and payments, in one sentence of three parts', () => {
+    for (const codes of [['NAMES_0_3', 'NAMES_PAY_0_1'], ['NAMES_PAY_0_1', 'NAMES_0_1', 'NAMES_0_3']]) {
+      const row = nameResolutionRow(codes)
+      expect(row.words, codes.join()).toBe('Looks up the records of names, can send a name to a server it chooses, and says which account a name is paid to')
+      expect(row.risk, codes.join()).toBe(integrationGrantRisk('name-resolution'))
+    }
+  })
+
+  it('leaves the words of a resolver that lists no payment code as they were', () => {
+    expect(nameResolutionRow(['NAMES_0_3']).words).toBe(addresses)
+    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_0_2']).words).toBe(lookup)
+    expect(nameResolutionRow(undefined).words).toBe(lookup)
+  })
+
+  it('writes plain ASCII, as every row of the prompt does', () => {
+    expect(nameResolutionRow(['NAMES_0_1', 'NAMES_PAY_0_1']).words).toMatch(/^[\x20-\x7e]+$/)
+    expect(nameResolutionRow(['NAMES_0_3', 'NAMES_PAY_0_1']).words).toMatch(/^[\x20-\x7e]+$/)
+  })
+})
+
 describe('hidAccessRow', () => {
   it('is a broad grant whatever the filters say, and names the vendors a person can look up', () => {
     expect(hidAccessRow([{ vendorId: 0x2c97 }])).toEqual({ risk: BROAD_RISK, words: 'Use USB devices that match: Ledger (vendor 2c97)' })

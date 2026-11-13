@@ -207,6 +207,11 @@
       "resolve": "resolve"
     }
   },
+  "NAMES_PAY_0_1": {
+    "functions": {
+      "payTo": "pay-to"
+    }
+  },
   "NOSTR_0_1": {
     "functions": {
       "getPublicKey": "public-key",

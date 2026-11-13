@@ -204,11 +204,18 @@ export function integrationGrantRisk (type: IntegrationType, reach: ExtensionRea
 
 /**
  * The grant of a name resolver. One that lists `NAMES_0_3` may answer a name with the address of a server, so its row says that a name can be sent to
- * a server it chooses: that is what the person decides on, and the risk is the type's, because the site's own certificate is still checked.
+ * a server it chooses: that is what the person decides on, and the risk is the type's, because the site's own certificate is still checked. One that lists
+ * `NAMES_PAY_0_1` says which account a name is paid to, which its row says too; the risk stays the type's, as a payment facilitator's does.
  */
 export function nameResolutionRow (codes: readonly string[] | undefined): IntegrationGrantRow {
   const own = TYPE_ROWS['name-resolution']
-  return codes?.includes('NAMES_0_3') === true ? { risk: own.risk, words: `${own.words}, and can send a name to a server it chooses` } : own
+  const adds = [
+    ...(codes?.includes('NAMES_0_3') === true ? ['can send a name to a server it chooses'] : []),
+    ...(codes?.includes('NAMES_PAY_0_1') === true ? ['says which account a name is paid to'] : [])
+  ]
+  if (adds.length === 0) return own
+  const last = adds.pop() as string
+  return { risk: own.risk, words: `${own.words}${adds.map((add) => `, ${add}`).join('')}, and ${last}` }
 }
 
 const MAX_ROUTES_NAMED = 4

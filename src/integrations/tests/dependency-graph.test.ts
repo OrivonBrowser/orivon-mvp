@@ -66,6 +66,22 @@ describe('providesOf', () => {
     expect(satisfiesCode(NAMES_CODE, 'NAMES_0_3')).toBe(false)
   })
 
+  it('gives a resolver that lists the payment code that code beside the lookup code, in the order written', () => {
+    const resolver = { type: 'name-resolution', id: 'og', name: 'Og', namespaces: ['.og'] } as const
+    expect(providesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
+    expect(providesOf({ ...resolver, codes: ['NAMES_PAY_0_1', 'NAMES_0_2'] })).toEqual(['NAMES_PAY_0_1', 'NAMES_0_2'])
+    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.og'))[0] as IntegrationEntry)
+    expect(providedBy({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
+    expect(hostCodesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
+  })
+
+  it('holds a row that provides NAMES_PAY_0_1 to a use of that code and of no names code that looks a name up, and the lookup codes to no use of it', () => {
+    const [, provided] = providesOf({ type: 'name-resolution', id: 'og', name: 'Og', namespaces: ['.og'], codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })
+    expect(satisfiesCode(provided as string, 'NAMES_PAY_0_1')).toBe(true)
+    for (const other of ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']) expect(satisfiesCode(provided as string, other), other).toBe(false)
+    for (const lookup of [NAMES_CODE, 'NAMES_0_2', 'NAMES_0_3']) expect(satisfiesCode(lookup, 'NAMES_PAY_0_1'), lookup).toBe(false)
+  })
+
   it('gives a data gatherer that runs code the code of the gather group, and one that asks a server or runs nothing none', () => {
     const gatherer = { type: 'data-gathering', id: 'arw', name: 'Arweave', records: ['arw'] } as const
     expect(providesOf({ ...gatherer, entry: 'source.html' })).toEqual([DATA_GATHERING_CODE])
@@ -77,8 +93,8 @@ describe('providesOf', () => {
 
   it('names the code of the one official module of each of those three kinds', () => {
     const codeOf = (kind: string): string[] => OFFICIAL_MODULES.filter((module) => module.kind === kind).map((module) => module.code)
-    // NAMES_0_2 adds a function the browser's own resolver answers, and NAMES_0_3 the address records a resolver may answer; an installed resolver provides the lookup code.
-    expect(codeOf('name-resolution')).toEqual([NAMES_CODE, 'NAMES_0_2', 'NAMES_0_3'])
+    // NAMES_0_2 adds a function the browser's own resolver answers, NAMES_0_3 the address records a resolver may answer, and NAMES_PAY_0_1 the account a name is paid to; an installed resolver provides the lookup code.
+    expect(codeOf('name-resolution')).toEqual([NAMES_CODE, 'NAMES_0_2', 'NAMES_0_3', 'NAMES_PAY_0_1'])
     expect(codeOf('web3-score')).toEqual([WEB3_SCORE_CODE])
     expect(codeOf('account')).toEqual([ACCOUNT_CODE])
   })
