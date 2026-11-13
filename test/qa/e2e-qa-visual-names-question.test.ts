@@ -96,7 +96,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `names-question-two-resolvers-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its head is the bold origin "bisq.eth" and the heading reads "bisq.eth wants to use your Names", with the grey line "Switch off anything you do not want it to use." under it. One switch card, on, "Look up names such as bisq.eth and what they point to" with a green Low chip and the code "NAMES_0_1". Under its words, in dim text on separate lines: "Answered by Orivon\'s ENS resolver (this computer) for .eth · Connection L2 · Orivon", "Answered by OG names (a hidden page of og.example) for .og · Connection not rated", "A name\'s ending picks who answers it, and a name system added later answers its own endings." and "What it learns: the names the site asks about". Each line wraps inside the card, nothing is cut, and the three buttons Not now, Only this time and Allow on this site are all in view.',
+          expected: 'A question panel floats under the address pill. Its head is the bold origin "bisq.eth" and the heading reads "bisq.eth wants to use your Names", with the grey line "Switch off anything you do not want it to use." under it. One switch card, on, "Look up names such as bisq.eth and what they point to" with a "Low" chip and the code "NAMES_0_1". Under its words, in dim text on separate lines: "Answered by Orivon\'s ENS resolver (this computer) for .eth · Connection L2 · Orivon", "Answered by OG names (a hidden page of og.example) for .og · Connection not rated", "A name\'s ending picks who answers it, and a name system added later answers its own endings." and "What it learns: the names the site asks about". Each line wraps inside the card, nothing is cut, and the three buttons Not now, Only this time and Allow on this site are all in view.',
           action: 'Asked the panel the question a site is asked for NAMES_0_1 while a second name resolver is installed, through the test hook.',
           pointer: 'keep'
         }))
@@ -109,7 +109,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`a resolver that serves many endings is counted past the first six and the card still fits the smallest window (${scheme})`, async () => {
+  it(`a resolver that serves many endings is counted past the first six, and the card fits the smallest window with the rest of its lines a scroll away (${scheme})`, async () => {
     const { app } = await launchShell({ scheme })
     try {
       await stubNativeDialogs(app)
@@ -125,9 +125,17 @@ for (const scheme of SCHEMES) {
         check('in the smallest window the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         check('the three buttons stay on screen', (await readQuestion(panel)).buttons.join('|') === 'Not now|Only this time|Allow on this site')
         checkState(check, await captureState(app, `names-question-many-endings-smallest-window-${scheme}`, {
-          expected: 'A window 500 px wide, the smallest the shell keeps. The question panel is as wide as the window leaves it. The one switch card lists three answerers on lines of their own: the ENS resolver for .eth, OG names for .og and "Names of many systems (a hidden program of names.example)" for ".og, .sol, .bit, .lens, .nft, .dao, 2 more endings and every other ending · Connection L1 · Attila", that line wrapping onto several lines inside the card. The note about the ending and the line "What it learns" follow, nothing is cut at the right edge, and the three buttons stay on screen.',
+          expected: 'A window 500 px wide, the smallest the shell keeps. The question panel is as wide as the window leaves it. The one switch card lists three answerers on lines of their own, each wrapping inside the card: the ENS resolver for .eth, OG names for .og and "Names of many systems (a hidden program of names.example)" for ".og, .sol, .bit, .lens, .nft, .dao, 2 more endings and every other ending · Connection L1 · Attila". The list of rows is taller than the room it is given, so a thin scrollbar stands at its right edge and the last lines (the end of the note about the ending, and "What it learns") are below its bottom edge; nothing is cut at the right edge and the three buttons stay on screen.',
           action: 'Asked the NAMES_0_1 question with three resolvers, one of them serving nine endings, in the smallest window the shell keeps.',
           audit: { pages: [panel], verticalScroll: 'forbid' },
+          pointer: 'keep'
+        }))
+        await panel.locator('.q-choice-list').evaluate((list) => { list.scrollTop = list.scrollHeight })
+        const bottom = await panel.evaluate(() => { const list = document.querySelector('.q-choice-list') as HTMLElement; return list.scrollTop + list.clientHeight >= list.scrollHeight - 1 })
+        check('scrolling the rows to the end shows the last line and leaves the buttons in view', bottom && (await panelFits(panel)).fits)
+        checkState(check, await captureState(app, `names-question-many-endings-scrolled-${scheme}`, {
+          expected: 'The same panel with its list of rows scrolled to the end: the answerers\' lines have gone up, and the whole of the note "A name\'s ending picks who answers it, and a name system added later answers its own endings." and the line "What it learns: the names the site asks about" are in view at the bottom of the list, above the three buttons.',
+          action: 'Scrolled the rows of the same question to the end.',
           pointer: 'keep'
         }))
         await answerQuestion(app, 'Not now')
@@ -153,7 +161,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `names-install-question-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its head is the bold origin "https://og.example" and the heading reads "Add OG names to your browser?", with the grey line "OG names from https://og.example will be used by your browser for every site." under it. One row with a Required tag, "Name resolver: answers the names it is asked about" or the words of the name resolver\'s grant, and under its words, in dim text, "Sites already allowed to look up names will reach it for the endings it serves: .og.". The buttons Cancel and Add to browser are both in view and nothing is cut.',
+          expected: 'A question panel floats under the address pill. Its head is the bold origin "https://og.example" and the heading reads "Add OG names to your browser?", with the bold line "OG names from https://og.example will be used by your browser for every site." under it, then the facts "Web3 Score: Not rated" and "Uses from your browser: none". One row with a Medium chip, "Name resolver: looks up the records of names", the tag "Required" and, in dim text under it, "Sites already allowed to look up names will reach it for the endings it serves: .og." wrapping onto a second line. The buttons Cancel and Add to browser are both in view and nothing is cut.',
           action: 'Asked the panel the install question of a name resolver that serves .og, through the test hook.',
           pointer: 'keep'
         }))
