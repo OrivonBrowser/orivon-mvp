@@ -5,7 +5,8 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
-import { ETHSTORAGE_NAME, ETHSTORAGE_PORT, STORED_FILE, STORED_TITLE } from '../support/ethstorage-server.js'
+import { pieceBytes } from '../../src/protocols/web3/ethstorage/tests/recorded-pieces.js'
+import { ETHSTORAGE_NAME, ETHSTORAGE_PORT, STORED_FILE } from '../support/ethstorage-server.js'
 import type { EthStorageServer } from '../support/ethstorage-server.js'
 import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { findViewShowing, tabViews, waitFor } from '../support/smoke-helpers.mjs'
@@ -18,6 +19,8 @@ import { originOf } from './web3-protocol-support.js'
 /** What Settings says beside the switch, and what the page of an EthStorage file says while it is off. */
 export const SWITCH_WORDS = `Connects to ${ETHSTORAGE_NAME}:${String(ETHSTORAGE_PORT)}`
 export const OFF_WORDS = 'EthStorage files are turned off'
+/** The title of the stored page, which a tab shows once it has loaded the file and the page that says EthStorage files are off never does. */
+const STORED_TITLE = /<title>([^<]*)<\/title>/.exec(new TextDecoder().decode(pieceBytes(STORED_FILE)))?.[1] ?? ''
 
 type Check = (name: string, pass: boolean, detail?: string) => void
 
