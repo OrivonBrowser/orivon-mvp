@@ -76,7 +76,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** Whether every session took `applied`; when one did not, the next pass calls `apply` again. */
   let taken = true
   /** The bridge's config for the port it listens on, made once for each port: a session set to that very object is on the bridge, whatever port the bridge has since. */
-  let bridge: { readonly port: number, readonly config: SystemProxyConfig } | undefined
+  let bridge: { readonly key: string, readonly config: SystemProxyConfig } | undefined
   const bridges = new WeakSet<SystemProxyConfig>()
   /** What the bridge was last given a setting under (the inputs and Chromium's answers), and what a sign-in blocked: the bridge is tried again only under others. */
   let bridgedFor: string | undefined
@@ -175,6 +175,11 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     return { config, base, from: base.kind, urls: [...baseCanaries(left), ...exceptionCanaries(exceptions, { leftToComputer: left, misses: true })] }
   }
 
+  /** Whether a name front stands and the setting can be read, yet no script of Orivon's own can be made from it: the plain copy has no front in it, so where the bridge listens it carries the setting. */
+  function composerRefuses (settings: SystemSettings): boolean {
+    return deps.bridgePort?.() !== undefined && deps.routing?.() !== undefined && baseOf(settings) !== undefined && composed(settings) === undefined
+  }
+
   /**
    * What the sessions should be set to for `settings`. A copy that Chromium's answer does not match is tried once more after a fresh
    * read, since the settings may have changed between the read and the question. With `keepable` (a checked copy is applied and
@@ -192,13 +197,16 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
         if (!passReloaded) await reloadSystem()
       }
       const own = composed(current)
+      if (own === undefined && (current.kind === 'manual' || current.kind === 'script') && composerRefuses(current)) return { config: SYSTEM, reason: 'unsupported', mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
       if (own !== undefined) {
         const verdict = await check(own.config, own.urls)
         checked = verdict
         if (verdict === 'agrees') return { config: own.config, reason: 'copied', mode: current.kind, facts: { config: 'composed', composedFrom: own.from, check: verdict, bytes: composer.sizeOf(own.config) ?? 0 }, base: own.base, ...(current.kind === 'manual' ? { copy: mirroredConfig(current) as SystemProxyConfig } : {}) }
         if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
-        // A composed script that does not agree is not kept for a setting that has no copy to fall back on: the next pass tries it again.
-        if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
+        // A composed script that does not agree is not kept for a setting that has no copy to fall back on: the next pass tries it again. Where the bridge listens, a manual or script setting whose script still differs after a fresh read is the bridge's, never the plain copy that has no name front in it.
+        const bridgeUp = deps.bridgePort?.() !== undefined
+        if ((current.kind !== 'manual' && current.kind !== 'script') || (bridgeUp && attempt === 1)) return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
+        if (bridgeUp) continue
       }
       if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: STAY_REASON[current.kind], mode: current.kind, facts: { ...SYSTEM_FACTS, check: checked } }
       const config = current.kind === 'manual' ? mirroredConfig(current) : scriptConfig(current.url)
@@ -309,8 +317,10 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   function bridgeNow (): SystemProxyConfig | undefined {
     const port = deps.bridgePort?.()
     if (port === undefined) return undefined
-    if (bridge?.port !== port) {
-      bridge = { port, config: bridgeConfigFor(port) }
+    const hosts = deps.developerHosts?.() ?? []
+    const key = JSON.stringify([port, hosts])
+    if (bridge?.key !== key) {
+      bridge = { key, config: bridgeConfigFor(port, hosts) }
       bridges.add(bridge.config)
     }
     return bridge.config

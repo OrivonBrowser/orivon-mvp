@@ -10,9 +10,16 @@ import type { SettingsSourceName } from './settings-source.js'
 /** The bypass list of the bridge's config: only the one that sends the loopback to the bridge too, so that the bridge decides for every host and the computer's own list is never read by a session. */
 export const BRIDGE_BYPASS = '<-loopback>'
 
-/** The config that points a session at the bridge on `port`. */
-export function bridgeConfigFor (port: number): SystemProxyConfig {
-  return { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(port)}`, proxyBypassRules: BRIDGE_BYPASS }
+/** A host a bypass list can name as it is: letters, digits, dots and hyphens, so that no separator, wildcard or port of the list's own syntax can ride in on a name. */
+const PLAIN_HOST = /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/
+
+/**
+ * The config that points a session at the bridge on `port`. A developer run's names are bypassed as well: the launch rules map each to a loopback port, which
+ * Chromium applies only to a request it resolves itself, never to one it sends to a proxy by name, so they must not reach the bridge, whose chain does not know them.
+ */
+export function bridgeConfigFor (port: number, developerHosts: readonly string[] = []): SystemProxyConfig {
+  const bypassed = developerHosts.filter((host) => PLAIN_HOST.test(host))
+  return { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(port)}`, proxyBypassRules: [BRIDGE_BYPASS, ...bypassed].join(';') }
 }
 
 /** Why a setting is left to the system that the bridge carries instead. `no-proxy` and `detect` need what the settings say as well (`bridgeCarries`). */

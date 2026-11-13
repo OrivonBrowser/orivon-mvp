@@ -3,61 +3,8 @@
 // on the system's config at once, and the bridge is tried again only once the settings or Chromium's answers differ. Driven on a fake clock.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { SystemProxyConfig } from '../../system-follow.js'
-import { createProxyMirror } from '../proxy-mirror.js'
-import type { ProxyMirror } from '../proxy-mirror.js'
 import type { SettingsSourceName, SystemSettings } from '../settings-source.js'
-import { normalised, routing } from './name-script.test-helpers.js'
-import { runPac } from './pac-vm.test-helpers.js'
-
-const PROXY = 'PROXY proxy.test:3128'
-const BRIDGE_PORT = 41_000
-const MANUAL: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128', exceptions: ['localhost'] }
-
-interface World {
-  settings: SystemSettings
-  /** What Chromium's own session answers for every address. */
-  answer: string
-  /** The check session answers every address with a proxy no setting names, so that no copy agrees with Chromium. */
-  checkDiffers: boolean
-  bridgePort: number | undefined
-  fetched: boolean
-  applied: SystemProxyConfig[]
-}
-
-function sourceOf (config: SystemProxyConfig): string {
-  return Buffer.from((config.pacScript ?? '').split(',')[1] ?? '', 'base64').toString('latin1')
-}
-
-function setup (settings: SystemSettings, options: { source?: SettingsSourceName, environment?: Record<string, string>, bridgePort?: number | undefined, answer?: string } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
-  const world: World = { settings, answer: options.answer ?? 'DIRECT', checkDiffers: false, bridgePort: 'bridgePort' in options ? options.bridgePort : BRIDGE_PORT, fetched: true, applied: [] }
-  const lines: string[] = []
-  let checking: SystemProxyConfig | undefined
-  const mirror = createProxyMirror({
-    source: options.source ?? 'gnome',
-    environment: options.environment ?? {},
-    read: async () => world.settings,
-    fetchScript: async () => {
-      if (!world.fetched) throw new Error('no script')
-      return 'function FindProxyForURL() { return "DIRECT" }'
-    },
-    systemAnswer: async () => world.answer,
-    check: {
-      set: async (config) => { checking = config },
-      answer: async (url) => {
-        if (world.checkDiffers) return 'PROXY nobody.test:1'
-        return checking?.mode === 'pac_script' ? normalised(runPac(sourceOf(checking)).answer(url)) : world.answer
-      }
-    },
-    apply: async () => { world.applied.push(mirror.config()); return true },
-    routing: () => routing(),
-    bridgePort: () => world.bridgePort,
-    log: (line) => { lines.push(line) }
-  })
-  return { mirror, world, lines }
-}
-
-const BRIDGE = { mode: 'fixed_servers' as const, proxyRules: `http://127.0.0.1:${String(BRIDGE_PORT)}`, proxyBypassRules: '<-loopback>' }
+import { BRIDGE, BRIDGE_PORT, MANUAL, PROXY, setup } from './proxy-mirror-bridge.test-helpers.js'
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
@@ -130,10 +77,10 @@ describe('a setting the mirror does not copy, where the bridge listens', () => {
     mirror.stop()
   })
 
-  it('leaves a setting it copies to the copy: the bridge carries only what is not copied', async () => {
-    const { mirror } = setup(MANUAL)
+  it('leaves a setting it composes to the composed script: the bridge carries only what is not copied', async () => {
+    const { mirror } = setup(MANUAL, { answer: PROXY })
     await mirror.start()
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
     expect(mirror.isBridge(mirror.config())).toBe(false)
     mirror.stop()
   })
@@ -147,11 +94,29 @@ describe('a setting the mirror does not copy, where the bridge listens', () => {
   })
 })
 
+describe('the names of a developer run, where the bridge carries the setting', () => {
+  it('are bypassed by the bridge\'s config, so that Chromium resolves them itself and the launch rules map them to loopback', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde', developerHosts: ['app.eth', 'other.eth'] })
+    await mirror.start()
+    expect(mirror.config()).toEqual({ ...BRIDGE, proxyBypassRules: '<-loopback>;app.eth;other.eth' })
+    expect(mirror.isBridge(mirror.config())).toBe(true)
+    expect(world.applied).toEqual([mirror.config()])
+    mirror.stop()
+  })
+
+  it('leave an ordinary run\'s config as it is, the loopback alone', async () => {
+    const { mirror } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    expect(mirror.config()).toEqual(BRIDGE)
+    mirror.stop()
+  })
+})
+
 describe('switching between the copy and the bridge', () => {
   it('moves the sessions to the bridge when a setting the mirror copied turns into one it does not, and back when it can be copied again', async () => {
-    const { mirror, world } = setup(MANUAL)
+    const { mirror, world } = setup(MANUAL, { answer: PROXY })
     await mirror.start()
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
     world.settings = { kind: 'unsupported' }
     await mirror.refresh()
     expect(mirror.config()).toEqual(BRIDGE)
@@ -159,7 +124,7 @@ describe('switching between the copy and the bridge', () => {
     world.settings = MANUAL
     await mirror.refresh()
     expect(mirror.isBridge(mirror.config())).toBe(false)
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
     mirror.stop()
   })
 
@@ -225,13 +190,13 @@ describe('the computer\'s proxy asks for a sign-in', () => {
   })
 
   it('does nothing for a session that was not on the bridge', async () => {
-    const { mirror, world } = setup(MANUAL)
+    const { mirror, world } = setup(MANUAL, { answer: PROXY })
     await mirror.start()
     const before = world.applied.length
     mirror.signIn()
     await vi.advanceTimersByTimeAsync(0)
     expect(world.applied).toHaveLength(before)
-    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'copied' })
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
     mirror.stop()
   })
 

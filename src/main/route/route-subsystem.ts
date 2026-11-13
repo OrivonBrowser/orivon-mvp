@@ -256,7 +256,7 @@ export const routeSubsystem: Subsystem = {
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
       apply: async () => await routes.controller.systemChanged(),
       routing: nameRouting, environment: process.env,
-      bridgePort: () => integrationFronts.bridge()?.port
+      bridgePort: () => integrationFronts.bridge()?.port, developerHosts: () => devEthNames().names
     })
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.

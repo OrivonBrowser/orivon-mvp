@@ -39,6 +39,8 @@ export interface ProxyMirrorDeps {
   readonly routing?: () => NameRouting | undefined
   /** The port the bridge listens on, or undefined while it does not. A setting that cannot be copied, or whose copy Chromium's answers rejected, is carried by the bridge while there is one, and is left to the system's own config otherwise. */
   readonly bridgePort?: () => number | undefined
+  /** The exact hosts a developer run maps to loopback in the launch rules, lower-case: the bridge's config bypasses them, so that Chromium resolves them itself and the launch rules carry them. None in an ordinary run. */
+  readonly developerHosts?: () => readonly string[]
   readonly log?: (line: string) => void
 }
 
