@@ -90,9 +90,9 @@ export function seedBroadGrant (userData: string, origin: string): void {
   }))
 }
 
-/** The identifier a provider files the installed integration `declarationId` under, from the record its install left. */
-export function installedIntegrationId (userData: string, declarationId: string): string | undefined {
-  const record = readStoredGrants(userData).find((grant) => grant.declarationId === declarationId)
+/** The identifier a provider files the installed integration `declarationId` under, from the record its install left; `origin` tells it from the browser's own record of the same declaration. */
+export function installedIntegrationId (userData: string, declarationId: string, origin?: string): string | undefined {
+  const record = readStoredGrants(userData).find((grant) => grant.declarationId === declarationId && (origin === undefined || grant.origin === origin))
   if (record === undefined) return undefined
   const identity = identityOfInstalled({ type: record.type, declarationId, declarationHash: record.declarationHash, bundleHash: record.bundleHash, fileHash: undefined, codeless: false })
   return identity === undefined ? undefined : integrationIdOf(identity)
