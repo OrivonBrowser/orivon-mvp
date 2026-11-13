@@ -9,7 +9,7 @@
 
 import { ADDRESS_SUFFIX, SCHEME, namespacesOf } from './protocol.js'
 import type { LoadingScreen, ProtocolDescriptor } from './protocol.js'
-import { acceptedClaims } from './scheme-claims.js'
+import { acceptedClaims, integrationLabel } from './scheme-claims.js'
 import type { SchemeClaim } from './scheme-claims.js'
 import type { Namespace } from './resolution/providers.js'
 import { isDnsLabel } from './resolution/dns-name.js'
@@ -301,7 +301,7 @@ export class ProtocolAddresses {
   /** The words of the screen for a namespace: a descriptor's, or a claimed scheme's under the name of the integration that serves it. */
   private screenOf (namespace: Namespace): LoadingScreen | undefined {
     const claim = namespace.endsWith(':') ? this.claimedBy.get(namespace.slice(0, -1)) : undefined
-    if (claim !== undefined) return { ...(claim.loadingScreen ?? GENERIC_SCREEN), by: claim.by.name }
+    if (claim !== undefined) return { ...(claim.loadingScreen ?? GENERIC_SCREEN), by: integrationLabel(claim.by) }
     return this.loadingScreens.get(namespace)
   }
 

@@ -60,9 +60,7 @@ export function scopedIdentityOf (scopes: Pick<ProtocolScopes, 'live'>, onTheFly
 }
 
 /** The registry of integrations as the rows of a claimed scheme read it: its rows, its revocations and the grants the person gave. */
-interface RegistryOfIntegrations extends ClaimSource {
-  readonly grants: { readonly get: (principal: Principal) => IntegrationGrant | undefined }
-}
+type RegistryOfIntegrations = ClaimSource & { readonly grants: NonNullable<ClaimSource['grants']> }
 
 /** `protocolRowsOf` for the registry and the on-the-fly integrations the app context holds, read at each use because they are published after the windows' services are made. */
 export function protocolRowsOfContext (ctx: { readonly integrations: RegistryOfIntegrations | undefined, readonly onTheFly?: OnTheFly | undefined }): ProtocolRowOf {

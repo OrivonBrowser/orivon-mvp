@@ -29,6 +29,8 @@ import { FILES_KEPT_MS, installedIntegrationId, startTrustProvider } from './pro
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 8 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + 600_000
 const PROVIDER_NAME = 'On the fly trust provider'
+// How a page names an integration that runs on the fly for a site: its name and the address the site was reached by, beside it.
+const SERVED_OTF = `${NAME_A} from ipfs://${SITE_OTF}`
 const LINKS = `${ORIGIN_OTF}/links.html`
 const HELLO = 'https://hello.fixproto.orivon'
 const ADDRESS = 'address:fixproto://hello'
@@ -107,9 +109,9 @@ it('files the integration a site runs on the fly under the same identifier as th
       // ---- 2. no provider rates the integration ----
       const unrated = await readUntil(running, '2', 'Capped at Level 2')
       check(`the page shows Level 2 though its address was judged Level 4 (${unrated.level})`, unrated.level === '2' && unrated.heading === 'Website level 2')
-      const note = `Capped at Level 2: loaded through ${NAME_A}, which is not rated by any Web3 Score provider.`
+      const note = `Capped at Level 2: loaded through ${SERVED_OTF}, which is not rated by any Web3 Score provider.`
       check(`the Web3 Score page says why, as for an integration that was added (${unrated.text.slice(0, 500).replaceAll('\n', ' | ')})`, unrated.text.includes(note))
-      check(`the shield's label says the level is capped by its source (${unrated.label})`, unrated.label.includes(`capped by its source (${NAME_A})`))
+      check(`the shield's label says the level is capped by its source (${unrated.label})`, unrated.label.includes(`capped by its source (${SERVED_OTF})`))
 
       // ---- 3. the provider rates it Level 4, by the bundle the site's files were pinned as ----
       provider.judge('integration', integration, NAME_A, 4)

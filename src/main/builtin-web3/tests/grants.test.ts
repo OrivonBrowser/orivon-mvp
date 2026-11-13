@@ -3,7 +3,9 @@ import type { Principal } from '../../../broker/policy/principal.js'
 import { WEB3_DECLARATION, WEB3_ORIGIN } from '../../../builtin-web3/declaration.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { plannedUses } from '../../integrations/planned-uses.js'
 import { standardsWith } from '../../integrations/tests/plan-support.js'
+import { withUseGroups } from '../../integrations/use-groups.js'
 import { WEB3_PRINCIPAL } from '../host-spec.js'
 import { acceptedAll, seedWeb3Grant } from '../grants.js'
 import type { Web3GrantDeps } from '../grants.js'
@@ -99,6 +101,28 @@ describe('what the built-in web3:// integration holds from the first start', () 
     held.set(WEB3_PRINCIPAL, { ...first, declarationHash: 'e'.repeat(64), grants: first.grants.map((grant) => grant.id === ETHSTORAGE_GRANT ? { ...grant, on: true } : grant) })
     expect(seedWeb3Grant(deps)).toBe('updated')
     expect(held.get(WEB3_PRINCIPAL)?.grants.find((grant) => grant.id === ETHSTORAGE_GRANT)?.on).toBe(true)
+  })
+
+  it('keeps a code the person switched fully off in Settings off when the declaration changes, so only a code the declaration newly uses arrives on', () => {
+    const { deps, held, granted } = setup()
+    seedWeb3Grant(deps)
+    const first = held.get(WEB3_PRINCIPAL) as IntegrationGrant
+    const ethereum = plannedUses(WEB3_DECLARATION, standards).find((use) => use.code === 'ETH_NET_0_1_READONLY') as ReturnType<typeof plannedUses>[number]
+    // What Settings records as the person turns each group of the code off in turn.
+    let switchedOff = first.uses
+    let remaining = [...(first.uses.find((use) => use.code === ethereum.code)?.groups ?? [])]
+    for (const group of [...remaining]) {
+      remaining = remaining.filter((each) => each !== group)
+      switchedOff = withUseGroups(switchedOff, ethereum, remaining)
+    }
+    expect(switchedOff.find((use) => use.code === ethereum.code)?.groups).toEqual([])
+    const earlier: IntegrationGrant = { ...first, declarationHash: 'f'.repeat(64), uses: switchedOff.filter((use) => use.code === ethereum.code) }
+    held.set(WEB3_PRINCIPAL, earlier)
+    expect(seedWeb3Grant(deps)).toBe('updated')
+    const record = held.get(WEB3_PRINCIPAL)
+    expect(record?.uses.find((use) => use.code === ethereum.code)?.groups, 'the code the person turned off stays off').toEqual([])
+    expect(record?.uses.find((use) => use.code === 'NAMES_0_2_READONLY')?.groups, 'the code the declaration newly uses arrives on').toEqual(['resolve'])
+    expect(granted.at(-1)?.answer.groups.find((use) => use.code === ethereum.code)?.groups).toEqual([])
   })
 
   it('keeps a switch of the type\'s grant the person turned off', () => {

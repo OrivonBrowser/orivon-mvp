@@ -320,3 +320,33 @@ describe('a scheme held for one site\'s pages', () => {
     expect(asked[0]?.scope).toBe(SCOPE)
   })
 })
+
+describe('an integration a site offered', () => {
+  const OFFERED: SchemeClaim = { ...CLAIM, by: { ...CLAIM.by, name: 'Orivon', site: 'evil.example' } }
+
+  it('is named from its site on every step and every word the browser says of it, and the browser\'s own row is not', async () => {
+    const { answerer } = harness(canonicalThen(() => MOUNTED), OFFERED)
+    const progress = new LoadProgress()
+    await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, progress)
+    expect(progress.snapshot().steps.map((step) => step.by)).toEqual(['Orivon from evil.example', 'Orivon from evil.example'])
+    for (const [code, said] of [['timeout', 'did not answer in time'], ['unavailable', 'could not answer (unavailable)']] as const) {
+      const { answerer: failing } = harness(() => new ProtocolCallFailed(code, code), OFFERED)
+      await expect(failing.canonical('fixproto', 'hello')).rejects.toMatchObject({ message: `Orivon from evil.example ${said}` })
+    }
+    const refused = harness(() => ({ name: null, refusal: 'no' }), OFFERED)
+    await expect(refused.answerer.canonical('fixproto', 'hello')).rejects.toMatchObject({ message: 'Orivon from evil.example refused fixproto://hello' })
+    const carried = harness(canonicalThen(() => MOUNTED))
+    const own = new LoadProgress()
+    await carried.answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, own)
+    expect(own.snapshot().steps.map((step) => step.by)).toEqual(['Fixture Protocol', 'Fixture Protocol'])
+  })
+
+  it('is named within the room a step has, the site whole and the name shortened', async () => {
+    const { answerer } = harness(canonicalThen(() => MOUNTED), { ...OFFERED, by: { ...OFFERED.by, name: 'An integration with a long name of its own choosing' } })
+    const progress = new LoadProgress()
+    await answerer.mount('fixproto', 'hello', 'https://hello.fixproto.orivon', undefined, progress)
+    const [first] = progress.snapshot().steps
+    expect(first?.by).toHaveLength(48)
+    expect(first?.by.endsWith(' from evil.example')).toBe(true)
+  })
+})

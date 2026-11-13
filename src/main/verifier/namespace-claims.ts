@@ -3,7 +3,9 @@
 // brought since. It makes the certificate check accept nothing but this run's certificate for such a name, and the guard on
 // every session (`../route/pending-namespace-guard.ts`) cancel a request to it.
 
+import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { Principal } from '../../broker/policy/principal.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
@@ -20,6 +22,11 @@ export interface ClaimSource {
    */
   readonly reachOf?: (entry: IntegrationEntry) => string
   readonly onChange: (listener: () => void) => () => void
+  /** What each installed integration was accepted as, which says what code a row runs: a claim for a row follows it. Absent: no row names code, so a claim is for its row alone. */
+  readonly grants?: {
+    readonly get: (principal: Principal) => IntegrationGrant | undefined
+    readonly onChange: (listener: (principal: Principal) => void) => () => void
+  }
 }
 
 /**

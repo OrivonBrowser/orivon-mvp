@@ -6,6 +6,8 @@ import { MAX_LOAD_ROWS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, 
 import { rowNameOf } from '../resolution/load-order.js'
 import type { InstalledRows } from '../resolution/load-order.js'
 import type { ServedFrom } from '../resolution/providers.js'
+import { integrationLabel } from '../scheme-claims.js'
+import type { SchemeClaim } from '../scheme-claims.js'
 import type { SourceFailure } from '../resolution/records.js'
 
 function clampFailure (failure: SourceFailure): SourceFailure {
@@ -34,4 +36,9 @@ export function sourceOf (row: string, installed: InstalledRows): SiteSource {
   const name = rowNameOf(row, installed).replace(/[\p{Cc}\p{Cf}]/gu, '').slice(0, MAX_SOURCE_NAME).trim()
   const id = row.slice(0, MAX_SOURCE_ID)
   return { id, name: name === '' ? id : name }
+}
+
+/** The source of a mount a claimed scheme's row made: the row by its handle and the integration by the name every screen gives it, within the cap. */
+export function schemeSourceOf (by: SchemeClaim['by']): SiteSource {
+  return { id: by.row, name: integrationLabel(by, MAX_SOURCE_NAME) }
 }

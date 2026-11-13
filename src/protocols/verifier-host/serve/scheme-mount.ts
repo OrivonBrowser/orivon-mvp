@@ -7,6 +7,7 @@ import type { MountedSite, ServedFrom } from '../../resolution/providers.js'
 import { SourceHeld } from '../../resolution/records.js'
 import type { HeldTransport } from '../../resolution/walk.js'
 import type { ProtocolAddresses } from '../../address.js'
+import { integrationLabel } from '../../scheme-claims.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import type { SiteRecord } from './sites.js'
 
@@ -35,7 +36,8 @@ export function schemeHostOf (addresses: Pick<ProtocolAddresses, 'integrationHos
  */
 export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | undefined): SourceHeld | undefined {
   if (held?.includes('https') !== true) return undefined
-  return new SourceHeld(at.claim.by.row, `${at.scheme}://${at.name} holds permissions it was given while its files were checked, and ${at.claim.by.name} serves bytes nothing checks, so the page is held back until the person answers`, at.claim.by.name)
+  const who = integrationLabel(at.claim.by)
+  return new SourceHeld(at.claim.by.row, `${at.scheme}://${at.name} holds permissions it was given while its files were checked, and ${who} serves bytes nothing checks, so the page is held back until the person answers`, who)
 }
 
 /**

@@ -53,8 +53,8 @@ const answerOfRecord = (record: Pick<IntegrationGrant, 'grants' | 'uses'>): Item
 /**
  * Brings what the browser's web3:// integration holds up to what its declaration asks for, at every start. With no record it records what an install
  * accepted as drawn would hold. With a record of another declaration, a code the declaration newly uses is granted whole, a code or group it no
- * longer names is dropped, and every switch the person turned for what remains is kept, as an accepted update of an installed row leaves it. A record
- * holds no code the person switched fully off, so that code cannot be told from one never granted: it is granted again, once, when the declaration changes.
+ * longer names is dropped, and every switch the person turned for what remains is kept, as an accepted update of an installed row leaves it. A code the
+ * person switched fully off is in the record with no group (`withUseGroups`), so it stays off: only a code the record does not hold arrives on.
  * `held` when the record is of today's declaration; `updated` when it was brought up to date; `failed` when what was allowed could not be kept (nothing
  * is left half-written), or when the browser describes none of the codes it uses yet, which a later start settles.
  */

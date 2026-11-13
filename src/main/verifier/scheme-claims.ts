@@ -4,6 +4,7 @@
 
 import { createHash } from 'node:crypto'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
+import type { ClaimedScheme } from '../../integrations/claimed-schemes.js'
 import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { integrationPrincipal } from '../../broker/policy/principal.js'
@@ -11,6 +12,8 @@ import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
+import { integrationIdOf } from '../../trust/integration-subject.js'
+import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import { claimNamespacesFrom } from './namespace-claims.js'
 import type { ClaimSource } from './namespace-claims.js'
 import { protocolScopes } from './protocol-scopes-store.js'
@@ -32,15 +35,22 @@ export interface SchemeClaimFollowing {
 }
 
 /**
- * A handle for a row and the scheme it serves, which the host hands back to name it: lower case letters and digits, and nothing of the row's id.
- * A row that reaches something is named with that reach too, so a change of it is another handle; a row that reaches nothing keeps the handle it always had.
+ * A handle for a row, the scheme it serves, the code it runs and the reach it holds, which the host hands back to name it: lower case letters and digits, and
+ * nothing of the row's id. The code is what a provider judges the row by (`identityOfEntry`), so a version of a row that runs other files is another handle: what
+ * the older version served, and a tag it gave, name nothing once it is replaced. A row nothing pins has no code to name. A row that reaches something is named with
+ * that reach too, so a change of it is another handle; a row that reaches nothing keeps the handle it always had.
  */
-const handleOf = (row: string, scheme: string, reach = 'none'): string => `p${createHash('sha256').update(reach === 'none' ? `${row}\n${scheme}` : `${row}\n${scheme}\n${reach}`).digest('hex').slice(0, 12)}`
+const handleOf = (row: string, scheme: string, code: string | undefined, reach = 'none'): string => {
+  const named = `${row}\n${scheme}\n${code ?? ''}`
+  return `p${createHash('sha256').update(reach === 'none' ? named : `${named}\n${reach}`).digest('hex').slice(0, 12)}`
+}
 
-/** The reach `source` says the row `row` holds now. */
-function reachOfRow (source: ClaimSource, row: string): string {
-  const entry = source.entries().find((each) => each.id === row)
-  return entry === undefined ? 'none' : source.reachOf?.(entry) ?? 'none'
+/** The handle of the claim `found` is, in the registry `source` reads. */
+function handleFor (source: ClaimSource, entries: readonly IntegrationEntry[], found: Pick<ClaimedScheme, 'row' | 'scheme'>): string {
+  const entry = entries.find((each) => each.id === found.row && each.key === found.scheme)
+  if (entry === undefined) return handleOf(found.row, found.scheme, undefined)
+  const identity = identityOfEntry(entry, (principal) => source.grants?.get(principal))
+  return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity), source.reachOf?.(entry) ?? 'none')
 }
 
 /**
@@ -55,10 +65,11 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
     const claims: SchemeClaim[] = []
     const seen = new Set<string>()
     for (const source of sources) {
-      for (const found of claimedSchemes(source.entries(), source.revocationOf)) {
+      const entries = source.entries()
+      for (const found of claimedSchemes(entries, source.revocationOf)) {
         if (seen.has(found.scheme)) continue
         seen.add(found.scheme)
-        const handle = handleOf(found.row, found.scheme, reachOfRow(source, found.row))
+        const handle = handleFor(source, entries, found)
         next.set(handle, { row: found.row, scheme: found.scheme })
         claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
       }
@@ -72,7 +83,7 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
     addresses.claimSchemes(claims, (why) => { log(`[integrations] a claimed address scheme was left out: ${why}`) })
   }
   claim()
-  const stops = [...sources.map((source) => source.onChange(claim)), ...(scopes === undefined ? [] : [scopes.onChange(claim)])]
+  const stops = [...sources.flatMap((source) => [source.onChange(claim), ...(source.grants === undefined ? [] : [source.grants.onChange(claim)])]), ...(scopes === undefined ? [] : [scopes.onChange(claim)])]
   return { stop: () => { for (const stop of stops) stop() }, rowOf: (handle) => routes.get(handle) }
 }
 
@@ -100,7 +111,7 @@ function registryRowOf (sources: readonly ClaimSource[], handle: string, scheme:
     const entries = source.entries()
     const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
     if (claim === undefined) continue
-    return { claimed: true, ...(handleOf(claim.row, scheme, reachOfRow(source, claim.row)) === handle ? { entry: entries.find((entry) => entry.id === claim.row) } : {}) }
+    return { claimed: true, ...(handleFor(source, entries, claim) === handle ? { entry: entries.find((entry) => entry.id === claim.row && entry.key === scheme) } : {}) }
   }
   return { claimed: false }
 }

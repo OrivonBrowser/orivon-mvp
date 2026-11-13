@@ -115,6 +115,16 @@ describe('verifierNameEvidence for a page an integration serves for its scheme',
     expect(found?.loadedFrom).toMatchObject({ name: 'Fixture protocol', protocol: { scheme: 'fixproto', address: 'fixproto://hello' } })
   })
 
+  it('names an integration a site offered from that site on every line that names it, when the mount names none', async () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Orivon', site: 'evil.example' } }])
+    const { source: _named, ...unnamed } = mounted
+    const evidence = createSiteEvidence({ supervisor: () => ({ request: async () => unnamed }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client' })
+    const found = await evidence.verifierNameEvidence('https://hello.fixproto.orivon', null, false)
+    expect(found?.loadedFrom).toMatchObject({ name: 'Orivon from evil.example', text: expect.stringContaining('Orivon from evil.example') })
+    expect(found?.rows).toContainEqual({ term: 'Served by', value: 'Orivon from evil.example' })
+    expect(found?.line).toContain('Orivon from evil.example served fixproto://hello')
+  })
+
   it('is the evidence of any other host when no integration claims the scheme', async () => {
     const evidence = createSiteEvidence({ supervisor: () => ({ request: async () => mounted }) as unknown as HostSupervisor, routesOf: () => undefined, choiceOf: () => ({}), summary: () => 'light client' })
     const found = await evidence.verifierNameEvidence('https://hello.fixproto.orivon', null, false)

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import { setState } from '../../../integrations/registry-edit.js'
+import type { IntegrationGrant } from '../../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, builtIn, installed, installedId, seeded } from '../../../integrations/tests/fixtures.js'
 import { ProtocolAddresses } from '../../../protocols/address.js'
@@ -200,6 +201,72 @@ describe('the row of a claimed scheme', () => {
     const handle = handleOf(addresses, 'mynet')
     sources[0]?.change([])
     expect(protocolEntryOf(sources, handle, 'mynet')).toBeUndefined()
+  })
+})
+
+describe('the handle of a claimed row', () => {
+  const PRINCIPAL = 'integration:https://mynet.example#mynet'
+  const bundle = (letter: string): string => `sha256:${letter.repeat(64)}`
+
+  /** A registry whose one protocol row runs the files its grant pins, which an update moves. */
+  function versioned (pinned: string | null = bundle('a')) {
+    let held = pinned
+    const told = new Set<(principal: string) => void>()
+    const grants = {
+      get: (principal: string) => principal === PRINCIPAL && held !== null ? ({ principal, declarationId: 'mynet', declarationHash: 'c'.repeat(64), bundleHash: held, type: 'protocol' } as unknown as IntegrationGrant) : undefined,
+      onChange: (listener: (principal: string) => void) => { told.add(listener); return () => { told.delete(listener) } }
+    }
+    const registry = { ...source(rows('mynet', ['mynet']).map((entry) => ({ ...entry, principal: PRINCIPAL }) as IntegrationEntry)), grants }
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const following = followSchemeClaims([registry], addresses, () => {})
+    const handle = (): string | undefined => addresses.claimedSchemes()[0]?.by.row
+    return { registry, addresses, following, handle, update: (next: string) => { held = next; for (const listener of [...told]) listener(PRINCIPAL) } }
+  }
+
+  it('names the code the row runs, so an update that moves the code is another claim and the old handle names nothing', () => {
+    const { registry, following, handle, update } = versioned()
+    const before = handle() as string
+    expect(following.rowOf(before)).toEqual({ row: installedId('mynet'), scheme: 'mynet' })
+    update(bundle('b'))
+    const after = handle() as string
+    expect(after).not.toBe(before)
+    expect(following.rowOf(before)).toBeUndefined()
+    expect(following.rowOf(after)).toEqual({ row: installedId('mynet'), scheme: 'mynet' })
+    expect(protocolEntryOf([registry], before, 'mynet')).toBeUndefined()
+    expect(protocolEntryOf([registry], after, 'mynet')?.id).toBe(installedId('mynet'))
+    expect(protocolProviderOf([registry], before, 'mynet')).toBeUndefined()
+    expect(protocolProviderOf([registry], after, 'mynet')).toBe(PRINCIPAL)
+  })
+
+  it('stays the same while the code does, however often the registry changes', () => {
+    const { registry, handle, update } = versioned()
+    const first = handle()
+    registry.change(registry.entries())
+    update(bundle('a'))
+    expect(handle()).toBe(first)
+  })
+
+  it('is another handle for the same code under another row or another scheme', () => {
+    const one = versioned()
+    const other = versioned(bundle('a'))
+    other.registry.change(rows('othernet', ['othernet']).map((entry) => ({ ...entry, principal: PRINCIPAL }) as IntegrationEntry))
+    expect(other.handle()).not.toBe(one.handle())
+  })
+
+  it('names the files a row carries in its own record the way it names those a grant pins, so a build that ships new files is a new claim', () => {
+    const shipped = (files: string) => rows('mynet', ['mynet']).map((entry) => ({ ...entry, builtIn: true, bundleHash: files }) as IntegrationEntry)
+    const registry = source(shipped(bundle('a')))
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    followSchemeClaims([registry], addresses, () => {})
+    const first = addresses.claimedSchemes()[0]?.by.row
+    registry.change(shipped(bundle('b')))
+    expect(addresses.claimedSchemes()[0]?.by.row).not.toBe(first)
+  })
+
+  it('is what it was before for a row nothing pins, so a registry that keeps no grants claims as it did', () => {
+    const { addresses } = rig(rows('mynet', ['mynet']))
+    const { handle } = versioned(null)
+    expect(addresses.claimedSchemes()[0]?.by.row).toBe(handle())
   })
 })
 
