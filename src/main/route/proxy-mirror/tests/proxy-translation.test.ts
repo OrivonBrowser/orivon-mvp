@@ -36,6 +36,12 @@ describe('the proxy rules a composed script carries', () => {
     })
   })
 
+  it.each(['constructor', '__proto__', 'toString', 'hasOwnProperty', 'valueOf'])('refuses a scheme named after a property every object has: %s', (name) => {
+    expect(proxyAnswers(`${name}://h:1`)).toBeUndefined()
+    expect(proxyAnswers(`http=${name}://h:1`)).toBeUndefined()
+    expect(proxyAnswers(`socks=${name}://h`)).toBeUndefined()
+  })
+
   it('refuses a rule set it does not read, whole, so that the session keeps the system answer', () => {
     expect(proxyAnswers('foo:80;http=')).toBeDefined()
     expect(proxyAnswers('http=a:80;https=quic://q:1')).toBeUndefined()

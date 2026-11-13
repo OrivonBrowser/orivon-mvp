@@ -13,7 +13,7 @@ A session that follows the system takes the copy through the route controller's 
 | `read-kde.ts` | The `[Proxy Settings]` section of every `kioslaverc` read, merged and turned into `SystemSettings` the way Chromium's KDE reader makes the same files of them; reads only the keys it needs, so a credential in a server entry reaches nothing | Durable: pure |
 | `read-kde-files.ts` | Finds the `kioslaverc` files where Chromium looks for them (by `KDEHOME`, `HOME`, `XDG_CONFIG_DIRS` and the KDE generation) and opens them: a file read of at most a megabyte, three seconds | Tied to the operating system: it reads files |
 | `read-windows.ts` | `reg query` of the per-user Internet Settings key, its connection blob and the machine policy turned into `SystemSettings`, by the rule Chromium's reader follows; reads only the values it needs | Durable: pure |
-| `read-environment.ts` | The environment's `auto_proxy` turned into `SystemSettings` the way Chromium's environment reader takes it, once, and no reader at all when it is not set; the manual variables are not read | Durable: pure |
+| `read-environment.ts` | The environment turned into `SystemSettings` the way Chromium's environment reader takes it, once: `auto_proxy` first (a script, detection, or nothing), else `unsupported` when a manual variable is set and `none` when no variable is | Durable: pure |
 | `run-readers.ts` | Runs `gsettings`, `reg.exe` and `/usr/sbin/scutil` (`execFile`, no shell, 3 seconds, an error that names neither the output nor the arguments) | Tied to the operating system: it starts a program |
 | `mirrored-config.ts` | The config for manual settings (the system's rules and exceptions, then `*.suffix` for every routed suffix) and for a script (its wrapped text as a `data:` address) | Durable: pure |
 | `pac-wrapper.ts` | The system's proxy script made into a script of Orivon's own that answers the name test's answer (the front, or `DIRECT` for every routed name) before the system's text runs, and runs that text where it cannot reach what decides it | Durable: pure text, which Chromium's PAC context runs |
@@ -99,8 +99,9 @@ ordinary hosts only (a routed name is `DIRECT` before the text runs), and the ch
 later is not in that list, but it is in the router's table: `NAME_ROUTER.onChange` starts a pass at once and the two-second question compares what the script is composed under
 (the front's port, the router's sets, the path of every other name), so the composed script gains the domain within a pass and the sessions are set to it again (`systemChanged`).
 The plain copy, which a setting keeps where the front does not listen or the composed script does not pass its check, still cannot name it, and neither can a session that has not
-taken the composed script yet: until then the guard on every session (`../pending-namespace-guard.ts`) cancels the request before any lookup and before any proxy or script is asked where it goes,
-and releases a pending name only in a session set to the composed script (and only while `LAUNCH_NAMES_ON_FRONT` is on, since until then the front answers every such host 503). A script's wrapped text is made
+taken the composed script yet: until then the fence on every session (`../name-fence.ts`, held by `../pending-namespace-guard.ts`) cancels the request before any lookup and before any proxy or script is asked where it goes.
+It does so for a host the router puts on the integration path that the session's own current script does not send to the front (the routing each composed config was made under is
+`routingOf`), and for a pending name only until that script sends it to the front and `LAUNCH_NAMES_ON_FRONT` is on (until then the front answers every such host 503). A script's wrapped text is made
 once per text (`built` is keyed on the text alone), and a composed script once per set of inputs (`createNameComposer` keeps the last two, since a text is up to 8 MB).
 
 **One composed script is tried first, wherever the name front listens.** `name-script.ts` writes a script of Orivon's own from the computer's setting and the routing: a host the router sends to the integration path
@@ -113,9 +114,11 @@ a numeric last label other than a dotted address, and a proxy address Chromium r
 script's text calls `dnsResolve`, `isInNet` or `myIpAddress`, so the names it routes are never put to anything that could resolve them.
 
 **A composed script is applied only after it answers as Chromium does, on the hosts it leaves to the computer.** The check asks `orivon-system-check` (set to the candidate) and `orivon-system-proxy` the two ordinary sites, up to three hosts the exceptions cover and one just outside each (a block's neighbour, a
-domain's near miss), and accepts only when every answer is the same. A probe is never a host on the integration path or one the launch rules map, since asking Chromium's own session about it would run the system's script with the name; where the script would answer for
-every ordinary name (`*` above the engine) the two sites are replaced by an address of the documentation block, which no domain claims. A check that differs, or a script that cannot be composed, leaves the setting on the plain copy (checked the same way), then on the system's own; one that got no answer
-keeps what is applied while Chromium's answers have not moved. `status()` says which: `config` (`composed`, `copied`, `system`), `composedFrom` (`direct`, `manual`, `script`), `check` (the composed script's last result, kept beside a plain copy that took its place), and `bytes`
+domain's near miss), and accepts only when every answer is the same. A probe of this check is never a host on the integration path or one the launch rules map, since asking Chromium's own session about it would run the system's script with the name; where the script would answer for
+every ordinary name (`*` above the engine) the two sites are replaced by an address of the documentation block, which no domain claims. Two other probes ask Chromium's own session about constant hosts that `*` above
+the engine puts on the integration path: the sample of the ordinary address every 2 s, and the plain-copy check's hosts made from the exceptions. They carry no browsing, and the system's script runs with them. A check that differs, or a script that cannot be composed, leaves the setting on the plain copy (checked the same way), then on the system's own; one that got no answer
+keeps what is applied while Chromium's answers have not moved, except that a change of the router is never kept waiting: the routing is composed again at once over the base already checked, and applied, at the start of
+the next pass (`recompose`), so the sessions follow the router while a check cannot finish, and a check that gets no answer is not asked again in every pass. `status()` says which: `config` (`composed`, `copied`, `system`), `composedFrom` (`direct`, `manual`, `script`), `check` (the composed script's last result, kept beside a plain copy that took its place), and `bytes`
 (its size, never its text, which may hold a proxy's password), and the route subsystem adds how many sessions are on each kind. The name relay reads the exceptions it keeps from `copiedConfig()`, the plain copy of the manual settings, not from the composed script.
 
 **A text without the literal `FindProxyForURL` is refused by Chromium and run by the wrapper.** Chromium's decider refuses a script that does
@@ -204,7 +207,7 @@ a rule for an address, a block of addresses and `<local>` as it is. No `kioslave
 environment, whose manual variables Orivon already keeps the names out of (`no_proxy`) and whose `auto_proxy` script is not copied from here (the paragraph on the environment says why). Reversed exceptions, a type 4 (the servers are names of environment variables)
 and a server or exception that could not be written into a rule are `unsupported`.
 
-**The environment's `auto_proxy` is the one variable read, and Chromium reads it before all the others, measured.** The source is `environment` on a desktop Chromium reads no proxy settings of its
+**The environment is read as Chromium reads it, `auto_proxy` before all the others, measured.** The source is `environment` on a desktop Chromium reads no proxy settings of its
 own for (XFCE, LXQt, any other, or none). `GetConfigFromEnv` (`net/proxy_resolution/proxy_config_service_linux.cc`, read at Chromium 152.0.7977.167) looks at `auto_proxy` first and returns at once, so measured in Electron
 44.9.3 on a session on `{ mode: 'system' }`: the script's answer holds for `http:`, `https:`, `.eth` and `.eth.` alike; it wins over `http_proxy`, `https_proxy` and `all_proxy` beside it; and `no_proxy`, which
 Orivon adds the routed suffixes to, does not apply to it (the same variables without `auto_proxy` answer `DIRECT` for `.eth` and `PROXY` for `.eth.`). The name is taken in lower case, else upper case
@@ -212,11 +215,12 @@ Orivon adds the routed suffixes to, does not apply to it (the same variables wit
 detection, which beats the manual variables beside it (`DIRECT` against `PROXY` without it), so it is `detect` and stays on `{ mode: 'system' }`. A value that is not an address Chromium can parse
 (a path, an address with no scheme, white space) leaves a configuration with nothing in it: the script is never asked for and every request goes direct (`none`). An address with spaces
 around it works, as does an upper-case scheme; one with `user:password@` is fetched without them by Chromium, and refused by `pac-fetch.ts` (`unfetched`). The value is read from `process.env` once, since a
-running process's environment does not change and Chromium reads it once as well; without `auto_proxy` there is no reader and the mirror polls nothing, so the manual variables stay with the
-system, where `no_proxy` leaves the names out of them. **Chromium also reads the environment when the desktop's own reader gives it no proxy, which this source does not follow.** Measured with
+running process's environment does not change and Chromium reads it once as well. Without `auto_proxy`, a manual variable (`all_proxy`, `http_proxy`, `https_proxy`, `ftp_proxy`, `socks_proxy`, `SOCKS_SERVER`, in either
+case, one set and empty counting as none) is `unsupported`: the sessions stay on the system's own config, where `no_proxy` leaves the names out of them, until a bridge carries it; and with none of them set there is no proxy (`none`), composed
+over DIRECT like every other. **Chromium also reads the environment when the desktop's own reader gives it no proxy.** Measured with
 `auto_proxy` set: GNOME in mode `none` answers `DIRECT`; GNOME in mode `manual` with no server, or in mode `auto` with an address that does not parse, and KDE with no `kioslaverc` or with no
-proxy type in it, answer with the script; KDE with type 0 answers `DIRECT`. The GNOME and KDE readers report those cases as `none` or `script` of the desktop's own, so a script in
-`auto_proxy` behind them is left to the system and the guard decides. A reader that falls back to `environmentSettings` when Chromium does would close it.
+proxy type in it, answer with the script; KDE with type 0 answers `DIRECT`. The GNOME and KDE readers report those cases as `none` (or a `script` of the desktop's own that cannot be fetched), and `none` there is composed over DIRECT only when the environment sets no proxy variable
+(`auto_proxy`, in either case and even empty, or a manual one): where one is set the sessions stay on the system's own config, and a script or proxy behind it is the computer's. Windows and macOS never read the environment.
 
 **The report says which word, never which address.** `mirror-status.ts` holds the source (`gnome`, `kde`, `windows`, `macos`, `environment`), what the read came to (`manual`,
 `none`, `script`, `detect`, `unsupported`, `unreadable`, `unknown`), whether the sessions are mirrored or on the system's own, and why. The address of a script and its text reach neither the log nor the report.

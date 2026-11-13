@@ -2,9 +2,9 @@
 // that writes only the values or only the connection blob), Orivon copies the proxy into its sessions with the names the verifier serves
 // left out: a .eth name opens and the proxy is never asked about it, an ordinary site is still served through the proxy, the system's
 // own exceptions still apply, and a proxy that is moved, turned off or turned on again is followed without a restart. Where the
-// settings cannot be read or carried, the guard refuses a name as before and the report says why; where no reader exists yet (a Linux
-// computer with neither GNOME's nor KDE's settings) nothing is read, copied or changed. The proxy is a forward proxy on loopback that
-// logs every `CONNECT` and every plain-HTTP request. The macOS cases change the runner's own network settings with `networksetup`, so
+// settings cannot be read or carried, the guard refuses a name as before and the report says why; a Linux computer with neither
+// GNOME's nor KDE's settings and no proxy variable has no proxy, composed over DIRECT like any other. The proxy is a forward proxy on
+// loopback that logs every `CONNECT` and every plain-HTTP request. The macOS cases change the runner's own network settings with `networksetup`, so
 // they run only on GitHub's runner (`node scripts/ci/cross-os.mjs --systems macos --specs test/web3/e2e-eth-system-proxy-mirror.test.ts`).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-mirror.test.ts
@@ -600,16 +600,16 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry a manual prox
   }, SETUP_TIMEOUT_MS)
 })
 
-describe.skipIf(!LINUX)('a computer whose proxy settings Orivon cannot read yet', () => {
-  it('reads, copies and changes nothing, loads a .eth name, and the report says so', async () => {
+describe.skipIf(!LINUX)('a computer with no desktop setting and no proxy variable', () => {
+  it('has no proxy: the script is composed over DIRECT, a .eth name loads, and the report says so', async () => {
     const { app, chrome } = await launchShell({})
     try {
       const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
       const reported = await reportedMirror(app, chrome)
-      report('no reader', { eth, mirror: reported.fact, lines: reported.lines })
+      report('no proxy variable', { eth, mirror: reported.fact, lines: reported.lines })
       expect(eth.result, JSON.stringify(eth)).toBe('page')
-      expect(reported.fact).toEqual({ source: 'environment', mode: 'unknown', state: 'system', reason: 'no-reader' })
-      expect(reported.lines).toEqual([])
+      expect(reported.fact).toEqual({ source: 'environment', mode: 'none', state: 'mirrored', reason: 'copied' })
+      expect(reported.lines).toEqual(['[route] system proxy: copied (environment, none, copied)'])
       for (const [kind, answer] of Object.entries(await resolved(app, 'https://example.com/'))) expect(answer, `${kind} session`).toBe('DIRECT')
     } finally {
       await closeElectronApp(app)

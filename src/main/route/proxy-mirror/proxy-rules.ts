@@ -48,7 +48,7 @@ function serverAnswer (element: string, defaultScheme: 'http' | 'socks4'): strin
     rest = element.slice(at + 3)
     if (scheme === 'direct') return rest === '' ? 'DIRECT' : undefined
   }
-  const kind = PROXY_SCHEMES[scheme]
+  const kind = Object.hasOwn(PROXY_SCHEMES, scheme) ? PROXY_SCHEMES[scheme] : undefined
   if (kind === undefined) return undefined
   let host: string
   let portText: string | undefined

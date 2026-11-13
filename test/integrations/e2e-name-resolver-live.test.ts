@@ -2,7 +2,9 @@
 // manual proxy and with a proxy script its desktop names; where the computer has a proxy the sessions follow the one script Orivon
 // composes from that setting (the report says so), and the name never reaches the computer's proxy (the harness's fake proxy logs every request and tunnel). Moving
 // the resolver below Chromium, the built-in engine, changes the next load of the same name with no restart. The proxy carries an
-// ordinary site all the while, so a proxy that never saw the name is a proxy that was in use.
+// ordinary site all the while, so a proxy that never saw the name is a proxy that was in use. A second case installs the same resolver into a
+// launch that did not map its namespace: every session kind's script answers the name front, and the load is what the switch for the launch's names
+// says (held for a restart, or opened through the front), with neither the computer's proxy nor its resolver ever asked.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-live.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -17,10 +19,13 @@ import { namesUnder, openIntegrations } from '../support/integrations-page-suppo
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { LAUNCH_NAMES_ON_FRONT } from '../../src/main/route/proxy-mirror/name-feed.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { readNetLog, startNetLog, stopNetLog } from '../web3/root-dot-support.js'
 import { gnomeProxy, gnomeScriptProxy, launchWithoutDesktop, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
 import type { LoggingProxy, ScriptServer, SystemProxyDetail } from '../web3/system-proxy-support.js'
+import { installResolver, resolvedServer, resolverRulesFor, RESTART_WORDS, sheetOnceShown } from './held-namespace-support.js'
 
 const LINUX = process.platform === 'linux'
 const SITE = 'fixturens-resolver.eth'
@@ -166,6 +171,82 @@ describe.each(COMPUTERS)('on a computer with $name', (computer) => {
         if (running !== undefined) await closeElectronApp(running)
         await proxy.close()
         await scripts.close()
+        await rig.close()
+      }
+    })
+  }, TEST_TIMEOUT_MS)
+})
+
+/** The port the name front listens on, from the test seam. */
+async function frontPort (app: ElectronApplication): Promise<number | undefined> {
+  return await app.evaluate(() => (globalThis as unknown as { __orivonDevFrontEndpoints?: { name: () => { port: number } | undefined } }).__orivonDevFrontEndpoints?.name()?.port)
+}
+
+describe.each(COMPUTERS)('on a computer with $name, for a namespace the launch did not map', (computer) => {
+  const gated = computer.mirrored !== undefined && !LINUX
+  it.skipIf(gated)('answers the name front in every session kind, and holds or opens the load as the launch names do, without the computer\'s proxy or resolver ever being asked', async () => {
+    await runPhase(`name-resolver-unmapped-${computer.name.replaceAll(' ', '-')}`, async (check) => {
+      const cid = await pageIdentifier()
+      const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
+      const rig = await startRig({ resolver, page: PAGE }, {})
+      const proxy = await startLoggingProxy()
+      proxy.serve('ordinary.test:8080', ORDINARY_TITLE)
+      const scripts = await startScriptServer()
+      const dns = await resolvedServer()
+      let running: ElectronApplication | undefined
+      try {
+        const env = computer.settings(proxy, scripts)
+        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, args: [resolverRulesFor(dns)], env }))
+        running = app
+        await stubNativeDialogs(app)
+        const chrome = findChrome(app)
+        if (computer.mirrored !== undefined) {
+          check('the mirror took the computer\'s setting', await waitFor(() => mainOutput(app).includes(computer.mirrored!), 90_000))
+          await waitForAnswer(app, ORDINARY, /^PROXY 127\.0\.0\.1:\d+$/, 45_000)
+        }
+        check('the launch maps no namespace for the resolver: the install asks for a restart for it', JSON.stringify(await installResolver(app, 1)) === JSON.stringify([FIXTURE_NAMESPACE]))
+
+        const port = await frontPort(app)
+        check(`the name front listens (${String(port)})`, port !== undefined)
+        const front = `PROXY 127.0.0.1:${String(port)}`
+        const url = `https://${NAME}/`
+        // The router moved with the install, and the mirror makes the script again: every session kind then sends the name to the front, and nowhere else.
+        let answers: Record<string, string> = {}
+        const settled = await waitFor(async () => {
+          answers = await resolved(app, url)
+          return Object.values(answers).every((answer) => answer === front)
+        }, 60_000)
+        check(`every session kind's script answers the name front for the name (${JSON.stringify(answers)})`, settled)
+        const other = await resolved(app, 'https://ordinary.test/')
+        check(`and none sends an ordinary host there (${JSON.stringify(other)})`, Object.values(other).every((answer) => answer !== front))
+
+        const seenBefore = proxy.seen.length
+        const dialledBefore = dns.connections()
+        const logPath = join(scratch, `unmapped-${computer.name.replaceAll(' ', '-')}.json`)
+        await startNetLog(app, logPath)
+        await clickAddressBarRetrying(chrome, url)
+        if (LAUNCH_NAMES_ON_FRONT) {
+          const shown = await waitForTab(chrome, { title: PAGE_TITLE }, 60_000)
+          check(`the name front carries the load and the resolver's page opens (${JSON.stringify(shown.info)})`, shown.ok)
+        } else {
+          const sheet = await sheetOnceShown(app, 60_000, (text) => text.includes(RESTART_WORDS))
+          check(`the load is held, and the sheet says to restart (${sheet.slice(0, 120)})`, sheet.includes(RESTART_WORDS))
+        }
+        await new Promise((resolve) => { setTimeout(resolve, 2_000) })
+        await stopNetLog(app)
+
+        const logged = await readNetLog(logPath, 'fixturens')
+        check(`the computer's proxy is never asked for the name (${JSON.stringify(proxy.seen.slice(seenBefore).filter((line) => line.includes('fixturens')))})`, proxy.seen.slice(seenBefore).every((line) => !line.includes('fixturens')))
+        check(`nothing is looked up or dialled for it (${String(dns.connections() - dialledBefore)} connections, lookups ${JSON.stringify(logged.lookups)})`, dns.connections() === dialledBefore && logged.lookups.length === 0)
+        if (LAUNCH_NAMES_ON_FRONT) check(`its only tunnel is the front's (${JSON.stringify(logged.proxies)})`, logged.tunnelled.length > 0 && logged.proxies.every((proxies) => proxies.includes(`127.0.0.1:${String(port)}`) && !proxies.includes(String(proxy.port))))
+        else check(`no tunnel or proxy list is made for it (${JSON.stringify(logged)})`, logged.tunnelled.length === 0 && logged.proxies.length === 0)
+        report(`name resolver, namespace the launch did not map, ${computer.name}`, { answers, held: !LAUNCH_NAMES_ON_FRONT, proxySaw: proxy.seen.slice(seenBefore) })
+        check('no native dialog on the way', (await noNativeDialogs(app)).length === 0)
+      } finally {
+        if (running !== undefined) await closeElectronApp(running)
+        await proxy.close()
+        await scripts.close()
+        await dns.close()
         await rig.close()
       }
     })

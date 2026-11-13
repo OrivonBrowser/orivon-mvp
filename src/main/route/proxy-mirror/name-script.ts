@@ -53,6 +53,10 @@ function keyOf (base: ScriptBase, routing: NameRouting): string {
 export interface NameComposer {
   /** The config for `base` under `routing`, from the cache when the inputs are the same; undefined when it cannot be composed. */
   readonly compose: (base: ScriptBase, routing: NameRouting) => SystemProxyConfig | undefined
+  /** The routing `config` was composed under, for a config this composer made and that very object (a session set to it holds that object); undefined for any other. It outlives the cache for as long as something holds the config. */
+  readonly routingOf: (config: SystemProxyConfig) => NameRouting | undefined
+  /** The size in bytes of the script `config` carries, for a config this composer made. */
+  readonly sizeOf: (config: SystemProxyConfig) => number | undefined
 }
 
 /** The most configs kept: a script's wrapped text is up to 8 MB. */
@@ -60,12 +64,16 @@ const KEPT = 2
 
 export function createNameComposer (): NameComposer {
   const kept = new Map<string, SystemProxyConfig | undefined>()
+  const made = new WeakMap<SystemProxyConfig, { readonly routing: NameRouting, readonly size: number }>()
   return {
+    routingOf: (config) => made.get(config)?.routing,
+    sizeOf: (config) => made.get(config)?.size,
     compose: (base, routing) => {
       const key = keyOf(base, routing)
       if (kept.has(key)) return kept.get(key)
       const source = nameScriptSource(base, routing)
       const config: SystemProxyConfig | undefined = source === undefined ? undefined : { mode: 'pac_script', pacScript: pacDataUrl(source) }
+      if (config !== undefined && source !== undefined) made.set(config, { routing, size: source.length })
       kept.set(key, config)
       for (const oldest of kept.keys()) {
         if (kept.size <= KEPT) break

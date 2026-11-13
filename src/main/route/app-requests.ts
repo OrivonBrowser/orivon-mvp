@@ -37,16 +37,17 @@ export interface AppRequests {
 export function createAppRequests (deps: AppRequestsDeps): AppRequests {
   const { setAppProxy, callMs } = deps
   let stopped: Promise<unknown> = Promise.resolve()
-  /** What the requests were last set to, or undefined while none was. */
+  /** What the requests were last set to, noted as the call is made and not when it ends: a call that ends late, or never, still left them on it, and a set again must not send an older one. Undefined while none was. */
   let last: AppProxyConfig | undefined
   const confine = async (): Promise<void> => {
-    if (setAppProxy !== undefined) await within(setAppProxy({ mode: 'fixed_servers', proxyRules: deps.unreachable(), proxyBypassRules: CONFINED_BYPASS }), callMs)
+    if (setAppProxy === undefined) return
+    last = { mode: 'fixed_servers', proxyRules: deps.unreachable(), proxyBypassRules: CONFINED_BYPASS }
+    await within(setAppProxy(last), callMs)
   }
   return {
     stop: () => {
       if (setAppProxy === undefined) return
       stopped = confine().catch((error: unknown) => { console.error('[route] could not stop the runtime\'s own requests:', error) })
-      last = { mode: 'fixed_servers', proxyRules: deps.unreachable(), proxyBypassRules: CONFINED_BYPASS }
     },
     resend: async () => {
       await stopped
@@ -60,8 +61,8 @@ export function createAppRequests (deps: AppRequestsDeps): AppRequests {
         const config: AppProxyConfig = routed
           ? { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(await deps.frontPort())}`, proxyBypassRules: deps.routedBypass() }
           : deps.composed?.() ?? { mode: 'system' }
-        await within(setAppProxy(config), callMs)
         last = config
+        await within(setAppProxy(config), callMs)
       } catch (error) {
         console.error('[route] could not point the runtime\'s own requests:', error)
         if (!routed) return

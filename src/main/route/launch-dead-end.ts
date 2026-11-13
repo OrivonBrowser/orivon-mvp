@@ -22,8 +22,8 @@ export function setLaunchDeadEnd (commandLine: Pick<CommandLine, 'hasSwitch' | '
   if (launched !== undefined || !MEASURED_ON.includes(platform) || OWN_PROXY_SWITCHES.some((name) => commandLine.hasSwitch(name))) return false
   const port = nodePort('launch-dead-end')
   launched = startDeadEnd(port)
-  // Reported where the listener is waited for, in `afterReady`.
-  launched.catch(() => {})
+  // A switch cannot move once the start is ready, so a listener that failed leaves it naming a port nothing holds, and a program that takes that port is sent what Chromium sends there until each session is set. The caller starts a dead end of its own for the sessions.
+  launched.catch(() => { console.error('[route] the launch\'s dead end could not listen: the start switch names a port that nothing holds') })
   commandLine.appendSwitch('proxy-server', `http://127.0.0.1:${String(port)}`)
   commandLine.appendSwitch('proxy-bypass-list', '<-loopback>')
   return true

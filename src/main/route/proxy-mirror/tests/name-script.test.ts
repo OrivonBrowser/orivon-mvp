@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { pathInSets } from '../../../../protocols/name-router.js'
+import type { SystemProxyConfig } from '../../system-follow.js'
 import { createNameComposer, nameScriptSource } from '../name-script.js'
 import type { ScriptBase } from '../name-script.js'
 import { DIRECT_BASE, FRONT, FRONT_PORT, THROWING_HELPERS, composedSource, manual, routing, runComposed, script } from './name-script.test-helpers.js'
@@ -206,6 +207,33 @@ describe('the composed script', () => {
       const first = composer.compose(manual('a.test:1'), routing())
       for (let port = 2; port < 6; port += 1) composer.compose(manual(`a.test:${String(port)}`), routing())
       expect(composer.compose(manual('a.test:1'), routing())).not.toBe(first)
+    })
+
+    it('records the routing each config was composed under, for the config alone, and none for a config it did not make', () => {
+      const composer = createNameComposer()
+      const old = routing({ integration: ['eth'] })
+      const moved = routing({ integration: ['eth', 'orv'] })
+      const first = composer.compose(manual('a.test:80'), old)
+      const second = composer.compose(manual('a.test:80'), moved)
+      expect(composer.routingOf(first as SystemProxyConfig)).toEqual(old)
+      expect(composer.routingOf(second as SystemProxyConfig)).toEqual(moved)
+      expect(composer.routingOf({ mode: 'system' })).toBeUndefined()
+      expect(composer.routingOf({ ...(first as SystemProxyConfig) }), 'a copy of the config is not the config the session was set to').toBeUndefined()
+    })
+
+    it('keeps the routing of a config the cache has let go of while something holds the config', () => {
+      const composer = createNameComposer()
+      const held = composer.compose(manual('a.test:1'), routing()) as SystemProxyConfig
+      for (let port = 2; port < 6; port += 1) composer.compose(manual(`a.test:${String(port)}`), routing())
+      expect(composer.routingOf(held)).toEqual(routing())
+    })
+
+    it('says the size of the script, not of its data address', () => {
+      const composer = createNameComposer()
+      const config = composer.compose(DIRECT_BASE, routing()) as SystemProxyConfig
+      expect(composer.sizeOf(config)).toBe((composedSource(DIRECT_BASE, routing()) ?? '').length)
+      expect(composer.sizeOf(config)).toBeLessThan((config.pacScript ?? '').length)
+      expect(composer.sizeOf({ mode: 'system' })).toBeUndefined()
     })
 
     it('remembers that a base could not be composed', () => {

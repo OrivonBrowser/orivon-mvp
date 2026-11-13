@@ -170,9 +170,9 @@ describe.skipIf(!LINUX)('a computer whose environment carries a manual proxy and
     }
   })
 
-  it('has nothing to copy, and the report says there is no reader', () => {
-    expect(reported.fact).toEqual({ source: 'environment', mode: 'unknown', state: 'system', reason: 'no-reader' })
-    expect(reported.lines).toEqual([])
+  it('has nothing to copy, and the report says the setting is one Orivon does not carry', () => {
+    expect(reported.fact).toEqual({ source: 'environment', mode: 'unsupported', state: 'system', reason: 'unsupported' })
+    expect(reported.lines).toEqual(['[route] system proxy: left to the system (environment, unsupported, unsupported)'])
   })
 })
 

@@ -64,3 +64,41 @@ export function leftToComputer (routing: NameRouting): (host: string) => boolean
     return engine.has(last) || !lists.otherOnFront
   }
 }
+
+/** A host with the ASCII capitals folded and nothing else: the composed script compares characters against the domains' two ASCII spellings, so a letter of another script that folds to one is no match there. */
+const asciiLower = (host: string): string => host.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+const NUMERIC_LAST_LABEL = /^(?:[0-9]+|0x[0-9a-f]*)$/
+
+/** Whether `host` ends in one of the launch-mapped `suffixes` as a script's `routed` reads it: at the end after the root dots, or followed by an empty label. `lowered` is the host with its capitals folded and `end` its length without the root dots. */
+function underDirected (lowered: string, end: number, suffixes: readonly string[]): boolean {
+  return suffixes.some((domain) => {
+    const suffix = `.${domain}`
+    for (let at = lowered.indexOf(suffix); at !== -1; at = lowered.indexOf(suffix, at + 1)) {
+      const after = at + suffix.length
+      if (after === end || (lowered[after] === '.' && lowered[after + 1] === '.')) return true
+    }
+    return false
+  })
+}
+
+/**
+ * Whether the composed script of `routing` answers the name front for `host`: `kindOf(host) === KIND_FRONT` of `name-test.ts`, written
+ * out in TypeScript so that the fence can ask it of the script a session was last set to. The composed script is the one that decides what
+ * a session does with a host, so a test holds this equal to it on every spelling it is run with.
+ */
+export function sendsToFront (routing: NameRouting): (host: string) => boolean {
+  const lists = listsOf(routing)
+  const front = new Set(lists.front)
+  const engine = new Set(lists.engine)
+  return (host) => {
+    const lowered = asciiLower(host)
+    const text = lowered.replace(/\.+$/, '')
+    if (text.includes(':') || lowered.startsWith('[')) return false
+    const labels = text.split('.')
+    const last = labels[labels.length - 1] ?? ''
+    if (labels.length === 1 || NUMERIC_LAST_LABEL.test(last)) return false
+    if (front.has(last) || (labels.includes('') && labels.some((label) => front.has(label)))) return true
+    if (underDirected(lowered, text.length, lists.direct)) return false
+    return !engine.has(last) && lists.otherOnFront
+  }
+}

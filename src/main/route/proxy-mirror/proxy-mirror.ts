@@ -7,7 +7,9 @@
 // they were when the copy passed its check. A script the system names is fetched, wrapped and copied the same way. Where the name front
 // listens, the copy is first tried as one script of Orivon's own (`name-script.ts`) that answers the front for a name on the integration
 // path and the system's own answer for every other host; it is checked against Chromium's own answers on hosts the script leaves to the
-// computer, and when it does not agree, or cannot be made, the setting keeps the copy above. Electron-free over the calls it is handed.
+// computer, and when it does not agree, or cannot be made, the setting keeps the copy above. A move of the router changes only the lists
+// the script carries, so the sessions are given them at once over the base the script was checked with, ahead of any read or check.
+// Electron-free over the calls it is handed.
 
 import type { SystemProxyConfig } from '../system-follow.js'
 import { within } from '../within.js'
@@ -18,6 +20,7 @@ import { leftToComputer } from './name-routing.js'
 import type { NameRouting } from './name-routing.js'
 import { createNameComposer } from './name-script.js'
 import type { ScriptBase } from './name-script.js'
+import { environmentSetsProxy } from './read-environment.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 
 /** How often Chromium's own answer is asked, in process. Provisional: a proxy turned on is followed after about this long. */
@@ -47,7 +50,7 @@ const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 type ConfigFacts = Pick<MirrorStatus, 'config' | 'composedFrom' | 'check' | 'bytes'>
 
 /** What a pass came to: the config the sessions should be set to, or that the copy applied stays as it is. `copy` is the system's own settings as a plain copy, for whoever reads the exceptions from it. */
-type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly facts: ConfigFacts, readonly copy?: SystemProxyConfig } | 'kept'
+type Decision = { readonly config: SystemProxyConfig, readonly reason: MirrorReason, readonly mode: MirrorStatus['mode'], readonly facts: ConfigFacts, readonly copy?: SystemProxyConfig, readonly base?: ScriptBase } | 'kept'
 /** How a copy answered against Chromium's own: the same, otherwise, or a question that got no answer. */
 type Verdict = 'agrees' | 'differs' | 'unanswered'
 
@@ -67,6 +70,8 @@ export interface ProxyMirrorDeps {
   readonly check: { readonly set: (config: SystemProxyConfig) => Promise<void>, readonly answer: (url: string) => Promise<string> }
   /** `config()` has changed: every session that follows the system takes it. Resolves with whether every one did; the mirror calls it again on its next pass when one did not. */
   readonly apply: () => Promise<boolean>
+  /** The environment Chromium reads where the desktop gives it no proxy; none is read without it. */
+  readonly environment?: Readonly<Record<string, string | undefined>>
   /** What a script of Orivon's own is composed under now: the name front's port and the router's sets. Undefined while there is no front, which leaves every setting to the copy of the system's settings alone. */
   readonly routing?: () => NameRouting | undefined
   readonly log?: (line: string) => void
@@ -84,6 +89,8 @@ export interface ProxyMirror {
   config: () => SystemProxyConfig
   /** The composed script the sessions are set to now, or undefined when they are on a copy of the system's settings or on its own config. */
   composedConfig: () => SystemProxyConfig | undefined
+  /** The routing `config` was composed under, for a script this mirror composed and that very object, however long ago; undefined for any other config. What a session set to it does with a name is told by it. */
+  routingOf: (config: SystemProxyConfig) => NameRouting | undefined
   /** The system's manual settings as a plain copy (their exceptions are what the name relay reads), or `config()` where there is none. */
   copiedConfig: () => SystemProxyConfig
   status: () => MirrorStatus
@@ -112,6 +119,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   let appliedKind: MirrorConfigKind = 'system'
   /** The system's manual settings as a plain copy, while one is applied or a composed script stands over them. */
   let copy: SystemProxyConfig | undefined
+  /** What the composed script applied was made from, while one is: a move of the router makes it again over this. */
+  let appliedBase: ScriptBase | undefined
   const composer = createNameComposer()
   /** What the last pass composed under, as JSON, so that a moved router or a front on another port starts a pass. */
   let lastRouting = ''
@@ -190,7 +199,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** What a script of Orivon's own would be made from for `settings`, or undefined where nothing is composed: no name front, settings that cannot be carried, a search for a script that may find one, a script not fetched. */
   function baseOf (settings: SystemSettings): ScriptBase | undefined {
     switch (settings.kind) {
-      case 'none': return DIRECT_BASE
+      // GNOME with no manual host and KDE with no proxy give Chromium nothing, and it reads the environment: a proxy named there is the computer's, and only the system's own config follows it.
+      case 'none': return (deps.source === 'gnome' || deps.source === 'kde') && environmentSetsProxy(deps.environment ?? {}) ? undefined : DIRECT_BASE
       case 'detect': return probeNow() === 'direct' ? DIRECT_BASE : undefined
       case 'manual': return { kind: 'manual', proxyRules: settings.proxyRules, exceptions: settings.exceptions }
       case 'script': return script?.url === settings.url ? { kind: 'script', text: script.text } : undefined
@@ -199,7 +209,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   }
 
   /** The composed config for `settings`, the addresses to check it with, and what it was made from; undefined where none is made. */
-  function composed (settings: SystemSettings): { readonly config: SystemProxyConfig, readonly from: NonNullable<MirrorStatus['composedFrom']>, readonly urls: readonly string[] } | undefined {
+  function composed (settings: SystemSettings): { readonly config: SystemProxyConfig, readonly base: ScriptBase, readonly from: NonNullable<MirrorStatus['composedFrom']>, readonly urls: readonly string[] } | undefined {
     const routing = deps.routing?.()
     const base = baseOf(settings)
     if (routing === undefined || base === undefined) return undefined
@@ -207,7 +217,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     if (config === undefined) return undefined
     const left = leftToComputer(routing)
     const exceptions = settings.kind === 'manual' ? settings.exceptions : []
-    return { config, from: base.kind, urls: [...baseCanaries(left), ...exceptionCanaries(exceptions, { leftToComputer: left, misses: true })] }
+    return { config, base, from: base.kind, urls: [...baseCanaries(left), ...exceptionCanaries(exceptions, { leftToComputer: left, misses: true })] }
   }
 
   /**
@@ -230,7 +240,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       if (own !== undefined) {
         const verdict = await check(own.config, own.urls)
         checked = verdict
-        if (verdict === 'agrees') return { config: own.config, reason: 'copied', mode: current.kind, facts: { config: 'composed', composedFrom: own.from, check: verdict, bytes: own.config.pacScript?.length ?? 0 }, ...(current.kind === 'manual' ? { copy: mirroredConfig(current) as SystemProxyConfig } : {}) }
+        if (verdict === 'agrees') return { config: own.config, reason: 'copied', mode: current.kind, facts: { config: 'composed', composedFrom: own.from, check: verdict, bytes: composer.sizeOf(own.config) ?? 0 }, base: own.base, ...(current.kind === 'manual' ? { copy: mirroredConfig(current) as SystemProxyConfig } : {}) }
         if (verdict === 'unanswered' && attempt === 0 && keepable) return 'kept'
         // A composed script that does not agree is not kept for a setting that has no copy to fall back on: the next pass tries it again.
         if (current.kind !== 'manual' && current.kind !== 'script') return { config: SYSTEM, reason: 'disagrees', mode: current.kind, facts: { config: 'system', check: verdict } }
@@ -316,6 +326,31 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     taken = await applyOnce()
   }
 
+  /**
+   * A move of the router changes the lists a composed script carries and nothing about the computer's own answer, which the canaries
+   * never ask a name on the integration path about: the script applied is made again over the base it was checked with and given to the
+   * sessions before anything is read or checked, so that no session runs the old lists while a read, a script's fetch or a check that
+   * gets no answer is waited for. The pass then checks it as any other. A routing that cannot be composed over the base puts the sessions
+   * on the system's config, where the fence holds the names.
+   */
+  async function recompose (): Promise<void> {
+    const routing = deps.routing?.()
+    const behind = composer.routingOf(applied)
+    if (appliedBase === undefined || routing === undefined || behind === undefined || stopped) return
+    const key = JSON.stringify(routing)
+    if (key === JSON.stringify(behind)) return
+    const config = composer.compose(appliedBase, routing)
+    lastRouting = key
+    if (config === undefined) {
+      applied = SYSTEM
+      appliedKind = 'system'
+      appliedBase = undefined
+    } else {
+      applied = config
+    }
+    taken = await applyOnce()
+  }
+
   /** One pass; resolves with the base answers it saw, or undefined when it did nothing. */
   async function pass (): Promise<string | undefined> {
     const read = deps.read
@@ -323,6 +358,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     passFetched = false
     passReloaded = false
     try {
+      await recompose()
       const settings = await read()
       readGeneration += 1
       // The sessions that follow the system are put on its config only at the end of the pass, and the pass may wait on a script's fetch: until then the guard reads what the read found, where that may run code and the status said it did not.
@@ -352,6 +388,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     const outcome = await decide(settings, read, applied !== SYSTEM && answers === lastAnswers)
     if (stopped) return undefined
     if (outcome === 'kept') {
+      // Nothing was decided, and a router that moved has been followed: a pass that is kept must not start again at once for it.
+      lastRouting = routing
       await retryApply()
       return answers
     }
@@ -375,6 +413,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     if (outcome.config !== applied && JSON.stringify(outcome.config) !== JSON.stringify(applied) || !taken) {
       applied = outcome.config
       appliedKind = outcome.facts.config ?? 'system'
+      appliedBase = outcome.base
       copy = outcome.copy
       taken = await applyOnce()
     }
@@ -425,6 +464,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   return {
     config: () => applied,
     composedConfig: () => appliedKind === 'composed' ? applied : undefined,
+    routingOf: composer.routingOf,
     copiedConfig: () => copy ?? applied,
     status: published,
     onPass: (listener) => {

@@ -27,9 +27,10 @@ import { prepareProfileSession, wakeProfileSession } from '../extensions/extensi
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
 import { onionRefused } from './onion-guard.js'
+import { createNameFence } from './name-fence.js'
 import { createPendingGuard, pendingNamespaceOfHost, pendingRefusals } from './pending-namespace-guard.js'
 import { loadRefusals } from './load-refusals.js'
-import { lastProxyConfig, proxySetInFlight, proxySetOverran, trackProxySet } from './proxy-answers.js'
+import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
 import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
 import { holdNewSession } from './session-hold.js'
@@ -190,12 +191,10 @@ export const routeSubsystem: Subsystem = {
     // Every session guards its own main frame: a website that belongs in another session, or a routed one in a session that is not tunnelled, is never loaded there.
     let isTemporary: (target: object) => boolean = () => false
     const guarded = new WeakSet<Session>()
-    // A name under a namespace a resolver claims that Chromium was not told to send to the verifier is cancelled in every session, before any lookup, until the next start.
-    // A session on the composed script has the name front carry a name on the integration path, a pending one included, once the launch names go there too.
+    // A session that follows the computer holds a name on the integration path that its script does not send to the name front, before any lookup; a name under a namespace claimed since launch is held for a restart in every session.
     const pendingNames = createPendingGuard<Session>(BUILTIN_ADDRESSES, webRequestOwnerFor, pendingRefusals, {
-      releases: (target, host) => nameRouting()?.launchOnFront === true && routes.controller.composedOn(target) && !proxySetInFlight(target) && !proxySetOverran(target) && NAME_ROUTER.pathOf(host) === 'integration'
+      holds: createNameFence({ table: BUILTIN_ADDRESSES, pathOf: (host) => NAME_ROUTER.pathOf(host), tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config) })
     })
-    pendingNames.follow()
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
       guarded.add(target)
@@ -280,7 +279,7 @@ export const routeSubsystem: Subsystem = {
       systemAnswer: async (url) => await systemProxySession().resolveProxy(url),
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
       apply: async () => await routes.controller.systemChanged(),
-      routing: nameRouting
+      routing: nameRouting, environment: process.env
     })
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds() }))
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.

@@ -52,6 +52,26 @@ describe('where the requests made with no session go', () => {
     expect(sets.at(-1)).toEqual({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9', proxyBypassRules: CONFINED_BYPASS })
   })
 
+  it('sets them again to the config issued last, while its set has not ended and when it ended late', async () => {
+    const issued: Config[] = []
+    const ends: Array<() => void> = []
+    const requests = createAppRequests({
+      setAppProxy: async (config: Config) => { issued.push(config); await new Promise<void>((resolve) => { ends.push(resolve) }) },
+      frontPort: async () => 7000,
+      routedBypass: () => '<-loopback>;localhost',
+      unreachable: () => 'http://127.0.0.1:9',
+      composed: () => COMPOSED,
+      callMs: 1000
+    })
+    const pointing = requests.point(false)
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+    const resending = requests.resend()
+    await new Promise<void>((resolve) => { setTimeout(resolve, 0) })
+    expect(issued).toEqual([COMPOSED, COMPOSED])
+    ends.forEach((end) => { end() })
+    await Promise.all([pointing, resending])
+  })
+
   it('nowhere when the runtime offers no way to point them', async () => {
     const { requests } = setup({ noSetter: true })
     await requests.stop()

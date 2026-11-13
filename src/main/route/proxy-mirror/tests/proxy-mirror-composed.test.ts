@@ -7,7 +7,7 @@ import type { SystemProxyConfig } from '../../system-follow.js'
 import { createProxyMirror, ANSWER_EVERY_MS, READ_EVERY_MS } from '../proxy-mirror.js'
 import type { ProxyMirror } from '../proxy-mirror.js'
 import type { NameRouting } from '../name-routing.js'
-import type { SystemSettings } from '../settings-source.js'
+import type { SettingsSourceName, SystemSettings } from '../settings-source.js'
 import { FRONT, normalised, routing } from './name-script.test-helpers.js'
 import { runPac } from './pac-vm.test-helpers.js'
 
@@ -30,6 +30,8 @@ interface World {
   hangCheck: boolean
   /** What the pass sampled the ordinary addresses as, for detection. */
   detectsProxy: boolean
+  /** How many times the settings were read. */
+  reads: number
 }
 
 /** Chromium's answer for `url` under manual rules and exceptions: what the sessions are modelled to say. */
@@ -55,13 +57,14 @@ function sourceOf (config: SystemProxyConfig): string {
   return Buffer.from((config.pacScript ?? '').split(',')[1] ?? '', 'base64').toString('latin1')
 }
 
-function setup (settings: SystemSettings = MANUAL, options: { routing?: NameRouting | undefined } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
-  const world: World = { settings, routing: 'routing' in options ? options.routing : routing(), systemSays: () => undefined, applied: [], set: [], asked: [], checked: [], hangCheck: false, detectsProxy: false }
+function setup (settings: SystemSettings = MANUAL, options: { routing?: NameRouting | undefined, source?: SettingsSourceName, environment?: Record<string, string> } = {}): { mirror: ProxyMirror, world: World, lines: string[] } {
+  const world: World = { settings, routing: 'routing' in options ? options.routing : routing(), systemSays: () => undefined, applied: [], set: [], asked: [], checked: [], hangCheck: false, detectsProxy: false, reads: 0 }
   const lines: string[] = []
   let checking: SystemProxyConfig | undefined
   const mirror = createProxyMirror({
-    source: 'gnome',
-    read: async () => world.settings,
+    source: options.source ?? 'gnome',
+    environment: options.environment ?? {},
+    read: async () => { world.reads += 1; return world.settings },
     fetchScript: async () => SCRIPT_TEXT,
     systemAnswer: async (url) => { world.asked.push(url); return systemOf(world, url) },
     check: {
@@ -204,6 +207,37 @@ describe('the other settings where the name front listens', () => {
     mirror.stop()
   })
 
+  it.each([
+    ['gnome', { http_proxy: 'http://proxy.test:3128' }],
+    ['gnome', { HTTPS_PROXY: 'http://proxy.test:3128' }],
+    ['gnome', { auto_proxy: 'http://wpad.test/proxy.pac' }],
+    ['gnome', { auto_proxy: '' }],
+    ['kde', { all_proxy: 'socks://proxy.test:1080' }],
+    ['kde', { auto_proxy: 'http://wpad.test/proxy.pac' }]
+  ] as const)('no proxy on %s stays with the system where the environment names one (%j): Chromium reads it there', async (source, environment) => {
+    const { mirror } = setup({ kind: 'none' }, { source, environment })
+    await mirror.start()
+    expect(mirror.status()).toMatchObject({ mode: 'none', state: 'system', reason: 'no-proxy', config: 'system' })
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    mirror.stop()
+  })
+
+  it.each([
+    ['gnome', {}],
+    ['gnome', { no_proxy: 'example.com' }],
+    ['gnome', { http_proxy: '   ' }],
+    ['kde', {}],
+    ['windows', { http_proxy: 'http://proxy.test:3128' }],
+    ['macos', { auto_proxy: 'http://wpad.test/proxy.pac' }],
+    ['environment', {}]
+  ] as const)('no proxy on %s is composed over DIRECT where the environment names none to read (%j)', async (source, environment) => {
+    const { mirror } = setup({ kind: 'none' }, { source, environment })
+    await mirror.start()
+    expect(mirror.status()).toMatchObject({ mode: 'none', state: 'mirrored', config: 'composed', composedFrom: 'direct' })
+    expect(sessionsAnswer(mirror, 'https://ordinary.test/')).toBe('DIRECT')
+    mirror.stop()
+  })
+
   it('detection that finds no script is composed over DIRECT, and one that may find a script stays with the system', async () => {
     const found = setup({ kind: 'detect' })
     await found.mirror.start()
@@ -270,6 +304,99 @@ describe('a change of the names', () => {
     await vi.advanceTimersByTimeAsync(READ_EVERY_MS * 3)
     expect(mirror.config()).toBe(first)
     expect(world.applied).toHaveLength(1)
+    mirror.stop()
+  })
+})
+
+describe('a move of the router while the pass cannot finish its check', () => {
+  const SOL = routing({ integration: ['eth', 'orivon', 'orv', 'sol'] })
+
+  it('applies the new lists at once over the base that was checked, whatever the check does', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    const first = mirror.config()
+    expect(sessionsAnswer(mirror, 'https://x.sol/')).toBe(PROXY)
+    world.hangCheck = true
+    world.routing = SOL
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS + 100)
+    expect(mirror.config()).not.toBe(first)
+    expect(sessionsAnswer(mirror, 'https://x.sol/'), 'the name goes to the front, not to the computer\'s proxy').toBe(FRONT)
+    expect(sessionsAnswer(mirror, 'https://ordinary.test/')).toBe(PROXY)
+    expect(world.applied).toHaveLength(2)
+    mirror.stop()
+  })
+
+  it('applies them over the base it was checked with, not over settings read since and not yet checked', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    world.hangCheck = true
+    world.settings = { ...MANUAL, proxyRules: 'http=other.test:1;https=other.test:1' }
+    world.routing = SOL
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS + 100)
+    expect(sessionsAnswer(mirror, 'https://x.sol/')).toBe(FRONT)
+    expect(sessionsAnswer(mirror, 'https://ordinary.test/'), 'the computer\'s answer is still the one the check agreed with').toBe(PROXY)
+    mirror.stop()
+  })
+
+  it('does not read the settings again and again while the check gets no answer', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    world.hangCheck = true
+    world.routing = SOL
+    const before = world.reads
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(world.reads - before, 'one pass for the move').toBeLessThanOrEqual(1)
+    mirror.stop()
+  })
+
+  it('is followed at once even when the check is answered, and the check then runs on the same pass', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    world.routing = SOL
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS + 100)
+    expect(sessionsAnswer(mirror, 'https://x.sol/')).toBe(FRONT)
+    expect(mirror.status()).toMatchObject({ config: 'composed', check: 'agrees' })
+    expect(world.applied).toHaveLength(2)
+    mirror.stop()
+  })
+
+  it('leaves a plain copy as it was, since only a composed script carries the lists', async () => {
+    const { mirror, world } = setup({ kind: 'manual', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128', exceptions: ['<-loopback>'] })
+    await mirror.start()
+    const first = mirror.config()
+    world.routing = SOL
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS + 100)
+    expect(mirror.config()).toBe(first)
+    mirror.stop()
+  })
+})
+
+describe('the routing a session\'s script was made under', () => {
+  it('is told for the composed script the sessions hold and for no other config', async () => {
+    const { mirror } = setup()
+    await mirror.start()
+    expect(mirror.routingOf(mirror.config())).toEqual(routing())
+    expect(mirror.routingOf(mirror.copiedConfig())).toBeUndefined()
+    expect(mirror.routingOf({ mode: 'system' })).toBeUndefined()
+    mirror.stop()
+  })
+
+  it('stays told for a script the mirror has since replaced, for as long as a session holds it', async () => {
+    const { mirror, world } = setup()
+    await mirror.start()
+    const old = mirror.config()
+    world.routing = routing({ port: 5555 })
+    await vi.advanceTimersByTimeAsync(ANSWER_EVERY_MS + 100)
+    expect(mirror.config()).not.toBe(old)
+    expect(mirror.routingOf(old)).toEqual(routing())
+    expect(mirror.routingOf(mirror.config())).toEqual(routing({ port: 5555 }))
+    mirror.stop()
+  })
+
+  it('reports the size of the script in bytes, not of its data address', async () => {
+    const { mirror } = setup()
+    await mirror.start()
+    expect(mirror.status().bytes).toBe(sourceOf(mirror.config()).length)
     mirror.stop()
   })
 })
