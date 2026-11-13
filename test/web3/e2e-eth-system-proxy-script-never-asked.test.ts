@@ -22,7 +22,7 @@ import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { bridgePort, CANCELLED, gnomeProxy, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, startScriptServer, visitReporting, windowsScriptProxy } from './system-proxy-support.js'
 import type { Running, ScriptServer } from './system-proxy-support.js'
-import { readNetLog, readPacAlerts, startNetLog, stopNetLog } from './root-dot-support.js'
+import { readConnectedAddresses, readNetLog, readPacAlerts, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -71,8 +71,18 @@ const COMPUTERS: ReadonlyArray<{ readonly name: string, readonly source: string,
   }
 ]
 
-/** What the net log holds for the name asked for, and the hosts the script was run with. */
-interface Logged { readonly name: NetLogFacts, readonly alerts: string[] }
+/** What the net log holds for the name asked for, the hosts the script was run with, and every address Chromium's sockets tried. */
+interface Logged { readonly name: NetLogFacts, readonly alerts: string[], readonly connected: string[] }
+
+/** Every request for the name was put to the bridge and to nothing else: each tunnel for it names the name, and each proxy list it resolved to is the bridge alone, with no second road behind it. */
+function expectOnlyTheBridge (name: NetLogFacts, bridge: string): void {
+  expect(name.tunnelled.length).toBeGreaterThan(0)
+  for (const line of name.tunnelled) expect(line).toContain('fixture.eth:443')
+  for (const resolvedTo of name.proxies) {
+    expect(resolvedTo).toContain(`PROXY ${bridge}`)
+    expect(resolvedTo).not.toMatch(/;|DIRECT|SOCKS|HTTPS /)
+  }
+}
 
 for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer whose ${computer.name} name a proxy script that answers differently at every question`, () => {
   let scripts: ScriptServer
@@ -106,7 +116,7 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
       control,
       fromMain,
       refusals: refusalLines(app),
-      logged: { name: await readNetLog(logPath, 'fixture.eth'), alerts: await readPacAlerts(logPath) }
+      logged: { name: await readNetLog(logPath, 'fixture.eth'), alerts: await readPacAlerts(logPath), connected: await readConnectedAddresses(logPath) }
     }
     reported = await reportedMirror(app, chrome)
     report(`script never asked, ${computer.name}`, { ...facts, mirror: reported.fact })
@@ -135,7 +145,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     expect(facts.logged.name.lookups).toEqual([])
     expect(facts.logged.name.requests).toBeGreaterThan(0)
     expect(facts.logged.name.proxies.length).toBeGreaterThan(0)
-    for (const resolvedTo of facts.logged.name.proxies) expect(resolvedTo).toContain(bridge)
+    expectOnlyTheBridge(facts.logged.name, bridge)
+    expect(facts.logged.connected, 'the bridge was dialled').toContain(bridge)
     expect(facts.logged.alerts.filter((said) => said.includes('fixture.eth'))).toEqual([])
   })
 
@@ -150,7 +161,7 @@ describe.skipIf(!LINUX)('a computer whose proxy script is turned on while the br
   let scripts: ScriptServer
   let running: Running
   let bridge = ''
-  let facts: { before: Awaited<ReturnType<typeof visitReporting>>, control: Awaited<ReturnType<typeof visitReporting>>, after: Awaited<ReturnType<typeof visitReporting>>, refusals: string[], alerts: string[], logged: NetLogFacts }
+  let facts: { before: Awaited<ReturnType<typeof visitReporting>>, control: Awaited<ReturnType<typeof visitReporting>>, after: Awaited<ReturnType<typeof visitReporting>>, refusals: string[], alerts: string[], logged: NetLogFacts, connected: string[] }
 
   beforeAll(async () => {
     scripts = await startScriptServer()
@@ -169,7 +180,7 @@ describe.skipIf(!LINUX)('a computer whose proxy script is turned on while the br
     const control = await visitReporting(app, chrome, ORDINARY, 'never loads', 8_000)
     const after = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     await stopNetLog(app)
-    facts = { before, control, after, refusals: refusalLines(app), alerts: await readPacAlerts(logPath), logged: await readNetLog(logPath, 'fixture.eth') }
+    facts = { before, control, after, refusals: refusalLines(app), alerts: await readPacAlerts(logPath), logged: await readNetLog(logPath, 'fixture.eth'), connected: await readConnectedAddresses(logPath) }
     report('script never asked, turned on while running', facts)
   }, SETUP_TIMEOUT_MS)
 
@@ -189,6 +200,7 @@ describe.skipIf(!LINUX)('a computer whose proxy script is turned on while the br
     expect(facts.alerts.filter((said) => said.includes('fixture.eth'))).toEqual([])
     expect(facts.logged.lookups).toEqual([])
     expect(facts.logged.proxies.length).toBeGreaterThan(0)
-    for (const resolvedTo of facts.logged.proxies) expect(resolvedTo).toContain(bridge)
+    expectOnlyTheBridge(facts.logged, bridge)
+    expect(facts.connected, 'the bridge was dialled').toContain(bridge)
   })
 })
