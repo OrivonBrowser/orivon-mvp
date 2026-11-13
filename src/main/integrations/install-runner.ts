@@ -376,6 +376,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       conformance: checked.reports.get(item.id),
       ...readsStartOnOf(item.declaration.type),
       ...(item.declaration.type === 'network-node' ? { connection } : {}),
+      ...(item.declaration.type === 'name-resolution' ? { namespaces: item.declaration.namespaces } : {}),
       ...(icon === undefined ? {} : { icon })
     }))
     if (!fits(shown)) {
