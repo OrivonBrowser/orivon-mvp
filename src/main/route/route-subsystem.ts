@@ -28,6 +28,7 @@ import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
 import { onionRefused } from './onion-guard.js'
 import { createNameFence } from './name-fence.js'
+import { createSignInHold } from './sign-in-hold.js'
 import { createPendingGuard, pendingNamespaceOfHost, pendingRefusals } from './pending-namespace-guard.js'
 import { loadRefusals } from './load-refusals.js'
 import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
@@ -44,7 +45,7 @@ import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { askHolderOfCopy } from './system-code.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
-import { guardOfSession, namesVerifierHost, rootDotBypassRules, routedBypassRules, setNameFrontAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
+import { guardOfSession, namesVerifierHost, rootDotBypassRules, routedBypassRules, setBridgeAnswer, setNameFrontAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
 import { createSiteSessions } from './site-sessions.js'
@@ -136,7 +137,7 @@ export const routeSubsystem: Subsystem = {
     const relayLookups = createProxiedLookup({ makeSession: (partition) => session.fromPartition(partition), secureDns: () => secureDns })
     setNameLookupForgetter(relayLookups.clear)
     // The fronts that carry a host on the integration path; `relayDirect` is read when a name is first carried, after it is defined.
-    const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host) })
+    const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host), onSignIn: () => { proxyMirror?.signIn() } })
     // What a script of Orivon's own is composed under: the name front's port and the router's sets, none while the front does not listen.
     const nameRouting = createNameFeed({ router: NAME_ROUTER, frontPort: () => integrationFronts.nameFront()?.port, launchSuffixes: () => BUILTIN_ADDRESSES.routedSuffixes() })
     const routes = createRouteService({
@@ -181,9 +182,12 @@ export const routeSubsystem: Subsystem = {
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? startProxy ?? { mode: 'system' },
         composedConfig: () => proxyMirror?.composedConfig(),
+        bridgeConfig: () => proxyMirror?.bridgeConfig(),
+        isBridge: (config) => proxyMirror?.isBridge(config) === true,
         ...(startProxy === undefined ? {} : { startProxy }),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,
+        bridgeFront: integrationFronts.bridgeCredentials,
         embedPartition: embedPartitionFor,
         allContents: () => webContents.getAllWebContents(),
         onContentsCreated: (listener) => { app.on('web-contents-created', (_event, contents) => { listener(contents) }) },
@@ -195,8 +199,9 @@ export const routeSubsystem: Subsystem = {
     let isTemporary: (target: object) => boolean = () => false
     const guarded = new WeakSet<Session>()
     // A session that follows the computer holds a name on the integration path that its script does not send to the name front, before any lookup; a name under a namespace claimed since launch is held for a restart in every session.
+    const signInHold = createSignInHold({ status: () => proxyMirror?.status() ?? { reason: 'starting' }, pathOf: (host) => NAME_ROUTER.pathOf(host) })
     const pendingNames = createPendingGuard<Session>(BUILTIN_ADDRESSES, webRequestOwnerFor, pendingRefusals, {
-      holds: createNameFence({ table: BUILTIN_ADDRESSES, pathOf: (host) => NAME_ROUTER.pathOf(host), tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config) })
+      holds: createNameFence({ table: BUILTIN_ADDRESSES, pathOf: (host) => NAME_ROUTER.pathOf(host), tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config), isBridge: (config) => proxyMirror?.isBridge(config) === true, signedIn: signInHold.standing })
     })
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
@@ -228,7 +233,7 @@ export const routeSubsystem: Subsystem = {
     })
     // A session that follows the system would send a name the verifier serves to the system's proxy, whatever the resolver rules say: this cancels such a request before it is sent.
     forEachWebsiteSession((target) => {
-      webRequestOwnerFor(target).onBeforeRequest(VERIFIER_NAME_GUARD_ORDER, verifierNameFilter(), namesVerifierHost, verifierNameGuard(guardOfSession(target, routes.controller.tunnelOf)))
+      webRequestOwnerFor(target).onBeforeRequest(VERIFIER_NAME_GUARD_ORDER, verifierNameFilter(), namesVerifierHost, verifierNameGuard(guardOfSession(target, routes.controller.tunnelOf, undefined, signInHold.holdsUrl)))
     })
 
     // The question session (T20) never follows the tunnel and stays on Chromium's own answer (the start's proxy where the start names one); the mirror's session carries Orivon's own direct requests; the check session tries a copy first.
@@ -248,11 +253,14 @@ export const routeSubsystem: Subsystem = {
       systemAnswer: async (url) => await systemProxySession().resolveProxy(url),
       check: { set: async (config) => { await systemCheckSession().setProxy(config) }, answer: async (url) => await systemCheckSession().resolveProxy(url) },
       apply: async () => await routes.controller.systemChanged(),
-      routing: nameRouting, environment: process.env
+      routing: nameRouting, environment: process.env,
+      bridgePort: () => integrationFronts.bridge()?.port
     })
-    setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds() }))
+    setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
     setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
+    // The same for a session set to the bridge, which hands a name on the integration path to the name chain and refuses every other name the verifier serves.
+    setBridgeAnswer(() => { const port = integrationFronts.bridge()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
     // A change of the router composes the script again at once, and the sessions take it.
     NAME_ROUTER.onChange(() => { void proxyMirror?.refresh() }) // orivon:floating-ok -- refresh never rejects
     const relayFailures = createRelayFailures()
@@ -306,7 +314,7 @@ export const routeSubsystem: Subsystem = {
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     // Listening from the start, though no session is pointed at it yet.
     await integrationFronts.start().catch((error: unknown) => { console.error('[route] the name front did not start:', error instanceof Error ? error.message : 'unexpected error') })
-    installFrontEndpointsSeam({ name: integrationFronts.nameFront, tunnel: async (origin) => await routes.hub.front(origin) })
+    installFrontEndpointsSeam({ name: integrationFronts.nameFront, bridge: integrationFronts.bridge, tunnel: async (origin) => await routes.hub.front(origin) })
     proxyMirror.onPass((pass) => { relay.onPass(pass) })
     setDirectLookupSource(() => routes.everywhere() ? systemMirrorSession() : undefined)
     const tunnelFetch = createRequestFetch({ net, session: session.defaultSession, answer: answerRouteChallenge })

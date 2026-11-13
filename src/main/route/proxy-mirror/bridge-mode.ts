@@ -1,0 +1,40 @@
+// When the bridge carries what the mirror does not copy: the settings Orivon cannot write as a script of its own (a search for a script that
+// finds one, the environment's proxy variables, an exception list it cannot read, settings it cannot read or fetch) and a copy that Chromium's own
+// answers rejected. The sessions are then pointed at the bridge, which asks the computer's setting about each host it carries. Pure.
+
+import type { SystemProxyConfig } from '../system-follow.js'
+import type { MirrorProbe, MirrorReason } from './mirror-status.js'
+import { environmentSetsProxy } from './read-environment.js'
+import type { SettingsSourceName } from './settings-source.js'
+
+/** The bypass list of the bridge's config: only the one that sends the loopback to the bridge too, so that the bridge decides for every host and the computer's own list is never read by a session. */
+export const BRIDGE_BYPASS = '<-loopback>'
+
+/** The config that points a session at the bridge on `port`. */
+export function bridgeConfigFor (port: number): SystemProxyConfig {
+  return { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(port)}`, proxyBypassRules: BRIDGE_BYPASS }
+}
+
+/** Why a setting is left to the system that the bridge carries instead. `no-proxy` and `detect` need what the settings say as well (`bridgeCarries`). */
+const NOT_COPIED: ReadonlySet<MirrorReason> = new Set<MirrorReason>(['unsupported', 'unreadable', 'disagrees', 'unfetched'])
+
+export interface BridgeFacts {
+  /** Why the pass would leave the setting to the system. */
+  readonly reason: MirrorReason
+  readonly source: SettingsSourceName
+  readonly environment: Readonly<Record<string, string | undefined>>
+  /** What Chromium's question about the ordinary addresses came to, where the setting is a search for a script. */
+  readonly probe: MirrorProbe
+}
+
+/**
+ * Whether the bridge carries a setting the pass would leave to the system. A search for a script is carried once Chromium's own answer shows it
+ * found one (where it found none, the composed script already answers DIRECT, and a probe that is not known yet is waited for). No proxy where
+ * GNOME or KDE give none while the environment names one is the environment's proxy, which Chromium reads and Orivon does not write as a script.
+ * Every setting that could not be read, carried or fetched, and every copy whose answers differed from Chromium's, is carried.
+ */
+export function bridgeCarries (facts: BridgeFacts): boolean {
+  if (facts.reason === 'detect') return facts.probe === 'not-direct'
+  if (facts.reason === 'no-proxy') return (facts.source === 'gnome' || facts.source === 'kde') && environmentSetsProxy(facts.environment)
+  return NOT_COPIED.has(facts.reason)
+}

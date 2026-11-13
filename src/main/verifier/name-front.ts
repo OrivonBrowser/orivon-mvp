@@ -5,13 +5,14 @@
 // resolves. An address is asked about as an address, so a script of the system never sees the name; only a name of the engine is
 // asked about by name. It never looks a name up through a resolver of its own. Electron-free over the calls it is handed.
 
-import { LookupRefusal } from '../route/name-relay/proxied-lookup.js'
+import type { Socket } from 'node:net'
 import type { RelayFailures } from '../route/name-relay/relay-failures.js'
-import { createRelayCarrier } from '../route/name-relay/relay-opener.js'
+import { createRelayCarrier, NO_LOOKUP } from '../route/name-relay/relay-opener.js'
 import type { DirectLookup } from '../route/name-relay/relay-opener.js'
 import type { UpstreamOptions } from '../route/name-relay/upstream.js'
 import { createAskLimit } from '../route/ask-limit.js'
 import { startRouteFront } from '../route/front.js'
+import type { FrontTarget } from '../route/front.js'
 import { createFrontCounts, registerFrontCounts } from '../route/integration-counts.js'
 import type { FrontCounts } from '../route/integration-counts.js'
 import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener } from '../route/integration-opener.js'
@@ -47,30 +48,31 @@ export interface NameFront {
   readonly close: () => Promise<void>
 }
 
-/** The road never looks a name up: an address is given to it or the name goes to the proxy as a name, so a lookup asked for is a bug that fails closed. */
-const noLookup: Pick<Parameters<typeof createRelayCarrier>[0], 'lookup' | 'drop'> = {
-  lookup: async () => { throw new LookupRefusal('refused') },
-  drop: () => {}
-}
-
 /** Failures are counted by the front's own counts, which hold no host. */
 const forgetsFailures: RelayFailures = { note: () => {}, reasonFor: () => undefined }
 
-export async function startNameFront (deps: NameFrontDeps): Promise<NameFront> {
-  const counts = deps.counts ?? registerFrontCounts(createFrontCounts('name'))
+/** What `createNameFrontOpen` needs of `NameFrontDeps`, with the counts the front reports under. */
+export type NameFrontOpenDeps = Omit<NameFrontDeps, 'secret' | 'counts'> & { readonly counts: FrontCounts }
+
+/**
+ * `open` of a front for the sessions that follow the computer: a host on the integration path is carried as `integration-opener.ts` decides,
+ * through the road the computer's own setting gives (an address the chain gave, or a name the engine is to look up). The name front and the
+ * bridge are this over their own counts and their own places for connections waiting on the chain.
+ */
+export function createNameFrontOpen (deps: NameFrontOpenDeps): (target: FrontTarget) => Promise<Socket> {
   const carry = createRelayCarrier({
     systemAnswer: deps.systemAnswer,
     engineAnswer: deps.engineAnswer,
     lookupDirect: deps.lookupDirect,
     failures: forgetsFailures,
     byName: true,
-    ...noLookup,
+    ...NO_LOOKUP,
     ...(deps.maxOpen === undefined ? {} : { maxOpen: deps.maxOpen }),
     ...(deps.upstream === undefined ? {} : { upstream: deps.upstream })
   })
   // The sessions that follow the computer are on no tunnel profile: the chain is asked on the host's own road.
   const route: IntegrationRoute = {
-    counts,
+    counts: deps.counts,
     pace: DIRECT_ROUTE,
     tunnel: undefined,
     asks: createAskLimit(),
@@ -79,8 +81,13 @@ export async function startNameFront (deps: NameFrontDeps): Promise<NameFront> {
     dialEngine: async (target) => await carry(target, { engine: true })
   }
   const opener = createIntegrationOpener(deps.shared)
+  return async (target) => await opener(target, route)
+}
+
+export async function startNameFront (deps: NameFrontDeps): Promise<NameFront> {
+  const counts = deps.counts ?? registerFrontCounts(createFrontCounts('name'))
   const front = await startRouteFront({
-    open: async (target) => await opener(target, route),
+    open: createNameFrontOpen({ ...deps, counts }),
     ...(deps.secret === undefined ? {} : { secret: deps.secret })
   })
   return {

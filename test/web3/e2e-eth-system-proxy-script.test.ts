@@ -2,7 +2,7 @@
 // is always answered with the name front before the script's own text runs, and gives the sessions that follow the system the wrapped copy once it
 // answers as Chromium's own session does. A script that sends a .eth name to a proxy still opens it, the proxy is never asked about it, and
 // the rest of the script's split between two proxies is kept. A script that answers differently at every question, or that never arrives,
-// is left to the system, where the guard refuses a name as it does for any script it cannot copy. The proxies are forward proxies on
+// is carried by the bridge, which never shows a name to the script and opens it through the name chain. The proxies are forward proxies on
 // loopback that log every `CONNECT` and every plain-HTTP request. The macOS cases change the runner's own network settings, so they run
 // only on GitHub's runner (`node scripts/ci/cross-os.mjs --systems macos --specs test/web3/e2e-eth-system-proxy-script.test.ts`).
 //
@@ -15,7 +15,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { CANCELLED, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, UNSURE_SHEET, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
+import { CANCELLED, gnomeScriptProxy, launchShellOn, macosProxy, ORDINARY, PLAIN_SHEET, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsScriptProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -276,7 +276,7 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
     }
   }, SETUP_TIMEOUT_MS)
 
-  it('leaves a script that answers differently at every question to the system, which refuses a name without asking it, as it does for any script it cannot copy', async () => {
+  it('carries a script that answers differently at every question by the bridge, which opens a name without ever asking the script about it', async () => {
     // A different proxy at every question: no copy can agree with Chromium's own session, and a guard that trusted one answer would let a request out that the next answer sends to a proxy.
     scripts.serve('function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:" + String(20000 + Math.floor(Math.random() * 40000)) }')
     const { app, chrome } = await launchShell(gnomeScriptProxy(mkdtempSync(join(scratchDir, 'alternating-')), scripts.url).env)
@@ -286,17 +286,17 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
       const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
       const reported = await reportedMirror(app, chrome)
       report('script, alternating', { settled, plain, eth, mirror: reported.fact, refusals: refusalLines(app) })
-      expect(settled, 'the mirror said it left the script to the system').toBe(true)
-      expect(reported.fact).toEqual({ source: 'gnome', mode: 'script', state: 'system', reason: 'disagrees' })
+      expect(settled, 'the mirror said the bridge carries the script').toBe(true)
+      expect(reported.fact).toEqual({ source: 'gnome', mode: 'script', state: 'bridged', reason: 'disagrees' })
       expect(plain).toMatchObject({ result: 'error', error: CANCELLED, sheet: PLAIN_SHEET })
-      expect(eth).toMatchObject({ result: 'error', error: CANCELLED, sheet: UNSURE_SHEET })
+      expect(eth, JSON.stringify(eth)).toMatchObject({ result: 'page' })
       expect(verifierNames(proxy.seen)).toEqual([])
     } finally {
       await closeElectronApp(app)
     }
   }, SETUP_TIMEOUT_MS)
 
-  it('leaves a script that never arrives to the system, which refuses a name saying Orivon could not tell', async () => {
+  it('carries a script that never arrives by the bridge, which opens a name', async () => {
     scripts.serve(sendsAllTo(proxy.port), 0)
     const desktop = gnomeScriptProxy(mkdtempSync(join(scratchDir, 'silent-')), scripts.url)
     const { app, chrome } = await launchShell(desktop.env)
@@ -304,15 +304,15 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings name a proxy script tha
       await waitForAnswer(app, 'https://fixture.eth/', exactly(await nameFrontAnswer(app)), 45_000)
       scripts.serve(null)
       desktop.write(`${scripts.url}?silent`)
-      // The copy of the earlier script stays until the fetch of the new one has given up; the name is visited after the sessions went back to the system's own.
+      // The copy of the earlier script stays until the fetch of the new one has given up; the name is visited after the sessions went to the bridge.
       const settled = await waitFor(() => mainOutput(app).includes('(gnome, script, unfetched)'), 90_000)
       const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture', 90_000)
       const reported = await reportedMirror(app, chrome)
       report('script, silent', { settled, eth, mirror: reported.fact, refusals: refusalLines(app) })
       expect(settled, 'the mirror said the script could not be fetched').toBe(true)
-      expect(reported.fact).toEqual({ source: 'gnome', mode: 'script', state: 'system', reason: 'unfetched' })
-      expect(eth).toMatchObject({ result: 'error', error: CANCELLED, sheet: UNSURE_SHEET })
-      expect(refusalLines(app).join('\n')).toContain('the system\'s proxy settings may run a script, and the session holds no copy of them')
+      expect(reported.fact).toEqual({ source: 'gnome', mode: 'script', state: 'bridged', reason: 'unfetched' })
+      expect(eth, JSON.stringify(eth)).toMatchObject({ result: 'page' })
+      expect(refusalLines(app).join('\n')).not.toContain('may run a script')
       expect(verifierNames(proxy.seen)).toEqual([])
     } finally {
       await closeElectronApp(app)

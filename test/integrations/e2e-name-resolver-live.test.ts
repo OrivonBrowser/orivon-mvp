@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
@@ -24,11 +24,10 @@ import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readNetLog, startNetLog, stopNetLog } from '../web3/root-dot-support.js'
 import { gnomeProxy, gnomeScriptProxy, launchWithoutDesktop, nameFrontAnswer, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
 import type { LoggingProxy, ScriptServer, SystemProxyDetail } from '../web3/system-proxy-support.js'
-import { installResolver, resolvedServer, resolverRulesFor, RESTART_WORDS, sheetOnceShown } from './held-namespace-support.js'
+import { installResolver, installResolverMappedAtLaunch, resolvedServer, resolverRulesFor, RESTART_WORDS, sheetOnceShown } from './held-namespace-support.js'
 
 const LINUX = process.platform === 'linux'
 const SITE = 'fixturens-resolver.eth'
-const ORIGIN = `https://${SITE}`
 const NAME = 'site.fixturens'
 const PAGE_TITLE = 'live namespaces fixture'
 const PAGE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${PAGE_TITLE}</title><body>opened from a resolver installed while the browser ran</body>` }
@@ -56,24 +55,6 @@ async function pageIdentifier (): Promise<string> {
   } finally {
     await probe.close()
   }
-}
-
-/** Installs the resolver offered at `ORIGIN` as a person adds it from a site: the one question, and no restart, since the launch mapped the namespace. */
-async function install (app: ElectronApplication): Promise<string> {
-  await app.evaluate((_, url) => {
-    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
-  }, `${ORIGIN}/`)
-  const asking = await waitQuestion(app, 90_000)
-  await asking.waitForSelector('.q:not(.arming)')
-  await answerQuestion(app, 'Add to browser')
-  let outcome = ''
-  const done = await waitFor(async () => {
-    const hook = await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall?: { outcomes: Array<{ outcome: string, restartFor?: readonly string[] }> } }).__orivonDevIntegrationInstall?.outcomes ?? [])
-    if (hook.length === 0) return false
-    outcome = `${hook[0]!.outcome} restartFor=${JSON.stringify(hook[0]!.restartFor ?? [])}`
-    return true
-  }, 90_000)
-  return done ? outcome : 'no outcome'
 }
 
 /** Moves the resolver of the namespace below Chromium on the name-resolution page, with the keys a person without a mouse uses. */
@@ -153,7 +134,7 @@ describe.each(COMPUTERS)('on a computer with $name', (computer) => {
           check('and no script text is in the report', !JSON.stringify(reported.text).includes('FindProxyForURL'))
         }
 
-        const added = await install(app)
+        const added = await installResolverMappedAtLaunch(app)
         check(`the resolver is added with no restart named (${added})`, added === 'installed restartFor=[]')
         check('the name opens from what the resolver named, with no restart', await opens(`https://${NAME}/`, PAGE_TITLE))
         const answered = await answersFor(app, `https://${NAME}/`)

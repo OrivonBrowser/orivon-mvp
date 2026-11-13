@@ -251,7 +251,22 @@ describe('which sessions are on the composed script', () => {
     change(SCRIPT, true)
     await follow.changed([c])
     expect([a, b, c, d].map(follow.kindOf)).toEqual(['system', 'copy', 'composed', 'unset'])
-    expect(countKinds([a, b, c, d].map(follow.kindOf))).toEqual({ composed: 1, script: 0, copy: 1, system: 1, unset: 1 })
+    expect(countKinds([a, b, c, d].map(follow.kindOf))).toEqual({ composed: 1, script: 0, copy: 1, bridge: 0, system: 1, unset: 1 })
+  })
+
+  it('is on the bridge for a session last set to a config the mirror made for it, even after the bridge moved to another port', async () => {
+    const first: SystemProxyConfig = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41000', proxyBypassRules: '<-loopback>' }
+    const second: SystemProxyConfig = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41001', proxyBypassRules: '<-loopback>' }
+    let config: SystemProxyConfig = first
+    const follow = createSystemFollow<Fake>({ config: () => config, isBridge: (candidate) => candidate === first || candidate === second, set: async () => {}, kept: () => false, inTurn: async (_session, work) => { await work() } })
+    const [a, b, c] = [fake('a'), fake('b'), fake('c')] as [Fake, Fake, Fake]
+    await follow.changed([a])
+    config = second
+    await follow.changed([b])
+    config = MIRRORED
+    await follow.changed([c])
+    expect([a, b, c].map(follow.kindOf)).toEqual(['bridge', 'bridge', 'copy'])
+    expect(countKinds([a, b, c].map(follow.kindOf)).bridge).toBe(2)
   })
 
   it('does not set a session again to the composed script it already has, without comparing the script\'s text', async () => {

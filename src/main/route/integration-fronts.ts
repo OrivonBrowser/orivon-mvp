@@ -1,6 +1,6 @@
 // The fronts that carry a host on the integration path, assembled once for the route subsystem: the name front for the sessions that follow the
-// computer, the tunnel fronts' option, and the name relay's. They share one table, one question to the verifier host and one listener to dial for
-// content, and each keeps counts of its own for the report. Electron-free over the calls it is handed.
+// computer, the bridge for the sessions whose setting Orivon cannot copy, the tunnel fronts' option, and the name relay's. They share one table, one
+// question to the verifier host and one listener to dial for content, and each keeps counts of its own for the report. Electron-free over the calls it is handed.
 
 import type { Socket } from 'node:net'
 import type { RouteProvider } from '../../broker/route/provider.js'
@@ -15,9 +15,14 @@ import { createAskLimit, createKeyedAskLimit } from './ask-limit.js'
 import { watchOutcomes } from './front-endpoints-test-seam.js'
 import { FrontRefusal } from './front.js'
 import { dialledAddresses } from './front-addresses.js'
+import { startBridgeFront } from './bridge/bridge-front.js'
+import type { BridgeFront } from './bridge/bridge-front.js'
+import { createBridgeCounts } from './bridge/bridge-counts.js'
+import type { BridgeReading } from './bridge/bridge-counts.js'
 import { createFrontCounts, registerFrontCounts } from './integration-counts.js'
 import type { IntegrationShared } from './integration-opener.js'
 import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_UNDECIDED } from './integration-opener.js'
+import { keepListening } from './listening-front.js'
 import type { RouteChallengeSource } from './lookup-session.js'
 import { mainRoutePace } from './main-pace.js'
 import type { DirectLookup, RelayIntegration } from './name-relay/relay-opener.js'
@@ -37,8 +42,12 @@ export interface IntegrationFrontsDeps {
   readonly verifierPort?: () => number
   /** What the verifier host answers for a name; `askNameOutcome` when left out. */
   readonly askOutcome?: IntegrationShared['askOutcome']
+  /** The computer's proxy answered a connection of the bridge with a request for a sign-in, which Orivon does not pass on: whoever switches the sessions that follow the computer back to its own handling is told. Nothing is done when left out. */
+  readonly onSignIn?: () => void
   /** Starts the name front; `startNameFront` when left out. Testing only. */
   readonly startFront?: typeof startNameFront
+  /** Starts the bridge; `startBridgeFront` when left out. Testing only. */
+  readonly startBridge?: typeof startBridgeFront
 }
 
 export interface IntegrationFronts {
@@ -56,16 +65,20 @@ export interface IntegrationFronts {
   readonly nameFrontCredentials: RouteChallengeSource
   /** The name front while it listens: its port is what a session that follows the computer is pointed at. */
   readonly nameFront: () => NameFront | undefined
-  /** Starts the name front. Rejects when it cannot listen, and tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Starts only once while it listens. */
+  /** The bridge while it listens: its port is what a session whose setting Orivon cannot copy is pointed at, for every host. */
+  readonly bridge: () => BridgeFront | undefined
+  /** Answers the proxy challenge of the bridge's port, and of no other. */
+  readonly bridgeCredentials: RouteChallengeSource
+  /** What the bridge did, for a report: counts and fixed words, whether or not it listens. */
+  readonly bridgeReading: () => BridgeReading
+  /** Starts the name front and the bridge. Rejects when one cannot listen, and each tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Each starts only once while it listens. */
   readonly start: () => Promise<void>
   readonly dispose: () => Promise<void>
 }
 
 /** What an app's request is refused with when the system names a proxy for the connection the front would make: the app's request does not go through it. */
 export const REACH_PROXY_APPLIES = 'A system proxy applies to this connection, and an app\'s direct request does not go through it.'
-/** How soon the name front tries again after it could not start, and the longest wait between tries. */
-export const START_RETRY_MS = 1_000
-export const START_RETRY_MAX_MS = 30_000
+export { START_RETRY_MAX_MS, START_RETRY_MS } from './listening-front.js'
 
 /** The URL a dial to `host:port` stands for, as the opener reads it. */
 const urlOf = (host: string, port: number): string => `https://${host.includes(':') ? `[${host}]` : host}${port === 443 ? '' : `:${String(port)}`}/`
@@ -79,12 +92,14 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     // Chromium reads its resolver rules once, and the launch maps these domains to the verifier: it has no lookup for them in this run, so an engine answer for one goes to the verifier.
     engineHeld: (host) => BUILTIN_ADDRESSES.namesClaimedHost(host)
   }
-  let front: NameFront | undefined
   const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))
-  const nameCounts = registerFrontCounts(createFrontCounts('name', () => front !== undefined))
+  const nameCounts = registerFrontCounts(createFrontCounts('name', () => named.current() !== undefined))
+  const bridgeCounts = createBridgeCounts(() => bridged.current() !== undefined)
   const reachCounts = registerFrontCounts(createFrontCounts('reach'))
   const reachAsks = createKeyedAskLimit()
+  const named = keepListening(async () => await (deps.startFront ?? startNameFront)({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, counts: nameCounts }))
+  const bridged = keepListening(async () => await (deps.startBridge ?? startBridgeFront)({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, onSignIn: deps.onSignIn ?? (() => {}), counts: bridgeCounts }))
   // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
   // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
   const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })
@@ -102,35 +117,6 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   const unproxied = async (answer: Promise<string>): Promise<void> => {
     const given = await answer.catch(() => 'PROXY')
     if (given.trim() !== 'DIRECT') throw new FrontRefusal(403, REACH_PROXY_APPLIES)
-  }
-  const startFront = deps.startFront ?? startNameFront
-  let listening: Promise<NameFront> | undefined
-  // Moves when the fronts are disposed, so a start that was still under way then closes the front it made instead of leaving it listening.
-  let generation = 0
-  let retry: ReturnType<typeof setTimeout> | undefined
-  let retryAfterMs = START_RETRY_MS
-  const start = async (): Promise<void> => {
-    const mine = generation
-    listening ??= startFront({ shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, counts: nameCounts })
-    const attempt = listening
-    let started: NameFront
-    try {
-      started = await attempt
-    } catch (error) {
-      if (listening === attempt) listening = undefined
-      if (mine === generation && retry === undefined) {
-        retry = setTimeout(() => { retry = undefined; start().catch(() => {}) }, retryAfterMs)
-        retry.unref()
-        retryAfterMs = Math.min(retryAfterMs * 2, START_RETRY_MAX_MS)
-      }
-      throw error
-    }
-    if (mine !== generation) {
-      await started.close()
-      return
-    }
-    retryAfterMs = START_RETRY_MS
-    front = started
   }
   return {
     tunnel: createTunnelIntegration(shared, tunnelCounts),
@@ -165,20 +151,15 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
       })
     },
     relay: { open: createIntegrationOpener(shared), counts: relayCounts, pace: DIRECT_ROUTE, asks: createAskLimit(), clientWaitMs: CHROMIUM_CONNECT_WAIT_MS, router: NAME_ROUTER },
-    nameFront: () => front,
-    nameFrontCredentials: (info) => front?.credentials(info),
-    start,
-    dispose: async () => {
-      generation += 1
-      if (retry !== undefined) clearTimeout(retry)
-      retry = undefined
-      retryAfterMs = START_RETRY_MS
-      const closing = front
-      const pending = listening
-      front = undefined
-      listening = undefined
-      // A start still under way ends in a closed generation, which closes the front it made; closing a front twice is harmless.
-      await Promise.all([closing?.close(), pending?.then(async (started) => { await started.close() }, () => {})])
-    }
+    nameFront: named.current,
+    nameFrontCredentials: (info) => named.current()?.credentials(info),
+    bridge: bridged.current,
+    bridgeCredentials: (info) => bridged.current()?.credentials(info),
+    bridgeReading: bridgeCounts.reading,
+    start: async () => {
+      const failed = (await Promise.allSettled([named.start(), bridged.start()])).find((result) => result.status === 'rejected')
+      if (failed !== undefined) throw failed.reason
+    },
+    dispose: async () => { await Promise.all([named.dispose(), bridged.dispose()]) }
   }
 }

@@ -1,0 +1,52 @@
+// Which of the addresses this computer's resolver gave a host a bridge may dial, when the computer's setting sends the host outside any
+// proxy. Chromium, connecting itself, would reach whatever the name resolves to; the bridge connects from main for a page that cannot see
+// what it reaches, so a name on the internet that resolves to this computer or its network (a rebinding) must not be dialled. A host
+// the computer itself treats as local is the exception, since Chromium would reach it: a single label, an address literal or a name the
+// system sends direct while it sends an ordinary host to a proxy (an exception of its own list or script). Pure over the question it is
+// handed.
+
+import { isIP } from 'node:net'
+import type { FrontTarget } from '../front.js'
+import { dialledAddresses } from '../front-addresses.js'
+import { parseProxyAnswer } from '../name-relay/proxy-answer.js'
+import type { DirectAddresses } from '../name-relay/relay-opener.js'
+import { BASE_CANARIES } from '../proxy-mirror/canaries.js'
+
+export interface DirectAddressesDeps {
+  /** Which proxy the system names for a URL (`systemProxyFor`). */
+  readonly systemAnswer: (url: string) => Promise<string>
+}
+
+/** A host with no dot but a root one: `intranet`, `localhost`, `printer.`. An address literal has dots or colons, so it is never one. */
+function isSingleLabel (host: string): boolean {
+  const bare = host.replace(/\.$/, '')
+  return bare !== '' && !bare.includes('.') && !bare.includes(':')
+}
+
+/** The ordinary site of `BASE_CANARIES` that is of the scheme `url` is, whose answer shows whether the system sends ordinary hosts to a proxy. */
+function canaryFor (url: string): string {
+  const scheme = new URL(url).protocol
+  return BASE_CANARIES.find((canary) => canary.startsWith(scheme)) ?? BASE_CANARIES[0] as string
+}
+
+/**
+ * Whether the system's setting makes `target` an exception: the system sends it direct (the caller knows that) and sends an ordinary host of the
+ * same scheme to a proxy. Where it sends ordinary hosts direct too, nothing marks this one as local, and where it cannot be asked the answer is no.
+ */
+async function isExcepted (target: FrontTarget, systemAnswer: DirectAddressesDeps['systemAnswer']): Promise<boolean> {
+  try {
+    return parseProxyAnswer(await systemAnswer(canaryFor(target.url))).kind === 'proxies'
+  } catch {
+    return false
+  }
+}
+
+export function createDirectAddresses (deps: DirectAddressesDeps): DirectAddresses {
+  return async (target, found) => {
+    const dialled = dialledAddresses(found)
+    if (dialled.length === found.length) return found
+    // An address literal names no host to look up, so there is nothing for a rebinding to change: the page asked for that very address.
+    if (isSingleLabel(target.host) || isIP(target.host.replace(/^\[|\]$/g, '')) !== 0 || await isExcepted(target, deps.systemAnswer)) return found
+    return dialled
+  }
+}

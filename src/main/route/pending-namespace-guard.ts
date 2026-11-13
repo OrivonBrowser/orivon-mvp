@@ -17,10 +17,11 @@ export const PENDING_GUARD_ORDER = 0
 /** The schemes a page reaches a host over. */
 const SCHEMES = ['http', 'https', 'ws', 'wss']
 
-/** Why a request is held: its name is under a namespace that opens after the next start, or it is on the integration path and the session's script does not send it to the name front. */
+/** Why a request is held: its name is under a namespace that opens after the next start, it is on the integration path and the session's script does not send it to the name front, or it is on the integration path and the computer's proxy asked for a sign-in Orivon cannot pass on. */
 export type Hold =
   | { readonly kind: 'pending', readonly namespace: string }
   | { readonly kind: 'uncarried' }
+  | { readonly kind: 'sign-in' }
 
 /** Whether `host` is one the verifier serves or is to serve (mapped or claimed), in any spelling, the root dot however many included: no tunnel carries it and no fetch is made for it. */
 export function heldHost (host: string, table: Pick<ProtocolAddresses, 'namesClaimedHost'>): boolean {
@@ -103,8 +104,8 @@ export function createPendingGuard<Target extends object> (table: PendingTable, 
       if (cap.admit()) log(`[route] held a load of a name under ${hold.namespace}, which opens after the next start`)
       return
     }
-    loadRefusals.note(contentsId, url, 'unsure')
-    if (cap.admit()) log('[route] held a load of a name on the integration path that the session\'s proxy setting does not send to the name front')
+    loadRefusals.note(contentsId, url, hold.kind === 'sign-in' ? 'sign-in' : 'unsure')
+    if (cap.admit()) log(hold.kind === 'sign-in' ? '[route] held a load of a name on the integration path: the computer\'s proxy needs a sign-in Orivon cannot pass on' : '[route] held a load of a name on the integration path that the session\'s proxy setting does not send to the name front')
   }
 
   return {

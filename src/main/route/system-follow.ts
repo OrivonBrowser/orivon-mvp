@@ -8,12 +8,12 @@ import type { Session } from 'electron'
 /** What `setProxy` takes: Electron's own shape. */
 export type SystemProxyConfig = Parameters<Session['setProxy']>[0]
 
-/** What a session that follows the system is set to, in the words a report uses: Orivon's composed script, another script (the system's, wrapped), a copy of its rules, the system's own config, or nothing yet. */
-export type FollowKind = 'composed' | 'script' | 'copy' | 'system' | 'unset'
+/** What a session that follows the system is set to, in the words a report uses: Orivon's composed script, another script (the system's, wrapped), a copy of its rules, the bridge, the system's own config, or nothing yet. */
+export type FollowKind = 'composed' | 'script' | 'copy' | 'bridge' | 'system' | 'unset'
 
 /** How many of `kinds` are of each kind. */
 export function countKinds (kinds: readonly FollowKind[]): Readonly<Record<FollowKind, number>> {
-  const counts: Record<FollowKind, number> = { composed: 0, script: 0, copy: 0, system: 0, unset: 0 }
+  const counts: Record<FollowKind, number> = { composed: 0, script: 0, copy: 0, bridge: 0, system: 0, unset: 0 }
   for (const kind of kinds) counts[kind] += 1
   return counts
 }
@@ -23,6 +23,8 @@ export interface SystemFollowDeps<S extends object> {
   readonly config?: (() => SystemProxyConfig | undefined) | undefined
   /** The composed script `config` answers with now, while it is one: a session set to that very config is on a composed script. */
   readonly composed?: (() => SystemProxyConfig | undefined) | undefined
+  /** Whether `config` points a session at the bridge: a session last set to such a config is on the bridge, which carries every host the computer's setting does not let Orivon copy. */
+  readonly isBridge?: ((config: SystemProxyConfig) => boolean) | undefined
   /** Sets `session` to `config`, tracked and bounded; rejects when the call fails or takes too long. */
   readonly set: (session: S, config: SystemProxyConfig) => Promise<void>
   /** Whether `session` is not to be set to the system's config now: on a front, stopped, in a tunnel of its own, or setting a proxy of its own. Read inside the session's turn. */
@@ -98,6 +100,7 @@ export function createSystemFollow<S extends object> (deps: SystemFollowDeps<S>)
     kindOf: (session) => {
       const config = tookConfig.get(session)
       if (config === undefined) return 'unset'
+      if (deps.isBridge?.(config) === true) return 'bridge'
       return composedOn(session) ? 'composed' : config.mode === 'pac_script' ? 'script' : config.mode === 'fixed_servers' ? 'copy' : 'system'
     }
   }

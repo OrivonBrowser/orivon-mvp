@@ -1,4 +1,4 @@
-// Test builds only: where the name front and a tunnel profile's front listen, the secret each expects, what each front counted and what the verifier
+// Test builds only: where the name front, the bridge and a tunnel profile's front listen, the secret each expects, what each front counted and what the verifier
 // host answered each question the fronts put to it, so an end-to-end run can send a `CONNECT` to a front the way Chromium would and read what it
 // did with it. Until a session is pointed at these fronts no page reaches them, and a spec has no other way to put a name to one. Gated on the
 // compiled-in flag of the developer grant (../dev/dev-grant.ts), so an ordinary build carries none of it: scripts/check-dev-grant-absent.mjs looks
@@ -30,6 +30,8 @@ export interface OutcomeAsked {
 export interface FrontEndpointsSeam {
   /** The name front, while it listens. */
   readonly name: () => FrontEndpoint | undefined
+  /** The bridge, while it listens. */
+  readonly bridge: () => FrontEndpoint | undefined
   /** The front that carries `origin`, a website routed through a tunnel: its tunnel profile's, started on first use. Undefined for an origin that is not routed. */
   readonly tunnel: (origin: string) => Promise<FrontEndpoint | undefined>
   /** What every front counted, as the report reads it. */
@@ -66,10 +68,11 @@ export function watchOutcomes (ask: IntegrationShared['askOutcome']): Integratio
 const endpointOf = (front: FrontEndpoint | undefined): FrontEndpoint | undefined => front === undefined ? undefined : { port: front.port, username: front.username, secret: front.secret }
 
 /** Installs the seam when this is a test build. */
-export function installFrontEndpointsSeam (fronts: { readonly name: () => FrontEndpoint | undefined, readonly tunnel: (origin: string) => Promise<FrontEndpoint> }): void {
+export function installFrontEndpointsSeam (fronts: { readonly name: () => FrontEndpoint | undefined, readonly bridge: () => FrontEndpoint | undefined, readonly tunnel: (origin: string) => Promise<FrontEndpoint> }): void {
   if (!SEAM_ENABLED) return
   globalThis.__orivonDevFrontEndpoints = {
     name: () => endpointOf(fronts.name()),
+    bridge: () => endpointOf(fronts.bridge()),
     tunnel: async (origin) => await fronts.tunnel(origin).then(endpointOf, () => undefined),
     readings: frontReadings,
     outcomes: () => [...asked]

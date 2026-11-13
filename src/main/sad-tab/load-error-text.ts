@@ -4,7 +4,7 @@ import { restartQuestion } from '../integrations/restart-offer.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
 import { refusalSentence } from '../route/name-relay/relay-failures.js'
 import type { RefusalWord } from '../route/name-relay/relay-failures.js'
-import { PLAIN_NAME_REFUSED, PROXY_NOT_KNOWN, PROXY_REFUSAL_ADVICE, PROXY_WOULD_SEE_NAME } from '../route/verifier-name-guard.js'
+import { PLAIN_NAME_REFUSED, PROXY_NEEDS_SIGN_IN, PROXY_NOT_KNOWN, PROXY_REFUSAL_ADVICE, PROXY_WOULD_SEE_NAME } from '../route/verifier-name-guard.js'
 
 export interface LoadErrorText {
   readonly title: string
@@ -51,6 +51,7 @@ const ONION_NEEDS_TOR: LoadErrorText = { title: UNREACHABLE, body: 'An onion add
 const NAME_NOT_OPENED: LoadErrorText = { title: 'This name was not opened', body: `${PROXY_WOULD_SEE_NAME} ${PROXY_REFUSAL_ADVICE}` }
 const NAME_NOT_KNOWN: LoadErrorText = { title: 'This name was not opened', body: `${PROXY_NOT_KNOWN} Trying again may help. ${PROXY_REFUSAL_ADVICE}` }
 const NAME_NOT_PLAIN: LoadErrorText = { title: 'This name opens only over https', body: PLAIN_NAME_REFUSED }
+const NAME_NEEDS_SIGN_IN: LoadErrorText = { title: 'This name was not opened', body: PROXY_NEEDS_SIGN_IN }
 
 const DEFAULT_TEXT: LoadErrorText = { title: 'This page couldn\'t be loaded', body: 'Something went wrong while loading it. Trying again may help.' }
 
@@ -62,10 +63,10 @@ function heldText (namespace: string): LoadErrorText {
 
 /** Whether `value` is one of the reasons Orivon cancels a load before sending it (`../route/load-refusals.ts`). */
 export function isLoadRefusal (value: unknown): value is LoadRefusal {
-  return value === 'onion' || value === 'would-see' || value === 'unsure' || value === 'plain'
+  return value === 'onion' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'sign-in'
 }
 
-const BY_REFUSAL: Readonly<Record<LoadRefusal, LoadErrorText>> = { onion: ONION_NEEDS_TOR, 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN }
+const BY_REFUSAL: Readonly<Record<LoadRefusal, LoadErrorText>> = { onion: ONION_NEEDS_TOR, 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN, 'sign-in': NAME_NEEDS_SIGN_IN }
 
 /** Why the name relay did not carry a connection, and the provider its lookups ask, in words. */
 export interface RelaySheet {

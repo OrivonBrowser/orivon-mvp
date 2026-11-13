@@ -3,7 +3,8 @@
 // to it. A script in `auto_proxy` is fetched, wrapped so that a name the verifier serves is always answered with the name front before the script's
 // own text runs, and given to the sessions that follow the system once it answers as Chromium's own session does: a script that sends a
 // .eth name to a proxy still opens it, the proxy is never asked about it, and the script's split of the other sites between two proxies is
-// kept. A manual proxy in the environment is left to the system, with `no_proxy` keeping the names out of it. An `auto_proxy`
+// kept. A manual proxy in the environment is carried by the bridge: every session is sent to it, a name the verifier serves opens through the name
+// chain, and an ordinary site reaches the proxy by its name. An `auto_proxy`
 // that is set and empty is automatic detection, which beats the manual variables and is left to the system, where a name is asked
 // about only while the mirror's own question about an ordinary address is answered DIRECT, since detection that finds a script would
 // show it the name. The desktop here is
@@ -17,8 +18,10 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { exactly, launchShellOn, nameFrontAnswer, ORDINARY, proxyEnvironment, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer } from './system-proxy-support.js'
+import { bridgePort, exactly, launchShellOn, nameFrontAnswer, ORDINARY, proxyEnvironment, refusalLines, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, tunnelsOpened, verifierNames, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support.js'
+import { startFakeSite } from './name-relay-support.js'
+import type { FakeSite } from './name-relay-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
 const LINUX = process.platform === 'linux'
@@ -140,16 +143,21 @@ describe.skipIf(!LINUX)('a computer whose environment names a proxy script, besi
 
 describe.skipIf(!LINUX)('a computer whose environment carries a manual proxy and no auto_proxy', () => {
   let proxy: LoggingProxy
+  let site: FakeSite
   let running: Running
   let reported: Awaited<ReturnType<typeof reportedMirror>>
+  let bridge = ''
   let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, eth2: Record<string, string>, ordinarySessions: Record<string, string> }
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
-    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
+    site = await startFakeSite('ordinary through the bridge')
+    proxy.tunnelTo('ordinary.test:8080', site.port)
     running = await launchShell(proxyEnvironment(proxy.url))
     const { app, chrome } = running
-    const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
+    bridge = `PROXY 127.0.0.1:${String(await bridgePort(app))}`
+    await waitForAnswer(app, ORDINARY, exactly(bridge), 60_000)
+    const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary through the bridge /')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     facts = { ordinary, eth, eth2: await resolved(app, 'https://fixture.eth/'), ordinarySessions: await resolved(app, 'https://ordinary.test/') }
     reported = await reportedMirror(app, chrome)
@@ -159,22 +167,23 @@ describe.skipIf(!LINUX)('a computer whose environment carries a manual proxy and
   afterAll(async () => {
     await closeElectronApp(running.app)
     await proxy.close()
+    await site.close()
   })
 
-  it('is left to the system: no_proxy keeps the names out of the proxy and ordinary sites go through it', () => {
+  it('is carried by the bridge: ordinary sites reach the proxy by their name, and a name the verifier serves opens with the proxy never asked about it', () => {
     expect(facts.ordinary.result, JSON.stringify(facts.ordinary)).toBe('page')
-    expect(proxy.seen).toContain(`GET ${ORDINARY}`)
+    expect(proxy.seen).toContain('CONNECT ordinary.test:8080')
     expect(facts.eth.result, JSON.stringify(facts.eth)).toBe('page')
     expect(verifierNames(proxy.seen)).toEqual([])
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
-      expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toMatch(/^PROXY /)
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(bridge)
+      expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(bridge)
     }
   })
 
-  it('has nothing to copy, and the report says the setting is one Orivon does not carry', () => {
-    expect(reported.fact).toEqual({ source: 'environment', mode: 'unsupported', state: 'system', reason: 'unsupported' })
-    expect(reported.lines).toEqual(['[route] system proxy: left to the system (environment, unsupported, unsupported)'])
+  it('has nothing to copy, and the report says the setting is one Orivon does not copy and the bridge carries', () => {
+    expect(reported.fact).toEqual({ source: 'environment', mode: 'unsupported', state: 'bridged', reason: 'unsupported' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (environment, unsupported, unsupported)'])
   })
 })
 

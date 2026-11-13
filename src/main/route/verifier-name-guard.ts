@@ -21,6 +21,8 @@ export const PROXY_WOULD_SEE_NAME = 'Your system proxy would see this name, so O
 export const PROXY_NOT_KNOWN = 'Orivon could not tell whether your system proxy would see this name, so it did not open it.'
 /** The same for a name asked for over plain `http:` or `ws:`. */
 export const PLAIN_NAME_REFUSED = 'A name like this opens only over a secure connection, so Orivon did not open it over plain http.'
+/** The same when the computer's proxy asks for a sign-in that Orivon cannot pass on, which is why the bridge that would carry the name was given up. */
+export const PROXY_NEEDS_SIGN_IN = 'This network\'s proxy needs a sign-in Orivon cannot pass on, so names your integrations serve cannot open on it.'
 /** What the sheet adds for the first two: when the name opens. */
 export const PROXY_REFUSAL_ADVICE = 'Names like this open when your system has no proxy, when the proxy\'s exceptions list names like *.eth, or with a tunnel turned on.'
 
@@ -30,10 +32,11 @@ export type NameRefusal =
   | { readonly kind: 'unsure' }
   | { readonly kind: 'unasked' }
   | { readonly kind: 'plain' }
+  | { readonly kind: 'sign-in' }
 
 /** The words of an error Orivon's own request fails with, and of the sheet: a name not put to the system's script says what a name it could not tell about says. */
 function refusalWords (refusal: NameRefusal): string {
-  return refusal.kind === 'would-see' ? PROXY_WOULD_SEE_NAME : refusal.kind === 'plain' ? PLAIN_NAME_REFUSED : PROXY_NOT_KNOWN
+  return refusal.kind === 'would-see' ? PROXY_WOULD_SEE_NAME : refusal.kind === 'plain' ? PLAIN_NAME_REFUSED : refusal.kind === 'sign-in' ? PROXY_NEEDS_SIGN_IN : PROXY_NOT_KNOWN
 }
 
 /** What the sheet over a tab is told about a refused load. */
@@ -80,15 +83,22 @@ export function refusesPlain (url: string, allowsPlain: (host: string) => boolea
 
 let frontAnswer: (() => string | undefined) | undefined
 
+let bridgeAnswer: (() => string | undefined) | undefined
+
+/** Called once at start by whoever runs the bridge: `answer` is what a session's proxy question gives while the session is set to the bridge, Orivon's own listener, which hands a name on the integration path to the name chain and refuses every other name the verifier serves. Undefined while there is no bridge. */
+export function setBridgeAnswer (answer: (() => string | undefined) | undefined): void {
+  bridgeAnswer = answer
+}
+
 /** Called once at start by whoever runs the name front: `answer` is what a session's proxy question gives for a name that goes to the name front, which is Orivon's own listener on this computer and sees nothing a proxy would. Undefined while there is no front. */
 export function setNameFrontAnswer (answer: (() => string | undefined) | undefined): void {
   frontAnswer = answer
 }
 
-/** Whether a proxy would be asked to carry the request: any answer but exactly `DIRECT` (a list that falls back to `DIRECT` after a proxy still asks the proxy first) or exactly the name front's own, which no list follows. */
+/** Whether a proxy would be asked to carry the request: any answer but exactly `DIRECT` (a list that falls back to `DIRECT` after a proxy still asks the proxy first) or exactly the name front's own or the bridge's, which no list follows. */
 export function proxyWouldCarry (answer: string): boolean {
   const trimmed = answer.trim()
-  return trimmed !== 'DIRECT' && trimmed !== frontAnswer?.()
+  return trimmed !== 'DIRECT' && trimmed !== frontAnswer?.() && trimmed !== bridgeAnswer?.()
 }
 
 /** The part of a request's answer the guard reads and sets; Electron's `CallbackResponse` has the same two fields. */
@@ -103,6 +113,8 @@ export interface VerifierNameGuard {
   readonly followsSystem: () => boolean
   /** Whether a name put to the session would reach code of the system's (a script its settings name, or one detection finds): such a session is not asked, and the name is refused. Nothing runs when left out. */
   readonly runsSystemCode?: () => boolean
+  /** Whether the computer's proxy asked the bridge for a sign-in and `url` is a name on the integration path: the session is on the system's own config for it, which would hand the name to the proxy, so the name is refused and the sheet says why. Nothing when left out. */
+  readonly signedIn?: (url: string) => boolean
   readonly ask: (url: string) => Promise<string>
   /** Resolves when no change of the session's proxy is under way, and rejects when one still is after the time allowed. Nothing to wait for when left out. */
   readonly settled?: () => Promise<void>
@@ -123,6 +135,7 @@ async function refusalFor (guard: VerifierNameGuard, url: string): Promise<NameR
     const epoch = guard.epoch?.()
     if (!guard.followsSystem()) return undefined
     if (refusesPlain(url, guard.allowsPlain)) return { kind: 'plain' }
+    if (guard.signedIn?.(url) === true) return SIGN_IN
     if (guard.runsSystemCode?.() === true) return UNASKED
     const answer = await guard.ask(url)
     if (guard.epoch?.() === epoch) return proxyWouldCarry(answer) ? { kind: 'would-see', answer } : undefined
@@ -132,6 +145,7 @@ async function refusalFor (guard: VerifierNameGuard, url: string): Promise<NameR
 
 const UNSURE: NameRefusal = { kind: 'unsure' }
 const UNASKED: NameRefusal = { kind: 'unasked' }
+const SIGN_IN: NameRefusal = { kind: 'sign-in' }
 
 /** At most one line a minute of each kind for the log, counting the ones it left out, so a page with many subresources cannot fill the ring. */
 export function createRefusalNotes (options: { now?: () => number, everyMs?: number } = {}): (url: string, refusal: NameRefusal) => string | undefined {
@@ -169,6 +183,7 @@ function whyRefused (refusal: NameRefusal): string {
     case 'unsure': return 'it could not be told whether its proxy would carry it'
     case 'unasked': return 'the system\'s proxy settings may run a script, and the session holds no copy of them, so the name was not put to them'
     case 'plain': return 'these names open over https only'
+    case 'sign-in': return 'the computer\'s proxy needs a sign-in that Orivon cannot pass on, so the bridge that would carry it was given up'
   }
 }
 
@@ -197,7 +212,7 @@ export function verifierNameGuard (guard: VerifierNameGuard): (details: { readon
 }
 
 /** What the guard of the session `target` needs, over how the controller says a session leaves (`RouteController.tunnelOf`). */
-export function guardOfSession (target: ProxyResolver, tunnelOf: (session: object) => unknown, allowsPlain?: (host: string) => boolean): VerifierNameGuard {
+export function guardOfSession (target: ProxyResolver, tunnelOf: (session: object) => unknown, allowsPlain?: (host: string) => boolean, signedIn?: (url: string) => boolean): VerifierNameGuard {
   return {
     // A session whose proxy is being set, or was set by a call that outlasted the wait for it, is not the controller's to describe: the tunnel it records for it may not be the one the session has.
     followsSystem: () => proxySetInFlight(target) || proxySetOverran(target) || tunnelOf(target) === undefined,
@@ -205,6 +220,7 @@ export function guardOfSession (target: ProxyResolver, tunnelOf: (session: objec
     epoch: () => proxyEpoch(target),
     runsSystemCode: () => wouldRunSystemCode(target),
     ask: async (url) => await proxyAnswerFor(target, url),
+    ...(signedIn === undefined ? {} : { signedIn }),
     ...(allowsPlain === undefined ? {} : { allowsPlain })
   }
 }

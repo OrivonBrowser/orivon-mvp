@@ -23,7 +23,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting } from './system-proxy-support.js'
+import { bridgePort, exactly, gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Visit } from './system-proxy-support.js'
 import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
@@ -40,9 +40,8 @@ const ORDINARY = `${ORDINARY_ORIGIN}/`
 const ORDINARY_TITLE = 'ordinary via the tunnel'
 /** The root-dot spelling under each suffix a protocol serves: a top-level domain, and the suffix every address scheme shares. */
 const MAIN_FRAME_NAMES = [`https://${MARK}main.eth./`, `https://${MARK}main.ipfs.orivon./`]
-/** Chromium's name for a request that failed to resolve, and for one Orivon cancelled before it was sent. */
+/** Chromium's name for a request that failed to resolve. */
 const NOT_FOUND = 'ERR_NAME_NOT_RESOLVED'
-const CANCELLED = 'ERR_BLOCKED_BY_CLIENT'
 /** What the name front's refusal of a tunnel to a root-dot name comes to in Chromium. */
 const REFUSED_TUNNEL = 'ERR_TUNNEL_CONNECTION_FAILED'
 
@@ -342,19 +341,6 @@ function expectRefusedByTheFrontBehindACopiedProxy (facts: Facts, proxy: Logging
   for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} follows the copied proxy for an ordinary site`).toMatch(/^PROXY /)
 }
 
-/** A root-dot name is cancelled before it is sent where the system's proxy would carry it, so a tab shows the refusal and the proxy hears nothing. */
-function expectRefusedBeforeTheProxy (facts: Facts, proxy: LoggingProxy): void {
-  expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
-  expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
-  expect(facts.log.lookups).toEqual([])
-  expect(facts.log.tunnelled).toEqual([])
-  expect(facts.double.lookups).toEqual([])
-  expect(facts.double.tunnelled).toEqual([])
-  expect(proxy.seen.filter(named)).toEqual([])
-  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: CANCELLED })
-  for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
-}
-
 describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts the names', () => {
   let proxy: LoggingProxy
   let running: Running
@@ -383,11 +369,13 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
   let proxy: LoggingProxy
   let running: Running
   let facts: Facts
+  let bridge = ''
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
-    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell(proxyEnvironment(proxy.url))
+    bridge = `PROXY 127.0.0.1:${String(await bridgePort(running.app))}`
+    await waitForAnswer(running.app, ORDINARY, exactly(bridge), 60_000)
     facts = await ask(running, 'environment proxy')
   }, SETUP_TIMEOUT_MS)
 
@@ -396,7 +384,11 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
     await proxy.close()
   })
 
-  it('a root-dot name is not covered by the exception Orivon adds, and is refused before the proxy is asked about it', () => {
-    expectRefusedBeforeTheProxy(facts, proxy)
+  it('a root-dot name goes to the bridge, which refuses it as the name front does, and the computer\'s proxy is never asked about it', () => {
+    expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
+    expectOnlyTheNameFrontAsked(facts)
+    expect(proxy.seen.filter(named), 'the computer\'s proxy heard a root-dot name').toEqual([])
+    expectRefusedByTheNameFront(facts, bridge)
+    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge`).toBe(bridge)
   })
 })

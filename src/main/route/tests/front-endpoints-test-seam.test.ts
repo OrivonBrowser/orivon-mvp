@@ -8,7 +8,7 @@ afterEach(() => { globalThis.__orivonDevFrontEndpoints = undefined })
 
 describe('the fronts\' endpoints seam outside a test build', () => {
   it('publishes nothing', () => {
-    installFrontEndpointsSeam({ name: () => ({ port: 1, username: 'orivon', secret: 'secret' }), tunnel: async () => ({ port: 2, username: 'orivon', secret: 'secret' }) })
+    installFrontEndpointsSeam({ name: () => ({ port: 1, username: 'orivon', secret: 'secret' }), bridge: () => ({ port: 3, username: 'orivon', secret: 'secret' }), tunnel: async () => ({ port: 2, username: 'orivon', secret: 'secret' }) })
     expect(globalThis.__orivonDevFrontEndpoints).toBeUndefined()
   })
 

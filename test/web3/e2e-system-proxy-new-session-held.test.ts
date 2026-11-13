@@ -1,7 +1,7 @@
 // A session made while the browser runs carries no request until its first proxy setting is applied. A partition opened mid-run
 // has its first setting slowed by a test seam, and a request made in it before the setting applies waits: a page on loopback is
 // not asked for it, and, on Linux, where the environment names the computer's proxy, that proxy is not asked either until the
-// setting names it. A session made without the delay, and another session made while the first still waits, are not held.
+// setting names the bridge that carries it. A session made without the delay, and another session made while the first still waits, are not held.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-system-proxy-new-session-held.test.ts
 import { createServer } from 'node:http'
@@ -11,7 +11,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, launchElectron, mainOutput } from '../support/launch-electron.mjs'
 import { delay, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { launchWithoutDesktop, proxyEnvironment, startLoggingProxy } from './system-proxy-support.js'
+import { bridgePort, launchWithoutDesktop, proxyEnvironment, startLoggingProxy, startPageSite } from './system-proxy-support.js'
 import type { LoggingProxy } from './system-proxy-support.js'
 
 const LINUX = process.platform === 'linux'
@@ -28,6 +28,7 @@ interface Request {
 }
 
 let proxy: LoggingProxy
+let sites: Array<Awaited<ReturnType<typeof startPageSite>>> = []
 let pageHits: string[]
 let closePage: () => Promise<void>
 let pageUrl: string
@@ -40,7 +41,12 @@ beforeAll(async () => {
   pageUrl = `http://127.0.0.1:${String((page.address() as AddressInfo).port)}`
   closePage = async () => { await new Promise<void>((resolve) => { page.close(() => { resolve() }) }) }
   proxy = await startLoggingProxy()
-  for (const host of ['fast.test:8080', 'late.test:8080', 'other.test:8080']) proxy.serve(host, `${host} via the proxy`)
+  // The bridge that carries the environment's proxy asks it for a site by its name, so each site's page comes through a tunnel.
+  for (const host of ['fast.test:8080', 'late.test:8080', 'other.test:8080']) {
+    const site = await startPageSite(`${host} via the proxy`)
+    sites.push(site)
+    proxy.tunnelTo(host, site.port)
+  }
   // A desktop Chromium reads no proxy settings of its own for, so on Linux it reads the environment's.
   app = await launchWithoutDesktop(async () => await launchElectron({ appPath: '.', args: [HERMETIC_RESOLVER], env: { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(proxy.url) } }))
 }, SETUP_TIMEOUT_MS)
@@ -48,6 +54,7 @@ beforeAll(async () => {
 afterAll(async () => {
   await closeElectronApp(app)
   await proxy.close()
+  for (const site of sites) await site.close()
   await closePage()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
@@ -103,7 +110,7 @@ describe('a session opened while the browser runs, whose first proxy setting is 
     expect((await settled('held-neighbour')).at - waiting).toBeGreaterThanOrEqual(HELD_MS - 500)
   }, TEST_TIMEOUT_MS)
 
-  it.skipIf(!LINUX)('does not ask the computer\'s proxy for a request made before the setting applies, and asks it, as the setting says, once it has', async () => {
+  it.skipIf(!LINUX)('does not ask the computer\'s proxy for a request made before the setting applies, and has it asked by the bridge, as the setting says, once it has', async () => {
     const seen = (host: string): string[] => proxy.seen.filter((line) => line.includes(host))
     const startedAt = await requestInNewSession('held-proxy', 'http://late.test:8080/late', HELD_MS)
     await delay(INSIDE_THE_WAIT_MS)
@@ -113,9 +120,9 @@ describe('a session opened while the browser runs, whose first proxy setting is 
     expect(outcome.outcome).toContain('status 200')
     expect(outcome.outcome).toContain('late.test:8080 via the proxy')
     expect(outcome.at - startedAt).toBeGreaterThanOrEqual(HELD_MS - 500)
-    expect(seen('late.test')).toEqual(['GET http://late.test:8080/late'])
+    expect(seen('late.test')).toEqual(['CONNECT late.test:8080'])
     const answer = await app.evaluate(async ({ session }) => await session.fromPartition('held-proxy').resolveProxy('http://late.test:8080/'))
-    expect(answer, 'its setting names the computer\'s proxy').toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
+    expect(answer, 'its setting names the bridge, which asked the computer\'s proxy').toBe(`PROXY 127.0.0.1:${String(await bridgePort(app))}`)
   }, TEST_TIMEOUT_MS)
 
   it.skipIf(!LINUX)('carries a request at once in a session whose setting is not slow, through the same proxy', async () => {
@@ -123,7 +130,7 @@ describe('a session opened while the browser runs, whose first proxy setting is 
     const outcome = await settled('fast-proxy')
     expect(outcome.outcome).toContain('fast.test:8080 via the proxy')
     expect(outcome.at - startedAt).toBeLessThan(HELD_MS - 500)
-    expect(proxy.seen.filter((line) => line.includes('fast.test'))).toEqual(['GET http://fast.test:8080/fast'])
+    expect(proxy.seen.filter((line) => line.includes('fast.test'))).toEqual(['CONNECT fast.test:8080'])
   }, TEST_TIMEOUT_MS)
 
   it('refuses nothing and logs no refusal: every held request waited and went on', () => {

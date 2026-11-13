@@ -32,6 +32,10 @@ interface World {
   readonly session: (config: SystemProxyConfig | undefined) => Promise<object>
   readonly compose: () => SystemProxyConfig
   readonly tunnelled: Set<object>
+  /** The configs the mirror says point a session at the bridge. */
+  readonly bridges: WeakSet<object>
+  /** Whether the computer's proxy asked the bridge for a sign-in. */
+  readonly signIn: { on: boolean }
 }
 
 function world (otherOnFront = true): World {
@@ -44,6 +48,8 @@ function world (otherOnFront = true): World {
   const composer = createNameComposer()
   const routing = createNameFeed({ router, frontPort: () => 4321, launchSuffixes: () => table.routedSuffixes() })
   const tunnelled = new Set<object>()
+  const bridges = new WeakSet<object>()
+  const signIn = { on: false }
   const compose = (): SystemProxyConfig => {
     const config = composer.compose(DIRECT_BASE, routing() ?? (() => { throw new Error('no front') })())
     if (config === undefined) throw new Error('not composed')
@@ -55,9 +61,9 @@ function world (otherOnFront = true): World {
     return made
   }
   return {
-    fence: createNameFence({ pathOf: (host) => router.pathOf(host), table, tunnelOf: (target) => tunnelled.has(target) ? 'socks5' : undefined, routingOf: composer.routingOf }),
+    fence: createNameFence({ pathOf: (host) => router.pathOf(host), table, tunnelOf: (target) => tunnelled.has(target) ? 'socks5' : undefined, routingOf: composer.routingOf, isBridge: (config) => bridges.has(config), signedIn: () => signIn.on }),
     composedSession: async () => await session(compose()),
-    router, session, compose, tunnelled
+    router, session, compose, tunnelled, bridges, signIn
   }
 }
 
@@ -111,6 +117,77 @@ describe('what a session that follows the computer holds back', () => {
     it('holds in a session set to a copy of the composed config, since only the config the composer made says what it was made for', async () => {
       const w = world()
       const target = await w.session({ ...w.compose() })
+      expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
+    })
+  })
+
+  describe('a session on the bridge', () => {
+    const BRIDGE = (): SystemProxyConfig => ({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41000', proxyBypassRules: '<-loopback>' })
+
+    it('carries a name on the integration path, which the bridge hands to the name chain, and still holds a name under a namespace claimed since launch', async () => {
+      const w = world()
+      const config = BRIDGE()
+      w.bridges.add(config)
+      const target = await w.session(config)
+      expect(w.fence(target, OTHER)).toBeUndefined()
+      expect(w.fence(target, MAPPED)).toBeUndefined()
+      expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
+    })
+
+    it('carries them in a session set to a bridge config of an earlier port, which fails when nothing listens there and sends nothing to the computer', async () => {
+      const w = world()
+      const earlier = BRIDGE()
+      w.bridges.add(earlier)
+      const target = await w.session(earlier)
+      w.bridges.add({ ...earlier, proxyRules: 'http://127.0.0.1:41001' })
+      expect(w.fence(target, OTHER)).toBeUndefined()
+    })
+
+    it('holds in a session set to a config that only looks like the bridge\'s, since only the mirror says which config is one', async () => {
+      const w = world()
+      const target = await w.session(BRIDGE())
+      expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
+    })
+
+    it('holds a name while the session is being set, and carries it once the set ended on the bridge', async () => {
+      const w = world()
+      const config = BRIDGE()
+      w.bridges.add(config)
+      const target = await w.session({ mode: 'system' })
+      let release: () => void = () => {}
+      const under = trackProxySet(target, async () => await new Promise<void>((resolve) => { release = resolve }), undefined, config)
+      expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
+      release()
+      await under
+      expect(w.fence(target, OTHER)).toBeUndefined()
+    })
+  })
+
+  describe('a proxy that asked the bridge for a sign-in', () => {
+    it('holds a name on the integration path in a session on the system\'s config, and says it is for the sign-in', async () => {
+      const w = world()
+      w.signIn.on = true
+      const target = await w.session({ mode: 'system' })
+      expect(w.fence(target, OTHER)).toEqual({ kind: 'sign-in' })
+      expect(w.fence(target, PENDING), 'a claimed namespace is still the restart').toEqual({ kind: 'pending', namespace: '.pending' })
+      expect(w.fence(target, MAPPED), 'a launch name is the verifier-name guard\'s').toBeUndefined()
+    })
+
+    it('holds one in a session whose set is under way, and leaves a session on a composed script alone', async () => {
+      const w = world()
+      w.signIn.on = true
+      expect(w.fence(await w.composedSession(), OTHER)).toBeUndefined()
+      const target = await w.composedSession()
+      let release: () => void = () => {}
+      const under = trackProxySet(target, async () => await new Promise<void>((resolve) => { release = resolve }), undefined, { mode: 'system' })
+      expect(w.fence(target, OTHER)).toEqual({ kind: 'sign-in' })
+      release()
+      await under
+    })
+
+    it('holds as before once the bridge is tried again', async () => {
+      const w = world()
+      const target = await w.session({ mode: 'system' })
       expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
     })
   })

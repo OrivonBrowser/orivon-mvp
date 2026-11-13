@@ -4,13 +4,13 @@
 // with the proxy is the proxy's.
 //
 // Where the computer's proxy comes from the environment (Linux with no desktop proxy setting, a shell profile that exports
-// `https_proxy`), Orivon adds the verifier's suffixes to `no_proxy` before it starts and the names load. Where it comes
+// `https_proxy`), the bridge carries it: every session is sent to the bridge, which opens a name through the name chain and an ordinary
+// site through the proxy by its name, so the names load and the proxy is never asked about one. Where it comes
 // from the desktop's own settings, GNOME's, KDE's or Windows' manual proxy is copied into the sessions with the suffixes left out and the names
 // load (e2e-eth-system-proxy-mirror.test.ts follows it as it changes, and e2e-eth-system-proxy-script.test.ts does the same for a
-// proxy script); where the settings cannot be copied (KDE's when its exceptions are reversed), nothing Orivon can set
-// exempts a name, so a request for one is cancelled before it is sent and the tab says why. Where the system may run a script of its
-// own, the session is not asked at all, since asking hands the name to the script (e2e-eth-system-proxy-script-never-asked.test.ts
-// proves it from the script's own log). Automatic detection counts as such a script only while Chromium's answer for an ordinary
+// proxy script); where the settings cannot be copied (KDE's when its exceptions are reversed), the bridge carries them
+// (e2e-eth-system-proxy-mirror.test.ts). Where the system may run a script of its own, the bridge never shows it a name
+// (e2e-eth-system-proxy-script-never-asked.test.ts proves it from the script's own log). Automatic detection is carried by the bridge only while Chromium's answer for an ordinary
 // address is not DIRECT: a stock Windows, with "Automatically detect settings" ticked and no script found, opens the names. A name asked for over plain http is never sent, whatever
 // the proxy says. A browser on a SOCKS5 tunnel is on its front, which leaves the names to the verifier, whatever the computer's proxy is.
 //
@@ -29,7 +29,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
 import { closeElectronApp, readShield } from '../support/e2e-helpers.js'
 import { activeTabInfo } from '../support/smoke-helpers.mjs'
-import { CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
+import { bridgePort, CANCELLED, gnomeProxy, launchShellOn, loadFailures, ORDINARY, PLAIN_SHEET, proxyEnvironment, refusalLines, report, resolved, startLoggingProxy, startPageSite, SUBRESOURCES_BODY, UNSURE_SHEET, verifierNames, visitReporting, visitSubresources, windowsAutoDetect, exactly, nameFrontAnswer, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 
 const SITE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' }
@@ -95,17 +95,23 @@ const desktopProxy = (port: number): ReturnType<typeof gnomeProxy> => gnomeProxy
 
 describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the browser not on a tunnel', () => {
   let proxy: LoggingProxy
+  let pages: Array<Awaited<ReturnType<typeof startPageSite>>> = []
+  let bridge = ''
   let running: Running
   let facts: { ordinary: Visit, eth: Visit, decoy: Visit, plain: Visit, subresources: Visit, plainTab: { address?: string, title?: string }, plainShield: unknown, sessions: Record<string, Record<string, string>>, refused: string[], fromMain: string, refusals: string[] }
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
-    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
+    // The bridge asks the proxy for an ordinary site by its name, so its page comes through a tunnel.
+    pages = [await startPageSite('ordinary via the proxy'), await startPageSite('subresources', SUBRESOURCES_BODY)]
+    proxy.tunnelTo('ordinary.test:8080', pages[0]!.port)
+    proxy.tunnelTo('subresources.test:8080', pages[1]!.port)
     proxy.serve('plain.eth', 'served by the proxy as plain.eth')
-    proxy.serve('subresources.test:8080', 'subresources', SUBRESOURCES_BODY)
     proxy.tunnelTo('decoy.eth', tls.port)
     running = await launchShell(proxyEnvironment(proxy.url))
     const { app, chrome } = running
+    bridge = `PROXY 127.0.0.1:${String(await bridgePort(app))}`
+    await waitForAnswer(app, ORDINARY, exactly(bridge), 60_000)
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     const decoy = await visitReporting(app, chrome, 'https://decoy.eth/', 'decoy served')
@@ -124,11 +130,12 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the bro
   afterAll(async () => {
     await closeElectronApp(running.app)
     await proxy.close()
+    for (const page of pages) await page.close()
   })
 
-  it('an ordinary site is served through the system proxy, which is asked for it', () => {
+  it('an ordinary site is served through the system proxy, which the bridge asks for it by its name', () => {
     expect(facts.ordinary.result).toBe('page')
-    expect(proxy.seen).toContain(`GET ${ORDINARY}`)
+    expect(proxy.seen).toContain('CONNECT ordinary.test:8080')
   })
 
   it('a .eth name loads', () => {
@@ -139,10 +146,10 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the bro
     expect(verifierNames(proxy.seen)).toEqual([])
   })
 
-  it('every session kind sends a name the verifier serves to the verifier and an ordinary name to the proxy', () => {
+  it('every session kind sends every name, the ones the verifier serves and the ordinary ones, to the bridge', () => {
     for (const kind of Object.keys(facts.sessions['eth']!)) {
-      expect(facts.sessions['eth']![kind], `${kind} session, .eth`).toBe('DIRECT')
-      expect(facts.sessions['ordinary']![kind], `${kind} session, ordinary`).toMatch(/^PROXY /)
+      expect(facts.sessions['eth']![kind], `${kind} session, .eth`).toBe(bridge)
+      expect(facts.sessions['ordinary']![kind], `${kind} session, ordinary`).toBe(bridge)
     }
   })
 

@@ -11,7 +11,7 @@ import { REFUSAL_WORDS, refusalSentence } from '../../route/name-relay/relay-fai
 import type { RefusalWord } from '../../route/name-relay/relay-failures.js'
 import { nameRelayStatus, setNameRelayStatusSource } from '../../route/name-relay/relay-status.js'
 import { loadErrorOverlay } from '../load-error-overlay.js'
-import { isErrorName, loadErrorText } from '../load-error-text.js'
+import { isErrorName, isLoadRefusal, loadErrorText } from '../load-error-text.js'
 import { forgetLoadErrors, watchLoadErrors } from '../load-error-watch.js'
 
 describe('what the load-error sheet says', () => {
@@ -63,6 +63,18 @@ describe('what the load-error sheet says', () => {
     const text = loadErrorText(-20, 'plain')
     expect(text.title).toBe('This name opens only over https')
     expect(text.body).toBe('A name like this opens only over a secure connection, so Orivon did not open it over plain http.')
+  })
+
+  it('says a name did not open because the computer\'s proxy needs a sign-in Orivon cannot pass on, with no advice that would not help', () => {
+    const text = loadErrorText(-20, 'sign-in')
+    expect(text.title).toBe('This name was not opened')
+    expect(text.body).toBe('This network\'s proxy needs a sign-in Orivon cannot pass on, so names your integrations serve cannot open on it.')
+    expect(text.body).not.toContain('exceptions list')
+  })
+
+  it('knows the sign-in refusal when a payload names it, and no other word', () => {
+    expect(isLoadRefusal('sign-in')).toBe(true)
+    expect(isLoadRefusal('sign in')).toBe(false)
   })
 
   it('says why the name relay did not carry a connection, in the words for that refusal with the provider named, in place of the tunnel\'s', () => {

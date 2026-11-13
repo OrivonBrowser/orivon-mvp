@@ -1,7 +1,7 @@
 // What Chromium's environment reader makes of the environment, for a computer whose desktop gives Chromium no proxy setting (XFCE,
 // LXQt, any other, or none). `auto_proxy` is read as Chromium reads it, ahead of every other variable. The manual variables
-// (`http_proxy` and the like) are not copied: they are `unsupported`, which leaves the sessions on the system's own config until a
-// bridge carries them, and a computer that sets none of the names Chromium reads has no proxy. Pure.
+// (`http_proxy` and the like) are not copied: they are `unsupported`, which the bridge carries where it listens and the system's own
+// config does where it does not, and a computer that sets none of the names Chromium reads has no proxy. Pure.
 
 import type { SystemSettings } from './settings-source.js'
 

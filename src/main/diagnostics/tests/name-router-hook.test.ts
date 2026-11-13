@@ -48,8 +48,8 @@ describe('stating the reading', () => {
 
   it('keeps each front\'s own label, and reads one it does not know as the name front\'s', () => {
     const front = (label: string) => ({ label, content: 0, address: 0, engine: 0, refused: 0, lastRefusal: null })
-    const stated = nameRouterStated({ integration: [], engine: [], other: 'engine', decisions: 0, fronts: ['name', 'tunnel', 'relay', 'reach', 'other'].map(front) } as unknown as ReturnType<typeof nameRouterReading>)
-    expect(stated.fronts.map((one) => one.label)).toEqual(['name', 'tunnel', 'relay', 'reach'])
+    const stated = nameRouterStated({ integration: [], engine: [], other: 'engine', decisions: 0, fronts: ['name', 'bridge', 'tunnel', 'relay', 'reach', 'other'].map(front) } as unknown as ReturnType<typeof nameRouterReading>)
+    expect(stated.fronts.map((one) => one.label)).toEqual(['name', 'bridge', 'tunnel', 'relay', 'reach'])
   })
 
   it('keeps whether a front is listening as a yes or a no, for the front that has a listener of its own, and adds it to none other', () => {

@@ -85,6 +85,23 @@ export async function startLoggingProxy (): Promise<LoggingProxy> {
   }
 }
 
+/** A site on this computer that answers every request with a page of this title and body (the title, when none is given): what a proxy's `tunnelTo` carries a connection to, for a page that must come through a `CONNECT`. */
+export async function startPageSite (title: string, body = title): Promise<{ readonly port: number, close: () => Promise<void> }> {
+  const sockets = new Set<import('node:net').Socket>()
+  const server: Server = createServer((_request, response) => {
+    response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><meta charset="utf-8"><title>${title}</title><body>${body}</body>`)
+  })
+  server.on('connection', (socket) => { sockets.add(socket); socket.on('close', () => { sockets.delete(socket) }) })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return {
+    port: (server.address() as AddressInfo).port,
+    close: async () => {
+      for (const socket of sockets) socket.destroy()
+      await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    }
+  }
+}
+
 /** Every variable Chromium reads on Linux to find a proxy, in both cases. */
 const PROXY_VARIABLES = ['http_proxy', 'https_proxy', 'ftp_proxy', 'all_proxy', 'no_proxy', 'auto_proxy', 'socks_server', 'socks_version']
 /** What makes Chromium ask the desktop for its proxy settings instead of the environment. */
@@ -567,11 +584,19 @@ export interface SystemProxyFact { readonly source: string, readonly mode: strin
 
 /** What the mirror's report says besides the words of `SystemProxyFact`: the kind of config the sessions follow, what it was composed from, how it was last checked, and how big it is (never its text). */
 export interface SystemProxyDetail extends SystemProxyFact {
-  readonly config?: 'composed' | 'copied' | 'system'
+  readonly config?: 'composed' | 'copied' | 'bridge' | 'system'
   readonly composedFrom?: 'direct' | 'manual' | 'script'
   readonly check?: 'agrees' | 'differs' | 'unanswered' | 'skipped'
   readonly bytes?: number
-  readonly sessions?: Readonly<Record<'composed' | 'script' | 'copy' | 'system' | 'unset', number>>
+  readonly sessions?: Readonly<Record<'composed' | 'script' | 'copy' | 'bridge' | 'system' | 'unset', number>>
+  /** What the bridge carried and refused: counts and fixed words, whether or not it listens. */
+  readonly bridge?: {
+    readonly listening: boolean
+    readonly integration: { readonly content: number, readonly address: number, readonly engine: number, readonly refused: number }
+    readonly ordinary: { readonly carried: number, readonly direct: number }
+    readonly refused: Readonly<Record<string, number>>
+    readonly signIns: number
+  }
 }
 
 /** Opens `orivon://report` and reads the mirror's fact, the log lines it wrote and the whole preview text, once main has built the preview. The log is read from the report because the lines a launch prints first reach a test's capture of the output only by chance. */
@@ -605,6 +630,17 @@ export async function nameFrontPort (app: ElectronApplication, timeoutMs = 30_00
     return port !== undefined
   }, timeoutMs)
   if (!listening || port === undefined) throw new Error('the name front is not listening')
+  return port
+}
+
+/** The port the bridge listens on, from the test seam, once it does. */
+export async function bridgePort (app: ElectronApplication, timeoutMs = 30_000): Promise<number> {
+  let port: number | undefined
+  const listening = await waitFor(async () => {
+    port = await app.evaluate(() => (globalThis as unknown as { __orivonDevFrontEndpoints?: { bridge: () => { port: number } | undefined } }).__orivonDevFrontEndpoints?.bridge()?.port)
+    return port !== undefined
+  }, timeoutMs)
+  if (!listening || port === undefined) throw new Error('the bridge is not listening')
   return port
 }
 

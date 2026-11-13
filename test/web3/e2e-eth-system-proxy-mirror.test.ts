@@ -2,7 +2,7 @@
 // that writes only the values or only the connection blob), Orivon copies the proxy into its sessions with the names the verifier serves
 // left out: a .eth name opens and the proxy is never asked about it, an ordinary site is still served through the proxy, the system's
 // own exceptions still apply, and a proxy that is moved, turned off or turned on again is followed without a restart. Where the
-// settings cannot be read or carried, the guard refuses a name as before and the report says why; a Linux computer with neither
+// settings cannot be read or carried, the bridge carries them (a .eth name opens through it, with the proxy never asked about it) and the report says why; a Linux computer with neither
 // GNOME's nor KDE's settings and no proxy variable has no proxy, composed over DIRECT like any other. The proxy is a forward proxy on
 // loopback that logs every `CONNECT` and every plain-HTTP request. The macOS cases change the runner's own network settings with `networksetup`, so
 // they run only on GitHub's runner (`node scripts/ci/cross-os.mjs --systems macos --specs test/web3/e2e-eth-system-proxy-mirror.test.ts`).
@@ -17,7 +17,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { gnomeProxy, kdeProxy, launchShellOn, macosProxy, ORDINARY, UNSURE_SHEET, CANCELLED, refusalLines, report, reportedMirror, resolved, startLoggingProxy, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsAutoDetect, windowsManualProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
+import { gnomeProxy, kdeProxy, launchShellOn, macosProxy, ORDINARY, refusalLines, report, reportedMirror, resolved, startLoggingProxy, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsAutoDetect, windowsManualProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, MacosProxy, Running, WindowsProxyForm } from './system-proxy-support.js'
 import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
@@ -251,15 +251,17 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings carry a manual proxy th
     await proxy.close()
   })
 
-  it('refuses a .eth name without asking the session, saying Orivon could not tell, and the proxy is never asked', () => {
-    expect(facts.eth).toMatchObject({ result: 'error', error: CANCELLED, sheet: UNSURE_SHEET })
+  it('opens a .eth name through the bridge, which every session answers for it, and the proxy is never asked', () => {
+    expect(facts.eth, JSON.stringify(facts.eth)).toMatchObject({ result: 'page' })
     expect(verifierNames(proxy.seen)).toEqual([])
-    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY /)
+    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
+    expect(new Set(Object.values(facts.sessions)).size).toBe(1)
+    expect(Object.values(facts.sessions)[0]).not.toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
   })
 
-  it('tells the report that the sessions follow the system\'s own settings, and why', () => {
-    expect(reported.fact).toEqual({ source: 'gnome', mode: 'unreadable', state: 'system', reason: 'unreadable' })
-    expect(reported.lines).toEqual(['[route] system proxy: left to the system (gnome, unreadable, unreadable)'])
+  it('tells the report that the bridge carries the settings, and why', () => {
+    expect(reported.fact).toEqual({ source: 'gnome', mode: 'unreadable', state: 'bridged', reason: 'unreadable' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (gnome, unreadable, unreadable)'])
   })
 })
 
@@ -418,15 +420,17 @@ describe.skipIf(!LINUX)('a computer whose KDE settings reverse the exceptions, w
     await proxy.close()
   })
 
-  it('refuses a .eth name without asking the session, saying Orivon could not tell, and the proxy is never asked', () => {
-    expect(facts.eth).toMatchObject({ result: 'error', error: CANCELLED, sheet: UNSURE_SHEET })
+  it('opens a .eth name through the bridge, which every session answers for it, and the proxy is never asked', () => {
+    expect(facts.eth, JSON.stringify(facts.eth)).toMatchObject({ result: 'page' })
     expect(verifierNames(proxy.seen)).toEqual([])
-    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY /)
+    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
+    expect(new Set(Object.values(facts.sessions)).size).toBe(1)
+    expect(Object.values(facts.sessions)[0]).not.toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
   })
 
-  it('tells the report that the sessions follow the system\'s own settings, and why', () => {
-    expect(reported.fact).toEqual({ source: 'kde', mode: 'unsupported', state: 'system', reason: 'unsupported' })
-    expect(reported.lines).toEqual(['[route] system proxy: left to the system (kde, unsupported, unsupported)'])
+  it('tells the report that the bridge carries the settings, and why', () => {
+    expect(reported.fact).toEqual({ source: 'kde', mode: 'unsupported', state: 'bridged', reason: 'unsupported' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (kde, unsupported, unsupported)'])
   })
 })
 

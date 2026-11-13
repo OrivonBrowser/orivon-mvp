@@ -312,4 +312,29 @@ describe('what a session holds back, as its owner says', () => {
       expect(refusals.claims(43, 'https://shop.anything/')).toBeUndefined()
     })
   })
+
+  describe('a name on the integration path held because the computer\'s proxy asks for a sign-in', () => {
+    const SIGN_IN: Hold = { kind: 'sign-in' }
+
+    it('is cancelled, and a main-frame load is remembered for the sheet as the sign-in, with a line that names no host', () => {
+      const rec = recorder()
+      const lines: string[] = []
+      const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: (line) => { lines.push(line) }, holds: () => SIGN_IN })
+      guard.attach({})
+      expect(rec.registered[0]?.run(details('https://shop.anything/', 'mainFrame', 44), {})).toEqual({ cancel: true })
+      expect(loadRefusals.claims(44, 'https://shop.anything/')).toBe('sign-in')
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain('sign-in')
+      expect(lines[0]).not.toContain('shop.anything')
+    })
+
+    it('asks for no restart: only a pending name does', () => {
+      const rec = recorder()
+      const refusals = refusalsOf()
+      const guard = createPendingGuard<object>(table(), rec.ownerOf, refusals, { log: () => {}, holds: () => SIGN_IN })
+      guard.attach({})
+      rec.registered[0]?.run(details('https://shop.anything/', 'mainFrame', 45), {})
+      expect(refusals.claims(45, 'https://shop.anything/')).toBeUndefined()
+    })
+  })
 })
