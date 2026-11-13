@@ -2,15 +2,16 @@
 // second one, which declares that it uses other codes, claims .reachns. No session is pointed at a front yet, so the spec is the client: it sends a
 // CONNECT to the name front, and to the front of a tunnel profile (a website whose entry is Nym, over the Nym stand-in), as Chromium would, and reads what each
 // front did and what the host answered it. (a) The name front asks on the host's own road and takes a name its resolver answered to the verifier.
-// (b) The Nym profile's front asks on Nym's route, and a name the chain sends to the engine is dialled through the tunnel's own sockets, which the
-// stand-in records, while the name front never reaches them. (c) A resolver the tunnel may not carry ends the name in a stop on that route, never in
-// the engine, and the very same name is answered by the resolver on the host's own road.
+// (b) The Nym profile's front asks on Nym's route for the same name, and for a name no resolver knows, which the chain sends on to the engine: a name under
+// a namespace a resolver claims is never opened by the engine, so each front refuses it and the tunnel's own sockets, which the stand-in records, are never
+// asked to dial it. (c) A resolver the tunnel may not carry ends the name in a stop on that route, never in the engine, and the very same name is
+// answered by the resolver on the host's own road. A page-hosted resolver makes no request of its own, so what shows that its lookup leaves by Nym's
+// route is the route the host walked and the refusal of a resolver Nym cannot carry.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-outcome-routes.test.ts
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { createServer } from 'node:net'
-import type { AddressInfo, Server, Socket } from 'node:net'
 import { connect } from 'node:net'
+import type { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
@@ -102,13 +103,10 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
     mkdirSync(moduleDir)
     writeFileSync(join(moduleDir, 'smolmix_wasm.js'), FAKE_NYM_MODULE)
     writeFileSync(join(moduleDir, 'smolmix_wasm_bg.wasm'), EMPTY_WASM)
-    // What the stand-in's tunnel connects the name to when the front dials it by name: a socket on this computer that takes the connection and says nothing.
-    const sink: Server = createServer((socket) => { socket.on('error', () => {}) })
-    await new Promise<void>((resolve) => { sink.listen(0, '127.0.0.1', resolve) })
     const nymLog = join(dir, 'fake.log')
     writeFileSync(nymLog, '')
     const nymConfig = join(dir, 'fake.json')
-    writeFileSync(nymConfig, JSON.stringify({ log: nymLog, targets: { [`${UNKNOWN}:443`]: { host: '127.0.0.1', port: (sink.address() as AddressInfo).port } } }))
+    writeFileSync(nymConfig, JSON.stringify({ log: nymLog, targets: {} }))
     const nymLines = (): string[] => readFileSync(nymLog, 'utf8').split('\n').filter((line) => line !== '')
     const dialledByNym = (name: string): boolean => nymLines().some((line) => line.startsWith('tcp ') && line.endsWith(`${name}:443`))
 
@@ -157,7 +155,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`and asked the host on its own road, which answered content (${(await answers(ANSWERED)).join(',')})`, (await answers(ANSWERED)).join(',') === 'own:content')
       check('it counted the name as carried to the verifier', (await reading('name')).content === nameBefore.content + 1)
 
-      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes to the engine, which dials it through the tunnel.
+      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes on to the engine, which never opens a claimed namespace.
       const nymBefore = await reading('tunnel')
       const throughNym = await connectVia(nym, `${ANSWERED}:443`)
       throughNym.socket.destroy()
@@ -165,13 +163,12 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`and asked the host on Nym's route (${(await answers(ANSWERED)).join(',')})`, (await answers(ANSWERED)).join(',') === 'own:content,nym:content')
       const unknown = await connectVia(nym, `${UNKNOWN}:443`)
       unknown.socket.destroy()
-      check(`a name the chain sends to the engine is opened by the Nym front (status ${String(unknown.status)})`, unknown.status === 200)
-      check(`through the tunnel's own sockets (${nymLines().join('|')})`, dialledByNym(UNKNOWN))
-      check('and it counted the engine, not the verifier, for it', (await reading('tunnel')).engine === nymBefore.engine + 1)
-      const linesBefore = nymLines().length
+      check(`a name no resolver knows is answered the engine on Nym's route (${(await answers(UNKNOWN)).join(',')})`, (await answers(UNKNOWN)).join(',') === 'nym:engine')
+      check(`and refused by the Nym front (status ${String(unknown.status)}), not carried`, unknown.status === 403 && (await reading('tunnel')).refused === nymBefore.refused + 1)
+      check(`the tunnel's own sockets were never asked to dial it (${nymLines().join('|')})`, !dialledByNym(UNKNOWN) && (await reading('tunnel')).engine === nymBefore.engine)
       const direct = await connectVia(name, `${UNKNOWN}:443`)
       direct.socket.destroy()
-      check(`the name front never reaches the tunnel's sockets for it (status ${String(direct.status)})`, nymLines().length === linesBefore && direct.status !== 200)
+      check(`the name front asks on the host's own road for it, and refuses it too (${(await answers(UNKNOWN)).join(',')}, status ${String(direct.status)})`, (await answers(UNKNOWN)).join(',') === 'nym:engine,own:engine' && direct.status === 403)
 
       // (c) A resolver that uses other codes cannot be carried by a tunnel: on Nym's route the name ends in a stop, and the engine is never asked.
       const engineBefore = (await reading('tunnel')).engine
@@ -186,7 +183,6 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
     } finally {
       if (app !== undefined) await closeElectronApp(app).catch(() => {})
       await rig.close()
-      await new Promise<void>((resolve) => { sink.close(() => { resolve() }) })
       rmSync(dir, { recursive: true, force: true })
     }
   })
