@@ -34,6 +34,15 @@ const SAMPLES = {
   protocol: { type: 'protocol', id: 'pages', name: 'Pages', hosting: 'page', entry: 'host.html', schemes: ['pages', 'pages2'], followsNames: true, loadingScreen: { title: 'Loading', detail: 'Every answer is the integration\'s.' }, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads what an address names.' }] }
 } as const satisfies Record<Integration['type'], Integration>
 
+// One contract of a name system as a declaration writes it; this build skips the entry that carries any `contracts`.
+const CONTRACT = {
+  chainId: 1,
+  address: `0x${'11'.repeat(20)}`,
+  codeHash: `0x${'22'.repeat(32)}`,
+  namespace: '.sol',
+  functions: [{ signature: 'give(bytes32,address)', shape: 'give-name', args: [{ role: 'name', as: 'label-bytes32' }, { role: 'account' }], now: { signature: 'holderOf(bytes32)', args: ['name'], returns: 'address' } }]
+} as const
+
 const manifestWith = (fields: Record<string, unknown>): string => JSON.stringify({
   orivonApiVersion: 0, id: 'app.test', name: 'Test', version: '1.0.0', entry: 'index.html', capabilities: {}, ...fields
 })
@@ -181,7 +190,11 @@ describe('manifest.integrations: what is refused', () => {
     ['a hosting this build lacks', { ...SAMPLES['network-node'], hosting: 'cloud' }, 'integrations[0].hosting must be'],
     ['a held value this build lacks', { ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'vault' } }] }, 'key.held must be'],
     ['a tunnel kind this build lacks', { ...SAMPLES.tunnel, kinds: ['sctp'] }, 'integrations[0].kinds[0] must be "tcp" or "udp"'],
-    ['a record type this build lacks', { ...SAMPLES['data-gathering'], records: ['gopher'] }, 'is not a record type this Orivon defines']
+    ['a record type this build lacks', { ...SAMPLES['data-gathering'], records: ['gopher'] }, 'is not a record type this Orivon defines'],
+    ['contracts this build does not read yet', { ...SAMPLES['name-resolution'], contracts: [CONTRACT] }, 'integrations[0].contracts: this build does not read it yet'],
+    ['an empty list of contracts', { ...SAMPLES['name-resolution'], contracts: [] }, 'integrations[0].contracts: this build does not read it yet'],
+    ['contracts that are not a list', { ...SAMPLES['name-resolution'], contracts: 'yes' }, 'integrations[0].contracts: this build does not read it yet'],
+    ['contracts that are null', { ...SAMPLES['name-resolution'], contracts: null }, 'integrations[0].contracts: this build does not read it yet']
   ])('skips an entry with %s, and loads the rest', (_label, entry, note) => {
     const result = read([entry, SAMPLES.dashboard])
     expect(result.integrations).toEqual([SAMPLES.dashboard])

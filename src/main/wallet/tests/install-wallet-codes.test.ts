@@ -50,7 +50,8 @@ async function setup (options: { privateSession?: boolean, phrase?: boolean } = 
   installWalletCodes(ctx, { wallet, scores: { operationFor: async () => NOT_RATED }, places: { contentsById: () => undefined, stillOnContents: () => false }, siteScore: async () => ({ level: null }), tell: async () => {}, payLink: async () => ({ kind: 'begun' }) })
   await settled()
   const held = (): string[] => CODES.flatMap((code) => standards.providers.held(code).map((provider) => provider.id))
-  return { ctx, held, integrations, made, standards }
+  const core = (): string[] => CODES.flatMap((code) => standards.providers.coreFor(code).map((provider) => provider.id))
+  return { ctx, held, core, integrations, made, standards }
 }
 
 describe('the providers of the wallet codes', () => {
@@ -83,6 +84,23 @@ describe('the providers of the wallet codes', () => {
     integrations.change((entries) => setState(entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'on'))
     await settled()
     expect(held()).toHaveLength(3)
+  })
+
+  it('give the browser\'s own answer for the series group of ETH_0_1 apart from the order of providers, and only while the Ethereum one is held', async () => {
+    const { held, core, integrations } = await setup()
+    expect(core()).toEqual(['builtin-eth-series-wallet'])
+    expect(held()).not.toContain('builtin-eth-series-wallet')
+    integrations.change((entries) => setState(entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'off'))
+    await settled()
+    expect(core()).toEqual([])
+    integrations.change((entries) => setState(entries, { id: MNEMONIC_ACCOUNT_ID, key: 'account' }, 'on'))
+    await settled()
+    expect(core()).toEqual(['builtin-eth-series-wallet'])
+  })
+
+  it('give no answer for the series group while there is no Account', async () => {
+    const { core } = await setup({ phrase: false })
+    expect(core()).toEqual([])
   })
 
   it('follow the keystore: an account made after the start brings them', async () => {

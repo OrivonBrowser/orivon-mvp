@@ -79,7 +79,7 @@ lower-case hexadecimal digits.
 | `payment` | Payment legs such as `swap:ETH>USDC`, answered over `FACILITATOR_0_1` | `legs` | `page` |
 | `network-node` | Network codes, with fallback among the nodes the person has | `codes`, `local?`, `runner?` | `page` |
 | `tunnel` | A stream to host:port for the browser's own traffic | `kinds` (`tcp`, `udp`) | `page` |
-| `name-resolution` | The records of a namespace such as `.sol` | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`; `NAMES_0_1` when left out) | `page` |
+| `name-resolution` | The records of a namespace such as `.sol` | `namespaces`, `codes?` (`NAMES_0_1`, `NAMES_0_2`, `NAMES_0_3`; `NAMES_0_1` when left out), `contracts?` (section Name resolution) | `page` |
 | `data-gathering` | The bytes of a record type such as `arw` | `records`, `endpoint?` | `page`; `data` when only `endpoint` is given |
 | `web3-score` | Judgements about sites | `address`, `outputs?` | `data` |
 | `extension` | A Chrome extension that acts on websites | `crx`, `hash` | none: it runs as an extension |
@@ -623,6 +623,40 @@ documentation, benchmarks or multicast, in either family or written inside an IP
 checked as for any site. In this build the manifest reads `*` and a delegated label, and the install checks above still refuse both: the routing of a name to a
 resolver's address answer follows in this build.
 
+**Contracts of a name system.** A resolver may declare `contracts`, up to four contracts of its name system on an Ethereum chain the browser
+runs a node for. Each carries its address, the Keccak-256 hash of its code (behind an ERC-1967 proxy, also the implementation and the hash of
+that code), the namespace its names belong to and up to 16 functions. A function names the shape of what it does, one of eleven:
+`claim-name`, `give-name`, `set-record`, `clear-record`, `set-manager`, `clear-manager`, `set-primary`, `clear-primary`, `prepare-wrap`,
+`wrap` and `unwrap`. It also names the part each argument plays (`name` as a label, a DNS name or a full name; `key`; `account`; `token`;
+`value` as an address, text, a contenthash or a `bytes32`) and, for a shape that changes something, the view function that reads what is
+there now. Without a declaration a call to such a contract reads 'Contract call (unknown function)'; with one the signing sheet reads what
+the call does, in the browser's own words for the shape. The integration supplies no text: the headline, the rows and the chips are the
+browser's, and what the contract holds now is the browser's own read through the person's Ethereum node, marked `(not verified)` when the
+node cannot prove it, never the resolver's answer.
+
+- *Refused at install, with no network.* A function whose selector one of the browser's own readers owns (tokens, Permit2, ERC-721 and
+  ERC-1155 transfers and approvals, content hashes) or that forwards or grants authority (`multicall`, `execute`, Safe `execTransaction`,
+  `upgradeTo`, `transferOwnership`, `grantRole`), computed from the signature and never from its text; a contract the browser pins for any
+  purpose, or another installed integration declares; a signature that is not canonical; an argument with no part, a part used twice or
+  a type outside the closed set; a function that does not fit its shape; a namespace the integration does not serve, or `*`. Any one
+  refuses the whole integration.
+- *Checked against the chain, at install and at every sheet.* The code at the address hashes to the declared hash, the proxy slots are
+  what the declaration says (a proxy that is not ERC-1967 is refused, and so is a plain contract whose code can `DELEGATECALL`), and each
+  declared selector is in the code. A node that does not answer at install leaves the declaration installed and unchecked; the sheet
+  checks it before it reads it.
+- *Read only once the person's providers have checked it.* A declaration is read for a call while the integration is on and answers for the
+  name's ending and every Web3 Score provider the person uses lists the declaration's hash (the SHA-256 of the canonical JSON of one entry of the
+  `contracts` list) in its evaluation of the contract's operation. An entry that changes is another hash and is read again once the
+  providers list that one. Until then, and whenever a check fails, the call reads as an unknown call does.
+- *Never a change of risk.* The risk of the call, its operation score and the presses it asks are what they are with no declaration: the
+  screening reads the payload without it, so a declaration lowers nothing, and a wrong confirmation can mislabel a call but cannot change its risk. A name is drawn
+  only inside the integration's namespace, from ASCII labels. A call that sends coin, a name given only as a hash and a series of
+  transactions are not read.
+
+The shapes are the browser's: a name system with a call outside them waits for a browser release. In this build the manifest names
+`contracts` as a member of a name-resolution entry and skips an entry that carries one, listing why: the install checks, the provider
+confirmation and the sheet that read a declaration follow.
+
 **The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
 holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
 the host reads it for each name, so installing, switching, removing or moving a resolver of a namespace the browser already routes
@@ -887,8 +921,11 @@ carries once the integration is offered ([`catalogue-feed.md`](catalogue-feed.md
 
 ## What older and newer browsers do
 
-A browser that does not know a field or a type ignores it; the manifest's other fields apply as
-written. Nothing in this page changes what a site without these fields does.
+A browser that does not know a top-level field ignores it and logs a warning; one that does not know a type
+skips that entry, and one that does not know a member of an entry skips that entry too, since it cannot tell what
+the member changes (a resolver that declares `contracts` is skipped whole by a browser that does not read them). The
+manifest's other fields and entries apply as written. Nothing in this page changes what a site without these fields
+does.
 
 ## What developers are told
 
