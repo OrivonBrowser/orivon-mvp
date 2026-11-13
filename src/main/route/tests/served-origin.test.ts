@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { servedOrigin } from '../served-origin.js'
 
 describe('the address Orivon serves itself', () => {
@@ -19,5 +20,17 @@ describe('the address Orivon serves itself', () => {
     for (const url of ['https://news.example/', 'http://127.0.0.1:8080/', 'about:blank', 'data:text/html,hi', 'javascript:1', 'orivon://settings/', 'mailto:a@b.example', 'not a url', '', 'file:///etc/hosts', 'blob:https://routed.example/1']) {
       expect(servedOrigin(url), url).toBeUndefined()
     }
+  })
+})
+
+describe('the address Orivon serves itself, read from the table when it is asked', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is a name of a top-level domain a resolver put on the integration path, and undefined once the engine takes it', () => {
+    expect(servedOrigin('https://shop.og/')).toBeUndefined()
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(servedOrigin('https://shop.og/a')).toBe('https://shop.og')
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(servedOrigin('https://shop.og/')).toBeUndefined()
   })
 })

@@ -560,12 +560,13 @@ DNS for the whole run when it is on the known list or a resolver is installed fo
 after its last row is removed or revoked.
 `--host-resolver-rules` is composed from the table's routed suffixes: the developer names first, then every routed suffix to the
 verifier's loopback port, `.localhost` to IPv4, and last the rules the command line already carried. The omnibox, the partition
-stamp, the certificate check and the names the verifier serves all read the table, so a mapped namespace is treated as `.eth` is.
+stamp (every https request is heard, and the name router is asked of each), the listening gate and the names the verifier serves read the name router, so a top-level domain a resolver
+gained while the browser runs is treated as `.eth` is, and the certificate check reads the decision the front made for the host (`src/main/verifier/certificate-check.ts`).
 A second `mapNamespaces` is refused: Chromium reads the rules once, so a namespace outside the map is not mapped while the browser
 runs, whatever else happens. The table also keeps the namespaces the installed resolvers claim now (`claimNamespaces`, again at
 every change of the registry): a claimed namespace that was not mapped is pending and opens at the next start, and the
-certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`, which ignores
-one trailing dot, since Chromium does not map that spelling). No new request that Chromium's web-request events see is looked up for a
+certificate check holds a host under it, as a mapped host, to this run's certificate while its front decided content or none (`certificateJudgeOf`; the router reads a
+trailing dot as the domain it hides, since Chromium does not map that spelling). No new request that Chromium's web-request events see is looked up for a
 pending name meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without root dots,
 before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
 verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for a new request; an app's reach, which

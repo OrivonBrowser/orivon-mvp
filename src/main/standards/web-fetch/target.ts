@@ -33,7 +33,7 @@ export function parseTarget (text: unknown, ports: readonly string[] = WEB_PORTS
   if (url.port !== '' && !ports.includes(url.port)) return refused('port')
   const name = url.hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '')
   if (name === '') return refused('bad-address')
-  if (isLocalhostName(name) || BUILTIN_ADDRESSES.routesToVerifier(name) || isOnionHost(name)) return refused('not-public')
+  if (isLocalhostName(name) || BUILTIN_ADDRESSES.onIntegrationPath(name) || isOnionHost(name)) return refused('not-public')
   // A literal that is not a public unicast address, or that has no canonical spelling to hand on (a zone id), is this computer or a network behind it.
   if (classifyAddress(name) !== 'unparseable' && (!isPublicUnicast(name) || canonicalAddress(name) === null)) return refused('not-public')
   return { ok: true, url }

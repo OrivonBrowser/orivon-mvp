@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { isOrivonAddress, loadErrorProblem, mayBeOrivonsFailure } from '../load-error-report.js'
 import { isTunnelRefusal, isWorded, loadErrorText } from '../load-error-text.js'
 import type { LoadRefusal } from '../../route/load-refusals.js'
@@ -85,5 +86,18 @@ describe('the failure noted for a load error', () => {
   it('names no site in the summary: the words are the table\'s, never the address', () => {
     const { summary } = loadErrorProblem(loadErrorText(-999), { code: -999, name: 'ERR_UNEXPECTED', url: 'https://secret-site.example/' })
     expect(summary).toBe('This page couldn\'t be loaded: Something went wrong while loading it. Trying again may help.')
+  })
+})
+
+describe('an address Orivon resolves itself, read from the table when the load fails', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is a name of a top-level domain a resolver put on the integration path, and no other once the engine takes it', () => {
+    expect(isOrivonAddress('https://shop.og/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(isOrivonAddress('https://shop.og/a')).toBe(true)
+    expect(fails(-105, 'https://shop.og/')).toBe(true)
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(isOrivonAddress('https://shop.og/')).toBe(false)
   })
 })

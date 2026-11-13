@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../builtin.js'
 import { installedNamesDescriptor } from '../../installed-names.js'
+import { NAME_ROUTER } from '../../name-router.js'
 import { checkUrl, namesItsAddress } from '../url-fence.js'
 import type { FenceHost } from '../url-fence.js'
 
@@ -190,5 +191,22 @@ describe('a host the verifier serves or is to serve, in any spelling', () => {
     for (const url of ['https://eth.example.com./x', 'https://vitalik.eth.example.com/x', 'https://site.example./x', 'https://orv.example/x']) {
       expect(await checkUrl(url, host({ 'eth.example.com': ['93.184.216.34'], 'vitalik.eth.example.com': ['93.184.216.34'], 'site.example': ['93.184.216.34'], 'orv.example': ['93.184.216.34'] }), HTTPS), url).toMatchObject({ ok: true })
     }
+  })
+})
+
+describe('a name under a top-level domain on the integration path of the table the host holds', () => {
+  afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
+
+  it('is fenced without being resolved from the moment main sends its path, with no claim and no launch mapping, and is an ordinary name on the engine path', async () => {
+    const h = host({ 'id.og': ['93.184.216.34'] })
+    expect(await checkUrl('https://id.og/', h, HTTPS), 'on the engine path it is any other name').toMatchObject({ ok: true })
+    NAME_ROUTER.setPaths({ integration: ['og'], engine: [], other: 'engine' })
+    h.asked.length = 0
+    expect(await refusal('https://id.og/x', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://sub.id.og./x', h, HTTPS)).toMatch(/not a public name/)
+    expect(await refusal('https://id.og/x', host({}, true), HTTPS), 'nor is a tunnel\'s far end').toMatch(/not a public name/)
+    expect(h.asked, 'no resolver is asked about it').toEqual([])
+    NAME_ROUTER.setPaths({ integration: [], engine: ['og'], other: 'engine' })
+    expect(await checkUrl('https://id.og/x', h, HTTPS)).toMatchObject({ ok: true })
   })
 })

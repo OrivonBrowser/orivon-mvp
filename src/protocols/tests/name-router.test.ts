@@ -320,3 +320,39 @@ describe('the snapshot', () => {
     expect(router.integrationDomains()).toEqual(['orivon', 'orv'])
   })
 })
+
+describe('the paths another process computed', () => {
+  it('replaces the table exactly as the groups they came from do, with orivon always on the integration path', () => {
+    const { router } = rig(group('.orv', integration('a')), group('.com', engine(), integration('b')), group('*', integration('c')))
+    const sent = { integration: router.integrationDomains(), engine: router.engineDomains(), other: router.otherPath() }
+    const mine = new NameRouter()
+    mine.setPaths({ integration: sent.integration.filter((domain) => domain !== 'orivon'), engine: sent.engine, other: sent.other })
+    expect(mine.integrationDomains()).toEqual(router.integrationDomains())
+    expect(mine.engineDomains()).toEqual(router.engineDomains())
+    expect(mine.otherPath()).toBe('integration')
+    for (const host of ['id.orv', 'example.com', 'a.b.net', 'bafy.ipfs.orivon', 'localhost', '10.0.0.1']) expect(mine.pathOf(host), host).toBe(router.pathOf(host))
+  })
+
+  it('replaces the whole table each time, and tells the listeners only of a change', () => {
+    const router = new NameRouter()
+    const heard = vi.fn()
+    router.onChange(heard)
+    router.setPaths({ integration: ['orv'], engine: [], other: 'engine' })
+    router.setPaths({ integration: ['orv'], engine: [], other: 'engine' })
+    expect(heard).toHaveBeenCalledTimes(1)
+    router.setPaths({ integration: [], engine: ['orv'], other: 'engine' })
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(router.pathOf('id.orv')).toBe('engine')
+    expect(router.integrationDomains()).toEqual(['orivon'])
+  })
+
+  it('forgets the decision of a host whose path changed, and keeps the others', () => {
+    const router = new NameRouter()
+    router.setPaths({ integration: ['orv', 'og'], engine: [], other: 'engine' })
+    router.record('id.orv', 'address', undefined)
+    router.record('shop.og', 'address', undefined)
+    router.setPaths({ integration: ['og'], engine: ['orv'], other: 'engine' })
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf('shop.og', undefined)).toBe('address')
+  })
+})

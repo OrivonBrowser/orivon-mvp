@@ -18,10 +18,9 @@ import { noteCompletedFile } from './failed-files.js'
 import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withPartition, withRoute } from './partition.js'
 import { isHandedToShell } from './shell-serves.js'
 
-/** Only a request whose host a protocol actually routes to the verifier --
- * `verifiedHostFilter` below builds Electron's own coarse `{ urls }` filter
- * from the same `routedSuffixes()`, so this is the precise check the owner
- * runs on whatever that filter already let through. */
+/** Only a request whose host is on the integration path, read when the request is made: the table changes while the browser runs, and Electron fixes a
+ * `{ urls }` filter when it is registered, so `verifiedHostFilter` below lets every https request in and this is the check the owner runs on each. One label
+ * lookup in the name router, so the cost on the requests of ordinary sites is small. */
 export function targetsVerifiedHost (url: string): boolean {
   if (!url.startsWith('https://')) return false
   let hostname: string
@@ -30,15 +29,12 @@ export function targetsVerifiedHost (url: string): boolean {
   } catch {
     return false
   }
-  return BUILTIN_ADDRESSES.routesToVerifier(hostname)
+  return BUILTIN_ADDRESSES.onIntegrationPath(hostname)
 }
 
-/** Electron's own `{ urls }` filter for `installPartitionStamp` below --
- * `*.` matches a suffix's own bare host as well as any subdomain (Chromium's
- * match-pattern syntax), covering exactly what `routesToVerifier` (and so
- * `targetsVerifiedHost` above) accepts. */
+/** Electron's own `{ urls }` filter for every handler that is for the verifier's hosts: all https requests, which `targetsVerifiedHost` above narrows to the integration path. */
 export function verifiedHostFilter (): WebRequestFilter {
-  return { urls: BUILTIN_ADDRESSES.routedSuffixes().map((suffix) => `https://*.${suffix}/*`) }
+  return { urls: ['https://*/*'] }
 }
 
 /**

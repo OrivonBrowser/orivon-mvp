@@ -554,7 +554,7 @@ describe('the verifier subsystem', () => {
     expect(registered.headersReceived).toHaveLength(6)
     for (const { filter } of registered.headersReceived) {
       expect(filter.types, 'a file of an unprotected mount is heard as well as a page').toBeUndefined()
-      expect(filter.urls.every((url) => url.startsWith('https://*.'))).toBe(true)
+      expect(filter.urls, 'every https request is heard, and the owner asks the name router of each, because the table changes while the browser runs').toEqual(['https://*/*'])
     }
   })
 
