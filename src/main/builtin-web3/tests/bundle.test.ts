@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from 'vitest'
 import { fileURLToPath } from 'node:url'
 import { builtinWeb3Bundle, checkWeb3Script } from '../../../../scripts/builtin-web3-bundle.js'
-import { WEB3_DECLARATION, WEB3_ORIGIN, WEB3_SCRIPT_PATH } from '../../../builtin-web3/declaration.js'
+import { WEB3_DECLARATION, WEB3_ETHSTORAGE_WORKER_PATH, WEB3_ORIGIN, WEB3_SCRIPT_PATH } from '../../../builtin-web3/declaration.js'
 import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { resolveVerifiedBundle } from '../../../loader/serve/serve.js'
 import { HOST_SANDBOX, createHostHandler, sealVerdict } from '../../integration-host/host-handler.js'
@@ -11,14 +11,15 @@ import { assembleWeb3 } from '../assemble.js'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const request = (path: string): Request => new Request(`${WEB3_ORIGIN}${path}`)
+const SCRIPTS = { host: 'console.log("host")', ethstorageWorker: 'console.log("worker")' }
 const changed = (bundle: EmbeddedBundle, path: string): EmbeddedBundle => ({ ...bundle, files: { ...bundle.files, [path]: `${bundle.files[path] ?? ''} ` } })
 
 describe('the files of the built-in web3:// integration, pinned when the browser is built', () => {
   let bundle: EmbeddedBundle
-  beforeAll(async () => { bundle = await assembleWeb3({ host: 'console.log("host")' }) })
+  beforeAll(async () => { bundle = await assembleWeb3(SCRIPTS) })
 
   it('puts the same files under the same hash every time they are made', async () => {
-    const again = await assembleWeb3({ host: 'console.log("host")' })
+    const again = await assembleWeb3(SCRIPTS)
     expect(again.bundleHash).toBe(bundle.bundleHash)
     expect(again.pin).toEqual(bundle.pin)
   })
@@ -28,7 +29,7 @@ describe('the files of the built-in web3:// integration, pinned when the browser
     expect(bundle.pin.origin).toBe(WEB3_ORIGIN)
     expect(bundle.pin.bundleHash).toBe(bundle.bundleHash)
     expect(bundle.pin.assets.map((asset) => asset.path).sort()).toEqual(Object.keys(bundle.files).sort())
-    expect(Object.keys(bundle.files).sort()).toEqual(['/index.html', MANIFEST_PATH, WEB3_SCRIPT_PATH].sort())
+    expect(Object.keys(bundle.files).sort()).toEqual(['/index.html', MANIFEST_PATH, WEB3_SCRIPT_PATH, WEB3_ETHSTORAGE_WORKER_PATH].sort())
   })
 
   it('declares the protocol in its manifest as a site that offers a protocol would', async () => {
@@ -51,7 +52,7 @@ describe('the files of the built-in web3:// integration, pinned when the browser
 
   it('serves nothing from a changed file, and serves the pinned files under the sandbox every host page gets', async () => {
     const refused = await createHostHandler({ storage: embeddedStorage(changed(bundle, WEB3_SCRIPT_PATH)), bundleHash: bundle.bundleHash }, WEB3_ORIGIN)
-    for (const path of ['/index.html', WEB3_SCRIPT_PATH]) expect((await refused(request(path))).status, path).toBe(404)
+    for (const path of ['/index.html', WEB3_SCRIPT_PATH, WEB3_ETHSTORAGE_WORKER_PATH]) expect((await refused(request(path))).status, path).toBe(404)
     const serve = await createHostHandler({ storage: embeddedStorage(bundle), bundleHash: bundle.bundleHash }, WEB3_ORIGIN)
     const page = await serve(request('/index.html'))
     expect(page.status).toBe(200)
@@ -69,14 +70,25 @@ describe('the files of the built-in web3:// integration, pinned when the browser
   })
 })
 
-describe('the script the build makes from the source', () => {
-  it('is one file of its own that reaches no network by itself, and answers the vectors of the scheme file before it is pinned', async () => {
+describe('the scripts the build makes from the source', () => {
+  const REACHES = ['XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'RTCPeerConnection', 'WebTransport', 'SharedWorker']
+
+  it('is a page script that asks for the network in one place and starts one worker, and answers the vectors of the scheme file before it is pinned', async () => {
     const made = await builtinWeb3Bundle(ROOT)
     const source = made.files[WEB3_SCRIPT_PATH] ?? ''
     expect(source.length).toBeGreaterThan(1000)
-    for (const reach of ['fetch(', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'sendBeacon', 'importScripts', 'RTCPeerConnection', 'WebTransport', 'SharedWorker', 'new Worker(']) expect(source.includes(reach), `the script names ${reach}`).toBe(false)
+    for (const reach of REACHES) expect(source.includes(reach), `the script names ${reach}`).toBe(false)
+    expect(source.match(/new Worker\(/g)).toHaveLength(1)
+    expect(source).toContain(JSON.stringify(WEB3_ETHSTORAGE_WORKER_PATH))
+    expect(source).not.toContain('trusted')
     await checkWeb3Script(source)
     expect((await resolveVerifiedBundle(embeddedStorage(made), WEB3_ORIGIN)).ok).toBe(true)
+  }, 60_000)
+
+  it('is a worker that carries the KZG library and the trusted setup and can reach nothing at all', async () => {
+    const worker = (await builtinWeb3Bundle(ROOT)).files[WEB3_ETHSTORAGE_WORKER_PATH] ?? ''
+    expect(worker.length).toBeGreaterThan(100_000)
+    for (const reach of [...REACHES, 'fetch(', 'new Worker(']) expect(worker.includes(reach), `the worker names ${reach}`).toBe(false)
   }, 60_000)
 
   it('is refused by the build when what the page answers is not what the scheme file says', async () => {

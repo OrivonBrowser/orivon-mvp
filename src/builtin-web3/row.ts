@@ -7,6 +7,7 @@ import type { IntegrationCallContext } from '../contracts/index.js'
 import { createWeb3Client } from '../protocols/web3/client.js'
 import type { Web3Client } from '../protocols/web3/client.js'
 import { Web3Error } from '../protocols/web3/errors.js'
+import type { EthStorage } from '../protocols/web3/ethstorage/files.js'
 import type { Web3Mount } from '../protocols/web3/mount.js'
 import { wordsFor } from '../protocols/web3/words.js'
 import { chainOver } from './chain.js'
@@ -33,6 +34,8 @@ export interface RowOptions {
   /** Mints the id of a mount; the default is random. */
   readonly newMountId?: () => string
   readonly maxMounts?: number
+  /** How a file kept in EthStorage is read; without one, such a file answers that EthStorage files are off. */
+  readonly ethstorage?: EthStorage
 }
 
 function randomId (): string {
@@ -42,9 +45,9 @@ function randomId (): string {
 }
 
 /** The client of one call: Ethereum is read through the call's own `use`, and what the person's nodes are told is filed under it. */
-function clientFor (context: IntegrationCallContext): Web3Client {
+function clientFor (context: IntegrationCallContext, ethstorage: EthStorage | undefined): Web3Client {
   const chain = chainOver({ use: context.use })
-  return createWeb3Client({ chain, names: namesOver(chain) })
+  return createWeb3Client({ chain, names: namesOver(chain), ...(ethstorage === undefined ? {} : { ethstorage }) })
 }
 
 const text = (words: string): Uint8Array => new TextEncoder().encode(words)
@@ -73,7 +76,7 @@ export function createWeb3Row (options: RowOptions = {}): Web3Row {
     mount: async (context, scheme, name, _partition) => {
       served(scheme)
       context.progress('Asking your Ethereum nodes for the newest block')
-      const mounted = await clientFor(context).mount(String(name), { signal: context.signal })
+      const mounted = await clientFor(context, options.ethstorage).mount(String(name), { signal: context.signal })
       if (mounted.mount === null) return { mountId: null, identity: null, problem: mounted.problem, detail: mounted.detail }
       const mountId = newMountId()
       mounts.set(mountId, mounted.mount)
@@ -90,7 +93,7 @@ export function createWeb3Row (options: RowOptions = {}): Web3Row {
       const mount = typeof mountId === 'string' ? mounts.get(mountId) : undefined
       if (mount === undefined) throw refuse('not a mount of this protocol')
       try {
-        const answer = await clientFor(context).read(mount, String(path), String(query), Number(offset), Number(length), { signal: context.signal })
+        const answer = await clientFor(context, options.ethstorage).read(mount, String(path), String(query), Number(offset), Number(length), { signal: context.signal })
         return { status: answer.status, headers: answer.headers, size: answer.size, bytes: answer.bytes, end: answer.end }
       } catch (error) {
         if (!(error instanceof Web3Error) || error.code === 'aborted' || error.code === 'chain-unavailable') throw error

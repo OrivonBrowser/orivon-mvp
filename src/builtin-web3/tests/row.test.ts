@@ -154,9 +154,12 @@ describe('mount of a name (ERC-6821)', () => {
     expect(made.ethereum.names).toEqual([])
   })
 
-  it('refuses a name whose record names another chain or EthStorage, never opening it as a contract here', async () => {
+  it('refuses a name whose record names another chain, never opening it as a contract here', async () => {
     expect(await rig({ contracts, names: { 'site.eth': { contentcontract: `oeth:${MAIN}` } } }).mount('site.eth')).toMatchObject({ problem: 'unsupported' })
-    expect(await rig({ contracts, names: { 'site.eth': { contentcontract: `es-m:${MAIN}` } } }).mount('site.eth')).toMatchObject({ problem: 'unsupported' })
+  })
+
+  it('opens a name whose record names an EthStorage contract as the directory it names on Ethereum', async () => {
+    expect(await rig({ contracts, names: { 'site.eth': { contentcontract: `es-m:${MAIN}` } } }).mount('site.eth')).toMatchObject({ problem: null })
   })
 })
 
