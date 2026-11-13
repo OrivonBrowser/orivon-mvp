@@ -11195,3 +11195,17 @@ PT-OGP-2d-3  A new version that adds a contract the node does not bear out refus
   Evidence:  A screenshot of the message and of the integration's page, and the answer of step 4, on each system
   Status:    open
 ````
+### OGP-5b A page-hosted integration gets the page the person opens before the other calls waiting for it
+
+````
+PT-OGP-5b-1  A real name resolver that answers one lookup at a time serves a name the person opens before the lookups a site made and still waits for, on Windows and macOS
+  Added:     2026-11-13, OGP-5b, branch wip/int-OGP-5b
+  Check:     That while a real name resolver that answers one lookup at a time is busy with the lookups of a site the person let use names, a tab the person opens at another name of the resolver's namespace is answered after at most the few lookups the resolver already holds, not after every lookup the site made; and that every lookup of the site is still answered in the end
+  Why here:  The end-to-end spec holds the resolver's answers itself and reads the order the calls arrived in. Only a real resolver behind a real connection shows how long the wait for the few calls it holds is when its own pace is not the test's, and whether the loading screen of the opened name reads as one load of its own
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and a real name resolver installed for a namespace such as `.orv` (the Name Resolution list in orivon://settings/integrations). A Web3site the person lets use names (NAMES_0_1) whose page, on a button, looks up forty names of that namespace that do not exist and shows how many were answered
+  Steps:     1. Open the site, press Allow on this site when it asks to look up names, and press the button. 2. At once, in a new tab, type a name of the same namespace that the resolver knows and press Enter, timing it by a clock. 3. Read the loading screen of that tab. 4. Go back to the site's tab and wait until it shows how many lookups were answered
+  Expected:  Step 2: the name loads after the resolver has answered the few lookups it already held, within a small multiple of the time it needs for one, and not after all forty. Step 3: the screen lists the name's own steps and none says it waits for a place. Step 4: all forty lookups are answered, the last ones after the name has loaded
+  Failure:   A name that loads only after the forty lookups have been answered, a lookup of the site that is never answered or ends "too many calls", a screen that waits for a place, a word anywhere that tells the resolver which lookup was the person's
+  Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the count of step 4
+  Status:    open
+````

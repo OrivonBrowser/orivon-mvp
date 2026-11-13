@@ -17,7 +17,8 @@ import { nested, topLevel } from '../../standards/call-context.js'
 import type { CallContext, CallLane } from '../../standards/call-context.js'
 import { createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
-import { placesFor } from './channel-lane.js'
+import { withoutCcipRead } from './channel-ccip.js'
+import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
 import { createInboundStream, createOutboundStreams } from './channel-streams.js'
@@ -115,17 +116,6 @@ interface Pending {
 
 const codeOf = (error: unknown): OrivonErrorCode => isOrivonErrorLike(error) ? error.code : 'unavailable'
 
-/**
- * What an integration may ask of `ETH_NET_0_1.call`: never to follow an off-chain lookup. Reading the chain is free for any
- * consumer only while the node reaches nothing but the chain, and a lookup is an address the contract chose.
- */
-function withoutCcipRead (module: string | undefined, fn: string, args: readonly unknown[]): readonly unknown[] {
-  if (module !== 'ETH_NET_0_1' || fn !== 'call' || args.length === 0 || args.length > 3) return args
-  const options = args[2]
-  if (options !== undefined && (typeof options !== 'object' || options === null || Array.isArray(options))) return args
-  return [args[0], args[1] ?? 'latest', { ...(options as object | undefined), ccipRead: false }]
-}
-
 export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const { principal, router, doors, declared } = deps
   const now = deps.now ?? Date.now
@@ -136,6 +126,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const closing = new AbortController()
   const agentSteps = createAgentSteps(principal, deps.agent, deps.agentOf, closing.signal, now)
   const waiters = new Set<() => void>()
+  const turns = createPostingWindow()
   // Without a connection to wait on the host is young from the start; with one, calls wait until it settles and then for the window.
   let youngUntil = deps.connected === undefined ? opened + provideWaitMs : Infinity
   let provides: readonly string[] = []
@@ -191,13 +182,15 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (closed) throw fail('unavailable', 'the host is gone')
       if (target === undefined) throw fail('unavailable', 'the integration has not provided this code')
       if (request.signal.aborted) throw fail('closed', 'the call is no longer wanted')
-      if (pending.size >= placesFor(request.lane, MAX_IN_FLIGHT)) throw fail('limit', 'too many calls in flight on this host')
-      const id = nextId++
+      if (pending.size + turns.waiting() >= placesFor(request.lane, MAX_IN_FLIGHT)) throw fail('limit', 'too many calls in flight on this host')
+      let id = 0
       return await new Promise<unknown>((resolve, reject) => {
         const ended = new AbortController()
+        const turn = turns.turn(request.lane)
         let timer: ReturnType<typeof setTimeout> | undefined
         const finish: Pending['finish'] = (outcome) => {
-          if (!pending.delete(id)) return
+          if (!turn.end()) return
+          pending.delete(id)
           clearTimeout(timer)
           request.signal.removeEventListener('abort', onAbandoned)
           ended.abort()
@@ -207,7 +200,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
         const cancel = (error: unknown): void => {
           held.inbound?.fail(error)
           finish({ ok: false, error })
-          send({ type: 'cancel', id })
+          if (turn.posted()) send({ type: 'cancel', id })
         }
         const onAbandoned = (): void => { cancel(fail('closed', 'the call is no longer wanted')) }
         const held: Pending = {
@@ -225,14 +218,14 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
             return stream
           }
         }
-        pending.set(id, held)
         timer = setTimeout(() => { cancel(fail('timeout', 'the call took too long')) }, Math.max(0, request.deadlineAt - now()))
         timer.unref?.()
         request.signal.addEventListener('abort', onAbandoned, { once: true })
-        const call: ToIntegration = { type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt }
-        if (!send(call)) {
-          finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
-        }
+        turn.start(() => {
+          id = nextId++
+          pending.set(id, held)
+          if (!send({ type: 'call', id, code: target, fn: request.fn, args: [...request.args], depth: request.depth, deadlineAt: request.deadlineAt })) finish({ ok: false, error: fail('unavailable', 'the call could not be posted to the host') })
+        }, (error) => { finish({ ok: false, error }) })
       })
     })()
   }
@@ -490,6 +483,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       closed = true
       closing.abort()
       outStreams.closeAll()
+      turns.close(fail('unavailable', 'the host is gone'))
       for (const held of [...pending.values()]) {
         held.inbound?.fail(fail('unavailable', 'the host is gone'))
         held.finish({ ok: false, error: fail('unavailable', 'the host is gone') })
