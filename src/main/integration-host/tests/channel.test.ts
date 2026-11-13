@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { USE_LIMITS } from '../../../contracts/index.js'
 import { HOP_MARGIN_MS } from '../../../standards/call-context.js'
 import type { InboundCall } from '../channel.js'
-import { MAX_IN_FLIGHT, PROVIDE_WAIT_MS, REQUEST_BUCKET } from '../channel.js'
+import { MAX_IN_FLIGHT, PAGE_LANE_ROOM, PROVIDE_WAIT_MS, REQUEST_BUCKET } from '../channel.js'
 import { ETH, NET, NODE, OTHER_SITE, SITE, answersOf, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -201,14 +201,49 @@ describe('a call to the integration', () => {
     await expect(none.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
   })
 
-  it('keeps at most 32 calls in flight, and ends every one when the host exits', async () => {
+  it('keeps at most 24 calls that serve anything but a page the person opened in flight, and ends every one when the host exits', async () => {
     const r = rig()
     const calls = []
-    for (let index = 0; index < MAX_IN_FLIGHT; index++) calls.push((await ask(r)).settled)
+    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) calls.push((await ask(r)).settled)
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
     r.channel.close()
     for (const call of calls) await expect(call).rejects.toMatchObject({ code: 'unavailable' })
     await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'unavailable' })
+  })
+
+  it('keeps the other eight of its 32 places for the calls that serve a page the person opened, and no more than 32 in all', async () => {
+    const r = rig()
+    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) await ask(r)
+    await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
+    for (let index = 0; index < PAGE_LANE_ROOM; index++) await ask(r, { lane: 'page' })
+    await expect(r.channel.call(inbound({ lane: 'page' }))).rejects.toMatchObject({ code: 'limit' })
+    await expect(r.channel.call(inbound())).rejects.toMatchObject({ code: 'limit' })
+    expect(callsOf(r.sent)).toHaveLength(MAX_IN_FLIGHT)
+  })
+
+  it('gives a place back when a call that took one of the kept places ends', async () => {
+    const r = rig()
+    for (let index = 0; index < MAX_IN_FLIGHT - PAGE_LANE_ROOM; index++) await ask(r)
+    const pages = []
+    for (let index = 0; index < PAGE_LANE_ROOM; index++) pages.push(await ask(r, { lane: 'page' }))
+    r.channel.receive({ type: 'reply', id: pages[0]?.id ?? 0, ok: true, value: 1 })
+    await settle()
+    await ask(r, { lane: 'page' })
+    expect(callsOf(r.sent)).toHaveLength(MAX_IN_FLIGHT + 1)
+  })
+
+  it('sends the document the same message for a call that serves a page the person opened as for any other: nothing tells it which is which', async () => {
+    const r = rig()
+    const deadlineAt = Date.now() + 10_000
+    const other = await ask(r, { deadlineAt })
+    const page = await ask(r, { deadlineAt, lane: 'page', serves: { lane: 'page', onBehalfOf: 'load of site.fixturens' } })
+    const [first, second] = callsOf(r.sent)
+    expect(Object.keys(first ?? {}).sort()).toEqual(['args', 'code', 'deadlineAt', 'depth', 'fn', 'id', 'type'])
+    expect(Object.keys(second ?? {}).sort()).toEqual(['args', 'code', 'deadlineAt', 'depth', 'fn', 'id', 'type'])
+    expect({ ...second, id: 0 }).toEqual({ ...first, id: 0 })
+    expect(JSON.stringify(r.sent)).not.toMatch(/lane|page|fixturens/)
+    r.channel.receive({ type: 'reply', id: other.id, ok: true, value: 1 })
+    r.channel.receive({ type: 'reply', id: page.id, ok: true, value: 1 })
   })
 })
 

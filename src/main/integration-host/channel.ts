@@ -14,7 +14,7 @@ import { parseFromIntegration } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { nested, topLevel } from '../../standards/call-context.js'
-import type { CallContext } from '../../standards/call-context.js'
+import type { CallContext, CallLane } from '../../standards/call-context.js'
 import { createAgentSteps } from './channel-agent.js'
 import type { ChannelAgentDeps } from './channel-agent.js'
 import { linesOf, passLine } from './channel-progress.js'
@@ -24,6 +24,12 @@ import type { InboundStream, PreparedStream } from './channel-streams.js'
 
 /** Calls to the integration, and requests from it, in flight at once. */
 export const MAX_IN_FLIGHT = 32
+/**
+ * Of `MAX_IN_FLIGHT`, the places only a call that serves a page the person asked to open may take: the calls a site makes through the integration,
+ * and the lookups a page's own files cause, stop at the rest, so neither can leave the person's page without a place. Provisional: it follows
+ * `PAGE_LANE_IN_FLIGHT` of the router, and a measured count of a busy resolver's open calls would settle it.
+ */
+export const PAGE_LANE_ROOM = 8
 /** The requests (`use` and `call-code`) the integration may make: a burst, then a steady rate. */
 export const REQUEST_BUCKET = { capacity: 128, perSecond: 64 } as const
 /** How long a call waits, after the host came up (its port connected), for the document to provide the code. */
@@ -85,6 +91,8 @@ export interface InboundCall {
   readonly serves: CallContext
   /** Where main relays the lines the integration says of this call, when the call serves a page load someone may watch; without it, main drops them. Nothing of it is sent. */
   readonly progress?: LineSink
+  /** The call serves a page the person asked to open, so it may take the places kept for it. Never sent. */
+  readonly lane?: CallLane
 }
 
 export interface IntegrationChannel {
@@ -189,7 +197,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (closed) throw fail('unavailable', 'the host is gone')
       if (target === undefined) throw fail('unavailable', 'the integration has not provided this code')
       if (request.signal.aborted) throw fail('closed', 'the call is no longer wanted')
-      if (pending.size >= MAX_IN_FLIGHT) throw fail('limit', 'too many calls in flight on this host')
+      if (pending.size >= (request.lane === 'page' ? MAX_IN_FLIGHT : MAX_IN_FLIGHT - PAGE_LANE_ROOM)) throw fail('limit', 'too many calls in flight on this host')
       const id = nextId++
       return await new Promise<unknown>((resolve, reject) => {
         const ended = new AbortController()
