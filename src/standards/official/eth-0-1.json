@@ -373,6 +373,7 @@
                     "kind": "enum",
                     "values": [
                       "reverted",
+                      "no-status",
                       "check-failed",
                       "check-unreadable",
                       "not-mined",
@@ -486,6 +487,7 @@
                       "kind": "enum",
                       "values": [
                         "reverted",
+                        "no-status",
                         "check-failed",
                         "check-unreadable",
                         "not-mined",
