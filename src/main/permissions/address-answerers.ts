@@ -4,12 +4,15 @@ import { NAME_ROUTER, type DecisionRoute } from '../../protocols/name-router.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { SubsystemContext } from '../registry.js'
 
+/** The route of a website on no tunnel: the name front carries the sessions that follow the system, and asks the chain on the host's own road (`ask-route.ts`). */
+const FOLLOWS_SYSTEM = Object.freeze({ route: undefined })
+
 /** What `addressAnswerersOf` reads, each answer asked when used. */
 export interface AddressAnswererDeps {
   /** The rows the name router holds as having answered `host` with an address on `route` (`NameRouter.answeredBy`). */
   readonly answeredBy: (host: string, route: DecisionRoute) => readonly string[]
   readonly entries: () => readonly Pick<IntegrationEntry, 'id' | 'name'>[]
-  /** The route the front that carries `origin`'s requests asks on, undefined when that front decides no host (`RouteHub.askRouteOf`). */
+  /** The route the front that carries `origin`'s requests asks on, undefined when that front decides no host. */
   readonly askRouteOf: (origin: string) => { readonly route: DecisionRoute } | undefined
   /** The profile the website's own route entry calls for (`RouteHub.profileFor`). */
   readonly profileFor: (origin: string) => Profile | undefined
@@ -20,8 +23,8 @@ export interface AddressAnswererDeps {
 
 /**
  * The integrations that answered the host of a page with the address of its server, as the tab asked: each decision is filed under the route
- * of the front that carried the request. A tab with no tunnel choice is carried by its website's front; a tab with one by the profile that choice
- * gives the website. An installed app and a page the direct profile carries have no front that decides a host, so they name none.
+ * of the front that carried the request. A tab with no tunnel choice is carried by its website's front, or by the name front of the sessions that
+ * follow the system when the website is on no tunnel; a tab with one by the profile that choice gives the website. An installed app and a page the direct profile carries have no front that decides a host, so they name none.
  */
 export function addressAnswerersOf (deps: AddressAnswererDeps): (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[] {
   return (origin, webContentsId) => {
@@ -59,7 +62,7 @@ export function addressAnswerersFor (ctx: Pick<SubsystemContext, 'integrations' 
   return addressAnswerersOf({
     answeredBy: (host, route) => NAME_ROUTER.answeredBy(host, route),
     entries: () => ctx.integrations?.entries() ?? [],
-    askRouteOf: (origin) => ctx.routes?.hub.askRouteOf(origin),
+    askRouteOf: (origin) => ctx.routes?.hub.isRouted(origin) === true ? ctx.routes.hub.askRouteOf(origin) : FOLLOWS_SYSTEM,
     profileFor: (origin) => ctx.routes?.hub.profileFor(origin),
     isApp: (origin) => ctx.routes?.hub.isApp(origin) === true,
     choiceOfContents: tabChoiceOfContents

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { addressAnswerersOf } from '../address-answerers.js'
+import { addressAnswerersFor, addressAnswerersOf } from '../address-answerers.js'
 import type { AddressAnswererDeps } from '../address-answerers.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { DecisionRoute } from '../../../protocols/name-router.js'
 
 const ROW = 'https://resolver.example#names'
@@ -84,5 +85,24 @@ describe('addressAnswerersOf', () => {
   it('names nothing when the router holds no address answer for the host', () => {
     const { deps: d } = deps({ answeredBy: () => [] })
     expect(addressAnswerersOf(d)('https://www.example-web2.test')).toEqual([])
+  })
+})
+
+describe('addressAnswerersFor, over the browser\'s router and routes', () => {
+  const HOST = 'www.example-web2.test'
+  const hub = (routed: boolean): { isRouted: (origin: string) => boolean, askRouteOf: () => undefined, profileFor: () => undefined, isApp: () => boolean } =>
+    ({ isRouted: () => routed, askRouteOf: () => undefined, profileFor: () => undefined, isApp: () => false })
+  const ctx = (routed: boolean, entries: Array<{ id: string, name: string }>): Parameters<typeof addressAnswerersFor>[0] =>
+    ({ integrations: { entries: () => entries }, routes: { hub: hub(routed) } }) as unknown as Parameters<typeof addressAnswerersFor>[0]
+
+  it('names the rows the name front answered with an address for a website on no tunnel, which the front of the sessions that follow the system carries', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: ROW, state: 'on' }, { kind: 'engine', id: 'chromium', state: 'on' }] }])
+    try {
+      NAME_ROUTER.record(HOST, 'address', undefined)
+      expect(addressAnswerersFor(ctx(false, [{ id: ROW, name: 'Web2 names' }]))(`https://${HOST}`)).toEqual([{ row: ROW, name: 'Web2 names' }])
+      expect(addressAnswerersFor(ctx(false, [{ id: ROW, name: 'Web2 names' }]))('https://www.other-web2.test')).toEqual([])
+    } finally {
+      NAME_ROUTER.setGroups([])
+    }
   })
 })

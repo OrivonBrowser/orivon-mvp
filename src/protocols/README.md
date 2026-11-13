@@ -95,7 +95,8 @@ Nothing else decides it.
   and never another front's. A decision expires after a time to live and is forgotten, on every route, for every domain whose
   path changes. An `address` decision also keeps the integration rows that could have given the address (`answeredBy`): the
   rows of the host's group that were on above the engine row when the front decided, because an answer does not say which of
-  them gave it. The site sheet names them and the page is held to the lowest rating among them.
+  them gave it. The site sheet names them and the page is held to the lowest rating among them. Provisional: it is exact where a group has one such
+  row, and it ends when the chain's `address` outcome names the row that gave it.
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 
