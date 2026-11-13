@@ -87,6 +87,8 @@ export interface FixtureOptions {
   readonly nonces?: SiteNonces
   /** The name changes the browser is making, for the names caller's one transaction each; left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
+  /** Whether the grants a series is sent under cannot be read at all, as when the broker holds none. */
+  readonly grantUnread?: boolean
   /** The records of the series sites send; the wallet's own over the fixture's node when left out, and none at all when `null`. */
   readonly series?: SeriesStore | null
   /** The Crypto the person installed in place of the build's, when the registry's active Crypto of a code is one. */
@@ -221,7 +223,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
     ...(options.cryptos === undefined ? {} : { cryptos: options.cryptos }),
     ...(series === undefined ? {} : { series }),
-    seriesGranted: () => grant.held
+    ...(options.grantUnread === true ? {} : { seriesGranted: () => grant.held })
   }
   const wallet = createWalletProviders(providerDeps)
   const core = createWalletCoreProviders(providerDeps)

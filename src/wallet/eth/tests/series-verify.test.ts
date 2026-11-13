@@ -1,5 +1,5 @@
-import { hexToBytes } from '@noble/hashes/utils.js'
-import { serializeTransaction } from 'viem'
+import { bytesToHex, hexToBytes } from '@noble/hashes/utils.js'
+import { fromRlp, serializeTransaction, toRlp } from 'viem'
 import type { TransactionSerializable, TransactionSerializableEIP1559 } from 'viem'
 import { mnemonicToAccount, privateKeyToAccount } from 'viem/accounts'
 import { describe, expect, it } from 'vitest'
@@ -74,5 +74,16 @@ describe('signed bytes against the payload they were made from', () => {
     expect(await signedMatches(Uint8Array.from([...raw, 0]), payloadOf(FIELDS), main.address)).toBe(false)
     expect(await signedMatches(new Uint8Array(), payloadOf(FIELDS), main.address)).toBe(false)
     expect(await signedMatches(raw, Uint8Array.of(2, 1), main.address)).toBe(false)
+  })
+
+  it('are not that payload when an integer of them is spelled with a leading zero: the same fields and the same signer, in a spelling a reader may take and a node refuses', async () => {
+    const raw = await rawOf(FIELDS)
+    const list = fromRlp(`0x${bytesToHex(raw.subarray(1))}`, 'hex') as `0x${string}`[]
+    const spelled = (at: number): Uint8Array => {
+      const padded = list.map((item, index) => index === at ? `0x00${item.slice(2)}` as const : item)
+      return Uint8Array.from([raw[0] as number, ...hexToBytes(toRlp(padded).slice(2))])
+    }
+    expect(await signedMatches(raw, payloadOf(FIELDS), main.address)).toBe(true)
+    for (const at of [1, 4, 10, 11]) expect(await signedMatches(spelled(at), payloadOf(FIELDS), main.address), `item ${String(at)}`).toBe(false)
   })
 })

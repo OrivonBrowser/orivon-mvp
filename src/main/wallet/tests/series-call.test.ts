@@ -105,6 +105,17 @@ describe('a series that goes on after the call that asked', () => {
     expect(sent.map(nonceOf)).toEqual([0])
   })
 
+  it('sends nothing when the grant of the site cannot be read at all', async () => {
+    const fixture = await walletFixture({ grantUnread: true })
+    fixture.auto.answer = 'confirm'
+    const { sent } = watched(fixture)
+    const progress = await sendSeries(fixture, seriesOf([transfer(), call()]))
+    const ended = await untilEnds(fixture, progress.id)
+    expect(ended.state).toBe('cancelled')
+    expect(ended.steps.map((step) => [step.state, step.reason])).toEqual([['skipped', 'revoked'], ['skipped', null]])
+    expect(sent).toEqual([])
+  })
+
   it('sends nothing more when the browser quits, and answers null after a restart', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
@@ -141,6 +152,30 @@ describe('a series that goes on after the call that asked', () => {
     expect(sent).toEqual([])
     expect([...door.unsigned].sort()).toEqual([0, 1])
     expect(fixture.series?.kept(`${SITE}\n${SITE}`)).toBe(0)
+  })
+})
+
+describe('a call that ended while the key was in use', () => {
+  it('signs nothing more once the call that asked ended after the first signature', async () => {
+    const door = recordingDoor()
+    const fixture = await walletFixture({ nonces: door })
+    fixture.auto.answer = 'confirm'
+    const abandoned = new AbortController()
+    fixture.operate.mockRestore()
+    const real = fixture.account.accountOperate.bind(fixture.account)
+    let signed = 0
+    vi.spyOn(fixture.account, 'accountOperate').mockImplementation(async (...given) => {
+      const done = await real(...given)
+      signed += 1
+      if (signed === 1) abandoned.abort()
+      return done
+    })
+    const { sent } = watched(fixture)
+    expect(await codeOf(fixture.call('ETH_0_1', 'sendSeries', [seriesOf([transfer(), call(), call()])], { tab: fixture.newTab(1) }, abandoned.signal))).toBe('closed')
+    await settle()
+    expect(signed).toBe(1)
+    expect(sent).toEqual([])
+    expect([...door.unsigned].sort()).toEqual([0, 1, 2])
   })
 })
 

@@ -220,6 +220,10 @@ describe('what a step may carry', () => {
       core.call = async (code, fn, args, context) => await asked(code, fn, [{ ...(args[0] as object), steps: (args[0] as { steps: object[] }).steps.map((step) => ({ ...step, ...extra })) }], context)
       expect(await codeOf(fixture.call('ETH_0_1', 'sendSeries', [seriesOf([transfer(), call()])], { tab })), JSON.stringify(extra)).toBe('invalid')
     }
+    for (const extra of [{ from: ETH_ADDRESS_0 }, { nonce: 99 }, { maxFeePerGas: '0x1' }]) {
+      core.call = async (code, fn, args, context) => await asked(code, fn, [{ ...(args[0] as object), ...extra }], context)
+      expect(await codeOf(fixture.call('ETH_0_1', 'sendSeries', [seriesOf([transfer(), call()])], { tab })), `the series: ${JSON.stringify(extra)}`).toBe('invalid')
+    }
     core.call = asked
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
@@ -322,5 +326,14 @@ describe('who may ask for a series', () => {
     }
     expect(await codeOf(fixture.call('ETH_0_1', 'signTransactions', [[{ to: PAYEE_TWO, gas: 21_000, chainId: 1 }]], { tab }))).toBe('denied')
     expect(fixture.sheets).toEqual([])
+  })
+
+  it('is read and stopped by a site and by no browser caller, which is denied even an id it was never given', async () => {
+    const fixture = await walletFixture()
+    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL, NAMES_PRINCIPAL]) {
+      for (const fn of ['seriesStatus', 'seriesCancel']) {
+        expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, ['a'], { onBehalfOf: SITE, sender: 1 })), `${caller} ${fn}`).toBe('denied')
+      }
+    }
   })
 })
