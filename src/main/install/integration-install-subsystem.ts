@@ -33,7 +33,8 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { relaunchBrowser } from '../pages/app-domain.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
-import { verifierDnslinkValues, verifierNameOwner } from '../verifier/verifier-subsystem.js'
+import { verifierDnslinkValues, verifierEthRpc, verifierNameOwner } from '../verifier/verifier-subsystem.js'
+import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
@@ -77,6 +78,8 @@ export const integrationInstallSubsystem: Subsystem = {
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
+      // The contracts a name resolver declares are read through the person's own node, and only a proven answer counts.
+      chain: { provenRead: createEthProvenRead({ verifierEthRpc }) },
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.

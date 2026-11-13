@@ -158,6 +158,16 @@ sites are held to their figures all the same.
   forget of the site and an Only this time row's end take the figure with the row, and the integration's file names no figure. `record` keeps it only
   for a site, for an allowed group that is not metered itself, and as a whole daily budget (never no limit) of a metered group a module defines;
   a page's request cannot carry one. `rowOf` drops an entry it cannot use and keeps the row.
+- **The person sees it and changes it where the site is held.** The site's panel in Settings lists, for each integration that answers a group the
+  site holds and each metered group that integration holds, what the site has used through it against the figure it is held to
+  (`use.budgets.through(site, integration)`: `used` is `usedForRoot`, `budget` is `siteCapOf`, `set` is whether a figure exists and not the share,
+  `holderBudget` is what the share is taken of). A change is `use.budgets.changeThrough(site, code, group, dailyBudget)`, beside `change`: it puts the
+  figure on every row of the site that is not metered itself (`CodeGrantLedger.setThroughBudget`, which replaces the entry of the same metered group),
+  not on the first, because the largest figure among the rows applies and a lower one on one row would change nothing while a larger one stayed on
+  another. It validates again what main already validated (a whole daily budget, never no limit: a site through an integration is always capped), throws
+  `internal` for a holder that is not a site, is false for a code that is not the module's own, a group the module does not meter or a site that holds
+  no row to carry it, applies from the next call, keeps the day's use (the count is the meter's, not the grant's) and counts as a budget the person set
+  for a site. One figure serves every integration that spends the group for the site: each is held to it separately. Neither door is a transport's.
 - **A row without a figure reads as `unaskedShareOf`**: half of the holder's budget rounded down and at least one unit, or half of the default for a
   holder with no limit. That is the figure the box starts from, so allowing without touching it changes nothing, and the number a site was held to
   before figures were asked, so no row written earlier may spend more. A root that is not a site (an integration, an extension, a name's load) has no
@@ -165,7 +175,10 @@ sites are held to their figures all the same.
 - **A row of a root is the holder's file's, by hash.** `MeterRow.root` is `originHash` of the root, never the origin, so the file names no site that
   used an integration. The rows follow the totals and are capped apart from them (`MAX_ROOT_ROWS_PER_PRINCIPAL`, the newest kept, at read, at write
   and in memory), so a crowd of sites never costs the holder a total. A row whose `root` is not such a hash is dropped, never read as a total.
-- **Never listed.** `today()` (the report) and the integration's page read totals only; a row of a root is read by `usedForRoot` for the browser's
-  own check and nowhere else. A private window keeps them in memory with the rest, and forgetting the holder removes them with its file.
+- **Listed to the browser, not to a page.** `today()` and the integration's page read totals only, and no page learns a root. A row of a root is
+  read by `usedForRoot` for the browser's own check and the site's line, and by `rootsToday()` for the report, which finds the site of a hash among the
+  sites that hold a grant (`CodeGrantLedger.sitePrincipals`) to state its use against its figure (`readings()`, kind `site-through-integration`, with
+  `figure` `set` or `unasked`); a hash that matches no site, a forgotten site or a root that is not one, is stated against the share, and the reading
+  names neither. A private window keeps them in memory with the rest, and forgetting the holder removes them with its file.
 - **A refusal for a site's figure is the holder's refusal.** It counts in the holder's refused calls like a spent day, so the integration's page can show
   refused calls while its total is under its budget; the page does not say which site was refused.

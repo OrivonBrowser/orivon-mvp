@@ -6,6 +6,7 @@ import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { callsOf, ETH, NET, NODE, rig, SITE } from '../../integration-host/tests/channel-fakes.js'
 import type { Rig } from '../../integration-host/tests/channel-fakes.js'
+import { OTHER_LANE_WINDOW } from '../../integration-host/channel-lane.js'
 import { createIntegrationProvider } from '../integration-provider.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider, ProviderContext, StandardRouter } from '../standard-router.js'
@@ -72,6 +73,23 @@ describe('the provider of a page-hosted integration', () => {
     await asked
     expect(s.partiesSeen).toEqual([{ caller: SITE }])
     expect(JSON.stringify(s.page.sent)).not.toContain(SITE)
+  })
+
+  it('keeps the places of the host\'s channel that sites\' calls have not left for a call that serves a page the person opened, and posts that call before the sites\' calls waiting', async () => {
+    const s = setup()
+    const sites = ['https://a.example', 'https://b.example']
+    const fromSite = (site: string): Promise<unknown> => s.router.forBroker.call({ caller: site, depth: 1, deadlineAt: Date.now() + 10_000, code: NET, fn: 'getBlockHeight', args: [] }, never)
+    for (let index = 0; index < 12; index++) for (const site of sites) void fromSite(site)
+    await settle()
+    expect(callsOf(s.page.sent)).toHaveLength(OTHER_LANE_WINDOW)
+    // A site's call past the places that sites' calls hold, those waiting in main among them, is refused by the channel and walks on to the next provider.
+    await expect(fromSite('https://c.example')).resolves.toBe(99)
+    expect(callsOf(s.page.sent)).toHaveLength(OTHER_LANE_WINDOW)
+    void s.router.callInternal('internal:verifier', NET, 'getBlockHeight', [], { onBehalfOf: 'load of site.fixturens', provider: NODE, lane: 'page' })
+    await settle()
+    const sent = callsOf(s.page.sent)
+    expect(sent).toHaveLength(OTHER_LANE_WINDOW + 1)
+    expect(Object.keys(sent.at(-1) ?? {}).sort()).toEqual(['args', 'code', 'deadlineAt', 'depth', 'fn', 'id', 'type'])
   })
 
   it.each(['invalid', 'limit', 'timeout', 'denied', 'closed', 'notFound'] as const)('reaches the asker as unavailable when the integration reports %s, so the router walks on', async (reported) => {

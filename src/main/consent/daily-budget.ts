@@ -68,13 +68,29 @@ export function budgetAmount (unit: string, holder: BudgetHolder): QuestionAmoun
   return { value: start, min: MIN_DAILY_BUDGET, max: MAX_DAILY_BUDGET, before: 'Up to', after: `${unit} a day` }
 }
 
+/** An integration's name as the lines about a figure write it: whole when it fits `room` letters, else cut with an ellipsis in the last of them. */
+export function fitName (name: string, room: number): string {
+  const letters = [...name]
+  return letters.length <= room ? name : `${letters.slice(0, Math.max(0, room - 1)).join('').trimEnd()}\u2026`
+}
+
+/** The room the name of an integration has in a line of its own (`fitName`): what the words after a box may say. */
+export const NAME_ROOM = AMOUNT_WORDS
+
 /** The words after the box of a figure: the unit and the integration by its name, the name cut (with an ellipsis) to fit what a box may say. */
 export function throughWords (unit: string, name: string): string {
   const lead = `${unit} a day through `
-  const room = AMOUNT_WORDS - [...lead].length
-  const letters = [...name]
-  const fitted = letters.length <= room ? name : `${letters.slice(0, Math.max(0, room - 1)).join('').trimEnd()}\u2026`
-  return `${lead}${fitted}`
+  return `${lead}${fitName(name, AMOUNT_WORDS - [...lead].length)}`
+}
+
+/**
+ * What a line of a site's use through an integration says of its figure when the person never set one: that none was set, and what the site is
+ * held to instead, which is what `unaskedShareOf` makes of the integration's budget.
+ */
+export function throughNote (holderBudget: DailyBudget): string {
+  return holderBudget === NO_DAILY_LIMIT
+    ? 'You have not set a limit for this site, and the integration has none: it is held to half of the default daily limit.'
+    : 'You have not set a limit for this site: it is held to half of the integration\'s daily limit.'
 }
 
 /**

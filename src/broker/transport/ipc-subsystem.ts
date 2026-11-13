@@ -17,7 +17,7 @@ import { meterStorageFor } from '../grants/node-meter-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
 import { withoutIntegrationNames } from '../../main/route/integration-names.js'
-import { systemProxyFor } from '../../main/route/system-proxy.js'
+import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
@@ -115,7 +115,7 @@ export const brokerIpcSubsystem: Subsystem = {
       // that one is pointed at the tunnel's front and would always say "a
       // proxy", refusing every app the person left off the tunnel. It is one
       // question for every net capability, not an app-scoped one.
-      proxyConfigured: cachingProxyProbe(async (url) => await systemProxyFor(url)),
+      proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
       // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12).
       ownLoopbackPort: ownLoopbackPortCheck({
         verifier: loopbackPort,

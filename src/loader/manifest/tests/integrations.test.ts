@@ -33,6 +33,15 @@ const SAMPLES = {
   'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] }
 } as const satisfies Record<Integration['type'], Integration>
 
+// One contract of a name system as a declaration writes it.
+const CONTRACT = {
+  chainId: 1,
+  address: `0x${'11'.repeat(20)}`,
+  codeHash: `0x${'22'.repeat(32)}`,
+  namespace: '.sol',
+  functions: [{ signature: 'give(bytes32,address)', shape: 'give-name', args: [{ role: 'name', as: 'label-bytes32' }, { role: 'account' }], now: { signature: 'holderOf(bytes32)', args: ['name'], returns: 'address' } }]
+} as const
+
 const manifestWith = (fields: Record<string, unknown>): string => JSON.stringify({
   orivonApiVersion: 0, id: 'app.test', name: 'Test', version: '1.0.0', entry: 'index.html', capabilities: {}, ...fields
 })
@@ -180,7 +189,9 @@ describe('manifest.integrations: what is refused', () => {
     ['a hosting this build lacks', { ...SAMPLES['network-node'], hosting: 'cloud' }, 'integrations[0].hosting must be'],
     ['a held value this build lacks', { ...SAMPLES.account, descriptors: [{ ...SAMPLES.account.descriptors[0], key: { keyList: ['m/{*}'], held: 'vault' } }] }, 'key.held must be'],
     ['a tunnel kind this build lacks', { ...SAMPLES.tunnel, kinds: ['sctp'] }, 'integrations[0].kinds[0] must be "tcp" or "udp"'],
-    ['a record type this build lacks', { ...SAMPLES['data-gathering'], records: ['gopher'] }, 'is not a record type this Orivon defines']
+    ['a record type this build lacks', { ...SAMPLES['data-gathering'], records: ['gopher'] }, 'is not a record type this Orivon defines'],
+    ['a member of a contract this build lacks', { ...SAMPLES['name-resolution'], contracts: [{ ...CONTRACT, proxy: true }] }, 'integrations[0].contracts[0] has an unrecognised field: "proxy"'],
+    ['a shape this build lacks', { ...SAMPLES['name-resolution'], contracts: [withFunction({ shape: 'burn-name' })] }, 'integrations[0].contracts[0].functions[0].shape is not one this Orivon reads: "burn-name"']
   ])('skips an entry with %s, and loads the rest', (_label, entry, note) => {
     const result = read([entry, SAMPLES.dashboard])
     expect(result.integrations).toEqual([SAMPLES.dashboard])
@@ -327,3 +338,120 @@ describe('declarationHashOf', () => {
     expect(declarationHashOf({ ...SAMPLES.crypto, icon: 'a.png' })).not.toBe(declarationHashOf({ ...SAMPLES.crypto, icon: 'b.png' }))
   })
 })
+
+/** `CONTRACT` with its one function changed, or its other members. */
+function withFunction (over: Record<string, unknown>): Record<string, unknown> {
+  return { ...CONTRACT, functions: [{ ...CONTRACT.functions[0], ...over }] }
+}
+const resolverWith = (contracts: unknown): Record<string, unknown> => ({ ...SAMPLES['name-resolution'], contracts })
+const PROXIED = { ...CONTRACT, implementation: { address: `0x${'33'.repeat(20)}`, codeHash: `0x${'44'.repeat(32)}` } }
+
+describe('manifest.integrations: the contracts a name resolver declares', () => {
+  it('reads them back unchanged, with an implementation, a key and a value, and with no argument at all', () => {
+    const setter = { signature: 'set(bytes32,string,string)', shape: 'set-record', args: [{ role: 'name', as: 'label-bytes32' }, { role: 'key' }, { role: 'value', as: 'text' }], now: { signature: 'record(bytes32,string)', args: ['name', 'key'], returns: 'text' } }
+    const clearer = { signature: 'unset()', shape: 'clear-primary', args: [], now: { signature: 'primaryOf(address)', args: ['signer'], returns: 'name-string' } }
+    const unwrap = { signature: 'unwrap(uint256)', shape: 'unwrap', args: [{ role: 'token' }], nameOf: { signature: 'nameOf(uint256)', args: ['token'], returns: 'dns-name' } }
+    const entry = resolverWith([PROXIED, { ...CONTRACT, address: `0x${'55'.repeat(20)}`, functions: [setter, clearer, unwrap, { signature: 'ready(bytes32)', shape: 'prepare-wrap', args: [{ role: 'account' }] }] }])
+    expect(read([entry])).toEqual({ integrations: [entry], ignored: [] })
+  })
+
+  it('reads every shape, every part and every way of reading a name or a value', () => {
+    const shapes = ['claim-name', 'give-name', 'set-record', 'clear-record', 'set-manager', 'clear-manager', 'set-primary', 'clear-primary', 'prepare-wrap', 'wrap', 'unwrap']
+    for (const shape of shapes) expect(read([resolverWith([withFunction({ shape })])]).integrations, shape).toHaveLength(1)
+    for (const role of ['key', 'account', 'token']) expect(read([resolverWith([withFunction({ args: [{ role }] })])]).integrations, role).toHaveLength(1)
+    for (const as of ['label-bytes32', 'dns-name', 'name-string']) expect(read([resolverWith([withFunction({ args: [{ role: 'name', as }] })])]).integrations, as).toHaveLength(1)
+    for (const as of ['address', 'text', 'contenthash', 'bytes32']) expect(read([resolverWith([withFunction({ args: [{ role: 'value', as }] })])]).integrations, as).toHaveLength(1)
+    for (const returns of ['address', 'text', 'contenthash', 'bytes32', 'label-bytes32', 'dns-name', 'name-string']) {
+      expect(read([resolverWith([withFunction({ now: { signature: 'a(bytes32)', args: ['name'], returns } })])]).integrations, returns).toHaveLength(1)
+    }
+  })
+
+  it('leaves how many contracts and functions an install takes to the install, so its refusal says so in words', () => {
+    const five = ['11', '22', '33', '44', '55'].map((byte) => ({ ...CONTRACT, address: `0x${byte.repeat(20)}` }))
+    expect(read([resolverWith(five)]).integrations).toHaveLength(1)
+    const many = Array.from({ length: 20 }, (_, index) => ({ ...CONTRACT.functions[0], signature: `f${String(index)}(bytes32)` }))
+    expect(read([resolverWith([{ ...CONTRACT, functions: many }])]).integrations).toHaveLength(1)
+  })
+
+  it('declares the same hash whatever order the members came in, and the same as a declaration written by hand', () => {
+    const parsed = read([resolverWith([PROXIED])]).integrations?.[0] as Integration
+    const shuffled = { contracts: [{ functions: PROXIED.functions, implementation: { codeHash: PROXIED.implementation.codeHash, address: PROXIED.implementation.address }, namespace: '.sol', codeHash: PROXIED.codeHash, address: PROXIED.address, chainId: 1 }], namespaces: ['.sol'], name: 'Solana names', id: 'sol', type: 'name-resolution' } as Integration
+    expect(declarationHashOf(parsed)).toBe(declarationHashOf(resolverWith([PROXIED]) as unknown as Integration))
+    expect(declarationHashOf(read([shuffled]).integrations?.[0] as Integration)).toBe(declarationHashOf(parsed))
+  })
+
+  it.each([
+    ['contracts that are not a list', 'yes', 'integrations[0].contracts must be an array'],
+    ['contracts that are null', null, 'integrations[0].contracts must be an array'],
+    ['an empty list of contracts', [], 'integrations[0].contracts must not be empty when present'],
+    ['more contracts than a manifest may carry', Array.from({ length: 33 }, () => CONTRACT), 'integrations[0].contracts has 33 entries'],
+    ['a contract that is not an object', ['x'], 'integrations[0].contracts[0] must be an object'],
+    ['a chain that is not a whole number', [{ ...CONTRACT, chainId: 1.5 }], 'integrations[0].contracts[0].chainId must be a whole number from 1'],
+    ['a chain of zero', [{ ...CONTRACT, chainId: 0 }], 'chainId must be a whole number from 1'],
+    ['a chain written as text', [{ ...CONTRACT, chainId: '1' }], 'chainId must be a whole number from 1'],
+    ['an address in capitals', [{ ...CONTRACT, address: `0x${'AB'.repeat(20)}` }], 'integrations[0].contracts[0].address must be 0x and 40 lower-case hexadecimal digits'],
+    ['an address that is too short', [{ ...CONTRACT, address: `0x${'11'.repeat(19)}` }], 'address must be 0x and 40 lower-case hexadecimal digits'],
+    ['an address without its 0x', [{ ...CONTRACT, address: '11'.repeat(20) }], 'address must be 0x and 40 lower-case hexadecimal digits'],
+    ['an address that is not text', [{ ...CONTRACT, address: 17 }], 'address must be 0x and 40 lower-case hexadecimal digits'],
+    ['a code hash in capitals', [{ ...CONTRACT, codeHash: `0x${'AB'.repeat(32)}` }], 'codeHash must be 0x and 64 lower-case hexadecimal digits'],
+    ['a code hash of the address\'s length', [{ ...CONTRACT, codeHash: `0x${'22'.repeat(20)}` }], 'codeHash must be 0x and 64 lower-case hexadecimal digits'],
+    ['a code hash missing', [{ ...CONTRACT, codeHash: undefined }], 'codeHash must be 0x and 64 lower-case hexadecimal digits'],
+    ['an implementation with no code hash', [{ ...CONTRACT, implementation: { address: `0x${'33'.repeat(20)}` } }], 'implementation.codeHash must be 0x and 64 lower-case hexadecimal digits'],
+    ['an implementation address in capitals', [{ ...CONTRACT, implementation: { address: `0x${'3A'.repeat(20)}`, codeHash: `0x${'44'.repeat(32)}` } }], 'implementation.address must be 0x and 40 lower-case hexadecimal digits'],
+    ['an implementation that is not an object', [{ ...CONTRACT, implementation: 'x' }], 'implementation must be an object'],
+    ['every ending', [{ ...CONTRACT, namespace: '*' }], 'namespace must be a dot and a lower-case label'],
+    ['an ending with no dot', [{ ...CONTRACT, namespace: 'sol' }], 'namespace must be a dot and a lower-case label'],
+    ['an ending in capitals', [{ ...CONTRACT, namespace: '.SOL' }], 'namespace must be a dot and a lower-case label'],
+    ['an ending that is not ASCII', [{ ...CONTRACT, namespace: '.s\u00f6l' }], 'namespace must be a dot and a lower-case label'],
+    ['functions that are not a list', [{ ...CONTRACT, functions: {} }], 'functions must be an array'],
+    ['functions missing', [{ ...CONTRACT, functions: undefined }], 'functions is required'],
+    ['more functions than a manifest may carry', [{ ...CONTRACT, functions: Array.from({ length: 33 }, () => CONTRACT.functions[0]) }], 'functions has 33 entries'],
+    ['a function that is not an object', [{ ...CONTRACT, functions: [3] }], 'functions[0] must be an object'],
+    ['a signature with a space', [withFunction({ signature: 'give(bytes32, address)' })], 'functions[0].signature must be a function signature of at most 256 visible characters'],
+    ['a signature with a control character', [withFunction({ signature: 'give(bytes32)\n' })], 'functions[0].signature must be a function signature'],
+    ['a signature that is too long', [withFunction({ signature: `g(${'a'.repeat(300)})` })], 'functions[0].signature must be a function signature'],
+    ['a signature that is not text', [withFunction({ signature: ['give()'] })], 'functions[0].signature must be a function signature'],
+    ['a shape that is not text', [withFunction({ shape: 7 })], 'functions[0].shape must be a string'],
+    ['arguments that are not a list', [withFunction({ args: 'name' })], 'functions[0].args must be an array'],
+    ['an argument that is not an object', [withFunction({ args: ['name'] })], 'functions[0].args[0] must be an object'],
+    ['an argument with no part', [withFunction({ args: [{ as: 'label-bytes32' }] })], 'functions[0].args[0].role must be a string'],
+    ['a name with no way to read it', [withFunction({ args: [{ role: 'name' }] })], 'functions[0].args[0].as must be a string'],
+    ['a value with no way to read it', [withFunction({ args: [{ role: 'value' }] })], 'functions[0].args[0].as must be a string'],
+    ['a way to read an argument that has none', [withFunction({ args: [{ role: 'key', as: 'text' }] })], 'functions[0].args[0].as only goes with the parts "name" and "value"'],
+    ['more arguments than a function can have', [withFunction({ args: Array.from({ length: 9 }, () => ({ role: 'key' })) })], 'functions[0].args has 9 entries'],
+    ['a read that is not an object', [withFunction({ now: 'holderOf' })], 'functions[0].now must be an object'],
+    ['a read with no signature', [withFunction({ now: { args: ['name'], returns: 'address' } })], 'functions[0].now.signature must be a function signature'],
+    ['a read with arguments that are not a list', [withFunction({ now: { signature: 'a(bytes32)', args: 'name', returns: 'address' } })], 'functions[0].now.args must be an array'],
+    ['a read argument that is not text', [withFunction({ now: { signature: 'a(bytes32)', args: [1], returns: 'address' } })], 'functions[0].now.args[0] must be a string'],
+    ['a read that returns nothing', [withFunction({ now: { signature: 'a(bytes32)', args: ['name'] } })], 'functions[0].now.returns must be a string']
+  ])('refuses %s', (_label, contracts, reason) => {
+    expect(rejection([resolverWith(contracts)])).toContain(reason)
+  })
+
+  it.each([
+    ['a member of a contract this build lacks', [{ ...CONTRACT, proxy: true }]],
+    ['a member of an implementation this build lacks', [{ ...CONTRACT, implementation: { ...PROXIED.implementation, kind: 'beacon' } }]],
+    ['a member of a function this build lacks', [withFunction({ gas: 1 })]],
+    ['a member of an argument this build lacks', [withFunction({ args: [{ role: 'key', max: 8 }] })]],
+    ['a member of a read this build lacks', [withFunction({ now: { signature: 'a(bytes32)', args: ['name'], returns: 'address', block: 'latest' } })]],
+    ['a shape this build lacks', [withFunction({ shape: 'burn-name' })]],
+    ['a part this build lacks', [withFunction({ args: [{ role: 'deadline' }] })]],
+    ['a way to read a name this build lacks', [withFunction({ args: [{ role: 'name', as: 'namehash' }] })]],
+    ['a way to read a value this build lacks', [withFunction({ args: [{ role: 'value', as: 'bytes' }] })]],
+    ['a read argument this build lacks', [withFunction({ now: { signature: 'a(bytes32)', args: ['block'], returns: 'address' } })]],
+    ['an answer a read cannot be read as', [withFunction({ now: { signature: 'a(bytes32)', args: ['name'], returns: 'uint256' } })]]
+  ])('skips the entry, and loads the rest, for %s', (_label, contracts) => {
+    const result = read([resolverWith(contracts), SAMPLES.dashboard])
+    expect(result.integrations).toEqual([SAMPLES.dashboard])
+    expect(result.ignored).toHaveLength(1)
+    expect(result.ignored[0]).toMatch(/^integrations\[0\]\.contracts\[0\].*: skipped$/)
+  })
+
+  it('drops a declaration it refuses from a manifest an earlier build pinned, rather than the manifest', () => {
+    const pinned = parseManifest(manifestWith({ integrations: [resolverWith([{ ...CONTRACT, address: 'nope' }]), SAMPLES.dashboard] }), { pinned: true })
+    if (!pinned.ok) throw new Error(pinned.reason)
+    expect(pinned.manifest.integrations).toEqual([SAMPLES.dashboard])
+    expect(pinned.ignoredIntegrations).toEqual([expect.stringContaining('integrations[0].contracts[0].address must be 0x and 40 lower-case hexadecimal digits')])
+  })
+})
+

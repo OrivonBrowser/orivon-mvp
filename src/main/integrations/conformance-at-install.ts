@@ -1,9 +1,10 @@
 // What an install proves about the standard a site defines, and about the code an integration claims to provide, before
 // either is written: the module is the file the site declared, it is a valid module for that code, a WebAssembly decoder
-// it carries passes its own vectors in the decoder host, and an integration that provides a code passes the vectors of
-// the module that defines it. Nothing here writes; the caller installs what passed.
+// it carries passes its own vectors in the decoder host, an integration that provides a code passes the vectors of
+// the module that defines it, and the contracts a name resolver declares are the ones its node shows. Nothing here writes;
+// the caller installs what passed.
 import { createHash } from 'node:crypto'
-import type { Integration, StandardIntegration } from '../../contracts/index.js'
+import type { Integration, NameResolutionIntegration, StandardIntegration } from '../../contracts/index.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { providesOf } from '../../integrations/dependency-graph.js'
 import { runConformance } from '../../standards/conformance.js'
@@ -13,10 +14,16 @@ import { createStandardRegistry } from '../../standards/registry.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { validateModule } from '../../standards/validate-module.js'
 import { MAX_DECODER_BYTES, checkWasmLimits } from '../../standards/wasm-limits.js'
+import { checkCode } from '../../wallet/eth/code-walk.js'
+import { checkNameCallContracts } from '../../wallet/eth/name-call-check.js'
+import type { ClaimedContract } from '../../wallet/eth/name-call-check.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
 import { notRunnable } from './install-refusals.js'
+import { codeWhy, declarationWhy, subjectOf } from './name-call-words.js'
+import { SUPPORTED_CHAINS, readDeclared } from './name-call-reads.js'
+import type { NameChain } from './name-call-reads.js'
 import type { PageIntegration, StartedNode } from './node-hosting.js'
-import { componentStreams, conformanceFailed, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
+import { componentStreams, conformanceFailed, contractCodeRefused, contractDeclarationRefused, decoderFailed, decoderUnchecked, fileMissing, moduleHash, moduleInvalid, moduleWrongCode, nodeNotStarted, nodeNotStopped, nodeUnchecked } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
 
 /** The most bytes a module's file may have. Official ones are a few kilobytes. */
@@ -52,6 +59,10 @@ export interface ConformanceDeps {
    * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
    */
   readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
+  /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked, and the signing sheet checks them each time. */
+  readonly chain?: NameChain | undefined
+  /** The contracts the integrations already installed, and the ones installed before this in the same run, declare: a resolver may not declare one of them again. */
+  readonly claims?: readonly ClaimedContract[] | undefined
 }
 
 export type StandardCheck =
@@ -165,4 +176,25 @@ export async function checkNode (declaration: PageIntegration, deps: Conformance
     return { refusal: nodeNotStopped(name) }
   }
   return checked
+}
+
+/**
+ * The contracts a name resolver declares, held to what the declaration may claim and to what the person's node shows of each one. A
+ * declaration that fails refuses the install, with the contract and the reason in words. A node that does not answer, or answers without
+ * proof, within the deadline leaves them `unchecked`: they are installed, and the signing sheet checks them again each time. Never writes.
+ */
+export async function checkNameContracts (declaration: NameResolutionIntegration, deps: ConformanceDeps): Promise<{ readonly unchecked: number } | { readonly refusal: RunRefusal }> {
+  const { contracts, name } = declaration
+  if (contracts === undefined) return { unchecked: 0 }
+  const declared = checkNameCallContracts(contracts, declaration.namespaces, deps.claims ?? [], SUPPORTED_CHAINS)
+  if (!declared.ok) return { refusal: contractDeclarationRefused(name, subjectOf(contracts, declared), declarationWhy(declared.reason, declared.by)) }
+  const reads = deps.chain === undefined ? [] : await readDeclared(contracts, deps.chain, deps.files.origin)
+  let unchecked = 0
+  for (const [at, entry] of contracts.entries()) {
+    const verdict = deps.chain === undefined ? 'unread' : checkCode(entry, reads[at] ?? {})
+    if (verdict === 'unread') unchecked += 1
+    else if (verdict !== 'match') return { refusal: contractCodeRefused(name, subjectOf(contracts, { contract: at }), codeWhy(verdict)) }
+  }
+  if (unchecked > 0) console.warn(`[integrations] ${name}: ${String(unchecked)} of ${String(contracts.length)} declared contracts were installed unchecked, since the node gave no proven answer`)
+  return { unchecked }
 }

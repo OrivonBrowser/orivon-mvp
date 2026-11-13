@@ -109,25 +109,35 @@ group, `read` ("Read web pages as text", risk 5), and one function, `fetchText(u
       the reported address is the proxy's, so what a read reaches through it is what the proxy can reach, and the connection
       cannot be judged by its address. On this computer or a local network that is the person's own network: a name that answers
       a public address to the check and an inside one to the proxy would put a page of that network in the caller's hands. The
-      proxy is therefore judged in place of the connection. **Provisional:** a read is `unavailable`, before any request is made
-      and after the person's answer, while a proxy of the session's answer for the address is on this computer or a local
-      network. A proxy is inside when its host is a literal that is not a public unicast address in any spelling, `localhost`
-      and its labels, or a name that resolves to such an address, to none or not at all, by the same fence as an address of a
-      page; an entry that cannot be read is inside. The refusal is worded as the proxy's, so a person can change the setting,
-      and says nothing of the proxy itself.
+      proxy is therefore judged in place of the connection, or its lookup is taken out of the road:
+      - **With "Look up site addresses in Orivon, not in your proxy" off (the default)** a read is `unavailable`, before any
+        request is made and after the person's answer, while a proxy of the session's answer for the address is on this computer
+        or a local network. A proxy is inside when its host is a literal that is not a public unicast address in any spelling,
+        `localhost` and its labels, or a name that resolves to such an address, to none or not at all, by the same fence as an
+        address of a page; an entry that cannot be read is inside. The refusal is worded as the proxy's, so a person can change
+        the setting, and says nothing of the proxy itself.
+      - **With it on, and the read not leaving by a tunnel, the read is `pinned`**, whatever the proxy is: the relay looks each
+        name of the read up once (the address and each redirect), the fence judges every address that comes back, and the
+        request is made through the pinned endpoint the tab icon and the CCIP gateway use, which connects to the address pinned
+        for the host and port and to none other. The proxy is asked `CONNECT <address>:<port>` and never told the name, so
+        nothing it would look up is in the road and a proxy on this computer is not asked about. The endpoint reports the address
+        it connected to, never the proxy's, and a response that came from any other address than the pinned one is cancelled
+        unread, `unavailable` with the record's word `connected-inside`. A response that rides a connection an earlier request
+        opened makes no report and is read: the endpoint connects to pinned addresses alone. A hop it refuses (`unpinned`) or an
+        address that is not public ends the read with the words a read already has. Open: two reads of one host and port pinned
+        to different addresses at the same moment can fail closed, which refuses a read and never reads a wrong address.
       - **A script's answer is a list** (`PROXY host:port; DIRECT`). The session tries the entries in order and moves to the
-        next when one does not answer, so every proxy entry of the list is judged and one inside refuses the read, whichever
-        entry comes first. A list that starts with `DIRECT` is read as the server's own road and its connection is judged.
-      - **A proxy on a public host is let through**: its network is not the person's. A response that still reports an inside
-        address is refused as any, so a proxy name that changed its answer, or a script that answered differently for the
-        request than it did for the check, does not carry a page of the person's network. The road is asked for once, before the
-        request, and that one answer is used for the response.
+        next when one does not answer, so with the setting off every proxy entry of the list is judged and one inside refuses
+        the read, whichever entry comes first. A list that starts with `DIRECT` is read as the server's own road and its
+        connection is judged.
+      - **A proxy on a public host is let through** with the setting off: its network is not the person's. A response that
+        still reports an inside address is refused as any, so a proxy name that changed its answer, or a script that answered
+        differently for the request than it did for the check, does not carry a page of the person's network. The road is asked
+        for once, before the request, and that one answer is used for the response.
       - **A tunnel keeps the rule above**: the browser's own and a website's own are never asked about, since their front is on
-        this computer and their far end resolves the name.
-      - **What would settle it:** the owner's decision on whether a person whose proxy sits on their own network (a company's is
-        the case) may have pages read through it, and on how that person is asked. Until then the narrowest call holds, and the
-        named constant `READ_THROUGH_INSIDE_PROXY` (`src/main/standards/web-fetch/proxy-road.ts`), which is off, lets the open
-        road through, judged by nothing as a tunnel's is, when it is set.
+        this computer and their far end resolves the name. The setting does not change it.
+      - **The road is chosen in one place** and `orivon://report` counts the reads of the run by road (`server`, `proxied`,
+        `unjudged`, `inside-proxy`, `pinned`), above zero only: counts, never a website, an address or a url.
 - **Redirects are followed by the browser, never by the network stack.** The request is made with redirects handed back, each
   `Location` is judged as an address of its own, and a website the person was not asked about is asked about before it is
   followed. More than five is `unavailable`.
@@ -210,10 +220,6 @@ it is.
   Refuse all, which turns down the website and every other the site asks about until the browser closes. *Provisional:* no daily budget and no fixed cap on the
   websites a site asks about, as the language model code has a budget. What would settle it: a Web3site that reads many websites, and whether a person finds
   Refuse all enough to stop it (the practice test names the run).
-- **May a read go through a proxy on the person's own network?** Recommendation: not yet, as above. The cost is that a person
-  whose proxy is on this computer or a local network (a company's, a filtering one) cannot have a page read at all while it is
-  set. Opening it needs a way to say that the proxy is trusted with what the page reader asks, for one proxy and not for the
-  browser.
 - **Is 60 seconds enough for the first read?** It counts the time the person takes to answer.
 - **Should an installed AI agent be able to give the browser the person's own words?** Recommendation: not yet. The browser
   keeps the person's messages only of the agent that comes with the browser, so an installed agent asks for an address the

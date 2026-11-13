@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { FUNCTION_SKIPS, MAX_FUNCTIONS, readFunctions } from '../operation-functions.js'
+import { FUNCTION_SKIPS, MAX_FUNCTIONS, MAX_NAME_CALLS, NAME_CALL_SKIPS, readFunctions, readNameCalls } from '../operation-functions.js'
 import type { FunctionSkip } from '../operation-functions.js'
 
 const REGISTER = {
@@ -520,5 +520,64 @@ describe('the result is a copy', () => {
     const read = readFunctions(list)
     ;(list[0]?.['params'] as string[]).push('changed')
     expect(read.functions[0]?.params).toEqual(REGISTER.params)
+  })
+})
+
+describe('readNameCalls', () => {
+  const CALL = `sha256:${'0a'.repeat(32)}`
+  const OTHER = `sha256:${'f0'.repeat(32)}`
+
+  it('reads the hashes it is given, each once, in the order they are listed', () => {
+    expect(readNameCalls([OTHER, CALL, OTHER])).toEqual({ hashes: [OTHER, CALL], skipped: [] })
+  })
+
+  it('reads an absent field and an empty list as no hashes and no skip', () => {
+    expect(readNameCalls(undefined)).toEqual({ hashes: [], skipped: [] })
+    expect(readNameCalls([])).toEqual({ hashes: [], skipped: [] })
+  })
+
+  it.each([null, 'sha256', CALL, 7, true, { 0: CALL, length: 1 }, { hashes: [CALL] }])('ignores a field that is not a list: %j', (value) => {
+    expect(readNameCalls(value)).toEqual({ hashes: [], skipped: ['list-form'] })
+  })
+
+  it('reads 16 and ignores a list of 17 whole, even when every entry is well-formed', () => {
+    const many = (count: number): string[] => Array.from({ length: count }, (_, index) => `sha256:${index.toString(16).padStart(2, '0').repeat(32)}`)
+    expect(MAX_NAME_CALLS).toBe(16)
+    expect(readNameCalls(many(16)).hashes).toHaveLength(16)
+    expect(readNameCalls(many(17))).toEqual({ hashes: [], skipped: ['list-too-long'] })
+  })
+
+  it.each([
+    ['upper-case digits', `sha256:${'0A'.repeat(32)}`],
+    ['upper-case prefix', CALL.replace('sha256', 'SHA256')],
+    ['63 digits', CALL.slice(0, -1)],
+    ['65 digits', `${CALL}0`],
+    ['no prefix', CALL.slice('sha256:'.length)],
+    ['another prefix', CALL.replace('sha256', 'sha3')],
+    ['a 0x prefix', `0x${'0a'.repeat(32)}`],
+    ['a trailing line break', `${CALL}\n`],
+    ['a leading space', ` ${CALL}`],
+    ['a non-hex digit', `sha256:${'0g'.repeat(32)}`],
+    ['a number', 7],
+    ['null', null],
+    ['an object', { hash: CALL }],
+    ['a nested list', [CALL]]
+  ])('skips an entry that is %s, and keeps the entries around it', (_what, entry) => {
+    expect(readNameCalls([CALL, entry, OTHER])).toEqual({ hashes: [CALL, OTHER], skipped: ['entry-form'] })
+  })
+
+  it('says one word for each entry it skipped, and keeps the order it listed them in', () => {
+    expect(readNameCalls(['x', CALL, 'y', 3])).toEqual({ hashes: [CALL], skipped: ['entry-form', 'entry-form', 'entry-form'] })
+  })
+
+  it('has no word outside the list the log takes', () => {
+    expect([...NAME_CALL_SKIPS]).toEqual(['list-form', 'list-too-long', 'entry-form'])
+  })
+
+  it('shares nothing with the list it read', () => {
+    const list = [CALL]
+    const read = readNameCalls(list)
+    list.push(OTHER)
+    expect(read.hashes).toEqual([CALL])
   })
 })

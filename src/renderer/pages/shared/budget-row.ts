@@ -10,7 +10,7 @@ export interface BudgetTextOptions {
   readonly compact?: boolean
   /** What could not be done the last time, in words. */
   readonly problem?: string
-  /** A line of its own under the use, for a row that has something to say besides the numbers. */
+  /** A line of its own under the use, for a row that has something to say besides the numbers; main's own note on the row (`BudgetRow.note`) stands when the page gives none. */
   readonly note?: string
 }
 
@@ -38,11 +38,12 @@ export const budgetBoundsWords = (row: Pick<BudgetRow, 'min' | 'max'>): string =
 
 /** What a row says before its box: the words of the group, the day's use, the calls refused, and why the last change did not happen. */
 export function budgetText (row: BudgetRow, options: BudgetTextOptions = {}): HTMLElement {
+  const note = options.note ?? row.note
   return h('span', { className: 'budget-text' },
     options.compact === true ? null : h('span', { className: 'budget-words', textContent: row.words }),
     h('span', { className: 'budget-use muted', textContent: row.usage }),
     row.refusedWords === undefined ? null : h('span', { className: 'budget-refused problem', role: 'status', textContent: row.refusedWords }),
-    options.note === undefined ? null : h('span', { className: 'budget-note muted', textContent: options.note }),
+    note === undefined ? null : h('span', { className: 'budget-note muted', textContent: note }),
     options.problem === undefined ? null : h('span', { className: 'budget-problem problem', role: 'alert', textContent: options.problem }))
 }
 

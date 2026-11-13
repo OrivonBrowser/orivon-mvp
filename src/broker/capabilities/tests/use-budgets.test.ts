@@ -276,11 +276,14 @@ describe('a nested call: the share of the site it serves', () => {
     expect(ledger.refused(ASSISTANT, CODE, 'spend')).toBe(2)
   })
 
-  it('is never in what the page of the integration or a report reads', () => {
+  it('is never in what the page of the integration reads, and a report reads it as the site\'s use against its figure, naming neither', () => {
     const { use } = held(100)
     through(use, ROOT_A, 50)
     expect(use.budgets.holdings(ASSISTANT)).toEqual([{ code: CODE, group: 'spend', unit: 'tokens', budget: 100, used: 50, refused: 0 }])
-    expect(use.budgets.readings()).toEqual([{ kind: 'integration', code: CODE, group: 'spend', used: 50, budget: 100, refused: 0 }])
+    expect(use.budgets.readings()).toEqual([
+      { kind: 'integration', code: CODE, group: 'spend', used: 50, budget: 100, refused: 0 },
+      { kind: 'site-through-integration', code: CODE, group: 'spend', used: 50, budget: 50, refused: 0, figure: 'unasked' }
+    ])
     expect(JSON.stringify([use.budgets.holdings(ASSISTANT), use.budgets.readings()])).not.toMatch(/a\.eth|[0-9a-f]{64}/)
   })
 

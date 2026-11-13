@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mixOperation, NOT_RATED } from '../operation-mix.js'
+import { confirmedBy, mixOperation, NOT_RATED } from '../operation-mix.js'
 import type { ScoreFunction } from '../operation-functions.js'
 import type { Evaluation, ProviderVerdict } from '../score-provider.js'
 
@@ -97,5 +97,63 @@ describe('mixOperation', () => {
     expect(mix.named).toEqual({ name: 'Registrar', by: 'Kann' })
     expect(mixOperation([noScore('Attila')], []).named).toBeNull()
     expect(NOT_RATED.named).toBeNull()
+  })
+})
+
+describe('the name calls each provider confirms', () => {
+  const CALL = `sha256:${'0a'.repeat(32)}`
+  const OTHER = `sha256:${'f0'.repeat(32)}`
+  const confirming = (by: string, ...nameCalls: string[]): ProviderVerdict => judged(by, 3, false, { nameCalls })
+  const confirmation = (hash: string, ...verdicts: ProviderVerdict[]) => confirmedBy(hash, mixOperation(verdicts, []).providers)
+
+  it('carries the hashes a provider that judged the contract lists on its row, and nothing on a row that lists none', () => {
+    const mix = mixOperation([confirming('Attila', CALL, OTHER), judged('Kann', 3), noScore('Third')], [])
+    expect(mix.providers).toEqual([
+      { name: 'Attila', first: true, says: { level: 3 }, nameCalls: [CALL, OTHER] },
+      { name: 'Kann', first: false, says: { level: 3 } },
+      { name: 'Third', first: false, says: 'not-judged' }
+    ])
+  })
+
+  it('leaves the level, the functions and who is named exactly as they are without the list', () => {
+    const functions = [explaining('0xa9059cbb')]
+    const plain = mixOperation([judged('Attila', 2, false, { functions }), judged('Kann', 4)], [])
+    const listed = mixOperation([judged('Attila', 2, false, { functions, nameCalls: [CALL] }), judged('Kann', 4, false, { nameCalls: [OTHER] })], [])
+    expect({ ...listed, providers: [] }).toEqual({ ...plain, providers: [] })
+    expect(listed.providers.map((row) => row.says)).toEqual(plain.providers.map((row) => row.says))
+  })
+
+  it('is confirmed when the one provider the person uses lists the hash, and by whom', () => {
+    expect(confirmation(CALL, confirming('Attila', OTHER, CALL))).toEqual({ kind: 'confirmed', by: ['Attila'] })
+  })
+
+  it('is confirmed only when every provider lists it, and names them in the person\'s order', () => {
+    expect(confirmation(CALL, confirming('Attila', CALL), confirming('Kann', CALL, OTHER))).toEqual({ kind: 'confirmed', by: ['Attila', 'Kann'] })
+    expect(confirmation(CALL, confirming('Attila', CALL), confirming('Kann', OTHER))).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+    expect(confirmation(CALL, confirming('Attila', CALL), judged('Kann', 3))).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+  })
+
+  it('is unconfirmed when no provider is on, and when a provider that judged lists the hash of nothing', () => {
+    expect(confirmedBy(CALL, [])).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+    expect(confirmation(CALL, judged('Attila', 5))).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+    expect(confirmation(CALL, confirming('Attila', OTHER))).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+  })
+
+  it('is some-silent when a provider has no score for the contract or did not answer, however many others confirm', () => {
+    expect(confirmation(CALL, confirming('Attila', CALL), noScore('Kann'))).toEqual({ kind: 'dormant', why: 'some-silent' })
+    expect(confirmation(CALL, confirming('Attila', CALL), unreachable('Kann'))).toEqual({ kind: 'dormant', why: 'some-silent' })
+    expect(confirmation(CALL, noScore('Attila'))).toEqual({ kind: 'dormant', why: 'some-silent' })
+  })
+
+  it('is pending while a provider is still being asked, and unconfirmed rather than pending once one that judged has refused', () => {
+    expect(confirmation(CALL, confirming('Attila', CALL), pending('Kann'))).toEqual({ kind: 'dormant', why: 'pending' })
+    expect(confirmation(CALL, pending('Attila'), unreachable('Kann'))).toEqual({ kind: 'dormant', why: 'pending' })
+    expect(confirmation(CALL, confirming('Attila', OTHER), pending('Kann'))).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+  })
+
+  it('never reads a list a provider that did not judge could carry, and a hash that is not in the form is never listed', () => {
+    const row = (nameCalls: readonly string[]) => [{ name: 'Attila', first: true, says: 'no-answer' as const, nameCalls }]
+    expect(confirmedBy(CALL, row([CALL]))).toEqual({ kind: 'dormant', why: 'some-silent' })
+    expect(confirmedBy(CALL.toUpperCase(), [{ name: 'Attila', first: true, says: { level: 3 }, nameCalls: [CALL] }])).toEqual({ kind: 'dormant', why: 'unconfirmed' })
   })
 })

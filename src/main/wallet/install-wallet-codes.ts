@@ -18,7 +18,8 @@ import { balancesOverStandards } from './balances-source.js'
 import { createBitcoinLinks } from './bitcoin-link.js'
 import type { LinkPayer } from './bitcoin-link-plan.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
-import { createWalletProviders } from './code-providers.js'
+import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
+import type { WalletProvidersDeps } from './code-providers.js'
 import { createNameChangeBook } from './name-change-book.js'
 import { seatNameChanges } from './name-change-seat.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
@@ -117,7 +118,8 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   const nameChanges = createNameChangeBook()
   seatNameChanges(nameChanges)
-  const providers = createWalletProviders({ service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges })
+  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges }
+  const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 
   publishWalletReaders({ service, balances: balancesOverStandards(standards, deps.verifier, now) })
@@ -126,12 +128,12 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
 
   let turn: Promise<void> = Promise.resolve()
   const settle = async (): Promise<void> => {
-    for (const provider of providers) {
+    for (const { provider, core } of providers) {
       const code = provider.codes[0]
       if (code === undefined) continue
       const wanted = await service.available(code)
-      const held = standards.providers.held(code).some((candidate) => candidate.id === provider.id)
-      if (wanted && !held) standards.providers.add(provider)
+      const held = (core ? standards.providers.coreFor(code) : standards.providers.held(code)).some((candidate) => candidate.id === provider.id)
+      if (wanted && !held) standards.providers.add(provider, core ? { core: true } : {})
       else if (!wanted && held) standards.providers.remove(provider.id)
       else continue
       // A page that listens hears an Account come or go, though no connection row changed.

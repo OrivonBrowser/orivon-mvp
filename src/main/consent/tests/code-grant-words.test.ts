@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeGrantPlan, PlanCode, PlanGroup } from '../../../broker/use-contracts.js'
 import { codeGrantQuestion, describeCodeGrant, describeDeclaredCodes } from '../code-grant-words.js'
-import type { CodeFacts, FactsOf } from '../code-grant-words.js'
+import type { AnswererLine, CodeFacts, FactsOf } from '../code-grant-words.js'
 import { normaliseSpec } from '../../shell/question/question-spec.js'
 
 const group = (id: string, risk: number, extra: Partial<PlanGroup> = {}): PlanGroup => ({ id, words: `words of ${id}`, risk, section: 'read', alreadyGranted: false, ...extra })
@@ -145,6 +145,48 @@ describe('describeCodeGrant rows', () => {
       code('IPFS_0_1', [group('read', 2, { alreadyGranted: true })])
     ))
     expect(content.rows).toEqual([{ code: 'ETH_NET_0_1', group: 'broadcast' }])
+  })
+})
+
+describe('describeCodeGrant for a code keyed by namespace', () => {
+  const ENS = { name: "Orivon's ENS resolver", where: 'this computer', connection: { level: 2, by: 'Orivon' } } as const
+  const ALT = { name: 'Alt names', where: 'this computer', connection: 'not rated' } as const
+  const NOTE = "A name's ending picks who answers it, and a name system added later answers its own endings."
+  const names = (answerers: readonly AnswererLine[]): CodeFacts =>
+    ({ title: 'Names', icon: 'code-network', learns: { resolve: 'the names the site asks about' }, answeredBy: { resolve: answerers[0] === undefined ? undefined : ENS }, answerers: { resolve: answerers } })
+  const detailOf = (facts: CodeFacts): string | undefined => describeCodeGrant('bisq.eth', plan(code('NAMES_0_1', [group('resolve', 2)])), () => facts, plain).choices[0]?.detail
+
+  it('names each answerer with the endings it serves, in the router\'s order, then says that a name\'s ending picks it', () => {
+    expect(detailOf(names([{ ...ENS, endings: ['.eth'] }, { ...ALT, endings: ['.alt'] }]))).toBe([
+      "Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon",
+      'Answered by Alt names (this computer) for .alt · Connection not rated',
+      NOTE,
+      'What it learns: the names the site asks about'
+    ].join('\n'))
+  })
+
+  it('says the same note when one resolver answers, because a resolver added later answers its own endings under the same allowance', () => {
+    expect(detailOf(names([{ ...ENS, endings: ['.eth'] }]))).toBe(`Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon\n${NOTE}\nWhat it learns: the names the site asks about`)
+  })
+
+  it('writes a resolver with no endings of its own as every ending, and "*" as every other one', () => {
+    const lines = detailOf(names([{ ...ENS, endings: undefined }, { ...ALT, endings: ['.alt', '*'] }])) ?? ''
+    expect(lines).toContain("Answered by Orivon's ENS resolver (this computer) for every ending · Connection L2 · Orivon")
+    expect(lines).toContain('Answered by Alt names (this computer) for .alt and every other ending · Connection not rated')
+  })
+
+  it('says that nothing answers yet, with no note, when the group has no provider', () => {
+    const facts: CodeFacts = { title: 'Names', icon: 'code-network', learns: { resolve: 'the names the site asks about' }, answeredBy: {} }
+    expect(detailOf(facts)).toBe('No provider yet. You can choose one after allowing.\nWhat it learns: the names the site asks about')
+  })
+
+  it('draws a code that is not keyed by namespace as the one line it always was, whatever else the facts carry', () => {
+    expect(describe_(plan(code('ETH_NET_0_1', [group('read', 2)]))).choices[0]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
+  })
+
+  it('draws the same words in the first visit\'s rows', () => {
+    const rows = describeDeclaredCodes(plan(code('NAMES_0_1', [group('resolve', 2)])), () => names([{ ...ENS, endings: ['.eth'] }, { ...ALT, endings: ['.alt'] }]), plain, 5)
+    expect(rows[0]?.choice.detail).toContain("for .eth · Connection L2 · Orivon\nAnswered by Alt names (this computer) for .alt · Connection not rated\n" + NOTE)
   })
 })
 

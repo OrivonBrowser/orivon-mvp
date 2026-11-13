@@ -3,7 +3,7 @@
 import type { FetchRoute, LoadChoice, TunnelRoute } from '../protocol.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { NO_CHOICE } from './load-choice-of.js'
-import type { FixedLoad, FixedSites, ServedSites, SiteRecord, Sites } from './sites.js'
+import type { FixedLoad, FixedSites, ServedSites, SiteLane, SiteRecord, Sites } from './sites.js'
 
 /**
  * One `Sites` for each route, so a name a website in a tunnel's profile mounted is proved and read through that tunnel and is
@@ -25,12 +25,12 @@ export class RoutedSites implements ServedSites, FixedSites {
     return sites
   }
 
-  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    return await this.for(route).get(host, partition, retry, fresh, choice)
+  async get (host: string, partition: string | undefined, route?: FetchRoute, retry = false, fresh = false, choice: LoadChoice = NO_CHOICE, lane?: SiteLane): Promise<SiteRecord> {
+    return await this.for(route).get(host, partition, retry, fresh, choice, undefined, lane)
   }
 
-  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {
-    return await this.for(route).latest(host, partition, retry, choice)
+  async latest (host: string, partition: string | undefined, route?: FetchRoute, retry = false, choice: LoadChoice = NO_CHOICE, lane?: SiteLane): Promise<SiteRecord> {
+    return await this.for(route).latest(host, partition, retry, choice, lane)
   }
 
   async proveNow (host: string, partition: string, route?: FetchRoute, choice: LoadChoice = NO_CHOICE): Promise<SiteRecord> {

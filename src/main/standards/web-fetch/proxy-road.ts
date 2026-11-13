@@ -1,21 +1,17 @@
-// The road a page read leaves by, from the answer the session gives for the proxy of its address (`resolveProxy`, a script's list such as
-// `PROXY host:port; DIRECT`). A proxy resolves the name itself and connects, so what a read reaches through one is what the proxy can reach: when the
-// proxy sits on this computer or a local network that is the person's own network, and nothing of the page's address can be judged from here. This
-// judges the proxy's host with the fence every address of a read passes, and a read is refused before any request when one is inside. Electron-free:
-// the answer and the resolver are handed in by `install-web-fetch.ts`.
+// The road a page read leaves by. While the name relay runs a read is `pinned`: the relay looks the name up once, the fence judges every address, and the
+// request is made to the address that was judged, so what the session's proxy would do with a name is not in the road. Otherwise the road is told from the
+// answer the session gives for the proxy of its address (`resolveProxy`, a script's list such as `PROXY host:port; DIRECT`). A proxy resolves the name itself
+// and connects, so what a read reaches through one is what the proxy can reach: when the proxy sits on this computer or a local network that is the person's
+// own network, and nothing of the page's address can be judged from here. This judges the proxy's host with the fence every address of a read passes, and a
+// read is refused before any request when one is inside. Electron-free: the answer and the resolver are handed in by `install-web-fetch.ts`.
 import { checkUrl, type FenceHost } from '../../../protocols/verifier-host/url-fence.js'
 
 /**
- * Whether a read may go through a proxy that is on this computer or a local network. Provisional (owner question 7): off, so such a read is refused.
- * Setting it lets the open road through, judged by nothing, as a tunnel's is. The decision on reading a web page says what would settle it.
- */
-export const READ_THROUGH_INSIDE_PROXY = false
-
-/**
  * `server`: the response comes from the page's own server, whose address is judged. `proxied`: it comes from a proxy on a public host, whose network is
- * not the person's, so only a response from an inside address is refused. `unjudged`: a tunnel's front, or the open road. `inside-proxy`: refused.
+ * not the person's, so only a response from an inside address is refused. `unjudged`: a tunnel's front, or the open road of a test build. `inside-proxy`:
+ * refused. `pinned`: the name relay looked the name up, the address was judged, and the request is made to that address and no other.
  */
-export type ReadRoad = 'server' | 'proxied' | 'unjudged' | 'inside-proxy'
+export type ReadRoad = 'server' | 'proxied' | 'unjudged' | 'inside-proxy' | 'pinned'
 
 export type ProxyResolver = FenceHost['resolveHost']
 
@@ -58,7 +54,7 @@ async function isInside (host: string | undefined, resolveHost: ProxyResolver): 
  * the session moves to the next entry when one does not answer, so a read that depends on which of them is up is refused when any is inside. A list whose first
  * entry is `DIRECT` is the server's road, the one the session uses unless that connection fails.
  */
-export async function roadOf (answer: string | undefined, resolveHost: ProxyResolver, open: boolean = READ_THROUGH_INSIDE_PROXY): Promise<ReadRoad> {
+export async function roadOf (answer: string | undefined, resolveHost: ProxyResolver, open = false): Promise<ReadRoad> {
   const entries = answer === undefined ? [] : parseProxyAnswer(answer)
   const proxies = entries.filter((entry): entry is Extract<ProxyEntry, { direct: false }> => !entry.direct)
   if (proxies.length === 0) return 'server'
@@ -67,4 +63,21 @@ export async function roadOf (answer: string | undefined, resolveHost: ProxyReso
     if (await isInside(proxy.host, resolveHost)) return 'inside-proxy'
   }
   return entries[0]?.direct === true ? 'server' : 'proxied'
+}
+
+/** How a request leaves, as `ownRouteFor` says, and whether the name relay runs now. */
+export interface ReadWhere {
+  readonly route: 'ordinary' | 'tunnel' | 'direct'
+  readonly relayRuns: boolean
+}
+
+/**
+ * The road of one request of the page reader, the one place it is chosen. A tunnel's far end resolves the name, so its road is `unjudged`. While the relay runs
+ * and the request does not leave by a tunnel the road is `pinned`, and the session's proxy is not asked: the request goes to an address that was judged, so a
+ * proxy on this computer or a local network resolves nothing that is used. Otherwise it is `roadOf` the answer for the address; `open` is the open road of a test build.
+ */
+export async function readRoadOf (where: ReadWhere, proxyAnswer: () => Promise<string | undefined>, resolveHost: ProxyResolver, open = false): Promise<ReadRoad> {
+  if (where.route === 'tunnel') return 'unjudged'
+  if (where.relayRuns) return 'pinned'
+  return await roadOf(await proxyAnswer(), resolveHost, open)
 }

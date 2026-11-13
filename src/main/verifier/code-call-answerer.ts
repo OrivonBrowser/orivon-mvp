@@ -5,6 +5,8 @@
 // `resolve` of the names code main listed the resolver's row under, only a party that is a load (of that very name, for a resolver), a name only of
 // the namespace of the resolver it names (a name of a domain no group covers, for the row of `*`), and at most `MAX_OPEN_CODE_CALLS` calls at a time. The provider it names is the
 // only one asked: the router never walks on to another, the built-in resolver of a `.eth` name included, which would ask this host for the same name again.
+// A call may say it is in the page lane: it then takes one of the places the others may not, and the router still counts the lane apart, so a host that says it of every call
+// gains no more than the router gives the lane.
 
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
 import { spellHost } from '../../protocols/verifier-host/host-spelling.js'
@@ -20,6 +22,12 @@ type CodeReply = Extract<ToHost, { type: 'code-reply' }>
 
 /** The most calls the host may have waiting at once. */
 export const MAX_OPEN_CODE_CALLS = 64
+/**
+ * Of `MAX_OPEN_CODE_CALLS`, the places only a call in the page lane may take: the lookups a page's own files cause stop at the rest, so they cannot leave
+ * the load of a page the person opened without a place. Provisional: it follows `PAGE_LANE_IN_FLIGHT` of the router, and a measured count of the
+ * calls open during a busy page load would settle it.
+ */
+export const PAGE_LANE_OPEN_ROOM = 8
 
 const FORWARDED: ReadonlySet<string> = new Set<string>(CODE_CALL_FAILURES)
 
@@ -99,7 +107,7 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
       const resolving = isNamesCode(call.code)
       const name = resolving ? nameAsked(call) : undefined
       if (resolving ? name === undefined : call.code !== ETH_READONLY_CODE || !isOnBehalfOfLoad(call.onBehalfOf)) return refuse(id, 'denied')
-      if (open.size >= MAX_OPEN_CODE_CALLS) return refuse(id, 'limit')
+      if (open.size >= (call.lane === 'page' ? MAX_OPEN_CODE_CALLS : MAX_OPEN_CODE_CALLS - PAGE_LANE_OPEN_ROOM)) return refuse(id, 'limit')
       const provider = name === undefined ? providerOfNode(deps.providerOf(call.provider)) : providerOfResolver(deps.resolverOf(call.provider), name as string, call.code, deps.hasGroup)
       if (provider === undefined) return refuse(id, 'invalid')
       const router = deps.router()
@@ -120,7 +128,7 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
         open.delete(id)
         deps.reply(reply)
       }
-      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }) }).then(
+      router.callInternal('internal:verifier', call.code, call.fn, call.args, { onBehalfOf: call.onBehalfOf, provider, signal: controller.signal, ...(progress === undefined ? {} : { progress }), ...(call.lane === undefined ? {} : { lane: call.lane }) }).then(
         (value) => { finish({ type: 'code-reply', id, ok: true, value }) },
         (error: unknown) => { finish({ type: 'code-reply', id, ok: false, code: late ? 'timeout' : failureOf(error) }) }
       )
