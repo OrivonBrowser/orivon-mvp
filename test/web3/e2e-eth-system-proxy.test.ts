@@ -318,12 +318,15 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
   let proxy: LoggingProxy
   let socks: Socks5Fixture
   let ordinaryServer: Server
+  let offsitePage: Awaited<ReturnType<typeof startPageSite>>
   let running: Running
   let facts: { ordinary: Visit, eth: Visit, offsite: Visit, directEth: Visit, sessions: Record<string, Record<string, string>> }
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
-    proxy.serve('offsite.test:8080', 'off site via the proxy')
+    // The bridge that carries the environment's proxy asks it for a site by its name, so the off site's page comes through a tunnel.
+    offsitePage = await startPageSite('off site via the proxy')
+    proxy.tunnelTo('offsite.test:8080', offsitePage.port)
     ordinaryServer = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>ordinary via the tunnel</title><body>tunnel</body>') })
     await new Promise<void>((resolve) => { ordinaryServer.listen(0, '127.0.0.1', resolve) })
     socks = await startSocks5Fixture({ preferAuth: true, names: { 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer.address() as AddressInfo).port } } })
@@ -346,6 +349,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
     await socks.close()
     await new Promise<void>((resolve) => { ordinaryServer.close(() => { resolve() }); ordinaryServer.closeAllConnections() })
     await proxy.close()
+    await offsitePage.close()
   })
 
   it('an ordinary site goes through the tunnel, a website set to off through the system proxy', () => {
@@ -353,7 +357,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
     expect(socks.requests.some((request) => request.destination === 'ordinary.test'), 'the tunnel was asked for the ordinary site').toBe(true)
     expect(proxy.seen.filter((line) => line.includes('ordinary.test')), 'and the proxy was not').toEqual([])
     expect(facts.offsite.result).toBe('page')
-    expect(proxy.seen).toContain('GET http://offsite.test:8080/')
+    expect(proxy.seen).toContain('CONNECT offsite.test:8080')
   })
 
   it('a .eth name loads in the shared session, which the tunnel\'s front serves, and the proxy is never asked about it', () => {

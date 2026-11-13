@@ -12,6 +12,9 @@ import { asChromiumReads } from '../name-relay/relay-opener.js'
 import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { RefusalWord } from '../name-relay/relay-failures.js'
 
+/** The host a session's request is made to so that the bridge's sign-in is answered in advance (`../bridge-priming.ts`): the bridge refuses it, counts nothing and asks nobody, and no site has the name. */
+export const BRIDGE_PRIMING_HOST = 'priming.bridge.orivon.invalid'
+
 /** What the connection that met the sign-in is refused with, and the page of a plain http request shows. */
 export const BRIDGE_SIGN_IN = 'Your computer\'s proxy asks for a sign-in, which Orivon cannot pass on. This network now handles your proxy\'s sign-in itself: load the page again.'
 const NOT_REACHED = 'Orivon could not reach this site.'
@@ -64,6 +67,7 @@ export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarge
     const target = asChromiumReads(asked)
     if (target === undefined) return refuse(NOT_REACHED, 'refused')
     const { host } = target
+    if (host === BRIDGE_PRIMING_HOST) throw new FrontRefusal(403, NOT_REACHED)
     // An onion address is no name to ask a chain about or a proxy to carry: a hidden service is a tunnel's.
     if (isOnionHost(host)) return refuse(ONION_NEEDS_TOR, 'refused')
     if (deps.pathOf(host) === 'integration') return await through(async () => await deps.integration(target))

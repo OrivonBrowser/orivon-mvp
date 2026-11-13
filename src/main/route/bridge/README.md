@@ -37,6 +37,11 @@ address typed in full (an IP literal, which the person named and no resolver cho
 host of the same scheme to a proxy, which is an exception of its own list or script. Where the system sends ordinary hosts direct too, nothing marks a
 name as local, and where it cannot be asked the answer is no: any doubt fails closed. The rule is `createDirectAddresses`, with a test for each case.
 
+**What Chromium sends to no proxy, the bridge sends to none.** `<-loopback>` takes Chromium's own rule (`localhost`, `*.localhost`, the loopback and
+link-local addresses never go to a proxy) from the sessions, so that the bridge sees those requests, and `bypassesProxies` gives them back: the
+system is not asked about them and they are carried direct, as a page of the computer's own would have been. Asking would also tie them to the
+system session's answer, which is the launch's dead end for as long as a restarted network service has not been given its settings.
+
 **A connection through the computer's proxy is made by name.** Chromium would hand the proxy the name, and the proxy resolves it, so the bridge does
 the same (`byName`): it looks nothing up for a host a proxy carries, and a name that only the proxy can find, such as a company's internal site, opens.
 What the bridge never does is ask the proxy, or the system's script, about a name on the integration path: that name is the chain's.
@@ -46,6 +51,13 @@ answers a bridged `CONNECT` with is turned into a refusal in a fixed word, the c
 puts every session back on `{ mode: 'system' }` at once, so ordinary sites get Chromium's own sign-in prompt. A name on the integration path is
 then held, in the pending guard and the verifier name guard, with the page that says this network's proxy needs a sign-in
 (`../sign-in-hold.ts`). The mirror tries the bridge again at the next pass whose inputs differ from the ones it was carrying.
+
+**A request of main's own has its sign-in given in advance.** A page signs in to the bridge through the application's `login` event; `net.fetch`
+and `Session.fetch` raise none, so the bridge's 407 would end every request Orivon makes from main (an update check, a report, a score file)
+in a session set to it. Chromium keeps a proxy's credentials once it has them and sends them with every later request, so
+[`../bridge-priming.ts`](../bridge-priming.ts) makes one request in each session as it is set to the bridge, to a host the bridge refuses itself
+(`BRIDGE_PRIMING_HOST`: it asks no road, counts nothing, and no site has the name), and answers its challenge as a page's is answered. A request
+of main's own made in a session before that ends still meets the 407.
 
 **The bridge costs what any local proxy costs.** Chromium sends no HTTP/3 through a proxy that carries TCP only; it opens at most 32 connections at
 once to one proxy, where it would open up to 6 for each site and 256 in all; and Orivon's main process carries every byte of every site on it

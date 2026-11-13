@@ -269,6 +269,24 @@ describe('which sessions are on the composed script', () => {
     expect(countKinds([a, b, c].map(follow.kindOf)).bridge).toBe(2)
   })
 
+  it('gives a session the bridge\'s sign-in once it is set to the bridge, and a session set to any other config none', async () => {
+    const bridge: SystemProxyConfig = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41000', proxyBypassRules: '<-loopback>' }
+    const order: string[] = []
+    let config: SystemProxyConfig = bridge
+    const follow = createSystemFollow<Fake>({
+      config: () => config,
+      isBridge: (candidate) => candidate === bridge,
+      set: async (session) => { order.push(`set ${session.name}`) },
+      prime: async (session) => { order.push(`prime ${session.name}`) },
+      kept: () => false,
+      inTurn: async (_session, work) => { await work() }
+    })
+    await follow.changed([fake('a')])
+    config = MIRRORED
+    await follow.changed([fake('b')])
+    expect(order).toEqual(['set a', 'prime a', 'set b'])
+  })
+
   it('does not set a session again to the composed script it already has, without comparing the script\'s text', async () => {
     const sets: string[] = []
     let config: SystemProxyConfig = SCRIPT

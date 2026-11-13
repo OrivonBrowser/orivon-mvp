@@ -84,6 +84,11 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy Orivon doe
 
         const ordinary = await visitReporting(app, chrome, ORDINARY, `${TUNNELLED_TITLE} /`, 40_000)
         check(`an ordinary site opens through the proxy, which was asked for it by its name (${JSON.stringify(ordinary)}; ${JSON.stringify(proxy.seen)})`, ordinary.result === 'page' && proxy.seen.includes('CONNECT ordinary.test:8080'))
+        const own = await app.evaluate(async ({ net }, url) => {
+          const response = await net.fetch(url).catch((error: unknown) => String(error))
+          return typeof response === 'string' ? response : `${String(response.status)} ${await response.text()}`
+        }, ORDINARY)
+        check(`a request of main's own is carried too, the bridge's sign-in having been given in advance (${own})`, own.startsWith('200') && own.includes(TUNNELLED_TITLE))
         check('and the proxy was never asked about the name', proxy.seen.every((line) => !line.includes('fixturens') && !line.includes('.eth')))
 
         const carried = await reportedMirror(app, chrome)

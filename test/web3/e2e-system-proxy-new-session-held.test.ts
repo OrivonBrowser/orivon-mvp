@@ -59,9 +59,12 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** Opens `partition` with its first proxy setting slowed by `delayMs` (none for 0), asks it for `url` at once, and returns a record that fills in when the request ends. */
+/**
+ * Opens `partition` with its first proxy setting slowed by `delayMs` (none for 0), loads `url` in a page of it at once, and returns a record that fills in
+ * when the load ended. A page is what asks, since a request of main's own cannot sign in to the bridge that carries the environment's proxy.
+ */
 async function requestInNewSession (partition: string, url: string, delayMs: number): Promise<number> {
-  return await app.evaluate(async ({ session }, call) => {
+  return await app.evaluate(async ({ session, WebContentsView }, call) => {
     const sink = globalThis as { __orivonDevProxySetDelayMs?: number, __heldRequests?: Record<string, { startedAt: number, settled: { at: number, outcome: string } | undefined }> }
     sink.__heldRequests ??= {}
     sink.__orivonDevProxySetDelayMs = call.delayMs
@@ -71,8 +74,15 @@ async function requestInNewSession (partition: string, url: string, delayMs: num
     sink.__orivonDevProxySetDelayMs = 0
     const record: { startedAt: number, settled: { at: number, outcome: string } | undefined } = { startedAt: Date.now(), settled: undefined }
     sink.__heldRequests[call.partition] = record
-    target.fetch(call.url).then(async (response) => { record.settled = { at: Date.now(), outcome: `status ${String(response.status)} ${(await response.text()).trim()}` } },
-      (error: unknown) => { record.settled = { at: Date.now(), outcome: String(error) } })
+    const contents = new WebContentsView({ webPreferences: { session: target } }).webContents
+    let status = 0
+    contents.on('did-navigate', (_event, _url, code) => { status = code })
+    contents.once('did-fail-load', (_event, _code, description) => { record.settled ??= { at: Date.now(), outcome: description } })
+    contents.once('did-finish-load', () => {
+      contents.executeJavaScript('document.body.innerText').then((text: string) => { record.settled ??= { at: Date.now(), outcome: `status ${String(status)} ${text.trim()}` } },
+        (error: unknown) => { record.settled ??= { at: Date.now(), outcome: String(error) } })
+    })
+    contents.loadURL(call.url).catch(() => {})
     return record.startedAt
   }, { partition, url, delayMs })
 }

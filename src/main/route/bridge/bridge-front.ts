@@ -15,7 +15,7 @@ import type { DirectLookup } from '../name-relay/relay-opener.js'
 import type { UpstreamOptions } from '../name-relay/upstream.js'
 import { createBridgeOpener } from './bridge-opener.js'
 import type { BridgeCounts } from './bridge-counts.js'
-import { createDirectAddresses } from './direct-addresses.js'
+import { bypassesProxies, createDirectAddresses } from './direct-addresses.js'
 
 export interface BridgeFrontDeps {
   /** The table, the chain's answers and the verifier's listener, as every front that carries integration-path hosts has them. */
@@ -52,7 +52,8 @@ export async function startBridgeFront (deps: BridgeFrontDeps): Promise<BridgeFr
   const { counts } = deps
   const integration = createNameFrontOpen({ shared: deps.shared, systemAnswer: deps.systemAnswer, engineAnswer: deps.engineAnswer, lookupDirect: deps.lookupDirect, counts: counts.front, ...(deps.upstream === undefined ? {} : { upstream: deps.upstream }) })
   const ordinary = createRelayCarrier({
-    systemAnswer: deps.systemAnswer,
+    // What Chromium never sends to a proxy it does not send to the computer's either, whatever the system's answer: the sessions' `<-loopback>` brought those requests here.
+    systemAnswer: async (url) => bypassesProxies(url) ? 'DIRECT' : await deps.systemAnswer(url),
     lookupDirect: deps.lookupDirect,
     directAddresses: createDirectAddresses({ systemAnswer: deps.systemAnswer }),
     // The proxy is handed the name, as Chromium would hand it: Orivon looks nothing up for a host that goes through one.

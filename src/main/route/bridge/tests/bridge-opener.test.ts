@@ -10,7 +10,7 @@ import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from '../../front.js'
 import type { FrontTarget } from '../../front.js'
 import { RelayRefusal } from '../../name-relay/relay-failures.js'
 import type { RefusalWord } from '../../name-relay/relay-failures.js'
-import { BRIDGE_SIGN_IN, createBridgeOpener } from '../bridge-opener.js'
+import { BRIDGE_PRIMING_HOST, BRIDGE_SIGN_IN, createBridgeOpener } from '../bridge-opener.js'
 import type { BridgeCounting } from '../bridge-opener.js'
 
 const INTEGRATION_HOST = 'site.orv'
@@ -70,6 +70,12 @@ describe('the road a bridge gives each host', () => {
     await open(targetOf('Site.Orv', 443, 'https://Site.Orv/'))
     await open(targetOf('[::1]', 80, 'http://[::1]/'))
     expect(calls).toEqual([{ road: 'ordinary', host: '127.0.0.1' }, { road: 'integration', host: 'site.orv' }, { road: 'ordinary', host: '::1' }])
+  })
+
+  it('refuses the host a session is primed with, asking no road and counting nothing', async () => {
+    const { open, calls, counted, signedIn } = rig()
+    expect((await refusalOf(open(targetOf(BRIDGE_PRIMING_HOST, 80, `http://${BRIDGE_PRIMING_HOST}/`)))).status).toBe(403)
+    expect({ calls, counted, signedIn }).toEqual({ calls: [], counted: [], signedIn: [] })
   })
 
   it('refuses an onion address before the table or the road is asked, even where the table puts it on the integration path', async () => {

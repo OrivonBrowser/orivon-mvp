@@ -140,6 +140,18 @@ describe('any other host', () => {
     expect(counts.reading().ordinary).toEqual({ carried: 1, direct: 1 })
   })
 
+  it('connects a loopback address straight whatever the system answers, as Chromium would have, and does not ask the system about it', async () => {
+    const echo = await startEcho()
+    const proxy = await startConnectProxy({ byName: true })
+    const { front, systemAsked, counts } = await rig({ answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+    const { status, socket } = await connectThrough(front, `127.0.0.1:${String(echo.port)}`)
+    expect(status).toBe('HTTP/1.1 200 Connection Established')
+    expect(await echoed(socket)).toBe('ping')
+    expect(proxy.seen).toEqual([])
+    expect(systemAsked).toEqual([])
+    expect(counts.reading().ordinary).toEqual({ carried: 1, direct: 1 })
+  })
+
   it('refuses a name that is not the computer\'s own when every address it resolves to is this computer\'s, and dials nothing', async () => {
     const echo = await startEcho()
     const { front, counts } = await rig({ answer: 'DIRECT', direct: ['127.0.0.1'] })

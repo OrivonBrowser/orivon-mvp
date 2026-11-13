@@ -41,6 +41,22 @@ async function isExcepted (target: FrontTarget, systemAnswer: DirectAddressesDep
   }
 }
 
+/**
+ * Whether Chromium sends a request for `url` to no proxy whatever the setting says: `localhost`, `*.localhost`, and the loopback and link-local
+ * addresses. The bridge's `<-loopback>` takes that rule from the sessions so that it sees these requests, which it must then carry as Chromium would.
+ */
+export function bypassesProxies (url: string): boolean {
+  let host: string
+  try {
+    host = new URL(url).hostname.replace(/^\[|\]$/g, '').replace(/\.$/, '').toLowerCase()
+  } catch {
+    return false
+  }
+  if (host === 'localhost' || host.endsWith('.localhost')) return true
+  if (isIP(host) === 4) return host.startsWith('127.') || host.startsWith('169.254.')
+  return isIP(host) === 6 && (host === '::1' || /^fe[89ab]/.test(host))
+}
+
 export function createDirectAddresses (deps: DirectAddressesDeps): DirectAddresses {
   return async (target, found) => {
     const dialled = dialledAddresses(found)

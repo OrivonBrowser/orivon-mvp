@@ -3,7 +3,7 @@
 
 import { describe, expect, it } from 'vitest'
 import type { FrontTarget } from '../../front.js'
-import { createDirectAddresses } from '../direct-addresses.js'
+import { bypassesProxies, createDirectAddresses } from '../direct-addresses.js'
 
 const PUBLIC = '93.184.216.34'
 const OTHER_PUBLIC = '93.184.216.35'
@@ -94,5 +94,19 @@ describe('the addresses a bridge dials for a host the computer sends direct', ()
   it('never dials an address it was not given', async () => {
     const { dial } = rig({ 'https://example.com/': 'PROXY proxy.corp:3128' })
     expect(await dial(targetOf('intranet'), [])).toEqual([])
+  })
+})
+
+describe('the hosts Chromium sends to no proxy', () => {
+  it('are localhost, its subdomains, and the loopback and link-local addresses, in any spelling the URL parser gives them', () => {
+    for (const url of ['http://localhost/', 'https://LOCALHOST:8443/', 'http://app.localhost/', 'http://localhost./', 'http://127.0.0.1:8080/', 'http://127.1.2.3/', 'http://[::1]/', 'http://169.254.10.20/', 'http://[fe80::1]/']) {
+      expect(bypassesProxies(url), url).toBe(true)
+    }
+  })
+
+  it('are not any other host, address or text', () => {
+    for (const url of ['http://example.com/', 'http://localhost.example.com/', 'http://10.0.0.1/', 'http://192.168.1.1/', 'http://128.0.0.1/', 'http://[2001:db8::1]/', 'http://intranet/', 'not a url']) {
+      expect(bypassesProxies(url), url).toBe(false)
+    }
   })
 })

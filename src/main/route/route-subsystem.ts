@@ -35,6 +35,7 @@ import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
 import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
 import { holdNewSession } from './session-hold.js'
+import { createBridgePrimer } from './bridge-priming.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { setMirrorStatusSource } from './proxy-mirror/mirror-status.js'
 import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
@@ -140,6 +141,7 @@ export const routeSubsystem: Subsystem = {
     const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host), onSignIn: () => { proxyMirror?.signIn() } })
     // What a script of Orivon's own is composed under: the name front's port and the router's sets, none while the front does not listen.
     const nameRouting = createNameFeed({ router: NAME_ROUTER, frontPort: () => integrationFronts.nameFront()?.port, launchSuffixes: () => BUILTIN_ADDRESSES.routedSuffixes() })
+    const primeBridge = createBridgePrimer(net, answerRouteChallenge)
     const routes = createRouteService({
       integrationOpen: integrationFronts.tunnel,
       store,
@@ -182,8 +184,7 @@ export const routeSubsystem: Subsystem = {
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? startProxy ?? { mode: 'system' },
         composedConfig: () => proxyMirror?.composedConfig(),
-        bridgeConfig: () => proxyMirror?.bridgeConfig(),
-        isBridge: (config) => proxyMirror?.isBridge(config) === true,
+        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, prime: async (made) => { await primeBridge(made as Session) } },
         ...(startProxy === undefined ? {} : { startProxy }),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,

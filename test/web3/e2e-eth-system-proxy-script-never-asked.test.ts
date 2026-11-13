@@ -96,7 +96,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     // The control first: an ordinary site makes the script run with its host, and the script says so, which shows the log sees what the script does.
     const control = await visitReporting(app, chrome, ORDINARY, 'never loads', 8_000)
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
-    const plain = await visitReporting(app, chrome, 'http://fixture.eth/', 'verified fixture')
+    // A title the page would never have: the tab still shows the name's own page, and a title that matched it would be read as the plain request having loaded.
+    const plain = await visitReporting(app, chrome, 'http://fixture.eth/', 'plain page shown')
     const fromMain = await app.evaluate(async ({ net }) => { try { const response = await net.fetch('https://fixture.eth/'); return `status ${String(response.status)}` } catch (error) { return String(error) } })
     await stopNetLog(app)
     facts = {

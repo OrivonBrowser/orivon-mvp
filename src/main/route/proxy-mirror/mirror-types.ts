@@ -58,8 +58,6 @@ export interface ProxyMirror {
   routingOf: (config: SystemProxyConfig) => NameRouting | undefined
   /** The system's manual settings as a plain copy (their exceptions are what the name relay reads), or `config()` where there is none. */
   copiedConfig: () => SystemProxyConfig
-  /** The bridge's config the sessions are set to now, or undefined when they are not on the bridge. */
-  bridgeConfig: () => SystemProxyConfig | undefined
   /** Whether `config` is the one that points a session at the bridge, whichever port it had. */
   isBridge: (config: SystemProxyConfig) => boolean
   /** The computer's proxy asked the bridge for a sign-in, which Orivon does not pass on: the sessions go back to `{ mode: 'system' }` at once, and the bridge is tried again only once the settings or Chromium's answers differ from what they were. */
