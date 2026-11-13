@@ -36,6 +36,17 @@ describe('checkNameContracts: what the node shows of each contract', () => {
     expect(await checkNameContracts(resolverOf([behindProxy()]), over(proxied()))).toEqual({ unchecked: 0 })
   })
 
+  it('reads a slot the node answers without its leading zeros as the word it is', async () => {
+    const node = nodeOver(proxied())
+    const trimmed = async (fn: string, args: readonly unknown[], options: ProvenReadOptions): Promise<ProvenRead> => {
+      const answer = await node.read(fn, args, options)
+      if (fn !== 'getStorageAt' || !(answer.value instanceof Uint8Array)) return answer
+      const first = answer.value.findIndex((byte) => byte !== 0)
+      return { ...answer, value: first < 0 ? new Uint8Array() : answer.value.slice(first) }
+    }
+    expect(await checkNameContracts(resolverOf([behindProxy()]), { files, registry, chain: { provenRead: trimmed } })).toEqual({ unchecked: 0 })
+  })
+
   it('refuses a proxy with a beacon, whatever else is true of it', async () => {
     const outcome = await checkNameContracts(resolverOf([behindProxy()]), over(proxied(`0x${'44'.repeat(20)}`)))
     expect(codeOf(outcome)).toBe('contract-code')
@@ -169,6 +180,25 @@ describe('checkNameContracts: a node that does not prove an answer', () => {
       return await node.read(fn, args, options)
     }
     expect(codeOf(await checkNameContracts(resolverOf([describing(held)]), { files, registry, chain: { provenRead: slowAfterCode, deadlineMs: 50 } }))).toBe('contract-code')
+  })
+
+  it('stops the reads a deadline cut off, so a node that is slow does not go on working for an install that has gone on', async () => {
+    quiet()
+    const signals: AbortSignal[] = []
+    const silent = async (_fn: string, _args: readonly unknown[], options: ProvenReadOptions): Promise<ProvenRead> => { signals.push(options.signal); return await new Promise<never>(() => {}) }
+    await checkNameContracts(resolverOf([describing(held)]), { files, registry, chain: { provenRead: silent, deadlineMs: 20 } })
+    expect(signals.length).toBeGreaterThan(0)
+    expect(signals.every((signal) => signal.aborted)).toBe(true)
+  })
+
+  it('leaves a proxy slot unchecked when the node answered it at another block than the code', async () => {
+    quiet()
+    const node = nodeOver({ [REGISTRY]: held })
+    const later = async (fn: string, args: readonly unknown[], options: ProvenReadOptions): Promise<ProvenRead> => {
+      const answer = await node.read(fn, args, options)
+      return fn === 'getStorageAt' ? { ...answer, block: 101 } : answer
+    }
+    expect(await checkNameContracts(resolverOf([describing(held)]), { files, registry, chain: { provenRead: later } })).toEqual({ unchecked: 1 })
   })
 
   it('refuses a mismatch in a later contract though an earlier one was unread', async () => {

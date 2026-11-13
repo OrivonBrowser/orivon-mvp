@@ -11155,3 +11155,43 @@ PT-OGP-1-1  A site's question for names lists Orivon's ENS resolver and an insta
   Evidence:  A screenshot of the install question and of the names question, and the report of the provider that answered each name
   Status:    open
 ````
+### OGP-2d An integration's declared contracts are checked at install: a forged one refuses the install, and the question says what it reads
+
+````
+PT-OGP-2d-1  A resolver that declares a real contract is added after the browser's own Ethereum node bore its code out, and one wrong digit in the code hash refuses the install, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a name resolver whose declaration lists a deployed Ethereum contract (its address, the hash of the code the address holds and the functions it names) installs after one question that says it reads calls to that contract, and that the same declaration with a single digit of the code hash changed refuses the whole install in words that say the code is not the code it names
+  Why here:  The specs answer from a fixture node whose answers are never proven, so they show the contracts installed unchecked and never a match against a chain. Only the browser's own light client on a real connection shows that the code of a real address is read, hashed and compared, and that a read it could not prove is never taken as a match
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, with the Ethereum network on its built-in light client. A site that offers a name resolver for an ending of its own whose declaration lists one deployed contract of Ethereum mainnet: its address, `codeHash` the keccak-256 of the code a block explorer shows for it, and two functions whose signatures are in that code. A second copy of the site whose only difference is one digit of `codeHash`
+  Steps:     1. Open the first site and read the install question before pressing Add to browser. 2. Press Add to browser, then open the integration in orivon://settings/integrations and read its page. 3. Remove the integration. 4. Open the second site and read what the browser says
+  Expected:  Step 1: a row that reads "Reads calls to 1 contract on Ethereum for <ending> names, once your Web3 Score providers check it", marked Required and low risk. Step 2: the integration is added and its page lists the same row. Step 4: no question and nothing added, and a message that the resolver was not added, naming the contract by its shortened address and saying its code is not the code it names
+  Failure:   A question without the row; an install of the second site; a message that names no contract or no reason; an install of the first site that refuses; a refusal that arrives only after the light client has taken longer than a minute
+  Evidence:  A screenshot of the question, of the integration's page and of the message, with the lines of the log that name the reads, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-2  A resolver whose contracts cannot be read is added unchecked with the same question, and the browser says so once in its log, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That when the browser's own Ethereum node cannot answer in time (its connection blocked), a resolver that declares an honest contract is still added, with the same question as when the node answers, and that the log says in one line that the contracts were installed unchecked
+  Why here:  The spec's node is a stub that fails at once. Only a real node whose peers are blocked by the system's firewall shows how long the install waits before it goes on, and that nothing of what was unread counts as a match or as a refusal
+  Setup:     The first site of PT-OGP-2d-1 and a system firewall rule that blocks the browser's Ethereum light client traffic (or the computer's internet with the site already fetched from a kept copy)
+  Steps:     1. Open the site and note the time. 2. Read the install question and press Add to browser. 3. Note the time the integration was added and read the log lines of the install
+  Expected:  Step 2: the question has the row for the contracts, as in PT-OGP-2d-1. Step 3: the integration is added within about twelve seconds of pressing the button, and the log holds one line that says one of one declared contracts was installed unchecked, since the node gave no proven answer
+  Failure:   A refusal for code that was never read; no line in the log; more than one line; an install that waits longer than a minute; the install question changing its words because the node was out
+  Evidence:  The two clock readings, a screenshot of the question and the log lines, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-3  A new version that adds a contract the node does not bear out refuses the update and leaves the old version, in words about an update, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a site whose resolver is added serves a new version that serves another ending and declares a second contract whose code hash is not the code at its address, and that the update is refused with a message that says the integration was not updated, and that the first version keeps answering its ending
+  Why here:  The update's question and its refusal are drawn in one window size on Linux, with a fixture node. Only a real window shows that the refusal reads whole where the update question would have been, and only a real node shows that the old version is untouched by a check that reads and never writes
+  Setup:     PT-OGP-2d-1 passed for the first site; the same site then publishes a version that adds a second ending and a second deployed contract of Ethereum mainnet with a wrong `codeHash`
+  Steps:     1. Open the site again, or press Check for updates on the integration's page. 2. Read the message. 3. Open the integration's page and read its endings. 4. Look up a name of the first ending
+  Expected:  Step 2: a message that says the resolver was not updated, so nothing of the site was, naming the second contract by its shortened address and saying its code is not the code it names. Step 3: the first ending only. Step 4: the name is answered as before
+  Failure:   An update question for a version the check refuses; a message that says "not added" for an update; a second ending listed on the page; the first ending no longer answering
+  Evidence:  A screenshot of the message and of the integration's page, and the answer of step 4, on each system
+  Status:    open
+````
