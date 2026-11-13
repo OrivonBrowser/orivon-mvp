@@ -313,7 +313,7 @@ is dropped and its ports are closed. The types and their validators are in
   source said. Where several resolvers answer one namespace, the core names the one it asks and heads each line with that resolver's name.
 - **The page the person opens has room in every count that bounds a call to a resolver, and the integration is told nothing of it.** A name's
   lookup is made by the verifier host for a page, a frame or a file, and a page can name as many slow names as it likes. The host marks the
-  lookup it makes for a tab's own document, and only that, with the lane `page` on its `code-call` message, and main keeps room for that lane
+  lookup it makes for a tab's own document (or for the loader's first look at the tab's origin, which reaches the host first), and only that, with the lane `page` on its `code-call` message, and main keeps room for that lane
   in each of the three counts that refuse a lookup: the host's 64 open calls (others stop at 56), the router's calls in flight to one provider
   (16 for the others, 8 more for the lane, a call made inside a lane's call keeping it), and this channel's 32 places (others stop at 24). The
   provider hands the channel the lane through the context main hands out, which never leaves main; the `call` message to the document carries
