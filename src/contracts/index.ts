@@ -14,9 +14,9 @@
 // surface is disposable; this interface is not.
 //
 // Reading order for someone new: errors -> handles -> manifest -> embed ->
-// integrations -> capability-api -> app -> trust -> mark -> standards -> pay -> integration-host -> devices. Those are
-// the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./mark.ts, ./integrations.ts and ./ipc.ts
-// hold its runtime values, and this file re-exports all of them.
+// integrations -> account-descriptors -> integration-protocols -> capability-api -> app -> trust -> mark -> standards ->
+// pay -> integration-host -> devices. Those are the product surface; ./limits.ts, ./standards.ts, ./pay.ts, ./mark.ts,
+// ./integrations.ts and ./ipc.ts hold its runtime values, and this file re-exports all of them.
 
 export type { OrivonErrorCode, OrivonError } from './errors.js'
 
@@ -65,13 +65,8 @@ export type { EmbedCapability } from './embed.js'
 export type {
   IntegrationType,
   IntegrationHosting,
-  IntegrationNet,
   IntegrationUse,
   IntegrationBase,
-  AccountAlgorithm,
-  AccountKey,
-  AccountContext,
-  AccountDescriptor,
   AccountIntegration,
   CryptoIntegration,
   AddressListIntegration,
@@ -94,11 +89,19 @@ export type {
   SearchIntegration,
   LinkSchemeIntegration,
   AiAgentIntegration,
-  ProtocolIntegration,
   Integration,
   IntegrationWidget
 } from './integrations.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS } from './integrations.js'
+
+export type {
+  AccountAlgorithm,
+  AccountKey,
+  AccountContext,
+  AccountDescriptor
+} from './account-descriptors.js'
+
+export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
 
 export type {
   Orivon,
