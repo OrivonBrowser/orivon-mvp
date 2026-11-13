@@ -16,6 +16,8 @@ import { launchPhase, startRig } from '../web3/app-update-support.js'
 const ENS = "Orivon's ENS resolver"
 const ENGINE = 'Chromium'
 const HEADING = 'Names ending .eth'
+const REFUSED = 'The certificate was not issued by an authority this computer trusts.'
+const KEPT = 'Orivon has changed how it checks this name since this computer last did, and this computer keeps its earlier answer until Orivon is restarted.'
 const PAGES = {
   control: { 'index.html': '<!doctype html><meta charset="utf-8"><title>control fixture</title><body>served by the verifier</body>' },
   engine: { 'index.html': '<!doctype html><meta charset="utf-8"><title>engine fixture</title><body>never shown</body>' }
@@ -52,9 +54,22 @@ it('refuses the run\'s certificate for a host the table puts on the engine path:
       check('ENS moved below Chromium, which now answers the .eth names first', await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify([ENGINE, ENS])))
 
       await clickAddressBarRetrying(chrome, 'https://engine.eth/')
-      check('the name the engine takes is refused for the certificate the verifier shows', await waitFor(async () => await sheetSays(app) === 'engine.eth: The certificate was not issued by an authority this computer trusts.', 60_000))
+      check('the name the engine takes is refused for the certificate the verifier shows', await waitFor(async () => await sheetSays(app) === `engine.eth: ${REFUSED}`, 60_000))
       check('no title of that page was ever shown', (await waitForTab(chrome, { title: 'engine fixture' }, 3_000)).ok === false)
       check(`the gateway was never asked for its content (${String(rig.gateway.requests.length)} requests)`, !rig.gateway.requests.some((request) => request.includes(rig.gateway.roots['engine']!)))
+
+      await clickAddressBarRetrying(chrome, 'https://control.eth/')
+      check('the name that opened before the move does not open from the verifier now that the engine answers .eth first', (await waitForTab(chrome, { title: 'control fixture' }, 8_000)).ok === false)
+
+      const again = await openIntegrations(app, chrome, '/type/name-resolution')
+      await group(again, HEADING).locator('.irow', { hasText: ENS }).locator('.drag-grip').focus()
+      await again.keyboard.press('Alt+ArrowUp')
+      check('ENS moved back above Chromium', await waitFor(async () => JSON.stringify(await namesUnder(again, HEADING)) === JSON.stringify([ENS, ENGINE])))
+      await clickAddressBarRetrying(chrome, 'https://engine.eth/')
+      check('the name the engine refused is refused still, and the sheet says the computer kept its earlier answer, which only a restart drops', await waitFor(async () => await sheetSays(app) === `engine.eth: ${REFUSED} ${KEPT}`, 60_000))
+      check('no title of that page was shown after the move back either', (await waitForTab(chrome, { title: 'engine fixture' }, 3_000)).ok === false)
+      await clickAddressBarRetrying(chrome, 'https://control.eth/')
+      check('the name that opened at first opens again, judged by the run\'s certificate', (await waitForTab(chrome, { title: 'control fixture' }, 60_000)).ok)
       expect(await noNativeDialogs(app)).toEqual([])
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     } finally {

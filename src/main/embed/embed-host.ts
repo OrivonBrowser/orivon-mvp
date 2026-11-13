@@ -16,7 +16,8 @@ import type { Broker } from '../../broker/broker-contracts.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
-import { requestPartition, withLoadChoice, withPartition, withRoute } from '../verifier/partition.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition, withRoute } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
@@ -149,7 +150,11 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   // page's own origin, never trusted from the request itself.
   // Every https request comes here and the integration path is asked for each: it changes while the browser runs, and Electron fixes a filter when it is registered.
   embedSession.webRequest.onBeforeSendHeaders({ urls: ['https://*/*'] }, (details, callback) => {
-    if (!BUILTIN_ADDRESSES.onIntegrationPath(new URL(details.url).hostname)) { callback({ requestHeaders: details.requestHeaders }); return }
+    const host = new URL(details.url).hostname
+    if (!BUILTIN_ADDRESSES.onIntegrationPath(host)) { callback({ requestHeaders: details.requestHeaders }); return }
+    // This session's front is the name front for an app on no route, which files its decisions on the host's own road, and an app's route's front for a routed app, which files none:
+    // a host the front answered with an address or for the engine is a third party's server, and carries none of the verifier's marks.
+    if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, isRouted(appOrigin) ? undefined : NAME_ROUTER.decisionOf(host, undefined))) { callback({ requestHeaders: withoutVerifierMarks(details.requestHeaders) }); return }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame

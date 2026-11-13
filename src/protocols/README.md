@@ -93,7 +93,8 @@ Nothing else decides it.
   the front travels in, or none for the name front, the relay and the front of the whole browser's tunnel), because two fronts
   that asked different chains can be told different things for one host: a check reads the decision of its own session's route
   and never another front's. A decision expires after a time to live and is forgotten, on every route, for every domain whose
-  path changes.
+  path changes and for every domain of a group in which a row has been revoked since (a revoke moves no path while another row
+  stays above the engine, and a name decided by the integration the person took away must be decided again).
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 

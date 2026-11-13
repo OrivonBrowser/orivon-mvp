@@ -132,12 +132,50 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       expect(filter.urls).toEqual(['https://*/*'])
     })
 
-    it('stamps a host of a top-level domain added to the table after the session was configured, and leaves an engine-path host untouched', () => {
+    it('stamps a host of a top-level domain added to the table after the session was configured once the front decided it content, and leaves an engine-path host untouched', () => {
       NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
       const session = attachAndGetSession(ORIGIN_A)
       expect(stampOf(session, 'https://shown.orv/')).toEqual({ 'x-orivon-partition': 'https://attacker.example' })
       NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+      NAME_ROUTER.record('shown.orv', 'content', undefined)
       expect(stampOf(session, 'https://shown.orv/')).toEqual({ 'x-orivon-partition': 'https://shown.orv' })
+    })
+  })
+
+  describe('sends the verifier\'s marks only to a host the verifier serves', () => {
+    afterEach(() => { NAME_ROUTER.setGroups([]) })
+    const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
+    const MARKED = { 'x-orivon-partition': 'https://attacker.example', 'x-orivon-route': 'nym', 'x-orivon-navigation': 'secret', 'x-orivon-own-read': 'secret', 'x-orivon-load-from': 'http', 'x-orivon-cross-check': '1', accept: '*/*' }
+
+    function sentTo (session: FakeSession, url: string): Record<string, string> {
+      const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
+      const callback = vi.fn()
+      onBeforeSendHeaders({ url, resourceType: 'mainFrame', requestHeaders: { ...MARKED }, frame: { top: { url } } }, callback)
+      return (callback.mock.calls[0]?.[0] as { requestHeaders: Record<string, string> }).requestHeaders
+    }
+
+    it.each(['address', 'engine'] as const)('strips every mark from a request to a host the chain answered %s, whatever the page set', (decision) => {
+      everyName()
+      NAME_ROUTER.record('shop.example.com', decision, undefined)
+      expect(sentTo(attachAndGetSession(ORIGIN_A), 'https://shop.example.com/')).toEqual({ accept: '*/*' })
+    })
+
+    it('strips them from a name the launch did not map that no front has decided yet, and stamps one the front decided content', () => {
+      everyName()
+      const session = attachAndGetSession(ORIGIN_A)
+      expect(sentTo(session, 'https://shop.example.com/')).toEqual({ accept: '*/*' })
+      NAME_ROUTER.record('shop.example.com', 'content', undefined)
+      const sent = sentTo(session, 'https://shop.example.com/')
+      expect(sent['x-orivon-partition']).toBe('https://shop.example.com')
+      for (const mark of ['x-orivon-route', 'x-orivon-load-from', 'x-orivon-cross-check']) expect(mark in sent, mark).toBe(false)
+    })
+
+    it('stamps a launch-mapped name no front has decided yet, and strips one the chain answered with an address', () => {
+      everyName()
+      const session = attachAndGetSession(ORIGIN_A)
+      expect(sentTo(session, 'https://shown.eth/')['x-orivon-partition']).toBe('https://shown.eth')
+      NAME_ROUTER.record('shown.eth', 'address', undefined)
+      expect(sentTo(session, 'https://shown.eth/')).toEqual({ accept: '*/*' })
     })
   })
 })

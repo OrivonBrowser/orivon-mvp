@@ -248,6 +248,36 @@ describe('the decision of a host', () => {
     expect(router.decisionOf('id.orv', undefined)).toBe('content')
   })
 
+  it('is forgotten for a domain whose integration was revoked while another row stays above the engine, and for no other', () => {
+    const { router } = rig(group('.orv', integration('a'), integration('b'), engine()), group('.sol', integration('c'), engine()))
+    router.record('id.orv', 'address', undefined)
+    router.record('id.orv', 'content', 'nym')
+    router.record('x.sol', 'address', undefined)
+    router.setGroups([group('.orv', integration('a', 'revoked'), integration('b'), engine()), group('.sol', integration('c'), engine())])
+    expect(router.pathOf('id.orv')).toBe('integration')
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf('id.orv', 'nym')).toBeUndefined()
+    expect(router.decisionOf('x.sol', undefined)).toBe('address')
+  })
+
+  it('is forgotten for the names of every other name when an integration of that group was revoked', () => {
+    const { router } = rig(group('*', integration('a'), engine()), group('.com', integration('b'), engine()))
+    router.record('example.net', 'address', undefined)
+    router.record('example.com', 'address', undefined)
+    router.setGroups([group('*', integration('a', 'revoked'), engine()), group('.com', integration('b'), engine())])
+    expect(router.decisionOf('example.net', undefined)).toBeUndefined()
+    expect(router.decisionOf('example.com', undefined)).toBe('address')
+  })
+
+  it('is kept when a row that was revoked stays revoked, and when a row only stopped or went off', () => {
+    const { router } = rig(group('.orv', integration('a', 'revoked'), integration('b'), engine()))
+    router.record('id.orv', 'address', undefined)
+    router.setGroups([group('.orv', integration('a', 'revoked'), integration('b', 'off'), engine())])
+    expect(router.decisionOf('id.orv', undefined)).toBe('address')
+    router.setGroups([group('.orv', integration('a', 'revoked'), integration('b', 'stopped'), engine())])
+    expect(router.decisionOf('id.orv', undefined)).toBe('address')
+  })
+
   it('is forgotten for a name that took the path of every other name when that path changed', () => {
     const { router } = rig(group('*', integration('a'), engine()))
     router.record('example.net', 'address', undefined)

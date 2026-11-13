@@ -12,6 +12,7 @@ import { certificates } from './note-certificate.js'
 import { loadOf } from './tab-load.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
+import { VERDICT_MEMORY } from '../verifier/remembered-verdict.js'
 import { setPendingAddress } from '../shell/signals/pending-address.js'
 
 const formatDate = (ms: number): string => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
@@ -25,7 +26,7 @@ export const installAuth: ShellInstaller = {
     app.on('login', (event, contents, details, info, callback) => { handleLogin(login, event, contents, details, info, callback) })
     app.on('select-client-certificate', (event, contents, url, list, callback) => { handleSelectClientCertificate(certificate, event, contents, url, list, callback) })
     certificates.keepHosts(() => hostsOfTabs(services.windows.all()))
-    const certErrors = { findTab, ask: requestSlot, claimed: (id: number, url: string, code: number) => upgradeTracker.claims(id, url, code) }
+    const certErrors = { findTab, ask: requestSlot, claimed: (id: number, url: string, code: number) => upgradeTracker.claims(id, url, code), kept: (host: string, since: number) => VERDICT_MEMORY.mayBeKept(host, since) }
     services.tabLifecycle.subscribe({
       tabCreated: (contents) => { watchCertErrors(contents, certErrors) },
       viewReplaced: (old, contents) => { forgetCertErrors(old); watchCertErrors(contents, certErrors) },

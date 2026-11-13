@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { ProtocolAddresses, labelFor } from '../address.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { installedNamesDescriptor } from '../installed-names.js'
@@ -489,6 +489,72 @@ describe('servedByVerifier', () => {
     const { mine, router } = live([engineGroup('.com')])
     router.record('example.com', 'content', undefined)
     expect(mine.servedByVerifier('example.com')).toBe(false)
+  })
+})
+
+describe('mayCarryVerifierMarks', () => {
+  const launched = (groups: readonly NameGroup[], mapped: readonly string[] = []): ProtocolAddresses => {
+    const router = new NameRouter()
+    router.setGroups(groups)
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    mine.mapNamespaces(installedNamesDescriptor(mapped))
+    return mine
+  }
+
+  it('is true for a host the front decided content, a name the launch never mapped included', () => {
+    const mine = launched([integrationGroup('.com')])
+    expect(mine.mayCarryVerifierMarks('shop.com', 'content')).toBe(true)
+    expect(mine.mayCarryVerifierMarks('SHOP.COM.', 'content')).toBe(true)
+  })
+
+  it('is false for a host the front decided an address or the engine, a launch-mapped name included', () => {
+    const mine = launched([integrationGroup('.com'), integrationGroup('.eth')])
+    for (const host of ['shop.com', 'vitalik.eth', `${CID}.ipfs.orivon`]) {
+      expect(mine.mayCarryVerifierMarks(host, 'address'), host).toBe(false)
+      expect(mine.mayCarryVerifierMarks(host, 'engine'), host).toBe(false)
+    }
+  })
+
+  it('is true with no decision only for a name the launch maps, which Chromium sends to the verifier whatever a front says', () => {
+    const mine = launched([integrationGroup('.com'), integrationGroup('.eth')], ['.fixturens'])
+    for (const host of ['vitalik.eth', 'site.fixturens', `${CID}.ipfs.orivon`, 'ipfs.orivon']) expect(mine.mayCarryVerifierMarks(host, undefined), host).toBe(true)
+    for (const host of ['shop.com', 'example.org', 'id.orv', 'vitalik.eth.']) expect(mine.mayCarryVerifierMarks(host, undefined), host).toBe(false)
+  })
+
+  it('is false for a host that is not on the integration path, a content decision for it notwithstanding', () => {
+    const mine = launched([engineGroup('.com')])
+    expect(mine.mayCarryVerifierMarks('shop.com', 'content')).toBe(false)
+  })
+})
+
+describe('the checks every https request asks', () => {
+  it('build no list of suffixes: a host is tested by its labels against sets made when the launch map or the claims change', () => {
+    const router = new NameRouter()
+    router.setGroups([engineGroup('.com')])
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS, router)
+    mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    const lists = vi.spyOn(mine, 'routedSuffixes')
+    const engines = vi.spyOn(router, 'engineDomains')
+    for (const host of ['example.com', 'a.b.example.com.', 'id.orv', 'ID.ORV..', 'vitalik.eth..x', 'site.fixturens', 'localhost', '10.0.0.1', '']) {
+      mine.onIntegrationPath(host)
+      mine.routesToVerifier(host)
+      mine.namesServedHost(host)
+      mine.namesClaimedHost(host)
+      mine.pendingSuffixOf(host)
+    }
+    expect(lists).not.toHaveBeenCalled()
+    expect(engines).not.toHaveBeenCalled()
+  })
+
+  it('still read every spelling the lists read: the suffix after a dot, with trailing dots, or followed by an empty label', () => {
+    const mine = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    mine.mapNamespaces(installedNamesDescriptor(['.fixturens']))
+    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
+    for (const host of ['a.eth', 'A.ETH', 'a.eth.', 'a.eth....', 'a..eth', 'a.eth..x', 'a.b.eth..x.y', 'x.fixturens..', 'a.orv...', 'x.orv..y']) expect(mine.namesClaimedHost(host), host).toBe(true)
+    for (const host of ['eth', 'eth.', 'eth..', 'a.eth.b', 'a.eth.b..', 'x.sol', 'x.orv.example', '', '.']) expect(mine.namesClaimedHost(host), host).toBe(false)
+    for (const host of ['a.eth', 'ipfs.orivon', 'x.fixturens']) expect(mine.routesToVerifier(host), host).toBe(true)
+    for (const host of ['a.eth.', 'a..eth', '.a.eth', 'a.eth..x', 'eth', '']) expect(mine.routesToVerifier(host), host).toBe(false)
   })
 })
 

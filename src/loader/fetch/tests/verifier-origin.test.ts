@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
-import { servedByVerifier } from '../verifier-origin.js'
+import { answeredByVerifierNow, servedByVerifier } from '../verifier-origin.js'
 import { ensurePublicUnicastOrigin } from '../install-origin.js'
 
 describe('servedByVerifier', () => {
@@ -19,30 +19,46 @@ describe('servedByVerifier', () => {
 
 describe('servedByVerifier for a name of a top-level domain a resolver put on the integration path', () => {
   afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('stays what the launch maps whatever the table says or a front decides: it keys a partition, a session and the grants of an app, which must not move while the browser runs', () => {
+    expect(servedByVerifier('https://shop.og/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    NAME_ROUTER.record('shop.og', 'content', undefined)
+    NAME_ROUTER.record('app.example.com', 'content', undefined)
+    for (const url of ['https://shop.og/', 'https://app.example.com/', 'https://app.example.org/']) expect(servedByVerifier(url), url).toBe(false)
+    expect(servedByVerifier('https://vitalik.eth/')).toBe(true)
+    NAME_ROUTER.record('vitalik.eth', 'address', undefined)
+    NAME_ROUTER.record('vitalik.eth', 'engine', undefined)
+    expect(servedByVerifier('https://vitalik.eth/')).toBe(true)
+  })
+})
+
+describe('answeredByVerifierNow for a name of a top-level domain a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
   const resolverFirst = (): void => { NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
 
   it('is true while the chain answers content, or nothing is known of the host yet', () => {
-    expect(servedByVerifier('https://shop.og/')).toBe(false)
+    expect(answeredByVerifierNow('https://shop.og/')).toBe(false)
     resolverFirst()
-    expect(servedByVerifier('https://shop.og/')).toBe(true)
+    expect(answeredByVerifierNow('https://shop.og/')).toBe(true)
     NAME_ROUTER.record('shop.og', 'content', undefined)
-    expect(servedByVerifier('https://shop.og/')).toBe(true)
-    expect(servedByVerifier('http://shop.og/')).toBe(false)
+    expect(answeredByVerifierNow('https://shop.og/')).toBe(true)
+    expect(answeredByVerifierNow('http://shop.og/')).toBe(false)
   })
 
   it('is false for a host the chain answered with an address or the engine, which is fetched as any other site and has addresses to check', () => {
     resolverFirst()
     NAME_ROUTER.record('shop.og', 'address', undefined)
-    expect(servedByVerifier('https://shop.og/')).toBe(false)
+    expect(answeredByVerifierNow('https://shop.og/')).toBe(false)
     NAME_ROUTER.record('shop.og', 'engine', undefined)
-    expect(servedByVerifier('https://shop.og/')).toBe(false)
-    expect(servedByVerifier('https://other.og/')).toBe(true)
+    expect(answeredByVerifierNow('https://shop.og/')).toBe(false)
+    expect(answeredByVerifierNow('https://other.og/')).toBe(true)
   })
 
   it('reads the decision of the host\'s own road, never a tunnel\'s', () => {
     resolverFirst()
     NAME_ROUTER.record('shop.og', 'address', 'nym')
-    expect(servedByVerifier('https://shop.og/')).toBe(true)
+    expect(answeredByVerifierNow('https://shop.og/')).toBe(true)
   })
 })
 

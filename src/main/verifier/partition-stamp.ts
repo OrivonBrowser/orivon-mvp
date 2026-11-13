@@ -6,6 +6,7 @@ import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
 import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.js'
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -15,7 +16,9 @@ import { noteDocumentAnswer } from './document-loads.js'
 import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withPartition, withRoute } from './partition.js'
+import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition, withRoute } from './partition.js'
+import { decisionOnSession } from './session-decision.js'
+import type { AskRouteOf } from './session-decision.js'
 import { isHandedToShell } from './shell-serves.js'
 
 /** Only a request whose host is on the integration path, read when the request is made: the table changes while the browser runs, and Electron fixes a
@@ -30,6 +33,19 @@ export function targetsVerifiedHost (url: string): boolean {
     return false
   }
   return BUILTIN_ADDRESSES.onIntegrationPath(hostname)
+}
+
+/**
+ * Only a request whose host the launch maps to the verifier: the shell serves an app at no other host (`shell-serves.ts`), so these are the only responses whose mark of the shell's answer means
+ * anything, and a server the chain answered with an address could write that mark itself.
+ */
+export function targetsShellServedHost (url: string): boolean {
+  if (!url.startsWith('https://')) return false
+  try {
+    return BUILTIN_ADDRESSES.routesToVerifier(new URL(url).hostname)
+  } catch {
+    return false
+  }
 }
 
 /** Electron's own `{ urls }` filter for every handler that is for the verifier's hosts: all https requests, which `targetsVerifiedHost` above narrows to the integration path. */
@@ -57,8 +73,12 @@ export function verifiedHostFilter (): WebRequestFilter {
  * HTTP cache, read and write: the session's cache may hold bytes from before the site was served that the shell's check never
  * saw (see README.md's Design notes).
  */
-export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>): void {
+export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>, askRouteOf: AskRouteOf<Session>): void {
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+    const host = new URL(details.url).hostname
+    // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided that the launch
+    // does not map may yet be: every mark is stripped there, the page's and the loader's own, and none is set.
+    if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decisionOnSession(NAME_ROUTER, askRouteOf, target, host))) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -93,7 +113,7 @@ export function installShellAnswerWatch (target: Session): void {
   // The mark is read where the network's headers arrive, before any extension's rule or listener can change them: an extension
   // may rewrite a response, but what the host said stays what decides whether the shell answered it.
   const given = new Map<number, boolean>()
-  webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
+  webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsShellServedHost, (details, current) => {
     if (details.resourceType === 'mainFrame' && details.webContents !== undefined && details.webContents !== null) {
       given.set(details.id, carriesShellMark(details.responseHeaders))
       // A request that never reaches a response started leaves its entry; the oldest go first.
@@ -101,7 +121,7 @@ export function installShellAnswerWatch (target: Session): void {
     }
     return current
   })
-  webRequestOwnerFor(target).onResponseStarted(verifiedHostFilter(), targetsVerifiedHost, (details) => {
+  webRequestOwnerFor(target).onResponseStarted(verifiedHostFilter(), targetsShellServedHost, (details) => {
     if (details.resourceType !== 'mainFrame' || details.webContents === undefined || details.webContents === null) return
     const marked = given.get(details.id) === true
     given.delete(details.id)
@@ -123,7 +143,7 @@ const MAIN_FRAME_MARKS_KEPT = 256
  * comes after the removal of what a website left; one that settles never is cancelled.
  */
 export function installWorkerScriptGuard (target: Session, holdMs: number = SCRIPT_HOLD_MS): void {
-  webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+  webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, verifiedHostFilter(), targetsShellServedHost, async (details, current) => {
     const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
     if (refusesWorkerScript(response)) {
       console.warn('[verifier] refused a service worker script the shell did not serve:', details.url)

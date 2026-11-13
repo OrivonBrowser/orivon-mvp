@@ -11,7 +11,7 @@ import type { LoadingScreen, ProtocolDescriptor } from './protocol.js'
 import type { Namespace } from './resolution/providers.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import { NAME_ROUTER } from './name-router.js'
-import type { NamePath, NameRouter } from './name-router.js'
+import type { NameDecision, NamePath, NameRouter } from './name-router.js'
 
 /** A host the verifier serves, as the namespace it belongs to and the name within it. */
 export interface ServedName {
@@ -45,6 +45,8 @@ function nameFromLabel (label: string): string {
   return label.replace(/--|-/g, (hyphens) => hyphens === '--' ? '-' : '.')
 }
 
+const DOT = 46
+
 /** A trailing dot is kept, as an empty last label: Chromium's `MAP *.eth` does not match `vitalik.eth.`, so that host never reaches the verifier. */
 function hostLabels (host: string): string[] {
   return host.toLowerCase().split('.')
@@ -63,6 +65,10 @@ export class ProtocolAddresses {
   private mapped: readonly string[] | undefined
   /** The domains installed resolvers claim now, replaced at each `claimNamespaces`. */
   private claimed: readonly string[] = []
+  /** What `routedSuffixes` lists, and the same with the claimed domains and the claimed ones the launch did not map: sets, so a request's host is tested by its labels and no list is built for it. */
+  private routed: ReadonlySet<string>
+  private routedOrClaimed: ReadonlySet<string>
+  private pending: ReadonlySet<string> = new Set()
   private readonly claimListeners = new Set<() => void>()
   private readonly loadingScreens: ReadonlyMap<Namespace, LoadingScreen>
   private learnedScheme: (name: string) => string | undefined = () => undefined
@@ -73,6 +79,8 @@ export class ProtocolAddresses {
     this.namelessSchemes = new Set(protocols.filter((p) => p.followsNames === false).flatMap((p) => p.schemes))
     this.topLevelDomains = new Set(protocols.flatMap((p) => p.topLevelDomains))
     this.served = this.topLevelDomains
+    this.routed = new Set([...this.topLevelDomains, ADDRESS_SUFFIX])
+    this.routedOrClaimed = this.routed
     const loadingScreens = new Map<Namespace, LoadingScreen>()
     for (const protocol of protocols) {
       if (protocol.loadingScreen === undefined) continue
@@ -92,6 +100,8 @@ export class ProtocolAddresses {
     const fresh = (installed?.topLevelDomains ?? []).filter((domain) => !this.topLevelDomains.has(domain))
     this.mapped = fresh
     this.topLevelDomains = new Set([...this.topLevelDomains, ...fresh])
+    this.routed = new Set([...this.topLevelDomains, ADDRESS_SUFFIX])
+    this.rebuildClaimSets()
   }
 
   /** The namespaces `mapNamespaces` took (`.sol`), in the order they were given: what the verifier host is told, so both processes route the same names. */
@@ -113,7 +123,13 @@ export class ProtocolAddresses {
     const next = (installed?.topLevelDomains ?? []).filter((domain) => !this.served.has(domain))
     const changed = next.length !== this.claimed.length || next.some((domain, index) => domain !== this.claimed[index])
     this.claimed = next
+    this.rebuildClaimSets()
     if (changed) for (const listener of [...this.claimListeners]) listener()
+  }
+
+  private rebuildClaimSets (): void {
+    this.routedOrClaimed = new Set([...this.routed, ...this.claimed])
+    this.pending = new Set(this.claimed.filter((domain) => !this.routed.has(domain)))
   }
 
   /** Calls `listener` after each `claimNamespaces` that changed the claimed set, so what acts on `pendingNamespaces` follows it at once. Returns how to stop. */
@@ -162,7 +178,7 @@ export class ProtocolAddresses {
 
   /** Whether the launch maps `host` to the verifier: its last label is a mapped suffix. Fixed for the run, which a key that must not change while the browser runs needs; no code that acts on a route may read it as the path a host takes. */
   routesToVerifier (host: string): boolean {
-    return this.endsIn(host, this.routedSuffixes())
+    return this.endsIn(host, this.routed)
   }
 
   /**
@@ -184,8 +200,8 @@ export class ProtocolAddresses {
    */
   pathOfHost (host: string): NamePath {
     if (this.router.pathOf(host) === 'integration') return 'integration'
-    const placed = this.suffixUnder(host, this.router.engineDomains()) !== undefined
-    return !placed && this.namesClaimedHost(host) ? 'integration' : 'engine'
+    if (!this.namesClaimedHost(host)) return 'engine'
+    return this.suffixUnder(host, new Set(this.router.engineDomains())) === undefined ? 'integration' : 'engine'
   }
 
   /**
@@ -199,10 +215,26 @@ export class ProtocolAddresses {
     return decision !== 'address' && decision !== 'engine'
   }
 
-  private endsIn (host: string, suffixes: readonly string[]): boolean {
-    const labels = hostLabels(host)
-    const last = labels[labels.length - 1] ?? ''
-    return labels.length >= 2 && labels.every((label) => label !== '') && suffixes.includes(last)
+  /**
+   * Whether a request to `host` may carry what only the verifier is to read (the partition stamp, the tunnel's name, the person's choice of where the site loads from, the run's
+   * own-read secret), given `decision`, what the front that carries the request recorded for the host (undefined when it recorded none):
+   * - a host the front decided `content` is the verifier's, a name the launch never mapped included;
+   * - a host decided an address or `engine` is a third party's server, a launch-mapped name included: nothing of the verifier's reaches it;
+   * - a host nobody has decided is the verifier's only when the launch maps it, since Chromium sends that to the verifier whatever a front says; any other name may yet be answered
+   *   by a third party, so it carries none.
+   * Every other reader of "the verifier serves this host" is `servedByVerifier`, which treats a host nobody decided as the verifier's, since a front is about to decide it.
+   */
+  mayCarryVerifierMarks (host: string, decision: NameDecision | undefined): boolean {
+    if (decision === 'address' || decision === 'engine') return false
+    return decision === 'content' ? this.onIntegrationPath(host) : this.routesToVerifier(host)
+  }
+
+  /** Whether `host` has two labels or more, none empty, and the last is in `suffixes`: found from the end of the string, so no array is made for it. */
+  private endsIn (host: string, suffixes: ReadonlySet<string>): boolean {
+    const lower = host.toLowerCase()
+    const lastDot = lower.lastIndexOf('.')
+    if (lastDot < 1 || lower.startsWith('.') || lower.endsWith('.') || lower.includes('..')) return false
+    return suffixes.has(lower.slice(lastDot + 1))
   }
 
   /**
@@ -211,7 +243,7 @@ export class ProtocolAddresses {
    * protects the launch map, which `onIntegrationPath` does not replace while the map exists: a name the person put on the engine path is still mapped.
    */
   namesServedHost (host: string): boolean {
-    return this.suffixUnder(host, this.routedSuffixes()) !== undefined
+    return this.suffixUnder(host, this.routed) !== undefined
   }
 
   /**
@@ -220,19 +252,31 @@ export class ProtocolAddresses {
    * for a claimed namespace Chromium was not told about as well as for a mapped one.
    */
   namesClaimedHost (host: string): boolean {
-    return this.suffixUnder(host, [...this.routedSuffixes(), ...this.claimed]) !== undefined
+    return this.suffixUnder(host, this.routedOrClaimed) !== undefined
   }
 
   /** The claimed namespace that was not mapped (`orv`, without its dot) which `host` is under, in any spelling `namesServedHost` reads; undefined for any other host, a mapped name included. */
   pendingSuffixOf (host: string): string | undefined {
-    const mapped = new Set(this.routedSuffixes())
-    return this.suffixUnder(host, this.claimed.filter((domain) => !mapped.has(domain)))
+    return this.suffixUnder(host, this.pending)
   }
 
-  private suffixUnder (host: string, suffixes: readonly string[]): string | undefined {
+  /**
+   * The suffix of `suffixes` that `host` is under: the last label once the trailing dots are dropped, or a label right before an empty one (`vitalik.eth..x`), either after at least
+   * one more label. Read from the string's labels in place, one lookup in the set for each candidate, which is the one label of an ordinary host.
+   */
+  private suffixUnder (host: string, suffixes: ReadonlySet<string>): string | undefined {
     const lower = host.toLowerCase()
-    const bare = lower.replace(/\.+$/, '')
-    return suffixes.find((suffix) => bare.endsWith(`.${suffix}`) || lower.includes(`.${suffix}..`))
+    let end = lower.length
+    while (end > 0 && lower.charCodeAt(end - 1) === DOT) end -= 1
+    const start = lower.lastIndexOf('.', end - 1) + 1
+    const last = lower.slice(start, end)
+    if (start > 0 && suffixes.has(last)) return last
+    for (let gap = lower.indexOf('..'); gap > 0; gap = lower.indexOf('..', gap + 1)) {
+      const labelStart = lower.lastIndexOf('.', gap - 1) + 1
+      const label = lower.slice(labelStart, gap)
+      if (labelStart > 0 && suffixes.has(label)) return label
+    }
+    return undefined
   }
 
   /** `vitalik.eth` is `.eth`'s `vitalik.eth`; `<label>.ipfs.orivon` is `ipfs:`'s name for that label. */

@@ -6,6 +6,7 @@ import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import type { NameGroup } from '../../../protocols/name-router.js'
 import { ACCEPT, CHROMIUM_VERDICT, REJECT } from '../certificate-check.js'
+import { createVerdictMemory } from '../remembered-verdict.js'
 import type { CertificateNames, SessionHookInputs } from '../session-hooks.js'
 
 vi.mock('electron', () => ({ webContents: {} }))
@@ -144,6 +145,17 @@ describe('the certificate check of a host a front decided', () => {
     expect(verdict('shop.orv', SYSTEM)).toBe(REJECT)
   })
 
+  it.each(['address', 'engine'] as const)("takes no decision for a spelling with a trailing dot or an empty label, which no front carries: a host decided %s for the name is held to the run's certificate in that spelling", (decision) => {
+    const names = table([], ['.orv'])
+    const verdict = verdictsOf(names)
+    names.router.record('shop.orv', decision, undefined)
+    expect(verdict('shop.orv', SYSTEM)).toBe(CHROMIUM_VERDICT)
+    for (const host of ['shop.orv.', 'shop.orv..', 'a..orv']) {
+      expect(verdict(host, SYSTEM), host).toBe(REJECT)
+      expect(verdict(host, RUN), host).toBe(ACCEPT)
+    }
+  })
+
   it('follows the front when it decides the same host again', () => {
     const names = table([], ['.orv'])
     const verdict = verdictsOf(names)
@@ -238,5 +250,36 @@ describe('the line logged for a refusal', () => {
     const verdict = verdictsOf(table([], []), { refusals })
     expect(verdict('vitalik.eth.', SYSTEM)).toBe(REJECT)
     expect(refusals).toEqual(['[verifier] refused certificate system= for vitalik.eth.: a name written with a trailing dot is not mapped, so it reaches DNS and not the verifier'])
+  })
+})
+
+describe('the verdicts the network service keeps', () => {
+  function proc (names: CertificateNames): (host: string) => void {
+    let given: ((request: unknown, callback: (verdict: number) => void) => void) | undefined
+    const target = { setCertificateVerifyProc: (check: typeof given) => { given = check } } as unknown as Session
+    const inputs: SessionHookInputs = { fingerprint: () => RUN, hostDown: () => undefined, hostAsleep: () => false, startHost: () => {}, listeningGate: {} as SessionHookInputs['listeningGate'], askRouteOf: () => ({ route: undefined }) }
+    installCertificateCheck(target, inputs, names)
+    return (host) => { given?.({ hostname: host, certificate: { fingerprint: SYSTEM }, errorCode: 0 }, () => {}) }
+  }
+
+  it('are remembered per host: the check notes each connection it judges, in any case, and none it was not asked about', () => {
+    const consulted: string[] = []
+    const ask = proc({ ...table([], ['.orv']), memory: { consulted: (host) => consulted.push(host) } })
+    ask('Shop.orv')
+    ask('vitalik.eth')
+    expect(consulted).toEqual(['Shop.orv', 'vitalik.eth'])
+  })
+
+  it('tell a failure the check did not give from one it did, once the table has moved', () => {
+    const names = table([], ['.orv'])
+    const memory = createVerdictMemory(names.router)
+    const ask = proc({ ...names, memory })
+    const begun = Date.now()
+    ask('shop.orv')
+    vi.advanceTimersByTime(5)
+    names.router.setGroups([engineGroup('.orv')])
+    expect(memory.mayBeKept('shop.orv', begun + 10)).toBe(true)
+    ask('shop.orv')
+    expect(memory.mayBeKept('shop.orv', begun + 10)).toBe(false)
   })
 })
