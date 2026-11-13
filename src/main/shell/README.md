@@ -51,7 +51,7 @@ bookmark, and the sheet for "Bookmark all tabs", are [`bookmark-bubble/`](bookma
 A tab is opened for an address that the person or a store of the browser's own names through `open-from-browser.ts`: a web
 address is an ordinary tab, a local file goes through `TabOpener.openLocalFile` (which reads the binary's file-protocol
 fuse on the first open of a run, `../local-files/README.md`), and typed text that names a file opens it in a new tab
-(`navigateFromBrowser`). `open-beside.ts` is a new tab in front, in the window of the tab a question was asked in, for an address the browser chose itself (the missing-provider sheet's Explore search). `redirect-capture.ts` is a tab in front, in the window the person is using, opened for a service's page to send the browser back to an address, and that address taken from the tab's own navigation before it is requested (the ChatGPT sign-in, [`../standards/model-providers/`](../standards/model-providers/README.md)). `open-file-command.ts` is Open file (`Ctrl+O`). `local-file-navigation.ts` stops a page's own
+(`navigateFromBrowser`). `open-beside.ts` is a new tab in front, in the window of the tab a question was asked in, for an address the browser chose itself (the missing-provider sheet's Explore search). It returns the tab's page, so the scope of a site's protocol can take the tab in before its first request. `scoped-links.ts` is what a link in a page of a site does while the site serves a scheme for the pages it opens: an address of that scheme opens beside the page, in the scope, and the page keeps its place. `redirect-capture.ts` is a tab in front, in the window the person is using, opened for a service's page to send the browser back to an address, and that address taken from the tab's own navigation before it is requested (the ChatGPT sign-in, [`../standards/model-providers/`](../standards/model-providers/README.md)). `open-file-command.ts` is Open file (`Ctrl+O`). `local-file-navigation.ts` stops a page's own
 navigation to a file and opens a file dropped on a web page as a local file.
 
 The question panel: every question the browser puts to the person is asked through `question/ask-question.ts`'s
@@ -385,3 +385,9 @@ name that no tab has opened yet can fail (seen in the end-to-end run, with the m
 Access does not stop a page on a public address from reaching the verifier on loopback, so mapped content loads in
 ordinary web pages (measured with the page's origin marked public and the check enabled); a Chromium that enforces it
 would gate those requests as it gates any reach to loopback.
+
+**A link of a scope's site to its scheme opens a tab beside, so the site's own page is never the one that loads the scheme.** [`scoped-links.ts`](scoped-links.ts) hands a followed link
+or a popup of a page of a site that serves a scheme on the fly to the offer of that site ([`../integrations/protocol-on-the-fly.ts`](../integrations/protocol-on-the-fly.ts)), which opens
+the served address beside the page and puts the new tab in the scope in the turn it was made in. `loadServedAddresses` in [`served-address.ts`](served-address.ts) asks it first (the
+fourth argument), and a popup asks it through the `openTab` wrapper of [`tab-view.ts`](tab-view.ts); both leave a link that no scope of the page's site serves to the ordinary path. The scope
+holds tabs by their page's number, and a tab that commits a page that is not of the scheme leaves it.

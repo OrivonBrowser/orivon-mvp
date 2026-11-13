@@ -54,7 +54,12 @@ export function createProtocolAnswerer ({ call, providerOf }: ProtocolAnswererDe
   const bind = (key: string, value: Bound): boolean => {
     const held = bound.get(key)
     // The same id for a second mount in the same space is the row's business; in another space it would let one read reach the other's files.
-    if (held !== undefined && held.generation === value.generation) return held.partition === value.partition && held.scheme === value.scheme && held.scope === value.scope
+    if (held !== undefined && held.generation === value.generation) {
+      if (held.partition !== value.partition || held.scheme !== value.scheme) return false
+      // Another scope of the row's own space: the one the id was made for has ended, and a read under its token is refused before it gets here.
+      if (held.scope !== value.scope) bound.set(key, value)
+      return true
+    }
     if (held === undefined && bound.size >= MAX_BOUND_PROTOCOL_MOUNTS) bound.delete(bound.keys().next().value as string)
     bound.set(key, value)
     return true

@@ -173,7 +173,8 @@ describe('a page\'s link to a scheme its site serves for the pages it opens', ()
   })
 
   it('leaves the link to the next answer when the site offers nothing for the scheme: another scheme, none declared, or a declaration that is not a protocol', async () => {
-    for (const offers of [[offer({ protocol: { schemes: ['otherproto'] } })], [], [offer({ protocol: undefined })]]) {
+    const { protocol: _, ...plain } = offer()
+    for (const offers of [[offer({ protocol: { schemes: ['otherproto'] } })], [], [plain]]) {
       const { flow, scopes, asked, tab } = rig({ offers })
       expect(await flow.offer('fixproto', 'fixproto://hello', { tab, origin: ORIGIN })).toBe(false)
       expect([asked, scopes.live()]).toEqual([[], []])

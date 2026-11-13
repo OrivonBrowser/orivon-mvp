@@ -111,6 +111,21 @@ describe('answering the verifier host about the row of an address scheme', () =>
     expect(seen.filter((call) => call.fn === 'read')).toHaveLength(1)
   })
 
+  it('binds a mount id again for the next scope of the same row, since the token the first one was made for is no longer live, and never for a second space', async () => {
+    const { answerer, scopes } = harness()
+    scopes.set('s0123456789ab\nfixproto\nTOKENtokenTOKENtokenAA', PRINCIPAL)
+    const first = { row: 's0123456789ab', scope: 'TOKENtokenTOKENtokenAA' }
+    await answerer.answer(mount(first), 1)
+    scopes.clear()
+    // The site was closed and opened again: its row answers the same name with the same id under a new token.
+    scopes.set('s0123456789ab\nfixproto\nNEXTtokenNEXTtokenNEXTA', PRINCIPAL)
+    const next = { row: 's0123456789ab', scope: 'NEXTtokenNEXTtokenNEXTA' }
+    expect(await answerer.answer(mount({ ...next, id: 4 }), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(next), 1)).toMatchObject({ ok: true })
+    expect(await answerer.answer(read(first), 1)).toEqual({ ok: false, code: 'denied' })
+    expect(await answerer.answer(mount({ ...next, id: 5, partition: 'space-b', call: { fn: 'mount', name: 'hello', partition: 'space-b' } }), 1)).toEqual({ ok: false, code: 'invalid' })
+  })
+
   it('refuses a mount id the provider hands to a second space, since the first space\'s files would be read through it', async () => {
     const { answerer } = harness()
     await answerer.answer(mount(), 1)
