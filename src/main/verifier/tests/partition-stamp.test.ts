@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 
-type Handler = (details: { url: string, resourceType: string, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>
+type Handler = (details: { url: string, resourceType: string, webContentsId?: number, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>
 interface Started { id?: number, resourceType: string, url: string, webContents?: object, fromCache?: boolean, responseHeaders?: Record<string, string[]>, initiatorOrigin?: string }
 type Received = (details: Started, current: { responseHeaders: Record<string, string[]>, cancel?: boolean }) => { responseHeaders: Record<string, string[]>, cancel?: boolean }
 const { captured } = vi.hoisted(() => ({ captured: { handler: undefined as Handler | undefined, started: undefined as ((details: Started) => void) | undefined, received: undefined as Received | undefined } }))
@@ -22,6 +22,7 @@ const { guardWorkerScripts, releaseWorkerScripts } = await import('../../session
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
 const { SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { protocolScopes } = await import('../protocol-scopes-store.js')
 
 const HOST_ORIGIN = 'https://stamped.eth'
 
@@ -60,6 +61,49 @@ describe('the HTTP cache a request of a served app is kept out of', () => {
   it('leaves everything in the cache for an origin the shell does not serve', async () => {
     const request = await send(`${HOST_ORIGIN}/`, undefined, { 'Sec-Fetch-Site': 'none', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' })
     expect(request['If-Match']).toBeUndefined()
+  })
+})
+
+describe('the scope of a scheme a site serves for the pages it opens', () => {
+  const SCOPE = 'x-orivon-protocol-scope'
+  const site = { origin: 'https://fixa.eth', declarationId: 'fix', name: 'Fixture protocol', scheme: 'fixproto', followsNames: false, site: 'fixa.eth' }
+  const stamp = async (url: string, top: string | undefined, headers: Record<string, string>, webContentsId: number | undefined): Promise<Record<string, string>> => {
+    installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }))
+    const answered = await captured.handler?.({ url, resourceType: top === undefined ? 'mainFrame' : 'script', ...(webContentsId === undefined ? {} : { webContentsId }), ...(top === undefined ? {} : { frame: { top: { url: top } } }) }, { requestHeaders: headers })
+    return answered?.requestHeaders ?? {}
+  }
+  afterEach(() => { protocolScopes.endAll() })
+
+  it('stamps the token on the requests of a tab in the scope to the hosts of its scheme, and no other', async () => {
+    const scope = protocolScopes.open(site, 41)
+    const page = 'https://hello.fixproto.orivon/'
+    expect((await stamp('https://fixproto.orivon/hello', undefined, {}, 41))[SCOPE]).toBe(scope?.token)
+    expect((await stamp(`${page}logo.png`, page, {}, 41))[SCOPE]).toBe(scope?.token)
+    expect((await stamp(`${page}logo.png`, page, {}, 42))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://hello.otherproto.orivon/', undefined, {}, 41))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://fixa.eth/', undefined, {}, 41))[SCOPE]).toBeUndefined()
+    expect((await stamp(`${page}logo.png`, 'https://fixa.eth/', {}, 41))[SCOPE]).toBeUndefined()
+  })
+
+  it('strips the header from every request that is not stamped, whatever the page put there, and from a request with no tab', async () => {
+    const scope = protocolScopes.open(site, 41)
+    const forged = { [SCOPE]: scope?.token ?? '' }
+    expect((await stamp('https://hello.fixproto.orivon/', undefined, forged, 42))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://hello.fixproto.orivon/x', 'https://evil.example/', forged, 41))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://hello.fixproto.orivon/', undefined, forged, undefined))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://other.eth/', undefined, { 'X-Orivon-Protocol-Scope': 'guess' }, 41))[SCOPE]).toBeUndefined()
+  })
+
+  it('puts a different value on a request of the scope than the one the page set, and never keeps both', async () => {
+    const scope = protocolScopes.open(site, 41)
+    const headers = await stamp('https://hello.fixproto.orivon/', undefined, { 'X-Orivon-Protocol-Scope': 'guess' }, 41)
+    expect(Object.entries(headers).filter(([name]) => name.toLowerCase() === SCOPE)).toEqual([[SCOPE, scope?.token]])
+  })
+
+  it('stamps nothing once the scope has ended', async () => {
+    protocolScopes.open(site, 41)
+    protocolScopes.endSite('https://fixa.eth')
+    expect((await stamp('https://hello.fixproto.orivon/', undefined, {}, 41))[SCOPE]).toBeUndefined()
   })
 })
 

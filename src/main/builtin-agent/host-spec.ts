@@ -11,7 +11,7 @@ import type { HostSource } from '../integration-host/host-handler.js'
 import type { HostSpec } from '../integration-host/host-pool.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { embeddedBundle } from './embedded.js'
-import { embeddedStorage } from './bundle-storage.js'
+import { embeddedStorage } from '../shipped-bundle/storage.js'
 
 /** The principal of the built-in agent: the one the browser's own files hold, since no site can be published at the origin it is built from. */
 export const AGENT_PRINCIPAL: Principal = integrationPrincipal(AGENT_ORIGIN, AGENT_DECLARATION_ID) as Principal

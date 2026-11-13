@@ -4,13 +4,19 @@
 
 import { createHash } from 'node:crypto'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
+import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
 import type { ProtocolAddresses } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
 import { claimNamespacesFrom } from './namespace-claims.js'
 import type { ClaimSource } from './namespace-claims.js'
+import { protocolScopes } from './protocol-scopes-store.js'
+
+/** The scopes a claim reads: the live scopes' claims, and when they change. */
+export type ScopeClaims = Pick<ProtocolScopes, 'claims' | 'onChange'>
 
 /** The row of the registry a handle stands for, and the scheme it was made for. */
 export interface SchemeRoute {
@@ -30,9 +36,10 @@ const handleOf = (row: string, scheme: string): string => `p${createHash('sha256
 
 /**
  * Claims, now and at every change of any of the registries, the schemes their protocol rows serve: the union of them all, the first
- * registry settling a scheme that two claim. Says in the log what the address table left out. Returns how to stop following.
+ * registry settling a scheme that two claim, and a scheme a live scope serves only while no registry claims it: an integration the person added
+ * answers for the whole browser. Says in the log what the address table left out. Returns how to stop following.
  */
-export function followSchemeClaims (sources: readonly ClaimSource[], addresses: Pick<ProtocolAddresses, 'claimSchemes'>, log: (message: string) => void): SchemeClaimFollowing {
+export function followSchemeClaims (sources: readonly ClaimSource[], addresses: Pick<ProtocolAddresses, 'claimSchemes'>, log: (message: string) => void, scopes?: ScopeClaims): SchemeClaimFollowing {
   let routes = new Map<string, SchemeRoute>()
   const claim = (): void => {
     const next = new Map<string, SchemeRoute>()
@@ -47,17 +54,22 @@ export function followSchemeClaims (sources: readonly ClaimSource[], addresses: 
         claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name } })
       }
     }
+    for (const scoped of scopes?.claims() ?? []) {
+      if (seen.has(scoped.scheme)) continue
+      seen.add(scoped.scheme)
+      claims.push(scoped)
+    }
     routes = next
     addresses.claimSchemes(claims, (why) => { log(`[integrations] a claimed address scheme was left out: ${why}`) })
   }
   claim()
-  const stops = sources.map((source) => source.onChange(claim))
+  const stops = [...sources.map((source) => source.onChange(claim)), ...(scopes === undefined ? [] : [scopes.onChange(claim)])]
   return { stop: () => { for (const stop of stops) stop() }, rowOf: (handle) => routes.get(handle) }
 }
 
 /** Claims the schemes of the registries of integrations in the browser's address table, now and at every change. */
 export function claimSchemesFrom (sources: readonly ClaimSource[]): SchemeClaimFollowing {
-  return followSchemeClaims(sources, BUILTIN_ADDRESSES, (message) => { console.warn(message) })
+  return followSchemeClaims(sources, BUILTIN_ADDRESSES, (message) => { console.warn(message) }, protocolScopes)
 }
 
 /**
@@ -71,23 +83,37 @@ export function claimAddressesFrom (source: ClaimSource): void {
 }
 
 /**
+ * The first registry that claims `scheme`: whether one does, and its row when `handle` stands for it. A handle of any other row of the scheme is
+ * not answered by a second registry: the first settles the scheme, the way the address table's claim did.
+ */
+function registryRowOf (sources: readonly ClaimSource[], handle: string, scheme: string): { readonly claimed: boolean, readonly entry?: IntegrationEntry | undefined } {
+  for (const source of sources) {
+    const entries = source.entries()
+    const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
+    if (claim === undefined) continue
+    return { claimed: true, ...(handleOf(claim.row, scheme) === handle ? { entry: entries.find((entry) => entry.id === claim.row) } : {}) }
+  }
+  return { claimed: false }
+}
+
+/**
  * The row of the registries `handle` stands for, read now: it must still be the active, unrevoked row of `scheme`, in the first registry that
  * claims it (the one whose claim the table kept). Undefined for any other handle, so a call for a row that was switched off, replaced or
  * revoked since the host last heard is refused whatever the host believes.
  */
 export function protocolEntryOf (sources: readonly ClaimSource[], handle: string, scheme: string): IntegrationEntry | undefined {
-  for (const source of sources) {
-    const entries = source.entries()
-    const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
-    if (claim === undefined) continue
-    return handleOf(claim.row, scheme) === handle ? entries.find((entry) => entry.id === claim.row) : undefined
-  }
-  return undefined
+  return registryRowOf(sources, handle, scheme).entry
 }
 
-/** The provider that answers for the row `handle` stands for (`protocolEntryOf`); a built-in row has none to name, since the browser's own principals call it. */
-export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string): string | undefined {
-  return protocolEntryOf(sources, handle, scheme)?.principal
+/**
+ * The provider that answers for the row `handle` stands for (`protocolEntryOf`). With no registry claiming the scheme, the live scope `scope` names
+ * answers when `handle` is its own: the integration its site offered, and no other.
+ */
+export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes): string | undefined {
+  const found = registryRowOf(sources, handle, scheme)
+  if (found.claimed) return found.entry?.principal
+  const served = scopes.principalOf(handle, scheme, scope)
+  return served === undefined ? undefined : integrationPrincipal(served.origin, served.declarationId) ?? undefined
 }
 
 export interface SchemeClaimFeedDeps {

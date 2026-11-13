@@ -38,6 +38,7 @@ import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 import type { FunctionsOf } from './installed-host-spec.js'
 import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
+import { builtinWeb3Spec } from '../builtin-web3/host-spec.js'
 import { answerEgressAsks } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
@@ -210,7 +211,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn()) ?? builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, (message) => { console.warn(message) }),
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn()) ??
+          builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, (message) => { console.warn(message) }) ??
+          builtinWeb3Spec(integrations, principal, (code) => functionsOf(code), undefined, (message) => { console.warn(message) }),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]

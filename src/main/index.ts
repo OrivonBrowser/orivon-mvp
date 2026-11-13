@@ -279,7 +279,7 @@ export function boot (runtime: Runtime): void {
     publishOpenTabs(ctx, {
       on: (origin) => shell.windows.liveTabsOn(origin),
       origins: () => shell.windows.liveTabOrigins(),
-      open: (url, from) => { openBeside(shell.windows, url, from) }
+      open: (url, from) => openBeside(shell.windows, url, from)
     })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
@@ -371,7 +371,7 @@ export function boot (runtime: Runtime): void {
       endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
       gatherSources: () => ctx.integrations === undefined ? [] : gatherSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
       gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
-      protocolProviderOf: (handle, scheme) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme),
+      protocolProviderOf: (handle, scheme, scope) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme, scope),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),

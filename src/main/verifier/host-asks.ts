@@ -23,7 +23,7 @@ import { createProtocolAnswerer } from './protocol-answerer.js'
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
 
 /** The provider of the row a claim's handle stands for, while that row is the active, unrevoked protocol row of the scheme in this registry; until it is set, none is. */
-export type ProtocolProviderOf = (handle: string, scheme: string) => string | undefined
+export type ProtocolProviderOf = (handle: string, scheme: string, scope: string | undefined) => string | undefined
 
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
@@ -103,7 +103,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       if (service === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
       return await service.router.callInternal(principal, code, fn, args, options)
     },
-    providerOf: (handle, scheme) => protocolProviderOf(handle, scheme)
+    providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope)
   })
   return {
     ethereumNodes,

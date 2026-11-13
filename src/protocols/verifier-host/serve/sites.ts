@@ -404,7 +404,7 @@ export class Sites {
         const held = schemeHold(claimed, choice.holdUnchecked)
         if (held !== undefined) throw held
         stage = 'loading its content'
-        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress), claimed, this.now(), progress)
+        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress, choice.scope), claimed, this.now(), progress)
       }
       stage = 'proving the name'
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)

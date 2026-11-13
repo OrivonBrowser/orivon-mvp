@@ -73,7 +73,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   }
 }
 
-function escapeHtml (text: string): string {
+export function escapeHtml (text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
 }
 

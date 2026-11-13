@@ -57,8 +57,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Where a library's module is kept for the next site that carries it. Absent in a run with no store. */
   readonly libraries?: Pick<LibraryStore, 'keep'>
   readonly invokeFor?: ConformanceDeps['invokeFor']
-  /** The vectors of one declaration beyond its code's own: the tests of the scheme a protocol serves. Absent, a code is held to its module's vectors alone. */
-  readonly extraVectors?: ConformanceDeps['extraVectors']
+  /** The tests of one declaration beyond its code's own: those of the schemes a protocol serves that Orivon defines. Absent, a code is held to its module's vectors alone. */
+  readonly extraConformance?: ConformanceDeps['extraConformance']
   /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
   readonly restartOffer?: RestartOffer
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */

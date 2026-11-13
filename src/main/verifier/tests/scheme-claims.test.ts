@@ -5,6 +5,8 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { accepted, builtIn, installed, installedId, seeded } from '../../../integrations/tests/fixtures.js'
 import { ProtocolAddresses } from '../../../protocols/address.js'
 import { BUILTIN_ADDRESSES, BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
+import { createProtocolScopes } from '../../../integrations/protocol-scopes.js'
+import type { ScopeSite } from '../../../integrations/protocol-scopes.js'
 import { claimAddressesFrom, claimSchemesFrom, createSchemeClaimFeed, followSchemeClaims, protocolEntryOf, protocolProviderOf } from '../scheme-claims.js'
 
 const protocol = (id: string, schemes: readonly string[], extra: Record<string, unknown> = {}): Integration => ({ type: 'protocol', id, name: id.toUpperCase(), schemes, ...extra }) as Integration
@@ -195,5 +197,55 @@ describe('the row of a claimed scheme', () => {
     const handle = handleOf(addresses, 'mynet')
     sources[0]?.change([])
     expect(protocolEntryOf(sources, handle, 'mynet')).toBeUndefined()
+  })
+})
+
+describe('the schemes a site serves for its own pages', () => {
+  const site = (over: Partial<ScopeSite> = {}): ScopeSite => ({ origin: 'https://fixa.eth', declarationId: 'fix', name: 'Fixture', scheme: 'fixproto', followsNames: false, site: 'fixa.eth', ...over })
+  const scopeRig = (...initial: Array<readonly IntegrationEntry[]>) => {
+    let counter = 0
+    const scopes = createProtocolScopes({ token: () => `token${String(++counter).padStart(17, '0')}`, handle: () => `s${String(counter).padStart(5, '0')}` })
+    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
+    const sources = initial.map(source)
+    followSchemeClaims(sources, addresses, () => {}, scopes)
+    return { scopes, addresses, sources }
+  }
+
+  it('are claimed while a scope is live, for that site\'s pages only, and no longer once it ends', () => {
+    const { scopes, addresses } = scopeRig([])
+    expect(addresses.servesScheme('fixproto')).toBe(false)
+    scopes.open(site(), 7)
+    expect(addresses.servesScheme('fixproto')).toBe(true)
+    expect(addresses.claimedSchemes()[0]).toMatchObject({ scheme: 'fixproto', onlyFrom: 'fixa.eth', by: { name: 'Fixture' } })
+    scopes.endSite('https://fixa.eth')
+    expect(addresses.servesScheme('fixproto')).toBe(false)
+  })
+
+  it('stay with the row the person installed: the scope\'s claim is left out while a registry claims the scheme, and comes back when it does not', () => {
+    const { scopes, addresses, sources } = scopeRig([])
+    scopes.open(site(), 7)
+    sources[0]?.change(rows('fix', ['fixproto']))
+    expect(addresses.claimedSchemes()).toHaveLength(1)
+    expect(addresses.claimedSchemes()[0]?.onlyFrom).toBeUndefined()
+    sources[0]?.change([])
+    expect(addresses.claimedSchemes()[0]?.onlyFrom).toBe('fixa.eth')
+  })
+
+  it('are answered by the integration of the scope the token names, for the scope\'s handle and scheme alone, and by nobody once no scope is live', () => {
+    const { scopes, sources } = scopeRig([])
+    const scope = scopes.open(site(), 7)
+    expect(protocolProviderOf(sources, scope?.handle ?? '', 'fixproto', scope?.token, scopes)).toBe('integration:https://fixa.eth#fix')
+    expect(protocolProviderOf(sources, scope?.handle ?? '', 'fixproto', undefined, scopes)).toBeUndefined()
+    expect(protocolProviderOf(sources, scope?.handle ?? '', 'otherproto', scope?.token, scopes)).toBeUndefined()
+    expect(protocolProviderOf(sources, 's99999', 'fixproto', scope?.token, scopes)).toBeUndefined()
+    scopes.endAll()
+    expect(protocolProviderOf(sources, scope?.handle ?? '', 'fixproto', scope?.token, scopes)).toBeUndefined()
+  })
+
+  it('are never answered by a scope when a registry claims the scheme: the registry\'s handle alone is the row\'s', () => {
+    const entries = rows('fix', ['fixproto']).map((entry) => ({ ...entry, principal: 'integration:https://fixa.eth#fix' }) as IntegrationEntry)
+    const { scopes, sources } = scopeRig(entries)
+    const scope = scopes.open(site(), 7)
+    expect(protocolProviderOf(sources, scope?.handle ?? '', 'fixproto', scope?.token, scopes)).toBeUndefined()
   })
 })
