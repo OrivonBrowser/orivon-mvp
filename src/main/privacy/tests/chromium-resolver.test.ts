@@ -160,8 +160,7 @@ describe('chromiumResolvers: a name on the integration path', () => {
     await expect(resolveLookup('Shop.ORV.')).rejects.toMatchObject({ code: 'unreachable' })
     expect(asked).toEqual([])
     expect(lines).toHaveLength(2)
-    expect(lines.join('
-').toLowerCase()).not.toContain('shop')
+    expect(lines.join(' ').toLowerCase()).not.toContain('shop')
     expect(await resolveHost('example.com')).toEqual(['93.184.216.34'])
   })
 })
