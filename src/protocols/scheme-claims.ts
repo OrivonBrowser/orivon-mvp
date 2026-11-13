@@ -15,6 +15,8 @@ export interface SchemeClaim {
   /** A name under a top-level domain the browser serves (`vitalik.eth`) written after the scheme opens that name's own site. */
   readonly followsNames: boolean
   readonly loadingScreen?: LoadingScreen
+  /** The site a claim is for while it is held for that site's pages alone: the host answers a load nothing vouched for with a page that says the scheme opens only from it. */
+  readonly onlyFrom?: string
   readonly by: {
     /** An opaque handle for the row, which only main maps back to a row of its registry. */
     readonly row: string
@@ -27,6 +29,8 @@ export interface SchemeClaim {
 export const MAX_SCHEME_CLAIMS = 64
 /** The longest integration name a claim carries, as the screen shows it. */
 export const MAX_CLAIM_NAME = 64
+/** The longest site a claim carries, as a person reads it. */
+export const MAX_CLAIM_SITE = 128
 const ROW_HANDLE = /^[a-z0-9]{1,32}$/
 /** Whether `value` is the shape of a row handle, which a claim carries and a call to the row hands back. */
 export const isRowHandle = (value: unknown): value is string => typeof value === 'string' && ROW_HANDLE.test(value)
@@ -52,7 +56,7 @@ function wordsOf (raw: unknown): LoadingScreen | undefined {
 /** Why `candidate` is no claim, or the claim in its one shape, with nothing of it dropped that the table reads and nothing added. */
 function checked (candidate: unknown): SchemeClaim | string {
   if (typeof candidate !== 'object' || candidate === null) return 'it is not an object'
-  const { scheme, followsNames, loadingScreen, by } = candidate as Record<string, unknown>
+  const { scheme, followsNames, loadingScreen, onlyFrom: forSite, by } = candidate as Record<string, unknown>
   if (typeof scheme !== 'string' || !SCHEME.test(scheme)) return `${JSON.stringify(scheme)} is not a scheme that can be a host label`
   if (isFixedReservedScheme(scheme)) return `${scheme} is a scheme the browser or the internet keeps`
   if (typeof followsNames !== 'boolean') return `the claim of ${scheme} does not say whether it follows names`
@@ -60,7 +64,10 @@ function checked (candidate: unknown): SchemeClaim | string {
   const name = shown(asked, MAX_CLAIM_NAME)
   if (typeof row !== 'string' || !ROW_HANDLE.test(row) || name === undefined) return `the claim of ${scheme} names no row or integration that can be shown`
   const words = loadingScreen === undefined ? undefined : wordsOf(loadingScreen)
-  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), by: { row, name } }
+  // A claim held for one site that cannot say which would be read as a claim for the whole browser: it is refused, never widened.
+  const onlyFrom = forSite === undefined ? undefined : shown(forSite, MAX_CLAIM_SITE)
+  if (forSite !== undefined && onlyFrom === undefined) return `the claim of ${scheme} names no site that can be shown`
+  return { scheme, followsNames, ...(words === undefined ? {} : { loadingScreen: words }), ...(onlyFrom === undefined ? {} : { onlyFrom }), by: { row, name } }
 }
 
 /**

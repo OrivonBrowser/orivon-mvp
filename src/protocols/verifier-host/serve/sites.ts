@@ -402,7 +402,7 @@ export class Sites {
       const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
       if (claimed !== undefined && this.schemes !== undefined) {
         stage = 'loading its content'
-        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress), claimed, this.now(), progress)
+        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress, choice.scope), claimed, this.now(), progress)
       }
       stage = 'proving the name'
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress)

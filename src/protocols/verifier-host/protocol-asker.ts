@@ -28,6 +28,8 @@ export interface ProtocolAsk {
   /** The opaque key of the profile space the load is made for, with every call, so main can hold a mount to the space it was made in. */
   readonly partition: string
   readonly deadlineMs: number
+  /** The scope of the load, as the shell stamped it on the request: main takes a call to a row a site serves for its own pages only with the live token of that site's scope. */
+  readonly scope?: string
   /** The step the load lists for this call: the row's lines of what it is doing are shown on it. Absent for a call nobody watches, and then main is not asked for the lines. */
   readonly report?: StepReport
 }
@@ -75,7 +77,7 @@ export function createProtocolAsker (post: (message: FromHost) => void): Protoco
           settle(() => { reject(new ProtocolCallFailed('timeout', 'the integration did not answer in time')) })
         }, deadlineMs + REPLY_GRACE_MS)
         signal?.addEventListener('abort', onAbort, { once: true })
-        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.report === undefined ? {} : { progress: true as const }) })
+        post({ type: 'protocol-call', id, row: ask.row, scheme: ask.scheme, onBehalfOf: ask.onBehalfOf, partition: ask.partition, deadlineMs, call: ask.call, ...(ask.scope === undefined ? {} : { scope: ask.scope }), ...(ask.report === undefined ? {} : { progress: true as const }) })
       })
     },
     progress (message) {

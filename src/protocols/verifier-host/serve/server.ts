@@ -25,7 +25,8 @@ import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER,
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
-import { NoIntegrationNow } from '../scheme-answerer.js'
+import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
+import { renderOpensOnlyFrom } from './opens-only-page.js'
 import { originOfAddress } from './scheme-endpoint.js'
 import type { CanonicalOf } from './scheme-endpoint.js'
 import { withAnswerHeaders } from './answer-headers.js'
@@ -37,7 +38,7 @@ import { isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
-import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
+import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
 import type { ServeRoutes } from './route-of.js'
@@ -140,6 +141,11 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
  * carries it says that root has no such path, where one without it may say the name has no content.
  */
 function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: string): void {
+  if (error instanceof OpensOnlyFrom) {
+    const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
+    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(html)
+    return
+  }
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
   const said = error instanceof ResolutionError ? error.said : undefined
   // What a row of a claimed scheme worded is shown as the integration's own, under its name: never as the browser's, which is the lead and the detail.
@@ -225,11 +231,11 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
 }
 
 /** `https://<scheme>.orivon/<name>/<path>` of a scheme an integration claims: redirected to the origin of the spelling its row gives the name, which is asked first. */
-async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: SchemeClaim, canonical: CanonicalOf, url: URL, res: ServerResponse, left: AbortSignal): Promise<void> {
+async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: SchemeClaim, canonical: CanonicalOf, url: URL, res: ServerResponse, left: AbortSignal, scope: string | undefined): Promise<void> {
   const [, written = '', path = '/'] = /^\/([^/]*)(\/.*)?$/.exec(url.pathname) ?? []
   const shown = `${claim.scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
   try {
-    redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left), path, url.search)
+    redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left, scope), path, url.search)
   } catch (error) {
     if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by.name)
   }
@@ -271,7 +277,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   if (integration?.claim !== undefined && integration.name === undefined && canonical !== undefined) {
     const stop = new AbortController()
     res.once('close', () => { stop.abort(new Error('the client went away')) })
-    await redirectToClaimedAddress(registry, integration.claim, canonical, url, res, stop.signal)
+    await redirectToClaimedAddress(registry, integration.claim, canonical, url, res, stop.signal, loadChoiceOf(req).scope)
     return
   }
   const scheme = registry.addresses.schemeEndpoint(host)
@@ -308,8 +314,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
   const partition = partitionOf(req, host)
-  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
-  const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
+  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
+  const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
   try {
     if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
     // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,

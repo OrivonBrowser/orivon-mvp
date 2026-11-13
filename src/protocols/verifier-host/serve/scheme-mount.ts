@@ -10,7 +10,7 @@ import type { SiteRecord } from './sites.js'
 
 /** What `Sites` mounts a claimed scheme's host with: the row's answers as a site (`SchemeAnswerer.mount`). */
 export interface SchemeMounter {
-  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined) => Promise<MountedSite>
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string) => Promise<MountedSite>
 }
 
 export interface SchemeHost {

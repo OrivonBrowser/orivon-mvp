@@ -12,7 +12,7 @@ import { createIpfsAddressResolvers } from '../../../ipfs/address-resolver.js'
 import { ResolutionError } from '../../../resolution/records.js'
 import type { GatheredFile, GatherRange, MountedSite } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
-import { NoIntegrationNow } from '../../scheme-answerer.js'
+import { NoIntegrationNow, OpensOnlyFrom } from '../../scheme-answerer.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
@@ -46,8 +46,10 @@ function siteOf (): MountedSite {
   }
 }
 
+const choices: Array<{ host: string, scope: string | undefined }> = []
 const sites: ServedSites = {
-  get: async (): Promise<SiteRecord> => {
+  get: async (host, _partition, _route, _retry, _fresh, choice): Promise<SiteRecord> => {
+    choices.push({ host, scope: choice?.scope })
     await mounting()
     return { site: siteOf(), resolver: 'p0123456789ab', mountedAt: Date.now(), candidates: [], recordTypes: [] }
   },
@@ -248,5 +250,70 @@ describe('the endpoint of a scheme an integration claims', () => {
     expect(reply.status).toBe(404)
     expect(reply.text).toContain('No integration serves this address')
     registry.addresses.claimSchemes([claim()])
+  })
+})
+
+describe('a scheme held for the pages of one site', () => {
+  const SCOPE = 'abcDEF_-123abcDEF_-123'
+  const held: SchemeClaim = { ...claim(), onlyFrom: 'fixa.eth' }
+  const scopes: Array<string | undefined> = []
+  let heldServer: Server
+  let heldPort: number
+  const getHeld = async (host: string, path: string, headers: Record<string, string> = {}): Promise<Reply> => await new Promise((resolve, reject) => {
+    const req = request({ host: '127.0.0.1', port: heldPort, path, servername: host, rejectUnauthorized: false, headers: { host, ...headers } }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString() }) })
+    })
+    req.on('error', reject)
+    req.end()
+  })
+
+  beforeAll(async () => {
+    const own = new ProtocolRegistry([
+      defineProtocol(ENS, { resolvers: [], sources: [] }),
+      defineProtocol(IPFS, { resolvers: createIpfsAddressResolvers({ resolveTxt: async () => { throw new Error('this test resolves no DNS name') } }) })
+    ])
+    own.addresses.claimSchemes([held])
+    heldServer = createVerifierServer(own, sites, createRunCertificate(), undefined, undefined, undefined, undefined, undefined, async (_scheme, written, _signal, scope) => {
+      scopes.push(scope)
+      if (scope === undefined) throw new OpensOnlyFrom('fixproto', 'fixa.eth')
+      return written.toLowerCase()
+    })
+    await new Promise<void>((resolve) => heldServer.listen(0, '127.0.0.1', resolve))
+    heldPort = (heldServer.address() as AddressInfo).port
+  })
+  afterAll(() => { heldServer.close() })
+
+  it('hands the scope the shell stamped to the row when it spells the name of the endpoint\'s address', async () => {
+    scopes.length = 0
+    const reply = await getHeld('fixproto.orivon', '/Hello/a?x=1', { 'x-orivon-protocol-scope': SCOPE })
+    expect(reply.status).toBe(301)
+    expect(reply.headers['location']).toBe('https://hello.fixproto.orivon/a?x=1')
+    expect(scopes).toEqual([SCOPE])
+  })
+
+  it('hands a value that is not the shape of a token to no one: the address is spelled with no scope', async () => {
+    scopes.length = 0
+    await getHeld('fixproto.orivon', '/Hello', { 'x-orivon-protocol-scope': 'guess' }).catch(() => undefined)
+    expect(scopes).toEqual([undefined])
+  })
+
+  it('says the scheme opens only from the site, with a link that adds the integration to the browser, when the endpoint is reached with no scope', async () => {
+    const reply = await getHeld('fixproto.orivon', '/hello')
+    expect(reply.status).toBe(403)
+    expect(reply.text).toContain('fixproto:// opens only from fixa.eth')
+    expect(reply.text).toContain('href="#orivon-add-to-browser"')
+    expect(reply.text).toContain('Add to browser')
+    expect(reply.headers['content-security-policy']).toContain("default-src 'none'")
+    expect(reply.headers['cache-control']).toBe('no-store')
+  })
+
+  it('keeps a mount a scope made apart from the one a load with none asks for, by naming the scope with the mount: a page and its files carry it, whoever\'s page asked', async () => {
+    choices.length = 0
+    await getHeld(HOST, '/page', { 'x-orivon-protocol-scope': SCOPE })
+    await getHeld(HOST, '/page', { 'x-orivon-protocol-scope': SCOPE, 'x-orivon-partition': 'https://elsewhere.eth' })
+    await getHeld(HOST, '/page')
+    expect(choices.map((choice) => choice.scope)).toEqual([SCOPE, SCOPE, undefined])
   })
 })

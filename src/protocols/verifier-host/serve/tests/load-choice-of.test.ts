@@ -34,6 +34,14 @@ describe("the person's choice a request carries", () => {
     for (const forged of ['true', '0', 'yes', '', '1 ', ' 1', '11']) expect(loadChoiceOf(request({ 'x-orivon-site-data': forged })), forged).toEqual({ crossCheck: false })
   })
 
+  it('is in the scope of a scheme only for a token of the shape the shell stamps, and keeps the mount apart from every other', () => {
+    const token = 'abcDEF_-123abcDEF_-123'
+    expect(loadChoiceOf(request({ 'x-orivon-protocol-scope': token }))).toEqual({ crossCheck: false, scope: token })
+    for (const forged of ['', 'short', `${token}x`, `${token.slice(1)}`, 'abcDEF_-123abcDEF_-12!', ' abcDEF_-123abcDEF_-123']) expect(loadChoiceOf(request({ 'x-orivon-protocol-scope': forged })), forged).toEqual({ crossCheck: false })
+    expect(choiceKey({ crossCheck: false, scope: token })).not.toBe(choiceKey({ crossCheck: false }))
+    expect(choiceKey({ crossCheck: false, scope: token })).not.toBe(choiceKey({ crossCheck: false, scope: 'ZZZDEF_-123abcDEF_-123' }))
+  })
+
   it('is no choice for a value that is not exactly what the shell stamps', () => {
     for (const forged of ['IPFS-NODE', 'my-server', 'ipfs-node,https', '', ' ipfs-node']) expect(loadChoiceOf(request({ 'x-orivon-load-from': forged })), forged).toEqual({ crossCheck: false })
     for (const forged of ['true', '0', 'yes', '', '1 ']) expect(loadChoiceOf(request({ 'x-orivon-cross-check': forged })), forged).toEqual({ crossCheck: false })
