@@ -3,6 +3,7 @@
 // in either place: Settings, which the registry follows, or the registry, which writes Settings.
 import { OFFICIAL_MODULES } from '../../standards/official/index.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
+import { isEngineRow } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { describeBuiltins } from './builtins/index.js'
 import type { BuiltinEnv } from './builtins/index.js'
@@ -26,11 +27,12 @@ export interface MirrorSources {
   readonly extensions: ExtensionFacts & { readonly onChange: (listener: () => void) => () => void }
 }
 
-/** What the sources describe from: the modules this build defines, and the schemes the registry already holds a row for. */
+/** What the sources describe from: the modules this build defines, the schemes the registry already holds a row for, and the namespaces it holds a name resolver for. */
 export function builtinEnv (service?: Pick<IntegrationsService, 'entries'>): BuiltinEnv {
   return {
     modules: OFFICIAL_MODULES,
-    linkSchemes: () => (service?.entries() ?? []).filter((row) => row.type === 'link-scheme').map((row) => row.key)
+    linkSchemes: () => (service?.entries() ?? []).filter((row) => row.type === 'link-scheme').map((row) => row.key),
+    nameKeys: () => (service?.entries() ?? []).filter((row) => row.type === 'name-resolution' && !isEngineRow(row)).map((row) => row.key)
   }
 }
 

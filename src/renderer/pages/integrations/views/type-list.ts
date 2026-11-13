@@ -5,9 +5,10 @@
 // Another view for a type replaces this one (`TYPE_VIEWS`).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
-import { dropIndex, firstPlace, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, servedRowsOf, staysBelowWords } from '../model.js'
+import { dropIndex, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, servedRowsOf } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
+import { endEngineAsk, engineSheet, moveRow } from './engine-sheet.js'
 import { integrationRow, remark, removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
@@ -73,18 +74,13 @@ function emptyKey (group: IntegrationGroup, ctx: PageContext): HTMLElement {
 /** Makes an ordered group's rows draggable by their grip and movable from the keyboard. */
 function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], group: IntegrationGroup, ctx: PageContext): void {
   const byKey = new Map(rows.map((row) => [`${row.id}\n${row.key}`, row]))
-  // A row the group keeps first has no grip, and nothing is placed above it: main puts a row asked for the top just below it.
-  const first = firstPlace(group, rows)
-  const stays = (row: IntegrationRow): void => { ctx.announce(staysBelowWords(row.name, rows[0]?.name ?? '')) }
   // One move at a time: the registry answers and the page draws again, which replaces this list and its closure.
   let busy = false
   const rowAt = (element: HTMLElement): IntegrationRow | undefined => byKey.get(element.closest<HTMLElement>('.irow')?.dataset['rowKey'] ?? '')
-  const moveTo = (row: IntegrationRow, asked: number): void => {
+  const moveTo = (row: IntegrationRow, toIndex: number): void => {
     if (busy) return
-    const toIndex = Math.max(asked, first)
-    if (toIndex > asked && toIndex === rows.findIndex((each) => each.id === row.id)) return stays(row)
     busy = true
-    command(ctx, 'move', { id: row.id, key: row.key, toIndex }, (reply) => {
+    moveRow(ctx, group, rows, row, toIndex, (reply) => {
       if (reply.ok) ctx.announce(movedWords(row.name, toIndex, rows.length))
     })
   }
@@ -96,9 +92,8 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], group:
     if (row === undefined) return
     event.preventDefault()
     const up = event.key === 'ArrowUp'
-    const to = nudgedIndex(rows, row.id, up ? -1 : 1, first)
+    const to = nudgedIndex(rows, row.id, up ? -1 : 1)
     if (to !== null) moveTo(row, to)
-    else if (up && first > 0 && rows.findIndex((each) => each.id === row.id) === first) stays(row)
     else ctx.announce(`${row.name} is already ${up ? 'first' : 'last'}`)
   })
   let release: (() => void) | null = null
@@ -134,6 +129,7 @@ function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowPart
   return h('section', { className: 'group' },
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
     rows.length === 0 && served.length === 0 ? emptyKey(group, ctx) : list,
+    engineSheet(group, ctx),
     group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
 }
 
@@ -156,6 +152,7 @@ export function typeList (parts: RowParts = {}): TypeView {
     },
     leave: () => {
       endDrags()
+      endEngineAsk()
       kept = new Map()
     }
   }

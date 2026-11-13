@@ -196,7 +196,7 @@ export const libraryNeedsKeptSite = (origin: string): Refusal =>
   refusal('library-source', `${origin} can add a library only while you keep it offline, or once you have added one of its integrations.`)
 
 export const reservedNamespace = (namespace: string): Refusal =>
-  refusal('reserved-namespace', `${namespace} is a name the internet or Orivon already uses, so no name resolver can claim it.`)
+  refusal('reserved-namespace', `${namespace} is a name the network, Orivon or a country's two-letter code already uses, so no name resolver can claim it.`)
 
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)

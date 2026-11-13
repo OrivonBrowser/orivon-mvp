@@ -8,7 +8,8 @@ import { join } from 'node:path'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { isReservedNamespace } from '../../integrations/reserved.js'
+import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
+import { isEngineFirstNamespace, isReservedNamespace } from '../../integrations/reserved.js'
 import { indexRevocations, subjectOfEntry } from '../../integrations/revocations.js'
 import type { RevocationList } from '../../integrations/revocations.js'
 import { revocationReasonOf } from '../../integrations/revoked-rows.js'
@@ -80,33 +81,41 @@ export const readInstalledEntries = (userData: string, log: Log = () => {}): rea
 /** Why Orivon turned a row off, or undefined when the revocation list in force does not name it (`IntegrationsService.revocationOf`). */
 export type RevocationOf = (entry: IntegrationEntry) => string | undefined
 
-/** Whether an installed resolver row's namespace may be mapped or claimed, whatever state the row is in. `why` is set when the row was refused for a reason worth telling; a row this does not concern has none. */
+/** Whether a name resolver row's namespace may be routed or claimed, whatever state the row is in. `why` is set when the row was refused for a reason worth telling; a row this does not concern has none. */
 export type ResolverRowVerdict =
   | { readonly routable: true }
   | { readonly routable: false, readonly why?: string }
 
 /**
- * The one check an installed resolver row passes before its namespace is mapped at launch or claimed while the browser
- * runs, so the two reads cannot disagree. The row is a person's file's, and its key ends up in a command-line switch where
- * one stray `EXCLUDE` clause would unmap every host: a built-in or not a resolver is not routed; one with no publisher to
- * check, that `revocationOf` turns off, whose namespace is reserved or one Orivon cannot route is refused, each on its own.
- * A row that is off is routed: Chromium maps a namespace once, at launch, so a row switched on later works at once only if
- * its namespace was mapped while it was off, and the namespace is not given back to the network by the switch.
+ * The one check a name resolver row passes before its namespace is routed, so every read of the registry agrees: a row that is not a resolver is not
+ * routed; an installed row with no publisher to check, that `revocationOf` turns off, whose namespace is reserved or one Orivon cannot route is refused, each
+ * on its own. A built-in has no publisher and is never revoked, so only its namespace is judged, like any row's, and the engine row of a group passes with
+ * the group. The namespace may be `*`, every other name, or a top-level domain ICANN delegates. A row that is off is routed: the namespace is not given back to
+ * the network by the switch.
  */
 export function routableResolverRow (entry: IntegrationEntry, revocationOf: RevocationOf): ResolverRowVerdict {
-  if (entry.type !== 'name-resolution' || entry.builtIn) return { routable: false }
-  if (subjectOfEntry(entry) === undefined) return { routable: false, why: 'it has no publisher to check against the revocation list' }
-  const revoked = revocationOf(entry)
-  if (revoked !== undefined) return { routable: false, why: `it is revoked (${revoked})` }
+  if (entry.type !== 'name-resolution') return { routable: false }
+  if (!entry.builtIn) {
+    if (subjectOfEntry(entry) === undefined) return { routable: false, why: 'it has no publisher to check against the revocation list' }
+    const revoked = revocationOf(entry)
+    if (revoked !== undefined) return { routable: false, why: `it is revoked (${revoked})` }
+  }
   if (isReservedNamespace(entry.key)) return { routable: false, why: 'the name is reserved' }
-  if (installedNamesDescriptor([entry.key], []) === undefined) return { routable: false, why: 'Orivon cannot route that name' }
+  if (entry.key !== OTHER_NAMES_KEY && installedNamesDescriptor([entry.key], []) === undefined) return { routable: false, why: 'Orivon cannot route that name' }
   return { routable: true }
 }
 
-/** The namespaces of the rows `routableResolverRow` passes, each once, in the order of the rows. */
+/**
+ * Whether an installed row's namespace is one the address table maps at launch and claims while the browser runs: a namespace the internet's DNS does not
+ * answer. A built-in protocol declares its own names, and a name the internet's DNS answers (`.com`, every other name) is never mapped or claimed there, since
+ * a claim would hold every host under it to this run's certificate.
+ */
+const inAddressTable = (entry: IntegrationEntry): boolean => !entry.builtIn && !isEngineFirstNamespace(entry.key)
+
+/** The namespaces of the installed rows `routableResolverRow` passes that the address table holds, each once, in the order of the rows. */
 export function claimedNamespacesOf (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): string[] {
   const namespaces = new Set<string>()
-  for (const entry of entries) if (routableResolverRow(entry, revocationOf).routable) namespaces.add(entry.key)
+  for (const entry of entries) if (inAddressTable(entry) && routableResolverRow(entry, revocationOf).routable) namespaces.add(entry.key)
   return [...namespaces]
 }
 
@@ -122,6 +131,7 @@ export function readInstalledNamespacesBeforeReady (userData: string, revocation
   const index = indexRevocations(revocations)
   const namespaces = new Set<string>()
   for (const entry of readInstalledEntries(userData, log)) {
+    if (!inAddressTable(entry)) continue
     const verdict = routableResolverRow(entry, (row) => revocationReasonOf(index, row))
     if (verdict.routable) namespaces.add(entry.key)
     else if (verdict.why !== undefined) log(`[integrations] the namespace ${entry.key} of ${entry.id} was not routed at launch: ${verdict.why}`)

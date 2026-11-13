@@ -42,8 +42,9 @@ describe('the marks of the built-in rows', () => {
     for (const [id, mark] of Object.entries(expected)) expect(rows.find((row) => row.id === id)?.icon, id).toBe(mark)
   })
 
-  it('leave no row without a mark, a stand-in of the load order wearing the one of its record type', () => {
-    expect(rows.filter((row) => row.icon === undefined).map((row) => row.id)).toEqual([])
+  it('leave no row without a mark but the engine rows, which draw a tile of their own letter, a stand-in of the load order wearing the one of its record type', () => {
+    expect(rows.filter((row) => row.icon === undefined && row.engine !== true).map((row) => row.id)).toEqual([])
+    expect(rows.filter((row) => row.engine === true).every((row) => row.icon === undefined)).toBe(true)
     const mark = (id: string): string | undefined => rows.find((row) => row.id === id)?.icon
     expect(mark('builtin:no-source-arw')).toBe('arweave')
     expect(mark('builtin:no-source-magnet')).toBe('bittorrent')

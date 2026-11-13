@@ -3,8 +3,8 @@
 // namespace that was already mapped. A top-level domain on this list is the browser's own decision about which names
 // DNS does not answer.
 //
-// A namespace is listed when an integration Orivon's own catalogue offers serves it. Each entry passes
-// `isReservedNamespace` (the special-use names and every top-level domain ICANN delegates), is not on the ICANN list
+// A namespace is listed when an integration Orivon's own catalogue offers serves it. Each entry is not reserved
+// (`isReservedNamespace`: the special-use names and the two-letter labels ISO 3166-1 holds), is not on the ICANN list
 // itself, and fits the namespace grammar; `tests/known-namespaces.test.ts` checks all three over every entry. An entry
 // leaves the list when ICANN delegates it.
 

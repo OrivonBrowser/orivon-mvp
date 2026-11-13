@@ -4,7 +4,7 @@
 // same compiled-in flag as the developer grant (../dev/dev-grant.ts), so an ordinary build carries none of it;
 // scripts/check-dev-grant-absent.mjs proves that by looking for the variable's name in the output.
 
-import { isReservedNamespace } from '../../integrations/reserved.js'
+import { isEngineFirstNamespace, isReservedNamespace } from '../../integrations/reserved.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -17,7 +17,8 @@ const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __OR
 export function parseKnownNamespaceSeam (raw: string | undefined): readonly string[] {
   const names = (raw ?? '').split(',').map((entry) => entry.trim()).filter((entry) => entry !== '')
   for (const name of names) {
-    if (isReservedNamespace(name)) throw new Error(`ORIVON_TEST_KNOWN_NAMESPACES names ${name}, which is reserved`)
+    // A name the internet's DNS answers is never mapped at launch: the map would take every host under it from DNS.
+    if (isReservedNamespace(name) || isEngineFirstNamespace(name)) throw new Error(`ORIVON_TEST_KNOWN_NAMESPACES names ${name}, which is reserved`)
     if (installedNamesDescriptor([name], []) === undefined) throw new Error(`ORIVON_TEST_KNOWN_NAMESPACES names ${JSON.stringify(name)}, which is not a namespace Orivon can route (a dot and a lowercase label)`)
   }
   return [...new Set(names)]

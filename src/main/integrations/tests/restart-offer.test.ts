@@ -21,6 +21,11 @@ describe('the namespaces a restart opens', () => {
     expect(namespacesToRestartFor(items, () => true)).toEqual([])
     expect(namespacesToRestartFor([item(cryptoDeclaration('monero'))], none)).toEqual([])
   })
+
+  it('leave out a name the internet\'s DNS answers, which no restart opens', () => {
+    const items = [item(resolverDeclaration('a', ['.sol', '.com', '*'])), item(resolverDeclaration('b', ['.org']))]
+    expect(namespacesToRestartFor(items, none)).toEqual(['.sol'])
+  })
 })
 
 describe('the launch map a restart is offered against', () => {

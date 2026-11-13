@@ -2,17 +2,18 @@
 // the control the group's kind asks for (a switch, the Default badge or Make default), then a menu. Every control
 // carries a `data-focus` key, so the keyboard comes back to it when the page redraws.
 import { h } from '../../shared/dom.js'
-import { gripIcon, moreIcon, pinIcon } from '../../shared/icons.js'
+import { gripIcon, moreIcon } from '../../shared/icons.js'
 import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { BLOCK_LIST_TITLE, firstPlace, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
+import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
 import { VERIFIED_WORDS } from '../wallet-words.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
+import { moveRow } from './engine-sheet.js'
 import { arm, isArmed, press } from './two-press.js'
 
 const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
@@ -26,7 +27,9 @@ function usesCells (row: IntegrationRow): Array<HTMLElement | null> {
   return [line, ...notAnsweringLines(uses).map((words) => h('span', { className: 'row-uses-warn', textContent: words, title: words }))]
 }
 
-function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
+/** The name of a row: a link to the row's page, or plain text for the engine row, which has no page. */
+function nameLink (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
+  if (row.engine === true) return h('span', { className: 'row-name', textContent: row.name })
   const href = pathFor({ view: 'entry', id: row.id })
   const link = h('a', {
     className: 'row-name',
@@ -35,11 +38,15 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(href) }
   })
   link.dataset['focus'] = `${place}:name`
-  const origin = row.builtIn ? 'Built in' : (row.site ?? '')
+  return link
+}
+
+function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
+  const origin = row.engine === true ? ENGINE_TAG_WORDS : row.builtIn ? 'Built in' : (row.site ?? '')
   const words = parts.words?.(row)
-  return h('div', { className: 'row-main' }, link,
+  return h('div', { className: 'row-main' }, nameLink(row, ctx, place),
     // A type that words its rows says its words ahead of the origin, on the one line.
-    h('span', { className: row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
+    h('span', { className: row.engine === true ? 'row-origin built-in engine-tag' : row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
     ...usesCells(row),
     row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
@@ -76,12 +83,15 @@ function healthCell (row: IntegrationRow): HTMLElement {
   return cell
 }
 
-export function switchCell (row: IntegrationRow, ctx: PageContext, place: string = rowKey(row)): HTMLElement {
+/** `locked` says why the switch cannot be turned off now; the switch is then drawn on and disabled, with those words as its title. */
+export function switchCell (row: IntegrationRow, ctx: PageContext, place: string = rowKey(row), locked?: string): HTMLElement {
   const input = h('input', {
     type: 'checkbox',
     checked: row.state !== 'off',
+    disabled: locked !== undefined,
     onchange: () => { command(ctx, 'setState', { id: row.id, key: row.key, state: input.checked ? 'on' : 'off' }) }
   })
+  if (locked !== undefined) input.title = locked
   input.setAttribute('aria-label', `${row.name} is ${row.state === 'off' ? 'off' : 'on'}`)
   input.dataset['focus'] = `${place}:switch`
   return h('label', { className: 'switch' }, input, h('span', { className: 'track' }))
@@ -136,24 +146,31 @@ function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTML
   return button
 }
 
-function controls (row: IntegrationRow, group: IntegrationGroup, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
+/** Why the engine row of the group of every other name cannot be switched off: no resolver above it is on, and nothing else would answer. */
+function engineLock (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[]): string | undefined {
+  if (row.engine !== true || group.key !== '*' || row.state === 'off') return undefined
+  const above = rows.slice(0, rows.findIndex((each) => each.id === row.id))
+  return above.some((each) => each.state !== 'off') ? undefined : 'Chromium stays on while no resolver above it is on.'
+}
+
+function controls (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts, place: string): HTMLElement {
   // A row Orivon turned off has no switch, Default or Make default: it cannot be turned on again.
   if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx, place) : null)
   if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx, place))
   if (group.kind === 'exclusive') return h('div', { className: 'row-control' }, activeCell(row, ctx, place))
   return h('div', { className: 'row-control' },
     group.keepsDefault ? (row.isDefault ? defaultBadge() : defaultButton(row, ctx, place)) : null,
-    switchCell(row, ctx, place))
+    switchCell(row, ctx, place, engineLock(row, group, rows)))
 }
 
 function menuItems (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext): MenuItem[] {
   const at = rows.findIndex((each) => each.id === row.id)
-  const first = firstPlace(group, rows)
-  const items: MenuItem[] = [{ label: 'Details', run: () => { ctx.navigate(pathFor({ view: 'entry', id: row.id })) } }]
+  // The engine row stands for the browser's own networking: it has no page of its own.
+  const items: MenuItem[] = row.engine === true ? [] : [{ label: 'Details', run: () => { ctx.navigate(pathFor({ view: 'entry', id: row.id })) } }]
   const moves: MenuItem[] = []
-  // The row a group keeps first moves nowhere, and a row's top is the place below it.
-  if (group.kind === 'ordered' && at > first) moves.push({ label: 'Move to top', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: first }) } })
-  if (group.kind === 'ordered' && at >= first && at < rows.length - 1) moves.push({ label: 'Move to bottom', run: () => { command(ctx, 'move', { id: row.id, key: row.key, toIndex: rows.length - 1 }) } })
+  const place = (toIndex: number): void => { moveRow(ctx, group, rows, row, toIndex) }
+  if (group.kind === 'ordered' && at > 0) moves.push({ label: 'Move to top', run: () => { place(0) } })
+  if (group.kind === 'ordered' && at >= 0 && at < rows.length - 1) moves.push({ label: 'Move to bottom', run: () => { place(rows.length - 1) } })
   if (moves.length > 0) items.push({ label: '', run: () => {}, separator: true }, ...moves)
   // A built-in is turned off, never removed; a private window removes nothing; a row Orivon turned off has Remove on the row.
   if (!row.builtIn && !ctx.isPrivate && offersControls(row)) items.push({ label: '', run: () => {}, separator: true }, { label: 'Remove', danger: true, run: () => { arm(removeKey(row)) } })
@@ -190,12 +207,6 @@ function gripCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
   if (group.kind !== 'ordered') return null
   // A row listed here because it serves the key has its place under its own key: the column stays, with nothing to grab.
   if (served) return h('div', { className: 'row-lead' })
-  // The row its group keeps first has a pin where the grip would be: it is not moved, and nothing is placed above it.
-  if (group.pinnedFirst === row.id) {
-    const pin = h('span', { className: 'pin-mark', title: 'Always first', role: 'img' }, pinIcon())
-    pin.setAttribute('aria-label', `${row.name} is always first`)
-    return h('div', { className: 'row-lead' }, pin, h('span', { className: 'row-pos', textContent: String(row.order + 1) }))
-  }
   const grip = h('button', { className: 'drag-grip', type: 'button', title: 'Drag, or press Alt+Up / Alt+Down' }, gripIcon())
   grip.setAttribute('aria-label', `Move ${row.name}, now ${String(rows.findIndex((each) => each.id === row.id) + 1)} of ${String(rows.length)}`)
   grip.dataset['focus'] = `${place}:grip`
@@ -215,7 +226,7 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
     nameCell(row, ctx, parts, place),
     markCell(row),
     healthCell(row),
-    controls(row, group, ctx, parts, place),
+    controls(row, group, rows, ctx, parts, place),
     menuCell(row, group, rows, ctx, place))
   item.dataset['rowKey'] = place
   return item

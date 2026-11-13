@@ -81,9 +81,10 @@ Nothing else decides it.
   has one, implicitly, last. [`../main/verifier/name-router-feed.ts`](../main/verifier/name-router-feed.ts) builds the groups
   from the registry of integrations; a built-in resolver is a row like any other, and no domain is special except `orivon`,
   which every address scheme is served under and which is always on the integration path.
-- **Path of a group.** The integration path when an integration row of any state is above the engine row, the engine path
-  otherwise. A row that is off, stopped or revoked still holds the group on the integration path: a name never falls through to
-  DNS behind a resolver the person has not taken out.
+- **Path of a group.** The integration path when an integration row of any state is above the engine row, or when the engine
+  row is off, the engine path otherwise. A row that is off, stopped or revoked still holds the group on the integration path: a
+  name never falls through to DNS behind a resolver the person has not taken out, and a group whose engine row is off keeps its
+  names off DNS.
 - **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
   label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so that a front can refuse the
   spelling; a single label and an address literal are always the engine's.

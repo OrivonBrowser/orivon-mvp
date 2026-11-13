@@ -8,6 +8,7 @@ import type { ContentAddress } from '../../broker/policy/pin.js'
 import { gluePathOf } from '../../integrations/component-files.js'
 import { describeDeclaredLeg, readDeclaredLegs } from '../../payments/declared-legs.js'
 import { keysOf } from '../../integrations/registry-model.js'
+import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
 import { isReservedNamespace } from '../../integrations/reserved.js'
 import { isReservedOrigin } from '../../integrations/reserved-origin.js'
 import { subjectOfDeclaration } from '../../integrations/revocations.js'
@@ -90,12 +91,12 @@ export function runnableRefusal (declaration: Integration): Refusal | null {
   return null
 }
 
-/** Each namespace a resolver claims that the internet or Orivon keeps, or that Orivon could not route (a name the host-resolver rules and the certificate check would otherwise mishandle). */
+/** Each namespace a resolver claims that Orivon or the network keeps for itself, or that Orivon could not route (a name the host-resolver rules and the certificate check would otherwise mishandle). */
 function namespaceRefusals (declaration: Integration): readonly Refusal[] {
   if (declaration.type !== 'name-resolution') return []
   return declaration.namespaces.flatMap((namespace): Refusal[] => {
     if (isReservedNamespace(namespace)) return [reservedNamespace(namespace)]
-    return installedNamesDescriptor([namespace], []) === undefined ? [unroutableNamespace(namespace)] : []
+    return namespace === OTHER_NAMES_KEY || installedNamesDescriptor([namespace], []) !== undefined ? [] : [unroutableNamespace(namespace)]
   })
 }
 

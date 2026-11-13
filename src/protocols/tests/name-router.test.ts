@@ -33,6 +33,13 @@ describe('the path of a group', () => {
     expect(router.pathOf('example.com')).toBe('integration')
   })
 
+  it('is the integration path when the engine row is off, whatever stands above it: a name nobody answers never reaches DNS', () => {
+    const { router } = rig(group('.com', engine('off')), group('*', integration('a'), engine('off')), group('.net', engine('off'), integration('b')))
+    expect(router.integrationDomains()).toEqual(['com', 'net', 'orivon'])
+    expect(router.otherPath()).toBe('integration')
+    expect(router.pathOf('example.com')).toBe('integration')
+  })
+
   it('is the engine path for a group of the engine row alone, and for a group with no row', () => {
     const { router } = rig(group('.com', engine()), group('.net'))
     expect(router.engineDomains()).toEqual(['com', 'net'])
