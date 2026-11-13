@@ -154,6 +154,15 @@ describe('a series that goes on after the call that asked', () => {
     expect(sent.map(nonceOf)).toEqual([0])
   })
 
+  it('listens to no grant for a series that could not start at the record', async () => {
+    const real = (await walletFixture()).series as NonNullable<Awaited<ReturnType<typeof walletFixture>>['series']>
+    const refusing: typeof real = { ...real, start: () => { throw Object.assign(new Error('limit'), { code: 'limit' }) } }
+    const refused = await walletFixture({ series: refusing })
+    refused.auto.answer = 'confirm'
+    expect(await codeOf(sendSeries(refused, seriesOf([transfer(), call()])))).toBe('limit')
+    expect(refused.grant.listening()).toBe(0)
+  })
+
   it('listens to the grant while the series goes on and no longer once it is over', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'

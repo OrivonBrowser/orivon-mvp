@@ -87,12 +87,18 @@ describe('a grant the person removes', () => {
     expect(watch?.stands()).toBe(false)
   })
 
-  it('stands again when the person gives the grant again', () => {
+  it('stands again when the person gives the grant again, and ends as the new grant ends', () => {
     const { fake, watch } = watched('remembered')
     fake.remove()
     expect(watch?.stands()).toBe(false)
     fake.give('this-time')
     expect(watch?.stands()).toBe(true)
+    fake.closeLastPage()
+    expect(watch?.stands()).toBe(true)
+    fake.openPage()
+    fake.give('remembered')
+    fake.remove()
+    expect(watch?.stands()).toBe(false)
   })
 })
 
@@ -105,6 +111,14 @@ describe('what the watch listens to', () => {
     watch?.release()
     watch?.release()
     expect(fake.listening()).toBe(0)
+  })
+
+  it('leaves the first look at a grant that is gone to a change of its own site or to the next step, not to a change of another site', () => {
+    const { fake, watch } = watched('this-time')
+    fake.silently(() => { fake.remove() })
+    fake.changed(OTHER)
+    fake.silently(() => { fake.closeLastPage() })
+    expect(watch?.stands()).toBe(true)
   })
 
   it('reads the grant of the principal it was given, and the pages of the site it works for', () => {
