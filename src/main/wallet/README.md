@@ -325,5 +325,13 @@ is given shows the routes in the payment sheet, so the rules, the ranking and th
 and the wallet imports nothing of the payments. The asker is the page that holds the link. The link's label and message reach the sheet
 only as the words of the request; a link with nothing the person can pay, a private window and a link on a test network get a notice.
 
+**A series with guards reads before it sends, and a node that cannot be read is never taken as agreeing.** `series-sender.ts` makes the guards' reads itself, not through the
+`beforeSend` hook, so that a stop can name its reason and its condition and so that the EthFS uploads, which give no guards, read nothing of their own. Before each step it asks
+the grant, reads the network, reads the step's conditions at one block at or after the step before (waiting for a node that is behind: a read at a lagging block would stop a series
+that is fine), and reads the network again, since the conditions took time. Each read is asked again at every poll for sixty seconds and then ends the step `check-unreadable`; a
+network that could not be read names no condition. A transaction is `replaced` only when the count of the signer is past its nonce and a second look at its receipt still finds
+none, because the count and the receipt are two reads and the transaction may be mined between them; the count and the network are read at most every ten seconds, the first time ten
+seconds after the send. A refused send is `replaced` on the same count, which is how a person is told another transaction took the nonce instead of "refused".
+
 **An opened phrase is a string.** A JavaScript string cannot be zeroed. The signer's process boundary, not this folder, is what
 keeps the phrase from the rest of the browser; this folder keeps it from the disk.
