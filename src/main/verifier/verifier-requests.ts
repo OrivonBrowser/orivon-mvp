@@ -3,6 +3,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
+import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { RecordType } from '../../protocols/resolution/records.js'
 import { ETH_TEST_NETWORKS, fetchPartyOf, TESTNETS_OFF_REASON } from '../../protocols/verifier-host/protocol.js'
 import type { EthRpcReply, EthTestNetwork, GatherRecordType, HostLoadChoice, HostReplies, HostRequest, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
@@ -27,6 +28,9 @@ const MAX_LOGGED_TESTNET_FAILURES = 32
 
 const isEthTestNetwork = (network: LightClientNetwork): network is EthTestNetwork => (ETH_TEST_NETWORKS as readonly string[]).includes(network)
 
+/** The outcomes no group needs to allow: a page the verifier serves. */
+const servedOnly = (_host: string, outcome: NameOutcome): boolean => outcome.kind === 'content' || outcome.kind === 'stop'
+
 /** The route of a profile: the tunnel it is the profile of, none for the direct one. */
 function routeForProfile (profile: Profile | undefined): { readonly route?: TunnelRoute } {
   return profile === undefined || profile === 'direct' ? {} : { route: profile }
@@ -48,6 +52,8 @@ export interface VerifierRequestInputs {
    */
   readonly pinnedRecordOf?: (origin: string) => Promise<RecordType | undefined>
   readonly throughTunnel: () => boolean
+  /** Whether the groups main sent the host allow what it said becomes of `host`: a host that lies is not believed when it sends a name to DNS or to an address of its choosing. Absent: only content and a stop are believed. */
+  readonly outcomeAdmitted?: (host: string, outcome: NameOutcome) => boolean
   /** How many times the principal's code partition in `profile` (undefined: the shared one) has been retired (see `codePartition`). */
   readonly generationOf: (principal: string, profile?: Profile) => number
   /** Records that the principal's code is about to ask the node to keep something, so that Delete knows to let go of it. Throws when it cannot be recorded. */
@@ -111,6 +117,12 @@ export interface VerifierRequests {
   /** Who controls the name `name` and the IPNS key its contenthash names, read through the light client of the route `origin` travels at a block it has verified. */
   verifierNameOwner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-owner']>
   verifierDnslinkValues: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
+  /**
+   * What becomes of the host `host`: the rows of its group walked in the person's order on the route the page travels (`webContentsId`: the tab that asks), ending in
+   * content the verifier serves, the address of a server, the built-in engine, or a stop. It waits as long as a mount of a name does on that route. A host the verifier
+   * cannot spell as a name is a stop of `invalid-name`; a verifier that is down rejects. Nothing is mounted: content is served by the next load of the name.
+   */
+  askOutcome: (host: string, signal?: AbortSignal, webContentsId?: number) => Promise<NameOutcome>
 }
 
 export function createVerifierRequests (inputs: VerifierRequestInputs): VerifierRequests {
@@ -209,6 +221,30 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
   async function verifierNameRecords (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean): Promise<HostReplies['name-records']> {
     const supervisor = await readySupervisor()
     return await supervisor.request({ kind: 'name-records', name, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
+  }
+
+  /** The origin a host is asked about as, or undefined for a host that is not one a URL can hold. */
+  function originOfHost (host: string): string | undefined {
+    try {
+      return new URL(`https://${host}`).origin
+    } catch {
+      return undefined
+    }
+  }
+
+  async function askOutcome (host: string, signal?: AbortSignal, webContentsId?: number): Promise<NameOutcome> {
+    const origin = originOfHost(host)
+    if (origin === undefined) return { kind: 'stop', reason: 'invalid-name' }
+    const supervisor = await readySupervisor()
+    // The route and the tunnel flag are read once the host is up, as a mount's are: the ceiling must match the one the host itself waits for.
+    const routed = routeForProfile(profileFor(origin, webContentsId))
+    const ceilingMs = mountCeilingMs(inputs.throughTunnel() || routed.route !== undefined) + MOUNT_GRACE_MS
+    const outcome = await supervisor.request({ kind: 'name-outcome', host, ...routed }, ceilingMs, signal)
+    if (!(inputs.outcomeAdmitted ?? servedOnly)(host, outcome)) {
+      console.error('[verifier] dropped a name-outcome reply from the host that the groups main sent it do not allow')
+      throw new Error('the verifier host answered name-outcome with something that is not one')
+    }
+    return outcome
   }
 
   /** Who controls `name` for the integrations of the site at `origin`; a reply that says `proven` was checked against the consensus the light client follows. */
@@ -345,5 +381,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
 }

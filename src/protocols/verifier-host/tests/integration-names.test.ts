@@ -1,6 +1,6 @@
 // The host serves a name of an installed resolver's namespace by asking that resolver through main: the reply is read as the records of a
 // load, the provenance names the registry row, a change of the list applies to the next name, and a website in a tunnel's profile is
-// refused a resolver that uses codes. The registry's fallback is untouched where no installed resolver is on.
+// refused a resolver that uses codes. A namespace the host has its own resolvers for (`.eth`) lists them as a row of its group, first by default.
 
 import { request } from 'node:https'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -11,12 +11,13 @@ import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameRecord } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
-import { afterBuiltIn, createIntegrationNames, withIntegrationNames } from '../integration-names.js'
+import { createIntegrationNames } from '../integration-names.js'
+import { createNameChains } from '../name-chains.js'
 import { reportingEthWait } from '../eth-wait.js'
 import { LoadProgress } from '../../resolution/progress.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
-import type { FromHost, HostConfig, NameResolverEntry, TunnelRoute } from '../protocol.js'
+import type { FromHost, HostConfig, NameChainEntry, NameResolverEntry, TunnelRoute } from '../protocol.js'
 import { BUILTIN_ADDRESSES } from '../../builtin.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
@@ -28,6 +29,9 @@ afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 const ENTRY: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }
 const ETH_ENTRY: NameResolverEntry = { namespace: '.eth', handle: 'r2', name: 'Other eth names', reaches: false }
+/** The row of `.eth` the host's own resolvers answer (Orivon's ENS), as main lists it. */
+const ENS_ROW: NameResolverEntry = { namespace: '.eth', handle: 'r0', name: 'Own eth names', reaches: false, own: true }
+const ROUTE = { tunnelled: false, allowLoopback: false, budgetMs: () => 5000, log: () => {} }
 const SAID = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [], provenance: { by: 'Helios', proven: true } }
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
@@ -45,7 +49,7 @@ async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Rec
     routedFetch: () => serve,
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
     post: (message) => {
-      if (message.type !== 'code-call' || message.code !== 'NAMES_0_1') return
+      if (message.type !== 'code-call' || !message.code.startsWith('NAMES_')) return
       calls.push(message)
       const answer = answers[message.provider]
       queueMicrotask(() => { started?.codeReply(typeof answer === 'string' ? { type: 'code-reply', id: message.id, ok: false, code: answer as 'unavailable' } : { type: 'code-reply', id: message.id, ok: true, value: answer }) })
@@ -168,7 +172,7 @@ describe('the not-found page of a name that loaded before', () => {
 
 describe('a resolver for a namespace a built-in protocol serves', () => {
   it('is not asked for a name the built-in resolver could not answer, such as every name while the light client is off', async () => {
-    const { host, calls } = await hostWith({ nameResolvers: [ETH_ENTRY], fixtures: { 'fixture.eth': `ipfs://${CID}` } })
+    const { host, calls } = await hostWith({ nameResolvers: [ENS_ROW, ETH_ENTRY], fixtures: { 'fixture.eth': `ipfs://${CID}` } })
     expect((await get(host.port, 'fixture.eth')).status).toBe(200)
     expect((await get(host.port, 'other.eth')).status).not.toBe(200)
     expect(calls).toHaveLength(0)
@@ -176,7 +180,7 @@ describe('a resolver for a namespace a built-in protocol serves', () => {
 
   it('changes nothing for a name when no installed resolver is on: the built-in failure is the one the person reads', async () => {
     const without = await hostWith({ nameResolvers: [] })
-    const other = await hostWith({ nameResolvers: [ENTRY] })
+    const other = await hostWith({ nameResolvers: [ENTRY, ENS_ROW] })
     const reply = await without.host.answer({ kind: 'name-records', name: 'other.eth' })
     expect(reply).toMatchObject({ ok: false, failure: 'unavailable' })
     expect(await other.host.answer({ kind: 'name-records', name: 'other.eth' })).toEqual(reply)
@@ -184,21 +188,26 @@ describe('a resolver for a namespace a built-in protocol serves', () => {
   })
 })
 
-describe('an installed resolver of a namespace a built-in resolver serves, in the protocol\'s own list', () => {
+describe('an installed resolver of a namespace the host has its own resolvers for, in the protocol\'s own list', () => {
   const ETH = describeProtocol({ id: 'eth-test', schemes: [], topLevelDomains: ['eth'] })
   const POSTED: FromHost[] = []
   const RECORDS = [{ type: 'ipfs', value: `ipfs://${CID}` }]
+  const nothingToSay = { ownerDefault: null, records: [] }
 
   function resolverOf (outcome: () => Promise<NameRecord[]>, available?: () => boolean): NameResolver {
     return { id: 'built-in', namespaces: ['.eth'], resolve: outcome, ...(available !== undefined && { available }) }
   }
 
+  /** The chain of `.eth` over `builtIn` as the host's own resolver, with the rows `rows` (ENS first by default), and `asker` as the way to the installed resolver. */
+  function chainOver (builtIn: NameResolver, asker: { ask: (call: never) => Promise<unknown> }, rows: readonly NameChainEntry[] = [ENS_ROW, ETH_ENTRY]): { readonly names: ReturnType<typeof createIntegrationNames>, readonly registry: ProtocolRegistry, readonly resolver: NameResolver } {
+    const names = createIntegrationNames(rows, asker as never)
+    const [protocol] = createNameChains([defineProtocol(ETH, { resolvers: [builtIn] })], names, ROUTE).protocols
+    return { names, registry: new ProtocolRegistry([protocol as Protocol]), resolver: protocol?.resolvers[0] as NameResolver }
+  }
+
   async function resolveWith (builtIn: NameResolver, reply: unknown = { ownerDefault: null, records: RECORDS }): Promise<{ readonly records: unknown, readonly asked: number, readonly resolver?: string }> {
     let asked = 0
-    const names = createIntegrationNames([ETH_ENTRY], createNodeAsker((message) => { POSTED.push(message) }))
-    const asker = { ask: async () => { asked++; return reply } }
-    const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [builtIn] })], { ...names, asker: asker as never }, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
-    const registry = new ProtocolRegistry([protocol as Protocol])
+    const { registry } = chainOver(builtIn, { ask: async () => { asked++; return reply } })
     try {
       const resolved = await registry.resolve('bisq.eth')
       return { records: resolved.records, resolver: resolved.resolver, asked }
@@ -216,23 +225,28 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
   })
 
   it('goes by the built-in resolver, then by the installed one while one is on for the namespace', () => {
-    const names = createIntegrationNames([ETH_ENTRY], createNodeAsker((message) => { POSTED.push(message) }))
     const builtIn: NameResolver = { ...resolverOf(async () => []), title: 'ENS' }
-    const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [builtIn] })], names, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
-    const composite = protocol?.resolvers[0] as NameResolver
-    expect(composite.title).toBe('ENS, then Other eth names')
-    names.set([])
-    expect(composite.title).toBe('ENS')
-    names.set([{ ...ETH_ENTRY, name: 'ENS' }])
-    expect(composite.title).toBe('ENS, then ENS (installed resolver)')
+    const { names, resolver } = chainOver(builtIn, { ask: async () => nothingToSay })
+    expect(resolver.title).toBe('ENS, then Other eth names')
+    names.set([ENS_ROW])
+    expect(resolver.title).toBe('ENS')
+    names.set([ENS_ROW, { ...ETH_ENTRY, name: 'ENS' }])
+    expect(resolver.title).toBe('ENS, then ENS (installed resolver)')
+    names.set([{ ...ETH_ENTRY, name: 'Above' }, ENS_ROW])
+    expect(resolver.title).toBe('Above, then ENS')
   })
 
-  it('hands the built-in resolver and the installed one the report of the step, as one resolver', async () => {
-    const seen: [string, StepReport | undefined][] = []
-    const asking = (id: string, records: NameRecord[]): NameResolver => ({ id, namespaces: ['.eth'], resolve: async (_name, _signal, report) => { seen.push([id, report]); return records } })
-    const report: StepReport = () => {}
-    await afterBuiltIn([asking('built-in', [])], asking('installed', [])).resolve('a.eth', undefined, report)
-    expect(seen).toEqual([['built-in', report], ['installed', report]])
+  it('hands the built-in resolver the report of the step as it is, and the installed one a report that heads its lines with its name', async () => {
+    const seen: StepReport[] = []
+    const lines: string[] = []
+    const asking: NameResolver = { id: 'built-in', namespaces: ['.eth'], resolve: async (_name, _signal, report) => { if (report !== undefined) seen.push(report); return [] } }
+    const { registry } = chainOver(asking, { ask: async (call: { readonly report?: StepReport }) => { call.report?.('looking'); return nothingToSay } })
+    const progress = new LoadProgress()
+    await registry.resolve('a.eth', undefined, progress).catch(() => undefined)
+    const step = progress.snapshot().steps[0]
+    expect(seen).toHaveLength(1)
+    expect(step).toMatchObject({ by: 'built-in, then Other eth names', stage: 'name' })
+    expect(lines).toEqual([])
   })
 
   it('replaces the built-in resolver\'s last line and fraction with the installed one\'s before the installed one says anything', async () => {
@@ -240,18 +254,15 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
     const step = progress.open({ stage: 'name', by: 'ENS, then Fixture names', label: 'Finding where a.eth points' })
     let seen: { detail: string | undefined, fraction: number | undefined } | undefined
     const builtIn: NameResolver = { id: 'built-in', title: 'ENS', namespaces: ['.eth'], resolve: async (_name, _signal, report) => { report?.('Reading the records at block 7', 0.5); return [] } }
-    const installed: NameResolver = {
-      id: 'installed',
-      title: 'Fixture names',
-      namespaces: ['.eth'],
-      resolve: async () => {
+    const { resolver } = chainOver(builtIn, {
+      ask: async () => {
         const [first] = progress.snapshot().steps
         seen = { detail: first?.detail, fraction: first?.fraction }
-        return []
+        return nothingToSay
       }
-    }
-    await afterBuiltIn([builtIn], installed).resolve('a.eth', undefined, step.report)
-    expect(seen).toEqual({ detail: 'Asking Fixture names', fraction: undefined })
+    })
+    await resolver.resolve('a.eth', undefined, step.report).catch(() => undefined)
+    expect(seen).toEqual({ detail: 'Asking Other eth names', fraction: undefined })
   })
 
   it('lets the report handed to a resolver wrapped twice over reach the resolver inside, so it says its line in the step the registry opened', async () => {
@@ -262,8 +273,8 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
       title: 'ENS',
       resolve: async (_name, _signal, report) => { report?.('asking the light client', 0.5); said = progress.snapshot().steps[0]?.detail; return [] }
     }
-    const names = createIntegrationNames([], createNodeAsker((message) => { POSTED.push(message) }))
-    const [protocol] = withIntegrationNames([defineProtocol(ETH, { resolvers: [reportingEthWait(inner, (message) => { POSTED.push(message) })] })], names, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    const names = createIntegrationNames([ENS_ROW], createNodeAsker((message) => { POSTED.push(message) }))
+    const [protocol] = createNameChains([defineProtocol(ETH, { resolvers: [reportingEthWait(inner, (message) => { POSTED.push(message) })] })], names, ROUTE).protocols
     await new ProtocolRegistry([protocol as Protocol]).resolve('bisq.eth', undefined, progress).catch(() => undefined)
     expect(said).toBe('asking the light client')
     expect(progress.snapshot().steps[0]).toMatchObject({ by: 'ENS', stage: 'name' })
@@ -305,44 +316,75 @@ describe('an installed resolver of a namespace a built-in resolver serves, in th
     })
   })
 
-  it('is asked when no built-in resolver is available to be asked', async () => {
+  it('is not asked when no built-in resolver is available to be asked: the row of the built-in resolver cannot say "nothing", so the name stops there', async () => {
     const found = await resolveWith(resolverOf(async () => { throw new Error('never called') }, () => false))
-    expect(found.asked).toBe(1)
-    expect(found.records).toHaveLength(1)
+    expect(found.asked).toBe(0)
+    expect(found.records).toMatchObject({ failure: 'unavailable' })
+  })
+
+  it('asks the built-in resolver alone when the list has no row of the namespace, as a host that was not given a list does', async () => {
+    let asked = 0
+    const { registry } = chainOver(resolverOf(async () => [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]), { ask: async () => { asked++; return nothingToSay } }, [])
+    expect((await registry.resolve('bisq.eth')).resolver).toBe('built-in')
+    expect(asked).toBe(0)
+  })
+
+  it('asks no resolver when the row of the built-in one is off and the others are too: the namespace has nothing on', async () => {
+    const { registry, resolver } = chainOver(resolverOf(async () => { throw new Error('never called') }), { ask: async () => nothingToSay }, [{ ...ENS_ROW, state: 'off' }, { ...ETH_ENTRY, state: 'off' }])
+    expect(resolver.available?.()).toBe(false)
+    await expect(registry.resolve('bisq.eth')).rejects.toMatchObject({ failure: 'not-found', said: expect.stringContaining('No name resolver is on for .eth names') })
   })
 })
 
-describe('the order of the installed resolvers of one namespace', () => {
+describe('the order of the rows of one namespace', () => {
   const ETH = describeProtocol({ id: 'eth-order', schemes: [], topLevelDomains: ['eth'] })
   const SOL = describeProtocol({ id: 'sol-order', schemes: [], topLevelDomains: ['sol'] })
   const entry = (namespace: string, handle: string, name: string): NameResolverEntry => ({ namespace, handle, name, reaches: false })
+  const FOUND = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
 
-  /** The registry over `protocol` with the installed resolvers `entries`, each of which has records for a name unless its handle is in `empty`. `handles` is every resolver asked so far, in order. */
-  function registryOver (protocol: Protocol, entries: readonly NameResolverEntry[], empty: readonly string[] = []): { readonly names: ReturnType<typeof createIntegrationNames>, readonly handles: string[], readonly resolve: (name: string) => Promise<{ readonly resolver?: string, readonly records: readonly NameRecord[] }> } {
+  /** The registry over `protocol` with the rows `entries`, each installed one of which has records for a name unless its handle is in `empty`. `handles` is every installed resolver asked so far, in order. */
+  function registryOver (protocol: Protocol, entries: readonly NameChainEntry[], empty: readonly string[] = []): { readonly names: ReturnType<typeof createIntegrationNames>, readonly handles: string[], readonly resolve: (name: string) => Promise<{ readonly resolver?: string, readonly records: readonly NameRecord[] }> } {
     const handles: string[] = []
-    const names = createIntegrationNames(entries, createNodeAsker(() => undefined))
     const asker = { ask: async (call: { readonly provider: string }) => { handles.push(call.provider); return { ownerDefault: empty.includes(call.provider) ? null : { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } } }
-    const [wrapped] = withIntegrationNames([protocol], { ...names, asker: asker as never }, { tunnelled: false, allowLoopback: false, budgetMs: () => 5000 })
+    const names = createIntegrationNames(entries, asker as never)
+    const [wrapped] = createNameChains([protocol], names, ROUTE).protocols
     const registry = new ProtocolRegistry([wrapped as Protocol])
     return { names, handles, resolve: async (name) => await registry.resolve(name) }
   }
 
-  it('asks the built-in resolver of .eth first, whatever the order the installed ones are in, and the installed ones only when it found nothing', async () => {
-    const found = [{ type: 'ipfs', key: 'contenthash', pointer: { kind: 'ipfs', cid: CID }, provenance: { via: 'fixture' } } as unknown as NameRecord]
-    const builtIn = (records: NameRecord[]): Protocol => defineProtocol(ETH, { resolvers: [{ id: 'built-in', namespaces: ['.eth'], resolve: async () => records } as NameResolver] })
+  const builtIn = (records: NameRecord[], id = 'built-in'): Protocol => defineProtocol(ETH, { resolvers: [{ id, namespaces: ['.eth'], resolve: async () => records } as NameResolver] })
+
+  it('asks the built-in resolver of .eth first by default, and the installed ones only when it found nothing', async () => {
     const first = entry('.eth', 'ra', 'First eth names')
     const second = entry('.eth', 'rb', 'Second eth names')
-    for (const order of [[first, second], [second, first]]) {
-      const answered = registryOver(builtIn(found), order)
+    for (const order of [[ENS_ROW, first, second], [ENS_ROW, second, first]]) {
+      const answered = registryOver(builtIn(FOUND), order)
       expect((await answered.resolve('bisq.eth')).resolver).toBe('built-in')
       expect(answered.handles).toEqual([])
     }
-    const ahead = registryOver(builtIn([]), [first, second], ['ra'])
+    const ahead = registryOver(builtIn([]), [ENS_ROW, first, second], ['ra'])
     await ahead.resolve('bisq.eth')
     expect(ahead.handles).toEqual(['ra', 'rb'])
-    const behind = registryOver(builtIn([]), [second, first], ['ra'])
+    const behind = registryOver(builtIn([]), [ENS_ROW, second, first], ['ra'])
     await behind.resolve('bisq.eth')
     expect(behind.handles).toEqual(['rb'])
+  })
+
+  it('asks an installed .eth resolver above the built-in one first, and the built-in one only when it found nothing', async () => {
+    const above = entry('.eth', 'ra', 'Above ENS')
+    const answered = registryOver(builtIn(FOUND), [above, ENS_ROW])
+    const found = await answered.resolve('bisq.eth')
+    expect(answered.handles).toEqual(['ra'])
+    expect(found.resolver).toBe('name-resolver')
+    const empty = registryOver(builtIn(FOUND), [above, ENS_ROW], ['ra'])
+    expect((await empty.resolve('bisq.eth')).resolver).toBe('built-in')
+    expect(empty.handles).toEqual(['ra'])
+  })
+
+  it.each([['first', (installed: NameResolverEntry): NameChainEntry[] => [ENS_ROW, installed]], ['second', (installed: NameResolverEntry): NameChainEntry[] => [installed, ENS_ROW]]])('ends with the built-in resolver\'s proven failure when it is %s, whatever installed resolvers have', async (_place, rows) => {
+    const failing = defineProtocol(ETH, { resolvers: [{ id: 'built-in', namespaces: ['.eth'], resolve: async () => { throw new ResolutionError('unverifiable', 'the proof failed') } } as NameResolver] })
+    const over = registryOver(failing, rows(entry('.eth', 'ra', 'Installed')), ['ra'])
+    await expect(over.resolve('bisq.eth')).rejects.toMatchObject({ failure: 'unverifiable' })
   })
 
   it('follows the stored order for a namespace no built-in resolver serves, so a reorder changes which one answers the next name', async () => {
@@ -358,6 +400,24 @@ describe('the order of the installed resolvers of one namespace', () => {
     expect(over.handles).toEqual(['rb'])
     expect(after.records[0]?.provenance).toMatchObject({ provider: 'Second' })
   })
+
+  it('does not ask a row below one that failed, nor one below a row that is stopped or revoked', async () => {
+    const first = entry('.sol', 'ra', 'First')
+    const second = entry('.sol', 'rb', 'Second')
+    for (const state of ['stopped', 'revoked'] as const) {
+      const over = registryOver(defineProtocol(SOL, { resolvers: [] }), [{ ...first, state }, second])
+      await expect(over.resolve('bob.sol')).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('First') })
+      expect(over.handles).toEqual([])
+    }
+  })
+
+  it('skips a row that is off and does not let the engine row take a name the host serves', async () => {
+    const first = entry('.sol', 'ra', 'First')
+    const second = entry('.sol', 'rb', 'Second')
+    const over = registryOver(defineProtocol(SOL, { resolvers: [] }), [{ ...first, state: 'off' }, second, { namespace: '.sol', kind: 'engine' }], ['rb'])
+    await expect(over.resolve('bob.sol')).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('bob.sol') })
+    expect(over.handles).toEqual(['rb'])
+  })
 })
 
 describe('the list of resolvers in the config', () => {
@@ -366,6 +426,37 @@ describe('the list of resolvers in the config', () => {
     const { host, calls } = await hostWith({ nameResolvers: [...bad, ENTRY] as unknown as readonly NameResolverEntry[] })
     expect((await get(host.port, 'site.fixturens')).status).toBe(200)
     expect(calls.map((call) => call.provider)).toEqual(['r1'])
+  })
+
+  it('keeps an engine row and the state, code and own marker a resolver row carries, and drops a row whose state, code or marker is not one of ours', () => {
+    const names = createIntegrationNames([
+      { namespace: '.eth', kind: 'engine', state: 'off' },
+      { ...ENTRY, state: 'stopped', code: 'NAMES_0_3' },
+      { ...ENS_ROW },
+      { ...ETH_ENTRY, handle: 'r3', state: 'maybe' },
+      { ...ETH_ENTRY, handle: 'r4', code: 'ETH_NET_0_1_READONLY' },
+      { ...ETH_ENTRY, handle: 'r5', own: false },
+      { ...ETH_ENTRY, handle: 'r7', unaskable: 'yes' },
+      { namespace: '.eth', kind: 'engine', state: 'stopped' },
+      { namespace: 'eth', kind: 'engine' },
+      { ...ETH_ENTRY, handle: 'r6', kind: 'resolver' }
+    ] as unknown as readonly NameChainEntry[], { ask: async () => null } as never)
+    expect(names.entries()).toEqual([
+      { namespace: '.eth', kind: 'engine', state: 'off' },
+      { ...ENTRY, state: 'stopped', code: 'NAMES_0_3' },
+      ENS_ROW
+    ])
+  })
+
+  it('keeps the marker of a row that cannot be asked', () => {
+    const names = createIntegrationNames([{ ...ETH_ENTRY, unaskable: true }] as readonly NameChainEntry[], { ask: async () => null } as never)
+    expect(names.entries()).toEqual([{ ...ETH_ENTRY, unaskable: true }])
+  })
+
+  it('asks a row by the code its entry names, the highest of its namespace\'s, and by NAMES_0_1 when it names none', async () => {
+    const { host, calls } = await hostWith({ nameResolvers: [{ ...ENTRY, code: 'NAMES_0_2' }] }, { r1: SAID })
+    await get(host.port, 'site.fixturens')
+    expect(calls[0]).toMatchObject({ code: 'NAMES_0_2', provider: 'r1' })
   })
 
   it('shows a resolver called like the light client under a qualified name', async () => {
@@ -408,5 +499,79 @@ describe('the namespaces the host claims from the list of resolvers', () => {
     host.nameResolvers([COM, { ...ETH_ENTRY, namespace: '.onion' }, { ...ORV, handle: 'r12', namespace: '.localhost' }])
     expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual([])
     expect(BUILTIN_ADDRESSES.claimedByVerifier('example.com')).toBe(false)
+  })
+
+  it('claims nothing for an engine row, a resolver that is off, stopped or revoked, or the row of every namespace', async () => {
+    const { host } = await hostWith({ nameResolvers: [{ namespace: '.orv', kind: 'engine' }, { ...SOL, state: 'off' }, { ...ORV, handle: 'r12', namespace: '.zed', state: 'stopped' }, { ...ORV, handle: 'r13', namespace: '.yak', state: 'revoked' }, { ...ORV, handle: 'r14', namespace: '*' }] })
+    expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual([])
+    host.nameResolvers([{ ...SOL, state: 'on' }])
+    expect(BUILTIN_ADDRESSES.pendingNamespaces()).toEqual(['.sol'])
+  })
+})
+
+describe('the question "what becomes of this host", asked of a running host', () => {
+  it('answers with the kind of the chain\'s end, and the load of the name that follows does not ask the resolver again', async () => {
+    const { host, calls } = await hostWith()
+    expect(await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })).toEqual({ kind: 'content' })
+    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect(calls).toHaveLength(1)
+  })
+
+  it('answers the engine for a host no name resolver takes, and a stop for a name its resolver has nothing for or could not answer', async () => {
+    const { host } = await hostWith({ nameResolvers: [ENTRY, { namespace: '.zed', kind: 'engine' }] }, { r1: { ownerDefault: null, records: [] } })
+    expect(await host.answer({ kind: 'name-outcome', host: 'localhost' })).toEqual({ kind: 'engine' })
+    expect(await host.answer({ kind: 'name-outcome', host: 'site.zed' })).toEqual({ kind: 'engine' })
+    expect(await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })).toEqual({ kind: 'stop', reason: 'not-found' })
+    const down = await hostWith({}, { r1: 'unavailable' })
+    expect(await down.host.answer({ kind: 'name-outcome', host: 'site.fixturens' })).toEqual({ kind: 'stop', reason: 'unavailable' })
+  })
+
+  it('follows a change of the list: a row turned off hands the name to the next row', async () => {
+    const { host } = await hostWith({ nameResolvers: [ENTRY, { namespace: '.fixturens', kind: 'engine' }] }, { r1: SAID })
+    expect(await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })).toEqual({ kind: 'content' })
+    host.nameResolvers([{ ...ENTRY, state: 'off' }, { namespace: '.fixturens', kind: 'engine' }])
+    expect(await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })).toEqual({ kind: 'engine' })
+  })
+
+  it('refuses a host that is not text', async () => {
+    const { host } = await hostWith()
+    await expect(host.answer({ kind: 'name-outcome', host: 7 as unknown as string })).rejects.toThrow('not a host name')
+  })
+
+  it('answers a host under the protocols\' suffix with content, whatever rows stand in `*`, and asks no resolver', async () => {
+    const { host, calls } = await hostWith({ nameResolvers: [{ ...ENTRY, namespace: '*', code: 'NAMES_0_3' }, { namespace: '*', kind: 'engine' }] })
+    expect(await host.answer({ kind: 'name-outcome', host: `${CID}.ipfs.orivon` })).toEqual({ kind: 'content' })
+    expect(calls).toHaveLength(0)
+  })
+
+  describe('the walk it leaves for the load that follows', () => {
+    const clears: ReadonlyArray<readonly [string, (host: RunningHost) => Promise<unknown>]> = [
+      ['a name-forget of the name', async (host) => await host.answer({ kind: 'name-forget', host: 'site.fixturens' })],
+      ['a change of the Ethereum nodes', async (host) => { host.ethProviders([]) }],
+      ['a change of the list', async (host) => { host.nameResolvers([{ ...ENTRY }]) }]
+    ]
+
+    it.each(clears)('is dropped by %s: the load that follows asks the resolver again', async (_what, clear) => {
+      const { host, calls } = await hostWith()
+      await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
+      await clear(host)
+      expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+      expect(calls).toHaveLength(2)
+    })
+
+    it('is dropped by a prove-now of the name, which asks the sources again whatever walk waits', async () => {
+      const { host, calls } = await hostWith()
+      await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
+      await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens', latest: true })
+      expect(calls).toHaveLength(2)
+    })
+
+    it('is used by the load that follows when nothing cleared it, so that a name a front asked about is asked of its resolver once', async () => {
+      const { host, calls } = await hostWith()
+      await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
+      await host.answer({ kind: 'name-forget', host: 'other.fixturens' })
+      expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+      expect(calls).toHaveLength(1)
+    })
   })
 })

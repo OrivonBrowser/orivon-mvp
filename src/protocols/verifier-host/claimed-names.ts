@@ -7,13 +7,15 @@ import { isEngineFirstNamespace, isReservedNamespace } from '../../integrations/
 import type { ProtocolAddresses } from '../address.js'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
 import { installedNamesDescriptor } from '../installed-names.js'
-import type { NameResolverEntry } from './protocol.js'
+import { isEngineEntry } from './protocol.js'
+import type { NameChainEntry } from './protocol.js'
 
 /**
- * Replaces the claimed set with the namespaces of `entries`. The list is a person's files' to write, so a namespace that is
- * reserved or that the internet's DNS answers (`.com`) is left out on its own, as is anything a protocol already serves (`.eth`): a claim
- * of one would fence every fetch of a public site.
+ * Replaces the claimed set with the namespaces of the rows of `entries` that are name resolvers and on: an engine row, or a resolver that is off, stopped or
+ * revoked, claims nothing. The list is a person's files' to write, so a namespace that is reserved, one the internet's DNS answers (`.com`) and `*` are left
+ * out on their own, as is anything a protocol already serves (`.eth`): a claim of one would fence every fetch of a public site.
  */
-export function claimNamespacesOf (entries: readonly Pick<NameResolverEntry, 'namespace'>[], addresses: Pick<ProtocolAddresses, 'claimNamespaces'> = BUILTIN_ADDRESSES): void {
-  addresses.claimNamespaces(installedNamesDescriptor(entries.map((entry) => entry.namespace).filter((namespace) => !isReservedNamespace(namespace) && !isEngineFirstNamespace(namespace))))
+export function claimNamespacesOf (entries: readonly NameChainEntry[], addresses: Pick<ProtocolAddresses, 'claimNamespaces'> = BUILTIN_ADDRESSES): void {
+  const on = entries.filter((entry) => !isEngineEntry(entry) && (entry.state ?? 'on') === 'on')
+  addresses.claimNamespaces(installedNamesDescriptor(on.map((entry) => entry.namespace).filter((namespace) => !isReservedNamespace(namespace) && !isEngineFirstNamespace(namespace))))
 }

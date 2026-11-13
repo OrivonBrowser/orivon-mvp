@@ -4,7 +4,7 @@
 // The same messages carry a call to an installed name resolver (`name-resolver-protocol.ts`). `protocol.ts` re-exports it, so the host's
 // whole vocabulary stays one import.
 
-import type { NAMES_CODE } from './name-resolver-protocol.js'
+import type { NamesCode } from './name-resolver-protocol.js'
 
 /** The code a name's Ethereum reads wait on, and the longest `onBehalfOf` a code wait may carry. */
 export const ETH_READONLY_CODE = 'ETH_NET_0_1_READONLY'
@@ -58,7 +58,7 @@ export type CodeReplyMessage =
 export interface CodeCallMessage {
   readonly type: 'code-call'
   readonly id: number
-  readonly code: typeof ETH_READONLY_CODE | typeof NAMES_CODE
+  readonly code: typeof ETH_READONLY_CODE | NamesCode
   readonly fn: string
   readonly args: readonly unknown[]
   readonly deadlineMs: number

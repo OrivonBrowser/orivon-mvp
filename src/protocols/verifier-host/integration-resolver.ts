@@ -1,21 +1,23 @@
-// The resolver of a namespace an installed name resolver answers (`NAMES_0_1.resolve`): it asks each resolver of the namespace in the
-// person's order, through main, and reads what comes back as the records of a name. A resolver is third-party code, so nothing it
-// says is believed: its records pass the parsers and the URL fence an ENS record passes, its count and sizes are bounded before any
-// of them is read, and the source its records name is the name of its registry row, never a word of its reply.
+// One row of a group that an installed name resolver answers: it asks that resolver through main, over the highest names code it provides, and reads what comes
+// back as the records of a name or, from a `NAMES_0_3` resolver, as the addresses of a server. A resolver is third-party code, so nothing it says is believed:
+// its records pass the parsers and the URL fence an ENS record passes, its count and sizes are bounded before any of them is read, and the source its records
+// name is the name of its registry row, never a word of its reply.
 
 import { MAX_TEXT_RECORD_LENGTH, parseTextRecord } from '../ens/text-records.js'
 import { RECORD_KEYS } from '../ens/record-keys.js'
 import type { TextRecordType } from '../ens/record-keys.js'
-import { RECORD_TYPES, ResolutionError, installedResolverTitle, integrationSourceName } from '../resolution/records.js'
+import { RECORD_TYPES, ResolutionError, integrationSourceName } from '../resolution/records.js'
 import type { ContentPointer, NameRecord, Provenance } from '../resolution/records.js'
-import type { NameResolver, Namespace } from '../resolution/providers.js'
-import { lineOf } from '../resolution/progress.js'
-import type { StepReport } from '../resolution/progress.js'
-import { MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from './protocol.js'
+import { ADDRESS_NAMES_CODE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from './protocol.js'
 import type { NameResolverEntry } from './protocol.js'
+import { addressRecordsOf } from './address-records.js'
+import type { AskRow, RowAnswer } from './name-chain.js'
 import { NodeCallFailed } from './node-asker.js'
 import type { NodeAsker } from './node-asker.js'
 import { checkUrl } from './url-fence.js'
+
+/** The id a record of an installed resolver is credited to; the resolver's own name is the row's. */
+export const INSTALLED_RESOLVER_ID = 'name-resolver'
 
 /** The pointer kinds an ENS contenthash can name, which is all a resolver's default may name. */
 const OWNER_POINTER_KINDS: ReadonlySet<ContentPointer['kind']> = new Set(['ipfs', 'swarm', 'ipns-key', 'dnslink', 'arweave'])
@@ -30,10 +32,7 @@ const OWNER_DEFAULTS: Readonly<Record<string, { readonly text: TextRecordType, r
 
 const HOST_NAME = /^[a-z0-9.-]{1,253}$/
 
-export interface IntegrationResolverOptions {
-  readonly namespace: Namespace
-  /** The installed resolvers in the person's order, read at each resolution so a change applies to the next name. */
-  readonly entries: () => readonly NameResolverEntry[]
+export interface RowAskerOptions {
   readonly asker: Pick<NodeAsker, 'ask'>
   /** The host serves a website in a tunnel's profile: a resolver that uses other codes reaches the network by routes that are not the tunnel's. */
   readonly tunnelled: boolean
@@ -41,6 +40,8 @@ export interface IntegrationResolverOptions {
   readonly allowLoopback: boolean
   /** What a name is allowed in all. */
   readonly budgetMs: () => number
+  /** Where a word to the person who reads the log goes. */
+  readonly log: (message: string) => void
 }
 
 const unusable = (entry: NameResolverEntry): ResolutionError => new ResolutionError('unavailable', `your name resolver, ${entry.name}, answered something Orivon cannot use`)
@@ -98,57 +99,48 @@ function failureWords (entry: NameResolverEntry, error: unknown): ResolutionErro
   return new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
 }
 
+/** The sentence for a row of a group that a tunnel's profile cannot ask: `.sol` names, or the names no group covers. */
+const tunnelWords = (namespace: string): string => `${namespace === '*' ? 'These names' : `${namespace} names`} do not open through a tunnel yet`
+
 /**
- * What one of several resolvers is handed to say what it does: each line headed by its name, written here and cut with the line to one line of the screen,
- * so a resolver cannot word a line as another's, and a line it says after the next was asked still reads as its own.
+ * The records of a reply, or its addresses. Content wins: a reply with both is a name's content, and its addresses are left out. Addresses count only
+ * from a row asked over `NAMES_0_3`, which is the one standard that lets a resolver say them. A reply that held something and kept none (a URL the fence
+ * refused, a type nobody has, an address from a row that may not say one) is a resolver answering what Orivon cannot use: a failure, never a "nothing" the
+ * name goes on from.
  */
-function headedBy (name: string, report: StepReport): StepReport {
-  return (detail, fraction) => {
-    const line = lineOf(`${name}: ${typeof detail === 'string' ? detail : ''}`)
-    if (line !== undefined) report(line, fraction)
+async function answerOfReply (reply: unknown, entry: NameResolverEntry, allowLoopback: boolean, mixed: () => void): Promise<RowAnswer> {
+  const records = await recordsOfReply(reply, entry, allowLoopback)
+  const { ownerDefault, records: given } = reply as { readonly ownerDefault?: unknown, readonly records: readonly unknown[] }
+  const addresses = entry.code === ADDRESS_NAMES_CODE ? addressRecordsOf(given).map((record) => record.address) : []
+  if (records.length > 0) {
+    if (addresses.length > 0) mixed()
+    return { kind: 'records', records, answeredBy: INSTALLED_RESOLVER_ID }
   }
+  if (addresses.length > 0) return { kind: 'addresses', addresses, answeredBy: INSTALLED_RESOLVER_ID }
+  if ((ownerDefault !== null && ownerDefault !== undefined) || given.length > 0) throw unusable(entry)
+  return { kind: 'nothing' }
 }
 
-export function createIntegrationResolver (options: IntegrationResolverOptions): NameResolver {
-  const { namespace } = options
-  const mine = (): NameResolverEntry[] => options.entries().filter((entry) => entry.namespace === namespace)
-  return {
-    id: 'name-resolver',
-    // Read at each resolution: the one resolver on for the namespace goes by its own name, and several go by the kind.
-    get title () { const only = mine(); return only.length === 1 ? installedResolverTitle(only[0]?.name ?? '') : 'Name resolver' },
-    namespaces: [namespace],
-    available: () => mine().length > 0,
-    async resolve (host, signal = new AbortController().signal, report) {
-      if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
-      const failures: ResolutionError[] = []
-      let answered = false
-      const entries = mine()
-      for (const entry of entries) {
-        signal.throwIfAborted()
-        if (options.tunnelled && entry.reaches) {
-          failures.push(new ResolutionError('unavailable', `${namespace} names do not open through a tunnel yet`))
-          continue
-        }
-        try {
-          const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-          // With several resolvers the step says which one is asked, which replaces the last one's line, and heads what each says with its name.
-          let said = report
-          if (report !== undefined && entries.length > 1) {
-            report(lineOf(`Asking ${entry.name}`) ?? 'Asking')
-            said = headedBy(entry.name, report)
-          }
-          const reply = await options.asker.ask({ code: NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(said === undefined ? {} : { report: said }) }, signal)
-          const records = await recordsOfReply(reply, entry, options.allowLoopback)
-          if (records.length > 0) return records
-          answered = true
-        } catch (error) {
-          if (signal.aborted) throw error
-          failures.push(failureWords(entry, error))
-        }
-      }
-      // Every resolver that answered said the name has nothing; one that did not answer leaves the name unknown, not absent.
-      if (!answered && failures[0] !== undefined) throw failures[0]
-      return []
+/** The asker of the rows that installed resolvers answer: `ask(entry)` is how the chain asks that row for a name, once. */
+export function createRowAsker (options: RowAskerOptions): (entry: NameResolverEntry) => AskRow {
+  const told = new Set<string>()
+  return (entry) => async (host, signal, report) => {
+    // A row main could not map to a provider that answers a names code is still a row of the group: it fails, and the chain ends there.
+    if (entry.unaskable === true) throw new ResolutionError('unavailable', `your name resolver, ${entry.name}, is one this browser cannot ask`)
+    if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
+    if (options.tunnelled && entry.reaches) throw new ResolutionError('unavailable', tunnelWords(entry.namespace))
+    signal.throwIfAborted()
+    try {
+      const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
+      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(report === undefined ? {} : { report }) }, signal)
+      return await answerOfReply(reply, entry, options.allowLoopback, () => {
+        if (told.has(entry.handle)) return
+        told.add(entry.handle)
+        options.log(`[verifier] ${entry.name} answered a name with content and with addresses; the content is used and the addresses are left out`)
+      })
+    } catch (error) {
+      if (signal.aborted) throw error
+      throw failureWords(entry, error)
     }
   }
 }

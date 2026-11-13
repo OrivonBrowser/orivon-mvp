@@ -509,12 +509,40 @@ delegated after the row was installed), moves below the engine row once and reco
 (`settleEngineFirst`). A move among the rows above the engine row, or below it, needs no confirmation, and neither does any move in a group the
 internet does not answer.
 
-**The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
-holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
-the host reads it for each name, so installing, switching, removing or moving a resolver of a namespace the browser already routes
-applies to the next load of a name with no restart. `.eth` is the one namespace with a resolver of the browser's own, and Orivon's ENS
-resolver heads its group by default. Nothing pins it: its row has a grip like the others, a resolver installed for `.eth` lands below it, and
-the person may move any row above or below it, Chromium's included.
+**The order of resolvers.** The rows of one namespace are asked in the order the person sees them in the list: installed name
+resolvers, Orivon's own ENS resolver for `.eth`, and the browser's own engine as a row among them. Main hands the
+host every group again whenever the registry changes it (`name-resolvers`), and the host reads it for each name, so installing,
+switching, removing or moving a row of a namespace the browser already routes applies to the next load of a name with no restart.
+A name is walked through the rows of its last label's group (the group of `*` when it has none) by these rules, which are the same
+for every row, built in or installed (`src/protocols/verifier-host/name-chain.ts`):
+
+- **Off:** the row is skipped, and the next one is asked.
+- **Stopped or revoked:** the chain ends on a page that names the resolver that waits for the person (stopped) or is on the
+  revocation list (revoked). The name never falls to the row below it or to the engine, because an integration the person has not
+  accepted must not be walked around.
+- **Records:** the row answers, and the rows below are not asked. A row is asked over the highest names code it provides
+  (`NAMES_0_3`, then `NAMES_0_2`, then `NAMES_0_1`), and `ipv4` and `ipv6` records from a `NAMES_0_3` row answer with an address
+  instead; an answer with content and addresses is content. A reply that held records and kept none (a URL the fence refused, a
+  type nobody has, addresses from a row that may not say them) is a failure of the row, not a nothing.
+- **Nothing:** the next row is asked, unless the row could not prove it: an empty answer by the word of an Ethereum node that
+  proves nothing ends the chain as not found, so no resolver below it can take a name the light client never saw.
+- **A failure** that is not a plain not-found (a proof that failed, a resolver that could not answer, one that took too long) ends
+  the chain with that failure. It never falls to the next row or to the engine, so a failed proof of Orivon's own ENS resolver
+  is final wherever its row stands.
+- **The engine row:** the chain ends and the browser's own networking takes the name. When the engine row is off and the rows
+  are spent, the name is not found.
+- **A row that cannot be asked** (a provider that answers no names code, or none of Orivon's own resolvers available) is a row
+  that fails: the chain ends there, never at the next row or the engine.
+
+Names under `.orivon` are the protocols' own addresses, not names of a group: no name resolver is asked about one, and the
+engine never takes it.
+
+Orivon's own ENS resolver is a row like any other. It heads the `.eth` group by default and a resolver installed for `.eth` lands
+below it, but nothing pins it: its row has a grip like the others, and the person may move any row above or below it, Chromium's
+included. An installed resolver of `.eth` moved above it answers a name ENS also holds, and one below it is asked only when ENS
+found nothing. What a front does with the end of
+the chain (serve the content, connect to an address, hand the name to the engine, or show the page of a stop) is in
+[the verifier host's README](../../src/protocols/verifier-host/README.md).
 
 **At launch.** Before Electron is ready, the browser maps the namespaces of three sources, once, into the address table
 (`ProtocolAddresses.mapNamespaces`): the release's known list (`src/protocols/known-namespaces.ts`, `.orv` the one entry, the

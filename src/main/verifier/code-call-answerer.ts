@@ -2,11 +2,13 @@
 // node that is not the light client it asks main; it walks the installed name resolvers of a name's namespace, and asks main for each.
 // Main makes the call through the standards as the verifier. The host also runs the parsers that read an answer, so it is treated as one
 // that may lie: it can name only a provider main gave it a handle for (for that kind of provider), only the read-only code of a node, only
-// `NAMES_0_1.resolve` of a resolver, only a party that is a load (of that very name, for a resolver), a name only of the namespace of the
-// resolver it names, and at most `MAX_OPEN_CODE_CALLS` calls at a time. The provider it names is the only one asked: the router never walks
-// on to another, the built-in resolver of a `.eth` name included, which would ask this host for the same name again.
+// `resolve` of the names code main listed the resolver's row under, only a party that is a load (of that very name, for a resolver), a name only of
+// the namespace of the resolver it names (a name of a domain no group covers, for the row of `*`), and at most `MAX_OPEN_CODE_CALLS` calls at a time. The provider it names is the
+// only one asked: the router never walks on to another, the built-in resolver of a `.eth` name included, which would ask this host for the same name again.
 
-import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_NAMES_CALL_MS, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
+import { spellHost } from '../../protocols/verifier-host/host-spelling.js'
+import { CODE_CALL_FAILURES, ETH_READONLY_CODE, MAX_NAMES_CALL_MS, NAMES_CODES, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import type { CallProgressMessage, CodeCallFailure, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { ETH_NET_PROVIDER_ID } from '../standards/builtin-providers/eth-net.js'
 import type { StandardRouter } from '../standards/standard-router.js'
@@ -28,6 +30,8 @@ export interface CodeCallDeps {
   readonly providerOf: (handle: string) => string | undefined
   /** The installed name resolver's provider and namespace behind a handle, from the list main last sent the host. */
   readonly resolverOf: (handle: string) => NamesRoute | undefined
+  /** Whether a namespace has a group of its own in the list main last sent the host. */
+  readonly hasGroup: (namespace: string) => boolean
   readonly reply: (message: CodeReply) => void
   /** Tells the host a line the provider of a call said of what it is doing, for a call the host asked the lines of. */
   readonly line?: (message: CallProgressMessage) => void
@@ -41,7 +45,7 @@ export interface CodeCallAnswerer {
   hostGone: () => void
 }
 
-/** The name a call to an installed resolver asks about, when the call is no more than that: `NAMES_0_1.resolve` of one name, for the load of that name, within the longest a resolver may be waited on. */
+/** The name a call to an installed resolver asks about, when the call is no more than that: `resolve` of one name of a names code, for the load of that name, within the longest a resolver may be waited on. */
 function nameAsked (call: CodeCall): string | undefined {
   const [name, ...more] = call.args
   const fair = call.fn === NAMES_RESOLVE_FN && more.length === 0 && typeof name === 'string' && call.onBehalfOf === `load of ${String(name)}` && call.deadlineMs <= MAX_NAMES_CALL_MS
@@ -58,9 +62,20 @@ function providerOfNode (provider: string | undefined): string | undefined {
   return provider === ETH_NET_PROVIDER_ID ? undefined : provider
 }
 
-/** The resolver's provider when `name` is a name of its own namespace and not the namespace itself. */
-function providerOfResolver (route: NamesRoute | undefined, name: string): string | undefined {
-  return route !== undefined && name.endsWith(route.namespace) && name.length > route.namespace.length ? route.provider : undefined
+/** Whether `code` is one of the names codes a row may be asked over. */
+const isNamesCode = (code: string): boolean => (NAMES_CODES as readonly string[]).includes(code)
+
+/**
+ * The resolver's provider when the call asks it over the code its row was listed under, for a name of its own namespace (and not the namespace itself) or, for the
+ * row of `*`, a name of a domain no group of its own covers: never one the protocols serve under `.orivon`, an address, nor a name of a domain that has a group.
+ */
+function providerOfResolver (route: NamesRoute | undefined, name: string, code: string, hasGroup: (namespace: string) => boolean): string | undefined {
+  if (route === undefined || route.code !== code) return undefined
+  if (route.namespace === '*') {
+    const spelled = spellHost(name)
+    return spelled.kind === 'name' && spelled.namespace !== `.${ADDRESS_SUFFIX}` && !hasGroup(spelled.namespace) ? route.provider : undefined
+  }
+  return name.endsWith(route.namespace) && name.length > route.namespace.length ? route.provider : undefined
 }
 
 interface OpenCall { readonly controller: AbortController, readonly timer: ReturnType<typeof setTimeout> }
@@ -81,10 +96,11 @@ export function createCodeCallAnswerer (deps: CodeCallDeps): CodeCallAnswerer {
       const { id } = call
       // The id of a call still open is the host's to keep unique: answering a second under it would settle the first.
       if (open.has(id)) return
-      const name = call.code === NAMES_CODE ? nameAsked(call) : undefined
-      if (call.code === NAMES_CODE ? name === undefined : call.code !== ETH_READONLY_CODE || !isOnBehalfOfLoad(call.onBehalfOf)) return refuse(id, 'denied')
+      const resolving = isNamesCode(call.code)
+      const name = resolving ? nameAsked(call) : undefined
+      if (resolving ? name === undefined : call.code !== ETH_READONLY_CODE || !isOnBehalfOfLoad(call.onBehalfOf)) return refuse(id, 'denied')
       if (open.size >= MAX_OPEN_CODE_CALLS) return refuse(id, 'limit')
-      const provider = name === undefined ? providerOfNode(deps.providerOf(call.provider)) : providerOfResolver(deps.resolverOf(call.provider), name)
+      const provider = name === undefined ? providerOfNode(deps.providerOf(call.provider)) : providerOfResolver(deps.resolverOf(call.provider), name as string, call.code, deps.hasGroup)
       if (provider === undefined) return refuse(id, 'invalid')
       const router = deps.router()
       if (router === undefined) return refuse(id, 'unavailable')

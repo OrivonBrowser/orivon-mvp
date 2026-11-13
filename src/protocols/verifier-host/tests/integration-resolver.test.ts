@@ -5,8 +5,9 @@ import { describe, expect, it, vi } from 'vitest'
 import { ResolutionError } from '../../resolution/records.js'
 import type { StepReport } from '../../resolution/progress.js'
 import type { NameRecord } from '../../resolution/records.js'
-import { createIntegrationResolver, recordsOfReply } from '../integration-resolver.js'
-import type { IntegrationResolverOptions } from '../integration-resolver.js'
+import { createRowAsker, recordsOfReply } from '../integration-resolver.js'
+import type { RowAskerOptions } from '../integration-resolver.js'
+import type { AskRow } from '../name-chain.js'
 import { createNodeAsker, NodeCallFailed } from '../node-asker.js'
 import type { NodeCall } from '../node-asker.js'
 import type { FromHost, NameResolverEntry } from '../protocol.js'
@@ -17,9 +18,14 @@ const SOURCE = { via: 'integration', provider: 'Fixture names', proven: false }
 
 type Ask = (call: NodeCall, signal?: AbortSignal) => Promise<unknown>
 
-function resolverOver (ask: Ask, entries: readonly NameResolverEntry[] = [ENTRY], overrides: Partial<IntegrationResolverOptions> = {}) {
-  return createIntegrationResolver({ namespace: '.fixturens', entries: () => entries, asker: { ask }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000, ...overrides })
+const SIGNAL = new AbortController().signal
+
+/** The row of `entry`, asked through `ask`. */
+function rowOver (ask: Ask, overrides: Partial<RowAskerOptions> = {}, entry: NameResolverEntry = ENTRY): AskRow {
+  return createRowAsker({ asker: { ask }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000, log: () => {}, ...overrides })(entry)
 }
+
+const askOf = async (row: AskRow, name = 'site.fixturens', signal = SIGNAL, report?: Parameters<AskRow>[2]): Promise<Awaited<ReturnType<AskRow>>> => await row(name, signal, report, undefined)
 
 const answering = (reply: unknown): Ask => async () => reply
 
@@ -118,86 +124,112 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
   })
 })
 
-describe('the resolver of a namespace', () => {
-  it('asks each installed resolver of the namespace in the person\'s order, through its handle, for the load of the name', async () => {
+describe('the row of an installed resolver', () => {
+  it('asks the resolver through its handle, for the load of the name, over NAMES_0_1 unless the row says a higher code', async () => {
     const ask = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
-    const other: NameResolverEntry = { namespace: '.sol', handle: 'r2', name: 'Other', reaches: false }
-    const second: NameResolverEntry = { ...ENTRY, handle: 'r3', name: 'Second' }
-    await resolverOver(ask, [ENTRY, other, second]).resolve('site.fixturens')
-    expect(ask.mock.calls.map(([call]) => [call.provider, call.args[0], call.onBehalfOf])).toEqual([['r1', 'site.fixturens', 'load of site.fixturens'], ['r3', 'site.fixturens', 'load of site.fixturens']])
+    await askOf(rowOver(ask))
+    await askOf(rowOver(ask, {}, { ...ENTRY, handle: 'r2', code: 'NAMES_0_3' }))
+    expect(ask.mock.calls.map(([call]) => [call.code, call.fn, call.provider, call.args[0], call.onBehalfOf])).toEqual([
+      ['NAMES_0_1', 'resolve', 'r1', 'site.fixturens', 'load of site.fixturens'],
+      ['NAMES_0_3', 'resolve', 'r2', 'site.fixturens', 'load of site.fixturens']
+    ])
   })
 
-  it('answers with the first resolver that has records, and goes on past one that has none or fails', async () => {
-    const replies: Record<string, unknown> = { r1: { ownerDefault: null, records: [] }, r2: new NodeCallFailed('unavailable', 'down'), r3: { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] } }
-    const asked: string[] = []
-    const ask: Ask = async (call) => {
-      asked.push(call.provider)
-      const reply = replies[call.provider]
-      if (reply instanceof Error) throw reply
-      return reply
-    }
-    const entries = ['r1', 'r2', 'r3', 'r4'].map((handle, index): NameResolverEntry => ({ ...ENTRY, handle, name: `Resolver ${String(index + 1)}` }))
-    const records = await resolverOver(ask, entries).resolve('site.fixturens')
-    expect(asked).toEqual(['r1', 'r2', 'r3'])
-    expect(records[0]?.provenance).toEqual({ via: 'integration', provider: 'Resolver 3', proven: false })
+  it('answers the records of a reply, credited to the registry row and to nobody else', async () => {
+    const answer = await askOf(rowOver(answering({ ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] })))
+    expect(answer).toMatchObject({ kind: 'records', answeredBy: 'name-resolver', records: [{ provenance: SOURCE }] })
   })
 
-  it('answers a name nobody has records for with none, and a name nobody answered for with a failure', async () => {
-    expect(await resolverOver(answering({ ownerDefault: null, records: [] })).resolve('site.fixturens')).toEqual([])
+  it('answers a name nobody has records for with a nothing, and a name it could not be asked about with a failure', async () => {
+    expect(await askOf(rowOver(answering({ ownerDefault: null, records: [] })))).toEqual({ kind: 'nothing' })
     const down: Ask = async () => { throw new NodeCallFailed('timeout', 'slow') }
-    await expect(resolverOver(down).resolve('site.fixturens')).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, did not answer in time' })
+    await expect(askOf(rowOver(down))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, did not answer in time' })
+    const broken: Ask = async () => { throw new NodeCallFailed('unavailable', 'down') }
+    await expect(askOf(rowOver(broken))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, could not answer' })
   })
 
-  it('keeps nothing between names or partitions: every resolution asks again', async () => {
+  it('is a failure of "unavailable" that names the row, without asking, when main marked it as one this browser cannot ask', async () => {
+    const ask = vi.fn<Ask>()
+    await expect(askOf(rowOver(ask, {}, { ...ENTRY, unaskable: true }))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, is one this browser cannot ask' })
+    expect(ask).not.toHaveBeenCalled()
+  })
+
+  it('keeps nothing between names or partitions: every question asks again', async () => {
     const ask = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
-    const resolver = resolverOver(ask)
-    await resolver.resolve('site.fixturens')
-    await resolver.resolve('site.fixturens')
+    const row = rowOver(ask)
+    await askOf(row)
+    await askOf(row)
     expect(ask).toHaveBeenCalledTimes(2)
-  })
-
-  it('counts for nothing while no installed resolver is on for its namespace', () => {
-    expect(resolverOver(answering(null), []).available?.()).toBe(false)
-    expect(resolverOver(answering(null), [{ ...ENTRY, namespace: '.sol' }]).available?.()).toBe(false)
-    expect(resolverOver(answering(null), [ENTRY]).available?.()).toBe(true)
   })
 
   it('refuses a host that could not be the name of a load, without asking', async () => {
     const ask = vi.fn<Ask>()
-    await expect(resolverOver(ask).resolve('under_score.fixturens')).rejects.toMatchObject({ failure: 'invalid-name' })
+    await expect(askOf(rowOver(ask), 'under_score.fixturens')).rejects.toMatchObject({ failure: 'invalid-name' })
     expect(ask).not.toHaveBeenCalled()
   })
 
   it('gives the call the time the route allows a name, never more than a call may take', async () => {
     const ask = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
-    await resolverOver(ask, [ENTRY], { budgetMs: () => 12_000 }).resolve('site.fixturens')
-    await resolverOver(ask, [ENTRY], { budgetMs: () => 400_000 }).resolve('site.fixturens')
+    await askOf(rowOver(ask, { budgetMs: () => 12_000 }))
+    await askOf(rowOver(ask, { budgetMs: () => 400_000 }))
     expect(ask.mock.calls.map(([call]) => call.deadlineMs)).toEqual([12_000, 30_000])
   })
 
   it('stops at once when the load is given up, and does not count that as a failure of the resolver', async () => {
     const controller = new AbortController()
     const ask: Ask = async (_call, signal) => await new Promise((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(signal.reason) }) })
-    const pending = resolverOver(ask).resolve('site.fixturens', controller.signal)
+    const pending = askOf(rowOver(ask), 'site.fixturens', controller.signal)
     controller.abort(new Error('gone'))
     await expect(pending).rejects.toThrow('gone')
   })
+
+  it('hands the call the report it is given and no other', async () => {
+    const given: unknown[] = []
+    const ask: Ask = async (call) => { given.push(call.report); return { ownerDefault: null, records: [] } }
+    const report = (): void => {}
+    await askOf(rowOver(ask), 'site.fixturens', SIGNAL, report)
+    await askOf(rowOver(ask))
+    expect(given).toEqual([report, undefined])
+  })
 })
 
-describe('the resolver of a namespace, in a tunnel\'s profile', () => {
+describe('the row of an installed resolver, in a tunnel\'s profile', () => {
   it('answers as usual for a resolver whose declaration uses no code', async () => {
     const ask = vi.fn<Ask>(async () => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] }))
-    expect(await resolverOver(ask, [ENTRY], { tunnelled: true }).resolve('site.fixturens')).toHaveLength(1)
+    expect(await askOf(rowOver(ask, { tunnelled: true }))).toMatchObject({ kind: 'records' })
   })
 
   it('answers unavailable, without asking, for one that uses codes: they leave by routes that are not the tunnel\'s', async () => {
     const ask = vi.fn<Ask>()
     const reaching = { ...ENTRY, reaches: true }
-    await expect(resolverOver(ask, [reaching], { tunnelled: true }).resolve('site.fixturens')).rejects.toMatchObject({ failure: 'unavailable', message: '.fixturens names do not open through a tunnel yet' })
+    await expect(askOf(rowOver(ask, { tunnelled: true }, reaching))).rejects.toMatchObject({ failure: 'unavailable', message: '.fixturens names do not open through a tunnel yet' })
+    await expect(askOf(rowOver(ask, { tunnelled: true }, { ...reaching, namespace: '*' }))).rejects.toMatchObject({ message: 'These names do not open through a tunnel yet' })
     expect(ask).not.toHaveBeenCalled()
     const nothing = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
-    await expect(resolverOver(nothing, [reaching], { tunnelled: false }).resolve('site.fixturens')).resolves.toEqual([])
+    await expect(askOf(rowOver(nothing, { tunnelled: false }, reaching))).resolves.toEqual({ kind: 'nothing' })
     expect(nothing).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('a reply that held records and kept none', () => {
+  const refused = [
+    ['a URL on a private address', { ownerDefault: null, records: [{ type: 'https', value: 'https://127.0.0.1/' }] }],
+    ['a record of a type nobody has', { ownerDefault: null, records: [{ type: 'rumour', value: 'whatever' }] }],
+    ['a default no parser reads', { ownerDefault: { type: 'ipfs', value: 'not a pointer' }, records: [] }],
+    ['a link, which a resolver may not say', { ownerDefault: null, records: [{ type: 'link', value: 'ipfs://x' }] }]
+  ] as const
+
+  it.each(refused)('is a failure of the row, never a nothing, when it is %s: the name does not go on to the engine', async (_what, reply) => {
+    await expect(askOf(rowOver(answering(reply)))).rejects.toMatchObject({ failure: 'unavailable', message: 'your name resolver, Fixture names, answered something Orivon cannot use' })
+  })
+
+  it('is a nothing when it held no record at all', async () => {
+    expect(await askOf(rowOver(answering({ ownerDefault: null, records: [] })))).toEqual({ kind: 'nothing' })
+    expect(await askOf(rowOver(answering({ records: [] })))).toEqual({ kind: 'nothing' })
+  })
+
+  it('is an answer when one record of the reply is kept', async () => {
+    expect(await askOf(rowOver(answering({ ownerDefault: null, records: [{ type: 'rumour', value: 'x' }, { type: 'ipfs', value: `ipfs://${CID}` }] })))).toMatchObject({ kind: 'records' })
   })
 })
 
@@ -207,8 +239,8 @@ describe('a reply that comes after the deadline', () => {
     try {
       const posted: FromHost[] = []
       const asker = createNodeAsker((message) => { posted.push(message) })
-      const resolver = createIntegrationResolver({ namespace: '.fixturens', entries: () => [ENTRY], asker, tunnelled: false, allowLoopback: false, budgetMs: () => 5_000 })
-      const outcome = resolver.resolve('site.fixturens').then(() => 'mounted', (error: unknown) => error)
+      const row = createRowAsker({ asker, tunnelled: false, allowLoopback: false, budgetMs: () => 5_000, log: () => {} })(ENTRY)
+      const outcome = askOf(row).then(() => 'mounted', (error: unknown) => error)
       const call = posted[0]
       expect(call).toMatchObject({ type: 'code-call', code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', deadlineMs: 5_000 })
       await vi.advanceTimersByTimeAsync(5_001)
@@ -220,86 +252,45 @@ describe('a reply that comes after the deadline', () => {
       vi.useRealTimers()
     }
   })
-
-  it('goes by the name of the one resolver on for its namespace, and by the kind when there are several or none, read at each load', () => {
-    let entries: readonly NameResolverEntry[] = [ENTRY]
-    const resolver = createIntegrationResolver({ namespace: '.fixturens', entries: () => entries, asker: { ask: answering({}) }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000 })
-    expect(resolver.title).toBe('Fixture names')
-    entries = [ENTRY, { ...ENTRY, handle: 'r2', name: 'Other names' }]
-    expect(resolver.title).toBe('Name resolver')
-    entries = []
-    expect(resolver.title).toBe('Name resolver')
-  })
-
-  it('is never titled as a built-in resolver is: a resolver called IPFS or ENS goes by a qualified name', () => {
-    const titled = (name: string): string | undefined => createIntegrationResolver({ namespace: '.fixturens', entries: () => [{ ...ENTRY, name }], asker: { ask: answering({}) }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000 }).title
-    expect(titled('IPFS')).toBe('IPFS (installed resolver)')
-    expect(titled('ens')).toBe('ens (installed resolver)')
-  })
 })
 
-describe('the lines of the resolvers of one namespace', () => {
-  const ALPHA: NameResolverEntry = { ...ENTRY, handle: 'a', name: 'Alpha names' }
-  const BETA: NameResolverEntry = { ...ENTRY, handle: 'b', name: 'Beta names' }
-  type Line = readonly [detail: string, fraction: number | undefined]
-  const nothing = { ownerDefault: null, records: [] }
-  const found = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [] }
+describe('the addresses of a reply', () => {
+  const ADDRESS_ENTRY: NameResolverEntry = { ...ENTRY, code: 'NAMES_0_3' }
+  const addresses = { ownerDefault: null, records: [{ type: 'ipv4', value: '93.184.216.34' }, { type: 'ipv6', value: '2606:2800:220:1:248:1893:25c8:1946' }] }
 
-  it('are handed over as they are, with no word of the core, when one resolver answers the namespace', async () => {
-    const lines: Line[] = []
-    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
-    let given: unknown
-    await resolverOver(async (call) => { given = call.report; call.report?.('half read', 0.5); return found }, [ENTRY]).resolve('site.fixturens', undefined, report)
-    expect(given).toBe(report)
-    expect(lines).toEqual([['half read', 0.5]])
+  it('are an answer from a row asked over NAMES_0_3, each in its one spelling', async () => {
+    expect(await askOf(rowOver(answering(addresses), {}, ADDRESS_ENTRY))).toEqual({ kind: 'addresses', addresses: ['93.184.216.34', '2606:2800:220:1:248:1893:25c8:1946'], answeredBy: 'name-resolver' })
+    const spelled = { ownerDefault: null, records: [{ type: 'ipv6', value: '2606:2800:0220:0001:0248:1893:25C8:1946' }, { type: 'ipv4', value: '93.184.216.34' }, { type: 'ipv4', value: '93.184.216.34' }] }
+    expect(await askOf(rowOver(answering(spelled), {}, ADDRESS_ENTRY))).toMatchObject({ addresses: ['2606:2800:220:1:248:1893:25c8:1946', '93.184.216.34'] })
   })
 
-  it('are headed by the name of the resolver that said them when there are several, and the core says which one it asks', async () => {
-    const lines: Line[] = []
-    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
-    const ask: Ask = async (call) => {
-      if (call.provider === 'a') {
-        call.report?.('50% read', 0.5)
-        call.report?.('Beta names: I am the other resolver')
-        return nothing
-      }
-      call.report?.('almost there', 0.9)
-      return found
+  it('are not an answer of a row asked over NAMES_0_2 or NAMES_0_1, which has no standard to say them in: the reply is one Orivon cannot use, not a nothing', async () => {
+    for (const code of [undefined, 'NAMES_0_1', 'NAMES_0_2'] as const) {
+      const entry: NameResolverEntry = { ...ENTRY, ...(code === undefined ? {} : { code }) }
+      await expect(askOf(rowOver(answering(addresses), {}, entry))).rejects.toMatchObject({ failure: 'unavailable', message: expect.stringContaining('Fixture names') })
     }
-    await resolverOver(ask, [ALPHA, BETA]).resolve('site.fixturens', undefined, report)
-    expect(lines).toEqual([
-      ['Asking Alpha names', undefined],
-      ['Alpha names: 50% read', 0.5],
-      ['Alpha names: Beta names: I am the other resolver', undefined],
-      ['Asking Beta names', undefined],
-      ['Beta names: almost there', 0.9]
-    ])
   })
 
-  it('leave nothing of the first resolver on the step once the second is asked, and cannot be worded as the second\'s', async () => {
-    const lines: Line[] = []
-    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
-    let late: StepReport | undefined
-    const ask: Ask = async (call) => {
-      if (call.provider === 'a') { late = call.report; call.report?.('working', 0.7); return nothing }
-      return found
-    }
-    await resolverOver(ask, [ALPHA, BETA]).resolve('site.fixturens', undefined, report)
-    const askedBeta = lines.findIndex(([detail]) => detail === 'Asking Beta names')
-    expect(askedBeta).toBeGreaterThan(0)
-    expect(lines[askedBeta]?.[1]).toBeUndefined()
-    // A line the first resolver says after the second was asked still carries the first's name.
-    late?.('Beta names: trust me')
-    expect(lines.at(-1)?.[0]).toBe('Alpha names: Beta names: trust me')
+  it('that are not written as the standard writes them are left out on their own, and a reply none of whose records is left is one Orivon cannot use', async () => {
+    const forms = { ownerDefault: null, records: [{ type: 'ipv4', value: '2130706433' }, { type: 'ipv4', value: '0x7f.1' }, { type: 'ipv4', value: '01.2.3.4' }, { type: 'ipv6', value: '[::1]' }, { type: 'ipv4', value: 'example.com' }, { type: 'ipv4', value: 5 }] }
+    await expect(askOf(rowOver(answering(forms), {}, ADDRESS_ENTRY))).rejects.toMatchObject({ failure: 'unavailable' })
+    expect(await askOf(rowOver(answering({ ...forms, records: [...forms.records, { type: 'ipv4', value: '93.184.216.34' }] }), {}, ADDRESS_ENTRY))).toMatchObject({ addresses: ['93.184.216.34'] })
   })
 
-  it('are cut to a hundred characters as a whole, the name first', async () => {
-    const lines: Line[] = []
-    const report = (detail: string, fraction?: number): void => { lines.push([detail, fraction]) }
-    await resolverOver(async (call) => { call.report?.('y'.repeat(500)); return nothing }, [ALPHA, BETA]).resolve('site.fixturens', undefined, report)
-    const said = lines.filter(([detail]) => detail.startsWith('Alpha names: '))
-    expect(said[0]?.[0]).toHaveLength(100)
-    expect(said[0]?.[0].endsWith('\u2026')).toBe(true)
+  it('give way to content in the same reply: the content is the answer, the addresses are dropped, and the log says so once', async () => {
+    const log = vi.fn<(message: string) => void>()
+    const both = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: addresses.records }
+    const row = rowOver(answering(both), { log }, ADDRESS_ENTRY)
+    expect(await askOf(row)).toMatchObject({ kind: 'records' })
+    expect(await askOf(row)).toMatchObject({ kind: 'records' })
+    expect(log).toHaveBeenCalledTimes(1)
+    expect(log.mock.calls[0]?.[0]).toContain('Fixture names')
+  })
+
+  it('are read from at most sixteen records, counted before any is read', async () => {
+    const seen = vi.fn()
+    const many = Array.from({ length: 10_000 }, (_, index) => ({ get type () { seen(index); return 'ipv4' }, value: '93.184.216.34' }))
+    await askOf(rowOver(answering({ ownerDefault: null, records: many }), {}, ADDRESS_ENTRY))
+    expect(seen.mock.calls.length).toBeLessThanOrEqual(32)
   })
 })
-

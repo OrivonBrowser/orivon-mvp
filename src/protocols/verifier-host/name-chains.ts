@@ -1,0 +1,273 @@
+// What the host does with the rows of a group: the chain of a name (`name-chain.ts`) built from the list main sent, the one resolver each top-level domain
+// a protocol serves gets in its place, and the question a front asks, "what becomes of this host". A row asks for itself: an installed resolver through main,
+// and the host's own resolvers of the namespace (Orivon's ENS) for the row main marked as theirs. The order is the person's; nothing here knows who is built in.
+
+import type { NameOutcome } from '../name-outcome.js'
+import type { NameRowState } from '../name-router.js'
+import { ADDRESS_SUFFIX, defineProtocol } from '../protocol.js'
+import type { Protocol } from '../protocol.js'
+import type { StepReport } from '../resolution/progress.js'
+import type { NameResolver, Namespace, ResolveOptions } from '../resolution/providers.js'
+import { ResolutionError, mostSpecificFailure } from '../resolution/records.js'
+import type { NameRecord } from '../resolution/records.js'
+import { deadlineSignal, unlessAborted } from '../resolution/timing.js'
+import { spellHost } from './host-spelling.js'
+import { chainTitle, isChainAvailable, outcomeOf, walkChain } from './name-chain.js'
+import type { AskRow, ChainEnd, ChainRow } from './name-chain.js'
+import { INSTALLED_RESOLVER_ID, createRowAsker } from './integration-resolver.js'
+import type { IntegrationNames } from './integration-names.js'
+import { isEngineEntry } from './protocol.js'
+import type { NameChainEntry } from './protocol.js'
+import { FAILURE_TTL_MS, SITE_TTL_MS } from './serve/sites.js'
+
+export interface IntegrationNamesRoute {
+  /** The protocols serve a website in a tunnel's profile. */
+  readonly tunnelled: boolean
+  readonly allowLoopback: boolean
+  /** How long a name may take in all on this route. */
+  readonly budgetMs: () => number
+  /** Where a word to the person who reads the log goes. */
+  readonly log: (message: string) => void
+}
+
+export interface NameChains {
+  /** `protocols` with the one resolver of each top-level domain they serve replaced by the chain of the domain's group. */
+  readonly protocols: readonly Protocol[]
+  /**
+   * What becomes of `host`: the chain of its group, walked as far as it goes. A host under the suffix the protocols serve their addresses at is content, which no
+   * group decides; a host no group names goes where the router sends every other name, to the engine. The one walk of a name in progress is shared by every
+   * question about it, and its end is kept as a resolution is.
+   */
+  readonly outcome: (host: string, signal?: AbortSignal) => Promise<NameOutcome>
+  /** Drops what the host kept of the walk of `host` (every name's: none) and the walks under way: whatever it answers next is read again from the rows. */
+  readonly forget: (host?: string) => void
+}
+
+/** How long the end of a walk waits for the mount that follows it, so that a name a front asked about is resolved once. A host that is not mounted in this time is walked again. */
+export const HANDOFF_TTL_MS = 15_000
+/** How long an end is kept to answer questions: as long as a mount of the name is, and a stop as long as a failed mount (`serve/sites.ts`). */
+export const OUTCOME_TTL_MS = SITE_TTL_MS
+export const FAILED_OUTCOME_TTL_MS = FAILURE_TTL_MS
+/** The most ends kept: a page can name any number of hosts. */
+export const MAX_KEPT_OUTCOMES = 64
+
+/** The last line a walk said, kept for the mount that takes the walk, whose step lists what the walk said. */
+interface Said {
+  readonly detail: string
+  readonly fraction?: number
+}
+
+/** What the host keeps of a finished walk of a name. `taken`: a mount has looked at it (a mount takes a walk made for a front once). */
+interface Kept {
+  readonly end: ChainEnd
+  readonly at: number
+  readonly said: Said | undefined
+  taken: boolean
+}
+
+function failureOf (error: unknown): ResolutionError {
+  return error instanceof ResolutionError ? error : new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
+}
+
+/** One failure for several resolvers of one row that failed: the most specific of them, with every reason. */
+function combined (failures: readonly ResolutionError[]): ResolutionError {
+  const [first] = failures
+  if (failures.length === 1 && first !== undefined) return first
+  return new ResolutionError(mostSpecificFailure(failures.map((failure) => failure.failure)), failures.map((failure) => failure.message).join('; '), failures.every((failure) => failure.sourceFault))
+}
+
+/**
+ * The row the host's own resolvers of a namespace answer, asked in the order the protocol lists them. The first with records answers. A resolver nothing proves
+ * (`unprovenAnswerBy`) that found nothing makes the nothing final; every other failure is the row's failure, and only a plain "not found" lets the chain go on.
+ * A row none of whose resolvers can be asked has proved nothing: it fails.
+ */
+function askOwn (resolvers: readonly NameResolver[], namespace: string): AskRow {
+  return async (name, signal, report, options) => {
+    if (resolvers.length === 0) throw new ResolutionError('unavailable', `this build has no resolver of its own for ${namespace} names`)
+    const askable = resolvers.filter((resolver) => resolver.available?.() !== false)
+    if (askable.length === 0) throw new ResolutionError('unavailable', `none of the resolvers of its own for ${namespace} names can be asked now`)
+    const failures: ResolutionError[] = []
+    let unproven = false
+    for (const resolver of askable) {
+      try {
+        const records = await resolver.resolve(name, signal, report, options)
+        if (records.length > 0) return { kind: 'records', records, answeredBy: resolver.id }
+        unproven ||= resolver.unprovenAnswerBy?.(records) !== undefined
+      } catch (error) {
+        signal.throwIfAborted()
+        const failure = failureOf(error)
+        unproven ||= resolver.unprovenAnswerBy?.(failure) !== undefined
+        failures.push(failure)
+      }
+    }
+    if (!failures.every((failure) => failure.failure === 'not-found')) throw combined(failures)
+    return { kind: 'nothing', ...(unproven && { unproven: true as const }), ...(failures.length > 0 && { failure: combined(failures) }) }
+  }
+}
+
+/** The group a namespace's names are asked of: the rows of its own group, else the rows of `*`. The host's own resolvers of a namespace whose group has no row are asked alone, as the list before the first one does. */
+function groupOf (entries: readonly NameChainEntry[], namespace: Namespace, hasOwn: boolean): readonly NameChainEntry[] | 'own' {
+  const mine = entries.filter((entry) => entry.namespace === namespace)
+  if (mine.length > 0) return mine
+  return hasOwn ? 'own' : entries.filter((entry) => entry.namespace === '*')
+}
+
+export function createNameChains (protocols: readonly Protocol[], names: IntegrationNames, route: IntegrationNamesRoute): NameChains {
+  const askerOf = createRowAsker({ asker: names.asker, tunnelled: route.tunnelled, allowLoopback: route.allowLoopback, budgetMs: route.budgetMs, log: route.log })
+  const ownOf = (namespace: Namespace): readonly NameResolver[] => protocols.flatMap((protocol) => protocol.resolvers).filter((resolver) => resolver.namespaces.includes(namespace))
+  /** The finished walk of each name (the newest last), the walks under way, and the walks that began and were not forgotten since: only such a walk may leave its end. */
+  const kept = new Map<string, Kept>()
+  const walking = new Map<string, Promise<ChainEnd>>()
+  const live = new Map<object, string>()
+  const forget = (host?: string): void => {
+    const spelled = host === undefined ? undefined : spellHost(host)
+    if (spelled !== undefined && spelled.kind !== 'name') return
+    const name = spelled?.name
+    for (const [token, walked] of live) if (name === undefined || walked === name) live.delete(token)
+    if (name === undefined) {
+      kept.clear()
+      walking.clear()
+    } else {
+      kept.delete(name)
+      walking.delete(name)
+    }
+  }
+  names.onChange(() => { forget() })
+  const keep = (name: string, end: ChainEnd, said: Said | undefined, taken: boolean): void => {
+    kept.delete(name)
+    kept.set(name, { end, at: Date.now(), said, taken })
+    while (kept.size > MAX_KEPT_OUTCOMES) {
+      const oldest = kept.keys().next()
+      if (oldest.done === true) break
+      kept.delete(oldest.value)
+    }
+  }
+  const fresh = (held: Kept): boolean => Date.now() - held.at < (held.end.kind === 'stop' ? FAILED_OUTCOME_TTL_MS : OUTCOME_TTL_MS)
+
+  function rowsOf (namespace: Namespace): ChainRow[] {
+    const own = ownOf(namespace)
+    const group = groupOf(names.entries(), namespace, own.length > 0)
+    const ownRow = (state: NameRowState): ChainRow => ({ kind: 'integration', state, name: own.map((resolver) => resolver.title ?? resolver.id).join(', then '), own: true, ask: askOwn(own, namespace) })
+    if (group === 'own') return [ownRow('on')]
+    return group.map((entry): ChainRow => {
+      if (isEngineEntry(entry)) return { kind: 'engine', state: entry.state ?? 'on' }
+      const state = entry.state ?? 'on'
+      return entry.own === true ? ownRow(state) : { kind: 'integration', state, name: entry.name, ask: askerOf(entry) }
+    })
+  }
+
+  /**
+   * The end of `name`'s chain: what a mount's walk of it ends in, or the one a front's question left for it, with the line that walk last said. Only a walk made
+   * as a plain load is taken or kept: one that follows no offchain lookup is a different question.
+   */
+  async function endOf (name: string, namespace: Namespace, signal: AbortSignal, report: StepReport | undefined, options: ResolveOptions | undefined): Promise<ChainEnd> {
+    const waited = kept.get(name)
+    if (waited !== undefined) {
+      const reuse = options === undefined && !waited.taken && Date.now() - waited.at < HANDOFF_TTL_MS
+      waited.taken = true
+      if (reuse) {
+        if (waited.said !== undefined) report?.(waited.said.detail, waited.said.fraction)
+        return waited.end
+      }
+    }
+    const token = {}
+    live.set(token, name)
+    try {
+      const end = await walkChain(rowsOf(namespace), name, { signal, ...(report === undefined ? {} : { report }), ...(options === undefined ? {} : { options }) })
+      if (options === undefined && live.has(token)) keep(name, end, undefined, true)
+      return end
+    } finally {
+      live.delete(token)
+    }
+  }
+
+  /** The resolver of a namespace that stands for its whole group. */
+  function resolverOf (namespace: Namespace): NameResolver {
+    const answered = new WeakMap<object, string>()
+    const canonicalName = ownOf(namespace).find((resolver) => resolver.canonicalName !== undefined)?.canonicalName
+    return {
+      id: INSTALLED_RESOLVER_ID,
+      // Read at each resolution: the rows asked go by their own names, the installed ones by the kind when there are several in a row.
+      get title () { return chainTitle(rowsOf(namespace)) },
+      namespaces: [namespace],
+      ...(canonicalName !== undefined && { canonicalName }),
+      answeredBy: (records) => answered.get(records) ?? INSTALLED_RESOLVER_ID,
+      available: () => isChainAvailable(rowsOf(namespace)),
+      async resolve (name, signal = new AbortController().signal, report, options): Promise<NameRecord[]> {
+        const end = await endOf(name, namespace, signal, report, options)
+        switch (end.kind) {
+          case 'records': {
+            const records = [...end.records]
+            answered.set(records, end.answeredBy)
+            return records
+          }
+          case 'stop': throw end.error
+          case 'engine': throw new ResolutionError('unavailable', `${name} is a name the browser's own networking takes, not one a name resolver serves`)
+          case 'addresses': throw new ResolutionError('unavailable', `${name} is at the address of a server, which Orivon does not serve pages from`)
+        }
+      }
+    }
+  }
+
+  /**
+   * The end of `name`'s chain for a front's question: the walk under way, shared by every question while it runs, or the one kept from an earlier walk while
+   * a resolution is kept. A walk the list or a forget overtook is made again for the questions waiting on it, once, and is a stop when that one is overtaken too.
+   */
+  function walkFor (name: string, namespace: Namespace, again = false): Promise<ChainEnd> {
+    const running = walking.get(name)
+    if (running !== undefined) return running
+    const held = kept.get(name)
+    if (held !== undefined && fresh(held)) return Promise.resolve(held.end)
+    const token = {}
+    live.set(token, name)
+    const limit = deadlineSignal(new AbortController().signal, route.budgetMs())
+    let said: Said | undefined
+    const report: StepReport = (detail, fraction) => { said = { detail, ...(fraction === undefined ? {} : { fraction }) } }
+    const run: Promise<ChainEnd> = (async (): Promise<ChainEnd> => {
+      try {
+        return await walkChain(rowsOf(namespace), name, { signal: limit.signal, report })
+      } catch (error) {
+        const slow = limit.timeout.aborted
+        const failure = slow ? new ResolutionError('unavailable', `${name} took longer than a name may take`) : failureOf(error)
+        return { kind: 'stop', reason: failure.failure, error: failure }
+      } finally {
+        limit.dispose()
+      }
+    })().then(async (end) => {
+      const current = live.delete(token)
+      if (walking.get(name) === run) walking.delete(name)
+      if (current) {
+        keep(name, end, said, false)
+        return end
+      }
+      if (!again) return await walkFor(name, namespace, true)
+      const error = new ResolutionError('unavailable', `${name} was being looked up when the name resolvers changed`)
+      return { kind: 'stop', reason: error.failure, error }
+    })
+    walking.set(name, run)
+    return run
+  }
+
+  return {
+    protocols: protocols.map((protocol) => {
+      if (protocol.descriptor.topLevelDomains.length === 0) return protocol
+      const namespaces = protocol.descriptor.topLevelDomains.map((domain) => `.${domain}` as Namespace)
+      const kept = protocol.resolvers.flatMap((resolver) => {
+        const left = resolver.namespaces.filter((namespace) => !namespaces.includes(namespace))
+        return left.length === 0 ? [] : [{ ...resolver, namespaces: left }]
+      })
+      return defineProtocol(protocol.descriptor, { resolvers: [...kept, ...namespaces.map(resolverOf)], sources: protocol.sources })
+    }),
+    async outcome (host, signal) {
+      const spelled = spellHost(host)
+      if (spelled.kind === 'engine') return { kind: 'engine' }
+      if (spelled.kind === 'invalid') return { kind: 'stop', reason: 'invalid-name' }
+      // The protocols serve these from their own resolvers, which no group decides: a name resolver is never asked for one, and the engine never takes it.
+      if (spelled.namespace === `.${ADDRESS_SUFFIX}`) return { kind: 'content' }
+      // No group names the domain and none stands for every other name: the router sends such a host to the engine.
+      if (rowsOf(spelled.namespace).length === 0) return { kind: 'engine' }
+      return outcomeOf(await unlessAborted(walkFor(spelled.name, spelled.namespace), signal))
+    },
+    forget
+  }
+}

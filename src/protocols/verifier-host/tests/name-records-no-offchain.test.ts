@@ -5,12 +5,18 @@ import { defineProtocol } from '../../protocol.js'
 import { ProtocolRegistry } from '../../registry.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { NameResolver } from '../../resolution/providers.js'
-import { afterBuiltIn, createIntegrationNames, withIntegrationNames } from '../integration-names.js'
+import { createIntegrationNames } from '../integration-names.js'
+import { createNameChains } from '../name-chains.js'
 import { nameRecords } from '../name-records.js'
 import { reportingEthWait } from '../eth-wait.js'
 import type { HostRequest } from '../protocol.js'
 
 type Asked = readonly [name: string, options: unknown]
+
+/** The rows of `.eth`: the host's own resolver (Orivon's ENS) and an installed one. */
+const OWN = { namespace: '.eth', handle: 'r1', name: 'ENS', reaches: false, own: true } as const
+const INSTALLED = { namespace: '.eth', handle: 'r2', name: 'Other eth names', reaches: false } as const
+const ROUTE = { tunnelled: false, allowLoopback: false, budgetMs: () => 5_000, log: () => {} }
 
 /** A resolver for `.eth` that records what it was asked and answers no record. */
 function resolverSeeing (asked: Asked[], answer: () => never | [] = () => []): NameResolver {
@@ -71,21 +77,19 @@ describe('the resolvers that wrap a resolver pass the option on', () => {
     expect(asked).toEqual([['site.eth', { ccipRead: false }], ['quiet.eth', { ccipRead: false }]])
   })
 
-  it('the installed resolver that is asked when the built-in ones found nothing', async () => {
-    const builtInAsked: Asked[] = []
-    const installedAsked: Asked[] = []
-    const builtIn = resolverSeeing(builtInAsked, () => { throw new ResolutionError('not-found', 'no such name') })
-    const installed = resolverSeeing(installedAsked)
-    await afterBuiltIn([builtIn], installed).resolve('site.eth', undefined, undefined, { ccipRead: false })
-    expect(builtInAsked).toEqual([['site.eth', { ccipRead: false }]])
-    expect(installedAsked).toEqual([['site.eth', { ccipRead: false }]])
+  it('the host\'s own resolver, asked after an installed resolver found nothing', async () => {
+    const asked: Asked[] = []
+    const names = createIntegrationNames([INSTALLED, OWN], { ask: async () => ({ ownerDefault: null, records: [] }) })
+    const registry = new ProtocolRegistry(createNameChains([defineProtocol(ENS, { resolvers: [resolverSeeing(asked)] })], names, ROUTE).protocols)
+    await nameRecords(asNameRecords(request({ ccipRead: false })), registry)
+    expect(asked).toEqual([['site.eth', { ccipRead: false }]])
   })
 
-  it('the built-in resolver that an installed resolver comes after', async () => {
+  it('the host\'s own resolver that an installed resolver comes after', async () => {
     const asked: Asked[] = []
     const protocol = defineProtocol(ENS, { resolvers: [resolverSeeing(asked, () => { throw new ResolutionError('unavailable', OFFCHAIN_NOT_FOLLOWED) })] })
-    const names = createIntegrationNames([{ namespace: '.eth', handle: 'r2', name: 'Other eth names', reaches: false }], { ask: async () => { throw new Error('an installed resolver is never asked after a refusal') } })
-    const registry = new ProtocolRegistry(withIntegrationNames([protocol], names, { tunnelled: false, allowLoopback: false, budgetMs: () => 5_000 }))
+    const names = createIntegrationNames([OWN, INSTALLED], { ask: async () => { throw new Error('an installed resolver is never asked after a refusal') } })
+    const registry = new ProtocolRegistry(createNameChains([protocol], names, ROUTE).protocols)
     const reply = await nameRecords(asNameRecords(request({ ccipRead: false })), registry)
     expect(asked).toEqual([['site.eth', { ccipRead: false }]])
     expect(reply).toEqual({ ok: false, failure: 'unavailable', reason: OFFCHAIN_NOT_FOLLOWED })

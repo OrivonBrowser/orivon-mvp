@@ -145,17 +145,20 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   function candidates (caller: Principal, code: string, fn: string, args: readonly unknown[], moduleCode: string, group: string, keyed: boolean, only: string | undefined): readonly CodeProvider[] {
     const table = registry.isCoreAnswered(code, group) ? providers.coreFor(moduleCode) : providers.providersFor(moduleCode, caller)
     let key: string | null = null
+    let byNamespace = false
     if (keyed) {
       const routing = registry.keyOf(code, fn, args)
       if (routing === null) throw fail('invalid', wordsFor('invalid'))
-      key = routing.kind === 'namespace' ? namespaceOf(routing.value) : routing.value.toLowerCase()
+      byNamespace = routing.kind === 'namespace'
+      key = byNamespace ? namespaceOf(routing.value) : routing.value.toLowerCase()
       if (key === null) throw fail('invalid', wordsFor('invalid'))
     }
     return table.filter((provider) =>
       provider.codes.includes(moduleCode) &&
       answersGroup(provider, moduleCode, group) &&
       (only === undefined || provider.id === only) &&
-      (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key))
+      // The row of `*` serves every name no group of its own covers: only a call that names it (`only`) is for it, so a call that walks the table never reaches it for a name of another group. A key that is no namespace is never `*`.
+      (key === null || provider.keys === undefined || provider.keys.some((served) => served.toLowerCase() === key || (only !== undefined && byNamespace && served === '*')))
     )
   }
 
