@@ -13,8 +13,8 @@ import { createEthCrypto } from '../../wallet/eth/eth-crypto.js'
 import { createNostrCrypto, finishNostrCipher, nostrKeyAnswer, prepareNostrCipher } from '../../wallet/nostr/nostr-crypto.js'
 import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.js'
-import type { CodeProvider, ServedParties } from '../standards/standard-router.js'
-import { BTC_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
+import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
+import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
 import { rootOf } from './asking-place.js'
 import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
@@ -86,6 +86,23 @@ function nameChangeOf (deps: WalletProvidersDeps, parties: ServedParties, fn: st
 const placingOf = (deps: WalletProvidersDeps): SiteTransactionDeps =>
   ({ nonces: deps.nonces ?? siteNonces, log: deps.log ?? ((message) => { console.warn(message) }), now: deps.flow.now })
 
+/** The functions of the `series` group of ETH_0_1: a series of transactions the person confirms once. */
+const SERIES_FUNCTIONS: ReadonlySet<string> = new Set(['sendSeries', 'seriesStatus', 'seriesCancel'])
+
+/**
+ * A series is a site's to ask, or an integration's for its site: the browser's own code (the EthFS node, the payments, the names caller) never asks one.
+ * This provider keeps no record of a series yet, so an id is unknown to its caller, and a series that passes the checks below is not sent.
+ */
+async function seriesCall (deps: WalletProvidersDeps, context: ProviderContext, parties: ServedParties, fn: string, args: readonly unknown[]): Promise<never | boolean | null> {
+  if (parties.internal === true) throw fail('denied', 'this call is not allowed')
+  if (fn === 'seriesStatus') return null
+  if (fn === 'seriesCancel') return false
+  const asked = args[0] as { readonly chainId?: unknown, readonly steps?: unknown } | undefined
+  if (!Array.isArray(asked?.steps) || asked.steps.length === 0) throw fail('invalid', 'a series needs a transaction')
+  if (await deps.reads.eth(context, parties)('chainId', []) !== asked.chainId) throw fail('invalid', 'the series is for another network than the browser uses')
+  throw fail('unavailable', 'no provider can answer this call now')
+}
+
 function ethProvider (deps: WalletProvidersDeps): CodeProvider {
   const code = 'ETH_0_1'
   return {
@@ -95,6 +112,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       const parties = partiesOfCall(deps, context, code)
       // A series is the EthFS node's alone, and a series and the address it signs from are all the EthFS node asks of the wallet.
       if (parties.caller === ETHFS_PRINCIPAL ? fn !== 'signTransactions' && fn !== 'getAddresses' : fn === 'signTransactions') throw fail('denied', 'this call is not allowed')
+      if (SERIES_FUNCTIONS.has(fn)) return await seriesCall(deps, context, parties, fn, args)
       // The names caller asks for the main address and for the signature of the transaction a name change built, and for nothing else:
       // it is refused before the Account is touched when the browser holds no such change for the site.
       const change = parties.caller === NAMES_PRINCIPAL ? nameChangeOf(deps, parties, fn, args) : undefined
@@ -221,4 +239,12 @@ function nostrProvider (deps: WalletProvidersDeps): CodeProvider {
 /** The three providers, each of which answers only while the registry lists its Crypto as active. */
 export function createWalletProviders (deps: WalletProvidersDeps): readonly CodeProvider[] {
   return [ethProvider(deps), btcProvider(deps), nostrProvider(deps)]
+}
+
+/**
+ * What the browser answers by itself for a wallet code: the `series` group of ETH_0_1, which the router asks of the core's providers alone, so an
+ * integration that provides the code never answers it. It is the Ethereum provider's own call, held while that provider is and apart from the order of providers.
+ */
+export function createWalletCoreProviders (deps: WalletProvidersDeps): readonly CodeProvider[] {
+  return [{ ...ethProvider(deps), id: ETH_SERIES_WALLET_PROVIDER_ID, groups: { ETH_0_1: ['series'] } }]
 }

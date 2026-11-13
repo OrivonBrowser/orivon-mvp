@@ -1,7 +1,12 @@
 import { recoverMessageAddress, recoverTypedDataAddress } from 'viem'
 import { describe, expect, it } from 'vitest'
 import { bytesToHex } from '@noble/hashes/utils.js'
+import { ETHFS_PRINCIPAL, NAMES_PRINCIPAL, PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
+import { runConformance } from '../../../standards/conformance.js'
+import type { StandardModule } from '../../../standards/module-format.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, OTHER_SITE, SITE, walletFixture } from './wallet-fixture.js'
+import type { WalletFixture } from './wallet-fixture.js'
 
 const message = new TextEncoder().encode('hello from the shop')
 
@@ -123,5 +128,67 @@ describe('typed data and transactions', () => {
     expect(spec?.risk).toBe('high')
     expect(spec?.verb).toBe('sign a transaction')
     expect(spec?.facts.headline).toMatch(/0\.1 ETH/)
+  })
+})
+
+describe('the series functions of ETH_0_1', () => {
+  const to = '0x3535353535353535353535353535353535353535'
+  const asksFor = async (fixture: WalletFixture, fn: string, args: readonly unknown[]): Promise<unknown> => await fixture.call('ETH_0_1', fn, args, { tab: fixture.newTab(1) })
+
+  it('refuses a series with no step, and one for another network than the browser\'s, as invalid, before any sheet and with no signature', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    expect(await codeOf(asksFor(fixture, 'sendSeries', [{ chainId: 1, steps: [] }]))).toBe('invalid')
+    expect(await codeOf(asksFor(fixture, 'sendSeries', [{ chainId: 5, steps: [{ to }] }]))).toBe('invalid')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('has no record of an id it was not given: its status is null and there is nothing to stop', async () => {
+    const fixture = await walletFixture()
+    expect(await asksFor(fixture, 'seriesStatus', ['0'])).toBeNull()
+    expect(await asksFor(fixture, 'seriesCancel', ['0'])).toBe(false)
+    expect(fixture.sheets).toEqual([])
+  })
+
+  it('does not send a series this build cannot send: a series of the right shape for the network is unavailable, with no sheet and no signature', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    expect(await codeOf(asksFor(fixture, 'sendSeries', [{ chainId: 1, steps: [{ to, gas: 21_000 }] }]))).toBe('unavailable')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(fixture.log.recent()).toEqual([])
+  })
+
+  it('reads the network from the person\'s own node, bound to the read-only code', async () => {
+    const fixture = await walletFixture()
+    await codeOf(asksFor(fixture, 'sendSeries', [{ chainId: 5, steps: [{ to }] }]))
+    expect(fixture.netCalls).toEqual([{ code: 'ETH_NET_0_1', fn: 'chainId' }])
+  })
+
+  it('is a site\'s to ask and nobody else\'s: the EthFS node, the payments and the names caller are denied every function of it', async () => {
+    const fixture = await walletFixture()
+    for (const caller of [ETHFS_PRINCIPAL, PAYMENTS_PRINCIPAL, NAMES_PRINCIPAL]) {
+      for (const [fn, args] of [['sendSeries', [{ chainId: 1, steps: [] }]], ['seriesStatus', ['0']], ['seriesCancel', ['0']]] as const) {
+        expect(await codeOf(fixture.router.callInternal(caller, 'ETH_0_1', fn, args, { onBehalfOf: SITE, sender: 4 })), `${caller} ${fn}`).toBe('denied')
+      }
+    }
+  })
+
+  it('is refused to a caller the wallet keeps no address for', async () => {
+    const fixture = await walletFixture()
+    expect(await codeOf(fixture.call('ETH_0_1', 'seriesStatus', ['0'], { caller: 'internal:browser' }))).toBe('denied')
+  })
+
+  it('passes the vectors the module states for it, run against this provider as the browser answers the group itself', async () => {
+    const fixture = await walletFixture()
+    const module = OFFICIAL_MODULES.find((found) => found.code === 'ETH_0_1')
+    if (module === undefined) throw new Error('ETH_0_1 is not an official module')
+    const { coreAnswered: _core, ...series } = module.groups['series'] as StandardModule['groups'][string]
+    const open = { ...module, groups: { ...module.groups, series } } as unknown as StandardModule
+    const tab = fixture.newTab(1)
+    const report = await runConformance(open, async (fn, args) => await fixture.call('ETH_0_1', fn, [...args], { tab }), { groups: ['series'] })
+    expect(report.failed).toEqual([])
+    expect(report).toMatchObject({ ran: 4, passed: 4, skipped: 0 })
   })
 })

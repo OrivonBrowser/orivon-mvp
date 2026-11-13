@@ -22,7 +22,8 @@ import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-she
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
 import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
-import { createWalletProviders } from '../code-providers.js'
+import { createWalletCoreProviders, createWalletProviders } from '../code-providers.js'
+import type { WalletProvidersDeps } from '../code-providers.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import type { NameChangeBook } from '../name-change-book.js'
@@ -181,10 +182,10 @@ export async function walletFixture (options: FixtureOptions = {}) {
 
   const logs: string[] = []
   const holder: { table: ProviderTable | undefined } = { table: undefined }
-  const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: () => [] }, now: Date.now })
+  const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: (code) => holder.table?.coreFor(code) ?? [] }, now: Date.now })
   const notices: ShownNotice[] = []
   const noticeAuto = { close: true }
-  const wallet = createWalletProviders({
+  const providerDeps: WalletProvidersDeps = {
     service,
     partiesOf: (context) => router.partiesOf(context),
     needsSetup: createNeedsSetupNotice({
@@ -202,9 +203,11 @@ export async function walletFixture (options: FixtureOptions = {}) {
     log: (message) => { logs.push(message) },
     ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges })
-  })
+  }
+  const wallet = createWalletProviders(providerDeps)
+  const core = createWalletCoreProviders(providerDeps)
   const byCode = (code: string): CodeProvider[] => [...wallet, ethNet, btcNet].filter((provider) => provider.codes.includes(code))
-  holder.table = { providersFor: byCode, coreFor: () => [] }
+  holder.table = { providersFor: byCode, coreFor: (code) => core.filter((provider) => provider.codes.includes(code)) }
 
   function call (code: string, fn: string, args: readonly unknown[] = [], options: CallOptions = {}, abandoned: AbortSignal = new AbortController().signal): Promise<unknown> {
     const { tab, onBehalfOf, sender } = options
