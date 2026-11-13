@@ -4,7 +4,7 @@ import { DISMISS_ARM_MS, DISMISS_GAP_MS } from '../dismiss-arm.js'
 import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '../../channels.js'
 import { registerWalletPopoverIpc } from '../wallet-popover-ipc.js'
 import type { WalletPopoverActions, WalletPopoverCommand } from '../wallet-popover-ipc.js'
-import type { PaymentItemView, PaymentsView, PopoverView } from '../wallet-popover-view.js'
+import type { PaymentItemView, PaymentsView, PopoverView, SeriesItemView, SeriesView } from '../wallet-popover-view.js'
 import { refOf } from '../wallet-summary.js'
 import type { Built, Selection } from '../wallet-summary.js'
 
@@ -49,10 +49,15 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
   const dismiss = vi.fn((_id: string) => true)
   const letGo = vi.fn((_id: string) => true)
   const setAside = vi.fn((_id: string) => true)
+  let series: SeriesView = { items: [], active: 0, hidden: 0 }
+  let seriesChanged: () => void = () => {}
+  const stopSeries = vi.fn((_id: string) => true)
+  const stoppedSeries = vi.fn()
   let at = 1_000
   const actions: WalletPopoverActions = {
     summary: { build, addressOf },
     payments: { view: () => payments, askAgain, dismiss, letGo, setAside, onChange: (listener) => { paymentsChanged = listener; return () => {} } },
+    series: { view: () => series, stop: stopSeries, onChange: (listener) => { seriesChanged = listener; return stoppedSeries } },
     onBalances: (listener) => { balances = listener; return stopped },
     copy: vi.fn(),
     openPage: vi.fn(),
@@ -63,12 +68,13 @@ function setup (options: { testnets?: boolean, build?: (selection: Selection, re
   const unregister = registerWalletPopoverIpc(panel as never, URL_OF_PANEL, actions, height, options.now ?? (() => at))
   const ask = async (command: unknown, from: unknown = frame): Promise<unknown> => await (handler as NonNullable<typeof handler>)({ senderFrame: from }, command as WalletPopoverCommand)
   const setPayments = (next: PaymentsView): void => { payments = next; paymentsChanged() }
-  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, askAgain, dismiss, letGo, setAside, setPayments, wait: (ms: number) => { at += ms }, balancesLanded: () => { balances() } }
+  const setSeries = (next: SeriesView): void => { series = next; seriesChanged() }
+  return { ask, frame, build, addressOf, actions, sent, height, unregister, stopped, askAgain, dismiss, letGo, setAside, setPayments, setSeries, stopSeries, stoppedSeries, wait: (ms: number) => { at += ms }, balancesLanded: () => { balances() } }
 }
 
 const later = async (): Promise<void> => await new Promise((resolve) => setImmediate(resolve))
 
-const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'payments' }, { type: 'back' }, { type: 'askAgain', payment: 'p1' }, { type: 'dismiss', payment: 'p1' }, { type: 'setAside', payment: 'p1' }, { type: 'armDismiss', payment: 'p1' }, { type: 'letGo', payment: 'p1' }, { type: 'close' }]
+const COMMANDS = [{ type: 'summary' }, { type: 'copyAddress', account: refOf(MAIN), chain: 'ethereum' }, { type: 'openWallet', to: 'wallet' }, { type: 'openSettings' }, { type: 'switchAccount', account: refOf(MAIN) }, { type: 'setNetwork', network: 'mainnet' }, { type: 'payments' }, { type: 'back' }, { type: 'askAgain', payment: 'p1' }, { type: 'dismiss', payment: 'p1' }, { type: 'setAside', payment: 'p1' }, { type: 'armDismiss', payment: 'p1' }, { type: 'letGo', payment: 'p1' }, { type: 'series' }, { type: 'stopSeries', series: 's1' }, { type: 'close' }]
 
 async function refusedEverything (ctx: ReturnType<typeof setup>, from: unknown): Promise<void> {
   for (const command of COMMANDS) expect(await ctx.ask(command, from), command.type).toBeUndefined()
@@ -505,6 +511,108 @@ function riskySetup (items: readonly PaymentItemView[] = [SENT]) {
 }
 
 const armedIn = (view: unknown): Array<boolean | undefined> => ((view as { payments: PaymentsView }).payments.items).map((item) => item.dismissArmed)
+
+const GOING: SeriesItemView = { id: 's1', site: 'shop.example', status: 'sending', now: 'Sending step 2 of 3.', then: 'It is sent and waiting to be in a block.', actions: ['stop'] }
+const OVER: SeriesItemView = { id: 's2', site: 'shop.example', status: 'done', now: 'All 2 transactions were sent and are in blocks.', then: '', actions: [] }
+const SERIES: SeriesView = { items: [GOING, OVER], active: 1, hidden: 0 }
+
+describe('the series of transactions sites are sending', () => {
+  it('adds the line that leads to them only while one is kept, counting those not over', async () => {
+    const ctx = setup()
+    expect(await ctx.ask({ type: 'summary' })).toEqual(READY)
+    ctx.setSeries(SERIES)
+    expect(await ctx.ask({ type: 'summary' })).toEqual({ ...READY, series: { count: 2, active: 1 } })
+    ctx.setSeries({ ...SERIES, hidden: 3 })
+    expect(await ctx.ask({ type: 'summary' })).toEqual({ ...READY, series: { count: 5, active: 1 } })
+  })
+
+  it('opens their page, goes back to the wallet, and keeps the page open when the wallet\'s balances land', async () => {
+    const ctx = setup()
+    ctx.setSeries(SERIES)
+    expect(await ctx.ask({ type: 'series' })).toEqual({ state: 'series', series: SERIES })
+    ctx.balancesLanded()
+    await later()
+    expect(ctx.sent.at(-1)?.payload).toEqual({ state: 'series', series: SERIES })
+    expect(await ctx.ask({ type: 'back' })).toEqual({ ...READY, series: { count: 2, active: 1 } })
+  })
+
+  it('pushes the page again when a series moves while it is open, and nothing while another page is', async () => {
+    const ctx = setup()
+    await ctx.ask({ type: 'series' })
+    ctx.setSeries(SERIES)
+    expect(ctx.sent.at(-1)).toEqual({ channel: WALLET_POPOVER_CHANGED_CHANNEL, payload: { state: 'series', series: SERIES } })
+    const other = setup()
+    await other.ask({ type: 'payments' })
+    other.setSeries(SERIES)
+    await later()
+    expect(other.sent).toEqual([])
+  })
+
+  it('draws the wallet again for a series that starts or ends, and not for each step it takes', async () => {
+    const ctx = setup()
+    await ctx.ask({ type: 'summary' })
+    ctx.setSeries(SERIES)
+    await later()
+    expect(ctx.sent.at(-1)?.payload).toEqual({ ...READY, series: { count: 2, active: 1 } })
+    const drawn = ctx.sent.length
+    ctx.setSeries({ ...SERIES, items: [{ ...GOING, now: 'Sending step 3 of 3.' }, OVER] })
+    await later()
+    expect(ctx.sent).toHaveLength(drawn)
+    ctx.setSeries({ items: [{ ...GOING, status: 'done', actions: [] }, OVER], active: 0, hidden: 0 })
+    await later()
+    expect(ctx.sent.at(-1)?.payload).toEqual({ ...READY, series: { count: 2, active: 0 } })
+  })
+
+  it('stops a series by the id the view gave it, once, and answers the page as it stands then', async () => {
+    const ctx = setup()
+    ctx.setSeries(SERIES)
+    expect(await ctx.ask({ type: 'stopSeries', series: 's1' })).toEqual({ state: 'series', series: SERIES })
+    expect(ctx.stopSeries).toHaveBeenCalledTimes(1)
+    expect(ctx.stopSeries).toHaveBeenCalledWith('s1')
+  })
+
+  it('stops nothing for an id the view did not give, one that is not a string, or a series that is over', async () => {
+    const ctx = setup()
+    ctx.setSeries(SERIES)
+    for (const series of ['s3', '', 12, null, undefined, { id: 's1' }, ['s1'], 's2', 'S1', ' s1']) await ctx.ask({ type: 'stopSeries', series })
+    expect(ctx.stopSeries).not.toHaveBeenCalled()
+    await ctx.ask({ type: 'stopSeries' })
+    expect(ctx.stopSeries).not.toHaveBeenCalled()
+  })
+
+  it('stops nothing before the view lists a series, and nothing for a series that left the list', async () => {
+    const ctx = setup()
+    await ctx.ask({ type: 'stopSeries', series: 's1' })
+    ctx.setSeries(SERIES)
+    ctx.setSeries({ items: [OVER], active: 0, hidden: 0 })
+    await ctx.ask({ type: 'stopSeries', series: 's1' })
+    expect(ctx.stopSeries).not.toHaveBeenCalled()
+  })
+
+  it('names only the id: a value, an address or a count in the command is never read', async () => {
+    const ctx = setup()
+    ctx.setSeries(SERIES)
+    await ctx.ask({ type: 'stopSeries', series: 's1', id: 's2', site: 'evil.example', all: true, owner: 'x' })
+    expect(ctx.stopSeries.mock.calls).toEqual([['s1']])
+  })
+
+  it('answers a Stop of a series the record could no longer stop with the page as it stands', async () => {
+    const ctx = setup()
+    ctx.setSeries(SERIES)
+    ctx.stopSeries.mockReturnValueOnce(false)
+    expect(await ctx.ask({ type: 'stopSeries', series: 's1' })).toEqual({ state: 'series', series: SERIES })
+  })
+
+  it('stops listening for series when the popover is gone, and draws nothing after', async () => {
+    const ctx = setup()
+    await ctx.ask({ type: 'series' })
+    ctx.unregister()
+    expect(ctx.stoppedSeries).toHaveBeenCalledTimes(1)
+    ctx.setSeries(SERIES)
+    await later()
+    expect(ctx.sent).toEqual([])
+  })
+})
 
 describe('the two presses of a Dismiss that carries a risk, decided in main', () => {
   afterEach(() => { vi.useRealTimers() })
