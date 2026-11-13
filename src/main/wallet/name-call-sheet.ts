@@ -102,6 +102,8 @@ export async function readNamedCall (input: NamedCallInput): Promise<NamedCall |
     return { rating, nameCall, used: true, changed: false, rows: [{ label: DESCRIBED_BY, value: `${candidate.integration}, checked by ${providers.join(', ')}` }] }
   } finally {
     context.signal.removeEventListener('abort', stop)
+    // Whatever way this ends, the node is asked no more for a sheet that is drawn or gone.
+    control.abort()
   }
 }
 

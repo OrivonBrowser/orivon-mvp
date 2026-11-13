@@ -13,7 +13,7 @@ const WIRE = Uint8Array.from([5, 97, 108, 105, 99, 101, 0])
 const parts: ReadParts = { name: NAME, key: { kind: 'string', value: 'url' }, token: { kind: 'uint', value: 2n ** 200n + 7n }, signer: SIGNER }
 
 const read = (signature: string, args: NameCallRead['args']): NameCallRead => ({ signature, args, returns: 'address' })
-const viem = (abi: string, args: unknown[]): Uint8Array => hexToBytes(encodeFunctionData({ abi: parseAbi([`function ${abi}`]), args } as never).slice(2))
+const viem = (abi: string, args: unknown[]): Uint8Array => hexToBytes(encodeFunctionData({ abi: parseAbi([`function ${abi}`] as never), args } as never).slice(2))
 
 describe('the call data of a declared read', () => {
   it('is the call data the ABI gives for each argument type a declaration may name', () => {
