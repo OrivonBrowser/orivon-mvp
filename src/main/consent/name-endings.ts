@@ -1,4 +1,4 @@
-// How a question writes the endings of the names a resolver answers (".eth", ".og"), and the one note that says a name's ending
+// How a question writes the endings of the names a resolver answers (".eth", ".alt"), and the one note that says a name's ending
 // picks who answers it. Pure words: `code-grant-words.ts` draws a site's and an extension's question with them and
 // `../integrations/install-prompt.ts` the install of a name resolver.
 
@@ -18,7 +18,7 @@ function joinAnd (items: readonly string[]): string {
 }
 
 /**
- * The endings a provider serves, as the person reads them: `.og`, `.og and .sol`, `every other ending` for the key `*`, and `every ending` for a
+ * The endings a provider serves, as the person reads them: `.alt`, `.alt and .sol`, `every other ending` for the key `*`, and `every ending` for a
  * provider that declares none. The first few are named and the rest counted.
  */
 export function endingsWords (endings: readonly string[] | undefined): string {

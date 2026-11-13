@@ -275,7 +275,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     const fromShell = req.headers['sec-fetch-site'] === undefined || req.headers['sec-fetch-site'] === 'none'
     const found = named ?? (typeof expected === 'string' && fromShell
       ? await sites.latest(host, partition, route, isNavigation(req), choice)
-      : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice))
+      : await sites.get(host, partition, route, isNavigation(req), isDocumentLoad(req), choice, asksForPage(req) ? 'page' : undefined))
     const { site, crossCheck } = found
     // The steps of the load this document ends: the page's own file is the last of them, and its answer is the end of the load.
     if (isDocumentLoad(req)) loading = found.progress

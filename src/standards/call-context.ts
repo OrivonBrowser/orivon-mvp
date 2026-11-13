@@ -17,6 +17,12 @@ export interface CallingPage {
   readonly stillOn: (origin: string) => boolean
 }
 
+/**
+ * The lane a call serves, when it is the one a person waits on: the load of a page they asked to open. Main sets it for its own calls and never
+ * says it to an integration. A call with no lane is any other, which is the lane every call had before there was one.
+ */
+export type CallLane = 'page'
+
 export interface CallContext {
   readonly caller: Principal
   /** Whom the chain serves ("the load of bisq.eth"), kept for the status line and the integration's page. */
@@ -31,6 +37,8 @@ export interface CallContext {
   readonly deadlineAt: number
   /** Set on the first call of a chain a page made. */
   readonly page?: CallingPage
+  /** Set on a chain that serves a page the person asked to open, and carried by each call made inside it. */
+  readonly lane?: CallLane
 }
 
 export type NestedCall =
@@ -38,9 +46,9 @@ export type NestedCall =
   | { readonly ok: false, readonly code: 'limit' | 'timeout' }
 
 /** The context of a call a page made at `now`, with `deadlineMs` (never above `USE_LIMITS.maxCallMs`) to answer. */
-export function topLevel (caller: Principal, now: number, deadlineMs: number, onBehalfOf?: string, sender?: number, background?: true): CallContext {
+export function topLevel (caller: Principal, now: number, deadlineMs: number, onBehalfOf?: string, sender?: number, background?: true, lane?: CallLane): CallContext {
   const allowed = Math.min(deadlineMs, USE_LIMITS.maxCallMs)
-  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), ...(background === undefined ? {} : { background }), depth: 1, deadlineAt: now + allowed }
+  return { caller, ...(onBehalfOf === undefined ? {} : { onBehalfOf }), ...(sender === undefined ? {} : { sender }), ...(background === undefined ? {} : { background }), ...(lane === undefined ? {} : { lane }), depth: 1, deadlineAt: now + allowed }
 }
 
 /**
@@ -58,6 +66,7 @@ export function nested (parent: CallContext, caller: Principal, now: number, hop
       caller,
       ...(parent.onBehalfOf === undefined ? {} : { onBehalfOf: parent.onBehalfOf }),
       ...(parent.sender === undefined ? {} : { sender: parent.sender }),
+      ...(parent.lane === undefined ? {} : { lane: parent.lane }),
       depth: parent.depth + 1,
       deadlineAt
     }
