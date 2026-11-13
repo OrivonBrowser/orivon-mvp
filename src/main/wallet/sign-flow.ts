@@ -22,6 +22,7 @@ import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
 import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
+import { readNamedCall, withChangedCodeDanger } from './name-call-sheet.js'
 import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
@@ -185,19 +186,23 @@ export async function frame (deps: SignFlowDeps, common: Common, facts: ConfirmF
 /** The signature of a prepared request, once the person confirmed it. */
 export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise<Uint8Array> {
   const { session, context, request } = job
-  const outcome = await deps.decode(job.code, request.payload, job.btc, job.eth)
-  mustBeWanted(context)
+  const say = deps.say ?? ((line: string) => { console.warn(line) })
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
-  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
-  const asRead = withNotes(withRows(read, job.rows ?? []), job.notes ?? [])
-  const rating = await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
+  // A call to a declared name-system contract is rated and read together with the node's look at it; every other call is decoded and rated as it was.
+  const named = job.nameCall === undefined ? undefined : await readNamedCall({ start: job.nameCall, screening, scoreOf: deps.scoreOf, session, context, say, now: deps.now })
+  const outcome = await deps.decode(job.code, request.payload, job.btc, named?.nameCall === undefined ? job.eth : { ...job.eth, nameCall: named.nameCall })
+  mustBeWanted(context)
+  const decoded = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
+  const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
+  const asRead = withNotes(withRows(read, [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
+  const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = outcome.ok && screening.call !== undefined && screening.contract !== undefined
     ? readCall({ rating, contract: screening.contract.address, call: screening.call, signer: session.text, base: screening.risk })
     : undefined
-  if (called !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(called.words, called.risk, rating.code))
+  if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
-  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender)
+  const facts = withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender)
   const risk = !outcome.ok ? 'severe' : called?.risk.risk ?? screening.risk
   const { spec, place } = await frame(deps, job, facts, risk, rating.score, words?.kind === 'explained' ? words.explained : undefined)
   const signature = await confirmed(deps, {

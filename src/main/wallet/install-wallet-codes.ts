@@ -9,6 +9,7 @@ import { createOperationScore } from '../browsing/operation-score.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SubsystemContext } from '../registry.js'
 import { fail } from '../../broker/errors.js'
+import { NAMES_CODE } from '../../protocols/verifier-host/protocol.js'
 import type { BuiltinVerifier } from '../standards/builtin-providers/environment.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import type { BuiltinLinkHandler } from '../scheme-routing/builtin-handlers.js'
@@ -20,6 +21,7 @@ import type { LinkPayer } from './bitcoin-link-plan.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { createWalletCoreProviders, createWalletProviders } from './code-providers.js'
 import type { WalletProvidersDeps } from './code-providers.js'
+import { createNameCalls } from './name-call-context.js'
 import { createNameChangeBook } from './name-change-book.js'
 import { seatNameChanges } from './name-change-seat.js'
 import { installCompat, whyUnavailable } from './compat-slot.js'
@@ -118,7 +120,13 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   const nameChanges = createNameChangeBook()
   seatNameChanges(nameChanges)
-  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges }
+  const nameCalls = createNameCalls({
+    entries: () => integrations.entries(),
+    revoked: (entry) => integrations.revocationOf(entry) !== undefined,
+    answerer: (namespace, caller) => standards.providers.providersFor(NAMES_CODE, caller).find((provider) => provider.codes.includes(NAMES_CODE) && (provider.keys === undefined || provider.keys.some((key) => key.toLowerCase() === namespace.toLowerCase())))?.id,
+    chain: { provenRead: provenReadOver(deps.verifier) }
+  })
+  const providerDeps: WalletProvidersDeps = { service, partiesOf: (context) => standards.router.partiesOf(context), needsSetup: createNeedsSetupNotice({ places: deps.places, notice: walletNotice }), reads, flow, cryptos, nameChanges, nameCalls }
   const providers = [...createWalletProviders(providerDeps).map((provider) => ({ provider, core: false })), ...createWalletCoreProviders(providerDeps).map((provider) => ({ provider, core: true }))]
   const bitcoinLinks = createBitcoinLinks({ tell: deps.tell, pay: deps.payLink, stillOn: deps.places.stillOnContents, privateSession: ctx.privateSession, now })
 

@@ -1,0 +1,112 @@
+// What the sign flow does with a call to a contract a name system declared: asks the node for the code and for what the call changes while the
+// providers are asked about the contract, reads the declaration only when every provider the person uses confirms it and the code is the code that
+// was checked, and writes one line of the log for the sheet. A call it does not read is the unknown call it is without a declaration.
+import { shortName } from '../../trust/mix-words.js'
+import { confirmedBy } from '../../trust/operation-mix.js'
+import type { Screening } from '../../wallet/policy/sign-screening.js'
+import { NAME_CALL_CODE_CHANGED } from '../../wallet/eth/decoders/name-calls.js'
+import type { NameCallContext } from '../../wallet/eth/decoders/name-calls.js'
+import type { ConfirmChip, ConfirmFacts, ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { originOf } from './asking-place.js'
+import type { NameCallCandidate, NameCallChain, NameCallNotRead, NameCallStart } from './name-call-context.js'
+import { rateOperationFully } from './operation-rating.js'
+import type { Rating, ScoreOf } from './operation-rating.js'
+import type { Session } from './wallet-session.js'
+
+/** What the shell says of a described call, beside the facts the bytes state. */
+export const DESCRIBED_BY = 'Described by'
+/** A provider's name is cut here so that a few of them and the integration's fit one line. */
+const PROVIDER_NAME_CHARS = 24
+const LOG_TAG = '[wallet] name call'
+
+export interface NamedCall {
+  /** What the providers say of the contract: the sign flow rates the request by it, and the confirmation is read from it. */
+  readonly rating: Rating
+  /** What the sheet's reader is given: set only when every provider confirmed the declaration and the node showed the code is the one it was checked against. */
+  readonly nameCall?: NameCallContext
+  /** Whether the reader words the call, so that the sheet keeps its headline when a provider also explains the function. */
+  readonly used: boolean
+  /** Whether the contract's code is not the code the providers confirmed the declaration of: the sheet says so as a danger. */
+  readonly changed: boolean
+  /** The shell's own row naming who described the call and who checked it. */
+  readonly rows: readonly ConfirmRow[]
+}
+
+export interface NamedCallInput {
+  readonly start: NameCallStart
+  readonly screening: Pick<Screening, 'contract' | 'power'>
+  readonly scoreOf: ScoreOf
+  readonly session: Pick<Session, 'root'>
+  readonly context: { readonly signal: AbortSignal, readonly deadlineAt: number }
+  readonly say: (line: string) => void
+  readonly now: () => number
+}
+
+const notRead = (say: NamedCallInput['say'], why: NameCallNotRead): void => { say(`${LOG_TAG} not read: ${why}`) }
+
+/** Which words say how the answer to the declared read stands: no read declared, none made, or made and proven or not. */
+function readWord (chain: Extract<NameCallChain, { readonly kind: 'read' }>): string {
+  const answer = chain.now ?? chain.nameOf
+  if (answer === undefined) return 'none'
+  return answer === 'unread' ? 'unread' : answer.proven && chain.code === 'proven' ? 'proven' : 'unproven'
+}
+
+function contextOf (candidate: NameCallCandidate, providers: readonly string[], chain: NameCallChain): NameCallContext {
+  const base = { entry: candidate.entry, siblings: candidate.siblings, integration: candidate.integration, providers, signer: candidate.signer }
+  if (chain.kind === 'read') return { ...base, code: chain.code, ...(chain.now === undefined ? {} : { now: chain.now }), ...(chain.nameOf === undefined ? {} : { nameOf: chain.nameOf }) }
+  return { ...base, code: 'changed' }
+}
+
+/**
+ * The rating of the request and, when the call is a declared one the providers confirm, what the reader of the sheet reads it by. The node is asked
+ * at the same time as the providers, and its answer is dropped as soon as the providers do not confirm. Undefined for a call that is not read for
+ * a reason known before anyone is asked (it is logged); the rating is then the sign flow's own.
+ */
+export async function readNamedCall (input: NamedCallInput): Promise<NamedCall | undefined> {
+  const { start, say, context } = input
+  if (start.kind === 'not-read') {
+    notRead(say, start.why)
+    return undefined
+  }
+  const { candidate } = start
+  const origin = originOf(input.session.root)
+  const control = new AbortController()
+  const stop = (): void => { control.abort() }
+  context.signal.addEventListener('abort', stop, { once: true })
+  try {
+    const reading = candidate.read({ origin, signal: control.signal, deadlineMs: context.deadlineAt - input.now() })
+    const rating = await rateOperationFully(input.screening, input.scoreOf, origin)
+    const confirmation = confirmedBy(candidate.hash, rating.providers)
+    if (confirmation.kind === 'dormant') {
+      control.abort()
+      await reading
+      notRead(say, confirmation.why)
+      return { rating, used: false, changed: false, rows: [] }
+    }
+    const chain = await reading
+    if (chain.kind === 'unread') {
+      notRead(say, 'code-unread')
+      return { rating, used: false, changed: false, rows: [] }
+    }
+    const providers = confirmation.by.map((name) => shortName(name, PROVIDER_NAME_CHARS))
+    const nameCall = contextOf(candidate, providers, chain)
+    if (chain.kind === 'changed') {
+      notRead(say, chain.why)
+      return { rating, nameCall, used: false, changed: true, rows: [] }
+    }
+    if (!candidate.reads(nameCall)) {
+      notRead(say, 'name-unreadable')
+      return { rating, used: false, changed: false, rows: [] }
+    }
+    say(`${LOG_TAG} ${candidate.shape} by ${candidate.integrationId}: now ${readWord(chain)}, code ${chain.code}`)
+    return { rating, nameCall, used: true, changed: false, rows: [{ label: DESCRIBED_BY, value: `${candidate.integration}, checked by ${providers.join(', ')}` }] }
+  } finally {
+    context.signal.removeEventListener('abort', stop)
+  }
+}
+
+/** The facts with the reader's caution about a changed contract drawn as a danger: the code that was checked is not the code the call would run. */
+export function withChangedCodeDanger (facts: ConfirmFacts): ConfirmFacts {
+  const danger: ConfirmChip = { kind: 'danger', text: NAME_CALL_CODE_CHANGED }
+  return facts.chips.some((chip) => chip.text === NAME_CALL_CODE_CHANGED) ? { ...facts, chips: [danger, ...facts.chips.filter((chip) => chip.text !== NAME_CALL_CODE_CHANGED)] } : facts
+}

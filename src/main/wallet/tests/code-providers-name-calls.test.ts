@@ -45,6 +45,8 @@ interface NodeOptions {
   readonly deadlineMs?: number
   /** Answers nothing, ever: the node is out of reach. */
   readonly silent?: boolean
+  /** Answers every read with a refusal: the person's node has no verified answer to give. */
+  readonly refusing?: boolean
 }
 
 function nodeWith (options: NodeOptions = {}): Node {
@@ -54,6 +56,7 @@ function nodeWith (options: NodeOptions = {}): Node {
     const transaction = fn === 'call' ? args[0] as { to: string, data: Uint8Array } : undefined
     asked.push({ fn, to: String(transaction?.to ?? args[0]), data: transaction === undefined ? '' : Buffer.from(transaction.data).toString('hex'), options: over })
     if (options.silent === true) return await new Promise<ProvenRead>(() => {})
+    if (options.refusing === true) throw new Error('no provider can answer this call now')
     if (transaction === undefined) return await base.read(fn, args, over)
     const selector = Buffer.from(transaction.data.subarray(0, 4)).toString('hex')
     const value = selector === HOLDER_SELECTOR ? addressWord(options.holder ?? `0x${'00'.repeat(20)}`) : stringAnswer(options.text ?? '')
@@ -154,7 +157,7 @@ describe('the sheet of a call to a contract a name system declared', () => {
     expect(read.facts.headline).toBe('Register alice.demo')
     expect(read.risk).toBe(plainSheet.risk)
     expect(read.operationScore).toEqual(plainSheet.operationScore)
-    expect(needsTwoPresses(read.risk)).toBe(needsTwoPresses(plainSheet.risk))
+    expect(needsTwoPresses(read)).toBe(needsTwoPresses(plainSheet))
     expect(nameCallLines(without)).toEqual([])
   })
 
@@ -258,8 +261,7 @@ describe('when the code at the contract is not the code that was checked', () =>
   })
 
   it('draws today\'s sheet and says code-unread when the node gave no answer about the code', async () => {
-    const { fixture } = await worldOf({ world: {}, proven: false })
-    fixture.voices.set(id(REGISTRY), [confirming(FIRST, nameCallHashOf(describing(held)))])
+    const { fixture } = await worldOf({ refusing: true })
     const spec = await sheetOf(fixture, claimData('alice'))
     expect(spec.facts.headline).toMatch(UNKNOWN)
     expect(nameCallLines(fixture)).toEqual(['[wallet] name call not read: code-unread'])
