@@ -35,6 +35,7 @@ import type { ServedSites } from './sites.js'
 import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
+import { decidedForATunnelOnly } from './tunnel-decided.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
@@ -77,7 +78,7 @@ const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
 
 function hostOf (req: IncomingMessage, addresses: ProtocolAddresses): string | undefined {
   const host = HOST.exec(req.headers.host?.toLowerCase() ?? '')?.[1]
-  if (host === undefined || !addresses.routesToVerifier(host)) return undefined
+  if (host === undefined || !addresses.onIntegrationPath(host)) return undefined
   // The name the TLS handshake was for must be the name the request is for.
   const servername = (req.socket as TLSSocket).servername
   if (typeof servername === 'string' && servername.toLowerCase() !== host) return undefined
@@ -203,6 +204,12 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
 
 async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   const host = hostOf(req, registry.addresses)
+  // Before anything else of the host is read: a host only a tunnel's front decided, reached with no tunnel mark, is not that profile's request (`tunnel-decided.ts`). A host the launch maps
+  // is reached with no front at all, which leaves no decision to compare.
+  if (host !== undefined && routeOf(req) === 'direct' && !registry.addresses.routesToVerifier(host) && decidedForATunnelOnly(host)) {
+    res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('this name was opened through a tunnel, and this request carries none')
+    return
+  }
   if (host === undefined || (registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
     return

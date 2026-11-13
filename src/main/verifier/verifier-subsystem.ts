@@ -290,7 +290,7 @@ function verifierStore (): VerifierStore {
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
 // Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
-export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
@@ -388,7 +388,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),

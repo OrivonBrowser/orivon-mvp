@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { HOME_NETWORK_SUFFIXES } from '../../../protocols/reserved-names.js'
 import { isLocalOrPrivateHost, upgradeTarget } from '../https-only.js'
 
 const none = (): boolean => false
+
+afterEach(() => { NAME_ROUTER.setGroups([]) })
 
 describe('upgradeTarget', () => {
   it('upgrades a plain http address, keeping path, query and fragment', () => {
@@ -53,7 +56,17 @@ describe('upgradeTarget', () => {
     for (const suffix of HOME_NETWORK_SUFFIXES) expect(upgradeTarget(`http://router.${suffix}/`, none), suffix).toBeNull()
   })
 
-  it('exempts the names a protocol routes to the verifier', () => {
+  it('upgrades a name of a top-level domain a resolver put above the engine, and any name under Every other name: the front answers a plain http request for a site over an address, and for content with a refusal, so upgrading only helps', () => {
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(upgradeTarget('http://shop.og/', none)).toBe('https://shop.og/')
+    NAME_ROUTER.setGroups([{ key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] }, { key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] }])
+    for (const url of ['http://bank.example.com/login?next=/', 'http://shop.og/', 'http://news.example.org/', 'http://shop.example.com./']) expect(upgradeTarget(url, none), url).toBe(url.replace('http:', 'https:'))
+    NAME_ROUTER.setGroups([{ key: '.og', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(upgradeTarget('http://shop.og/', none)).toBe('https://shop.og/')
+  })
+
+  it('exempts the names a protocol routes to the verifier, the table notwithstanding', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
     expect(upgradeTarget('http://vitalik.eth/', none)).toBeNull()
     expect(upgradeTarget('http://abc.ipfs.orivon/', none)).toBeNull()
   })

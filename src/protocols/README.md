@@ -93,12 +93,18 @@ Nothing else decides it.
   the front travels in, or none for the name front, the relay and the front of the whole browser's tunnel), because two fronts
   that asked different chains can be told different things for one host: a check reads the decision of its own session's route
   and never another front's. A decision expires after a time to live and is forgotten, on every route, for every domain whose
-  path changes.
+  path changes and for every domain of a group in which a row has been revoked since (a revoke moves no path while another row
+  stays above the engine, and a name decided by the integration the person took away must be decided again).
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 
 The verifier host holds the same sets, replaced whole by the `name-paths` message and given in its config at start
-([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)).
+([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)), and mirrors them into its own router (`setPaths`), so the readers of that process (`url-fence.ts`, `server-address.ts`, the
+server's check of a host) ask the table the browser's readers ask.
+
+`ProtocolAddresses.onIntegrationPath(host)` is the one check the rest of the code asks of the router: "this host, in any spelling, is on the integration path". While the launch maps top-level
+domains to the verifier it is never narrower than the map and the claimed set (Chromium sends those names there whatever the table says). `servedByVerifier(host)` is that, unless the front
+decided the host as an address or for the engine, which Orivon fetches as an ordinary site. `routesToVerifier` stays the launch's own answer, for the key that must not change while the browser runs.
 
 ## Design notes
 

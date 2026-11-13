@@ -30,7 +30,7 @@ export function namesVerifiedHost (text: string): boolean {
   if (BUILTIN_ADDRESSES.servedUrl(typed) !== undefined) return true
   const authority = (/^[a-z][a-z0-9+.-]*:\/\//i.test(typed) ? typed.replace(/^[^/]*\/\//, '') : typed).split(/[/?#]/, 1)[0] ?? ''
   const host = (authority.split('@').pop() ?? '').replace(/:\d*$/, '').toLowerCase()
-  return !/\s/.test(host) && BUILTIN_ADDRESSES.routesToVerifier(host)
+  return !/\s/.test(host) && BUILTIN_ADDRESSES.onIntegrationPath(host)
 }
 
 /** Called with whatever is typed in the address bar: the host starts while the person is still typing, not once they press Enter. */
@@ -46,7 +46,7 @@ export async function holdForVerifier (url: string): Promise<void> {
   } catch {
     return
   }
-  if (!BUILTIN_ADDRESSES.routesToVerifier(host)) return
+  if (!BUILTIN_ADDRESSES.onIntegrationPath(host)) return
   access.start()
   await access.ready()
 }

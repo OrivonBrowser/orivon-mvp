@@ -14,7 +14,7 @@
 
 **What it depends on.** `electron` (types, and `clipboard` in `certificate-real.ts`), [`../shell/`](../shell/)
 (`ShellInstaller`, `ShellServices`, `ShellWindow`), [`../overlays/`](../overlays/) (`OverlayDef`, `requestSlot`),
-[`../passwords/vault.ts`](../passwords/vault.ts), [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts).
+[`../passwords/vault.ts`](../passwords/vault.ts), [`../../broker/policy/origin.ts`](../../broker/policy/origin.ts), and [`../verifier/remembered-verdict.ts`](../verifier/remembered-verdict.ts) (`install-auth.ts` asks it whether a certificate failure may be a verdict the network service kept, which the sheet then says).
 
 **What it must never import.** [`../shell/tabs.ts`](../shell/tabs.ts) or [`../shell/tab-view.ts`](../shell/tab-view.ts).
 

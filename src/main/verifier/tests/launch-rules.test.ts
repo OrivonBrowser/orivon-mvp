@@ -99,7 +99,7 @@ describe('the rules a launch sets', () => {
     writeFileSync(join(userData, 'integrations', 'revocations.json'), JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date().toISOString(), entries: [{ kind: 'hash', value: declarationHashOf(orv), reason: 'It was withdrawn.' }] }))
     const run = launch(userData)
     expect(run.addresses.mappedNamespaces()).toEqual([...KNOWN_NAMESPACES])
-    expect(run.addresses.claimedByVerifier('alice.orv')).toBe(true)
+    expect(run.addresses.namesClaimedHost('alice.orv')).toBe(true)
   })
 
   it('map the namespace of a row that is off, so switching it on later needs no restart', () => {

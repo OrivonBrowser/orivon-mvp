@@ -143,6 +143,8 @@ export class NameRouter {
   readonly #log: (message: string) => void
   readonly #listeners = new Set<() => void>()
   readonly #decisions = new Map<string, Held>()
+  /** The rows that were revoked at the last `setGroups`, as `domain`, a line break and the row's id: a row revoked since is a change no path shows. */
+  #revoked: ReadonlySet<string> = new Set()
   #sets: Sets = { integration: new Set([ADDRESS_SUFFIX]), engine: new Set(), other: 'engine' }
 
   constructor (options: NameRouterOptions = {}) {
@@ -153,7 +155,7 @@ export class NameRouter {
   /**
    * Replaces the table with the one these groups compute. A key may be given in any spelling, a key given twice has the rows of
    * both in the order given, and one that is no domain is left out. `orivon` is on the integration path whatever a group says.
-   * A decision of a host whose path changed is forgotten; listeners hear of a change in a set or in the path of every other name.
+   * A decision of a host whose path changed is forgotten, and so is one of a group that has a row newly revoked; listeners hear of a change in a set or in the path of every other name.
    */
   setGroups (groups: readonly NameGroup[]): void {
     const rowsOf = new Map<string, NameRow[]>()
@@ -165,16 +167,44 @@ export class NameRouter {
     const integration = new Set([ADDRESS_SUFFIX])
     const engine = new Set<string>()
     let other: NamePath = 'engine'
+    const revoked = new Set<string>()
     for (const [domain, rows] of rowsOf) {
       const path = pathOfRows(rows)
       if (domain === '*') other = path
       else (path === 'integration' ? integration : engine).add(domain)
+      for (const row of rows) if (row.state === 'revoked') revoked.add(`${domain}\n${row.id}`)
     }
+    const revokedNow = [...revoked].filter((key) => !this.#revoked.has(key)).map((key) => key.slice(0, key.indexOf('\n')))
+    this.#revoked = revoked
+    this.#replace({ integration, engine, other })
+    if (revokedNow.length > 0) this.#forgetDecisionsOf(new Set(revokedNow))
+  }
+
+  /**
+   * Forgets the decisions of the hosts under `domains` (`*` for the names no group names). A row revoked changes no path while another row of its group stays above the engine (or it
+   * stays above itself), so no move of a path drops what its answers decided, and a connection kept open for such a host would be judged by an answer of the integration the person took away.
+   */
+  #forgetDecisionsOf (domains: ReadonlySet<string>): void {
+    for (const [key, held] of this.#decisions) {
+      const domain = held.spelling.kind === 'name' ? held.spelling.labels[held.spelling.labels.length - 1] ?? '' : held.spelling.kind === 'single' ? held.spelling.key : ''
+      const named = this.#sets.integration.has(domain) || this.#sets.engine.has(domain)
+      if (domains.has(domain) || (!named && domains.has('*'))) this.#decisions.delete(key)
+    }
+  }
+
+  /**
+   * Replaces the table with the sets another process computed from its groups and sent (the verifier host, which holds no registry), read exactly as `setGroups`
+   * leaves them: `orivon` is on the integration path whatever the sets say. A decision of a host whose path changed is forgotten; listeners hear of a change.
+   */
+  setPaths (paths: PathSets): void {
+    this.#replace({ integration: new Set([...paths.integration, ADDRESS_SUFFIX]), engine: new Set(paths.engine), other: paths.other })
+  }
+
+  #replace (after: Sets): void {
     const before = this.#sets
-    const after: Sets = { integration, engine, other }
     this.#sets = after
     for (const [key, held] of this.#decisions) if (pathIn(before, held.spelling) !== pathIn(after, held.spelling)) this.#decisions.delete(key)
-    if (sameSet(before.integration, integration) && sameSet(before.engine, engine) && before.other === other) return
+    if (sameSet(before.integration, after.integration) && sameSet(before.engine, after.engine) && before.other === after.other) return
     for (const listener of [...this.#listeners]) {
       try {
         listener()

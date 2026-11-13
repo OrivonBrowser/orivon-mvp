@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { OWN_READ_HEADER } from '../content-root.js'
 import { asOwnRead, ownReadToken } from '../own-read.js'
 
@@ -31,5 +32,32 @@ describe('the mark on the main process\'s own reads of a host a protocol serves'
     const given = { accept: '*/*' }
     asOwnRead('https://kept.eth/', given)
     expect(given).toEqual({ accept: '*/*' })
+  })
+})
+
+describe('the mark on a read of a host the front has answered', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.eth', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
+
+  it('is never sent to a host the chain answered with an address or the engine, a launch-mapped name included', () => {
+    everyName()
+    for (const decision of ['address', 'engine'] as const) {
+      NAME_ROUTER.record('kept.eth', decision, undefined)
+      expect(asOwnRead('https://kept.eth/app.js'), decision).toEqual({})
+    }
+    NAME_ROUTER.record('kept.eth', 'content', undefined)
+    expect(asOwnRead('https://kept.eth/app.js')).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
+  })
+
+  it('is never sent to a name the launch did not map, whatever the front decided or nobody has: only the launch-mapped set is the shell\'s to serve', () => {
+    everyName()
+    expect(asOwnRead('https://shop.example.com/')).toEqual({})
+    NAME_ROUTER.record('shop.example.com', 'content', undefined)
+    expect(asOwnRead('https://shop.example.com/')).toEqual({})
+  })
+
+  it('is still sent to a launch-mapped name no front has decided yet', () => {
+    everyName()
+    expect(asOwnRead('https://kept.eth/app.js')).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
   })
 })
