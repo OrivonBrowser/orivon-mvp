@@ -32,6 +32,15 @@ out through the `fetch` the page hands in.
 size Ethereum reports. The first piece that fails ends the file: the others in flight are aborted, and a mismatch, a short or long
 piece and a hash the directory did not give are each their own error.
 
+**A file is held to the size Ethereum gives, as its pieces arrive.** The directory chooses its own size, number of pieces and hashes, so the bounds
+cannot be read off what it says alone: `readBlobFile` adds the pieces up as they arrive and the one that takes the total past the size ends the file
+(the pieces in flight are aborted), and a size its pieces cannot hold (more than the pieces times `MAX_PIECE_BYTES`) is refused before any hash or piece is
+asked for. What one read fetches and holds is therefore the size, at most `fileBytes` (16 MiB), and the `chunksAtOnce` pieces in flight; the bounds of the
+mount's parked works and kept answers rest on that. A name past `nameBytes` (only a `defaultFile` can pass it) is refused before any call carries it, since
+it goes out with every piece. The checker waits for at most `queued` pieces in all, the most honest reads of a row ask at once with room to spare, and
+refuses the rest as busy: a page cannot keep other tabs' pieces behind a queue of its own. No share is made between pages, because a profile space holds at
+most four calls upstream, so one page cannot hold more than a quarter of it.
+
 **The switch is the integration's, and a file is read only while it is on.** The person turns it on in Settings, as the optional need of the integration that serves `web3://`. `EthStorage.enabled` is read at each file. Off, the file
 answers `ethstorage-off` with what Ethereum says about it and no request goes to any server. The server learns which pieces of which
 directory are read, and from the person's route: that is the cost of turning it on.
