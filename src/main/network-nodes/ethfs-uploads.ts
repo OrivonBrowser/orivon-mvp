@@ -200,7 +200,13 @@ export function createUploadStore (ports: UploadPorts, options: UploadStoreOptio
       case 'not-mined': return `the transaction was not mined within ${String(Math.round(mineTimeoutMs / 60_000))} minutes; it may still be, and the files after it were not sent`
       case 'reverted': return 'the transaction was mined and reverted'
       case 'no-status': return 'the transaction was mined with no status'
-      case 'held-back': return end.reason ?? 'the series was stopped before this step'
+      // A site's series ends these ways; an upload has no guards and no hook that holds a step back.
+      case 'held-back':
+      case 'replaced':
+      case 'network-changed':
+      case 'revoked':
+      case 'check-failed':
+      case 'check-unreadable': return end.reason ?? 'the series was stopped before this step'
     }
   }
 
