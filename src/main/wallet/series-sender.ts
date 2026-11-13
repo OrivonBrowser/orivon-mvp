@@ -13,7 +13,7 @@ import type { SendOutcome, SiteNonces } from './site-nonces.js'
 export type SeriesStepState = 'waiting' | 'sent' | 'mined' | 'failed' | 'skipped'
 
 /** Why a step of a series with guards did not go on, as the person is told; a step that was only never reached has none. */
-export type SeriesStepReason = 'reverted' | 'check-failed' | 'check-unreadable' | 'not-mined' | 'replaced' | 'refused' | 'unanswered' | 'network-changed' | 'revoked'
+export type SeriesStepReason = 'reverted' | 'no-status' | 'check-failed' | 'check-unreadable' | 'not-mined' | 'replaced' | 'refused' | 'unanswered' | 'network-changed' | 'revoked'
 
 /** What the sender writes of a step; a record's own step carries more, and the sender never reads or writes the rest. A run with guards also writes the last four. */
 export interface SendStep {
@@ -328,7 +328,7 @@ export function createSeriesRun<S extends SendStep> (ports: SeriesSenderPorts, o
           const ok = typeof receipt === 'object' && receipt.status === 1
           step.state = ok ? 'mined' : 'failed'
           if (typeof receipt === 'object') record(step, receipt)
-          if (!ok) note(step, typeof receipt === 'object' ? (receipt.status === 0 ? 'reverted' : undefined) : receipt === 'timeout' ? 'not-mined' : receipt)
+          if (!ok) note(step, typeof receipt === 'object' ? (receipt.status === 0 ? 'reverted' : 'no-status') : receipt === 'timeout' ? 'not-mined' : receipt)
           return { kind: 'stopped' }
         }
         if (typeof receipt === 'string') {
@@ -343,7 +343,7 @@ export function createSeriesRun<S extends SendStep> (ports: SeriesSenderPorts, o
           continue
         }
         step.state = 'failed'
-        if (receipt.status === 0) note(step, 'reverted')
+        note(step, receipt.status === 0 ? 'reverted' : 'no-status')
         return { kind: 'failed', at, why: receipt.status === 0 ? 'reverted' : 'no-status' }
       }
       return { kind: 'done' }

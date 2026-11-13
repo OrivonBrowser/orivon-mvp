@@ -24,18 +24,24 @@ import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confi
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { createWalletCoreProviders, createWalletProviders } from '../code-providers.js'
 import type { WalletProvidersDeps } from '../code-providers.js'
+import type { InstalledCryptos } from '../installed-cryptos.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import type { NameChangeBook } from '../name-change-book.js'
 import type { NameCalls } from '../name-call-context.js'
 import { createNetReads } from '../net-reads.js'
+import { watchSeriesGrant } from '../series-grant.js'
+import { createSeriesStore } from '../series-store.js'
+import type { SeriesStore } from '../series-store.js'
 import type { SiteNonces } from '../site-nonces.js'
 import type { SignFlowDeps } from '../sign-flow.js'
 import { createTriageStore } from '../triage-store.js'
 import { createWalletDecoder } from '../wallet-decode.js'
 import { createWalletEvents } from '../wallet-events.js'
 import { createWalletService } from '../wallet-service.js'
+import { sleepOrAbort } from '../../../protocols/resolution/timing.js'
 import { PHRASE_A, make } from './keystore-support.js'
+import { seriesGrantFake } from './series-grant-fake.js'
 
 export const SITE = 'https://shop.example'
 export const OTHER_SITE = 'https://other.example'
@@ -86,7 +92,18 @@ export interface FixtureOptions {
   readonly nameChanges?: NameChangeBook
   /** What the sheet reads of a call to a contract a name system declared; left out, such a call reads as any unknown call. */
   readonly nameCalls?: NameCalls
+  /** Whether the grants a series is sent under cannot be read at all, as when the broker holds none. */
+  readonly grantUnread?: boolean
+  /** The records of the series sites send; the wallet's own over the fixture's node when left out, and none at all when `null`. */
+  readonly series?: SeriesStore | null
+  /** The Crypto the person installed in place of the build's, when the registry's active Crypto of a code is one. */
+  readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
+  /** The clock the wallet counts a site's reads by; the real one when left out. */
+  readonly now?: () => number
 }
+
+/** A receipt the fixture's node answers for a transaction that was mined at once and succeeded. */
+export const MINED = { transactionHash: `0x${'11'.repeat(32)}`, blockHash: `0x${'22'.repeat(32)}`, blockNumber: 10, status: 1, gasUsed: 21_000, effectiveGasPrice: '0x3b9aca00', contractAddress: null, logs: [] }
 
 export async function walletFixture (options: FixtureOptions = {}) {
   const made = make()
@@ -172,7 +189,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const log = flow.log as SigningLog
 
   const reply: { eth: (fn: string, args: readonly unknown[]) => unknown, btc: (fn: string, args: readonly unknown[]) => unknown } = {
-    eth: (fn) => ({ chainId: 1, getBlock: { number: 1, hash: '0x01', parentHash: '0x00', timestamp: 1, gasLimit: 30_000_000, gasUsed: 0, baseFeePerGas: '0x3b9aca00', miner: '0x0000000000000000000000000000000000000000', transactions: [] }, maxPriorityFeePerGas: '0x59682f00', getTransactionCount: 0, estimateGas: 21_000, gasPrice: '0x3b9aca00' } as Record<string, unknown>)[fn],
+    eth: (fn) => ({ chainId: 1, getBlock: { number: 1, hash: '0x01', parentHash: '0x00', timestamp: 1, gasLimit: 30_000_000, gasUsed: 0, baseFeePerGas: '0x3b9aca00', miner: '0x0000000000000000000000000000000000000000', transactions: [] }, maxPriorityFeePerGas: '0x59682f00', getTransactionCount: 0, estimateGas: 21_000, gasPrice: '0x3b9aca00', getBalance: '0x8ac7230489e80000', blockNumber: 10, getTransactionReceipt: MINED, sendRawTransaction: `0x${'ab'.repeat(32)}` } as Record<string, unknown>)[fn],
     btc: () => null
   }
   const netCalls: Array<{ code: string, fn: string }> = []
@@ -184,6 +201,9 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const btcNet = netProvider('BTC_NET_0_1', (fn, args) => reply.btc(fn, args))
 
   const logs: string[] = []
+  /** The site's grant of the series group, a remembered one at first, and its pages: a test removes the grant, or closes the site's last page, which takes a this-time grant with it. */
+  const grant = seriesGrantFake('remembered', SITE)
+  const series = options.series === null ? undefined : options.series ?? createSeriesStore({ now: Date.now, sleep: sleepOrAbort, log: (line) => { logs.push(line) } }, { pollMs: 5, ...(options.nonces === undefined ? {} : { nonces: options.nonces }) })
   const holder: { table: ProviderTable | undefined } = { table: undefined }
   const router = createStandardRouter({ registry: registry.asView(), providers: { providersFor: (code, caller) => holder.table?.providersFor(code, caller) ?? [], coreFor: (code) => holder.table?.coreFor(code) ?? [] }, now: Date.now })
   const notices: ShownNotice[] = []
@@ -201,12 +221,15 @@ export async function walletFixture (options: FixtureOptions = {}) {
         })
       }
     }),
-    reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: Date.now, routedApp: () => false }),
+    reads: createNetReads({ callInternal: (...call) => router.callInternal(...call), now: options.now ?? Date.now, routedApp: () => false }),
     flow,
     log: (message) => { logs.push(message) },
     ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
-    ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls })
+    ...(options.nameCalls === undefined ? {} : { nameCalls: options.nameCalls }),
+    ...(options.cryptos === undefined ? {} : { cryptos: options.cryptos }),
+    ...(series === undefined ? {} : { series }),
+    ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
   }
   const wallet = createWalletProviders(providerDeps)
   const core = createWalletCoreProviders(providerDeps)
@@ -231,7 +254,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     return router.forBroker.call(routed, abandoned)
   }
 
-  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, log, reply, netCalls, call, flow, wallet, logs }
+  return { ...made, accountId: created.account.id, account, operate, cipher, signerJobs, integrations, triage, service, router, sheets, auto, notices, noticeAuto, newTab, tabs, scores, scored, explains, named, voices, codes, said, log, reply, netCalls, call, flow, wallet, core, series, grant, logs }
 }
 
 export type WalletFixture = Awaited<ReturnType<typeof walletFixture>>

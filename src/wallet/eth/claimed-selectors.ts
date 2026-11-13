@@ -27,10 +27,15 @@ const TOKEN_POWER: readonly string[] = [
   'invalidateNonces(address,address,uint48)'
 ]
 
-/** Calls the wallet itself writes to a node (a balance, an allowance, a quote, a price), so a declaration cannot stand in for one. */
+/**
+ * Calls the wallet itself writes to a node (a balance, an allowance, a quote, a price) and the reads it puts in its own words on a series' sheet (`series-reading.ts`), so a
+ * declaration cannot stand in for one.
+ */
 const WALLET_CALLS: readonly string[] = [
   'balanceOf(address)', 'allowance(address,address)', 'allowance(address,address,address)', 'latestRoundData()',
-  'aggregate3((address,bool,bytes)[])', 'quoteExactOutputSingle((address,address,uint256,uint24,uint160))', 'quoteExactOutput(bytes,uint256)'
+  'aggregate3((address,bool,bytes)[])', 'quoteExactOutputSingle((address,address,uint256,uint24,uint160))', 'quoteExactOutput(bytes,uint256)',
+  'ownerOf(uint256)', 'totalSupply()', 'getApproved(uint256)', 'isApprovedForAll(address,address)', 'decimals()', 'owner()', 'owner(bytes32)',
+  'resolver(bytes32)', 'addr(bytes32)', 'paused()', 'nonces(address)'
 ]
 
 /** Functions that run other calls: a batch, an account's execute, a Safe, a proxy upgrade. A call hidden in an argument is read as the outer one. */

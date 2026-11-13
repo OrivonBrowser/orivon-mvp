@@ -12,6 +12,7 @@ runs the module's behaviour vectors against any implementation of the Crypto. `e
 a price and signs nothing: the call a Chainlink feed takes (`latestRoundData()`), the two mainnet USD proxies with where each
 is listed, and the checks (positive, complete, no older than two hours, not ahead of the clock) that turn the answer into a
 price; [`src/main/network-nodes/`](../../main/network-nodes/README.md) makes the call through the person's Ethereum node.
+`series-reading.ts` writes the totals of a series a site asked to send after one confirmation (steps, gas, amount, the most it can cost, nonces) from the unsigned bytes of every step, and the line for each condition a step carries; `series-verify.ts` checks that a prepared payload is exactly the step the site asked for and that signed bytes are that payload in canonical form, signed by the address the sheet named.
 
 The checks that bound a name system's declaration of its contracts (`NameCallContract`, in [`src/contracts/`](../../contracts/index.ts)) are three
 pure files. `claimed-selectors.ts` holds the functions no declaration may claim (`isClaimedSelector`: every function a reader here matches or
@@ -25,7 +26,7 @@ ERC-1967 slots, no `DELEGATECALL` or `CALLCODE` that can run in a plain contract
 
 **What it depends on.** [`../crypto.ts`](../crypto.ts), [`../account.ts`](../account.ts), [`../address-list.ts`](../address-list.ts),
 the payload readers named above, `src/standards/conformance.ts` (for the adapter), `@noble/curves` and `@noble/hashes`, and
-`viem` in `eth-crypto.ts`, to serialise a transaction, in `eth-signed.ts`, to parse one, and in `chainlink.ts`, `eth-token-calls.ts`, `thorchain-calls.ts` and `uniswap-calls.ts`, for the ABI of a call. `name-call-check.ts` and `code-walk.ts` read the declaration's types from `src/contracts/` and import nothing else outside this folder but noble.
+`viem` in `eth-crypto.ts`, to serialise a transaction, in `eth-signed.ts`, to parse one, and in `chainlink.ts`, `eth-token-calls.ts`, `thorchain-calls.ts` and `uniswap-calls.ts`, for the ABI of a call, and in `series-verify.ts`, to parse, serialise and recover the sender of a signed transaction. `name-call-check.ts` and `code-walk.ts` read the declaration's types from `src/contracts/` and import nothing else outside this folder but noble.
 
 **What it must never import.** `electron`, `node:*`, anything in `src/main/`, `src/broker/` or `src/preload/`, the key layer
 (`keys/`) from non-test code, or another coin's folder. `viem` is imported by no file outside this folder, and by no payload
