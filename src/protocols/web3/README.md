@@ -75,7 +75,7 @@ refusal is one line in `mountContract` and stays until those files can be read a
 
 **The identity of a mount names the contract and the block.** `eip155:1:<address>@<block>`: the block is fixed once, every call
 of the mount goes to it, and a page of one mount never mixes two states of a contract. The identity is what a score provider
-files and what the page's ETag is.
+files and what the page's ETag is made from, beside the row that served it.
 
 **The client knows nothing of how it is shipped.** No field, option or answer says whether it runs built in or installed, or
 what level a page it serves deserves; an answer carries bytes and facts about the read, and what to make of them is decided where
