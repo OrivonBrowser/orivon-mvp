@@ -28,9 +28,12 @@ const MAX_METADATA_BYTES = 4096
 /** The most chunks a File lists. */
 const MAX_POINTERS = 254
 
+/** The two ways to create a File from chunks that this reader matches, without and with metadata. */
+export const ETHFS_CREATE_SIGNATURES = ['createFileFromPointers(string,address[])', 'createFileFromPointers(string,address[],bytes)'] as const
+
 const selector = (signature: string): string => bytesToHex(keccak_256(new TextEncoder().encode(signature)).subarray(0, 4))
-const CREATE_PLAIN = selector('createFileFromPointers(string,address[])')
-const CREATE_WITH_METADATA = selector('createFileFromPointers(string,address[],bytes)')
+const CREATE_PLAIN = selector(ETHFS_CREATE_SIGNATURES[0])
+const CREATE_WITH_METADATA = selector(ETHFS_CREATE_SIGNATURES[1])
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
 const equal = (a: Uint8Array, b: Uint8Array): boolean => a.length === b.length && a.every((byte, at) => byte === b[at])
