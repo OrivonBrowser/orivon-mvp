@@ -290,7 +290,7 @@ function verifierStore (): VerifierStore {
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
 // Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
-export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),

@@ -126,14 +126,18 @@ switched on for a mapped namespace works at once and one for any other waits for
 the same list. The table keeps a second set for what Chromium cannot be told later:
 [`namespace-claims.ts`](namespace-claims.ts) claims, at start and at every change of the registry (`claimNamespacesFrom`, which `index.ts`
 calls once `ctx.integrations` exists), the namespaces of the rows that pass the same `routableResolverRow` (`claimedNamespacesOf`).
-`claimedByVerifier(host)`, true for a mapped host and for one under a claimed namespace, is what `session-hooks.ts`'s certificate check
-reads: a name under a namespace installed since launch, which Chromium does not send to the verifier, is accepted only with this run's
-certificate. Chromium keeps the verdict it reached for a pending host (under a namespace outside the launch map) before the claim for as long as its
+`session-hooks.ts`'s certificate check judges each host by the path the name router puts it on and the decision a front recorded for it
+(`certificate-check.ts`'s `certificateJudgeOf`): a host on the engine path, and one on the integration path decided `address` or `engine`, get Chromium's own verdict, so
+a site's own certificate is judged as any site's; one on the integration path decided `content`, or not decided, is accepted only with this run's certificate, so a name under
+a namespace installed since launch, which Chromium does not send to the verifier, is held to it too. The decision is read under the route the session's front asks on
+(`../route/ask-route.ts`, the route controller's `askRouteOf`, which is built on the route hub's `askRouteOfIdentity`), never under the tunnel the session is pointed
+through (`tunnelOf`). Decisions are kept per host and route, not per connection, which is safe only while both mismatches fail closed: this run's certificate chains to no
+root Chromium trusts, so it never passes Chromium's verdict, and a site's real certificate never matches the fingerprint of this run's. Chromium keeps the verdict it reached for a pending host (under a namespace outside the launch map) before the claim for as long as its
 network service caches one (up to 30 minutes), because Electron has no call that forgets it; a host under a mapped namespace has none, since
 Chromium has sent it to the verifier since the start. [`../route/pending-namespace-guard.ts`](../route/pending-namespace-guard.ts)
 cancels a new request to a pending name that Chromium's web-request events see, on every session, before the cache, the pool and this check are consulted, so that verdict is never used for
-one; a connection already open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched. `claimedByVerifier` ignores one
-trailing dot, which Chromium's rules do not map (`vitalik.eth.` reaches DNS), so that spelling is held to the run's certificate too.
+one; a connection already open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched. The router reads
+a trailing dot as the domain it hides, though Chromium's rules do not map it (`vitalik.eth.` reaches DNS), so that spelling is held to the run's certificate too.
 `routesToVerifier` stays the mapped set, and `pendingNamespaces()` lists the claimed ones that were not mapped: they open
 after the next start (`docs/decisions/ADR-TBD-live-namespaces.md`). The install's offer to restart
 (`../integrations/restart-offer.ts`) is asked only for a namespace outside the mapped set.

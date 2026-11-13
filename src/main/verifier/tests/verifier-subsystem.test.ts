@@ -82,6 +82,9 @@ async function launch (now = SHIPPED_AT_MS + DAY_MS) {
   vi.setSystemTime(now)
   const subsystem = await import('../verifier-subsystem.js')
   const access = await import('../verifier-access.js')
+  // The registry's rows of `.eth`, as the browser feeds the router: Orivon's ENS resolver above the engine, so a `.eth` name is on the integration path.
+  const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
+  NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'builtin:ens', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
   await subsystem.verifierSubsystem.afterReady?.({} as never)
   subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false })
   const gate = registered.beforeRequest[0]
