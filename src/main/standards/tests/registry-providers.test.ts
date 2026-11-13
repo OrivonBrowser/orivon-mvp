@@ -18,6 +18,7 @@ const SITE = 'https://bisq.eth'
 
 const provider = (id: string, answer: unknown, extra: Partial<CodeProvider> = {}): CodeProvider =>
   ({ id, name: id, where: 'this computer', codes: ['ETH_NET_0_1'], call: async () => answer, ...extra })
+const namesResolver = (code: string): Integration => ({ type: 'name-resolution', id: 'mine', name: 'MINE', namespaces: ['.fixturens'], codes: [code] })
 const node = (name: string) => builtIn(name, 'network-node', READ, { provides: [READ] })
 const ref = (name: string, key = READ): { id: string, key: string } => ({ id: `builtin:${name}`, key })
 
@@ -96,21 +97,34 @@ describe('the providers of the registry', () => {
     expect(standards.providers.providersFor('NAMES_0_1').map((entry) => entry.keys)).toEqual([['.eth']])
   })
 
-  it('write who answered a name over what an installed resolver claims, and leave a built-in resolver\'s word alone', async () => {
+  it.each(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'])('write who answered a name over what an installed resolver claims, whichever names code was asked, and leave a built-in resolver\'s word alone: %s', async (code) => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({ integrations: service, held: (held) => standards.providers.held(held), coreFor: (core) => standards.providers.coreFor(core) })
+    standards.providers.govern(table)
+    service.seedBuiltIns([builtIn('ens', 'name-resolution', '.eth', { provides: [code] })])
+    const claim = { ownerDefault: null, records: [], provenance: { by: "Orivon's ENS resolver", proven: true, block: 1 } }
+    standards.providers.add(provider('ens-adapter', claim, { codes: [code] }))
+    table.bind('builtin:ens', 'ens-adapter')
+    expect(service.install(installed(namesResolver(code), '.fixturens')).ok).toBe(true)
+    standards.providers.add(provider('mine-adapter', claim, { codes: [code] }))
+    table.bind(`${ORIGIN}#mine`, 'mine-adapter')
+    const context = {} as never
+    const answers = await Promise.all(standards.providers.providersFor(code).map(async (entry) => await entry.call(code, 'resolve', ['site.fixturens'], context)))
+    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: false } }])
+  })
+
+  it('leave the answer of a function whose result carries no provenance as the resolver wrote it', async () => {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     const standards = createStandardsService({ now: Date.now })
     const table = createRegistryProviders({ integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
     standards.providers.govern(table)
-    service.seedBuiltIns([builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'] })])
-    const claim = { ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 1 } }
-    standards.providers.add(provider('ens-adapter', claim, { codes: ['NAMES_0_1'] }))
-    table.bind('builtin:ens', 'ens-adapter')
-    expect(service.install(installed(resolverDeclaration('mine', ['.fixturens']), '.fixturens')).ok).toBe(true)
-    standards.providers.add(provider('mine-adapter', claim, { codes: ['NAMES_0_1'] }))
+    expect(service.install(installed(namesResolver('NAMES_0_2'), '.fixturens')).ok).toBe(true)
+    const sent = { status: 'seen', block: 2, proven: true }
+    standards.providers.add(provider('mine-adapter', sent, { codes: ['NAMES_0_2'] }))
     table.bind(`${ORIGIN}#mine`, 'mine-adapter')
-    const context = {} as never
-    const answers = await Promise.all(standards.providers.providersFor('NAMES_0_1').map(async (entry) => await entry.call('NAMES_0_1', 'resolve', ['site.fixturens'], context)))
-    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: false } }])
+    const [mine] = standards.providers.providersFor('NAMES_0_2')
+    await expect(mine?.call('NAMES_0_2', 'setRecord', ['site.fixturens', 'contenthash', 'ipfs://x'], {} as never)).resolves.toEqual(sent)
   })
 
   it('give an integration the row it named for its own calls, and the person\'s order again once that row is off', () => {
