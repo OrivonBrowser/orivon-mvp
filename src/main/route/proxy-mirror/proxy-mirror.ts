@@ -466,6 +466,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   return {
     config: () => applied,
     composedConfig: () => appliedKind === 'composed' ? applied : undefined,
+    bridgeConfig: () => appliedKind === 'bridge' ? applied : undefined,
     routingOf: composer.routingOf,
     copiedConfig: () => copy ?? applied,
     isBridge: (config) => bridges.has(config),

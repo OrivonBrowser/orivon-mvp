@@ -46,8 +46,8 @@ export interface RouteControllerDeps {
   readonly systemConfig?: () => RouteProxyConfig
   /** The composed script `systemConfig` answers with while the mirror holds one: the requests with no session take it too, and a session on it is told apart from one on a copy. */
   readonly composedConfig?: () => RouteProxyConfig | undefined
-  /** The bridge's side of following the computer: whether a config points a session at it, whichever port it had, and how a session set to it is given its sign-in in advance (`system-follow.ts`, `around`). */
-  readonly bridge?: { readonly is: (config: RouteProxyConfig) => boolean, readonly around: (session: RouteSession, config: RouteProxyConfig, change: () => Promise<void>) => Promise<void> }
+  /** The bridge's side of following the computer: whether a config points a session at it, whichever port it had, how a session set to it is given its sign-in in advance (`system-follow.ts`, `around`), and the config the sessions that follow the computer are on while they are on it (the requests with no session follow it too). */
+  readonly bridge?: { readonly is: (config: RouteProxyConfig) => boolean, readonly around: (session: RouteSession, config: RouteProxyConfig, change: () => Promise<void>) => Promise<void>, readonly current?: () => RouteProxyConfig | undefined }
   /** The proxy the start itself names: what the requests made with no session are pointed at where no composed script is held, in place of the system's proxy, which a start that names one outranks. */
   readonly startProxy?: RouteProxyConfig
   /** The name relay while one runs: its config, while it has one, is what a session that follows the system is set to instead of `systemConfig`'s, and its listener's proxy challenge is answered. A pinned endpoint's challenge is answered whether or not a relay runs. */

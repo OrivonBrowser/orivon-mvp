@@ -184,7 +184,7 @@ export const routeSubsystem: Subsystem = {
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? startProxy ?? { mode: 'system' },
         composedConfig: () => proxyMirror?.composedConfig(),
-        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, around: async (made, config, change) => { await bridgePriming.around(made as Session, config, change) } },
+        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, current: () => proxyMirror?.bridgeConfig(), around: async (made, config, change) => { await bridgePriming.around(made as Session, config, change) } },
         ...(startProxy === undefined ? {} : { startProxy }),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,

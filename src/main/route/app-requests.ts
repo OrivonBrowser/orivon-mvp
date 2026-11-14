@@ -1,7 +1,7 @@
 // Where the requests made with no session (a utility process's `net`, the runtime's own, the verifier host's) go: `app.setProxy`. They
-// follow the shared identity: its front while the whole browser is on a tunnel, else Orivon's composed script where the mirror holds
-// one (so that a name on the integration path reaches the name front here too), else the system's proxy. A front that cannot be had
-// stops them. Electron-free over the calls it is handed.
+// follow the shared identity: its front while the whole browser is on a tunnel, else the bridge while the mirror carries the computer's
+// setting on it, else Orivon's composed script where the mirror holds one (so that a name on the integration path reaches the name
+// front here too), else the system's proxy. A front that cannot be had stops them. Electron-free over the calls it is handed.
 
 import type { Session } from 'electron'
 import { within } from './within.js'
@@ -21,6 +21,8 @@ export interface AppRequestsDeps {
   readonly routedBypass: string
   /** The rule that reaches nothing. */
   readonly unreachable: () => string
+  /** The bridge's config while the sessions that follow the system are set to it: the bridge decides every host for them, so it does for these requests too, and a name on the integration path never meets the computer's own setting here. */
+  readonly bridge?: (() => AppProxyConfig | undefined) | undefined
   /** The composed script the sessions that follow the system are set to now, while the mirror holds one. */
   readonly composed?: (() => AppProxyConfig | undefined) | undefined
   /** What they are pointed at when no script is composed, in place of the system's proxy, which would ignore a proxy the start names: that proxy. */
@@ -31,7 +33,7 @@ export interface AppRequestsDeps {
 export interface AppRequests {
   /** Stops them now, ahead of the queue: a request fails until `point` runs and none goes direct. */
   readonly stop: () => void
-  /** Points them where the shared identity is: its front when `routed`, else the composed script, else the proxy the start names or the system's. Waits for a stop under way. */
+  /** Points them where the shared identity is: its front when `routed`, else the bridge, else the composed script, else the proxy the start names or the system's. Waits for a stop under way. */
   readonly point: (routed: boolean) => Promise<void>
   /** Sets them again to what they were last set to, for a network service that starts with the launch's own proxy: nothing when they were never set. */
   readonly resend: () => Promise<void>
@@ -63,7 +65,7 @@ export function createAppRequests (deps: AppRequestsDeps): AppRequests {
       try {
         const config: AppProxyConfig = routed
           ? { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(await deps.frontPort())}`, proxyBypassRules: deps.routedBypass }
-          : deps.composed?.() ?? deps.base ?? { mode: 'system' }
+          : deps.bridge?.() ?? deps.composed?.() ?? deps.base ?? { mode: 'system' }
         last = config
         await within(setAppProxy(config), callMs)
       } catch (error) {

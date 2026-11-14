@@ -253,7 +253,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     return [...sessionsOf(origin)].filter(([session]) => origin !== SHARED_ORIGIN || (!claimed.has(session) && deps.ownProxy?.(session) !== true))
   }
 
-  const appRequests = createAppRequests({ setAppProxy: deps.setAppProxy, frontPort: async () => (await hub.front(SHARED_ORIGIN)).port, routedBypass: ROUTED_BYPASS, unreachable, composed: deps.composedConfig, base: deps.startProxy, callMs })
+  const appRequests = createAppRequests({ setAppProxy: deps.setAppProxy, frontPort: async () => (await hub.front(SHARED_ORIGIN)).port, routedBypass: ROUTED_BYPASS, unreachable, bridge: deps.bridge?.current, composed: deps.composedConfig, base: deps.startProxy, callMs })
 
   /**
    * What happens at once, ahead of the queue, when an identity is switched on: every session of it that is not yet pointed at a
