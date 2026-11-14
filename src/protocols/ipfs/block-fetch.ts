@@ -51,7 +51,7 @@ async function attemptGateway (gateway: string, cid: CID, key: string, deps: Fet
   } catch (error) {
     if (error instanceof BlockRefused && error.reason === 'mismatch') {
       onRefusal({ source: gateway, resource: key })
-      deps.pool.refuse(gateway)
+      deps.pool.refuse(gateway, key)
       return { kind: 'lied', reason: `${gateway} sent bytes that failed their hash` }
     }
     return { kind: 'fatal', error: limitFailure(error) }
@@ -87,7 +87,7 @@ export async function fetchVerifiedBlock (cid: CID, deps: FetchDeps, signal: Abo
   }
 
   const key = cid.toString()
-  const once = async (): Promise<Uint8Array> => await fetchAcrossGateways(`block ${key}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs }, (gateway, attemptSignal, unwell) => attemptGateway(gateway, cid, key, deps, attemptSignal, onRefusal, unwell), signal)
+  const once = async (): Promise<Uint8Array> => await fetchAcrossGateways(`block ${key}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, resource: key }, (gateway, attemptSignal, unwell) => attemptGateway(gateway, cid, key, deps, attemptSignal, onRefusal, unwell), signal)
   const { blockRetry } = deps.limits
   return blockRetry === undefined ? await once() : await retryWhileWanted(once, retryOn(blockRetry, deps.pool.route), () => deps.pool.now(), signal)
 }

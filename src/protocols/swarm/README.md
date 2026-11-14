@@ -31,10 +31,8 @@ bytes. A chunk is used only after [`chunk.ts`](chunk.ts) has recomputed its addr
 chunks) or recovered its signer (single-owner chunks); an endpoint that sends bytes failing that is
 quarantined for 30 seconds, not dropped, because the usual endpoint is the one node on this machine
 and a restart can make it send one truncated answer. The refusal is still recorded.
-While the endpoint sits out, the address it forged is remembered with it: a read of that chunk made then, when the endpoints left
-answer 404, ends `unverifiable` as the first read did and never `unavailable`, because one page load reads the same first chunk more
-than once (the mount the shell asks for, then the document's own request) and a forgery must not read as a chunk nobody holds
-depending on which of them comes second.
+While the endpoint sits out, the address it forged is remembered with it, so a later read of that chunk that the endpoints left answer with
+404 is still `unverifiable` (the pool's rule, [`../gateways/README.md`](../gateways/README.md)'s Design notes).
 A feed's end is only a 404 from every endpoint; an endpoint that does not answer makes the lookup
 `unavailable`, never an older update.
 

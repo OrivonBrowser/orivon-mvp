@@ -213,6 +213,27 @@ describe('fetchVerifiedBlock -- passes', () => {
     expect(gateways.requests.filter((r) => r.startsWith(B))).toHaveLength(1)
   })
 
+  it('a block a gateway forged stays unverifiable when it is read again after the forger was dropped, and only that block', async () => {
+    const gateways = fakeGateways(dag.blocks)
+    gateways.tamper(leafKey, [A])
+    gateways.missing.add(B)
+    const d = deps(gateways, [A, B])
+    await expect(fetchVerifiedBlock(leaf, d, signal, noRefusal)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(d.pool.usable()).toEqual([B])
+    await expect(fetchVerifiedBlock(leaf, d, signal, noRefusal)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    const other = [...dag.blocks.keys()].map((key) => CID.parse(key)).find((cid) => cid.code === 0x55 && cid.toString() !== leafKey)!
+    await expect(fetchVerifiedBlock(other, d, signal, noRefusal)).rejects.toMatchObject({ failure: 'unavailable', sourceFault: false })
+  })
+
+  it('a block a gateway forged is unavailable, not a forgery, once another gateway has given it whole and then cannot', async () => {
+    const gateways = fakeGateways(dag.blocks)
+    gateways.tamper(leafKey, [A])
+    const d = deps(gateways, [A, B])
+    expect(await fetchVerifiedBlock(leaf, d, signal, noRefusal)).toEqual(leafBytes)
+    gateways.missing.add(B)
+    await expect(fetchVerifiedBlock(leaf, d, signal, noRefusal)).rejects.toMatchObject({ failure: 'unavailable', sourceFault: false })
+  })
+
   it('a caller abort mid-race is honoured immediately', async () => {
     const gateways = fakeGateways(dag.blocks)
     gateways.hanging.add(A)

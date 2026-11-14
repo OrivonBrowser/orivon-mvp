@@ -439,6 +439,16 @@ describe('a chunk an endpoint forged', () => {
   })
 })
 
+describe('a chunk an endpoint forged and another then gave whole', () => {
+  it('is unavailable, not a forgery, when it cannot be read again', async () => {
+    const { deps, one, swarm } = setup()
+    swarm.tamper(one, [A])
+    expect(await new ChunkSource(deps).get(one, signal, () => {})).toBeDefined()
+    swarm.empty.add(B)
+    await expect(new ChunkSource(deps).get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unavailable', sourceFault: false })
+  })
+})
+
 describe('lookUpSoc', () => {
   it('is undefined only when every endpoint said 404', async () => {
     const { deps } = setup()
