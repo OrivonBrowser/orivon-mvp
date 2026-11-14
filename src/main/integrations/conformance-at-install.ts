@@ -59,6 +59,12 @@ export interface ConformanceDeps {
    * its tests. Absent, such an integration cannot be tested here and is refused. The caller ends what it starts.
    */
   readonly startNode?: ((declaration: PageIntegration) => Promise<StartedNode>) | undefined
+  /**
+   * Tests to run beyond the ones a code's module carries, through the same way the integration is reached, for one declaration: the
+   * tests of each scheme a protocol serves that Orivon defines. What it reports is counted with the module's own, and a failed test refuses
+   * the install as a module's does. Absent, or undefined for a declaration it has no test for, a code is held to its module's vectors alone.
+   */
+  readonly extraConformance?: ((declaration: Integration, code: string, invoke: ConformanceInvoke) => Promise<ConformanceReport | undefined>) | undefined
   /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked, and the signing sheet checks them each time. */
   readonly chain?: NameChain | undefined
   /** The contracts the integrations already installed, and the ones installed before this in the same run, declare: a resolver may not declare one of them again. */
@@ -136,20 +142,21 @@ export async function checkProvides (declaration: Integration, name: string, dep
     if (invoke === undefined && module.behaviour.vectors.length > 0 && ['page', 'component'].includes(effectiveHosting(declaration) ?? '')) {
       return { refusal: { code: 'not-runnable', words: notRunnable(declaration.type).words } }
     }
-    const report = await runConformance(module, invoke ?? unavailable, { groups: deps.registry.groupsFor(code) })
+    const groups = deps.registry.groupsFor(code)
+    const own = await runConformance(module, invoke ?? unavailable, { groups })
+    const more = await deps.extraConformance?.(declaration, code, invoke ?? unavailable)
+    const report = more === undefined ? own : addReports(own, more)
     if (report.failed.length > 0) {
       console.warn(`[integrations] ${name} failed its tests for ${code}: ${report.failed.map((failure) => `${failure.fn} ${failure.reason}`).join('; ')}`)
       return { refusal: conformanceFailed(name, code, report.failed.length, report.ran) }
     }
-    total = total === undefined ? report : {
-      passed: total.passed + report.passed,
-      answered: total.answered + report.answered,
-      ran: total.ran + report.ran,
-      skipped: total.skipped + report.skipped,
-      failed: []
-    }
+    total = total === undefined ? report : addReports(total, report)
   }
   return { report: total }
+}
+
+export function addReports (a: ConformanceReport, b: ConformanceReport): ConformanceReport {
+  return { passed: a.passed + b.passed, answered: a.answered + b.answered, ran: a.ran + b.ran, skipped: a.skipped + b.skipped, failed: [...a.failed, ...b.failed] }
 }
 
 /**

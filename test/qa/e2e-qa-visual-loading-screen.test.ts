@@ -250,6 +250,25 @@ for (const scheme of SCHEMES) {
           ignore: sliding,
           audit: { pages: [cover], verticalScroll: 'forbid' }
         })
+
+        // The line under the address names an integration a site offered with that site, whose name can be as long as a host can: written by hand, since a real load of a protocol shows it only before its first report.
+        await cover.evaluate((label) => {
+          const byline = document.querySelector('.loading-screen-byline') as HTMLElement
+          byline.hidden = false
+          byline.textContent = `by ${label}`
+        }, `Protocol of a long name from ${'a'.repeat(63)}.${'b'.repeat(63)}.eth`)
+        const wrapped = await cover.evaluate(() => {
+          const byline = document.querySelector('.loading-screen-byline') as HTMLElement
+          const column = document.querySelector('.loading-screen') as HTMLElement
+          return { wide: Math.round(byline.getBoundingClientRect().width), limit: parseFloat(getComputedStyle(column).maxWidth) }
+        })
+        check('a byline longer than the column wraps inside it, whatever its longest word', wrapped.wide <= wrapped.limit, JSON.stringify(wrapped))
+        await state(check, app, `loading-screen-long-by-${scheme}`, {
+          expected: `The same column, with the line under the address now reading "by Protocol of a long name from" and a host of two long runs of letters joined by a dot and ".eth": dim, 12px, wrapped onto as many lines as the column's width needs, the long runs broken where the column ends and none cut or running past the column's edge.`,
+          action: 'Wrote the byline by hand, the way a long site name reads in it.',
+          ignore: sliding,
+          audit: { pages: [cover], verticalScroll: 'forbid' }
+        })
       })
     } finally {
       await closeElectron(app)

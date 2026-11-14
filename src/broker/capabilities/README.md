@@ -120,6 +120,11 @@ grant (`CreateBrokerOptions.integrationEgress.holds`) gets a caller key and a gr
 then a dial of the checked addresses only, then a second check of the address the socket ended up connected to. A
 caller on a route sends names unresolved to the route, so no lookup leaves this machine outside the tunnel.
 
+A caller can also be held to named servers (`integrationEgress.servers`, read on every call with `holds`): a protocol integration that declared `net` has
+the `host:port` names it declared and the person switched on as its reach (one that declared none is not held to names). Such a caller may open a `connectSecure` to one of those names, which
+`planEgress` checks after the name is normalised and before anything is resolved, and nothing else: `connect` and `lookup` are `denied`
+for it, whatever the name. The address rule still applies to the name's answers.
+
 The grant id carries an epoch (`egress#<n>`) because a revoked grant id is spent for good in the handle table.
 `revokeIntegrations` bumps the epoch and ends the sockets of the principals it matches, so the next connect of the same
 integration is a new grant and an in-flight dial is cancelled; sites are never touched. `src/main/route/route-service.ts`

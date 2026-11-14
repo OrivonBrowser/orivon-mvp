@@ -67,6 +67,12 @@ export interface SchemeHost {
   /** Asks the person whether `origin`'s app becomes the default for `scheme`; false when it may not or they decline. */
   readonly requestHandler: (origin: string, scheme: string, caller: RequestGrantCaller) => Promise<boolean>
   readonly isHandler: (origin: string, scheme: string) => Promise<boolean>
+  /**
+   * Whether an integration the person installed names `origin` as taking links of `scheme` (of any scheme with none), and has
+   * not been switched off or revoked. The install question named the scheme, so such an app needs no capability grant to be
+   * handed the links of that scheme, and to be asked whether it becomes their default.
+   */
+  readonly declares: (origin: string, scheme?: string) => boolean
 }
 
 export interface SchemeCtx {

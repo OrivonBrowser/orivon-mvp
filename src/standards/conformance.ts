@@ -184,7 +184,7 @@ async function collect (name: string, fn: FunctionSpec, args: readonly unknown[]
 }
 
 /** `call`, or a rejection with code 'timeout' when it has not settled within `ms`. */
-function withDeadline<T> (call: Promise<T>, ms: number, timer: ConformanceTimer): Promise<T> {
+export function withDeadline<T> (call: Promise<T>, ms: number, timer: ConformanceTimer): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const cancel = timer(() => reject(Object.assign(new Error('timeout'), { code: 'timeout' })), ms)
     call.then(
@@ -216,7 +216,7 @@ function fromVector (spec: TypeSpec, value: unknown): unknown {
 }
 
 /** The inverse of `fromVector` for an answer: bytes become hexadecimal, key order is made canonical. */
-function toVector (value: unknown): unknown {
+export function toVector (value: unknown): unknown {
   if (value instanceof Uint8Array) return Array.from(value, (byte) => byte.toString(16).padStart(2, '0')).join('')
   if (Array.isArray(value)) return value.map(toVector)
   if (typeof value === 'object' && value !== null) {

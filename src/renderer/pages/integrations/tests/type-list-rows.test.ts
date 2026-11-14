@@ -181,3 +181,27 @@ describe('a copy that serves the group and is switched off', () => {
     expect(switchOf(copy)).toMatchObject({ checked: true })
   })
 })
+
+describe('the note under the heading of a link scheme', () => {
+  const links: IntegrationGroup = { ...GROUP, type: 'link-scheme', key: 'fixproto', kind: 'exclusive', heading: 'fixproto: links' }
+  const linkInfo: TypeInfo = { type: 'link-scheme', label: 'Link schemes', blurb: 'Links.' }
+  const drawLinks = (root: FakeNode, group: IntegrationGroup): void => {
+    const shown: Snapshot = { rows: [row('app', 0, { key: 'fixproto', type: 'link-scheme', builtIn: false })], groups: [group], gaps: [] }
+    const ctx = { snapshot: shown, isPrivate: false, canFindOne: false, keepRows: false, announce: () => {}, say: () => {}, repaint: () => {}, refresh: () => {}, holdRedraws: () => () => {}, request: async () => ({ ok: true }), navigate: () => {} } as unknown as PageContext
+    typeListView.render(root as unknown as HTMLElement, linkInfo, ctx, { view: 'type', type: 'link-scheme' })
+  }
+
+  it('is said once, between the heading and the rows, for a scheme a protocol serves', () => {
+    const root = new FakeNode('div')
+    drawLinks(root, { ...links, note: 'Opens in the browser through Protocols' })
+    expect(root.querySelectorAll('.group-note').map((each) => each.textContent)).toEqual(['Opens in the browser through Protocols'])
+    const order = root.querySelector('.group')?.kids.map((kid) => kid.classes.has('group-head') ? 'head' : kid.classes.has('group-note') ? 'note' : kid.classes.has('rows') ? 'rows' : 'other')
+    expect(order).toEqual(['head', 'note', 'rows'])
+  })
+
+  it('is absent for every other group', () => {
+    const root = new FakeNode('div')
+    drawLinks(root, links)
+    expect(root.querySelectorAll('.group-note')).toHaveLength(0)
+  })
+})

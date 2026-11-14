@@ -28,9 +28,9 @@ another site's judgement.
 - **The score lookup uses the identity the record fixed** when there is one, and the source's report otherwise.
 - **A page shows no more than its source.** `displayedLevel` is the least of the site's level (observed, or judged) and the
   level of the source that loaded it. A source installed from an integration is rated like any other connection, by the
-  Web3 Score providers the person has on; one nobody has rated lends **Level 2**, what Orivon itself observes and no judged
-  Level 3 or 4. The built-in rows (the IPFS and Swarm nodes, the gateways, web servers) have no cap: their own level
-  stands. The Web3 Score page says *Capped at Level N: loaded through <source>, which is rated Level N.* (or *which is not
+  Web3 Score providers the person has on, and a row Orivon ships (the IPFS and Swarm nodes, the gateways, web servers) is
+  rated by the same providers under its registry row; one nobody has rated lends **Level 2**, what Orivon itself observes
+  and no judged Level 3 or 4, and one rated Level 4 lends the page all of its level. The Web3 Score page says *Capped at Level N: loaded through <source>, which is rated Level N.* (or *which is not
   rated by any Web3 Score provider*) and the shield's tooltip says *capped by its source*.
 - **A broad code grant is asked again once.** A grant to a group of a standard code at risk 8 and above, given while the
   page's files were checked, is put to the person again with the site's broad capability grants the first time the site loads
@@ -70,8 +70,8 @@ so an unrated source cannot make a page look better than the source deserves, an
   only ever reports what it loaded is unaffected.
 - The IPFS gatherer reports the CID in version 1, the only form the record type allows, whatever form a DNSLink or IPNS pointer
   gave.
-- A site loaded through an installed source shows at most Level 2 until a provider rates the source; the Web3 Score page says
-  so. A site loaded from a built-in source shows its own level.
+- A site loaded through a source shows at most Level 2 until a provider rates the source, whether the source is installed or
+  one Orivon ships; the Web3 Score page says so. A source rated Level 4 puts no cap on the site.
 - A person who gave a broad code grant while the files were checked sees it once more on the first load from a source
   nothing can check, and can switch it off there.
 - A grant written by the site info page's switches and a grant to an integration records no `givenUnder`, so it is asked about

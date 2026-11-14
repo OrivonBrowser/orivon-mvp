@@ -72,7 +72,7 @@ leaves the others; and a name from which nothing could be read because items fai
 revert about the whole name keeps its meaning (`not-found`, `invalid-name`). Any other revert of the multicall itself, or an
 answer that is not one entry per item, makes the resolver read each record in a call of its own on the same pinned client and
 tells `options.log` why. All of a resolution's offchain queries share one budget (`MAX_CCIP_QUERIES`, two for each record
-read, 20 in all), so a name's resolver can make this browser send at most 20 offchain queries per resolution, however many its
+read, 22 in all), so a name's resolver can make this browser send at most 22 offchain queries per resolution, however many its
 batch gateway names.
 
 **`url` is a link, and never loads under the name.** ENSIP-5's `url` is a page about the name, usually a homepage. It is

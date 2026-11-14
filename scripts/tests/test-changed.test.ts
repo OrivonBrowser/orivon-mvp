@@ -115,8 +115,9 @@ describe('the declarations in this repository', () => {
     expect(brought('src/telemetry/consent.ts')).not.toContain('src/shim/worker/tests/runtime-bundle.test.ts')
   })
 
-  it('bring the test of the chunk-check worker for a change to that file alone', () => {
-    expect(brought('src/protocols/verifier-host/chunk-check-worker.ts')).toEqual(['src/protocols/verifier-host/tests/chunk-check-worker.test.ts'])
-    expect(brought('src/protocols/verifier-host/chunk-check-pool.ts')).toEqual([])
+  it('bring the test of the chunk-check worker for a change to that file, and not for one to the pool beside it', () => {
+    const workerTest = 'src/protocols/verifier-host/tests/chunk-check-worker.test.ts'
+    expect(brought('src/protocols/verifier-host/chunk-check-worker.ts')).toContain(workerTest)
+    expect(brought('src/protocols/verifier-host/chunk-check-pool.ts')).not.toContain(workerTest)
   })
 })

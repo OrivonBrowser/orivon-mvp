@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { parseOmniboxInput, sanitizeDirectUrl } from '../omnibox.js'
 
 // Security-critical: the four rows under "dangerous schemes never navigate"
@@ -273,5 +274,33 @@ describe('sanitizeDirectUrl', () => {
 
   it('empty string is rejected', () => {
     expect(sanitizeDirectUrl('')).toBeNull()
+  })
+})
+
+describe('an address in a scheme an integration claims', () => {
+  beforeEach(() => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) })
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
+  it('typed in the address bar loads from its scheme endpoint, whatever its case, a qualifier of digits kept', () => {
+    expect(parseOmniboxInput('  MyNet://0xAbC/page?x=1#top ')).toEqual({ kind: 'url', url: 'https://mynet.orivon/0xAbC/page?x=1#top' })
+    expect(parseOmniboxInput('mynet://0xabc:1/page')).toEqual({ kind: 'url', url: 'https://mynet.orivon/0xabc:1/page' })
+  })
+
+  it('searches for the same text once nothing claims the scheme, and for a scheme nobody claims', () => {
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(parseOmniboxInput('mynet://hello/')).toMatchObject({ kind: 'search' })
+    expect(parseOmniboxInput('othernet://hello/')).toMatchObject({ kind: 'search' })
+  })
+
+  it('is a link a page or a menu hands over as the URL it is served at, and never a scheme Chromium would take', () => {
+    expect(sanitizeDirectUrl('mynet://hello/a?b')).toBe('https://mynet.orivon/hello/a?b')
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(sanitizeDirectUrl('mynet://hello/a?b')).toBeNull()
+  })
+
+  it('keeps a scheme the browser or the internet keeps for itself as it was', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'javascript', followsNames: false, by: { row: 'pjs', name: 'Script' } }, { scheme: 'https', followsNames: false, by: { row: 'phttps', name: 'Web' } }])
+    expect(parseOmniboxInput('javascript:alert(1)')).toEqual({ kind: 'reject', reason: 'dangerous-scheme' })
+    expect(parseOmniboxInput('https://example.com/')).toEqual({ kind: 'url', url: 'https://example.com/' })
   })
 })
