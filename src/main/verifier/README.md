@@ -110,7 +110,7 @@ permissions pages run their own copy of the address module, which learns nothing
 [`verifier-requests.ts`](verifier-requests.ts) is how the loader and the shell ask the host: `requestHost` starts it,
 waits on the listening gate and sends the request; `verifierContentAddress` and `verifierEthContentCid` are built on it,
 and `verifier-subsystem.ts` re-exports all three. The reads and keeps for a principal's code (`verifierIpfsGet` and its
-siblings), `verifierEthRpc` and `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) take the signal of the call that asked: when it fires, or the request's deadline passes,
+siblings), `verifierEthRpc`, `verifierNameRecords` (a name's records for a page's `NAMES_0_1` call, on the route of the page's origin) and `verifierNamePayTo` (the account a name is paid to on a coin, for a page's `NAMES_PAY_0_1` call, whose reply `name-pay-to-reply.ts` bounds) take the signal of the call that asked: when it fires, or the request's deadline passes,
 `host-supervisor.ts` sends the host a `cancel` for that request. The request stays open until the host answers that the work has stopped, or until its deadline, when a reply that comes later is dropped.
 
 A test build can have `verifierEthRpc` answer the fixture node's (`ORIVON_TEST_ETH_RPC`) `eth_getCode` and `eth_getStorageAt` as proven at a named block (`ORIVON_TEST_ETH_PROVEN_BLOCK=<n>`, `fixtureProvenReply` in [`test-seam.ts`](test-seam.ts)), so a spec can rate a contract by its code with no light client. It changes nothing else: the host still answers `proven: false` for every other method and on every other network, and the wrap compiles out of an ordinary build (listed in `check:dev-grant-absent`).
