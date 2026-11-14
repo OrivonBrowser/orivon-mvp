@@ -103,7 +103,9 @@ function accountHeader (view: Ready, handlers: PopoverHandlers): HTMLElement {
   } else {
     title.append(element('h1', '', view.account.label))
   }
-  head.append(title, button('link', 'Open wallet', 'open-wallet', () => { handlers.openWallet('wallet') }))
+  const links = element('div', 'head-links')
+  links.append(button('send', 'Send', 'send', () => { handlers.openWallet('send') }), button('link', 'Open wallet', 'open-wallet', () => { handlers.openWallet('wallet') }))
+  head.append(title, links)
   if (view.accounts.length > 1) {
     const list = element('ul', 'accounts')
     list.hidden = true
