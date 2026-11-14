@@ -67,17 +67,20 @@ export function isBridgeSheetWord (value: unknown): value is BridgeSheetWord {
 }
 
 /**
- * Why a front did not carry the load of `url` that failed with `code` in a tab of `session`; undefined for any other failure and for a session that is not on
- * a front. A word noted for the host is that word; a session on a front that failed with no word noted is `carry`.
+ * Why a front did not carry the load of `url` that failed with `code` in a tab of `session`; undefined for any other failure. A word noted for the host is that word; a
+ * session on a front that failed with no word noted is `carry`; a session that is not on a front gets only a front's word for a name it refused.
  */
 export function bridgeSheetWordFor (session: object, url: string, code: number): BridgeSheetWord | undefined {
-  if (source === undefined || (code !== TUNNEL_FAILED && code !== PROXY_FAILED) || !source.onBridge(session)) return undefined
+  if (source === undefined || (code !== TUNNEL_FAILED && code !== PROXY_FAILED)) return undefined
+  const onFront = source.onBridge(session)
   try {
     const { protocol, hostname, port } = new URL(url)
-    if (hostname === '') return 'carry'
+    if (hostname === '') return onFront ? 'carry' : undefined
     const found = source.reasonFor(hostname.startsWith('[') ? hostname.slice(1, -1) : hostname, port === '' ? (protocol === 'http:' ? 80 : 443) : Number(port))
+    // A session on a tunnel of its own has no `carry` to explain, but a front's own word for a name it refused is true there too.
+    if (!onFront) return isNameRefusalWord(found) ? found : undefined
     return found ?? 'carry'
   } catch {
-    return 'carry'
+    return onFront ? 'carry' : undefined
   }
 }

@@ -176,6 +176,13 @@ function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
   socket.end(`HTTP/1.1 ${status}\r\n${extraHeaders}Connection: close\r\nContent-Length: 0\r\n\r\n`)
 }
 
+let spellingNote: ((host: string, port: number) => void) | undefined
+
+/** Called once at start: `note` is told the host and port of each root-dot spelling a front refuses itself, so the sheet over the tab can say why. */
+export function setSpellingNote (note: ((host: string, port: number) => void) | undefined): void {
+  spellingNote = note
+}
+
 export async function startRouteFront (options: RouteFrontOptions): Promise<RouteFront> {
   const secret = options.secret ?? randomBytes(24).toString('hex')
   const pathOf = options.pathOf ?? ((host: string): NamePath => NAME_ROUTER.pathOf(host))
@@ -203,8 +210,12 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     const onPath = pathOf(host) === 'integration' && !isOnionHost(host)
     const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
-      if (onPath) return { status: '403 Forbidden' }
+      if (onPath) {
+        if (host.endsWith('.')) spellingNote?.(host, port)
+        return { status: '403 Forbidden' }
+      }
     } else if (host.endsWith('.') && onPath) {
+      spellingNote?.(host, port)
       return { status: '403 Forbidden', reason: ROUTED_NAME_NOT_CARRIED }
     }
     if (open !== undefined) {

@@ -76,6 +76,13 @@ let bridgeAnswer: (() => string | undefined) | undefined
 
 let relayAnswer: (() => string | undefined) | undefined
 
+let ownFrontAnswer: ((answer: string) => boolean) | undefined
+
+/** Called once at start: `isOwn` says whether a session's proxy answer is one of Orivon's own fronts (a tunnel's, an app's, a website's), which opens a host on the integration path through the name router or refuses it, and so never hands the name to a proxy. */
+export function setOwnFrontAnswer (isOwn: ((answer: string) => boolean) | undefined): void {
+  ownFrontAnswer = isOwn
+}
+
 /** Called once at start by whoever runs the name relay: `answer` is what a session's proxy question gives while the session is set to the relay's listener, which opens a host on the integration path through the integration opener. Undefined while there is no listener. */
 export function setRelayAnswer (answer: (() => string | undefined) | undefined): void {
   relayAnswer = answer
@@ -98,7 +105,7 @@ export function setNameFrontAnswer (answer: (() => string | undefined) | undefin
  */
 export function refusalOfAnswer (answer: string, host: string, allowsDirect: (host: string) => boolean = isDevEthName): NameRefusal | undefined {
   const trimmed = answer.trim()
-  if (trimmed === frontAnswer?.() || trimmed === bridgeAnswer?.() || trimmed === relayAnswer?.()) return undefined
+  if (trimmed === frontAnswer?.() || trimmed === bridgeAnswer?.() || trimmed === relayAnswer?.() || ownFrontAnswer?.(trimmed) === true) return undefined
   if (trimmed === 'DIRECT') return allowsDirect(host.replace(/\.$/, '')) ? undefined : UNSURE
   return { kind: 'would-see', answer }
 }

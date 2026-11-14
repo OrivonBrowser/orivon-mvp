@@ -60,7 +60,7 @@ beforeAll(async () => {
   const probe = await startFixtureGateway({ page: CONTROL_PAGE }, {})
   const cid = probe.roots['page']!
   await probe.close()
-  const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [`control.${LIVE}`]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
+  const resolver = await withDeclaredTree(fixturensResolverFiles({ names: Object.fromEntries(['control', 'img', 'fetched', 'sock', 'pre'].map((label) => [`${label}.${LIVE}`, { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } }])) }))
   rig = await startRig({ resolver, page: CONTROL_PAGE, site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } }, {})
 })
 
