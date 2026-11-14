@@ -706,7 +706,7 @@ bisecting the amount.
   refused, rejects `'denied'` and opens no sheet. `orivon.use('PAY_0_1')` resolves `null` whatever the person
   granted: payments are asked through `orivon.pay` alone.
 - Rejects `'invalid'` for a request that breaks the shape above, a unit the browser does not list, a code it has no
-  address form for, or an address that is not in its chain's form; `'limit'` while the same tab's earlier payment still has its sheet open;
+  address form for, an address that is not in its chain's form, or the Ethereum zero address as a payee; `'limit'` while the same tab's earlier payment still has its sheet open;
   `'unavailable'` for a caller that cannot be shown a sheet at all, decided before anything about the person is
   read.
 - A payment the person confirmed that does not complete ends `'failed'`, and `done` rejects `'unreachable'` with one
