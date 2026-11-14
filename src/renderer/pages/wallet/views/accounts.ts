@@ -2,7 +2,7 @@
 // either closed, with the words that say how to open it, or read-only.
 import { h, replaceChildren } from '../../shared/dom.js'
 import type { PageContext, WalletView } from '../types.js'
-import { PRIVATE_HOW, PRIVATE_READ_ONLY, PRIVATE_WORDS, SET_ASIDE_LABEL, SET_KEYS_ASIDE_LABEL, asideWords, blockedAccountsWords, blockedKeysWords, keyAsideWords, refusalWords, sparedKeysWords, unreadableAccountsWords } from '../words.js'
+import { NO_ACCOUNTS, PRIVATE_HOW, PRIVATE_READ_ONLY, PRIVATE_WORDS, SET_ASIDE_LABEL, SET_KEYS_ASIDE_LABEL, asideWords, blockedAccountsWords, blockedKeysWords, keyAsideWords, refusalWords, sparedKeysWords, unreadableAccountsWords } from '../words.js'
 import { accountCard, cancelRename } from './card.js'
 import { cancelCreate, createPanel, startCreate } from './create.js'
 import { hideReveal } from './reveal.js'
@@ -67,7 +67,7 @@ export const accountsView: WalletView = {
       ctx.unreadable > 0 ? h('p', { className: 'banner info', textContent: unreadableAccountsWords(ctx.unreadable) }) : null,
       ctx.sparedKeys > 0 ? h('p', { className: 'banner info', textContent: sparedKeysWords(ctx.sparedKeys) }) : null,
       createPanel(ctx),
-      none && ctx.blocked === undefined ? h('p', { className: 'empty', textContent: ctx.isPrivate ? 'This account list is empty.' : 'No accounts yet. Create one, or import a recovery phrase.' }) : null,
+      none && ctx.blocked === undefined ? h('p', { className: 'empty', textContent: ctx.isPrivate ? 'This account list is empty.' : NO_ACCOUNTS }) : null,
       rows.length === 0 ? null : h('ul', { className: 'accounts' }, ...rows.map((account) => accountCard(account, ctx))))
   },
   leave (ctx) {
