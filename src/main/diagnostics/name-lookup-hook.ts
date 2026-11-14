@@ -1,5 +1,6 @@
 // How a report reads how the browser's lookups of a name ended, without importing the standards folder: src/main/standards/ fills the reader once, when
-// the providers are installed. Before that, and in a unit test, nothing was looked up. Counts only: a name, a record or a gateway has no place in a report.
+// the providers are installed. A lookup is one of a name's records or of the account it is paid to. Before that, and in a unit test, nothing was looked up.
+// Counts only: a name, a record, an account or a gateway has no place in a report.
 
 /** `refusedOffchain`: the name is answered off the chain and the lookup follows no offchain gateway (an AI agent's does not). `failed`: every other way a lookup did not answer. */
 export const NAME_LOOKUP_ENDINGS = ['answered', 'refusedOffchain', 'failed'] as const
