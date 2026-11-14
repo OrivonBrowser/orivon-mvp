@@ -6,8 +6,10 @@
 //   - a record on a chain the integration does not read is a page that says so in the integration's words, said under the integration's name, and mounts nothing;
 //   - with the integration switched off, a name that opened before and a name that never did are both a page that says no integration serves web3:// addresses,
 //     and each loads again once it is on;
-//   - the page's level is the lowest of two limits: the one the integration that read the contract has, and the one the load row has. A provider
-//     rates the contract Level 4; each limit in turn is the unrated one and the page shows Level 2, naming it, and once both are rated it shows Level 4;
+//   - the page's level is the lowest of the limits it rests on: the name resolver that chose the record, the load row that loaded it and the integration that read
+//     the contract (a page reached through an integration's answer shows Level 2 at most until a Web3 Score provider judges that integration). A provider rates the
+//     contract Level 4; each limit in turn is the unrated one and the page shows Level 2, naming the limits that hold it, and once all are rated it shows Level 4.
+//     An installed resolver is rated on the connection scale, Level 3 at most, so the Level 4 end of the table is read at a name of the built-in `.eth` resolver;
 //   - a page of a site that holds a broad grant is held before it loads, with the question naming the integration that reads the contract.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-record-in-the-bar.test.ts
@@ -33,10 +35,11 @@ import { readScore } from '../web3/score-provider-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { builtinWeb3Bundle } from '../../scripts/builtin-web3-bundle.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
+import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readPage, shownPage } from './protocol-serving-support.js'
 import type { ShownPage } from './protocol-serving-support.js'
-import { FILES_KEPT_MS, HELD_BACK_MS, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
+import { FILES_KEPT_MS, HELD_BACK_MS, installedConnectionId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
 import { request, shippedWeb3Id, WEB3_ROW_ID, WEB3_ROW_NAME, WEB3_SCHEME } from './web3-protocol-support.js'
 
@@ -49,6 +52,9 @@ const BOTH = `both.${NAMESPACE}`
 const ALSO = `also.${NAMESPACE}`
 const OTHER_CHAIN = `chain.${NAMESPACE}`
 const SWITCHED = `off.${NAMESPACE}`
+/** A name the built-in `.eth` resolver chooses a contract for, whose page the table of levels is read at once the installed resolver's own limit is shown. */
+const TABLE = 'table.eth'
+const RESOLVER_NAME = 'Fixture names'
 /** A name ENS proves, so the only thing between its page and the person is the integration that reads the contract. */
 const HELD = 'held.eth'
 const IPFS_PAGE = { 'index.html': '<!doctype html><meta charset="utf-8"><title>from ipfs</title><body>a page of IPFS</body>' }
@@ -137,7 +143,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
     const env = (): Record<string, string> => ({
       ORIVON_TEST_ETH_RPC: chain.url,
       ORIVON_TEST_SCORE_ANSWER_KEPT_MS: String(FILES_KEPT_MS),
-      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: `ipfs://${rig.gateway.roots['resolver']!}`, [HELD]: { contentcontract: MANUAL_SITE } })
+      ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: `ipfs://${rig.gateway.roots['resolver']!}`, [HELD]: { contentcontract: MANUAL_SITE }, [TABLE]: { contentcontract: MANUAL_SITE } })
     })
     try {
       // The run that installs the resolver; the pages open in a second run on the same profile, so what the install kept is what they read.
@@ -190,7 +196,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       const other = await shownPage(running, chrome, `https://${OTHER_CHAIN}/`, 60_000)
       check(`a record on another chain is a page that gives the integration's refusal under the integration's name (${JSON.stringify(other)})`, other !== undefined && other.text.includes(`${WEB3_ROW_NAME} says: `) && other.text.includes(ONLY_MAINNET))
 
-      // ---- 4. the level: the lowest of the integration's limit and the load row's ----
+      // ---- 4. the level: the lowest of the limits the page rests on ----
       const visit = async (name: string): Promise<void> => {
         await chrome.waitForTimeout(FILES_KEPT_MS + 500)
         await go(name)
@@ -201,36 +207,58 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
         const { text: _text, ...shown } = await readUntil(running, level, wanted)
         return shown
       }
-      // The page is the contract's, so a provider that rated the contract Level 4 rates it for this name too. What it shows is the lowest of that and
-      // what the two sources that loaded it are rated at, the load row and the integration that read the contract.
-      const names = `${LOAD_ROW_NAME} and ${WEB3_ROW_NAME}`
-      const capped = (shown: Shown, level: string, rated: string): boolean => shown.level === level && shown.heading === `Website level ${level}` && shown.cap !== null && shown.cap.startsWith(`Capped at Level ${level}: loaded through ${names}, which is ${rated}`)
-      const bothUnrated = await shownAt(SERVED, '2', 'Capped at Level 2')
-      check(`with neither source rated the page shows Level 2 and says so (${JSON.stringify(bothUnrated)})`, capped(bothUnrated, '2', 'not rated'))
+      // The page is the contract's, so a provider that rated the contract Level 4 rates it for this name too. What it shows is the lowest of that and what the page rests on
+      // is rated at: the resolver that chose the record, the load row and the integration that read the contract, and it names the ones that hold the page.
+      const resolverId = installedConnectionId(profile, 'fixturens') ?? ''
+      check(`the install left a record the resolver is rated under (${resolverId})`, resolverId !== '')
+      const ensId = integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? ''
+      const capped = (shown: Shown, level: string, names: string, rated: string): boolean => shown.level === level && shown.heading === `Website level ${level}` && shown.cap !== null && shown.cap.startsWith(`Capped at Level ${level}: loaded through ${names}, which ${names.includes(' and ') ? 'are' : 'is'} ${rated}`)
+      const both = `${LOAD_ROW_NAME} and ${WEB3_ROW_NAME}`
+      const all = `${RESOLVER_NAME} and ${both}`
+
+      // the installed resolver's own limit, at a name it chose a record for
+      const nothingRated = await shownAt(SERVED, '2', 'Capped at Level 2')
+      check(`with nothing the page rests on rated, it shows Level 2 and names the three (${JSON.stringify(nothingRated)})`, capped(nothingRated, '2', all, 'not rated'))
+      provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
+      provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
+      const resolverUnrated = await shownAt(SERVED, '2', 'Capped at Level 2')
+      check(`with the load row and the integration rated Level 4 and the resolver not rated, the resolver's limit holds the page at Level 2 and it alone is named (${JSON.stringify(resolverUnrated)})`, capped(resolverUnrated, '2', RESOLVER_NAME, 'not rated'))
+      provider.judge('connection', resolverId, RESOLVER_NAME, 3)
+      const resolverLevel3 = await shownAt(SERVED, '3', 'Capped at Level 3')
+      check(`with the resolver rated Level 3, the most an installed one lends, the page shows Level 3 (${JSON.stringify(resolverLevel3)})`, capped(resolverLevel3, '3', RESOLVER_NAME, 'rated Level 3'))
+
+      // the two limits of the integration and the load row, at a name the built-in resolver (rated Level 4) chose a record for
+      provider.judge('integration', ensId, "Orivon's ENS resolver", 4)
+      provider.withdraw('integration', loadRowId)
+      provider.withdraw('integration', protocolId)
+      const bothUnrated = await shownAt(TABLE, '2', 'Capped at Level 2')
+      check(`with neither source rated the page shows Level 2 and says so (${JSON.stringify(bothUnrated)})`, capped(bothUnrated, '2', both, 'not rated'))
 
       provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
-      const integrationUnrated = await shownAt(SERVED, '2', 'Capped at Level 2')
-      check(`with the load row rated Level 4 and the integration not rated, the integration's limit holds the page at Level 2 (${JSON.stringify(integrationUnrated)})`, capped(integrationUnrated, '2', 'not rated'))
+      const integrationUnrated = await shownAt(TABLE, '2', 'Capped at Level 2')
+      check(`with the load row rated Level 4 and the integration not rated, the integration's limit holds the page at Level 2 (${JSON.stringify(integrationUnrated)})`, capped(integrationUnrated, '2', WEB3_ROW_NAME, 'not rated'))
 
       provider.withdraw('integration', loadRowId)
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
-      const rowUnrated = await shownAt(SERVED, '2', 'Capped at Level 2')
-      check(`with the integration rated Level 4 and the load row not rated, the load row's limit holds the page at Level 2 (${JSON.stringify(rowUnrated)})`, capped(rowUnrated, '2', 'not rated'))
+      const rowUnrated = await shownAt(TABLE, '2', 'Capped at Level 2')
+      check(`with the integration rated Level 4 and the load row not rated, the load row's limit holds the page at Level 2 (${JSON.stringify(rowUnrated)})`, capped(rowUnrated, '2', LOAD_ROW_NAME, 'not rated'))
 
       provider.judge('integration', loadRowId, LOAD_ROW_NAME, 3)
-      const rowLevel3 = await shownAt(SERVED, '3', 'Capped at Level 3')
-      check(`with the load row rated Level 3 and the integration Level 4, the page shows Level 3 (${JSON.stringify(rowLevel3)})`, capped(rowLevel3, '3', 'rated Level 3'))
+      const rowLevel3 = await shownAt(TABLE, '3', 'Capped at Level 3')
+      check(`with the load row rated Level 3 and the integration Level 4, the page shows Level 3 (${JSON.stringify(rowLevel3)})`, capped(rowLevel3, '3', LOAD_ROW_NAME, 'rated Level 3'))
 
       provider.judge('integration', loadRowId, LOAD_ROW_NAME, 4)
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 3)
-      const integrationLevel3 = await shownAt(SERVED, '3', 'Capped at Level 3')
-      check(`with the integration rated Level 3 and the load row Level 4, the page shows Level 3 (${JSON.stringify(integrationLevel3)})`, capped(integrationLevel3, '3', 'rated Level 3'))
+      const integrationLevel3 = await shownAt(TABLE, '3', 'Capped at Level 3')
+      check(`with the integration rated Level 3 and the load row Level 4, the page shows Level 3 (${JSON.stringify(integrationLevel3)})`, capped(integrationLevel3, '3', WEB3_ROW_NAME, 'rated Level 3'))
 
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
-      const bothRated = await shownAt(SERVED, '4', 'judged by')
-      check(`with both rated Level 4 the page shows the Level 4 its contract was judged, with no cap (${JSON.stringify(bothRated)})`, bothRated.level === '4' && bothRated.heading === 'Website level 4' && bothRated.cap === null && !bothRated.label.includes('capped'))
+      const bothRated = await shownAt(TABLE, '4', 'judged by')
+      check(`with all rated Level 4 the page shows the Level 4 its contract was judged, with no cap (${JSON.stringify(bothRated)})`, bothRated.level === '4' && bothRated.heading === 'Website level 4' && bothRated.cap === null && !bothRated.label.includes('capped'))
 
       // ---- 5. the integration off ----
+      // The table ended at another name's page: the name this step switches the integration off under is opened again first.
+      await visit(SERVED)
       const opened = await viewSaying(running, chrome, `https://${SERVED}/`, 'manual mode')
       const switched = async (state: 'on' | 'off'): Promise<string> => JSON.stringify(await request(await openIntegrations(running, chrome), { type: 'setState', id: WEB3_ROW_ID, key: WEB3_SCHEME, state }))
       check('the integration is switched off', await switched('off') === '{"ok":true}')
