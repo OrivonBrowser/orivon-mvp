@@ -11471,6 +11471,18 @@ PT-OGP-6e-1  On Windows and macOS, the Send view looks up a real .eth name and a
   Evidence:  A screenshot of the card of steps 2 and 3 and of the sheet of step 7 on each system, the sentences of steps 4 and 5, and the Activity list after step 8
   Status:    open
 ````
+````
+PT-OGP-6d-2  A send the person has paid keeps going past the ten minutes of its lookup and is signed once the name is read again, a send nobody paid is taken down with words, and the report counts each, on Windows and macOS
+  Added:     2026-11-14, OGP-6d, branch wip/int-OGP-6d
+  Check:     That a send whose Pay was pressed before its lookup is ten minutes old is not ended by those ten minutes: its signature sheet, confirmed after them, is signed, the payment is paid, and `send.status` reads paid with the transaction; that a send nobody pressed Pay on when the ten minutes end is taken down, its sheet closes and the tab tells the person the name was looked up too long ago, and `send.status` reads expired; that a second payment is never signed under the entry of another send; and that orivon://report counts each of these endings and names them in the log by the send's number, with no name, account or amount in either
+  Why here:  The specs use a fixture chain and a clock they move. Only a real signature sheet left open for minutes, a real resolver and a real block explorer show that the name is read again at the key and that the payment is the one the sheet showed
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, a real name resolver that lists NAMES_PAY_0_1 installed in orivon://settings/integrations, and a little Ether in Main account. A name that resolver holds an Ethereum account for, called the name below
+  Steps:     1. Open orivon://wallet, click in the page, look the name up and begin a send of 0.0001 ETH. 2. Press Pay at about nine minutes and leave the signature sheet open. 3. At about twelve minutes confirm the signature sheet and read `send.status` until it ends, then open the transaction in a block explorer. 4. Look the name up again and begin a send, and leave its payment sheet open without pressing Pay for eleven minutes. 5. Read the tab and `send.status`. 6. Open orivon://report, write a few words and read the technical details
+  Expected:  Step 3: the signature sheet is still there and signs, `send.status` reads paid with a transaction hash, and the explorer shows one transaction of 0.0001 ETH to the name's account. Step 5: the payment sheet is gone, the tab shows a notice that the name was looked up too long ago and to look it up again, and `send.status` reads `expired`. Step 6: under browser, `walletSends` with `begun` 2, `sendPaid` 1 and `sendExpired` 1, and neither the name, the account nor the amount anywhere in the report or the log, whose send lines read `[wallet] send #N: started` and `[wallet] send #N: ended, paid` or `ended, the lookup ran out before it was paid`
+  Failure:   A signature sheet that is denied, or a send that reads expired, after Pay was pressed; a send that never signs because its lookup is older than ten minutes; a payment sheet that goes with no words; a count that is missing or counted twice; a name, an account or an amount in a log line
+  Evidence:  The printed answers of steps 3 and 5, the notice of step 5, the explorer's page of step 3 and the text of the report's counts and log lines, on each system
+  Status:    open
+````
 ### OGP-4e Orivon's ENS resolver answers which account a .eth name is paid to, proven when the light client read it
 
 ````
@@ -11495,19 +11507,6 @@ PT-OGP-4e-2  When Orivon's ENS resolver cannot read a .eth name a site's payment
   Expected:  Step 1: the payment button prints the error `unavailable` (or `timeout`), the monitor shows no request to the second resolver's host for it, and the lookup is answered by the second resolver. Step 2: the account the second resolver holds, credited to its row and not proven. Step 3: `unavailable` again
   Failure:   A payment lookup that is answered by the second resolver while ENS is on; a request to its host for a payment lookup while ENS is on; an ENS row switched off that still decides
   Evidence:  The printed answers of the three steps and the monitor's list for the second resolver's host, on each system
-  Status:    open
-````
-
-````
-PT-OGP-6d-2  A send the person has paid keeps going past the ten minutes of its lookup and is signed once the name is read again, a send nobody paid is taken down with words, and the report counts each, on Windows and macOS
-  Added:     2026-11-14, OGP-6d, branch wip/int-OGP-6d
-  Check:     That a send whose Pay was pressed before its lookup is ten minutes old is not ended by those ten minutes: its signature sheet, confirmed after them, is signed, the payment is paid, and `send.status` reads paid with the transaction; that a send nobody pressed Pay on when the ten minutes end is taken down, its sheet closes and the tab tells the person the name was looked up too long ago, and `send.status` reads expired; that a second payment is never signed under the entry of another send; and that orivon://report counts each of these endings and names them in the log by the send's number, with no name, account or amount in either
-  Why here:  The specs use a fixture chain and a clock they move. Only a real signature sheet left open for minutes, a real resolver and a real block explorer show that the name is read again at the key and that the payment is the one the sheet showed
-  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, a real name resolver that lists NAMES_PAY_0_1 installed in orivon://settings/integrations, and a little Ether in Main account. A name that resolver holds an Ethereum account for, called the name below
-  Steps:     1. Open orivon://wallet, click in the page, look the name up and begin a send of 0.0001 ETH. 2. Press Pay at about nine minutes and leave the signature sheet open. 3. At about twelve minutes confirm the signature sheet and read `send.status` until it ends, then open the transaction in a block explorer. 4. Look the name up again and begin a send, and leave its payment sheet open without pressing Pay for eleven minutes. 5. Read the tab and `send.status`. 6. Open orivon://report, write a few words and read the technical details
-  Expected:  Step 3: the signature sheet is still there and signs, `send.status` reads paid with a transaction hash, and the explorer shows one transaction of 0.0001 ETH to the name's account. Step 5: the payment sheet is gone, the tab shows a notice that the name was looked up too long ago and to look it up again, and `send.status` reads `expired`. Step 6: under browser, `walletSends` with `begun` 2, `sendPaid` 1 and `sendExpired` 1, and neither the name, the account nor the amount anywhere in the report or the log, whose send lines read `[wallet] send #N: started` and `[wallet] send #N: ended, paid` or `ended, the lookup ran out before it was paid`
-  Failure:   A signature sheet that is denied, or a send that reads expired, after Pay was pressed; a send that never signs because its lookup is older than ten minutes; a payment sheet that goes with no words; a count that is missing or counted twice; a name, an account or an amount in a log line
-  Evidence:  The printed answers of steps 3 and 5, the notice of step 5, the explorer's page of step 3 and the text of the report's counts and log lines, on each system
   Status:    open
 ````
 ### OGP-6f A send by name reads the name again after the last Confirm, sends nothing when the answer changed, and both sheets name the name and the account

@@ -124,14 +124,14 @@ export function installWalletCodes (ctx: SubsystemContext, deps: WalletCodesDeps
   const walletNotice = createWalletNotice({ ask: askCaller, openTab: (url, caller) => { ctx.openTabs?.open(url, caller?.contents?.()) } })
   const nameChanges = createNameChangeBook()
   seatNameChanges(nameChanges)
+  const sends = createSendBook()
+  seatSendBook(sends)
   const nameCalls = createNameCalls({
     entries: () => integrations.entries(),
     revoked: (entry) => integrations.revocationOf(entry) !== undefined,
     answerer: (namespace, caller) => standards.providers.providersFor(NAMES_CODE, caller).find((provider) => provider.codes.includes(NAMES_CODE) && (provider.keys === undefined || provider.keys.some((key) => key.toLowerCase() === namespace.toLowerCase())))?.id,
     chain: { provenRead: provenReadOver(deps.verifier) }
   })
-  const sends = createSendBook()
-  seatSendBook(sends)
   // The grant of the series group a series was confirmed under is watched from the broker's own grants: one the person removes stops the series at the next step, and one that
   // ended with the site's last page does not (`series-grant.ts`). The shell's count of open pages tells the two apart: it is already zero when the broker is told the visit ended.
   const seriesGrants = (principal: string, root: string) => watchSeriesGrant(seriesGrantPorts(ctx.broker, hasOpenDocument), principal, root)

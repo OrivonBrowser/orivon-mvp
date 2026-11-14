@@ -49,10 +49,10 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly cryptos?: Pick<InstalledCryptos, 'cryptoFor'>
   /** The name changes the browser is making, for the one transaction each builds. Left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
-  /** What the sheet reads of a call to a contract a name system's integration declared. Left out, such a call reads as any unknown call does. */
-  readonly nameCalls?: NameCalls
   /** The sends the wallet's own page is making, for the one signature each asks. Left out, a signature asked for the wallet's own send is denied. */
   readonly sends?: SendBook
+  /** What the sheet reads of a call to a contract a name system's integration declared. Left out, such a call reads as any unknown call does. */
+  readonly nameCalls?: NameCalls
   /** The records of the series sites send. Left out, a series is unavailable. */
   readonly series?: SeriesStore
   /** The watch of the grant of the `series` group of ETH_0_1 that `principal` holds for the site `root`, taken when a series was confirmed and asked before each step is sent. Left out, none is held, and a series stops at its first step. */
@@ -161,9 +161,9 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
       const asked = placed?.args ?? args
       try {
         const ready = await prepared(crypto, fn, asked, session)
-        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
         const send = ownSendOf(deps, parties, code, ready.request)
         const rows = [...(placed?.rows ?? []), ...(send?.rows ?? [])]
+        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
         const signature = await confirmAndSign(deps.flow, {
           session, context, code, verb, request: ready.request, style: 'parts',
           ...(rows.length === 0 ? {} : { rows }),
