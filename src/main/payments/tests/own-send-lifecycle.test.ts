@@ -30,7 +30,7 @@ beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }) 
 afterEach(() => { vi.useRealTimers() })
 
 /** What the wallet holds, over the door the payments give it: `door` is made from the `requests` the test hands over. */
-function wallet (requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>, unread = { pauseMs: 0, reads: 2 }) {
+function wallet (requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>, unread = { pauseMs: 0, reads: 2 }, unpin: () => void = () => {}) {
   const clock = { now: NOW }
   const held: HeldLookup = { id: 'lookup-1', text: ACCOUNT, coinType: 60, account: ACCOUNT, proven: false, kind: 'typed', number: 1, expires: NOW + TEN_MINUTES }
   const pins = { released: 0 }
@@ -42,7 +42,7 @@ function wallet (requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>,
   const sends = createSendBegin({
     book: () => ({ ...book, hold: (entry) => { entries.push(entry); return book.hold(entry) } }),
     door: () => door,
-    lookups: { held: () => held, pin: () => () => { pins.released += 1 }, recheck: async () => 'same' },
+    lookups: { held: () => held, pin: () => () => { pins.released += 1; unpin() }, recheck: async () => 'same' },
     now: () => clock.now,
     log: (line) => { lines.push(line) },
     counts: stats
@@ -161,14 +161,14 @@ describe('a send whose sheet is up when the tab commits another document', () =>
 
 describe('a send whose payment could not be read', () => {
   /** A gate whose wait never answers: the record is read directly, as `state` says. */
-  function unread () {
+  function unread (unpin?: () => void) {
     const state = { answer: { status: 'paying' } as { status: string, receipt?: { accepted: number, txid: string } }, unreadable: false }
     const requests = {
       beginInternal: async () => await Promise.resolve({ id: 'pay_1' }),
       read: () => { if (state.unreadable) throw new Error('the record could not be read'); return state.answer },
       wait: async () => await Promise.reject(new Error('the wait could not read the payment'))
     } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
-    return { ...wallet(requests), state }
+    return { ...wallet(requests, undefined, unpin), state }
   }
 
   it('keeps the entry and the lookup held and answers what the payment is when it is asked, never `unknown` for good', async () => {
@@ -199,6 +199,21 @@ describe('a send whose payment could not be read', () => {
     await vi.advanceTimersByTimeAsync(SEND_REREAD_MS)
     expect(w.book.holds(entry)).toBe(false)
     expect(w.pins.released).toBe(1)
+  })
+
+  it('reads again on the clock without an unhandled rejection when letting go of what it held throws', async () => {
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const unreadable = unread(() => { throw new Error('the pin could not be released') })
+      await unreadable.begin()
+      await vi.advanceTimersByTimeAsync(0)
+      unreadable.state.answer = { status: 'denied' }
+      await vi.advanceTimersByTimeAsync(SEND_REREAD_MS)
+      expect(unreadable.pins.released).toBe(1)
+      expect(reported.mock.calls.some((call) => String(call[0]).includes('read again'))).toBe(true)
+    } finally {
+      reported.mockRestore()
+    }
   })
 
   it('still answers `unknown` while the payment can be read no better than the wait could', async () => {

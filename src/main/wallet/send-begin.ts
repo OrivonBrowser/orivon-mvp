@@ -201,7 +201,11 @@ export function createSendBegin (host: SendBeginHost): {
           return now
         }
         const again = (): void => {
-          rereading = setTimeout(() => { void live.reread?.().finally(() => { if (live.reread !== undefined) again() }) }, SEND_REREAD_MS)
+          rereading = setTimeout(() => {
+            void live.reread?.()
+              .finally(() => { if (live.reread !== undefined) again() })
+              .catch((error: unknown) => { console.error('[wallet] a payment that could not be read could not be read again:', error) })
+          }, SEND_REREAD_MS)
           rereading.unref()
         }
         again()
