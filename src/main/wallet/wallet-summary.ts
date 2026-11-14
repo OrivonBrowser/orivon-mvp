@@ -225,6 +225,7 @@ export function createWalletSummary (deps: SummaryDeps): WalletSummary {
     build,
     addressOf (to, current) {
       if (to === 'import') return 'orivon://wallet/import'
+      if (to === 'send') return 'orivon://wallet/send'
       if (to === 'backup' && current !== undefined && current.account.entryId === MNEMONIC_ACCOUNT_ID) return `orivon://wallet/accounts/${encodeURIComponent(current.account.accountId)}`
       return to === 'backup' ? 'orivon://wallet/accounts' : 'orivon://wallet'
     }

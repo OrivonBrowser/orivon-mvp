@@ -193,6 +193,19 @@ describe('the buttons that lead into the wallet page', () => {
     expect(actions.openPage).toHaveBeenCalledWith('orivon://wallet/backup')
   })
 
+  it('opens the Send view for `send`, after the reply, and drops every word next to it', async () => {
+    const { ask, actions, addressOf } = setup()
+    await ask({ type: 'summary' })
+    expect(await ask({ type: 'openWallet', to: 'send' })).toBeUndefined()
+    expect(actions.openPage).not.toHaveBeenCalled()
+    await later()
+    expect(addressOf).toHaveBeenCalledWith('send', builtFor().shown)
+    expect(actions.openPage).toHaveBeenCalledExactlyOnceWith('orivon://wallet/send')
+    for (const to of ['Send', 'send ', 'sends', 'transfer', 'pay', '/send', 'wallet/send', 'orivon://wallet/send', ['send'], { send: true }, 0, null]) await ask({ type: 'openWallet', to })
+    await later()
+    expect(actions.openPage).toHaveBeenCalledTimes(1)
+  })
+
   it('opens nothing for a target it does not know, and never an address the popover wrote', async () => {
     const { ask, actions } = setup()
     await ask({ type: 'openWallet', to: 'https://evil.example/' })

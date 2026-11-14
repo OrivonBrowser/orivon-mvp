@@ -44,7 +44,7 @@ const SET_ASIDE_GUARD_MS = 500
 const SET_ASIDE_WINDOW_MS = 10_000
 
 const CHAINS: readonly unknown[] = ['ethereum', 'bitcoin', 'nostr']
-const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import']
+const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import', 'send']
 
 /** What main does for the popover; each is the window's own, never something the page names. */
 export interface WalletPopoverActions {

@@ -1,4 +1,4 @@
-import type { PopoverView } from '../../main/wallet/wallet-popover-view.js'
+import type { PopoverView, WalletTarget } from '../../main/wallet/wallet-popover-view.js'
 import { closeOnEscape } from '../pages/shared/escape-closes.js'
 import { viewNodes } from './view.js'
 
@@ -12,7 +12,7 @@ interface OrivonWallet {
   copyAddress: (account: string, chain: 'ethereum' | 'bitcoin' | 'nostr') => Promise<boolean>
   switchAccount: (account: string) => Promise<PopoverView | null>
   setNetwork: (network: string) => Promise<PopoverView | null>
-  openWallet: (to: 'wallet' | 'backup' | 'import') => void
+  openWallet: (to: WalletTarget) => void
   openSettings: () => void
   payments: () => Promise<PopoverView | null>
   series: () => Promise<PopoverView | null>
