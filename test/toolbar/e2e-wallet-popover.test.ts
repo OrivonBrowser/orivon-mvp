@@ -161,19 +161,23 @@ async function recordLoadStarts (app: ElectronApplication): Promise<void> {
 const loadStarts = async (app: ElectronApplication): Promise<string[]> =>
   await app.evaluate(() => [...((globalThis as unknown as { __loadStarts?: string[] }).__loadStarts ?? [])])
 
-it('opens the wallet page at orivon://wallet/send in a tab of its own when Send is pressed, and closes the popover', async () => {
+it('opens the wallet page at orivon://wallet/send in a tab of its own when Send is pressed, shows the Send view\'s To field there, and closes the popover', async () => {
   await withFixtures(async (fixtures) => {
     const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
     try {
       const popover = await openPopover(app, chrome)
       await popover.locator('.row[data-chain="nostr"]').waitFor()
       await recordLoadStarts(app)
-      const walletTabs = (): number => app.windows().filter((window) => window.url().startsWith('orivon://wallet') && !window.isClosed()).length
-      expect(walletTabs()).toBe(0)
+      const walletPages = (): Page[] => app.windows().filter((window) => window.url().startsWith('orivon://wallet') && !window.isClosed())
+      expect(walletPages()).toHaveLength(0)
       await popover.locator('.head [data-key="send"]').click()
       expect(await waitFor(async () => (await loadStarts(app)).includes('orivon://wallet/send'), 20_000), 'a tab began to load orivon://wallet/send').toBe(true)
-      expect(await waitFor(() => walletTabs() === 1, 20_000)).toBe(true)
+      expect(await waitFor(() => walletPages().length === 1, 20_000)).toBe(true)
       expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+      // The tab reads the Send view's own address and draws the view's To field: the button opens the form, not the wallet's first page.
+      const [tab] = walletPages() as [Page]
+      expect(tab.url()).toBe('orivon://wallet/send')
+      await tab.locator('#send-to').waitFor({ state: 'visible', timeout: 20_000 })
       // Nothing the popover could write reaches the address: the one load it asked for is main's own address for the word.
       expect((await loadStarts(app)).filter((address) => address.startsWith('orivon://wallet'))).toEqual(['orivon://wallet/send'])
     } finally {
