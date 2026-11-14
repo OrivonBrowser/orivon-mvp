@@ -20,6 +20,7 @@ import type { Confirmation, PaymentHold } from '../shell/confirm-sheet/ask-confi
 import type { ConfirmSpec } from '../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentBody, PaymentControl, PaymentFrame } from '../shell/confirm-sheet/payment-body.js'
 import type { ShellWindow } from '../shell/window-registry.js'
+import { ownSendPayer } from '../wallet/own-send-origin.js'
 import type { Payer } from './executors/executor.js'
 import type { OfferAccept, PayOffer } from './pay-offer.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } from './pay-sheet.js'
@@ -298,7 +299,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     const accept = acceptOf(route, offer)
     const first = route.legs[0]
     if (accept === undefined || first === undefined) return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
-    const payer: Payer = { origin, sender }
+    // A send made in the wallet page pays as the page and the one send, which is how the wallet's signature finds the send's entry: the sheet and the record of the gate name the page alone.
+    const payer: Payer = { origin: input.own === undefined ? origin : ownSendPayer(input.own.token), sender }
     const destinations: string[] = []
     for (const [at, leg] of route.legs.entries()) {
       const destination = at === route.legs.length - 1 ? destinationOf(accept, route) : await deps.ownAddress(leg.to, payer, signal)

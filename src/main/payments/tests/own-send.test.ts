@@ -10,7 +10,7 @@ const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const BTC_TO = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
 const assets = sendAssets(true)
 const asset = (id: string) => assets.find((candidate) => candidate.id === id) ?? (() => { throw new Error(id) })()
-const FACTS = { rows: [{ label: 'Account', value: TO }], cautions: [] }
+const FACTS = { rows: [{ label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
 type Answer = { status: string, receipt?: { accepted: number, txid?: string } }
 
@@ -26,6 +26,8 @@ function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>
     wait: vi.fn(async (origin: string, id: string, since?: string) => {
       waits.push({ origin, id, ...(since === undefined ? {} : { since }) })
       const next = queue.length > 1 ? queue.shift() : queue[0]
+      // As the gate's wait: a state that is not an end and has not moved is waited on, which is until the payment changes.
+      if (next !== undefined && next.status === since && !['paid', 'denied', 'failed'].includes(next.status)) return await new Promise<never>(() => {})
       return await Promise.resolve(next ?? { status: 'denied' })
     })
   } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
@@ -92,6 +94,46 @@ describe('begin', () => {
     ends.abort()
     expect(await w.door.begin(w.call({ ends: ends.signal }))).toEqual({ ok: false, reason: 'denied' })
     expect(w.requests.beginInternal).not.toHaveBeenCalled()
+  })
+})
+
+describe('expire', () => {
+  const grantOf = async (w: ReturnType<typeof setup>) => await w.begun[0]?.grant()
+
+  it('takes a send that is still being asked down with the words, which the gate reads on the grant it was given', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    const grant = await grantOf(w)
+    expect(began.expire('Look it up again.')).toBe(true)
+    expect(grant?.signal.aborted).toBe(true)
+    expect(grant?.signal.reason).toBe('Look it up again.')
+  })
+
+  it('leaves a send the person pressed Pay on to go on, and says it did', async () => {
+    const w = setup({ statuses: [{ status: 'paying' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    const grant = await grantOf(w)
+    expect(began.expire('Look it up again.')).toBe(false)
+    expect(grant?.signal.aborted).toBe(false)
+  })
+
+  it('leaves a send that already ended alone', async () => {
+    const w = setup({ statuses: [{ status: 'denied' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    expect(began.expire('Look it up again.')).toBe(false)
+  })
+
+  it('still ends the grant when the form ends the send itself, whatever the state', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const ends = new AbortController()
+    await w.door.begin(w.call({ ends: ends.signal }))
+    const grant = await grantOf(w)
+    ends.abort('The page left.')
+    expect(grant?.signal.aborted).toBe(true)
+    expect(grant?.signal.reason).toBe('The page left.')
   })
 })
 

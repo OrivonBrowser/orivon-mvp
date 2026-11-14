@@ -7,6 +7,8 @@ import type { SendAsset } from './send-assets.js'
 export interface OwnSendFacts {
   readonly rows: readonly ConfirmRow[]
   readonly cautions: readonly string[]
+  /** What main made for this one send: its payment carries it to the signature as part of the payer (`own-send-origin.ts`), and the send's entry in the book is found by it. */
+  readonly token: string
 }
 
 /**
@@ -27,7 +29,10 @@ export interface OwnSendCall {
   /** The recipient's account, in the one spelling of its coin. */
   readonly account: string
   readonly facts: OwnSendFacts
-  /** Aborts when the send must go away unconfirmed (its lookup ran out, its page went): the sheet is taken down and nothing is sent. */
+  /**
+   * Aborts when the send must go away unconfirmed (its page went): the sheet still asking is taken down and nothing is sent. Words given as the abort's reason are shown to the person
+   * on the page's tab; an abort with none says nothing.
+   */
   readonly ends: AbortSignal
 }
 
@@ -35,7 +40,16 @@ export interface OwnSendCall {
 export type OwnSendRefusal = 'invalid' | 'busy' | 'denied' | 'unavailable'
 
 export type OwnSendBegan =
-  | { readonly ok: true, readonly id: string, readonly ended: Promise<OwnSendEnd> }
+  | {
+      readonly ok: true
+      readonly id: string
+      readonly ended: Promise<OwnSendEnd>
+      /**
+       * Takes the send down with `words` shown to the person, when nobody has pressed Pay yet: true when it was taken down, false when it is being paid or ended (nothing changes then).
+       * One step, so the answer says what happened to the send, and a payment the person confirmed is never called one that was not.
+       */
+      readonly expire: (words: string) => boolean
+    }
   | { readonly ok: false, readonly reason: OwnSendRefusal }
 
 export interface OwnSends {

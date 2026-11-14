@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { PAYMENTS_PRINCIPAL } from '../../../broker/policy/principal.js'
 import type { ServedParties } from '../../standards/standard-router.js'
 import { placeOf } from '../asking-place.js'
+import { ownSendPayer } from '../own-send-origin.js'
 import { OWN_SEND_ORIGIN } from '../send-book.js'
 import { shellPlaces } from '../shell-places.js'
 
@@ -40,6 +41,13 @@ describe('the wallet page\'s tab, asked whether it is still where the own send w
     const detached = { isDestroyed: () => false, get mainFrame (): never { throw new Error('the frame was detached') } }
     expect(() => places.stillOnContents(detached, OWN_SEND_ORIGIN)).not.toThrow()
     expect(places.stillOnContents(detached, OWN_SEND_ORIGIN)).toBe(false)
+  })
+
+  it('is asked the same for a payment whose payer carries a send\'s token: the wallet page is where it was asked', () => {
+    const payer = ownSendPayer('send-token')
+    expect(places.stillOnContents(contentsAt('orivon://wallet/activity', 'orivon://wallet'), payer)).toBe(true)
+    expect(places.stillOnContents(contentsAt('orivon://settings', 'orivon://settings'), payer)).toBe(false)
+    expect(places.stillOnContents(contentsAt('https://evil.example/', 'orivon://wallet'), payer)).toBe(false)
   })
 
   it('is not made true for a web page by the page saying its origin is the wallet\'s', () => {

@@ -91,6 +91,9 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
       }
       const gone = new AbortController().signal
       if (call.ends.aborted) return { ok: false, reason: 'denied' }
+      // The send is taken down by its form (its page went) or by `expire`, which gives words: the grant ends with either, and carries the reason of the first.
+      const expiry = new AbortController()
+      const asking = AbortSignal.any([call.ends, expiry.signal])
       try {
         const { id } = await deps.requests.beginInternal({
           origin: OWN_SEND_ORIGIN,
@@ -102,11 +105,16 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           // The form's own right, ended by the form when the send must go (its lookup ran out, its page went).
           grant: async () => {
             if (call.ends.aborted) throw fail('closed', 'the send ended before it was asked')
-            return { signal: call.ends, release: () => {} }
+            return { signal: asking, release: () => {} }
           },
           abandoned: gone
         })
-        return { ok: true, id, ended: ended(id) }
+        const expire = (words: string): boolean => {
+          if (asking.aborted || deps.requests.read(OWN_SEND_ORIGIN, id).status !== 'asking') return false
+          expiry.abort(words)
+          return true
+        }
+        return { ok: true, id, ended: ended(id), expire }
       } catch (error) {
         return { ok: false, reason: refusalOf(error) }
       }

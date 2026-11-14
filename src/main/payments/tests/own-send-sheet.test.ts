@@ -21,9 +21,10 @@ const NAMED: OwnSendFacts = {
     { label: 'Answered by', value: 'Example names' },
     { label: 'Proof', value: 'Not proven' }
   ],
-  cautions: ['Not proven']
+  cautions: ['Not proven'],
+  token: 'send-token'
 }
-const TYPED: OwnSendFacts = { rows: [{ label: 'Account', value: TO }], cautions: [] }
+const TYPED: OwnSendFacts = { rows: [{ label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
 const facilitator = (id: string): Facilitator => ({ id, quote: vi.fn(async () => []) }) as unknown as Facilitator
 const services = (ids: readonly string[]): PlanServices => ({ facilitators: () => ids.map(facilitator) }) as unknown as PlanServices

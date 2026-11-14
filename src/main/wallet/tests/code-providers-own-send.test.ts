@@ -7,6 +7,7 @@ import { encodeAddress } from '../../../wallet/btc/btc-address.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { swapFixture } from '../../../wallet/btc/tests/swap-fixtures.js'
 import { MAX_CHIP } from '../../shell/confirm-sheet/confirm-spec.js'
+import { ownSendPayer } from '../own-send-origin.js'
 import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
 import type { PaidAsset, SendBook, SendEntry } from '../send-book.js'
 import { codeOf, ETH_ADDRESS_0, nextSheet, SITE, walletFixture } from './wallet-fixture.js'
@@ -25,28 +26,31 @@ const token = (to = PAYEE, contract = USDC, amount = 25_000_000n) => ({ to: cont
 
 const ROWS = [{ label: 'Paid to', value: 'alice.example' }, { label: 'Account', value: PAYEE }, { label: 'Proof', value: 'Not proven' }]
 const CAUTION = 'Not proven: Orivon could not check this account itself'
+/** What a send's entry is bound to, and the payer its payment carries to the signature. */
+const TOKEN = 'send-token'
+const PAYER = ownSendPayer(TOKEN)
 const ETHER: PaidAsset = { kind: 'ether', chainId: 1 }
 const USDC_ASSET: PaidAsset = { kind: 'token', chainId: 1, contract: USDC }
 /** An entry for the one ether the tests' `ether()` sends, an account the person typed; a test overrides what it varies. */
-const entry = (over: Record<string, unknown> = {}): SendEntry => ({ kind: 'typed', account: PAYEE, asset: ETHER, amount: ONE_ETHER, rows: ROWS, cautions: [CAUTION], ...over }) as SendEntry
+const entry = (over: Record<string, unknown> = {}): SendEntry => ({ kind: 'typed', token: TOKEN, account: PAYEE, asset: ETHER, amount: ONE_ETHER, rows: ROWS, cautions: [CAUTION], ...over }) as SendEntry
 /** The same with a name read again: the entry of a send to a name. */
 const named = (recheck: (signal: AbortSignal) => Promise<string | undefined>, over: Record<string, unknown> = {}): SendEntry => entry({ kind: 'name', recheck, ...over })
 /** The entry for the token transfer the tests' `token()` sends. */
 const usdc = (over: Record<string, unknown> = {}): SendEntry => entry({ asset: USDC_ASSET, amount: 25_000_000n, ...over })
 
-interface Held { readonly book: SendBook, readonly release: () => void }
+interface Held { readonly book: SendBook, readonly release: () => void, readonly entry: SendEntry | null }
 
 async function ready (made: SendEntry | null = entry()): Promise<WalletFixture & Held> {
   const book = createSendBook()
   const fixture = await walletFixture({ sends: book })
   fixture.auto.answer = 'confirm'
   const held = made === null ? undefined : book.hold(made)
-  return Object.assign(fixture, { book, release: held?.ok === true ? held.release : () => {} })
+  return Object.assign(fixture, { book, release: held?.ok === true ? held.release : () => {}, entry: made })
 }
 
 /** A signature as the payments ask for it on behalf of the wallet's own page: on the page's tab, or in the background. */
 const sign = async (fixture: WalletFixture, transaction: unknown, options: { onBehalfOf?: string, sender?: number, background?: true } = { background: true }): Promise<unknown> =>
-  await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'signTransaction', [transaction], { onBehalfOf: OWN_SEND_ORIGIN, ...options })
+  await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'signTransaction', [transaction], { onBehalfOf: PAYER, ...options })
 
 const shown = (fixture: WalletFixture, at = 0): string => JSON.stringify(fixture.sheets[at]?.spec.facts)
 
@@ -92,7 +96,7 @@ describe('an own send signing through the wallet, for Ether and a token', () => 
   it('signs for the main address the payments are given', async () => {
     const fixture = await ready()
     await sign(fixture, ether())
-    expect(await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: OWN_SEND_ORIGIN, background: true })).toEqual([ETH_ADDRESS_0])
+    expect(await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', 'getAddresses', [], { onBehalfOf: PAYER, background: true })).toEqual([ETH_ADDRESS_0])
   })
 })
 
@@ -126,7 +130,7 @@ describe('an own send the book does not hold', () => {
     const fixture = await ready()
     const typed = JSON.stringify({ types: { EIP712Domain: [{ name: 'name', type: 'string' }], Mail: [{ name: 'contents', type: 'string' }] }, primaryType: 'Mail', domain: { name: 'Shop' }, message: { contents: 'hi' } })
     for (const [fn, args] of [['signMessage', [new TextEncoder().encode('hello')]], ['signTypedData', [typed]], ['signTransaction', [{ ...ether(), data: hexToBytes('12345678') }]]] as const) {
-      expect(await codeOf(fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', fn, args, { onBehalfOf: OWN_SEND_ORIGIN, background: true })), fn).toBe('denied')
+      expect(await codeOf(fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'ETH_0_1', fn, args, { onBehalfOf: PAYER, background: true })), fn).toBe('denied')
     }
     const bare = await walletFixture()
     bare.auto.answer = 'confirm'
@@ -139,30 +143,65 @@ describe('an own send the book does not hold', () => {
   it('is denied when the call merely carries the payments name or the send origin, through the page door', async () => {
     const fixture = await ready()
     const tab = fixture.newTab(4)
-    expect(await codeOf(fixture.call('ETH_0_1', 'signTransaction', [ether()], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: OWN_SEND_ORIGIN, tab }))).toBe('denied')
-    expect(await codeOf(fixture.call('ETH_0_1', 'signTransaction', [ether()], { onBehalfOf: OWN_SEND_ORIGIN, tab }))).not.toBe('resolved')
-    expect(await codeOf(fixture.router.callInternal(NAMES_PRINCIPAL, 'ETH_0_1', 'signTransaction', [ether()], { onBehalfOf: OWN_SEND_ORIGIN, background: true }))).toBe('denied')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signTransaction', [ether()], { caller: PAYMENTS_PRINCIPAL, onBehalfOf: PAYER, tab }))).toBe('denied')
+    expect(await codeOf(fixture.call('ETH_0_1', 'signTransaction', [ether()], { onBehalfOf: PAYER, tab }))).not.toBe('resolved')
+    expect(await codeOf(fixture.router.callInternal(NAMES_PRINCIPAL, 'ETH_0_1', 'signTransaction', [ether()], { onBehalfOf: PAYER, background: true }))).toBe('denied')
     expect(fixture.sheets).toEqual([])
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 })
 
 describe('an own send that was signed', () => {
-  it('tells its holder once the key signed it, so that the entry is let go', async () => {
-    const signed = vi.fn()
-    const fixture = await ready(entry({ signed }))
+  it('is signed again under the same entry: a payment tried again after its executor failed is not denied', async () => {
+    const fixture = await ready()
     expect(await sign(fixture, ether())).toBeInstanceOf(Uint8Array)
-    expect(signed).toHaveBeenCalledTimes(1)
+    expect(fixture.book.holds(fixture.entry as SendEntry)).toBe(true)
+    expect(await sign(fixture, ether())).toBeInstanceOf(Uint8Array)
   })
 
-  it('tells its holder nothing when the send was not signed: a rejected sheet, or a recheck that stopped it', async () => {
-    const signed = vi.fn()
-    const rejected = await ready(entry({ signed }))
+  it('leaves the entry held when the send was not signed: a rejected sheet, or a recheck that stopped it', async () => {
+    const rejected = await ready()
     rejected.auto.answer = 'reject'
     expect(await codeOf(sign(rejected, ether()))).toBe('denied')
-    const stopped = await ready(named(async () => 'Nothing was sent.', { signed }))
+    expect(rejected.book.holds(rejected.entry as SendEntry)).toBe(true)
+    const stopped = await ready(named(async () => 'Nothing was sent.'))
     expect(await codeOf(sign(stopped, ether()))).toBe('denied')
-    expect(signed).not.toHaveBeenCalled()
+    expect(stopped.book.holds(stopped.entry as SendEntry)).toBe(true)
+  })
+})
+
+describe('an own send is signed for its own payment alone', () => {
+  it('is denied for the wallet page\'s bare origin, which carries no send\'s token', async () => {
+    const fixture = await ready()
+    expect(await codeOf(sign(fixture, ether(), { onBehalfOf: OWN_SEND_ORIGIN, background: true }))).toBe('denied')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('is denied for the payment of another send that pays the same account, the same asset and the same amount', async () => {
+    const fixture = await ready()
+    expect(await codeOf(sign(fixture, ether(), { onBehalfOf: ownSendPayer('another-send'), background: true }))).toBe('denied')
+    expect(fixture.sheets).toEqual([])
+    expect(fixture.operate).not.toHaveBeenCalled()
+  })
+
+  it('is denied for a payment whose send let go of its entry, though another send holds the same terms', async () => {
+    const fixture = await ready()
+    fixture.release()
+    const second = fixture.book.hold(entry({ token: 'second-send' }))
+    expect(second.ok).toBe(true)
+    expect(await codeOf(sign(fixture, ether()))).toBe('denied')
+    expect(fixture.operate).not.toHaveBeenCalled()
+    expect(await sign(fixture, ether(), { onBehalfOf: ownSendPayer('second-send'), background: true })).toBeInstanceOf(Uint8Array)
+  })
+
+  it('is asked as the wallet page whichever send it is: the sheet names the page, never a token', async () => {
+    const fixture = await ready()
+    const tab = fixture.newTab(4, OWN_SEND_ORIGIN)
+    await sign(fixture, ether(), { sender: 4 })
+    expect(fixture.sheets[0]?.contents).toBe(tab)
+    expect(fixture.sheets[0]?.spec.asker).toEqual({ kind: 'internal', label: 'Your wallet' })
+    expect(JSON.stringify(fixture.sheets[0]?.spec)).not.toContain(TOKEN)
   })
 })
 
@@ -257,7 +296,7 @@ describe('an own send bound to the asset, the chain and the amount of its entry'
 })
 
 describe('an own send on a code that is no send', () => {
-  const own = { onBehalfOf: OWN_SEND_ORIGIN, background: true as const }
+  const own = { onBehalfOf: PAYER, background: true as const }
   const nostr = async (fixture: WalletFixture, fn: string, args: readonly unknown[]): Promise<unknown> =>
     await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'NOSTR_0_1', fn, args, own)
 
@@ -399,7 +438,7 @@ describe('an own send of Bitcoin', () => {
   const change = { script: ownScript(BIP84(0, 1), 'p2wpkh'), amount: 9_000n, path: BIP84(0, 1) }
   const payment = (to: Uint8Array = outside) => buildPsbt([spend], [{ script: to, amount: 90_000n }, change]).bytes
   const signBtc = async (fixture: WalletFixture, psbt: Uint8Array): Promise<unknown> =>
-    await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'BTC_0_1', 'signTransaction', [psbt], { onBehalfOf: OWN_SEND_ORIGIN, background: true })
+    await fixture.router.callInternal(PAYMENTS_PRINCIPAL, 'BTC_0_1', 'signTransaction', [psbt], { onBehalfOf: PAYER, background: true })
   const bitcoinEntry = (over: Record<string, unknown> = {}): SendEntry => entry({ asset: { kind: 'bitcoin' }, amount: 90_000n, account: OUTSIDE_ADDRESS, rows: [{ label: 'Account', value: OUTSIDE_ADDRESS }], ...over })
 
   it('signs a payment the book holds, the change being the wallet\'s own, and shows the entry\'s rows and caution', async () => {

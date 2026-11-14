@@ -148,6 +148,9 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     grant.release()
     if (result.kind === 'closed') {
       records.move(record, 'denied')
+      // A send taken down while it was asked, by one who gave words, tells the person why the sheet went. Nothing waits on the person's Close.
+      const why = own !== undefined && !watch.left.aborted && typeof grant.signal.reason === 'string' ? grant.signal.reason : undefined
+      if (why !== undefined) deps.notify(tab, record.origin, why).catch((error: unknown) => { log(`[pay] the person could not be told why a send was taken down: ${error instanceof Error ? error.message : String(error)}`) })
       return
     }
     records.move(record, 'paying')

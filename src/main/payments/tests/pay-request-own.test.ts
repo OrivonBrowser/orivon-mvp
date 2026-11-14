@@ -12,7 +12,7 @@ import type { PaymentEnd, PaymentSheetResult } from '../pay-sheet.js'
 const SITE = 'https://shop.example'
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const REQUEST: PaymentRequest = { amount: { value: '0.5', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: TO }] }
-const FACTS: OwnSendFacts = { rows: [{ label: 'Account', value: TO }], cautions: [] }
+const FACTS: OwnSendFacts = { rows: [{ label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
 const tick = async (): Promise<void> => { await new Promise((resolve) => setImmediate(resolve)); await new Promise((resolve) => setImmediate(resolve)) }
 
@@ -22,6 +22,7 @@ function setup (over: { showsWallet?: boolean } = {}) {
   const shown: Array<{ origin: string, own?: OwnSendFacts, unprotected: boolean, signal: AbortSignal }> = []
   const opened: Array<(result: PaymentSheetResult) => void> = []
   const trust = { reads: 0 }
+  const notices: Array<{ origin: string, words: string }> = []
   const listeners = new Set<() => void>()
   const wallet = { shows: over.showsWallet !== false }
   const requests = createPayRequests({
@@ -37,7 +38,7 @@ function setup (over: { showsWallet?: boolean } = {}) {
         return await new Promise<PaymentSheetResult>((resolve) => { opened.push(resolve) })
       })
     },
-    notify: async () => {},
+    notify: async (_tab, origin, words) => { notices.push({ origin, words }) },
     privateSession: false,
     now: () => 1_800_000_000_000,
     randomId: () => 'pay_1',
@@ -52,7 +53,7 @@ function setup (over: { showsWallet?: boolean } = {}) {
     grant: async () => { const grant = { signal: never, release: vi.fn() } satisfies PayGrant; grants.push(grant); return grant },
     abandoned: never, ...over
   })
-  return { tab, input, shown, opened, trust, listeners, wallet, requests, own, read, grants, never }
+  return { tab, input, shown, opened, trust, notices, listeners, wallet, requests, own, read, grants, never }
 }
 
 describe('an own send at the gate', () => {
@@ -109,6 +110,49 @@ describe('an own send at the gate', () => {
     w.opened[0]?.({ kind: 'closed' })
     await tick()
     expect(await w.requests.status({ origin: OWN_SEND_ORIGIN, id, abandoned: new AbortController().signal })).toEqual({ status: 'denied' })
+  })
+
+  it('says why a send was taken down while it was asked, when whoever took it down gave words: the person reads them on the tab', async () => {
+    const w = setup()
+    const ends = new AbortController()
+    const { id } = await w.own({ grant: async () => ({ signal: ends.signal, release: vi.fn() }) })
+    await tick()
+    ends.abort('This name was looked up too long ago: look it up again.')
+    expect(w.shown[0]?.signal.aborted).toBe(true)
+    w.opened[0]?.({ kind: 'closed' })
+    await tick()
+    expect(w.notices).toEqual([{ origin: OWN_SEND_ORIGIN, words: 'This name was looked up too long ago: look it up again.' }])
+    expect(await w.requests.status({ origin: OWN_SEND_ORIGIN, id, abandoned: new AbortController().signal })).toEqual({ status: 'denied' })
+  })
+
+  it('says nothing of a send taken down with no words (its page left), nor of one the person closed', async () => {
+    const left = setup()
+    const ends = new AbortController()
+    await left.own({ grant: async () => ({ signal: ends.signal, release: vi.fn() }) })
+    await tick()
+    ends.abort()
+    left.opened[0]?.({ kind: 'closed' })
+    await tick()
+    expect(left.notices).toEqual([])
+    const closed = setup()
+    await closed.own()
+    await tick()
+    closed.opened[0]?.({ kind: 'closed' })
+    await tick()
+    expect(closed.notices).toEqual([])
+  })
+
+  it('does not tell a send that was confirmed before its words came: the payment goes on', async () => {
+    const w = setup()
+    const ends = new AbortController()
+    const { id } = await w.own({ grant: async () => ({ signal: ends.signal, release: vi.fn() }) })
+    await tick()
+    w.opened[0]?.({ kind: 'confirmed', completion: new Promise<PaymentEnd>(() => {}) })
+    await tick()
+    ends.abort('Look it up again.')
+    await tick()
+    expect(w.notices).toEqual([])
+    expect(await w.requests.status({ origin: OWN_SEND_ORIGIN, id, abandoned: new AbortController().signal })).toEqual({ status: 'paying' })
   })
 
   it('is a payment of orivon://wallet alone: a site cannot read its status', async () => {

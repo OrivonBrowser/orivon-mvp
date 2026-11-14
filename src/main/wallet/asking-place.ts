@@ -11,7 +11,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { AGENT_SHOWN } from '../builtin-agent/shown-origin.js'
 import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ServedParties } from '../standards/standard-router.js'
-import { OWN_SEND_ORIGIN } from './send-book.js'
+import { OWN_SEND_ORIGIN, ownSendRootOf } from './own-send-origin.js'
 
 export interface PlaceDeps {
   /** The web contents with this id, as the router recorded it for a chain, or undefined when there are none now. */
@@ -27,8 +27,11 @@ export type Place =
 
 const NONE: Place = { kind: 'none' }
 
-/** The principal whose request the whole chain serves: the page's site, or the integration that started it. */
-export const rootOf = (parties: ServedParties): string => parties.onBehalfOf ?? parties.caller
+/** Who the chain's payment is for, as the caller named it: for a send made in the wallet page the page and the send's token (`own-send-origin.ts`). */
+export const payerOf = (parties: ServedParties): string => parties.onBehalfOf ?? parties.caller
+
+/** The principal whose request the whole chain serves: the page's site, or the integration that started it; the wallet page for every send it made, whichever send. */
+export const rootOf = (parties: ServedParties): string => ownSendRootOf(payerOf(parties))
 
 /** Whether the call is one of main's own payments, made for the send the person started in the wallet's page: the one root that is no principal. */
 export const isOwnSend = (parties: ServedParties): boolean => parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true && rootOf(parties) === OWN_SEND_ORIGIN

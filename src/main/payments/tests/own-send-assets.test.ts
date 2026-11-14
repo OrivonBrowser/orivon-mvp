@@ -41,7 +41,7 @@ async function throughTheDoor (asset: SendAsset, amount: string): Promise<{ read
     log: () => {}
   })
   const door = createOwnSends({ requests, now: () => NOW, stillOn: () => true, log: () => {} })
-  const began = await door.begin({ tab, asset, amount, account: asset.kind === 'bitcoin' ? BTC_TO : TO, facts: { rows: [], cautions: [] }, ends: new AbortController().signal })
+  const began = await door.begin({ tab, asset, amount, account: asset.kind === 'bitcoin' ? BTC_TO : TO, facts: { rows: [], cautions: [], token: 'send-token' }, ends: new AbortController().signal })
   if (!began.ok) return { refused: began.reason }
   await tick()
   const [first] = shown

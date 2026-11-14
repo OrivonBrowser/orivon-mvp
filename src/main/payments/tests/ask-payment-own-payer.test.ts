@@ -1,0 +1,45 @@
+// Who pays a send made in the wallet page: the page and the one send. The sheet and the gate name the page; the runner is handed the page and the send's token as the payer, so that the
+// signature its payment asks for is found for that payment's send alone.
+import { describe, expect, it } from 'vitest'
+import type { Facilitator } from '../../../payments/facilitator.js'
+import { DIRECT_TRANSFER_ID } from '../../../payments/facilitators/direct-transfer.js'
+import type { QuotedLeg } from '../../../payments/types.js'
+import { ownSendPayer } from '../../wallet/own-send-origin.js'
+import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
+import { NOW, ETH, USDC, asked, setup } from './ask-payment-rig.js'
+import type { Opened } from './ask-payment-rig.js'
+
+const direct: Facilitator = {
+  id: DIRECT_TRANSFER_ID,
+  origin: 'https://direct.example',
+  mechanisms: ['transfer'],
+  serves: (from, to) => from.asset === 'USDC' && to.asset === 'USDC',
+  quote: async (request) => [{
+    from: request.from, to: request.to, mechanism: 'transfer', input: request.amount, output: request.amount, fee: { asset: ETH, amount: 1_000n },
+    expiresAt: NOW + 3_600_000, duration: { expected: 60, worst: 600 }, custody: 'none', whoCanStop: ['nobody'], ifItFails: 'nothing leaves your wallet'
+  } satisfies QuotedLeg],
+  prepare: async (leg) => ({ input: leg.input, output: leg.output, fee: leg.fee, target: leg.target ?? '0xvault' })
+}
+
+const held = [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 18n }]
+
+describe('the payer of a send made in the wallet page', () => {
+  it('is the wallet page and the send\'s token, and the sheet is named for the page alone', async () => {
+    const made = setup({ origin: OWN_SEND_ORIGIN, own: { rows: [], cautions: [], token: 'send-token' }, held, only: () => [direct] })
+    const { result, pay } = await asked(made)
+    expect(made.opens[0]?.spec.asker).toEqual({ kind: 'internal', label: 'Your wallet' })
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    expect(made.begun[0]?.payer).toEqual({ origin: ownSendPayer('send-token'), sender: 7 })
+  })
+
+  it('is the page\'s origin as it was for a payment a site asked for, which carries no token', async () => {
+    const made = setup({ held: [{ asset: USDC, balance: 25_000_000n }, { asset: ETH, balance: 10n ** 18n }], only: () => [{ ...direct, id: 'dex-a' }] })
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await result
+    expect(made.begun[0]?.payer.origin).not.toContain('#')
+  })
+})
