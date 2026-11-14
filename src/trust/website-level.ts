@@ -29,15 +29,29 @@ export interface SourceCap {
   readonly rated: boolean
   /** Who rated it, when someone did. */
   readonly by?: string
+  /** The first Web3 Score provider is still being asked how well the source is rated: the cap is `UNRATED_SOURCE_LEVEL` for now and asking again soon may lift it. Only set with `rated` false. */
+  readonly pending?: boolean
 }
 
-/** The level an installed source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
+/** The level a source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
 export const UNRATED_SOURCE_LEVEL: ScoreLevel = 2
+
+/** Whether the source's level is below what a page can reach, so the cap lowers some page: a source rated Level 4 lends a page its whole level and caps nothing. */
+export const sourceCapBinds = (cap: SourceCap): boolean => cap.level < 4
 
 /** The sentence that says why a page shows less than its own level. */
 export function sourceCapNote (cap: SourceCap): string {
+  if (cap.pending === true) return `Level ${String(cap.level)} for now: still asking the Web3 Score provider how well ${cap.source}, which loaded this page, is rated.`
   const rating = cap.rated ? `rated Level ${String(cap.level)}` : 'not rated by any Web3 Score provider'
   return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which is ${rating}.`
+}
+
+/** What the Web3 Score providers say of the source that loaded a page, whether or not it lowers that page: the evidence beside the level, never part of it. */
+export function sourceRatingLine (cap: SourceCap): string {
+  if (cap.pending === true) return `Still asking the Web3 Score provider how well ${cap.source} is rated.`
+  if (!cap.rated) return `${cap.source} is not rated by any Web3 Score provider, so a page it serves shows at most Level ${String(cap.level)}.`
+  const by = cap.by === undefined ? '' : ` by ${cap.by}`
+  return cap.level >= 4 ? `${cap.source} is rated Level 4${by}, so it lowers no page it serves.` : `${cap.source} is rated Level ${String(cap.level)}${by}, so a page it serves shows at most Level ${String(cap.level)}.`
 }
 
 /** The level to show: the override when one exists, then a provider's judged
@@ -55,7 +69,7 @@ export function displayedLevel (observed: ObservedLevel, override: ScoreLevel | 
 }
 
 /** What a `.eth` site's content is known by: a CID (`cid`), a DDOC hash tree (`tree`, the bundle hash), the identity a source reported (`identity`) or only a web server (`server`). */
-export type ContentEvidence = CidEvidence | TreeEvidence | IdentityEvidence | ServerEvidence
+export type ContentEvidence = CidEvidence | TreeEvidence | IdentityEvidence | ServerEvidence | ServedEvidence
 
 /** A `.eth` site's content, as the verifier served it now or as an installed app's pin recorded it. */
 export interface CidEvidence {
@@ -99,9 +113,23 @@ export interface ServerEvidence {
   readonly protected: boolean
 }
 
+/**
+ * A page an integration served for an address of a scheme it claims (`<scheme>://<name>`): no hash covers its bytes, so Orivon observes Level 2 for the
+ * answers' shape and bounds, and the page is known by its address. What vouches for the bytes is the integration, which a Web3 Score provider judges.
+ */
+export interface ServedEvidence {
+  readonly source: 'live'
+  /** `<scheme>://<name>`, the name in the integration's own spelling. */
+  readonly address: string
+  /** The integration that served it, by the name the person reads it under. */
+  readonly integration: string
+  /** What the integration said one load of the page reads (a block, a version, a root), when it said. */
+  readonly identity?: string
+}
+
 /** Whether the evidence names the content outright, by a CID or a hash tree, so that it is the same files wherever they are served from. */
 export function isContentAddressed (content: ContentEvidence | undefined): boolean {
-  return content !== undefined && !('server' in content)
+  return content !== undefined && !('server' in content) && !('address' in content)
 }
 
 /**
@@ -109,7 +137,7 @@ export function isContentAddressed (content: ContentEvidence | undefined): boole
  * content that is neither (an Arweave transaction `arw`, a torrent's SHA-256 multihash `btmh` or its older
  * SHA-1 info-hash `btih`, or the pointer of an EthFS file `ethfs`).
  */
-export type AssessableKind = 'cid' | 'bundle-hash' | 'arw' | 'btmh' | 'btih' | 'ethfs'
+export type AssessableKind = 'cid' | 'bundle-hash' | 'arw' | 'btmh' | 'btih' | 'ethfs' | 'address'
 
 export interface Assessable {
   readonly kind: AssessableKind
@@ -149,6 +177,10 @@ function serverLevel (content: ServerEvidence): { level: ObservedLevel, because:
   return { level: 1, because: content.protected ? base : `${base} It is loaded over plain HTTP, so anyone on the network path could also change it.` }
 }
 
+function servedLevel (content: ServedEvidence): { level: ObservedLevel, because: string } {
+  return { level: 2, because: `${content.integration} served this page for ${content.address}. Orivon checked the shape and bounds of every answer and set the page's security headers; the bytes are the integration's word, so the Web3 Score of the integration is what vouches for them.` }
+}
+
 function hostedLevel (ddoc: DdocVerdict, servedFromPin: boolean): { level: ObservedLevel, because: string } {
   switch (ddoc.status) {
     case 'verified': return servedFromPin
@@ -173,6 +205,7 @@ export function websiteLevel (content: ContentEvidence | undefined, ddoc: DdocVe
     return { ...hostedLevel(ddoc, servedFromPin), assessable: bundleHash !== undefined ? { kind: 'bundle-hash', value: bundleHash } : undefined }
   }
   if ('server' in content) return { ...serverLevel(content), assessable: undefined }
+  if ('address' in content) return { ...servedLevel(content), assessable: { kind: 'address', value: content.address } }
   if ('identity' in content) return { ...contentLevel(content), assessable: assessableOf(content.identity) }
   return { ...contentLevel(content), assessable: 'tree' in content ? { kind: 'bundle-hash', value: content.tree } : { kind: 'cid', value: content.cid } }
 }

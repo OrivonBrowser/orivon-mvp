@@ -1,6 +1,7 @@
 // One icon per line of the Integrations sidebar, and the mark Settings' own sidebar gives the section. Built like every
 // icon of these pages (`icons.ts`): the shared primitives, 24x24, stroke `currentColor`, class `icon`, never innerHTML. The
 // glyphs not already in `icons.ts` or `grant-icons.ts` are lucide's (ISC licence, https://lucide.dev), path data ported by hand.
+import { globeIcon } from './globe-icon.js'
 import { networkIcon, shieldCheckIcon } from './grant-icons.js'
 import { icon } from './icons.js'
 import { circle, line, path, rect } from './svg-primitives.js'
@@ -82,3 +83,6 @@ export const networkTreeIcon: () => SVGSVGElement = classed(networkIcon)
 
 /** A shield with a tick: the verdict of a Web3 Score provider. */
 export const shieldTickIcon: () => SVGSVGElement = classed(shieldCheckIcon)
+
+/** The globe: the address schemes a protocol integration opens. */
+export const protocolIcon: () => SVGSVGElement = classed(globeIcon)

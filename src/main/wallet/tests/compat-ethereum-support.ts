@@ -10,7 +10,7 @@ import type { WalletUnavailable } from '../wallet-notice.js'
 export const ORIGIN = 'https://dapp.example'
 export const MINE = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'
 export const OTHER = '0x1111111111111111111111111111111111111111'
-export const GROUPS: Record<string, readonly string[]> = { ETH_0_1: ['addresses', 'sign'], ETH_NET_0_1_READONLY: ['read'], ETH_NET_0_1: ['read', 'broadcast'] }
+export const GROUPS: Record<string, readonly string[]> = { ETH_0_1: ['addresses', 'sign', 'series'], ETH_NET_0_1_READONLY: ['read'], ETH_NET_0_1: ['read', 'broadcast'] }
 export const SIGNATURE = new Uint8Array(65).fill(0xab)
 export const RAW = new Uint8Array([2, 1, 2, 3])
 export const HASH = `0x${'cd'.repeat(32)}`

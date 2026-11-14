@@ -4,8 +4,8 @@
 import { parseUsage } from '../../builtin-agent/usage-cookie.js'
 import { resolveVerifiedBundle } from '../../loader/serve/serve.js'
 import type { AgentExportCounts, BuiltInAgentReading } from '../diagnostics/builtin-agent-reading.js'
-import type { EmbeddedBundle } from './assemble.js'
-import { embeddedStorage } from './bundle-storage.js'
+import type { EmbeddedBundle } from '../shipped-bundle/assemble.js'
+import { embeddedStorage } from '../shipped-bundle/storage.js'
 
 export { parseUsage }
 

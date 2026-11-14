@@ -40,13 +40,17 @@ export function groupRowsOf (declaration: Integration, planned: readonly Planned
   }))
 }
 
-/** `granted` with `groups` the groups of `use`: those the module lists in its order, then any other the record held. A code left with none is left out, as an install leaves it. */
+/**
+ * `granted` with `groups` the groups of `use`: those the module lists in its order, then any other the record held. A code the record held and the person switched
+ * fully off stays, with no group, so that it reads as offered and switched off and never as a code that was never granted; a code the record never held stays out.
+ */
 export function withUseGroups (granted: readonly GrantedUse[], use: PlannedUse, groups: readonly string[]): readonly GrantedUse[] {
   const listed = use.groups.map((group) => group.id)
   const ordered = [...listed.filter((id) => groups.includes(id)), ...groups.filter((id) => !listed.includes(id))]
-  if (ordered.length === 0) return granted.filter((each) => each.code !== use.code)
+  const held = granted.some((each) => each.code === use.code)
+  if (ordered.length === 0 && !held) return granted
   const next: GrantedUse = { code: use.code, groups: ordered }
-  return granted.some((each) => each.code === use.code) ? granted.map((each) => each.code === use.code ? next : each) : [...granted, next]
+  return held ? granted.map((each) => each.code === use.code ? next : each) : [...granted, next]
 }
 
 /** What the broker is told when the person switches one group. */

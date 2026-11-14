@@ -73,8 +73,7 @@ have to be rewritten? It is a measure of where care is worth spending.
 | [`src/payments/`](src/payments/) | The route planner for a payment: the legs facilitators offer for an asset pair and an amount, how they compose into routes, a route's weakest-leg score, the rules a person sets per payment type, and the ranking | **No.** Pure data and decisions over injected quoters, imports only `src/wallet/`'s pure modules |
 | [`src/main/`](src/main/) | Window, tabs, consent dialogs, permissions, app install, subsystem registry | **Entirely** |
 | [`src/protocols/esplora/`](src/protocols/esplora/) | The client of the Esplora explorer API (mempool.space, blockstream.info): reads that fail over, a broadcast sent once | **No** |
-| [`src/main/network-nodes/`](src/main/network-nodes/) | The built-in network nodes the main process runs under their own route identity: the Bitcoin node over Esplora, the THORChain node over THORNode and the Lightning node over Boltz, each labelled Connection L1 | **Partly:** only `main-nodes.ts` touches Electron |
-| [`src/main/network-nodes/`](src/main/network-nodes/) | The built-in network nodes the main process runs under their own route identity: the Bitcoin node over Esplora, labelled Connection L1, and the Chainlink prices that read the ether and bitcoin dollar feeds through the person's Ethereum node, labelled with that node's level | **Partly:** only `main-nodes.ts` touches Electron |
+| [`src/main/network-nodes/`](src/main/network-nodes/) | The built-in network nodes the main process runs under their own route identity: the Bitcoin node over Esplora, the THORChain node over THORNode and the Lightning node over Boltz, each labelled Connection L1, and the Chainlink prices that read the ether and bitcoin dollar feeds through the person's Ethereum node, labelled with that node's level | **Partly:** only `main-nodes.ts` touches Electron |
 | [`src/main/standards/`](src/main/standards/) | The registry of Standard boundary modules this process uses (the official ones, and those integrations bring) and the decoders compiled into the browser, by id | **Partly:** the registry and the decoders are plain TypeScript; only where they are wired into the main process relies on Electron |
 | [`src/main/dashboard/`](src/main/dashboard/) | Which page a new tab opens: Orivon's own, or the dashboard an integration offers, served from the files the person accepted in a sealed session of its own; and `INTEGRATION_LIST_0_1`, the list of what is installed | **Partly:** the choice, the service, the question and the list are plain TypeScript; the session relies on Electron |
 | [`src/main/integration-host/`](src/main/integration-host/) | The sealed hidden host of one hosted integration declaration: its session, which serves only the integration's own pinned bundle and lets nothing leave, and its offscreen view | **Partly:** the handler, the seal's decision and the partition name are plain TypeScript; the session, the view and the request hooks rely on Electron |
@@ -146,9 +145,12 @@ typing or linking either `ipfs://<name>` or `ipns://<name>` opens the name's own
 ([`ADR-0038`](docs/decisions/ADR-0038-an-address-scheme-is-shown-as-itself-and-served-over-https.md)).
 The address bar and every consent surface read `ipfs://<cid>/`; the page runs at
 `https://<cid>.ipfs.orivon/`, an ordinary https origin the same verifier serves. Every address
-scheme shares the `.orivon` suffix, routed once at launch. Registering a protocol while Orivon runs
-is not part of this build; the shared suffix is what would let one route with no restart. Each protocol is registered through one function over data the shell can read
-([`src/protocols/README.md`](src/protocols/README.md) says how to add one).
+scheme shares the `.orivon` suffix, routed once at launch, so a scheme added while Orivon runs needs no
+route of its own. The schemes the browser ships are registered through one function over data the shell can read;
+the schemes `protocol` integrations claim join the same table while the browser runs and leave it when the
+integration is turned off or removed, and every part that reads the table (the address bar, links, history,
+the verifier host) follows it live
+([`src/protocols/README.md`](src/protocols/README.md) says how to add either).
 
 **An allowed app runs where a website at its address runs**
 ([`ADR-0108`](docs/decisions/ADR-0108-an-allowed-web3-site-runs-where-websites-run-and-its-kept-copy-is-served-there-through-the-verifier.md)).

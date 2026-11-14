@@ -706,7 +706,7 @@ bisecting the amount.
   refused, rejects `'denied'` and opens no sheet. `orivon.use('PAY_0_1')` resolves `null` whatever the person
   granted: payments are asked through `orivon.pay` alone.
 - Rejects `'invalid'` for a request that breaks the shape above, a unit the browser does not list, a code it has no
-  address form for, or an address that is not in its chain's form; `'limit'` while the same tab's earlier payment still has its sheet open;
+  address form for, an address that is not in its chain's form, or the Ethereum zero address as a payee; `'limit'` while the same tab's earlier payment still has its sheet open;
   `'unavailable'` for a caller that cannot be shown a sheet at all, decided before anything about the person is
   read.
 - A payment the person confirmed that does not complete ends `'failed'`, and `done` rejects `'unreachable'` with one
@@ -777,6 +777,9 @@ key, grant or chain of its own, and gives a page nothing `orivon.use` would not.
 | `personal_sign`, `eth_signTypedData_v4` | Error 4100 unless the address is the one the origin was given; asks once for `ETH_0_1` `sign`; the confirmation sheet draws on every call |
 | `eth_sendTransaction` | As a signature, and asks for `ETH_NET_0_1` `broadcast` in the same question; the signed bytes are sent once, and only if the page still waits |
 | `wallet_switchEthereumChain` | `null` for mainnet, error 4902 for any other chain: the codes name no other network |
+| `wallet_sendCalls` (EIP-5792) | A batch that does not require atomicity runs as a series of `ETH_0_1`'s `series` group: the same error 4100 for a `from` the origin was not given, one question for the `series` group, one sheet that lists every call, and every call sent after the one before is in a block. Answers `{ id }`: the id the site gave, or one the browser made. Refused before any question: atomic (5760), another chain than the browser's (5710), a capability not marked `optional` (5700), more than eight calls (5740), a site id still in use (5720), and a call with no `to` (-32602) |
+| `wallet_getCallsStatus`, `wallet_showCallsStatus` | The batch the id names, for the origin that sent it and no other (5730 for any other id): status 100 while it goes on, 200 when every call succeeded, 500 or 600 when one reverted, 600 when it stopped after calls that succeeded, 400 when it stopped with none in a block; `atomic` is false and the receipts are the node's, in the order of the calls. `wallet_showCallsStatus` is error 4200 |
+| `wallet_getCapabilities` (EIP-5792) | `atomic` is `unsupported` for mainnet; error 4100 unless the origin holds the address it asks about |
 | `eth_blockNumber`, `eth_getBalance`, `eth_call`, `eth_estimateGas`, `eth_getTransactionCount`, `eth_getCode`, `eth_getTransactionReceipt`, `eth_getTransactionByHash`, `eth_getLogs`, `eth_gasPrice`, `eth_maxPriorityFeePerGas`, `eth_feeHistory`, `eth_getBlockByNumber` | Error 4100 until the origin is connected; then a read under `ETH_NET_0_1_READONLY`, answered as a node answers (a revert is error 3 with its data; a log range past the module's limit is -32005; `pending` reads as `latest`; transactions of a block are hashes) |
 | `eth_sign`, `eth_signTransaction`, `wallet_addEthereumChain`, `wallet_watchAsset`, `eth_subscribe` | Error 4200 |
 | any other method | Error -32601 |

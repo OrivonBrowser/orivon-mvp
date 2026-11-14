@@ -8,7 +8,9 @@ import { RECORD_TYPES, recordTypeDefinition } from '../record-types/index.js'
 // test:changed reads src/protocols/ens/record-keys.ts
 
 const DIRECTORY = join(import.meta.dirname, '../record-types')
-const SITE_RECORDS = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http']
+const SITE_RECORDS = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http']
+/** The one record type whose ENS key is not `content.<type>`: ERC-6821 names it. */
+const OWN_KEYS: Readonly<Record<string, string>> = { web3: 'contentcontract' }
 const forms = (recordType: string, identifier: string) => matchIdentifier(recordTypeDefinition(recordType) ?? { format: 'orivon-record-type/1', recordType, identifierForms: [] }, identifier)
 
 const IPFS_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -34,7 +36,7 @@ describe('the record types Orivon defines', () => {
   const keys = join(import.meta.dirname, '../../protocols/ens/record-keys.ts')
   it.skipIf(!existsSync(keys))('every record type has its key in the one ENS constant', async () => {
     const { RECORD_KEYS } = await import(/* @vite-ignore */ keys) as { RECORD_KEYS: Record<string, string> }
-    for (const recordType of SITE_RECORDS) expect(RECORD_KEYS[recordType], recordType).toBe(`content.${recordType}`)
+    for (const recordType of SITE_RECORDS) expect(RECORD_KEYS[recordType], recordType).toBe(OWN_KEYS[recordType] ?? `content.${recordType}`)
   })
 
   it('every definition is valid as it stands', () => {
@@ -79,6 +81,14 @@ describe('identifiers a source may report', () => {
       expect(forms('ethfs', refused), refused).toBeNull()
     }
     expect(forms('magnet', `ethfs:${pointer}`)).toBeNull()
+  })
+
+  it('web3 reports the contract and the block a page was read at, under the chain of ERC-3770, and only on Ethereum', () => {
+    const address = 'ab'.repeat(20)
+    expect(forms('web3', `eip155:1:${address}@19000000`)?.fixedByRecord).toBe(false)
+    for (const refused of [`eip155:10:${address}@1`, `eip155:1:0x${address}@1`, `eip155:1:${address.toUpperCase()}@1`, `eip155:1:${address}`, `eip155:1:${address}@`, `eip155:1:${address.slice(1)}@1`, `eip155:1:${address}@${'1'.repeat(17)}`, `ethfs:${address}`, `1:${address}@1`]) {
+      expect(forms('web3', refused), refused).toBeNull()
+    }
   })
 
   it('https and http report an identity only when a DDOC record anchors it, and the record does not fix it', () => {

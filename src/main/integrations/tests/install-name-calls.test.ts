@@ -3,8 +3,12 @@ import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration, NameCallContract } from '../../../contracts/index.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import type { ProvenRead } from '../../standards/builtin-providers/eth-net.js'
+import { confirmedBy } from '../../../trust/operation-mix.js'
+import type { MixProvider } from '../../../trust/score-mix.js'
+import { nameCallHashOf } from '../../wallet/name-call-context.js'
 import { buildInstallPlan } from '../install-plan.js'
 import { createInstallRunner } from '../install-runner.js'
+import { installedOf, planUpdate } from '../update-plan.js'
 import type { InstallRunDeps, InstallRunResult } from '../install-runner.js'
 import { add } from '../../../integrations/registry-edit.js'
 import { ORIGIN, createRig } from './install-rig.js'
@@ -141,8 +145,8 @@ describe('a new version of a name resolver that declares contracts', () => {
   const widened = (contracts: readonly NameCallContract[]): Integration => withPage(resolverOf(contracts, { namespaces: [NAMESPACE, ALT] }))
 
   /** The honest resolver added through the updates rig, so its publisher is recorded, then the site serving `next`; the node answers over `WORLD` throughout. */
-  async function installedThenServing (next: Integration) {
-    const made = createRig({ site: { integrations: [withPage(resolverOf([describing(held)]))], files: FILES }, chain: { provenRead: nodeOver(WORLD).read } })
+  async function installedThenServing (next: Integration, accepted: readonly NameCallContract[] = [describing(held)]) {
+    const made = createRig({ site: { integrations: [withPage(resolverOf(accepted))], files: FILES }, chain: { provenRead: nodeOver(WORLD).read } })
     rigs.push(made)
     const up = updatesRig(made, { skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) })
     expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
@@ -162,5 +166,41 @@ describe('a new version of a name resolver that declares contracts', () => {
     const { made, up } = await installedThenServing(widened([describing(held), describing(held, { address: OTHER, namespace: ALT })]))
     expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
     expect(made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration).toMatchObject({ namespaces: [NAMESPACE, ALT] })
+  })
+
+  const claimOnly = describing(held, { functions: [FUNCTIONS[0]!] })
+  const contractsOf = (made: Rig): readonly NameCallContract[] => (made.integrations.entries().find((entry) => entry.id === `${ORIGIN}#demo`)?.declaration as { readonly contracts?: readonly NameCallContract[] } | undefined)?.contracts ?? []
+  const listing = (...entries: readonly NameCallContract[]): readonly MixProvider[] => [{ name: 'Fixture provider', first: true, says: { level: 3 }, nameCalls: entries.map(nameCallHashOf) }]
+
+  it('reads a change of only its contracts as a move that asks nothing and applies nothing, so the contracts the person accepted stay the ones a signing sheet reads', async () => {
+    const { made, up } = await installedThenServing(withPage(resolverOf([describing(held)])), [claimOnly])
+    const read = await buildInstallPlan({ ...made.deps, skipRunnableGate: true }, { hintedUrl: ORIGIN })
+    if (!read.ok) throw new Error('unreadable')
+    const plan = planUpdate(made.deps, installedOf(made.integrations.entries(), ORIGIN), read.plan)
+    expect(plan.items.map((item) => item.kind)).toEqual(['moved'])
+    expect([plan.asks, plan.refusals]).toEqual([false, []])
+    expect(await up.updates.check(ORIGIN)).toEqual({ outcome: 'none' })
+    expect(made.asked).toEqual([])
+    expect(contractsOf(made)).toEqual([claimOnly])
+  })
+
+  it('applies a changed contract that comes with a widening the person took, after the install checks, and no provider has confirmed the contract it became', async () => {
+    const changed = describing(held)
+    const { made, up } = await installedThenServing(widened([changed, describing(held, { address: OTHER, namespace: ALT })]), [claimOnly])
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    const [now] = contractsOf(made)
+    expect(now).toEqual(changed)
+    expect(confirmedBy(nameCallHashOf(now!), listing(claimOnly))).toEqual({ kind: 'dormant', why: 'unconfirmed' })
+    expect(confirmedBy(nameCallHashOf(now!), listing(changed))).toEqual({ kind: 'confirmed', by: ['Fixture provider'] })
+  })
+
+  it('keeps a contract an update leaves as it was confirmed by the providers that confirmed it, and leaves the contract it adds unconfirmed', async () => {
+    const added = describing(held, { address: OTHER, namespace: ALT })
+    const { made, up } = await installedThenServing(widened([claimOnly, added]), [claimOnly])
+    expect(await up.updates.check(ORIGIN)).toMatchObject({ outcome: 'updated' })
+    const [kept, now] = contractsOf(made)
+    expect([kept, now]).toEqual([claimOnly, added])
+    expect(confirmedBy(nameCallHashOf(kept!), listing(claimOnly))).toEqual({ kind: 'confirmed', by: ['Fixture provider'] })
+    expect(confirmedBy(nameCallHashOf(now!), listing(claimOnly))).toEqual({ kind: 'dormant', why: 'unconfirmed' })
   })
 })

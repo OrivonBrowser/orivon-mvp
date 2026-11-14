@@ -41,9 +41,23 @@ export interface SeriesPorts {
   readonly log: (line: string) => void
 }
 
+/** What the wallet popover reads of a series, which it may read whoever asked for it. It carries the site by the principal the series works for and no word the site wrote. */
+export interface SeriesOverview {
+  readonly id: string
+  /** The principal the series works for: the site, or the integration that started the chain. */
+  readonly site: string
+  readonly progress: SeriesProgress
+  /** Who stopped it, when a stop ended it. */
+  readonly stoppedBy: 'the site' | 'the person' | undefined
+  /** How long a transaction is waited for a block, in minutes, for the row of a step that was not in one in time. */
+  readonly mineMinutes: number
+}
+
 /** Everything a signed series is started with. */
 export interface SeriesStart {
   readonly chainId: number
+  /** The principal the series works for, which the wallet popover names it by. */
+  readonly site: string
   /** The address every transaction is sent from. */
   readonly signer: string
   /** The nonce each transaction was signed at, in order. */
@@ -74,6 +88,7 @@ interface Step extends SendStep {
 interface Job {
   readonly id: string
   readonly owner: string
+  readonly site: string
   readonly signer: string
   readonly chainId: number
   readonly steps: Step[]
@@ -128,6 +143,10 @@ export interface SeriesStore {
   readonly cancel: (owner: string, id: string) => boolean
   /** The person stops a series, whoever asked for it; false when nothing was left to stop. */
   readonly stop: (id: string) => boolean
+  /** Every series kept, oldest first, for the wallet popover: whoever asked for it. */
+  readonly list: () => readonly SeriesOverview[]
+  /** Calls `listener` after a series starts, one of its steps moves, or it ends or is stopped, once for the moves of one turn together. Returns the removal. */
+  readonly onChange: (listener: () => void) => () => void
   /** The browser is quitting: every series that is going on ends and nothing more is sent. */
   readonly stopAll: () => void
   /** Whether a series sends from `signer` now: it is going on, or a transaction of it can still be mined. */
@@ -137,6 +156,24 @@ export interface SeriesStore {
 
 export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptions = {}): SeriesStore {
   const jobs = new Map<string, Job>()
+  const listeners = new Set<() => void>()
+  let told = false
+  /** Tells every listener once, after the turn that moved things has finished writing them: a step is read with its reason, which the sender writes just after its state. */
+  function moved (): void {
+    if (told) return
+    told = true
+    queueMicrotask(() => {
+      told = false
+      for (const listener of [...listeners]) {
+        try { listener() } catch (error) { console.warn(`[wallet] a series listener failed: ${String(error)}`) }
+      }
+    })
+  }
+  /** A step that says when its state moves, since the sender writes the state in place. */
+  function newStep (): Step {
+    let state: SeriesStepState = 'waiting'
+    return { hash: null, error: null, get state () { return state }, set state (next) { state = next; moved() } }
+  }
   const mineMinutes = Math.max(1, Math.round((options.mineTimeoutMs ?? MINE_TIMEOUT_MS) / 60_000))
   const name = (job: Job): string => `[wallet] series ${job.id.slice(0, 8)}`
 
@@ -163,6 +200,7 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
   function conclude (job: Job, state: Job['state']): void {
     job.state = state
     job.finishedAt = ports.now()
+    moved()
     const sending = job.run.sending()
     for (const step of job.steps) if (step.state === 'waiting' && step !== sending) step.state = 'skipped'
   }
@@ -246,7 +284,7 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
     start (owner, start) {
       sweep()
       const count = start.bytes.length
-      const steps: Step[] = Array.from({ length: count }, () => ({ hash: null, state: 'waiting', error: null }))
+      const steps: Step[] = Array.from({ length: count }, newStep)
       const abort = new AbortController()
       const guards: SeriesGuards = { chainId: start.chainId, signer: start.signer, nonces: start.nonces, checks: start.checks, read: start.read, granted: start.granted }
       const run = createSeriesRun(ports, options, { steps, address: start.signer.toLowerCase(), signal: abort.signal, wire: start.wire, guards })
@@ -260,8 +298,9 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
         start.release?.()
         throw error
       }
-      const job: Job = { id: randomUUID(), owner, signer: start.signer.toLowerCase(), chainId: start.chainId, steps, abort, run, state: 'sending', finishedAt: undefined, stoppedBy: undefined, reported: false, release: start.release }
+      const job: Job = { id: randomUUID(), owner, site: start.site, signer: start.signer.toLowerCase(), chainId: start.chainId, steps, abort, run, state: 'sending', finishedAt: undefined, stoppedBy: undefined, reported: false, release: start.release }
       jobs.set(job.id, job)
+      moved()
       ports.log(`${name(job)} started: ${String(count)} transaction${count === 1 ? '' : 's'}`)
       sendAll(job).catch((error: unknown) => { console.error('[wallet] a series task failed after its own handling:', error) })
       return progressOf(job)
@@ -278,6 +317,14 @@ export function createSeriesStore (ports: SeriesPorts, options: SeriesStoreOptio
     stop: (id) => {
       const job = jobs.get(id)
       return job !== undefined && stopJob(job, 'the person')
+    },
+    list: () => {
+      sweep()
+      return [...jobs.values()].map((job): SeriesOverview => ({ id: job.id, site: job.site, progress: progressOf(job), stoppedBy: job.stoppedBy, mineMinutes }))
+    },
+    onChange: (listener) => {
+      listeners.add(listener)
+      return () => { listeners.delete(listener) }
     },
     stopAll: () => {
       for (const job of jobs.values()) {

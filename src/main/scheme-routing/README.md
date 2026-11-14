@@ -6,7 +6,7 @@ manifest's `protocols` (`magnet:`), or that an installed integration declares, g
 
 | File | Job |
 |---|---|
-| `app-directory.ts` | Which apps may take a scheme: loaded this session, holding a grant, and either listing the scheme or installed as an integration that declares it |
+| `app-directory.ts` | Which apps may take a scheme: one loaded this session that holds a grant and lists the scheme, or one installed as an integration that declares it, which needs no grant for that scheme |
 | `scheme-choices.ts` | The app chosen for each scheme, read and written as the active row of the scheme in the registry of integrations (memory only in a private session); `choicesOf` names the schemes an origin holds by a choice the browser remembers, not those an installed integration of it takes, which is what the site's Delete forgets |
 | `migrate-scheme-choices.ts` | Moves the `scheme-handlers.json` an earlier version kept into the registry once, leaving it as `scheme-handlers.json.bak`; `openSchemeChoices` picks the registry or memory for this run |
 | `open-url-queue.ts` | The links not yet taken by an app's page: held up to 16 and two minutes, handed to the page that waits |
@@ -36,8 +36,14 @@ no `electron` and is unit tested with fakes.
 again. A wait ends, answering null, when its tab starts a new page or is destroyed, so a link is never handed to a document that is
 gone; the queue keeps it for the next page.
 
-**The grant is checked at the moment of delivery, not only when the question was drawn.** The person decided against a list read
-earlier, and an app can lose its grant meanwhile.
+**An installed row is the consent, for its own scheme.** The install question named the scheme, so the site of an installed, switched-on,
+unrevoked `link-scheme` row is a candidate for that scheme with no capability grant: the question offers it, `isSchemeHandler` sees it, and
+`requestSchemeHandler` asks the person about it. A manifest's `protocols` is only a request, so an app that lists a scheme and has no row is
+a candidate only while it holds a grant. The control channel asks the host (`SchemeHost.declares`) before it refuses a site with no grant, for the
+scheme asked about, or for any scheme when the call names none (`nextOpenUrl`).
+
+**The candidate is checked at the moment of delivery, not only when the question was drawn.** The person decided against a list read
+earlier, and an app can lose its grant, or its row, meanwhile.
 
 **One or two apps are buttons, more are a list.** The panel's row holds four buttons, so with more than two candidates the question
 is a single-choice list ([`../shell/external-link-prompt.ts`](../shell/external-link-prompt.ts)) with the system's app selected,

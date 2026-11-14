@@ -17,7 +17,7 @@ import { windowShowing } from '../shell/showing-window.js'
 import { EXCLUSIVE_ACCESS, isAllowed } from './allowed-permissions.js'
 import { handleDevicePermission } from './device-permission-handler.js'
 import { handleDisplayMedia } from './display-media-handler.js'
-import { createExternalLinks, type LinkRouting } from './external-links.js'
+import { createExternalLinks, type BuiltInLinkSource, type LinkRouting } from './external-links.js'
 import { askSite } from '../site-settings/ask-site.js'
 import { NotificationDecisions } from './notification-decisions.js'
 import { siteAsks } from './site-asks.js'
@@ -42,7 +42,14 @@ export function configureLinkRouting (routing: LinkRouting<BaseWindow>): void {
   linkRouting = routing
 }
 
-const externalLinks = createExternalLinks({ windowShowing, confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question), routing: () => linkRouting })
+let protocolOffer: ((scheme: string, url: string, from: BuiltInLinkSource) => Promise<boolean>) | undefined
+
+/** Lets a link to a scheme a page's own site serves for the pages it opens go to the site's integration (`../integrations/protocol-on-the-fly.ts`); published once the shell exists. */
+export function configureProtocolOffer (offer: (scheme: string, url: string, from: BuiltInLinkSource) => Promise<boolean>): void {
+  protocolOffer = offer
+}
+
+const externalLinks = createExternalLinks({ windowShowing, confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question), routing: () => linkRouting, offered: () => protocolOffer })
 
 /** The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes. */
 export async function askExternalLink (tab: WebContents, url: string): Promise<boolean> {

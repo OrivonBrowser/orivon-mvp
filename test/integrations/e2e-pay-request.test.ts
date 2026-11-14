@@ -1,8 +1,9 @@
 // `orivon.pay` from a real page in the real shell: a request is taken only from a page whose script the person's own click started, the
 // site's right to ask for payments is asked once through the question every standard code draws, and a payment that the person did not
 // confirm ends one way, `denied`, whatever the reason. Where the sheet is drawn and what it shows is `e2e-pay-sheet.test.ts`'s. A page
-// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that. An https name whose files
-// an unprotected mount served (a `.eth` name loaded through its `content.http` record) reaches the sheet, which wears the Unprotected mark.
+// that is not secure (plain http to a name that is not this computer) is answered `unavailable` before any of that, and a request that names
+// the Ethereum zero address as a payee is answered `invalid` with no question and no sheet. An https name whose files an unprotected mount
+// served (a `.eth` name loaded through its `content.http` record) reaches the sheet, which wears the Unprotected mark.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-pay-request.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -32,8 +33,11 @@ import type { AppServer } from './use-support.js'
 /** How long a question that must not appear is given to appear. */
 const ABSENCE_SETTLE_MS = 600
 
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000'
+const BITCOIN_PAYEE = 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4'
+
 /** A link to an address on the chain, with the amount it states. */
-const BITCOIN_LINK = 'bitcoin:bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4?amount=0.001'
+const BITCOIN_LINK = `bitcoin:${BITCOIN_PAYEE}?amount=0.001`
 
 /**
  * The one script a hash tree can name for the page's calls: it runs what the spec last left on the window, since a tree cannot serve a script
@@ -196,6 +200,32 @@ it('[app:pay-asks-the-pay-grant-once] answers a site the person turned away deni
   await delay(ABSENCE_SETTLE_MS)
   expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:pay-refuses-the-zero-address] answers invalid, with no question and no sheet, to a request that names the zero address as an Ethereum payee, for the coin and for a token, alone or among other ways to be paid', async () => {
+  const { site, view } = await newSite('pay-zero-address')
+  const words = 'orivon.pay: the zero address as a payee, where funds could not be taken back'
+  for (const accepts of [
+    [{ code: 'ETH_0_1', to: ZERO_ADDRESS }],
+    [{ code: 'ETH_0_1', asset: 'USDC', to: ZERO_ADDRESS }],
+    [{ code: 'BTC_0_1', to: BITCOIN_PAYEE }, { code: 'ETH_0_1', asset: 'USDC', to: ZERO_ADDRESS, chain: 'sepolia' }]
+  ]) {
+    await armButton(site, view, 1, { amount: { value: '25.00', unit: 'USD' }, accepts })
+    await click(view)
+    expect(await settled(site, view, 0)).toMatchObject({ error: 'invalid', message: words })
+    await delay(ABSENCE_SETTLE_MS)
+    expect(await questionGone(app)).toBe(true)
+    expect(await confirmGone(app)).toBe(true)
+    expect((await paymentsInProgress(app)).items).toEqual([])
+  }
+  expect(await noNativeDialogs(app)).toEqual([])
+
+  // A payee that is a real address is asked about as ever: the refusal is of the zero address alone.
+  await armButton(site, view)
+  await click(view)
+  await waitQuestion(app)
+  await answerQuestion(app, 'Not now')
+  expect(await settled(site, view, 0)).toMatchObject({ error: 'denied' })
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:pay-needs-a-secure-page] answers unavailable, with no question and no sheet, to a call the person\'s click started on a plain-http page that is not on this computer', async () => {
