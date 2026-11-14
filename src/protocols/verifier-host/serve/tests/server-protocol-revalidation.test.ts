@@ -12,6 +12,7 @@ import type { SchemeClaim } from '../../../scheme-claims.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 
 const ROW_A = 'p0123456789ab'
 const ROW_B = 'pbbbbbbbbbbbb'
@@ -138,11 +139,13 @@ describe('a revalidated page of a name that an integration read for the Web3 row
   let namedPort: number
 
   beforeAll(async () => {
+    // The verifier answers a name only while the router puts it on the integration path, as an installed `.eth` resolver does.
+    routeDomains('eth')
     namedServer = createVerifierServer(named, { get: read, latest: read }, createRunCertificate())
     await new Promise<void>((resolve) => namedServer.listen(0, '127.0.0.1', resolve))
     namedPort = (namedServer.address() as AddressInfo).port
   })
-  afterAll(() => { namedServer.close() })
+  afterAll(() => { namedServer.close(); routeNothing() })
   beforeEach(() => { reader = ROW_A; claimWeb3(ROW_A) })
 
   async function visit (headers: Record<string, string> = {}): Promise<Reply> {
