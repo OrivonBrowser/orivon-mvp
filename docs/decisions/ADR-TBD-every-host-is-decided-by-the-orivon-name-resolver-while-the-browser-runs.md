@@ -55,7 +55,8 @@ session which proxy the computer names for the address, and connects that way: t
 
 A bridge whose proxy asks for a sign-in cannot carry ordinary traffic, because Orivon passes no proxy sign-in of its own. That
 session returns to the computer's own setting, so ordinary sites keep working, and a host on the integration path is refused
-with a page that says why.
+with a page that says why. The bridge is tried again for that setting after ten minutes (*provisional*), since a proxy that
+remembers its client once the person has signed in through a tab then carries it.
 
 **The per-host decision is what the rest of the browser reads.** The certificate check accepts only this run's certificate for
 a host whose content the verifier serves, and Chromium's own verdict for an address or engine host. The check is keyed by
@@ -120,8 +121,18 @@ changes how a host is reached, never which path it takes.
   hosts on the integration path never reach the computer's proxy or DNS meanwhile.
 - A bridged session gives up HTTP/3 and passes every connection through main. A bridge behind a proxy that asks for a sign-in
   refuses integration-path hosts while ordinary sites keep working.
-- A lookup a page's WebRTC makes for a STUN or TURN server is made by Chromium's network context outside the proxy setting:
-  how far such a name under an integration's domain reaches is measured and written into the security model.
+- A lookup a page's WebRTC makes for a STUN or TURN server is made by Chromium's network context outside the proxy setting, so a
+  page that names such a server under an integration's domain makes the computer's resolver see that name. It stays a named
+  residual (*provisional*): the page's author chose the name, as on any page, and the lookup tells the resolver no more than the
+  page's own requests tell its server. Closing it has a known cost: `disable_non_proxied_udp` on the pages the verifier serves
+  would stop their lookups and, with them, the peer-to-peer media of a Web3site, because the only road left for WebRTC would be TCP
+  through the proxy setting, and the front carries ports 443 and 80 alone, so only a relay on one of those two ports would
+  remain. What would settle it is the owner's call between that media and the lookup; it is not taken (measured in
+  `test/integrations/e2e-integration-path-webrtc.test.ts`; the security model's row on STUN names has the rest).
+- A name a resolver answers with an address is dialled over the computer's own road, so the computer's proxy, where there is one,
+  sees the address it is asked to connect to and, in the TLS server name or the `Host` header, the name. A proxy that logs either
+  learns the name on every visit; a tunnel keeps it out. Refusing such an answer behind a proxy would close it at the cost of every
+  address-answered name behind a proxy, and stays *provisional* until a person would rather have the refusal.
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.
