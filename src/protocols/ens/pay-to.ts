@@ -13,6 +13,7 @@ import { answeredBy } from './eth-net-selection.js'
 import type { EthNetEntry, EthNetSelection } from './eth-net-selection.js'
 import { ensNameFromHost } from './name.js'
 import { OFFCHAIN_NOT_FOLLOWED } from './offchain-words.js'
+import { RECORD_NOT_AN_ACCOUNT } from './pay-to-words.js'
 import { PASSES_TO_NEXT, failureOf, isOffchainLookup, provenBlock, revertOf, UNIVERSAL_RESOLVER, universalResolverCall } from './resolver.js'
 
 const addrAbi = parseAbi([
@@ -26,8 +27,7 @@ const ETHEREUM = 60
 /** The offchain queries one read may make: the two a single record can need. */
 export const MAX_PAY_TO_CCIP_QUERIES = 2
 
-/** What an account that is no account of its coin is told as: an answer the host cannot use, which is not an answer that the name holds none. */
-export const RECORD_NOT_AN_ACCOUNT = "this name's record is not an account on that coin"
+export { RECORD_NOT_AN_ACCOUNT }
 
 /** How long a read may take when its caller names no budget. */
 const READ_BUDGET_MS = 45_000
@@ -159,7 +159,8 @@ export async function readNamePayTo (host: string, coinType: number, ethNet: Eth
       const timedOut = limited?.timeout.aborted === true && !signal.aborted
       const failure = timedOut ? new ResolutionError('unavailable', `${entry.name} did not answer within ${String(Math.round((share ?? 0) / 100) / 10)} s`) : failureOf(error)
       if (signal.aborted || !PASSES_TO_NEXT.has(failure.failure) || failure instanceof Final) throw failure
-      options.log?.(`${entry.name} could not answer for ${name} (${failure.message}); asking the next Ethereum node`)
+      // The line lands in the report's log, which names no name a person is paid to.
+      options.log?.(`${entry.name} could not answer a read of an account (${failure.message}); asking the next Ethereum node`)
       failures.push(failure)
     } finally {
       limited?.dispose()

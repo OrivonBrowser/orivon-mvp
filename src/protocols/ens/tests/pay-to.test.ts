@@ -192,6 +192,14 @@ describe('whose word the account is', () => {
     expect(paid.recipient).toBe(getAddress(ACCOUNT))
   })
 
+  it('says in its log that a node could not answer, and never which name was asked, since the log is part of a report', async () => {
+    const log: string[] = []
+    await readNamePayTo(NAME, 60, () => [heliosEntry(down), installed(chainNode(holding({ 60: ACCOUNT })))], { log: (line) => { log.push(line) } })
+    expect(log).toHaveLength(1)
+    expect(log[0]).toContain('could not answer')
+    expect(log.join()).not.toContain(NAME)
+  })
+
   it('ends at a failed proof, and at an answer about the name, without asking another node', async () => {
     const next = spy(chainNode(holding({ 60: ACCOUNT })))
     const lied: Eip1193Provider = { request: async () => { throw new ResolutionError('unverifiable', 'the proof failed') } }
