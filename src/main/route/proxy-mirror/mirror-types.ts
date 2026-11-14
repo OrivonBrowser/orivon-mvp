@@ -4,6 +4,7 @@
 import type { SystemProxyConfig } from '../system-follow.js'
 import type { MirrorCheck, MirrorReason, MirrorStatus } from './mirror-status.js'
 import type { NameRouting } from './name-routing.js'
+import type { WpadSource } from './discovery-sources.js'
 import type { ScriptBase } from './name-script.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 
@@ -25,6 +26,8 @@ export interface ProxyMirrorDeps {
   readonly held?: boolean
   /** The text of the proxy script at `url`, fetched direct; rejects when it cannot be. Without it, a script stays with the system. */
   readonly fetchScript?: (url: string) => Promise<string>
+  /** Where the computer's own search for a proxy script would look (the addresses DHCP and DNS name), for the settings that say to look for one. Without it, a search that finds a script is left to the bridge. */
+  readonly discover?: WpadSource
   /** Makes Chromium's own session read its settings and its script again, so that it answers for the script as it is now. */
   readonly reloadSystem?: () => Promise<void>
   /** Chromium's own answer for the address, from a session that stays on `{ mode: 'system' }`, or on the start's proxy where `fallback` is one. */

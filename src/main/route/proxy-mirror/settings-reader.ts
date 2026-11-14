@@ -9,18 +9,22 @@ import { readGnomeSettings, readMacosSettings, readWindowsSettings } from './run
 import { sourceOf } from './settings-source.js'
 import type { SettingsSourceName, SystemSettings } from './settings-source.js'
 import { settingsOfStart } from './start-settings.js'
+import { wpadSource } from './discovery-sources.js'
+import type { WpadSource } from './discovery-sources.js'
 
 export interface SettingsReader {
   readonly source: SettingsSourceName
   readonly read: () => Promise<SystemSettings>
+  /** Where this computer's own search for a proxy script looks, for settings that say to look for one: the same whichever settings are read. */
+  readonly discover: WpadSource
 }
 
 /** The reader for a computer running `platform` with `env`, or for the proxy the start names, which no setting of the computer's outranks. */
 export function settingsReader (platform: string, env: Readonly<Record<string, string | undefined>>, start: SystemProxyConfig | undefined): SettingsReader {
   if (start !== undefined) {
     const settings = settingsOfStart(start)
-    return { source: 'start', read: async () => settings }
+    return { source: 'start', read: async () => settings, discover: wpadSource(platform) }
   }
   const source = sourceOf(platform, env)
-  return { source, read: source === 'gnome' ? readGnomeSettings : source === 'kde' ? readKdeSettings : source === 'windows' ? readWindowsSettings : source === 'macos' ? readMacosSettings : environmentReader(env) }
+  return { source, discover: wpadSource(platform), read: source === 'gnome' ? readGnomeSettings : source === 'kde' ? readKdeSettings : source === 'windows' ? readWindowsSettings : source === 'macos' ? readMacosSettings : environmentReader(env) }
 }

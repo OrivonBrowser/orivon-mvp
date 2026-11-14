@@ -46,7 +46,7 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   this computer that answers only to a secret of its own. That is a script that cannot be fetched (not at an `http:` or `https:`
   address, over a megabyte, not answering) and one that answers differently at every question, by the clock or at random; KDE's
   reversed exceptions; settings Orivon cannot read; a proxy set only by environment variables on Linux, which includes GNOME's or KDE's settings giving no
-  proxy while the environment names one; and automatic detection that found a script. The bridge opens a name the verifier serves through the name chain and never asks your proxy about it, and it refuses every other name the
+  proxy while the environment names one; and automatic detection that found a script Orivon could not find the same way (it looks where Chromium looks: the DHCP answer on Windows, and `wpad` under the computer's DNS search domains) or whose copy answers differently from the computer's own. The bridge opens a name the verifier serves through the name chain and never asks your proxy about it, and it refuses every other name the
   verifier serves or is to serve: a namespace that opens only after a restart, and one the person's order sends to the engine, which
   Chromium cannot look up in this run. Any other site goes the way the computer's own setting gives for that address: Orivon asks
   the system which proxy it uses for the site's address, then goes straight to an address Chromium's resolver gave, or through that proxy,

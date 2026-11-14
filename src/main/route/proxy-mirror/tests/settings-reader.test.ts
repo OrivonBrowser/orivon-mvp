@@ -25,4 +25,11 @@ describe('the settings the mirror reads', () => {
     expect(environment.source).toBe('environment')
     expect(await environment.read()).toEqual({ kind: 'script', url: 'http://wpad.test/proxy.pac' })
   })
+
+  it('come with the places a search for a proxy script looks, of the computer the mirror runs on, from the start or not', () => {
+    for (const platform of ['linux', 'win32', 'darwin']) {
+      expect(typeof settingsReader(platform, {}, undefined).discover).toBe('function')
+      expect(typeof settingsReader(platform, {}, { mode: 'auto_detect' }).discover).toBe('function')
+    }
+  })
 })
