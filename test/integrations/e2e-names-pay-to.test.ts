@@ -237,7 +237,9 @@ it('[app:names-pay-to-ends-at-a-stopped-first-resolver] when Orivon turns off th
       const outcome = await asked.outcome
       check(`the site holds both codes (${JSON.stringify(outcome)})`, 'handles' in outcome && outcome.handles.length === 2 && outcome.handles.every((handle) => handle !== null))
 
+      // A page-hosted resolver's host starts at its first call, so a resolver nothing has asked has no host: it was asked nothing.
       const askedBy = async (id: string): Promise<Asked[]> => await seam<Asked[]>(app, 'call', integrationPrincipal(`https://${id}`, 'fixturens') ?? '', 'askedPayments')
+        .catch((error: unknown) => { if (String(error).includes('no host is running')) return []; throw error })
       const payTo = async () => await callCode(site, asker, 'NAMES_PAY_0_1', 'payTo', ['shop.fixturens', 60])
       const answered = (result: Awaited<ReturnType<typeof payTo>>): unknown => 'value' in result ? result.value : result
       const stateOfFirst = (): string | undefined => readInstalledEntries(profile).find((entry) => entry.id === FIRST_ROW.id)?.state
