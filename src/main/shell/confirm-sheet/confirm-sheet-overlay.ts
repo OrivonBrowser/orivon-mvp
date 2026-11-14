@@ -9,7 +9,7 @@ import { DOUBLE_PRESS_MS } from '../question/question-spec.js'
 import { coverIsUp } from './confirm-cover-overlay.js'
 import { createConfirmGate, type ConfirmGate } from './confirm-gate.js'
 import { createDeviceStrips } from './device-strip.js'
-import { cleanConfirmSpec, needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView } from './confirm-spec.js'
+import { cleanConfirmSpec, needsTwoPresses, viewOf, type ConfirmAnswer, type ConfirmPhase, type ConfirmSpec, type ConfirmView, type FailureKind } from './confirm-spec.js'
 import { PANEL_SHEET_HEIGHT, roomForPanelSheet, roomForSheet, SHEET_MIN_PX } from './panel-layout.js'
 import { createPanelPlacement } from './panel-placement.js'
 import { paymentCommandOf, paymentPressOf, type PaymentControl } from './payment-body.js'
@@ -33,6 +33,9 @@ interface Held {
   /** Where the sheet is in its life; read again at every show, so a tab switch away and back keeps it. */
   phase: ConfirmPhase
   failure: string | undefined
+  failureKind: FailureKind | undefined
+  /** A line under the waiting sheet in place of its usual wait words. */
+  note: string | undefined
 }
 
 /** Held in main by a random id: the page is told an id and never a spec it could be made to restate. */
@@ -41,7 +44,7 @@ const held = new Map<string, Held>()
 /** Holds a spec until it is answered or ends; returns its id. */
 export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void, control?: PaymentControl, options: { readonly focusToChrome?: boolean } = {}): string {
   const id = randomBytes(12).toString('hex')
-  held.set(id, { id, window, spec, settle, control, focusToChrome: options.focusToChrome, phase: 'ask', failure: undefined })
+  held.set(id, { id, window, spec, settle, control, focusToChrome: options.focusToChrome, phase: 'ask', failure: undefined, failureKind: undefined, note: undefined })
   return id
 }
 
@@ -49,7 +52,8 @@ export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle
 function specOf (entry: Held): ConfirmSpec {
   if (entry.control === undefined) return entry.spec
   try {
-    return cleanConfirmSpec({ ...entry.spec, ...entry.control.frame() })
+    // The facts were cleaned when the sheet was asked, and cleaning them again would take the shell's mark off a row the browser wrote under a label of its own.
+    return { ...cleanConfirmSpec({ ...entry.spec, ...entry.control.frame() }), facts: entry.spec.facts }
   } catch (error) {
     console.error('[confirm-sheet] a payment frame could not be read:', error)
     return entry.spec
@@ -66,12 +70,14 @@ export function heldConfirmation (id: unknown): Held | undefined {
 }
 
 /** Moves a held sheet to a later phase and tells the page if it is on screen. */
-export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?: string): void {
+export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?: string, note?: string, failureKind?: FailureKind): void {
   const entry = held.get(id)
   if (entry === undefined) return
   entry.phase = phase
   entry.failure = failure
-  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
+  entry.failureKind = failureKind
+  entry.note = note
+  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure, failureKind, note }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
 }
 
 /** Handlers by window, so the body of an integration can tell the sheet that a key went to it. */
@@ -212,7 +218,7 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
       gate = createConfirmGate({ now, doublePress: needsTwoPresses(spec) })
       gate.show()
       strips.end()
-      send({ type: 'view', view: viewOf(entry.id, spec, entry.phase, entry.failure, undefined, undefined, roomNow()) })
+      send({ type: 'view', view: viewOf(entry.id, spec, entry.phase, entry.failure, undefined, undefined, roomNow(), entry.note, entry.failureKind) })
     }
 
     return {
@@ -233,7 +239,7 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
         gate.show()
         watchWindow()
         const planned = placement.begin(entry.id, spec)
-        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom, roomNow())
+        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom, roomNow(), entry.note, entry.failureKind)
       },
 
       request: (command) => {

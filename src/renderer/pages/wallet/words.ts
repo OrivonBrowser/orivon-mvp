@@ -5,6 +5,7 @@ export const PRIVATE_HOW = 'To use it here, turn on Allow in private windows for
 export const PRIVATE_READ_ONLY = 'Accounts are created, shown and removed in a normal window.'
 export const NO_KEYRING = 'This computer has no OS keyring: this account lasts until you close Orivon.'
 export const INVALID_PHRASE = 'Not a valid recovery phrase'
+export const NO_ACCOUNTS = 'No accounts yet. Create one, or import a recovery phrase.'
 /** The line under the accounts when the file keeps saved accounts this version does not use, and what that means for them. */
 export const unreadableAccountsWords = (count: number): string => count === 1
   ? 'One saved account is in a form this version of Orivon cannot use. It stays in the file as it is and is not listed here; a newer version may use it.'

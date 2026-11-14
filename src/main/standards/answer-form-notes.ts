@@ -19,12 +19,14 @@ export function noteWrongForm (code: string, fn: string): void {
 
 const REFUSALS = {
   'argument-form': { official: (code: string, fn: string) => `A call of ${fn} of ${code} was refused for an argument the standard does not allow.`, other: 'A call of an installed standard was refused for an argument it does not allow.' },
-  'sole-answerer': { official: (code: string, fn: string) => `A call of ${fn} of ${code} ended at its first provider, which the standard lets alone answer.`, other: 'A call of an installed standard ended at its first provider, which it lets alone answer.' }
+  'sole-answerer': { official: (code: string, fn: string) => `A call of ${fn} of ${code} ended at its first provider, which the standard lets alone answer.`, other: 'A call of an installed standard ended at its first provider, which it lets alone answer.' },
+  'first-cannot-answer': { official: (code: string, fn: string) => `A call of ${fn} of ${code} ended at its first provider, which is on the person's list but cannot answer.`, other: "A call of an installed standard ended at its first provider, which is on the person's list but cannot answer." }
 } as const
 
 /**
  * Notes that the router ended a call of `fn` of `code` by a rule of the standard rather than an answer: `argument-form` for an argument refused before any provider was asked,
- * `sole-answerer` for a call that ended at the first provider of its key although another could have been asked. Counted like `noteWrongForm`: never the arguments, the provider or the caller.
+ * `sole-answerer` for a call that ended at the first provider of its key although another could have been asked, `first-cannot-answer` for one that ended at a row of the person's list that is revoked, stopped,
+ * passed over for failing or asking, and so asked nothing. Counted like `noteWrongForm`: never the arguments, the provider or the caller.
  */
 export function noteRefusedCall (code: string, fn: string, kind: keyof typeof REFUSALS): void {
   const words = REFUSALS[kind]

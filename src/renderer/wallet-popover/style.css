@@ -67,6 +67,9 @@ h2 { font-size: 12px; font-weight: 600; color: var(--wink-dim); margin-bottom: 6
 
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 10px; }
 .title { min-width: 0; }
+.head-links { flex: none; display: flex; align-items: center; gap: 10px; }
+.send { padding: 2px 10px; border-radius: 6px; border: 1px solid var(--wborder); font-size: 12px; font-weight: 600; color: var(--waccent); }
+.send:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
 .switcher { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher::after { content: ''; border: solid currentColor; border-width: 0 1.5px 1.5px 0; padding: 2.5px; transform: rotate(45deg) translateY(-2px); }
 .accounts { flex: 0 0 100%; margin: 0; padding: 4px; list-style: none; background: var(--wsurface); border: 1px solid var(--wborder); border-radius: 8px; }

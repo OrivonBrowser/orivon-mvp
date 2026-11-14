@@ -3,8 +3,10 @@ import { AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
 import { integrationPrincipal, NAMES_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { ServedParties } from '../../standards/standard-router.js'
-import { askingFor, originOf, placeOf, rootOf } from '../asking-place.js'
+import { askingFor, isOwnSend, originOf, payerOf, placeOf, rootOf } from '../asking-place.js'
 import type { PlaceDeps } from '../asking-place.js'
+import { ownSendPayer } from '../own-send-origin.js'
+import { OWN_SEND_ORIGIN } from '../send-book.js'
 
 const SITE = 'https://shop.example' as Principal
 const OTHER = 'https://other.example' as Principal
@@ -148,5 +150,73 @@ describe('how the sheet names the agent that comes with the browser', () => {
     const worked = await askingFor(placeOf(chain, deps()), chain, score)
     expect(worked.asker).toEqual({ kind: 'internal', label: 'Orivon AI agent (comes with Orivon)' })
     expect(JSON.stringify([anchored, worked])).not.toContain('orivon.invalid')
+  })
+})
+
+describe('where a send made in the wallet page is asked, and who the sheet names', () => {
+  const PAYMENTS = 'internal:payments' as Principal
+  const own = { caller: PAYMENTS, onBehalfOf: OWN_SEND_ORIGIN, internal: true as const }
+  const score = async (): Promise<{ level: 3 }> => ({ level: 3 })
+
+  it('is the tab of the page for the payments caller, while the tab is still on the wallet page', () => {
+    const held = { alive: true, origin: OWN_SEND_ORIGIN as string }
+    const place = placeOf({ ...own, sender: 7 }, deps(new Map([[7, held]])))
+    expect(place).toMatchObject({ kind: 'tab', contents: held, root: OWN_SEND_ORIGIN })
+    expect(place.kind === 'tab' && place.stillOn()).toBe(true)
+    held.origin = SITE
+    expect(place.kind === 'tab' && place.stillOn()).toBe(false)
+  })
+
+  it('is anchored as a payment when main told the payments no tab caused the leg, and nowhere without a page or that word', () => {
+    expect(placeOf({ ...own, background: true }, deps())).toEqual({ kind: 'anchored', principal: OWN_SEND_ORIGIN, payment: true })
+    expect(placeOf(own, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...own, sender: 7 }, deps())).toEqual({ kind: 'none' })
+  })
+
+  it('is nowhere for any other caller that names the send origin, and for a payments call that was not made by main', () => {
+    expect(placeOf({ ...own, caller: INTERNAL, background: true }, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...own, caller: SITE, background: true }, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...own, caller: INTEGRATION, background: true }, deps())).toEqual({ kind: 'none' })
+    expect(placeOf({ ...own, internal: undefined, background: true } as never, deps())).toEqual({ kind: 'none' })
+  })
+
+  it('names the wallet as the asker of a sheet on the page\'s tab', async () => {
+    const held = { alive: true, origin: OWN_SEND_ORIGIN as string }
+    const parties = { ...own, sender: 7 }
+    const asking = await askingFor(placeOf(parties, deps(new Map([[7, held]]))), parties, score)
+    expect(asking).toEqual({ asker: { kind: 'internal', label: 'Your wallet' } })
+  })
+
+  it('names an anchored send as a send from the wallet, and a payment of a site as before', async () => {
+    const parties = { ...own, background: true as const }
+    expect(await askingFor(placeOf(parties, deps()), parties, score)).toEqual({ asker: { kind: 'internal', label: 'A send from your wallet' } })
+    const site = { caller: PAYMENTS, onBehalfOf: SITE, internal: true as const, background: true as const }
+    expect(await askingFor(placeOf(site, deps()), site, score)).toEqual({ asker: { kind: 'internal', label: 'A payment in progress (shop.example)' } })
+  })
+
+  it('places and names a send whose payer carries its token as the wallet page, never as one send', async () => {
+    const held = { alive: true, origin: OWN_SEND_ORIGIN as string }
+    const payer = { ...own, onBehalfOf: ownSendPayer('send-token') }
+    expect(rootOf(payer)).toBe(OWN_SEND_ORIGIN)
+    expect(payerOf(payer)).toBe(ownSendPayer('send-token'))
+    expect(isOwnSend(payer)).toBe(true)
+    const parties = { ...payer, sender: 7 }
+    const place = placeOf(parties, deps(new Map([[7, held]])))
+    expect(place).toMatchObject({ kind: 'tab', contents: held, root: OWN_SEND_ORIGIN })
+    expect(await askingFor(place, parties, score)).toEqual({ asker: { kind: 'internal', label: 'Your wallet' } })
+    const anchored = { ...payer, background: true as const }
+    expect(placeOf(anchored, deps())).toEqual({ kind: 'anchored', principal: OWN_SEND_ORIGIN, payment: true })
+  })
+
+  it('is no own send when what follows the mark is on a site\'s origin, or the caller is not the payments', () => {
+    expect(isOwnSend({ caller: PAYMENTS, onBehalfOf: `${SITE}#send-token`, internal: true })).toBe(false)
+    expect(isOwnSend({ caller: SITE, onBehalfOf: ownSendPayer('send-token') })).toBe(false)
+    expect(isOwnSend({ caller: PAYMENTS, onBehalfOf: ownSendPayer('send-token') })).toBe(false)
+  })
+
+  it('never names the wallet for a site\'s own page, whatever it calls itself', async () => {
+    const parties = { caller: SITE, page: page({}, SITE) }
+    const asking = await askingFor(placeOf(parties, deps()), parties, score)
+    expect(asking.asker).toMatchObject({ kind: 'site', origin: SITE })
   })
 })

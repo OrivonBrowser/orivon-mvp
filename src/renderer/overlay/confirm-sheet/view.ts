@@ -1,13 +1,16 @@
 // What the confirmation sheet accepts from main, checked once at the edge so the drawing code can rely on the shape.
 // Anything else closes the sheet rather than drawing a half-formed confirmation.
 import type { RiskLevel } from '../../../main/consent/risk-scale.js'
-import type { ConfirmView } from '../../../main/shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmView, FailureKind } from '../../../main/shell/confirm-sheet/confirm-spec.js'
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
 const RISKS: readonly unknown[] = ['low', 'medium', 'high', 'severe']
 const LEVELS: readonly unknown[] = [1, 2, 3, 4]
 const PHASES: readonly unknown[] = ['ask', 'waiting', 'failed']
 const optionalString = (value: unknown): boolean => value === undefined || typeof value === 'string'
+
+/** The kind of a failure main may send: the one fixed word, or none. */
+export const isFailureKind = (value: unknown): value is FailureKind | undefined => value === undefined || value === 'browser'
 
 function isAsker (value: unknown): boolean {
   if (!isRecord(value)) return false
@@ -89,13 +92,20 @@ export const isRoom = (value: unknown): value is number => typeof value === 'num
  */
 export const TIGHT_ROOM_PX = 440
 
+/** What the footer of a failed sheet says: a refusal of the browser as it came, and a failure of the Account after the words that name the Account. */
+export const failureWords = (failure: string | undefined, kind: FailureKind | undefined): string =>
+  kind === 'browser' ? failure ?? 'Orivon stopped this, and nothing was sent.' : `Your account could not sign: ${failure ?? 'it gave no reason'}`
+
+/** What the footer says while the sheet waits: the line main put there, else the wait of the payment or of the account. */
+export const waitingWords = (view: ConfirmView): string => view.note ?? (view.body.kind === 'payment' ? 'Getting your payment ready...' : 'Waiting for your account...')
+
 export function isConfirmView (value: unknown): value is ConfirmView {
   if (!isRecord(value)) return false
   return typeof value['id'] === 'string' && isAsker(value['asker']) && optionalString(value['onBehalfOf']) && typeof value['verb'] === 'string' &&
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && isFailureKind(value['failureKind']) && optionalString(value['note']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
     (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords']) && (value['explained'] === undefined || isExplained(value['explained']))
 }
 

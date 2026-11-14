@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isPayableCoinType, recipientFromBytes, recipientText } from '../coin-types.js'
+import { coinTypeOfChain, isPayableCoinType, recipientFromBytes, recipientText } from '../coin-types.js'
 
 const hex = (text: string): Uint8Array => Uint8Array.from(Buffer.from(text, 'hex'))
 const ETHEREUM = 60
@@ -190,5 +190,46 @@ describe('recipientFromBytes of ENSIP-9', () => {
   it('agrees with recipientText: the text of the bytes of an account is the text of the account', () => {
     for (const checksummed of CHECKSUMMED) expect(recipientFromBytes(ETHEREUM, hex(checksummed.slice(2)))).toBe(recipientText(ETHEREUM, checksummed.toLowerCase()))
     for (const { script, address } of BITCOIN_ACCOUNTS) expect(recipientFromBytes(BITCOIN, hex(script))).toBe(recipientText(BITCOIN, address))
+  })
+})
+
+describe('coinTypeOfChain of ENSIP-9 and ENSIP-11', () => {
+  it.each([
+    ['Ethereum mainnet is 60, never 0x80000001', 1, 60],
+    ['Sepolia', 11155111, 0x80aa36a7],
+    ['Optimism', 10, 0x8000000a],
+    ['Gnosis', 100, GNOSIS],
+    ['the lowest chain id after Ethereum, 2', 2, 0x80000002],
+    ['the highest chain id, 0x7FFFFFFF', 0x7fffffff, 0xffffffff]
+  ])('puts %s on its coin type', (_label, chainId, coinType) => {
+    expect(coinTypeOfChain(chainId)).toBe(coinType)
+  })
+
+  it('writes the coin type of Sepolia as the number the standard publishes, 2158638759', () => {
+    expect(coinTypeOfChain(11155111)).toBe(2158638759)
+  })
+
+  it.each([
+    ['zero, which ENSIP-19 keeps for no chain', 0],
+    ['a negative number', -1],
+    ['a fraction', 1.5],
+    ['not a number', Number.NaN],
+    ['infinity', Number.POSITIVE_INFINITY],
+    ['0x80000000, which is past the last chain id', 0x80000000],
+    ['0xFFFFFFFF', 0xffffffff],
+    ['text', '1'],
+    ['nothing', undefined],
+    ['null', null]
+  ])('has no coin type for %s', (_label, chainId) => {
+    expect(coinTypeOfChain(chainId)).toBeUndefined()
+  })
+
+  it('answers a coin type isPayableCoinType takes, for every chain id from 0 to 300 and the ends of the range', () => {
+    const chains = [...Array.from({ length: 301 }, (_, chainId) => chainId), 0x7ffffffe, 0x7fffffff, 0x80000000]
+    for (const chainId of chains) {
+      const coinType = coinTypeOfChain(chainId)
+      if (coinType !== undefined) expect(isPayableCoinType(coinType), String(chainId)).toBe(true)
+    }
+    expect(chains.filter((chainId) => coinTypeOfChain(chainId) !== undefined)).toHaveLength(300 + 2)
   })
 })

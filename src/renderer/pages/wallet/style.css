@@ -134,3 +134,32 @@ a.acard-name:hover { text-decoration: underline; }
 .unread-name { color: var(--wink-strong); font-weight: 600; overflow-wrap: anywhere; }
 .unread-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .unread-done { margin: 0 0 14px; color: var(--wok-text); font-size: 14px; }
+
+.send { display: grid; gap: 14px; max-width: 560px; }
+.send .view-head { margin-bottom: 0; }
+.send .field + .field { margin-top: 0; }
+.send-from { margin: 0; color: var(--wink-dim); font-size: 13px; overflow-wrap: anywhere; }
+.send-from strong { color: var(--wink-strong); font-weight: 600; }
+.send-from .addr { white-space: normal; overflow-wrap: anywhere; }
+.send-amount { display: flex; align-items: center; gap: 10px; }
+.send-amount .text { max-width: 220px; }
+.send-unit { color: var(--wink-dim); font-size: 14px; font-weight: 600; }
+.send-amount-note, .send-refusal, .send-status { margin: 0; }
+.send-amount-note:empty, .send-status:empty { display: none; }
+.send-slot:empty { display: none; }
+.send-refusal { font-size: 14px; }
+.send-status { color: var(--wink-strong); font-size: 14px; }
+.send-recheck { margin: 0; }
+
+.send-card { display: grid; gap: 10px; padding: 14px 16px; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
+.send-card p { margin: 0; }
+.send-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0; }
+.send-facts dt { color: var(--wink-dim); font-size: 13px; padding-top: 2px; }
+.send-facts dd { margin: 0; color: var(--wink-strong); overflow-wrap: anywhere; }
+.send-card-name { font-size: 15px; font-weight: 600; }
+.send-card-account .addr { font-size: 13px; }
+.send-card-proof { font-size: 13.5px; }
+.send-card[data-proven="true"] .send-card-proof { color: var(--wok-text); }
+.send-card[data-proven="false"] .send-card-proof { color: var(--wwarn-text); }
+.send-card-typed { color: var(--wink-dim); font-size: 13.5px; }
+.send-card-caution { padding: 8px 10px; border-radius: 8px; background: var(--wwarn-wash); color: var(--wwarn-text); font-size: 13px; }

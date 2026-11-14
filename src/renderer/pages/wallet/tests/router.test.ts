@@ -22,6 +22,19 @@ describe('placeFor', () => {
     expect(placeFor('/import')).toEqual({ place: { view: 'import' }, canonical: null })
   })
 
+  it('reads /send as the place to send from, and the address as it is', () => {
+    expect(placeFor('/send')).toEqual({ place: { view: 'send' }, canonical: null })
+    expect(placeFor('/send/extra')).toEqual({ place: { view: 'send' }, canonical: '/send' })
+  })
+
+  it('reads nothing from the query or the hash of the send address: a link never fills the form in, and loses what it carried', () => {
+    const asked = placeFor('/send', '?to=alice.eth&amount=1&asset=USDC', '#bob.eth')
+    expect(asked).toEqual({ place: { view: 'send' }, canonical: '/send' })
+    expect(JSON.stringify(asked)).not.toMatch(/alice|bob|USDC|amount/)
+    expect(placeFor('/send', '?to=alice.eth')).toEqual({ place: { view: 'send' }, canonical: '/send' })
+    expect(Object.keys(asked.place)).toEqual(['view'])
+  })
+
   it.each([['addresses'], ['connections'], ['activity']] as const)('reads /%s as its own place, and the address as it is', (view) => {
     expect(placeFor(`/${view}`)).toEqual({ place: { view }, canonical: null })
     expect(placeFor(`/${view}/extra`)).toEqual({ place: { view }, canonical: `/${view}` })
@@ -71,6 +84,7 @@ describe('pathFor', () => {
   it.each([
     [{ view: 'accounts' } as const, '/accounts'],
     [{ view: 'import' } as const, '/import'],
+    [{ view: 'send' } as const, '/send'],
     [{ view: 'addresses' } as const, '/addresses'],
     [{ view: 'connections' } as const, '/connections'],
     [{ view: 'activity' } as const, '/activity'],
@@ -83,8 +97,8 @@ describe('pathFor', () => {
 
 describe('the registry', () => {
   it('has a view for every place and a sidebar line that stays marked for the places under it', () => {
-    expect(Object.keys(WALLET_VIEWS).sort()).toEqual(['account', 'accounts', 'activity', 'addresses', 'connections', 'import'])
-    expect(SIDEBAR.map((item) => item.label)).toEqual(['Accounts', 'Addresses', 'Connections', 'Activity'])
+    expect(Object.keys(WALLET_VIEWS).sort()).toEqual(['account', 'accounts', 'activity', 'addresses', 'connections', 'import', 'send'])
+    expect(SIDEBAR.map((item) => item.label)).toEqual(['Accounts', 'Send', 'Addresses', 'Connections', 'Activity'])
     expect(SIDEBAR[0]?.views).toEqual(['accounts', 'account', 'import'])
     for (const item of SIDEBAR.slice(1)) expect(item.views).toEqual([item.place.view])
     expect(SIDEBAR.flatMap((item) => item.views).sort()).toEqual(Object.keys(WALLET_VIEWS).sort())

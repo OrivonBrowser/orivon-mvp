@@ -634,9 +634,16 @@ to"), at the risk of the type, and its reach is `sends`, as `resolve`'s is. The 
 `src/protocols/ens/coin-types.ts` says which of them a name may be paid on and reads an account from text or from ENSIP-9 bytes: an EVM account in EIP-55 case, the zero account
 as `null`, a mainnet Bitcoin address in lower case and never a testnet one. The router keeps three rules for `payTo` (`src/main/standards/call-rules.ts`). A coin type this build cannot check an account of ends the call `invalid` before any resolver is asked. The first
 resolver of the name's namespace in the person's order that lists the code answers alone: when it fails, times out or is not to be asked, the call ends and no other resolver is asked in its place,
-which `resolve`'s walk still does, because asking a second row only when the first is down would change who decides where money goes. And the answer is written in its canonical text, or the call
+which `resolve`'s walk still does, because asking a second row only when the first is down would change who decides where money goes. A row the person has not turned off keeps that place when it cannot answer (revoked by Orivon, passed over for failing, asking, stopped or with no provider running): the call ends `unavailable` at it, and only a row the person turned off is skipped. And the answer is written in its canonical text, or the call
 ends `invalid`: a mixed-case account with a wrong checksum, a testnet address, another coin's account and any other value that is no account of the coin asked. `orivon://report` counts each refusal,
-and each call that ended at its first resolver, by the code and the function, never by the name or the account.
+and each call that ended at its first resolver, by the code and the function, never by the name or the account. The wallet's send form asks this call itself, as any caller does, and main keeps the answer under an id the page names (the page never hands main an account); `orivon://report` counts how those lookups ended in `browser.walletSends`, as counts alone.
+
+Orivon's own ENS resolver provides `NAMES_PAY_0_1` for `.eth`. It reads `addr(node, coinType)` through the verifier host's `name-pay-to` request (`src/protocols/verifier-host/name-pay-to.ts`)
+at the block the light client verified, from the nodes the person ordered, so its answer is proven only when the light client made the read and names the block; a node that does not prove its answers
+is named and the answer is not proven. Its row is the first resolver of `.eth`, which the group keeps first, so a `.eth` payment lookup ends at it even when it fails: a second resolver of `.eth`
+is asked only when the person switches ENS off. A lookup that serves an AI agent or a protocol integration follows no offchain gateway, as `resolve` does, and a name answered off the chain is `unavailable`
+in the words that say so; a record that is no account of the coin is `unavailable` in its own words, never `null`, which would claim the name holds none. `orivon://report` counts how each lookup ended with the
+lookups of records (answered, refused for being offchain, failed), never by the name or the account.
 
 **Contracts of a name system.** A resolver may declare `contracts`, up to four contracts of its name system on an Ethereum chain the browser
 runs a node for. Each carries its address, the Keccak-256 hash of its code (behind an ERC-1967 proxy, also the implementation and the hash of

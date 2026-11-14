@@ -12,6 +12,7 @@ import { putBackWords } from './kept-file.js'
 import { heldSteps, letGoOf, siteHoldOf, stuckBehind } from './payment-holds.js'
 import type { HoldsRead } from './payment-holds.js'
 import { assetWords as networkAssetWords } from './payment-routes.js'
+import { titleOf } from './payment-title.js'
 
 /** Why a payment waits for the person or a fix and is asked no more: a stop reason, or a swap its refund cannot be run from because no swap of the file locks to its address. */
 export type ParkReason = StopReason | 'swap-not-found'
@@ -148,10 +149,6 @@ const MECHANISM_WORDS: Readonly<Record<Leg['mechanism'], string>> = {
 
 /** The longest Account name the panel shows. */
 const ACCOUNT_SHOWN = 60
-
-const siteWords = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
-
-const titleOf = (payment: StoredPayment): string => `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
 
 const assetWords = (leg: Leg): string => leg.from.asset === leg.to.asset && leg.from.code === leg.to.code ? leg.from.asset : `${leg.from.asset} to ${leg.to.asset}`
 

@@ -128,6 +128,8 @@ it('shows the literal report, sends it only on Send, and deletes it from the ser
     expect(Object.keys(body['diagnostics'] as object)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     // Nothing has started the Swarm node: a chain is configured for it, its key has not been asked for, and it has made no call.
     expect((body['diagnostics'] as { swarmNode: unknown }).swarmNode).toEqual({ chainConfigured: true, key: 'unused', plainLeft: false, chainCalls: {}, broadcasts: { allowed: 0, refused: {} }, storage: { purchases: {}, batch: 'none' } })
+    // Nothing has used the wallet's send form: its counts are one flat record, every one at zero.
+    expect((body['diagnostics'] as { browser: { walletSends: unknown } }).browser.walletSends).toEqual({ lookupAnswered: 0, lookupProven: 0, lookupNoAccount: 0, lookupInvalid: 0, lookupUnavailable: 0, lookupTimeout: 0, lookupLimit: 0, lookupClosed: 0, typedTaken: 0, typedRefused: 0, begun: 0, recheckSame: 0, recheckChanged: 0, recheckUnread: 0, sendStale: 0, sendInvalid: 0, sendBusy: 0, sendUnavailable: 0, sendRefused: 0, sendClosed: 0, sendPaid: 0, sendDeclined: 0, sendNavigated: 0, sendPageGone: 0, sendFailed: 0, sendUnknown: 0, sendExpired: 0, sendChanged: 0, sendUnread: 0 })
     const scores = (body['diagnostics'] as { integrationScores: Array<{ row: string, filedBy: string }> }).integrationScores
     expect(scores.some((line) => line.filedBy === 'builtin' && line.row.startsWith('builtin:'))).toBe(true)
     expect(scores.every((line) => line.row === 'installed' || line.row.startsWith('builtin:'))).toBe(true)

@@ -41,6 +41,11 @@ export function refusedArguments (moduleCode: string, fn: string, args: readonly
 /** Whether the first provider of the call's key answers `fn` alone. */
 export const answersAlone = (moduleCode: string, fn: string): boolean => rulesOf(moduleCode, fn)?.alone === true
 
+const MODULES_WITH_AN_ALONE_FUNCTION: ReadonlySet<string> = new Set([...RULES].filter(([, rules]) => rules.alone === true).map(([key]) => key.slice(0, key.indexOf('.'))))
+
+/** Whether some function of the module is answered by one provider alone, so a row that cannot answer keeps its place in the order of the module's providers. */
+export const hasAloneFunction = (moduleCode: string): boolean => MODULES_WITH_AN_ALONE_FUNCTION.has(moduleCode)
+
 /** The answer to `fn` as the router passes it on, or undefined when it breaks a rule of its function. */
 export function checkedAnswer (moduleCode: string, fn: string, args: readonly unknown[], value: unknown): { readonly value: unknown } | undefined {
   const check = rulesOf(moduleCode, fn)?.check

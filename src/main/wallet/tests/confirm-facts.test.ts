@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { cleanConfirmSpec, type ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withSpenderNamed, withWarnings } from '../confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from '../confirm-facts.js'
 
 describe('the facts of a decoder line written as parts', () => {
   it('is a headline, the warnings as chips and the labelled rows', () => {
@@ -76,6 +76,25 @@ describe('warnings of the screening', () => {
   it('change nothing when there are none', () => {
     const facts = { headline: 'h', rows: [], chips: [] }
     expect(withWarnings(facts, [])).toBe(facts)
+  })
+})
+
+describe('cautions the shell adds', () => {
+  const chip = (kind: 'danger' | 'caution', text: string) => ({ kind, text })
+
+  it('come after every danger chip and before the decoder\'s own cautions, in the order given', () => {
+    const facts = { headline: 'h', rows: [], chips: [chip('danger', 'd1'), chip('caution', 'decoder')] }
+    expect(withCautions(facts, ['first', 'second']).chips).toEqual([chip('danger', 'd1'), chip('caution', 'first'), chip('caution', 'second'), chip('caution', 'decoder')])
+  })
+
+  it('cut the decoder\'s last chips when the strip is full, never their own', () => {
+    const facts = { headline: 'h', rows: [], chips: [chip('danger', 'd1'), chip('caution', 'c1'), chip('caution', 'c2'), chip('caution', 'c3')] }
+    expect(withCautions(facts, ['mine']).chips).toEqual([chip('danger', 'd1'), chip('caution', 'mine'), chip('caution', 'c1'), chip('caution', 'c2')])
+  })
+
+  it('leave the facts as they were when there are none', () => {
+    const facts = { headline: 'h', rows: [], chips: [chip('caution', 'c')] }
+    expect(withCautions(facts, [])).toBe(facts)
   })
 })
 

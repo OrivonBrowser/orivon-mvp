@@ -18,6 +18,7 @@ import { answerQuestion, readQuestion, waitQuestion } from '../support/question-
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode } from '../integrations/code-support.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 
 const TEST_PHRASE = 'test test test test test test test test test test test junk'
 const PHRASE_B = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
@@ -26,6 +27,8 @@ const BAD_PHRASE = 'abandon abandon abandon abandon abandon abandon abandon aban
 const FAKE_KEYRING = { ORIVON_TEST_PASSWORD_KEYRING: '1' }
 const NO_TEST_PHRASE = { ORIVON_TEST_WALLET_MNEMONIC: '' }
 const SHOW = 'Show phrase (press twice)'
+/** The first Ethereum address of the test phrase, which the test Account pays from. */
+const HARDHAT_0 = '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
 /** Words of the two phrases that no log line of the browser has a reason to hold. */
 const DISTINCT = ['abandon', 'winner', 'sausage', 'useful', 'yellow']
 
@@ -479,6 +482,8 @@ it('in a private window shows only that the wallet is not available while its sw
     expect(await ask(page, { type: 'createStart' })).toEqual({ ok: false, reason: 'private' })
     expect(await ask(page, { type: 'import', words: PHRASE_B })).toEqual({ ok: false, reason: 'private' })
     expect(await ask(page, { type: 'list' })).toEqual({ accounts: [] })
+    expect(await ask(page, { type: 'send.context' })).toEqual({ ok: false, reason: 'private' })
+    expect(await ask(page, { type: 'send.lookup', text: HARDHAT_0, asset: 'ETH' })).toEqual({ ok: false, reason: 'private' })
 
     await openWallet(closed.app, closed.chrome, '/import')
     expect(await page.locator('#import-words').count()).toBe(0)
@@ -495,6 +500,8 @@ it('in a private window shows only that the wallet is not available while its sw
     expect(await ask(page, { type: 'createStart' })).toEqual({ ok: false, reason: 'private' })
     expect(await ask(page, { type: 'reveal', id: 'a1' })).toEqual({ ok: false, reason: 'private' })
     expect(await ask(page, { type: 'remove', id: 'a1' })).toEqual({ ok: false, reason: 'private' })
+    expect(await ask(page, { type: 'send.context' })).toEqual({ ok: false, reason: 'private' })
+    expect(await ask(page, { type: 'send.lookup', text: HARDHAT_0, asset: 'ETH' })).toEqual({ ok: false, reason: 'private' })
     await openWallet(open.app, open.chrome, '/import')
     expect(await page.locator('#import-words').count()).toBe(0)
     expect(await page.locator('.private-words').count()).toBe(0)
@@ -534,6 +541,60 @@ it('keeps every word of a phrase out of the log and the report, whether an impor
     const text = `${await report.locator('#report-preview').textContent() ?? ''}\n${mainOutput(app)}`
     for (const word of DISTINCT) expect(text, word).not.toMatch(new RegExp(`\\b${word}\\b`))
     expect(text).not.toContain('uncaught exception')
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+/** What points the browser's Ethereum at a chain served here, as the specs of the payments do. */
+const ethereumAt = (url: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: url })
+
+it('answers the send form from main: the assets, the lines it pays from, a typed address held under an id and a name nothing serves, and the report counts them without the words', async () => {
+  const rpc = await startEthRpcFixture()
+  const { app, chrome } = await launchShell({ env: { ...FAKE_KEYRING, ...ethereumAt(rpc.url) } })
+  try {
+    const page = await openWallet(app, chrome)
+    const context = await ask(page, { type: 'send.context' })
+    expect((context['assets'] as Array<{ id: string }>).map((asset) => asset.id)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
+    expect(context['isPrivate']).toBe(false)
+    const from = context['from'] as Record<string, { label: string, address: string }>
+    expect(from['ETH_0_1']).toEqual({ label: 'Main account', address: HARDHAT_0 })
+    expect(from['BTC_0_1']?.address).toMatch(/^bc1q/)
+
+    const typed = await ask(page, { type: 'send.lookup', text: HARDHAT_0.toLowerCase(), asset: 'ETH' })
+    expect(typed).toEqual({ id: expect.stringMatching(/^[0-9a-f-]{36}$/), text: HARDHAT_0, account: HARDHAT_0, proven: false, kind: 'typed' })
+    expect(await ask(page, { type: 'send.lookup', text: 'shop.nothing', asset: 'ETH' })).toEqual({ refused: 'unavailable' })
+    expect(await ask(page, { type: 'send.lookup', text: HARDHAT_0, asset: 'DOGE' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await ask(page, { type: 'send.nothing' })).toBeUndefined()
+
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
+    expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed()))).toBe(true)
+    const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
+    await report.waitForSelector('#report-what')
+    await report.fill('#report-what', 'A problem with a send')
+    expect(await waitFor(async () => (await report.locator('#report-preview').textContent() ?? '').includes('A problem with a send'))).toBe(true)
+    const text = await report.locator('#report-preview').textContent() ?? ''
+    const shown = JSON.parse(text) as { diagnostics: { browser: { walletSends: Record<string, number> } }, log: unknown }
+    expect(shown.diagnostics.browser.walletSends).toMatchObject({ typedTaken: 1, lookupUnavailable: 1, lookupAnswered: 0, begun: 0 })
+    // The log names the sends by their number in this launch and says how they ended, and the report holds neither the name nor the account.
+    expect(JSON.stringify(shown.log)).toContain('[wallet] send #2: unavailable')
+    expect(`${text}\n${mainOutput(app)}`).not.toMatch(/shop\.nothing|f39fd6e51aad88f6f4ce6ab8827279cfffb92266/i)
+  } finally {
+    await closeElectron(app)
+    await rpc.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('offers the send form Bitcoin alone while the browser\'s Ethereum cannot be read, and refuses an Ethereum asset by its fixed words', async () => {
+  const unreachable = await startEthRpcFixture()
+  const { url } = unreachable
+  await unreachable.close()
+  const { app, chrome } = await launchShell({ env: { ...FAKE_KEYRING, ...ethereumAt(url) } })
+  try {
+    const page = await openWallet(app, chrome)
+    const context = await ask(page, { type: 'send.context' })
+    expect((context['assets'] as Array<{ id: string }>).map((asset) => asset.id)).toEqual(['BTC'])
+    expect(await ask(page, { type: 'send.lookup', text: HARDHAT_0, asset: 'ETH' })).toEqual({ ok: false, reason: 'invalid-request' })
   } finally {
     await closeElectron(app)
   }
