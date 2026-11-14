@@ -6,7 +6,8 @@ import type { NodeHosting } from '../node-hosting.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import { createProtocolReplace } from '../protocol-replace.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
-import { ORIGIN, createRig, pressed, searchDeclaration } from './install-rig.js'
+import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
+import { ORIGIN, createRig, pressed, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
 
@@ -137,15 +138,20 @@ describe('an update that makes a protocol serve another scheme', () => {
   })
 
   it('is offered once by an install that asks the update first, after the install has finished, for the scheme the update added and no other', async () => {
-    const made = start({ site: { integrations: [protocol('chatnet')], files } })
-    expect(await updatesRig(made, { nodes, systemApp }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
+    const trade = tradeFile()
+    const swap = tradeFile('SWAP_0_1')
+    const swapDeclaration = standardDeclaration(swap, { id: 'swap', name: 'Swap', code: (JSON.parse(swap) as { code: string }).code, module: 'swap.json' })
+    const old = { ...files, 'trade.json': trade }
+    const made = start({ site: { integrations: [protocol('chatnet'), standardDeclaration(trade)], files: old } })
+    const gate = { skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) }
+    expect(await updatesRig(made, { nodes, systemApp, ...gate }).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     made.asked.length = 0
-    made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg'), searchDeclaration()], files })
+    made.serve({ version: '2.0.0', integrations: [protocol('chatnet', 'tg'), standardDeclaration(trade), swapDeclaration], files: { ...old, 'protocol.html': '<!doctype html><title>protocol 2</title>', 'swap.json': swap } })
     const order: string[] = []
     const ask: typeof made.deps.ask = async (caller, spec, signal) => { order.push(spec.title ?? ''); return await made.deps.ask(caller, spec, signal) }
     const replaceOffer: NonNullable<Parameters<typeof updatesRig>[1]>['replaceOffer'] = async (rows) => { order.push(`replace ${rows.map((row) => row.key).join()}`) }
-    const up = updatesRig(made, { ask, nodes, replaceOffer, systemApp })
-    expect(await up.runner.install({ hintedUrl: ORIGIN, ids: ['search'] })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#search`] })
+    const up = updatesRig(made, { ask, nodes, replaceOffer, systemApp, ...gate })
+    expect(await up.runner.install({ hintedUrl: ORIGIN, ids: ['swap'] })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#swap`] })
     expect(order.filter((entry) => entry.startsWith('replace'))).toEqual(['replace tg'])
     expect(order.at(-1)).toBe('replace tg')
     expect(rowsOf(made)).toEqual([['chatnet', 'on'], ['tg', 'idle']])
