@@ -15,6 +15,7 @@ import { isOriginPinnedSync } from '../../loader/electron/serve.js'
 import { hasOwnPartition } from '../shell/app-session.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
+import { lookedUpDirect } from './name-relay/direct-lookup.js'
 import { setLeavingRoutes } from './leaving-routes.js'
 import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
 import { followsSystem, hasOwnProxy } from './own-proxy.js'
@@ -280,7 +281,7 @@ export const routeSubsystem: Subsystem = {
     NAME_ROUTER.onRowsChange(() => { void routes.controller.closeConnections().catch((error: unknown) => { console.warn('[route] connections kept open could not be closed after a change of names:', error) }) }) // orivon:floating-ok -- the catch is the report
     const relayFailures = createRelayFailures()
     const refusalLog = createRefusalLog()
-    const relayDirect = async (host: string): Promise<string[]> => (await systemMirrorSession().resolveHost(host)).endpoints.map((endpoint) => endpoint.address)
+    const relayDirect = async (host: string): Promise<string[]> => await lookedUpDirect(async () => await systemMirrorSession().resolveHost(host))
     // A refusal is logged as a word, at most one line a minute for each; the listener counts its own, a pinned endpoint's are counted here.
     const logRefusal = (word: RefusalWord): void => {
       const line = refusalLog(word)

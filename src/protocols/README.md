@@ -105,7 +105,7 @@ Nothing else decides it.
 - **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
   label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so that a front can refuse the
   spelling; a single label and an address literal are always the engine's.
-- **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) before TLS, and the
+- **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) once its dial has resolved, before TLS, and the
   certificate check reads it. A decision is kept under the host and the route the front asked the chain on (the tunnel profile
   the front travels in, or none for the name front, the relay and the front of the whole browser's tunnel), because two fronts
   that asked different chains can be told different things for one host: a check reads the decision of its own session's route
@@ -114,7 +114,8 @@ Nothing else decides it.
   stays above the engine, and a name decided by the integration the person took away must be decided again). An `address` decision also keeps the integration rows that could have given the address (`answeredBy`): the
   rows of the host's group that were on above the engine row when the front decided, because an answer does not say which of
   them gave it. The site sheet names them and the page is held to the lowest rating among them. Provisional: it is exact where a group has one such
-  row, and it ends when the chain's `address` outcome names the row that gave it.
+  row, and it ends when the chain's `address` outcome names the row that gave it. The table does not close a connection kept open under a decision it replaced: the partition stamp reads
+  the decision for every request, so the opener that hands a connection out ends the host's connections of another kind itself (`../main/route/host-connections.ts`).
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 
