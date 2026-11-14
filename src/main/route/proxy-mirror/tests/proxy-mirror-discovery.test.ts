@@ -177,14 +177,19 @@ describe('a computer that finds its proxy script itself', () => {
     mirror.stop()
   })
 
-  it('is searched for again after half an hour, and a script edited meanwhile is copied once Chromium has it too', async () => {
+  it('is searched for again after half an hour even when nothing moved, and the script as it is then is copied', async () => {
     const { mirror, world } = setup()
     await mirror.start()
-    world.chromiumFinds = script('PROXY edited.corp.test:8080')
-    world.served = new Map([[ADDRESS, script('PROXY edited.corp.test:8080')]])
-    await vi.advanceTimersByTimeAsync(DISCOVER_EVERY_MS + READ_EVERY_MS)
+    expect(sessionsAnswer(mirror, 'https://edited.test/')).toBe(PROXY)
+    world.served = new Map([[ADDRESS, `function FindProxyForURL (url, host) { return host === 'edited.test' ? 'DIRECT' : '${PROXY}' }`]])
+    vi.setSystemTime(Date.now() + DISCOVER_EVERY_MS - 1)
+    await mirror.refresh()
+    expect(world.searches).toBe(1)
+    vi.setSystemTime(Date.now() + 1)
+    await mirror.refresh()
+    expect(world.searches).toBe(2)
     expect(mirror.status()).toMatchObject({ state: 'mirrored', composedFrom: 'discovered', check: 'agrees' })
-    expect(sessionsAnswer(mirror, 'https://ordinary.test/')).toBe('PROXY edited.corp.test:8080')
+    expect(sessionsAnswer(mirror, 'https://edited.test/')).toBe('DIRECT')
     mirror.stop()
   })
 
