@@ -12,7 +12,8 @@ import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
-import { noteWrongForm } from './answer-form-notes.js'
+import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
+import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
 import { pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
@@ -140,6 +141,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const internals = new WeakSet<ProviderContext>()
   /** Where the lines of the provider answering a chain's first call go, by the chain's context; a nested context has none. */
   const lines = new WeakMap<CallContext, LineSink>()
+  /** Who is told of the work a provider has not ended, by the context of the call that asked it. */
+  const watchers = new WeakMap<CallContext, (ended: Promise<void>) => void>()
   /** Provider calls whose work has not ended, per principal and code, and the calls in flight by the principal that made them (what `cancelCallsOf` ends). */
   const { hold, count: running, track, cancel } = createProviderWork(now)
 
@@ -207,6 +210,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (found.streams !== streaming) throw fail('invalid', `${fn} ${streaming ? 'does not stream its result' : 'streams its result: ask for it as a stream'}`)
     const shape = registry.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
+    const refused = refusedArguments(found.moduleCode, fn, args)
+    if (refused !== null) throw fail('invalid', `${fn}: ${refused}`)
     if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
     // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
@@ -277,20 +282,22 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
+    const alone = answersAlone(found.moduleCode, fn)
     let words: string | undefined
     let crashed = false
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
+        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
         const asked = now()
         metered?.begin(provider.meterOverhead)
         const { handed, controller } = handOut(context, context.deadlineAt, internal)
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
-        hold(heldKey, work, context.deadlineAt)
+        const ended = hold(heldKey, work, context.deadlineAt)
+        watchers.get(context)?.(ended)
         let value: unknown
         try {
           value = await settle(work, context, controller, abandoned)
@@ -299,16 +306,19 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
           payment.missed(provider)
+          if (alone) break
           continue
         }
-        if (!answered(code, found.moduleCode, fn, value)) {
+        const checked = answered(code, found.moduleCode, fn, args, value)
+        if (checked === undefined) {
           noteWrongForm(found.moduleCode, fn)
           throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         }
         outcomes?.()?.answered(provider.id)
-        metered?.value(value)
-        return value
+        metered?.value(checked.value)
+        return checked.value
       }
+      if (alone && list.length > 1) noteRefusedCall(found.moduleCode, fn, 'sole-answerer')
       const unanswered = fail('unavailable', words ?? wordsFor('unavailable'))
       throw crashed ? providerCrashed(unanswered) : unanswered
     } catch (error) {
@@ -371,7 +381,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           kindOf: unreachable,
           abandonedAs: () => abandonedAs(abandoned)
         })
-        hold(heldKey, session.finished, endAt)
+        hold(heldKey, session.finished, endAt) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
         let head: IteratorResult<unknown, unknown>
         try {
           head = await session.stream.next()
@@ -403,12 +413,13 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return fail(kind, wordsFor(kind))
   }
 
-  function answered (code: string, moduleCode: string, fn: string, value: unknown): boolean {
-    if (!registry.checkResult(code, fn, value).ok) return false
+  /** The answer the router passes on (an account rewritten to its canonical text, `call-rules.ts`), or undefined when it breaks the shape or a rule of its function. */
+  function answered (code: string, moduleCode: string, fn: string, args: readonly unknown[], value: unknown): { readonly value: unknown } | undefined {
+    if (!registry.checkResult(code, fn, value).ok) return undefined
     const fields = EXACTLY_ONE[moduleCode]?.[fn]
-    if (fields === undefined) return true
     const record = value as Record<string, unknown>
-    return fields.filter((field) => record[field] !== null && record[field] !== undefined).length === 1
+    if (fields !== undefined && fields.filter((field) => record[field] !== null && record[field] !== undefined).length !== 1) return undefined
+    return checkedAnswer(moduleCode, fn, args, value)
   }
 
   /** `caller` is whoever asks, for a table that answers a caller in the scope of an entry of its own (a site's integration, for that site alone). */
@@ -436,6 +447,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (options.parent === undefined) {
       const context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
       if (options.progress !== undefined) lines.set(context, options.progress)
+      if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }
     const parent = parents.get(options.parent as ProviderContext) ?? ('caller' in options.parent ? options.parent : undefined)
@@ -443,7 +455,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const next = nested(parent, principal, started)
     if (!next.ok) throw fail(next.code, wordsFor(next.code))
     const own = found.streams ? USE_LIMITS.maxStreamMs : Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)
-    return { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + own) }
+    const context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + own) }
+    if (options.onWork !== undefined) watchers.set(context, options.onWork)
+    return context
   }
 
   /** `declared` for a call by the browser's own code: the principal must be on the internal list and the function must exist. */

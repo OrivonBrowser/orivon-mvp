@@ -52,7 +52,7 @@ export type PublisherRequest =
   | { readonly kind: 'dnslink-values', readonly domain: string, readonly route?: TunnelRoute }
 
 /** The record types a name lists beside its owner's default: the text records that name content. `link` is only shown, and the contenthash is the default. */
-export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc'] as const
+export const LISTED_RECORD_TYPES = ['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http', 'ddoc'] as const
 export type ListedRecordType = typeof LISTED_RECORD_TYPES[number]
 
 /** A name's records as `NAMES_0_1` answers them: values are written as an address is (`ipfs://<cid>`), and a record this build cannot read is left out. */

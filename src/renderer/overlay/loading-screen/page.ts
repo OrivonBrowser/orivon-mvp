@@ -18,8 +18,8 @@ const TICK_MS = 1000
 
 export function isLoadingScreenView (value: unknown): value is LoadingScreenView {
   if (typeof value !== 'object' || value === null) return false
-  const { title, detail, address, busy } = value as Record<string, unknown>
-  return typeof title === 'string' && typeof detail === 'string' && typeof address === 'string' && typeof busy === 'boolean'
+  const { title, detail, address, busy, by } = value as Record<string, unknown>
+  return typeof title === 'string' && typeof detail === 'string' && typeof address === 'string' && typeof busy === 'boolean' && (by === undefined || typeof by === 'string')
 }
 
 function isLoadSteps (value: unknown): value is LoadSteps {
@@ -72,6 +72,7 @@ export const loadingScreenPage: OverlayPage = {
   mount (content, overlay) {
     const title = h('p', { className: 'loading-screen-title' })
     const address = h('p', { className: 'loading-screen-address' })
+    const byline = h('p', { className: 'loading-screen-byline' })
     const ruler = h('ol', { className: 'loading-screen-ruler' })
     const by = h('span', { className: 'loading-screen-by' })
     const elapsed = h('span', { className: 'loading-screen-elapsed' })
@@ -84,7 +85,7 @@ export const loadingScreenPage: OverlayPage = {
     const announce = h('p', { className: 'visually-hidden loading-screen-announce', role: 'status' })
     announce.setAttribute('aria-live', 'polite')
     announce.setAttribute('aria-atomic', 'true')
-    const column = h('div', { className: 'loading-screen' }, title, address, ruler, step, detail, bar, tried)
+    const column = h('div', { className: 'loading-screen' }, title, address, byline, ruler, step, detail, bar, tried)
     column.dataset['mode'] = 'plain'
     bar.setAttribute('data-mode', 'indeterminate')
     // Beside the column, not in it: the column says it is busy, and a busy region holds back what a reader is told of it.
@@ -165,6 +166,8 @@ export const loadingScreenPage: OverlayPage = {
       if (steps === undefined || current === undefined) {
         // Until the verifier host has said how the load goes: the protocol's own line and a bar sliding.
         column.dataset['mode'] = 'plain'
+        byline.hidden = view.by === undefined
+        setText(byline, view.by === undefined ? '' : `by ${view.by}`)
         ruler.hidden = true
         step.hidden = true
         tried.hidden = true
@@ -179,6 +182,7 @@ export const loadingScreenPage: OverlayPage = {
         return
       }
       column.dataset['mode'] = 'steps'
+      byline.hidden = true
       ruler.hidden = false
       step.hidden = false
       detail.hidden = false

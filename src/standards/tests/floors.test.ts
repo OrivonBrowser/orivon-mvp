@@ -14,7 +14,8 @@ describe('RISK_FLOORS', () => {
       'data-gathering': 2,
       score: 2,
       'integration-list': 10,
-      'resource-sharing': 4
+      'resource-sharing': 4,
+      protocol: 6
     })
   })
 
@@ -62,7 +63,7 @@ describe('requiresCallConfirmation', () => {
 })
 
 describe('agentFloor', () => {
-  it('decides each of the eleven sections, and the table cannot be changed at run time', () => {
+  it('decides each of the twelve sections, and the table cannot be changed at run time', () => {
     expect(Object.keys(AGENT_FLOORS).sort()).toEqual([...SECTIONS].sort())
     expect(Object.isFrozen(AGENT_FLOORS)).toBe(true)
   })
@@ -71,6 +72,7 @@ describe('agentFloor', () => {
     expect(agentFloor('write', 'network')).toBe('gate')
     expect(agentFloor('write', 'local')).toBe('gate')
     expect(agentFloor('resource-sharing', 'network')).toBe('gate')
+    expect(agentFloor('protocol', 'network')).toBe('gate')
   })
 
   it('leaves a call that only reads to the grant', () => {

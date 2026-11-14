@@ -24,7 +24,8 @@ const SAMPLES = {
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/s?q=%s' },
   'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet'] },
-  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }, { code: 'WEB_FETCH_0_1', optional: true, why: 'Reads a page you point it at.' }] }
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }, { code: 'WEB_FETCH_0_1', optional: true, why: 'Reads a page you point it at.' }] },
+  protocol: { type: 'protocol', id: 'pages', name: 'Pages', hosting: 'page', entry: 'host.html', schemes: ['pages'], followsNames: true, loadingScreen: { title: 'Loading', detail: 'Every answer is the integration\'s.' }, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads what an address names.' }] }
 } as const satisfies { [K in IntegrationType]: Extract<Integration, { type: K }> }
 
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false
@@ -35,7 +36,7 @@ describe('the integration types', () => {
   it('are the types of the samples, each declared once', () => {
     expect(sameTypes).toBe(true)
     expect([...INTEGRATION_TYPES].sort()).toEqual(Object.keys(SAMPLES).sort())
-    expect(new Set(INTEGRATION_TYPES).size).toBe(17)
+    expect(new Set(INTEGRATION_TYPES).size).toBe(18)
   })
 
   it('include every kind of a Standard boundary module except core', () => {

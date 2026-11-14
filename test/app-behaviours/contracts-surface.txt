@@ -1,3 +1,25 @@
+== account-descriptors.ts
+import type { StandardCode } from './standards.js'
+export interface AccountAlgorithm {
+  readonly mode: string
+  readonly scheme: string
+  readonly capabilities: readonly string[]
+}
+export interface AccountKey {
+  readonly keyList: readonly string[]
+  readonly held: 'here' | 'device' | 'elsewhere'
+  readonly transport?: StandardCode
+}
+export interface AccountContext {
+  readonly chain?: string
+  readonly network?: string
+  readonly maxPayloadSize: number
+}
+export interface AccountDescriptor {
+  readonly algorithm: AccountAlgorithm
+  readonly key: AccountKey
+  readonly context: AccountContext
+}
 == app.ts
 import type { Grant, Manifest, Pattern } from './manifest.js'
 export interface OrivonApp {
@@ -280,10 +302,6 @@ export type {
   IntegrationHosting,
   IntegrationUse,
   IntegrationBase,
-  AccountAlgorithm,
-  AccountKey,
-  AccountContext,
-  AccountDescriptor,
   AccountIntegration,
   CryptoIntegration,
   AddressListIntegration,
@@ -310,6 +328,13 @@ export type {
   IntegrationWidget
 } from './integrations.js'
 export { INTEGRATION_TYPES, INTEGRATION_LIMITS } from './integrations.js'
+export type {
+  AccountAlgorithm,
+  AccountKey,
+  AccountContext,
+  AccountDescriptor
+} from './account-descriptors.js'
+export type { IntegrationNet, ProtocolIntegration } from './integration-protocols.js'
 export type {
   Orivon,
   OrivonNet,
@@ -435,12 +460,30 @@ export interface OrivonIntegrationHost {
   readonly version: 0
   provide(code: StandardCode, implementation: IntegrationImplementation): void
   readonly use: OrivonUse
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'>
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'> & {
+    readonly servers?: readonly string[]
+  }
   provideTunnel?(open: TunnelOpener): void
   readonly agent?: OrivonAgentHost
 }
+== integration-protocols.ts
+import type { IntegrationBase } from './integrations.js'
+export interface IntegrationNet {
+  readonly server: string
+  readonly optional?: boolean
+  readonly why: string
+}
+export interface ProtocolIntegration extends IntegrationBase {
+  readonly type: 'protocol'
+  readonly net?: readonly IntegrationNet[]
+  readonly schemes: readonly string[]
+  readonly followsNames?: true
+  readonly loadingScreen?: { readonly title: string, readonly detail?: string }
+}
 == integrations.ts
+import type { AccountDescriptor } from './account-descriptors.js'
 import type { HidDeviceFilter } from './devices.js'
+import type { ProtocolIntegration } from './integration-protocols.js'
 import type { StandardCode } from './standards.js'
 export const INTEGRATION_TYPES = [
   'account',
@@ -459,7 +502,8 @@ export const INTEGRATION_TYPES = [
   'dashboard',
   'search',
   'link-scheme',
-  'ai-agent'
+  'ai-agent',
+  'protocol'
 ] as const
 export type IntegrationType = typeof INTEGRATION_TYPES[number]
 export const INTEGRATION_LIMITS = {
@@ -489,26 +533,6 @@ export interface IntegrationBase {
   readonly uses?: readonly IntegrationUse[]
   readonly panel?: string
   readonly icon?: string
-}
-export interface AccountAlgorithm {
-  readonly mode: string
-  readonly scheme: string
-  readonly capabilities: readonly string[]
-}
-export interface AccountKey {
-  readonly keyList: readonly string[]
-  readonly held: 'here' | 'device' | 'elsewhere'
-  readonly transport?: StandardCode
-}
-export interface AccountContext {
-  readonly chain?: string
-  readonly network?: string
-  readonly maxPayloadSize: number
-}
-export interface AccountDescriptor {
-  readonly algorithm: AccountAlgorithm
-  readonly key: AccountKey
-  readonly context: AccountContext
 }
 export interface AccountIntegration extends IntegrationBase {
   readonly type: 'account'
@@ -646,6 +670,7 @@ export type Integration =
   | SearchIntegration
   | LinkSchemeIntegration
   | AiAgentIntegration
+  | ProtocolIntegration
 export interface IntegrationWidget {
   readonly id: string
   readonly name: string

@@ -24,6 +24,7 @@ import type { OnTheFlyDeps, OnTheFlyOffer } from '../on-the-fly.js'
 import { OTHER_ORIGIN, ORIGIN, profile } from './support.js'
 
 const PRICE: Integration = { type: 'network-node', id: 'price', name: 'Price node', codes: ['BTC_PRICE_0_1'], entry: 'node.html', onTheFly: true }
+const PROTO: Integration = { type: 'protocol', id: 'proto', name: 'Fixture protocol', schemes: ['fixproto'], followsNames: true, loadingScreen: { title: 'Reading' }, entry: 'protocol.html', onTheFly: true }
 const NOT_FLY: Integration = { type: 'network-node', id: 'plain', name: 'Plain node', codes: ['BTC_NET_0_1'], entry: 'node.html' }
 const RESOLVER: Integration = { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['.sol', '.bonk'], entry: 'names.html', onTheFly: true }
 const NODE = integrationPrincipal(ORIGIN, 'price') ?? ''
@@ -97,6 +98,24 @@ describe('the choice of a site\'s own integration', () => {
 })
 
 describe('what a site offers to run on the fly', () => {
+  it('says of a protocol what it serves, so the sheet and the scope it opens can be made from the offer alone', async () => {
+    const r = rig()
+    r.site.integrations = [PROTO]
+    const [offer] = await r.otf.offersFor(ORIGIN, 'PROTOCOL_0_1')
+    expect(offer).toMatchObject({ declarationId: 'proto', name: 'Fixture protocol', codes: ['PROTOCOL_0_1'], protocol: { schemes: ['fixproto'], followsNames: true, loadingScreen: { title: 'Reading' } } })
+    expect(offer?.keys).toBeUndefined()
+  })
+
+  it('says whether a choice is kept for exactly the declaration the site makes now', async () => {
+    const r = rig()
+    const [offer] = await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')
+    expect(r.otf.chosen(ORIGIN, 'price', declarationHashOf(PRICE))).toBe(false)
+    r.otf.choose(ORIGIN, offer as OnTheFlyOffer)
+    expect(r.otf.chosen(ORIGIN, 'price', declarationHashOf(PRICE))).toBe(true)
+    expect(r.otf.chosen(ORIGIN, 'price', 'another hash')).toBe(false)
+    expect(r.otf.chosen(OTHER_ORIGIN, 'price', declarationHashOf(PRICE))).toBe(false)
+  })
+
   it('offers the declarations marked onTheFly that answer the code, with the site\'s score', async () => {
     const r = rig()
     expect(await r.otf.offersFor(ORIGIN, 'BTC_PRICE_0_1')).toEqual([{ declarationId: 'price', declarationHash: declarationHashOf(PRICE), name: 'Price node', codes: ['BTC_PRICE_0_1'], level: 3 }])

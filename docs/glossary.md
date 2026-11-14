@@ -152,9 +152,9 @@ or a DNS name to follow through DNSLink; Orivon also reads one that starts with 
 **EthFS**: the contract that keeps files on Ethereum (`FileStore`). A File is named by a pointer, the address of its data contract, which commits to its bytes; `eth://0x<pointer>` is the address of one, and Orivon loads it as a one-file page, every byte checked against the pointer.
 
 **Record**: one pointer a name carries to where its site is, with a type (`contenthash`, `ipfs`, `bzz`,
-`arw`, `magnet`, `ethfs`, `https`, `http`, `ddoc`, `link`), the key it was read from and a provenance. An ENS name
+`arw`, `magnet`, `ethfs`, `web3`, `https`, `http`, `ddoc`, `link`), the key it was read from and a provenance. An ENS name
 carries its records beside its contenthash as text records under `content.ipfs`, `content.bzz`,
-`content.arw`, `content.magnet`, `content.ethfs`, `content.https`, `content.http` and `content.ddoc`; the ENSIP-5 `url` record
+`content.arw`, `content.magnet`, `content.ethfs`, `content.https`, `content.http` and `content.ddoc`, and a `web3` record under `contentcontract`; the ENSIP-5 `url` record
 is a `link`, shown and never loaded. A `ddoc` record is a check on the files, not a source of them
 (`ADR-TBD-a-name-loads-from-several-records-in-the-order-the-person-sets`).
 

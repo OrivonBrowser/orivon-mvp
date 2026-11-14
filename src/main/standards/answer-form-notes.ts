@@ -1,5 +1,5 @@
-// An answer a provider gave that is not in the form the standard defines, counted for the report (orivon://report) by the code and the function it was about:
-// never the value, the provider or the caller. Plain TypeScript.
+// An answer a provider gave that is not in the form the standard defines, and a call the router ended by a rule of the standard, counted for the report
+// (orivon://report) by the code and the function it was about: never the value, the provider or the caller. Plain TypeScript.
 import { OFFICIAL_MODULE_SHA256 } from '../../standards/official/index.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 
@@ -15,4 +15,18 @@ export function noteWrongForm (code: string, fn: string): void {
     summary: official ? `A provider answered ${fn} of ${code} in a form the standard does not allow.` : 'A provider answered a call of an installed standard in a form it does not allow.',
     code: 'answer-form'
   })
+}
+
+const REFUSALS = {
+  'argument-form': { official: (code: string, fn: string) => `A call of ${fn} of ${code} was refused for an argument the standard does not allow.`, other: 'A call of an installed standard was refused for an argument it does not allow.' },
+  'sole-answerer': { official: (code: string, fn: string) => `A call of ${fn} of ${code} ended at its first provider, which the standard lets alone answer.`, other: 'A call of an installed standard ended at its first provider, which it lets alone answer.' }
+} as const
+
+/**
+ * Notes that the router ended a call of `fn` of `code` by a rule of the standard rather than an answer: `argument-form` for an argument refused before any provider was asked,
+ * `sole-answerer` for a call that ended at the first provider of its key although another could have been asked. Counted like `noteWrongForm`: never the arguments, the provider or the caller.
+ */
+export function noteRefusedCall (code: string, fn: string, kind: keyof typeof REFUSALS): void {
+  const words = REFUSALS[kind]
+  noteProblem({ area: 'standards', summary: Object.hasOwn(OFFICIAL_MODULE_SHA256, code) ? words.official(code, fn) : words.other, code: kind })
 }

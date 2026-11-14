@@ -3,7 +3,8 @@ import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { CapabilityKind, IntegrationType, Pattern } from '../../contracts/index.js'
 import { MAX_PATTERNS } from '../../broker/policy/connect-preflight.js'
 import { effectiveRisk, SECTIONS } from '../floors.js'
-import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow } from '../risk-table.js'
+import { protocolReachOf } from '../net-need.js'
+import { BACKGROUND_EXECUTION, BROAD_RISK, capabilityRisk, codeGroupRisk, hidAccessRow, integrationGrantRow, integrationGrantRisk, isBroadRisk, nameResolutionRow, paymentRoutesRow, protocolSchemesRow } from '../risk-table.js'
 
 /** Every kind: a kind added to the contract without a row here fails to compile. */
 const KINDS: Record<CapabilityKind, true> = {
@@ -163,7 +164,8 @@ describe('integrationGrantRow', () => {
     dashboard: 10,
     search: 4,
     'link-scheme': 4,
-    'ai-agent': 7
+    'ai-agent': 7,
+    protocol: 6
   }
 
   it('has a row for every integration type, a whole number from 0 to 10 with words a person can read', () => {
@@ -204,6 +206,25 @@ describe('integrationGrantRow', () => {
     expect(paymentRoutesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Offers payment routes: a, b, c, d and 2 more')
     expect(paymentRoutesRow([])).toEqual(integrationGrantRow('payment'))
     expect(isBroadRisk(paymentRoutesRow(['swap ETH to USDC']).risk)).toBe(false)
+  })
+
+  it('says after the schemes how far the protocol reaches: any public server with no list, the servers named below with one, none with an empty one', () => {
+    const serves = 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends'
+    expect(protocolSchemesRow(['web3'], protocolReachOf(undefined)).words).toBe(`${serves}, and connects to any public server on the internet`)
+    expect(protocolSchemesRow(['web3'], protocolReachOf([{ server: 'rpc.example.org:443' }])).words).toBe(`${serves}, and connects only to the servers named below`)
+    expect(protocolSchemesRow(['web3'], protocolReachOf([])).words).toBe(`${serves}, and connects to no server`)
+    expect(new Set(['any', 'named', 'none'].map((reach) => protocolSchemesRow(['web3'], reach as 'any').risk))).toEqual(new Set([6]))
+  })
+
+  it('names every scheme a protocol integration serves, at the protocol type\'s risk, and never counts them', () => {
+    expect(protocolSchemesRow(['web3'])).toEqual({ risk: 6, words: 'Serves the pages of web3:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet' })
+    expect(protocolSchemesRow(['web3', 'fixproto']).words).toBe('Serves the pages of web3:// and fixproto:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet')
+    expect(protocolSchemesRow(['a', 'b', 'c', 'd', 'e', 'f']).words).toBe('Serves the pages of a://, b://, c://, d://, e:// and f:// addresses in your browser, with no check by Orivon of what it sends, and connects to any public server on the internet')
+    const nine = ['fixproto', 'docs', 'wiki', 'media', 'otpauth', 'tg', 'zoommtg', 'steam', 'crx']
+    for (const scheme of nine) expect(protocolSchemesRow(nine).words, scheme).toContain(`${scheme}://`)
+    expect(protocolSchemesRow([])).toEqual({ risk: 6, words: `${integrationGrantRow('protocol').words}, and connects to any public server on the internet` })
+    expect(isBroadRisk(protocolSchemesRow(['web3']).risk)).toBe(false)
+    expect(integrationGrantRisk('protocol')).toBeGreaterThan(integrationGrantRisk('data-gathering'))
   })
 
   it('calls an integration that holds keys, carries traffic, replaces a page or acts on every site broad, and no other', () => {

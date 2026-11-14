@@ -17,7 +17,7 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { DataGatherer, DdocReport, GatherRange, GatheredFile, MountedSite, Refusal } from '../resolution/providers.js'
 import { GatherCallFailed } from './gather-asker.js'
 import type { GatherAsker } from './gather-asker.js'
-import { partitionStoreKey } from './partition-key.js'
+import { partitionOnRoute, partitionStoreKey } from './partition-key.js'
 import { inertContentType, servedContentType } from './served-type.js'
 import type { ByteBudget } from './record-source.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './serve/buffer-budget.js'
@@ -25,7 +25,7 @@ import {
   MAX_ENDPOINT_SOURCES, MAX_ENDPOINT_SOURCE_NAME, MAX_GATHER_HOPS, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_REFUSALS, MAX_GATHER_VALUE, MAX_MOUNT_ID, PAGE_SOURCE_RECORD_TYPES,
   clipMessage
 } from './protocol.js'
-import type { GatherCall, GatherSource, HostConfig, PageSourceRecordType } from './protocol.js'
+import type { FetchRoute, GatherCall, GatherSource, HostConfig, PageSourceRecordType } from './protocol.js'
 
 /** The most one file may weigh, whichever way it is read: 512 MiB is 512 chunks, which one load's bucket of internal calls (1024) holds with room for the calls around it. */
 export const MAX_GATHER_FILE_BYTES = 512 * 1024 * 1024
@@ -165,11 +165,13 @@ export interface IntegrationSourceOptions {
   readonly salt: string
   /** What a file read whole to be checked is held against, by the partition that mounted the site. */
   readonly budget?: ByteBudget
+  /** How the profile of the sites it mounts reaches the network (absent: directly): the source is told another key for the same profile space on each route. */
+  readonly route?: FetchRoute
 }
 
 /** One gatherer for one installed source: it loads the records of its type from the source and reports only what survives the core's checks. */
 export function createIntegrationSource (options: IntegrationSourceOptions): DataGatherer {
-  const { source, asker, salt } = options
+  const { source, asker, salt, route = 'direct' } = options
   const budget = options.budget ?? new BufferBudget()
   const wholeMax = MAX_BUFFERED_BYTES
   const turn = limiter(CALLS_AT_ONCE)
@@ -199,7 +201,7 @@ export function createIntegrationSource (options: IntegrationSourceOptions): Dat
       const value = gatherValueOf(source.record, named.pointer) as string
       if (value.length > MAX_GATHER_VALUE) throw new ResolutionError('unsupported', `${name}'s ${source.record} record is longer than a source is asked about`)
       // A load with no profile space keeps nothing: a key that is new every time lets the source file nothing under one it has seen.
-      const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partition)
+      const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
       const party = hints?.party ?? partyOf(name)
       mountSignal?.throwIfAborted()
 
@@ -446,13 +448,13 @@ export function acceptedGatherSources (sources: readonly GatherSource[] | undefi
  * The rows of the sources that run as pages. `refusal`, set for a tunnel's set unless the whole browser is on that tunnel, makes every row refuse with those words: the source
  * leaves by the browser's own route, and a tunnelled website's record and paths must not reach it there.
  */
-export function gatherRows (config: Pick<HostConfig, 'gather' | 'endpointSources'>, asker: GatherAsker, budget: ByteBudget, refusal?: string): LoadSource[] {
+export function gatherRows (config: Pick<HostConfig, 'gather' | 'endpointSources'>, asker: GatherAsker, budget: ByteBudget, refusal?: string, route: FetchRoute = 'direct'): LoadSource[] {
   const { gather } = config
   if (gather === undefined) return []
   const taken = new Set((config.endpointSources ?? []).map((endpoint) => endpoint.row))
   return acceptedGatherSources(gather.sources, taken).map((source) => ({
     row: source.row,
     installed: { type: source.record, name: source.name },
-    gatherer: refusal === undefined ? createIntegrationSource({ source, asker, salt: gather.partitionSalt, budget }) : refusedSource(source, refusal)
+    gatherer: refusal === undefined ? createIntegrationSource({ source, asker, salt: gather.partitionSalt, budget, route }) : refusedSource(source, refusal)
   }))
 }

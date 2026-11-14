@@ -30,6 +30,8 @@ import { providerFiles } from '../apps/integrations/score-site/site.mjs'
 const SITE = 'updsite.eth'
 const PROVIDER = 'updprov.eth'
 const ORIGIN = `https://${SITE}`
+/** The grant records of the site under test: a fresh profile already holds the records of the rows the browser ships. */
+const siteGrants = (userData: string) => readStoredGrants(userData).filter((record) => record.origin === ORIGIN)
 const TRADE = `TRADE_0_1@${SITE}`
 const ALICE = `0x${'a1'.repeat(20)}`
 const BOB = `0x${'b2'.repeat(20)}`
@@ -73,7 +75,7 @@ async function last<K extends 'outcomes' | 'updated' | 'reviewed'> (app: Electro
 const bundleDirectory = (userData: string): string => join(userData, 'integrations', 'bundles', originHash(ORIGIN))
 const heldBy = (userData: string, principal: string): ReadonlyArray<{ code: string, group: string }> => codeGrantStorageFor(userData, false).read(principal) ?? []
 const codesOf = (userData: string, id: string): string[] => heldBy(userData, principalOf(id)).map((row) => `${row.code}.${row.group}`)
-const recordOf = (userData: string, id: string) => readStoredGrants(userData).find((record) => record.declarationId === id)
+const recordOf = (userData: string, id: string) => siteGrants(userData).find((record) => record.declarationId === id)
 
 interface Version {
   readonly searchBackground?: boolean
@@ -119,7 +121,7 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
       await answerQuestion(app, 'Add to browser')
       const added = await last(app, 'outcomes', 1)
       check(`all three are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 3)
-      const accepted = readStoredGrants(userData)
+      const accepted = siteGrants(userData)
       const hashes = accepted.map((record) => record.declarationHash)
       const bundleBefore = added.bundleHash
       check(`each record holds the publisher read at the add (${JSON.stringify(accepted.map((record) => record.publisher))})`, accepted.length === 3 && accepted.every((record) => record.publisher?.kind === 'ens' && record.publisher.owner === ALICE && record.stopped === undefined))
@@ -143,7 +145,7 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
       check(`and has the two buttons (${JSON.stringify(asked.buttons)})`, JSON.stringify(asked.buttons) === JSON.stringify(['Keep the old version', 'Update']))
       await answerQuestion(app, 'Keep the old version')
       check('keeping the old version is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')
-      check('and every record, its code grants and the files they run from are as they were', JSON.stringify(readStoredGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(hashes) && readStoredGrants(userData).every((record) => record.bundleHash === bundleBefore) && codesOf(userData, 'score').length === 0)
+      check('and every record, its code grants and the files they run from are as they were', JSON.stringify(siteGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(hashes) && siteGrants(userData).every((record) => record.bundleHash === bundleBefore) && codesOf(userData, 'score').length === 0)
       check('nothing of the site is pinned as its own app', !existsSync(join(userData, 'apps', originHash(ORIGIN))))
       await call(app, 'update', ORIGIN)
       check('the same version is not asked about again', (await last(app, 'updated', 2)).outcome === 'kept' && await questionGone(app))
@@ -159,7 +161,7 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
       await answerQuestion(app, 'Update')
       const moved = await last(app, 'updated', 1)
       check(`Update moves the site (${JSON.stringify(moved)})`, moved.outcome === 'updated' && moved.ids?.length === 3 && moved.bundleHash !== undefined && moved.bundleHash !== bundleBefore)
-      const after = readStoredGrants(userData)
+      const after = siteGrants(userData)
       check(`every record names the new files together (${JSON.stringify(after.map((record) => record.bundleHash))})`, after.length === 3 && after.every((record) => record.bundleHash === moved.bundleHash))
       check('the integrations that asked for more hold the new declaration, and the one that did not holds its old one', recordOf(userData, 'search')?.declarationHash !== hashes[1] && recordOf(userData, 'score')?.declarationHash !== hashes[0] && recordOf(userData, 'trade')?.declarationHash === hashes[2])
       check(`Background execution is recorded on (${JSON.stringify(recordOf(userData, 'search')?.grants)})`, recordOf(userData, 'search')?.grants.some((grant) => grant.id === 'background' && grant.on) === true)
@@ -175,9 +177,9 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
       app = await launchPhase(rig, { names: { [SITE]: 'v4', [PROVIDER]: 'provider' }, owners: { [SITE]: ALICE }, reuse: userData })
       await stubNativeDialogs(app)
       userData = profileOf(app)
-      const accepted3 = readStoredGrants(userData).map((record) => record.declarationHash)
+      const accepted3 = siteGrants(userData).map((record) => record.declarationHash)
       await call(app, 'update', ORIGIN)
-      check('a narrower version is not asked about', (await last(app, 'updated', 1)).outcome === 'none' && await questionGone(app) && JSON.stringify(readStoredGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(accepted3))
+      check('a narrower version is not asked about', (await last(app, 'updated', 1)).outcome === 'none' && await questionGone(app) && JSON.stringify(siteGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(accepted3))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
@@ -187,7 +189,7 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
       userData = profileOf(app)
       await call(app, 'update', ORIGIN)
       check('a new owner stops the site\'s integrations and asks nothing', (await last(app, 'updated', 1)).outcome === 'stopped' && await questionGone(app))
-      const stopped = readStoredGrants(userData)
+      const stopped = siteGrants(userData)
       check(`each record says why, and keeps the publisher the person accepted (${JSON.stringify(stopped.map((record) => record.stopped?.reason))})`, stopped.length === 3 && stopped.every((record) => record.stopped?.reason === 'new-publisher' && record.publisher?.kind === 'ens' && record.publisher.owner === ALICE))
       await call(app, 'review', `${ORIGIN}#search`)
       const review = await waitQuestion(app, 60_000)
@@ -207,7 +209,7 @@ it('[app:integration-update-reasks] [app:integration-update-keeps-old] [app:inte
 
 const APP: Version = { asApp: true, withoutScore: true }
 const bundleOf = (userData: string): string | undefined => (JSON.parse(readFileSync(join(bundleDirectory(userData), 'pin.json'), 'utf8')) as { bundleHash?: string }).bundleHash
-const namedByRecords = (userData: string): string[] => readStoredGrants(userData).map((record) => record.bundleHash ?? '')
+const namedByRecords = (userData: string): string[] => siteGrants(userData).map((record) => record.bundleHash ?? '')
 
 it('[app:integration-update-site-app-apart] a site opened as an app and the integrations it offered are updated by separate questions: taking the app\'s update leaves the integrations\' files where they were and their question open, and declining the app\'s update leaves the integrations free to move', async () => {
   await runPhase('integration-update-sitepin', async (check) => {
@@ -230,7 +232,7 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
       const added = await last(app, 'outcomes', 1)
       check(`its two integrations are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 2 && added.bundleHash !== undefined)
       const files1 = added.bundleHash
-      const hashes = readStoredGrants(userData).map((record) => record.declarationHash)
+      const hashes = siteGrants(userData).map((record) => record.declarationHash)
       check('each record names the files of version 1.0.0, and the integrations\' store holds them', namedByRecords(userData).every((hash) => hash === files1) && bundleOf(userData) === files1)
       await closeElectron(app, { keepProfile: true })
       app = undefined
@@ -252,7 +254,7 @@ it('[app:integration-update-site-app-apart] a site opened as an app and the inte
       await answerQuestion(app, 'Keep the old version')
       check('keeping the old version is an outcome of kept', (await last(app, 'updated', 1)).outcome === 'kept')
       check(`the app's pin names 2.0.0 while every record still names the files of 1.0.0 (${JSON.stringify(namedByRecords(userData))})`, pinOf(app, ORIGIN)?.version === '2.0.0' && namedByRecords(userData).length === 2 && namedByRecords(userData).every((hash) => hash === files1))
-      check('the integrations\' store and their declarations are as they were', bundleOf(userData) === files1 && JSON.stringify(readStoredGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(hashes))
+      check('the integrations\' store and their declarations are as they were', bundleOf(userData) === files1 && JSON.stringify(siteGrants(userData).map((record) => record.declarationHash)) === JSON.stringify(hashes))
       await closeElectron(app, { keepProfile: true })
       app = undefined
 

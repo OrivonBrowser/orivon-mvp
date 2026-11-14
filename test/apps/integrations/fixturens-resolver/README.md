@@ -4,12 +4,14 @@
 (`NAMES_0_1` when it lists none) for the names a static table that `records.js` sets holds. A name the table does not hold answers
 no owner default and no records. Listing `NAMES_0_2` makes it provide `setRecord` too, which refuses what the module's vectors call
 invalid and declines every other change (`unavailable`), because a provided object must hold every function the module defines.
+Listing `NAMES_PAY_0_1` makes it provide `payTo`, which answers the account the `accounts` table (name, then coin type, as `site.mjs` takes it) holds, written as the table has it
+and `null` for a name or coin the table lacks; a name that is none, or a coin type that is no integer, is `invalid`. The pairs it was asked are `window.askedPayments()`.
 Every answer's `provenance` is the `claim` a spec sets, `{ by: 'Fixture names', proven: false }` unless it sets one.
 `site.mjs` returns the files as a map, with the manifest that offers the page as the name resolver of `.fixturens` (or of the
 namespaces a spec names), the integration's name on the Integrations page (`title`, so two copies installed from two sites can be
 told apart) and the table, `codes` and `claim` the spec chose, so its records can point at a content identifier only the spec knows. `delayMs` makes a name that
 starts with `slow-` wait that long before it is answered; `hold` makes it wait besides until the spec calls `window.releaseSlow()`, and `serial` makes the page answer
-one call at a time, in the order they arrived. The page keeps the name and the sorted keys of the context of every call, in that order
+one call at a time, in the order they arrived; `contracts` puts the contracts a spec chose into the declaration, for the specs of a signing sheet that reads a name system's calls (none unless a spec names them). The page keeps the name and the sorted keys of the context of every call, in that order
 (`window.askedContexts()`), which a spec reads with the host seam's `call`.
 
 **What it depends on.** Nothing at runtime beyond the page's own files.

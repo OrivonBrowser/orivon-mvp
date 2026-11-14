@@ -10,6 +10,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import { WEB3_DECLARATION_ID, WEB3_ORIGIN } from '../../src/builtin-web3/declaration.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { searchSource } from '../../src/main/integrations/builtins/search.js'
 import { scoresSource } from '../../src/main/integrations/builtins/scores.js'
@@ -30,6 +31,8 @@ const ENGINE_ID = `${ORIGIN}#engine`
 const ABSENCE_SETTLE_MS = 1_500
 
 const principalOf = (declaration: Integration): string => integrationPrincipal(ORIGIN, declaration.id) ?? ''
+/** The record of the web3:// row the browser ships: a profile holds it from its first start, whatever is seeded. */
+const SHIPPED_PRINCIPAL = integrationPrincipal(WEB3_ORIGIN, WEB3_DECLARATION_ID) ?? ''
 
 function seed (dir: string): void {
   seedInstalled(dir, [installedRow(PROVIDER, 'web3-score', ORIGIN), installedRow(ENGINE, 'search', ORIGIN)], [PROVIDER_ID], BUILT_INS)
@@ -112,7 +115,7 @@ it('lists the provider the person allowed in private windows and not the engine 
     const engines = await listed(third.app, third.chrome, 'search')
     expect(await engines.names()).toContain('Site search')
     expect(idsIn(home, 'installed.json')).toEqual([PROVIDER_ID, ENGINE_ID])
-    expect(principalsIn(home).sort()).toEqual([principalOf(ENGINE), principalOf(PROVIDER)].sort())
+    expect(principalsIn(home).sort()).toEqual([principalOf(ENGINE), principalOf(PROVIDER), SHIPPED_PRINCIPAL].sort())
   } finally {
     await closeElectron(third.app)
   }
