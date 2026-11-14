@@ -90,7 +90,7 @@ describe('sourceLevelOf for the row of a claimed scheme', () => {
     const integrationPending = vi.fn(() => firstAsking)
     const refresh = vi.fn(async () => 'not rated' as const)
     const protocolRowOf = vi.fn((handle: string) => handle === HANDLE ? { identity } : undefined)
-    const levelFor = sourceLevelOf({ standards: { connectionLevels: { refresh } as never } }, { integrationFor, integrationKnown, integrationPending }, protocolRowOf)
+    const levelFor = sourceLevelOf({ standards: { connectionLevels: { refresh, pending: () => false } as never } }, { integrationFor, integrationKnown, integrationPending }, protocolRowOf)
     return { levelFor, integrationFor, integrationKnown, refresh }
   }
 
