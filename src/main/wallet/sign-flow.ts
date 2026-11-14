@@ -75,6 +75,10 @@ export interface SignJob extends Common {
   readonly cautions?: readonly string[]
   /** Asked after the person's last Confirm and the key check, and before the key is used; words from it stop the call, `denied`. */
   readonly recheck?: Recheck
+  /** What the sheet says while `recheck` runs; the wording of `READING_AGAIN` when left out. */
+  readonly rechecking?: string
+  /** Whether the send this signature is for is still the one the wallet holds; asked after `recheck`, and the call ends `denied` once it is not. */
+  readonly stillHeld?: () => boolean
 }
 
 export interface CipherJob extends Common {
@@ -115,17 +119,45 @@ export interface Work<T> {
   readonly act: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: AccountRefusal }>
   /** Asked once after Confirm and the key check, before `act`. */
   readonly recheck?: Recheck
+  /** What the sheet says while `recheck` runs. */
+  readonly rechecking?: string
+  /** Asked after `recheck` (or on its own when there is none), before `act`: false ends the call `denied`. */
+  readonly stillHeld?: () => boolean
 }
 
 const RECHECK_FAILED = 'Orivon could not check this send again, so nothing was sent. Try again.'
+const RECHECK_THREW = 'wallet: the check that reads a send\'s name again failed, so the send was not signed'
+const SEND_ENDED = 'This send ended before it was signed, so nothing was sent. Start it again.'
+const SEND_ENDED_LINE = 'wallet: a send the person confirmed had ended before its signature, so it was not signed'
+/** What the sheet says by default while a send's name is read again, which can take as long as a lookup. */
+export const READING_AGAIN = 'Reading the name again...'
 
-/** What `recheck` says, a failure of the question itself being words as well; a call that ended meanwhile signs nothing. */
-async function askedAgain (recheck: Recheck, context: ProviderContext): Promise<string | undefined> {
+const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
+
+const ENDED = Symbol('the call ended')
+
+/**
+ * What `recheck` says, a failure of the question itself being words as well. The call ending ends the wait, so a recheck that ignores its signal
+ * cannot keep the call, and the entry of the send it holds, alive; a call that ended meanwhile signs nothing.
+ */
+async function askedAgain (deps: Pick<SignFlowDeps, 'say'>, recheck: Recheck, context: ProviderContext): Promise<string | undefined> {
+  const { signal } = context
+  let stop = (): void => {}
+  const ended = new Promise<typeof ENDED>((resolve) => {
+    if (signal.aborted) { resolve(ENDED); return }
+    const onAbort = (): void => { resolve(ENDED) }
+    signal.addEventListener('abort', onAbort, { once: true })
+    stop = () => { signal.removeEventListener('abort', onAbort) }
+  })
   let words: string | undefined
   try {
-    words = await recheck(context.signal)
+    const answer = await Promise.race([recheck(signal), ended])
+    words = answer === ENDED ? undefined : answer
   } catch {
+    saying(deps)(RECHECK_THREW)
     words = RECHECK_FAILED
+  } finally {
+    stop()
   }
   mustBeWanted(context)
   return words
@@ -162,11 +194,23 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
       throw fail('unavailable', 'no provider can answer this call now')
     }
     if (held !== 'same') throw fail('unavailable', 'no provider can answer this call now')
-    const words = work.recheck === undefined ? undefined : await askedAgain(work.recheck, context)
+    let words: string | undefined
+    if (work.recheck !== undefined) {
+      sheet.note?.(work.rechecking ?? READING_AGAIN)
+      words = await askedAgain(deps, work.recheck, context)
+      // The lookup can take a while: the page that asked is looked at again before anything it answers is used.
+      if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')
+    }
     if (words !== undefined) {
       record('failed')
       await sheet.failed(words)
       throw fail('denied', 'the send no longer holds what the person confirmed')
+    }
+    if (work.stillHeld?.() === false) {
+      saying(deps)(SEND_ENDED_LINE)
+      record('failed')
+      await sheet.failed(SEND_ENDED)
+      throw fail('denied', 'the send ended before it was signed')
     }
     // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.
     mustBeWanted(context)
@@ -229,7 +273,7 @@ export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'sessi
   const called = outcome.ok && screening.call !== undefined && screening.contract !== undefined
     ? readCall({ rating, contract: screening.contract.address, call: screening.call, signer: session.text, base: screening.risk })
     : undefined
-  if (called !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(called.words, called.risk, rating.code))
+  if (called !== undefined) saying(deps)(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   return {
     facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender),
@@ -251,6 +295,8 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     place,
     entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline },
     ...(job.recheck === undefined ? {} : { recheck: job.recheck }),
+    ...(job.rechecking === undefined ? {} : { rechecking: job.rechecking }),
+    ...(job.stillHeld === undefined ? {} : { stillHeld: job.stillHeld }),
     act: async () => {
       const result = await session.account.accountOperate(session.address.accountId, request, { serving: context })
       return result.ok ? { ok: true, value: result.signature } : result

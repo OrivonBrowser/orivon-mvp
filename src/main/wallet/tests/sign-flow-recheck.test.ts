@@ -19,10 +19,15 @@ interface Rig {
   readonly events: string[]
   readonly operate: ReturnType<typeof vi.fn>
   readonly failed: ReturnType<typeof vi.fn>
+  readonly note: ReturnType<typeof vi.fn>
   readonly logged: string[]
+  /** The lines the flow wrote to the main log. */
+  readonly said: string[]
+  /** What the tab's `stillOn` answers; a test flips it. */
+  readonly tab: { on: boolean, asked: number }
   readonly controller: AbortController
   readonly settle: (answer: ConfirmAnswer) => void
-  readonly work: (recheck?: Work<Uint8Array>['recheck']) => Work<Uint8Array>
+  readonly work: (recheck?: Work<Uint8Array>['recheck'], more?: Partial<Work<Uint8Array>>) => Work<Uint8Array>
   readonly deps: SignFlowDeps
   readonly session: Session
   readonly context: ProviderContext
@@ -32,11 +37,14 @@ interface Rig {
 function rig (held: Held = 'same'): Rig {
   const events: string[] = []
   const logged: string[] = []
+  const said: string[] = []
+  const tab = { on: true, asked: 0 }
   const controller = new AbortController()
   let settle: (answer: ConfirmAnswer) => void = () => {}
   const answer = new Promise<ConfirmAnswer>((resolve) => { settle = resolve })
   const failed = vi.fn(async (_words: string): Promise<void> => { events.push('failed') })
-  const sheet = { answer, failed, finish: () => { events.push('finish') } }
+  const note = vi.fn((words: string): void => { events.push(`note:${words}`) })
+  const sheet = { answer, failed, note, finish: () => { events.push('finish') } }
   const operate = vi.fn(async (): Promise<SignResult> => { events.push('operate'); return { ok: true, signature: SIGNATURE } })
   const account = {
     // The first read opens the session; the one after Confirm is the key check.
@@ -61,23 +69,25 @@ function rig (held: Held = 'same'): Rig {
     openForContents: () => sheet,
     askAnchored: () => sheet,
     log: { append: (entry: { outcome: string }) => { logged.push(entry.outcome); return true } },
+    say: (line: string) => { said.push(line) },
     now: () => 0
   } as unknown as SignFlowDeps
   const context = { signal: controller.signal } as unknown as ProviderContext
   const spec = { verb: 'send' } as unknown as ConfirmSpec
-  const work = (recheck?: Work<Uint8Array>['recheck']): Work<Uint8Array> => ({
+  const work = (recheck?: Work<Uint8Array>['recheck'], more: Partial<Work<Uint8Array>> = {}): Work<Uint8Array> => ({
     session,
     context,
     spec,
-    place: { kind: 'tab', contents: {}, stillOn: () => true, root: SITE },
+    place: { kind: 'tab', contents: {}, stillOn: () => { tab.asked += 1; return tab.on }, root: SITE },
     entry: { kind: 'sign', operation: 'eth-transaction', scheme: 'secp256k1-ecdsa', path: "m/44'/60'/0'/0/0", headline: 'Send' },
     act: async () => {
       const result = await operate()
       return result.ok ? { ok: true, value: result.signature } : result
     },
-    ...(recheck === undefined ? {} : { recheck })
+    ...(recheck === undefined ? {} : { recheck }),
+    ...more
   })
-  return { events, operate, failed, logged, controller, settle, work, deps, session, context }
+  return { events, operate, failed, note, logged, said, tab, controller, settle, work, deps, session, context }
 }
 
 const codeOf = async (work: Promise<unknown>): Promise<string> => {
@@ -184,7 +194,7 @@ describe('a signature with a recheck', () => {
     const test = rig()
     test.settle('confirm')
     await confirmed(test.deps, test.work(async () => { test.events.push('recheck'); return undefined }))
-    expect(test.events).toEqual(['key', 'recheck', 'operate', 'finish'])
+    expect(test.events).toEqual(['key', 'note:Reading the name again...', 'recheck', 'operate', 'finish'])
   })
 
   it('signs nothing for a call that ended while the name was read again, and says nothing to the sheet', async () => {
@@ -202,6 +212,182 @@ describe('a signature with a recheck', () => {
     const code = await codeOf(confirmed(test.deps, test.work(async () => { test.controller.abort(); return WORDS })))
     expect(code).toBe('closed')
     expect(test.operate).not.toHaveBeenCalled()
+  })
+})
+
+describe('a send that is still held, asked after the name was read again', () => {
+  it('signs while the hold stands, after the recheck and the key check and before the signature', async () => {
+    const test = rig()
+    test.settle('confirm')
+    const stillHeld = vi.fn(() => { test.events.push('held'); return true })
+    await confirmed(test.deps, test.work(async () => { test.events.push('recheck'); return undefined }, { stillHeld }))
+    expect(test.events).toEqual(['key', 'note:Reading the name again...', 'recheck', 'held', 'operate', 'finish'])
+    expect(stillHeld).toHaveBeenCalledTimes(1)
+  })
+
+  it('ends denied, shows fixed words and signs nothing when the entry was released before the recheck answered', async () => {
+    const test = rig()
+    test.settle('confirm')
+    let held = true
+    const code = await codeOf(confirmed(test.deps, test.work(async () => { held = false; return undefined }, { stillHeld: () => held })))
+    expect(code).toBe('denied')
+    expect(test.operate).not.toHaveBeenCalled()
+    expect(test.failed).toHaveBeenCalledTimes(1)
+    expect(String(test.failed.mock.calls[0]?.[0])).toMatch(/nothing was sent/i)
+    expect(test.logged).toEqual(['failed'])
+  })
+
+  it('writes a fixed line to the log when it stops a released send, with no name in it', async () => {
+    const test = rig()
+    test.settle('confirm')
+    await codeOf(confirmed(test.deps, test.work(async () => undefined, { stillHeld: () => false })))
+    expect(test.said).toHaveLength(1)
+    expect(test.said[0]).toMatch(/send/i)
+    expect(test.said[0]).not.toMatch(/alice|0x/i)
+  })
+
+  it('also stops a send with no recheck, a typed account, when its entry is not held', async () => {
+    const test = rig()
+    test.settle('confirm')
+    expect(await codeOf(confirmed(test.deps, test.work(undefined, { stillHeld: () => false })))).toBe('denied')
+    expect(test.operate).not.toHaveBeenCalled()
+    const held = rig()
+    held.settle('confirm')
+    await expect(confirmed(held.deps, held.work(undefined, { stillHeld: () => true }))).resolves.toBe(SIGNATURE)
+  })
+
+  it('is not asked when the key changed or the person rejected, and a call that ended meanwhile is closed', async () => {
+    const changed = rig('changed')
+    const never = vi.fn(() => true)
+    changed.settle('confirm')
+    expect(await codeOf(confirmed(changed.deps, changed.work(async () => undefined, { stillHeld: never })))).toBe('unavailable')
+    const rejected = rig()
+    rejected.settle('reject')
+    await codeOf(confirmed(rejected.deps, rejected.work(async () => undefined, { stillHeld: never })))
+    expect(never).not.toHaveBeenCalled()
+    const ended = rig()
+    ended.settle('confirm')
+    expect(await codeOf(confirmed(ended.deps, ended.work(async () => { ended.controller.abort(); return undefined }, { stillHeld: () => false })))).toBe('closed')
+  })
+})
+
+describe('the tab that asked, asked again after the name was read again', () => {
+  it('ends closed and signs nothing when the tab left while the name was read again', async () => {
+    const test = rig()
+    test.settle('confirm')
+    const code = await codeOf(confirmed(test.deps, test.work(async () => { test.tab.on = false; return undefined })))
+    expect(code).toBe('closed')
+    expect(test.operate).not.toHaveBeenCalled()
+    expect(test.failed).not.toHaveBeenCalled()
+  })
+
+  it('does not show words from a recheck that answered words after the tab left', async () => {
+    const test = rig()
+    test.settle('confirm')
+    const code = await codeOf(confirmed(test.deps, test.work(async () => { test.tab.on = false; return WORDS })))
+    expect(code).toBe('closed')
+    expect(test.failed).not.toHaveBeenCalled()
+  })
+
+  it('asks the tab once before the key check and once more after a recheck, and no more than once for a send with none', async () => {
+    const withCheck = rig()
+    withCheck.settle('confirm')
+    await confirmed(withCheck.deps, withCheck.work(async () => undefined))
+    expect(withCheck.tab.asked).toBe(2)
+    const without = rig()
+    without.settle('confirm')
+    await confirmed(without.deps, without.work())
+    expect(without.tab.asked).toBe(1)
+  })
+
+  it('asks an anchored sheet nothing about a tab, as before', async () => {
+    const test = rig()
+    test.settle('confirm')
+    const base = test.work(async () => undefined)
+    await expect(confirmed(test.deps, { ...base, place: { kind: 'anchored', principal: 'orivon://wallet', payment: true } })).resolves.toBe(SIGNATURE)
+  })
+})
+
+describe('the sheet while the name is read again', () => {
+  it('is told the words of the job once, before the recheck starts, and they hold no secret the log would not', async () => {
+    const test = rig()
+    test.settle('confirm')
+    await confirmed(test.deps, test.work(async () => { test.events.push('recheck'); return undefined }, { rechecking: 'Reading alice.eth again...' }))
+    expect(test.note).toHaveBeenCalledTimes(1)
+    expect(test.note).toHaveBeenCalledWith('Reading alice.eth again...')
+    expect(test.events.indexOf('note:Reading alice.eth again...')).toBeLessThan(test.events.indexOf('recheck'))
+  })
+
+  it('is told nothing for a send with no recheck, and the sheet that has no way to say it is not an error', async () => {
+    const test = rig()
+    test.settle('confirm')
+    await confirmed(test.deps, test.work())
+    expect(test.note).not.toHaveBeenCalled()
+    const plain = rig()
+    plain.settle('confirm')
+    const deps = { ...plain.deps, openForContents: () => ({ answer: Promise.resolve('confirm' as const), failed: async () => {}, finish: () => {} }) } as unknown as SignFlowDeps
+    await expect(confirmed(deps, plain.work(async () => undefined))).resolves.toBe(SIGNATURE)
+  })
+})
+
+describe('a recheck that does not answer', () => {
+  const hung = async (_signal: AbortSignal): Promise<string | undefined> => await new Promise<never>(() => {})
+  const settled = async (work: Promise<unknown>): Promise<string> => await Promise.race([codeOf(work), new Promise<string>((resolve) => { setTimeout(() => { resolve('hung') }, 300) })])
+
+  it('does not hold the call past the call\'s end, even when it ignores its signal', async () => {
+    const test = rig()
+    test.settle('confirm')
+    const run = confirmed(test.deps, test.work(hung))
+    await later()
+    test.controller.abort()
+    expect(await settled(run)).toBe('closed')
+    expect(test.operate).not.toHaveBeenCalled()
+    expect(test.events.at(-1)).toBe('finish')
+  })
+
+  it('ends closed at once when the call had ended before the recheck began', async () => {
+    const test = rig()
+    test.settle('confirm')
+    test.controller.abort()
+    expect(await settled(confirmed(test.deps, test.work(hung)))).toBe('closed')
+  })
+
+  it('leaves no unhandled rejection when the abandoned recheck fails afterwards', async () => {
+    const test = rig()
+    test.settle('confirm')
+    let fail: (error: Error) => void = () => {}
+    const slow = async (): Promise<string | undefined> => await new Promise<never>((_resolve, reject) => { fail = reject })
+    const run = confirmed(test.deps, test.work(slow))
+    await later()
+    test.controller.abort()
+    expect(await settled(run)).toBe('closed')
+    const unhandled: unknown[] = []
+    const catcher = (reason: unknown): void => { unhandled.push(reason) }
+    process.on('unhandledRejection', catcher)
+    fail(new Error('late'))
+    await later()
+    process.off('unhandledRejection', catcher)
+    expect(unhandled).toEqual([])
+  })
+})
+
+describe('a recheck that throws, in the log', () => {
+  it('writes a fixed line without what was thrown, and still ends denied with the sheet\'s words', async () => {
+    const test = rig()
+    test.settle('confirm')
+    const code = await codeOf(confirmed(test.deps, test.work(async () => { throw new Error('the resolver at alice.example dropped the line') })))
+    expect(code).toBe('denied')
+    expect(test.said).toHaveLength(1)
+    expect(test.said[0]).toMatch(/name again/i)
+    expect(test.said[0]).not.toMatch(/resolver|alice|dropped/)
+    expect(test.failed).toHaveBeenCalledTimes(1)
+  })
+
+  it('writes nothing for a recheck that answers', async () => {
+    const test = rig()
+    test.settle('confirm')
+    expect(await codeOf(confirmed(test.deps, test.work(async () => WORDS)))).toBe('denied')
+    expect(test.said).toEqual([])
   })
 })
 
