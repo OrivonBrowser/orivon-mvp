@@ -3,8 +3,9 @@ import { AGENT_ORIGIN } from '../../../builtin-agent/declaration.js'
 import { integrationPrincipal, NAMES_PRINCIPAL, type Principal } from '../../../broker/policy/principal.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { ServedParties } from '../../standards/standard-router.js'
-import { askingFor, originOf, placeOf, rootOf } from '../asking-place.js'
+import { askingFor, isOwnSend, originOf, payerOf, placeOf, rootOf } from '../asking-place.js'
 import type { PlaceDeps } from '../asking-place.js'
+import { ownSendPayer } from '../own-send-origin.js'
 import { OWN_SEND_ORIGIN } from '../send-book.js'
 
 const SITE = 'https://shop.example' as Principal
@@ -191,6 +192,26 @@ describe('where a send made in the wallet page is asked, and who the sheet names
     expect(await askingFor(placeOf(parties, deps()), parties, score)).toEqual({ asker: { kind: 'internal', label: 'A send from your wallet' } })
     const site = { caller: PAYMENTS, onBehalfOf: SITE, internal: true as const, background: true as const }
     expect(await askingFor(placeOf(site, deps()), site, score)).toEqual({ asker: { kind: 'internal', label: 'A payment in progress (shop.example)' } })
+  })
+
+  it('places and names a send whose payer carries its token as the wallet page, never as one send', async () => {
+    const held = { alive: true, origin: OWN_SEND_ORIGIN as string }
+    const payer = { ...own, onBehalfOf: ownSendPayer('send-token') }
+    expect(rootOf(payer)).toBe(OWN_SEND_ORIGIN)
+    expect(payerOf(payer)).toBe(ownSendPayer('send-token'))
+    expect(isOwnSend(payer)).toBe(true)
+    const parties = { ...payer, sender: 7 }
+    const place = placeOf(parties, deps(new Map([[7, held]])))
+    expect(place).toMatchObject({ kind: 'tab', contents: held, root: OWN_SEND_ORIGIN })
+    expect(await askingFor(place, parties, score)).toEqual({ asker: { kind: 'internal', label: 'Your wallet' } })
+    const anchored = { ...payer, background: true as const }
+    expect(placeOf(anchored, deps())).toEqual({ kind: 'anchored', principal: OWN_SEND_ORIGIN, payment: true })
+  })
+
+  it('is no own send when what follows the mark is on a site\'s origin, or the caller is not the payments', () => {
+    expect(isOwnSend({ caller: PAYMENTS, onBehalfOf: `${SITE}#send-token`, internal: true })).toBe(false)
+    expect(isOwnSend({ caller: SITE, onBehalfOf: ownSendPayer('send-token') })).toBe(false)
+    expect(isOwnSend({ caller: PAYMENTS, onBehalfOf: ownSendPayer('send-token') })).toBe(false)
   })
 
   it('never names the wallet for a site\'s own page, whatever it calls itself', async () => {

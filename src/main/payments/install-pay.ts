@@ -12,9 +12,11 @@ import { sitePopups } from '../site-settings/site-popups.js'
 import type { ShellPlaces } from '../wallet/shell-places.js'
 import { provideOwnSends } from '../wallet/send-door.js'
 import { showsWalletPage } from '../wallet/shows-wallet-page.js'
-import { createOwnSends } from './own-send.js'
+import type { PaymentPorts } from './executors/direct-transfer.js'
+import { chainReadOf, createOwnSends } from './own-send.js'
 import { createPayRequests } from './pay-request.js'
 import type { PayRequests } from './pay-request.js'
+import { paymentsServices } from './payments-subsystem.js'
 import type { PaymentSheet } from './pay-sheet.js'
 
 const NOTICE_TITLE = 'Payment'
@@ -49,6 +51,14 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
   })
   publishPayHost(ctx, requests)
   // The wallet page's send form starts its payments through this door, in a normal window only: a private window's wallet page asks for none.
-  if (!ctx.privateSession) provideOwnSends(createOwnSends({ requests, now: Date.now, stillOn: (tab) => showsWalletPage(tab as WebContents) }))
+  if (!ctx.privateSession) {
+    // The payments' ports exist once their subsystem started, which is after this runs: a read before then fails, and the form offers Bitcoin alone.
+    const ports = (origin: string): PaymentPorts => {
+      const services = paymentsServices()
+      if (services === undefined) throw new Error('the payments have not started')
+      return services.portsFor(origin)
+    }
+    provideOwnSends(createOwnSends({ requests, now: Date.now, stillOn: (tab) => showsWalletPage(tab as WebContents), ethereumChain: chainReadOf(ports) }))
+  }
   return requests
 }

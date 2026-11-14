@@ -25,7 +25,7 @@
 import { fail } from '../../broker/errors.js'
 import { isSecurePageOrigin } from '../../broker/policy/origin.js'
 import type { PayBegin, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from '../../broker/transport/pay-host.js'
-import type { PaymentReceipt } from '../../contracts/index.js'
+import type { PaymentReceipt, PaymentStatus } from '../../contracts/index.js'
 import type { PaymentAsk } from '../../payments/types.js'
 import { PRIVATE_WORDS } from '../wallet/bitcoin-link-plan.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
@@ -81,11 +81,25 @@ export interface InternalBegin {
   readonly abandoned: AbortSignal
   /** Set by main alone, for the wallet page's own send: the gate lets it in only from a tab that shows the wallet page, under that page's origin. */
   readonly own?: OwnSendFacts
+  /** With `own`: told when the person confirmed a route in the sheet, which leaves the gate's record asking until the sheet has returned. */
+  readonly onConfirm?: () => void
+  /** With `own`: told when the tab commits another document while the call is watched, a reload of the wallet page included, which closes the sheet the person was asked on. */
+  readonly onNavigate?: () => void
 }
+
+/** What main gave a send of the wallet page besides its rows: the sheet is handed the rows, and tells `onConfirm` of the person's Confirm. */
+interface OwnSend { readonly facts: OwnSendFacts, readonly onConfirm: (() => void) | undefined }
 
 export interface PayRequests extends PayHost {
   /** The gate of `begin` for an offer main built; every check but the reading of a page's request. */
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
+  /** Where payment `id` of `origin` is now, read directly for main's own readers; an id that is unknown, another origin's or forgotten reads `denied`, as it does to a page. */
+  read (origin: string, id: string): PayStatusAnswer
+  /**
+   * Where the payment is once it differs from `since` (at once when `since` is absent or it already has ended), or as it is when `signal` aborts. It waits on the payment's changes
+   * alone, so it takes no part of the long polls an origin may have waiting and never ends with an error for want of one.
+   */
+  wait (origin: string, id: string, since: PaymentStatus | undefined, signal: AbortSignal): Promise<PayStatusAnswer>
 }
 
 /** The watch on the tab's document from the call's arrival: `left` aborts when the tab commits another one, and `stop` ends the watch. */
@@ -112,19 +126,21 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
   const onScreen = new WeakSet<object>()
 
   /** Shows the sheet, or the notice that stands in for it, and says how it ended. */
-  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, signal: AbortSignal, own: OwnSendFacts | undefined): Promise<PaymentSheetResult> {
+  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, signal: AbortSignal, own: OwnSend | undefined): Promise<PaymentSheetResult> {
     if (deps.privateSession || deps.sheet === undefined) {
       await deps.notify(tab, origin, deps.privateSession ? PRIVATE_WORDS : NO_SHEET_WORDS)
       return { kind: 'closed' }
     }
-    return await deps.sheet.show({ origin, tab, offer, ask, unprotected, signal, ...(own === undefined ? {} : { own }) })
+    return await deps.sheet.show({ origin, tab, offer, ask, unprotected, signal, ...(own === undefined ? {} : { own: own.facts, ...(own.onConfirm === undefined ? {} : { onConfirm: own.onConfirm }) }) })
   }
 
-  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, grant: PayGrant, watch: DocumentWatch, own: OwnSendFacts | undefined): Promise<void> {
+  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, grant: PayGrant, watch: DocumentWatch, own: OwnSend | undefined): Promise<void> {
     const sheetEnds = new AbortController()
     const withdraw = (): void => { sheetEnds.abort() }
     grant.signal.addEventListener('abort', withdraw, { once: true })
     watch.left.addEventListener('abort', withdraw, { once: true })
+    // A right that ended after the call was answered and before this turn has no event left to wait for: the sheet is told at once.
+    if (grant.signal.aborted) withdraw()
     let result: PaymentSheetResult = { kind: 'closed' }
     // The tab may have committed another document since the call was answered: nothing is drawn for a page that is gone.
     if (!watch.left.aborted) {
@@ -141,6 +157,9 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     grant.release()
     if (result.kind === 'closed') {
       records.move(record, 'denied')
+      // A send taken down while it was asked, by one who gave words, tells the person why the sheet went. Nothing waits on the person's Close.
+      const why = own !== undefined && !watch.left.aborted && typeof grant.signal.reason === 'string' ? grant.signal.reason : undefined
+      if (why !== undefined) deps.notify(tab, record.origin, why).catch((error: unknown) => { log(`[pay] the person could not be told why a send was taken down: ${error instanceof Error ? error.message : String(error)}`) })
       return
     }
     records.move(record, 'paying')
@@ -170,7 +189,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       // The input counted as the person's when the call arrived: the trust read in between can take longer than the window an input lasts.
       if (!call.fresh) throw fail('denied', 'orivon.pay needs a click or key press in the page')
       // Before the first wait: a script can reload the tab and ask at once, and the document that commits then is not the one that asked, whatever the trust reads say.
-      stopWatching = deps.watchDocument(tab, () => { left.abort() })
+      stopWatching = deps.watchDocument(tab, () => { call.onNavigate?.(); left.abort() })
       // The wallet page is the browser's own: what served it is never asked, and an own send is never marked.
       const arrival = call.own === undefined ? unprotected(tab, origin) : Promise.resolve(false)
       grant = await call.grant()
@@ -192,7 +211,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     const held = grant
     // The sheet opens after the page has its answer, so a page whose call ended meanwhile never leaves a sheet it cannot hear about.
     setImmediate(() => {
-      run(record, tab, call.offer, call.ask, marked, held, watch, call.own).catch((error: unknown) => {
+      run(record, tab, call.offer, call.ask, marked, held, watch, call.own === undefined ? undefined : { facts: call.own, onConfirm: call.onConfirm }).catch((error: unknown) => {
         log(`[pay] the payment for ${origin} could not be carried on: ${error instanceof Error ? error.message : String(error)}`)
         records.move(record, 'failed')
       })
@@ -239,6 +258,16 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       // An id that is unknown, another origin's or no longer kept reads as a payment that ended unpaid: one answer for all three.
       if (record === undefined) return { status: 'denied' }
       if (call.since !== undefined && call.since === record.status && !isTerminal(record.status)) await records.changed(record, call.since, PAY_STATUS_POLL_MS, call.abandoned)
+      return answerOf(record)
+    },
+    read (origin, id) {
+      const record = records.read(origin, id)
+      return record === undefined ? { status: 'denied' } : answerOf(record)
+    },
+    async wait (origin, id, since, signal) {
+      const record = records.read(origin, id)
+      if (record === undefined) return { status: 'denied' }
+      if (!isTerminal(record.status)) await records.wait(record, since, signal)
       return answerOf(record)
     }
   }

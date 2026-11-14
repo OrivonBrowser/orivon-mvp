@@ -198,13 +198,13 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
     }
     if (words !== undefined) {
       record('failed')
-      await sheet.failed(words)
+      await sheet.failed(words, 'browser')
       throw fail('denied', 'the send no longer holds what the person confirmed')
     }
     if (work.stillHeld?.() === false) {
       saying(deps)(SEND_ENDED_LINE)
       record('failed')
-      await sheet.failed(SEND_ENDED)
+      await sheet.failed(SEND_ENDED, 'browser')
       throw fail('denied', 'the send ended before it was signed')
     }
     // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.

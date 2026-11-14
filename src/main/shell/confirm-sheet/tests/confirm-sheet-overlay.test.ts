@@ -324,6 +324,17 @@ describe('after Confirm', () => {
     expect(closes).toHaveLength(1)
   })
 
+  it('tells the page the kind of a failure as a fixed word, draws it again with that kind, and a later phase carries none', () => {
+    const made = ready({ ...SPEC, risk: 'low' })
+    made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
+    setConfirmationPhase(made.id, 'failed', 'Nothing was sent.', undefined, 'browser')
+    expect(made.overlaySent.at(-1)).toEqual({ type: 'phase', phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' })
+    made.handler.closed?.('tab-switch')
+    expect(made.handler.show?.({ id: made.id })).toMatchObject({ phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' })
+    setConfirmationPhase(made.id, 'failed', 'No device')
+    expect(made.handler.show?.({ id: made.id })).not.toHaveProperty('failureKind')
+  })
+
   it('shows a sheet that was hidden and comes back in the phase it was left in', () => {
     const made = ready({ ...SPEC, risk: 'low' })
     made.handler.request({ type: 'press', id: made.id, button: 'confirm' })

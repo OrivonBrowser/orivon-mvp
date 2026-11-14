@@ -64,6 +64,7 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
   })
   return {
     testNetworks: () => services.settings.get('developer.ethTestnets'),
+    ethereumChain: async () => await ownSends()?.ethereumChain() ?? null,
     from: async (code) => {
       const service = seatedWalletService()
       return service === undefined ? undefined : await fromLineOf({ service, triage: wallet.triage }, code)
@@ -72,6 +73,7 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
     book: seatedSendBook,
     door: ownSends,
     now: Date.now,
+    counts: stats,
     pageGone: (contents, then) => { contents.once('destroyed', then) }
   }
 }

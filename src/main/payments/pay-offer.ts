@@ -16,18 +16,17 @@ import { LIGHTNING } from '../../payments/facilitators/boltz.js'
 import { formatUnits, parseUnits } from '../../payments/units.js'
 import type { AssetRef, PaymentAsk, PaymentAskAccept } from '../../payments/types.js'
 
-/** The units a request may be priced in: the currencies and assets the browser lists, with the decimals a value of each may carry. */
+/** The units a request may be priced in, each with the decimals a value of it may carry and the asset a price in it states. */
+export type UnitTable = Readonly<Record<string, { readonly decimals: number, readonly asset: AssetRef | undefined }>>
+
+/** The units a page may price a request in: the currencies and assets the browser lists. */
 const UNITS = {
   USD: { decimals: 2, asset: undefined },
   EUR: { decimals: 2, asset: undefined },
   BTC: { decimals: 8, asset: BITCOIN_ASSET },
   ETH: { decimals: 18, asset: ethereumAsset('mainnet', NATIVE_SYMBOL) },
   USDC: { decimals: 6, asset: ethereumAsset('mainnet', 'USDC') }
-} as const satisfies Readonly<Record<string, { readonly decimals: number, readonly asset: AssetRef | undefined }>>
-
-type Unit = keyof typeof UNITS
-
-const isUnit = (unit: string): unit is Unit => Object.hasOwn(UNITS, unit)
+} as const satisfies UnitTable
 
 const SYMBOL = /^[A-Za-z0-9]{1,12}$/
 const DEADLINE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?Z$/
@@ -86,12 +85,13 @@ function invoiceSats (invoice: Bolt11Invoice): bigint | undefined {
  * Reads `request`, or says why not. The offer is exactly what was asked, normalised; the ask is what planning needs of it: an accept's amount
  * stated in its own asset, which a price in that asset or in USD for USDC states without a price feed (provisional: one USDC is one USD, and
  * every other fiat price waits for a price source, so such an accept gets no route). The Lightning accept joins only when the invoice agrees
- * with a price in BTC.
+ * with a price in BTC. A page's request is priced in the units above; main alone passes `units`, for the send the person made in the wallet page, which is priced in the asset it sends.
  */
-export function readOffer (request: PaymentRequest, now: number): Offer {
+export function readOffer (request: PaymentRequest, now: number, units: UnitTable = UNITS): Offer {
   const { value, unit } = request.amount
-  if (!isUnit(unit)) return refuse('a unit the browser does not list')
-  const { decimals } = UNITS[unit]
+  const named = Object.hasOwn(units, unit) ? units[unit] : undefined
+  if (named === undefined) return refuse('a unit the browser does not list')
+  const { decimals } = named
   const price = parseUnits(value, decimals)
   if (!price.ok) return refuse(`an amount that is not a positive decimal of at most ${decimals} places (${price.reason})`)
   if (request.accepts.length < 1 || request.accepts.length > PAY_LIMITS.accepts) return refuse(`between 1 and ${PAY_LIMITS.accepts} ways to be paid`)
@@ -104,7 +104,7 @@ export function readOffer (request: PaymentRequest, now: number): Offer {
 
   const accepts: OfferAccept[] = []
   const priced: PaymentAskAccept[] = []
-  const unitAsset: AssetRef | undefined = UNITS[unit].asset
+  const unitAsset: AssetRef | undefined = named.asset
   for (const [index, accept] of request.accepts.entries()) {
     if (accept.code !== ETHEREUM_CODE && accept.code !== BITCOIN_CODE) return refuse(`a code with no address form (${accept.code.slice(0, 32)})`)
     const asset = assetOf(accept.code, accept.asset, accept.chain)

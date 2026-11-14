@@ -11,6 +11,7 @@ import { join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { confirmGone, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
+import { SEND_ENDINGS } from '../../src/main/diagnostics/send-lookup-hook.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
@@ -157,10 +158,7 @@ it('looks a name or an address up in the Send view and shows the account in full
     const said = await readConfirm(sheet)
     expect(said.asker).toContain('Your wallet')
     expect(said.asks).toBe('asks you to send 0.01 ETH')
-    // The row that names who answered may carry the kind of answerer after the name, so it is read by its start.
-    expect(said.shellRows.filter((row) => !row.startsWith('Answered by: '))).toEqual(['Amount: 0.01 ETH', 'Paid to: pay.eth', `Account: ${CHECKSUMMED}`, 'Proof: Not proven: the answer is the word of whoever answered'])
-    expect(said.shellRows.filter((row) => row.startsWith('Answered by: fixture'))).toHaveLength(1)
-    expect(said.shellRows.map((row) => row.split(':')[0])).toEqual(['Amount', 'Paid to', 'Account', 'Answered by', 'Proof'])
+    expect(said.shellRows).toEqual(['Amount: 0.01 ETH', 'Paid to: pay.eth', `Account: ${CHECKSUMMED}`, "Answered by: fixture (Orivon's ENS)", 'Proof: Not proven: the answer is the word of whoever answered'])
     expect(said.chips).toEqual(['Name answer not proven'])
     expect(await textOf(wallet, '.send-status')).toBe('Waiting for your answer in the payment sheet.')
     expect(await continueOff(wallet)).toBe(true)
@@ -172,9 +170,20 @@ it('looks a name or an address up in the Send view and shows the account in full
     const log = join(await app.evaluate(({ app: electron }) => electron.getPath('userData')), 'wallet', 'signing-log.jsonl')
     expect(existsSync(log) ? readFileSync(log, 'utf8').trim() : '').toBe('')
 
-    // The report counts how the lookups ended, and holds neither a name nor an account.
+    // The lookup is held only while its send runs, not dropped by the send's end: the card still stands, and Continue sends from it again.
+    expect(await cardOf(wallet)).toMatchObject({ name: 'pay.eth', account: CHECKSUMMED })
+    expect(await continueOff(wallet)).toBe(false)
+    await wallet.click('#send-continue')
+    const again = await waitConfirm(app)
+    await settledSheet(again)
+    expect((await readConfirm(again)).shellRows).toContain(`Account: ${CHECKSUMMED}`)
+    await pressReject(again)
+    expect(await waitFor(async () => await confirmGone(app as ElectronApplication), 30_000)).toBe(true)
+    expect(await waitFor(async () => (await textOf(wallet, '.send-status')) === 'The send was cancelled. Nothing was sent.', 15_000)).toBe(true)
+
+    // The report counts how the lookups and the two sends ended, one key for each ending, and holds neither a name nor an account.
     const { text, sends } = await reportOf(app, chrome)
-    expect(sends).toMatchObject({ lookupAnswered: 7, lookupProven: 0, lookupNoAccount: 1, lookupUnavailable: 1, typedRefused: 4, typedTaken: 1 })
+    expect(sends).toEqual({ ...Object.fromEntries(SEND_ENDINGS.map((ending) => [ending, 0])), lookupAnswered: 7, lookupNoAccount: 1, lookupUnavailable: 1, typedRefused: 4, typedTaken: 1, begun: 2, sendDeclined: 2 })
     // The installed resolver is named by its own start-up lines (its namespace routed, its host's own warnings), which no send wrote; no line names a name, an account or the ending of a send.
     const hits = (secret: string): string[] => `${text}\n${mainOutput(app as ElectronApplication)}`.split('\n').filter((line) => line.toLowerCase().includes(secret.toLowerCase())).map((line) => line.trim().slice(0, 160))
     for (const secret of ['pay.eth', 'nobody.eth', 'shop.fixturens', CHECKSUMMED, LOWER, SHOP, SHOP.toLowerCase(), BITCOIN]) expect(hits(secret), secret).toEqual([])

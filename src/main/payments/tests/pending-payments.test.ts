@@ -20,6 +20,11 @@ describe('the earlier payments that may still arrive', () => {
     expect(pendingPayments([payment([leg({ held: held() })])], new Set([TXID]))).toEqual([{ origin: 'https://shop.eth', payee: PAYEE, amount: '0.0001', unit: 'BTC', txid: TXID, from: 'bc1qsender' }])
   })
 
+  it('names every send of the wallet page by the page\'s own origin, never by the token of the one send', () => {
+    const sent = payment([leg({ held: held({ payer: 'orivon://wallet#7f3c9a52-1e0d-4b9e-8c11-5d2e6a7b8c90' }) })], { payer: 'orivon://wallet#7f3c9a52-1e0d-4b9e-8c11-5d2e6a7b8c90' })
+    expect(pendingPayments([sent], new Set([TXID]))[0]?.origin).toBe('orivon://wallet')
+  })
+
   it('names the payee of the last step, which may be another address than the one the Bitcoin leg paid', () => {
     const swap = payment([leg({ destination: 'bc1qvault', held: held() }), leg({ destination: '0x2222222222222222222222222222222222222222', state: 'quoted' })])
     expect(pendingPayments([swap], new Set([TXID]))[0]?.payee).toBe('0x2222222222222222222222222222222222222222')

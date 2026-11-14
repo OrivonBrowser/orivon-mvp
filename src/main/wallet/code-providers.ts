@@ -16,7 +16,7 @@ import { nostrCipherFactsPayload } from '../../wallet/nostr/nostr-decoder.js'
 import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
-import { isOwnSend, rootOf } from './asking-place.js'
+import { isOwnSend, payerOf, rootOf } from './asking-place.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
@@ -101,7 +101,7 @@ const OWN_SEND_MISS = 'wallet: a signature was asked for the wallet page\'s own 
  */
 function ownSendOf (deps: WalletProvidersDeps, parties: ServedParties, code: string, request: SignRequest, owns?: (script: Uint8Array) => boolean): SendEntry | undefined {
   if (!isOwnSend(parties)) return undefined
-  const held = deps.sends?.find(rootOf(parties), code, request, owns)
+  const held = deps.sends?.find(payerOf(parties), code, request, owns)
   if (held === undefined) {
     const say = deps.log ?? ((message: string) => { console.warn(message) })
     say(OWN_SEND_MISS)
@@ -166,7 +166,6 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
           ...(change === undefined ? {} : { eth: { nameChange: change } }),
           ...sendChecks(deps, send)
         })
-        send?.signed?.()
         const answer = await finished(crypto, fn, asked, ready.carry, signature)
         // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
         if (context.signal.aborted) placed?.unsigned()
@@ -221,7 +220,6 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       mustBeWanted(context)
       const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
       const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
-      send?.signed?.()
       return await finished(crypto, fn, args, ready.carry, signature)
     }
   }

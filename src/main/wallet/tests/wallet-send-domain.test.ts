@@ -25,7 +25,7 @@ interface Rigged {
   readonly reads: { from: number, testNetworks: number, lookup: number }
   readonly gone: Array<{ contents: object, then: () => void }>
   readonly lookups: SendLookups
-  readonly state: { reply: () => Promise<unknown>, testNetworks: boolean, from: Record<string, FromLine | undefined> }
+  readonly state: { reply: () => Promise<unknown>, testNetworks: boolean, chain: number | null, from: Record<string, FromLine | undefined> }
   send: (command: unknown, from?: InternalCaller) => Promise<any>
 }
 
@@ -34,7 +34,7 @@ function rig (options: { privateSession?: boolean, noSend?: boolean } = {}): Rig
   const asked: Rigged['asked'] = []
   const reads = { from: 0, testNetworks: 0, lookup: 0 }
   const gone: Rigged['gone'] = []
-  const state = { reply: async (): Promise<unknown> => await Promise.resolve({ recipient: ACCOUNT, provenance: { by: 'Fixture names', proven: false } }), testNetworks: false, from: { ETH_0_1: FROM_ETH, BTC_0_1: FROM_BTC } as Record<string, FromLine | undefined> }
+  const state = { reply: async (): Promise<unknown> => await Promise.resolve({ recipient: ACCOUNT, provenance: { by: 'Fixture names', proven: false } }), testNetworks: false, chain: 1 as number | null, from: { ETH_0_1: FROM_ETH, BTC_0_1: FROM_BTC } as Record<string, FromLine | undefined> }
   const callInternal = (async (_principal: string, code: string, fn: string, args: readonly unknown[]) => {
     asked.push({ code, fn, args })
     return await state.reply()
@@ -56,6 +56,7 @@ function rig (options: { privateSession?: boolean, noSend?: boolean } = {}): Rig
       : {
           send: {
             testNetworks: () => { reads.testNetworks += 1; return state.testNetworks },
+            ethereumChain: async () => await Promise.resolve(state.chain),
             from: async (code: string) => { reads.from += 1; return await Promise.resolve(state.from[code]) },
             lookups,
             book: () => undefined,
@@ -79,11 +80,25 @@ describe('send.context', () => {
     expect(Object.keys(answer.assets[0])).toEqual(['id', 'unit', 'decimals', 'label', 'chain', 'names'])
   })
 
-  it('adds the test network\'s assets while the person has test networks on, read at each request', async () => {
+  it('adds the test network\'s assets while the person has test networks on and the browser\'s Ethereum is on that network, read at each request', async () => {
     const rigged = rig()
+    rigged.state.chain = 11_155_111
     expect((await rigged.send({ type: 'send.context' })).assets.map((asset: { id: string }) => asset.id)).not.toContain('ETH@sepolia')
     rigged.state.testNetworks = true
     expect((await rigged.send({ type: 'send.context' })).assets.map((asset: { id: string }) => asset.id)).toContain('ETH@sepolia')
+  })
+
+  it('offers the Ethereum assets of the chain the browser\'s Ethereum is on now, and Bitcoin: on mainnet none of Sepolia\'s, on Sepolia none of mainnet\'s, and Bitcoin alone when no chain is read', async () => {
+    const rigged = rig()
+    rigged.state.testNetworks = true
+    const ids = async (): Promise<string[]> => (await rigged.send({ type: 'send.context' })).assets.map((asset: { id: string }) => asset.id)
+    expect(await ids()).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC'])
+    rigged.state.chain = 11_155_111
+    expect(await ids()).toEqual(['ETH@sepolia', 'USDC@sepolia', 'BTC'])
+    rigged.state.chain = null
+    expect(await ids()).toEqual(['BTC'])
+    rigged.state.chain = 5
+    expect(await ids()).toEqual(['BTC'])
   })
 
   it('answers the line each coin is paid from: the Account\'s label and the address, for Ethereum and for Bitcoin', async () => {
@@ -141,6 +156,16 @@ describe('send.lookup', () => {
     const rigged = rig()
     expect(await rigged.send({ type: 'send.lookup', ...request })).toEqual({ ok: false, reason: 'invalid-request' })
     expect(rigged.asked).toEqual([])
+  })
+
+  it('refuses an asset the browser\'s Ethereum is not on as one the form does not offer, though test networks are on, and asks nothing', async () => {
+    const rigged = rig()
+    rigged.state.testNetworks = true
+    expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH@sepolia' })).toEqual({ ok: false, reason: 'invalid-request' })
+    rigged.state.chain = 11_155_111
+    expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'USDT' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(rigged.asked).toEqual([])
+    expect(await rigged.send({ type: 'send.lookup', text: 'shop.fixturens', asset: 'USDC@sepolia' })).toMatchObject({ kind: 'installed' })
   })
 
   it('never reads an account from the request: a page that names one is answered what main read', async () => {
@@ -205,7 +230,7 @@ describe('a request that throws', () => {
     const broken = walletDomain({
       keystore: make({}).keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined, clipboard: { copy: async () => await Promise.resolve(true) },
       ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }), serving: async () => [], forget: () => {}, lockSigner: () => {},
-      send: { testNetworks: () => false, from: async () => await Promise.resolve(undefined), lookups: failing, book: () => undefined, door: () => undefined, now: () => 1_000, pageGone: () => {} }
+      send: { testNetworks: () => false, ethereumChain: async () => await Promise.resolve(1), from: async () => await Promise.resolve(undefined), lookups: failing, book: () => undefined, door: () => undefined, now: () => 1_000, pageGone: () => {} }
     })
     expect(await broken.handle({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH' }, tab())).toEqual({ ok: false, reason: 'failed' })
     expect(warn).toHaveBeenCalledTimes(1)

@@ -21,9 +21,10 @@ const NAMED: OwnSendFacts = {
     { label: 'Answered by', value: 'Example names' },
     { label: 'Proof', value: 'Not proven' }
   ],
-  cautions: ['Not proven']
+  cautions: ['Not proven'],
+  token: 'send-token'
 }
-const TYPED: OwnSendFacts = { rows: [{ label: 'Account', value: TO }], cautions: [] }
+const TYPED: OwnSendFacts = { rows: [{ label: 'Paid to', value: 'An address you typed' }, { label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
 const facilitator = (id: string): Facilitator => ({ id, quote: vi.fn(async () => []) }) as unknown as Facilitator
 const services = (ids: readonly string[]): PlanServices => ({ facilitators: () => ids.map(facilitator) }) as unknown as PlanServices
@@ -59,9 +60,10 @@ describe('the spec of an own send', () => {
     expect(spec.facts.chips).toEqual([{ kind: 'caution', text: 'Not proven' }])
   })
 
-  it('shows no name rows and no caution for a typed address', () => {
+  it('shows a typed address as that above the account, with no answerer, no proof and no caution', () => {
     const spec = specOf(OWN_SEND_ORIGIN, site, read.offer, false, frame, TYPED)
-    expect(spec.facts.rows.map((row) => row.label)).toEqual(['Amount', 'Account'])
+    expect(spec.facts.rows.map((row) => row.label)).toEqual(['Amount', 'Paid to', 'Account'])
+    expect(spec.facts.rows.find((row) => row.label === 'Paid to')?.value).toBe('An address you typed')
     expect(spec.facts.chips).toEqual([])
   })
 

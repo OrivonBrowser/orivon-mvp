@@ -9,7 +9,7 @@ import { openConfirmation, type Confirmation } from './ask-confirmation.js'
 import { CONFIRM_COVER_OVERLAY } from './confirm-cover-overlay.js'
 import { advanceGuardClock, holdGuardClock } from './confirm-sheet-overlay.js'
 import { askConfirmationAnchored, type AnchorCaller, type AnchoredAnswer } from './confirm-anchor.js'
-import type { ConfirmAnswer, ConfirmSpec } from './confirm-spec.js'
+import type { ConfirmAnswer, ConfirmSpec, FailureKind } from './confirm-spec.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
 const SEAM_ENABLED = typeof __ORIVON_DEV_GRANT_ENABLED__ !== 'undefined' && __ORIVON_DEV_GRANT_ENABLED__ === true
@@ -23,8 +23,8 @@ export interface DevConfirmations {
   readonly ask: (spec: ConfirmSpec, tabId?: string) => number
   /** Asks `spec` as a confirmation with no tab; the answer is appended to `anchoredResults`. */
   readonly askAnchored: (spec: ConfirmSpec, caller: AnchorCaller) => void
-  /** Says on confirmation `n` that the Account could not sign. */
-  readonly fail: (n: number, reason: string) => void
+  /** Says on confirmation `n` that the Account could not sign, or with `kind` `browser` that Orivon refused it. */
+  readonly fail: (n: number, reason: string, kind?: FailureKind) => void
   /** Ends confirmation `n`, closing its sheet. */
   readonly finish: (n: number) => void
   /** Holds the clock of every sheet's guard still, or lets it run: a press made while it is held is inside the guard, however long the machine took to make it. Hold before asking, so the guard counts from the hold. Answers whether the clock was held before the call; a clock already held stays where it stands. */
@@ -81,7 +81,7 @@ export function installConfirmTestHook (windows: Pick<WindowRegistry, 'focused'>
       const confirmation = askConfirmationAnchored(spec, caller)
       void confirmation.answer.then((answer) => { anchoredResults.push(answer); confirmation.finish() }).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s anchored confirmation failed:', error) })
     },
-    fail: (n, reason) => { open[n]?.failed(reason).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s failure report failed:', error) }) },
+    fail: (n, reason, kind) => { open[n]?.failed(reason, kind).catch((error: unknown) => { console.error('[confirm-sheet] the test hook\'s failure report failed:', error) }) },
     finish: (n) => { open[n]?.finish() },
     holdGuard: holdGuardClock,
     advanceGuard: advanceGuardClock

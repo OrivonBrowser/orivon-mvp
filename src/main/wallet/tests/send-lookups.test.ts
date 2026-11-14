@@ -105,7 +105,7 @@ describe('a lookup of a name', () => {
     const { lookups, state, clock } = rig()
     state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'a node', proven: true, block: 21_345_678 }))
     const held = heldOf(await lookups.lookup(PAGE, NAME, ETH))
-    expect(held).toEqual({ id: 'id-1', text: NAME, coinType: 60, account: ACCOUNT, by: 'a node', proven: true, block: 21_345_678, kind: 'unknown', expires: clock.at + SEND_HELD_MS })
+    expect(held).toEqual({ id: 'id-1', text: NAME, coinType: 60, account: ACCOUNT, by: 'a node', proven: true, block: 21_345_678, kind: 'unknown', number: 1, expires: clock.at + SEND_HELD_MS })
     expect(lookups.held(PAGE, held.id)).toEqual(held)
   })
 
@@ -258,12 +258,82 @@ describe('the answers held', () => {
   })
 })
 
+describe('a lookup a send holds', () => {
+  const typedAt = (at: number): string => `0x${(at + 1).toString(16).padStart(40, '0')}`
+
+  it('is never pushed out by newer lookups, counts against the page\'s eight, and is pushed out as any other once it is released', async () => {
+    const { lookups } = rig()
+    const kept = heldOf(await lookups.lookup(PAGE, NAME, ETH))
+    const release = lookups.pin(kept.id)
+    for (let at = 0; at < SEND_HELD_LIMIT + 3; at += 1) await lookups.lookup(PAGE, typedAt(at), ETH)
+    expect(lookups.held(PAGE, kept.id)).toBeDefined()
+    release?.()
+    for (let at = 0; at < SEND_HELD_LIMIT; at += 1) await lookups.lookup(PAGE, typedAt(100 + at), ETH)
+    expect(lookups.held(PAGE, kept.id)).toBeUndefined()
+  })
+
+  it('refuses a lookup of the page, as too many, while eight are held, and holds and asks nothing for it', async () => {
+    const { lookups, calls, counts } = rig()
+    const releases = []
+    for (let at = 0; at < SEND_HELD_LIMIT; at += 1) releases.push(lookups.pin(heldOf(await lookups.lookup(PAGE, typedAt(at), ETH)).id))
+    const asked = calls.length
+    expect(await lookups.lookup(PAGE, NAME, ETH)).toEqual({ refused: 'limit' })
+    expect(await lookups.lookup(PAGE, typedAt(50), ETH)).toEqual({ refused: 'limit' })
+    expect(calls).toHaveLength(asked)
+    expect(counts.read().lookupLimit).toBe(2)
+    // Another page has its own eight, and one released lookup makes room for one.
+    expect(heldOf(await lookups.lookup(OTHER_PAGE, NAME, ETH)).id).toBeDefined()
+    releases[0]?.()
+    expect(heldOf(await lookups.lookup(PAGE, NAME, ETH)).id).toBeDefined()
+  })
+
+  it('outlives its ten minutes for the recheck, though it is no answer a send can start from, and is forgotten when released', async () => {
+    const { lookups, clock, calls } = rig()
+    const kept = heldOf(await lookups.lookup(PAGE, NAME, ETH))
+    const release = lookups.pin(kept.id)
+    clock.at += SEND_HELD_MS
+    expect(lookups.held(PAGE, kept.id)).toBeUndefined()
+    expect(await lookups.recheck(kept.id, new AbortController().signal)).toBe('same')
+    expect(calls).toHaveLength(2)
+    release?.()
+    expect(await lookups.recheck(kept.id, new AbortController().signal)).toBe('unread')
+  })
+
+  it('outlives the page that made it, for the recheck of a payment that goes on, and is forgotten when released', async () => {
+    const { lookups } = rig()
+    const kept = heldOf(await lookups.lookup(PAGE, NAME, ETH))
+    const release = lookups.pin(kept.id)
+    const other = heldOf(await lookups.lookup(PAGE, ACCOUNT, ETH))
+    lookups.drop(PAGE)
+    expect(lookups.held(PAGE, kept.id)).toBeUndefined()
+    expect(lookups.held(PAGE, other.id)).toBeUndefined()
+    expect(await lookups.recheck(kept.id, new AbortController().signal)).toBe('same')
+    release?.()
+    expect(await lookups.recheck(kept.id, new AbortController().signal)).toBe('unread')
+  })
+
+  it('is pinned once per send: a lookup unknown or already gone cannot be pinned, and a release called twice releases once', async () => {
+    const { lookups } = rig()
+    expect(lookups.pin('never-made')).toBeUndefined()
+    const kept = heldOf(await lookups.lookup(PAGE, NAME, ETH))
+    const first = lookups.pin(kept.id)
+    const second = lookups.pin(kept.id)
+    first?.()
+    first?.()
+    for (let at = 0; at < SEND_HELD_LIMIT + 2; at += 1) await lookups.lookup(PAGE, typedAt(at), ETH)
+    expect(lookups.held(PAGE, kept.id)).toBeDefined()
+    second?.()
+    for (let at = 0; at < SEND_HELD_LIMIT; at += 1) await lookups.lookup(PAGE, typedAt(100 + at), ETH)
+    expect(lookups.held(PAGE, kept.id)).toBeUndefined()
+  })
+})
+
 describe('an address typed', () => {
   it('makes no call and is held as typed, in the one spelling of its coin, with no answerer to name', async () => {
     const { lookups, calls, clock } = rig()
     const held = heldOf(await lookups.lookup(PAGE, ` ${ACCOUNT.toLowerCase()} `, ETH))
     expect(calls).toHaveLength(0)
-    expect(held).toEqual({ id: 'id-1', text: ACCOUNT, coinType: 60, account: ACCOUNT, proven: false, kind: 'typed', expires: clock.at + SEND_HELD_MS })
+    expect(held).toEqual({ id: 'id-1', text: ACCOUNT, coinType: 60, account: ACCOUNT, proven: false, kind: 'typed', number: 1, expires: clock.at + SEND_HELD_MS })
     expect(lookups.held(PAGE, held.id)).toEqual(held)
   })
 

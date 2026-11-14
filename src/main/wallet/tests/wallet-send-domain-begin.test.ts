@@ -1,13 +1,19 @@
-// Starting a send from the wallet page: it pays what main kept of the lookup, holds the send in the book from before the payment starts until it ends in any way, and no longer than
-// the lookup lives.
+// Starting a send from the wallet page: it pays what main kept of the lookup, holds the send in the book from before the payment starts until its payment ends in any way, and ends
+// a send the person has not yet paid when the lookup it came from runs out.
+import { hexToBytes } from '@noble/hashes/utils.js'
+import { serializeTransaction } from 'viem'
+import type { TransactionSerializable } from 'viem'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SignRequest } from '../../../wallet/account.js'
+import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import type { InternalCaller } from '../../pages/internal-ipc.js'
 import type { StandardRouter } from '../../standards/standard-router.js'
+import { ownSendPayer } from '../own-send-origin.js'
 import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
 import type { SendBook, SendEntry } from '../send-book.js'
 import { LOOKUP_EXPIRED_WORDS } from '../send-begin.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../send-door.js'
-import { createSendLookups, RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HELD_MS } from '../send-lookups.js'
+import { createSendLookups, RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HELD_LIMIT, SEND_HELD_MS } from '../send-lookups.js'
 import { createSendStats } from '../send-stats.js'
 import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
@@ -17,6 +23,12 @@ const ACCOUNT = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
 const BTC_ACCOUNT = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
 const tab = (): InternalCaller => ({ page: 'wallet', contents: {} as never })
 const never = new AbortController().signal
+
+/** The signature request the payment of a send of `value` wei to `to` asks for. */
+const ethRequest = (to: string, value: bigint): SignRequest => ({
+  scheme: 'secp256k1-ecdsa', path: "m/44'/60'/0'/0/0", payloadType: 'eth-transaction', context: {},
+  payload: ethPayload('eth-transaction', hexToBytes(serializeTransaction({ chainId: 1, type: 'eip1559', nonce: 7, gas: 21_000n, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n, to, value } as TransactionSerializable).slice(2)))
+})
 
 function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void } {
   let resolve: (value: T) => void = () => {}
@@ -30,11 +42,16 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   const state = {
     answer: { recipient: ACCOUNT as string | null, provenance: { by: 'Fixture names', proven: false } },
     status: { status: 'asking' } as OwnSendStatus,
+    left: false,
     begin: undefined as undefined | ((call: OwnSendCall) => Promise<OwnSendBegan>),
-    asked: 0
+    testNetworks: false,
+    chain: 1 as number | null,
+    asked: 0,
+    expired: [] as string[]
   }
   const callInternal = (async () => { state.asked += 1; return await Promise.resolve(state.answer) }) as unknown as StandardRouter['callInternal']
-  const lookups = createSendLookups({ callInternal, answererOf: () => 'installed', now: () => clock.now, counts: createSendStats(), noteProblem: () => undefined, log: () => {} })
+  const stats = createSendStats()
+  const lookups = createSendLookups({ callInternal, answererOf: () => 'installed', now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
   const book: SendBook = createSendBook()
   const held: SendEntry[] = []
   const realHold = book.hold.bind(book)
@@ -46,22 +63,28 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
       calls.push(call)
       // What the book held when the door was asked: a send is held before its payment can ask for a signature.
       if (state.begin !== undefined) return await state.begin(call)
-      return { ok: true, id: `pay_${calls.length}`, ended: ending.promise }
+      // The door takes a send that is still being asked down and says so; one the person has paid is left to go on.
+      return { ok: true, id: `pay_${calls.length}`, ended: ending.promise, expire: (words: string) => { state.expired.push(words); return state.status.status === 'asking' }, left: () => state.left }
     },
-    status: async () => await Promise.resolve(state.status)
+    status: async () => await Promise.resolve(state.status),
+    ethereumChain: async () => await Promise.resolve(state.chain)
   }
   const gone: Array<() => void> = []
+  const lines: string[] = []
   const host: WalletHost = {
     keystore: made.keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined,
     clipboard: { copy: async () => await Promise.resolve(true) }, ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
     serving: async () => [], forget: () => {}, lockSigner: () => {},
     send: {
-      testNetworks: () => false,
+      testNetworks: () => state.testNetworks,
+      ethereumChain: async () => await Promise.resolve(state.chain),
       from: async () => await Promise.resolve(undefined),
       lookups,
       book: () => options.book === false ? undefined : spied,
       door: () => options.door === false ? undefined : door,
       now: () => clock.now,
+      counts: stats,
+      log: (line) => { lines.push(line) },
       pageGone: (_contents, then) => { gone.push(then) }
     }
   }
@@ -69,7 +92,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   const page = tab()
   const send = async (command: unknown, from: InternalCaller = page): Promise<any> => await domain.handle(command, from)
   const lookup = async (text = 'shop.fixturens', asset = 'ETH', from: InternalCaller = page): Promise<string> => (await send({ type: 'send.lookup', text, asset }, from)).id
-  return { send, lookup, state, clock, book, held, calls, ending, gone, page, lookups }
+  return { send, lookup, state, clock, book, held, calls, ending, gone, page, lookups, stats, lines }
 }
 
 const begin = async (r: ReturnType<typeof rig>, over: Record<string, unknown> = {}, id?: string): Promise<any> =>
@@ -93,17 +116,28 @@ describe('send.begin', () => {
     expect(call?.facts.cautions).toHaveLength(1)
   })
 
-  it('shows a typed address as the account alone, with no name rows and no caution', async () => {
+  it('refuses a send in an asset the browser\'s Ethereum is not on, and starts one in an asset it is on', async () => {
+    const r = rig()
+    r.state.testNetworks = true
+    expect(await begin(r, { asset: 'ETH@sepolia' }, await r.lookup())).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(r.calls).toHaveLength(0)
+    r.state.chain = 11_155_111
+    const sepolia = await r.lookup('shop.fixturens', 'ETH@sepolia')
+    expect(await begin(r, { asset: 'ETH@sepolia' }, sepolia)).toEqual({ sendId: 'pay_1' })
+    expect(r.calls[0]).toMatchObject({ asset: { id: 'ETH@sepolia' } })
+  })
+
+  it('shows a typed address as that above the account, with no answerer, no proof and no caution', async () => {
     const r = rig()
     await begin(r, {}, await r.lookup(ACCOUNT.toLowerCase()))
-    expect(r.calls[0]?.facts).toEqual({ rows: [{ label: 'Account', value: ACCOUNT }], cautions: [] })
+    expect(r.calls[0]?.facts).toEqual({ rows: [{ label: 'Paid to', value: 'An address you typed' }, { label: 'Account', value: ACCOUNT }], cautions: [], token: expect.any(String) })
   })
 
   it('holds the entry, with its account in the coin\'s own spelling, before the door is called', async () => {
     const r = rig()
     r.state.answer = { recipient: ACCOUNT.toLowerCase(), provenance: { by: 'Fixture names', proven: true } }
     const seen: boolean[] = []
-    r.state.begin = async (call) => { seen.push(r.held.length === 1 && r.held[0]?.account === ACCOUNT && holds(r, r.held[0])); return { ok: true, id: 'pay_9', ended: r.ending.promise } }
+    r.state.begin = async (call) => { seen.push(r.held.length === 1 && r.held[0]?.account === ACCOUNT && holds(r, r.held[0])); return { ok: true, id: 'pay_9', ended: r.ending.promise, expire: () => false, left: () => false } }
     await begin(r)
     expect(seen).toEqual([true])
     expect(r.held[0]).toMatchObject({ kind: 'name', account: ACCOUNT, amount: 500_000_000_000_000_000n, asset: { kind: 'ether', chainId: 1 } })
@@ -207,22 +241,37 @@ describe('the end of a send releases its hold', () => {
     expect(holds(r, r.held[0] as SendEntry)).toBe(false)
   })
 
-  it('when the entry was signed, before the payment itself ends', async () => {
+  it('not when the key signed once: a payment that is tried again after its executor failed is signed under the same entry', async () => {
     const r = rig()
     await begin(r)
     const entry = r.held[0] as SendEntry
+    r.state.status = { status: 'paying' }
+    await vi.advanceTimersByTimeAsync(60_000)
     expect(holds(r, entry)).toBe(true)
-    entry.signed?.()
-    expect(holds(r, entry)).toBe(false)
+    expect('signed' in entry).toBe(false)
   })
 
-  it('when the page that made it is gone, which also takes down the sheet still asking', async () => {
+  it('when the page that made it is gone: the sheet still asking is taken down, and the entry is let go with the payment that ends', async () => {
     const r = rig()
     await begin(r)
     expect(r.calls[0]?.ends.aborted).toBe(false)
     for (const then of r.gone) then()
-    expect(holds(r, r.held[0] as SendEntry)).toBe(false)
     expect(r.calls[0]?.ends.aborted).toBe(true)
+    r.ending.resolve({ status: 'denied' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(holds(r, r.held[0] as SendEntry)).toBe(false)
+  })
+
+  it('not while the person\'s payment goes on after its page is gone: it is signed under the entry it began with', async () => {
+    const r = rig()
+    await begin(r)
+    r.state.status = { status: 'paying' }
+    for (const then of r.gone) then()
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(holds(r, r.held[0] as SendEntry)).toBe(true)
+    r.ending.resolve({ status: 'paid', txid: '0xabc' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(holds(r, r.held[0] as SendEntry)).toBe(false)
   })
 
   it('and lets the same account be paid again once it has ended', async () => {
@@ -234,17 +283,29 @@ describe('the end of a send releases its hold', () => {
   })
 })
 
-describe('the hold lives no longer than its lookup', () => {
-  it('is released when the lookup\'s ten minutes are over, and the sheet still asking is taken down', async () => {
+describe('the lookup running out', () => {
+  it('ends a send the person has not paid, with the words that say why: the door is told, and the page reads `expired`', async () => {
+    const r = rig()
+    const { sendId } = await begin(r)
+    await vi.advanceTimersByTimeAsync(SEND_HELD_MS - 1)
+    expect(r.state.expired).toEqual([])
+    r.clock.now += SEND_HELD_MS - 1
+    await vi.advanceTimersByTimeAsync(1)
+    expect(r.state.expired).toEqual([LOOKUP_EXPIRED_WORDS])
+    expect(LOOKUP_EXPIRED_WORDS).toMatch(/looked up too long ago: look it up again/)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'expired' })
+  })
+
+  it('lets the entry go with the payment the door ends, not before', async () => {
     const r = rig()
     await begin(r)
     const entry = r.held[0] as SendEntry
-    await vi.advanceTimersByTimeAsync(SEND_HELD_MS - 1)
+    r.clock.now += SEND_HELD_MS
+    await vi.advanceTimersByTimeAsync(SEND_HELD_MS)
     expect(holds(r, entry)).toBe(true)
-    r.clock.now += SEND_HELD_MS - 1
-    await vi.advanceTimersByTimeAsync(1)
+    r.ending.resolve({ status: 'denied' })
+    await vi.advanceTimersByTimeAsync(0)
     expect(holds(r, entry)).toBe(false)
-    expect(r.calls[0]?.ends.aborted).toBe(true)
   })
 
   it('counts from the lookup, not from the send: a lookup read five minutes ago gives the send five', async () => {
@@ -253,31 +314,215 @@ describe('the hold lives no longer than its lookup', () => {
     await vi.advanceTimersByTimeAsync(5 * 60_000)
     r.clock.now += 5 * 60_000
     await begin(r, {}, id)
-    const entry = r.held[0] as SendEntry
     await vi.advanceTimersByTimeAsync(5 * 60_000 - 1)
-    expect(holds(r, entry)).toBe(true)
+    expect(r.state.expired).toEqual([])
     r.clock.now += 5 * 60_000
     await vi.advanceTimersByTimeAsync(1)
-    expect(holds(r, entry)).toBe(false)
+    expect(r.state.expired).toHaveLength(1)
   })
 
-  it('says `expired` of a send whose lookup ran out, and the words of a recheck that comes too late are "looked up too long ago: look it up again"', async () => {
+  it('does not end a send the person pressed Pay on: its entry stays, it is not called expired, and the key signs under it after the ten minutes', async () => {
     const r = rig()
     const { sendId } = await begin(r)
     const entry = r.held[0] as Extract<SendEntry, { kind: 'name' }>
-    r.clock.now += SEND_HELD_MS
-    expect(await entry.recheck(never)).toBe(LOOKUP_EXPIRED_WORDS)
-    expect(LOOKUP_EXPIRED_WORDS).toMatch(/looked up too long ago: look it up again/)
-    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'expired' })
-  })
-
-  it('holds a typed address no longer than its lookup either', async () => {
-    const r = rig()
-    await begin(r, {}, await r.lookup(ACCOUNT))
-    const entry = r.held[0] as SendEntry
+    r.state.status = { status: 'paying' }
     r.clock.now += SEND_HELD_MS
     await vi.advanceTimersByTimeAsync(SEND_HELD_MS)
+    expect(holds(r, entry)).toBe(true)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'paying' })
+    // The name is read again right before the key is used, however long ago it was looked up.
+    expect(await entry.recheck(never)).toBeUndefined()
+    r.ending.resolve({ status: 'paid', txid: '0xabc' })
+    await vi.advanceTimersByTimeAsync(0)
     expect(holds(r, entry)).toBe(false)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'paid', txid: '0xabc' })
+  })
+
+  it('holds a typed address no longer than its lookup either, while it is only asked', async () => {
+    const r = rig()
+    await begin(r, {}, await r.lookup(ACCOUNT))
+    r.clock.now += SEND_HELD_MS
+    await vi.advanceTimersByTimeAsync(SEND_HELD_MS)
+    expect(r.state.expired).toEqual([LOOKUP_EXPIRED_WORDS])
+  })
+})
+
+describe('what ties an entry to its payment', () => {
+  it('gives each send its own token, in the facts the door is given and in the entry the book holds', async () => {
+    const r = rig()
+    await begin(r)
+    const other = '0x2222222222222222222222222222222222222222'
+    r.state.answer = { recipient: other, provenance: { by: 'Fixture names', proven: false } }
+    await begin(r, {}, await r.lookup('other.fixturens'))
+    const [first, second] = r.calls
+    expect(first?.facts.token).toEqual(expect.any(String))
+    expect(first?.facts.token).not.toBe('')
+    expect(second?.facts.token).not.toBe(first?.facts.token)
+    expect(r.held[0]).toMatchObject({ token: first?.facts.token })
+    expect(r.held[1]).toMatchObject({ token: second?.facts.token })
+  })
+
+  it('finds the entry for the payer of its own payment alone', async () => {
+    const r = rig()
+    await begin(r, {}, await r.lookup(ACCOUNT))
+    const token = r.calls[0]?.facts.token as string
+    const request = ethRequest(ACCOUNT, 500_000_000_000_000_000n)
+    expect(r.book.find(ownSendPayer(token), 'ETH_0_1', request)).toBe(r.held[0])
+    expect(r.book.find(OWN_SEND_ORIGIN, 'ETH_0_1', request)).toBeUndefined()
+  })
+})
+
+describe('how every send ends is counted for the report and told in the log', () => {
+  const sendCounts = (r: ReturnType<typeof rig>) => Object.fromEntries(Object.entries(r.stats.read()).filter(([key, value]) => key.startsWith('send') && value > 0))
+  const told = (r: ReturnType<typeof rig>) => r.lines.filter((line) => line.startsWith('[wallet] send'))
+  const ended = async (r: ReturnType<typeof rig>, end: OwnSendEnd) => { r.ending.resolve(end); await vi.advanceTimersByTimeAsync(0) }
+
+  it('counts a send that started, and tells it by its number and fixed words that name no one', async () => {
+    const r = rig()
+    await begin(r)
+    expect(r.stats.read().begun).toBe(1)
+    expect(told(r)).toEqual(['[wallet] send #1: started'])
+  })
+
+  it.each([
+    ['paid', { status: 'paid', txid: '0xabc' }, 'sendPaid', 'ended, paid'],
+    ['failed', { status: 'failed' }, 'sendFailed', 'ended, failed'],
+    ['not read', { status: 'unknown' }, 'sendUnknown', 'ended, its payment could not be read'],
+    ['declined', { status: 'denied' }, 'sendDeclined', 'ended, declined']
+  ] as const)('counts a send whose payment ended %s once, and no other ending', async (_what, end, key, words) => {
+    const r = rig()
+    await begin(r)
+    await ended(r, end)
+    expect(sendCounts(r)).toEqual({ [key]: 1 })
+    expect(told(r)).toEqual(['[wallet] send #1: started', `[wallet] send #1: ${words}`])
+  })
+
+  it('counts a sheet closed because the tab went to another page apart from one the person declined', async () => {
+    const r = rig()
+    await begin(r)
+    r.state.left = true
+    await ended(r, { status: 'denied' })
+    expect(sendCounts(r)).toEqual({ sendNavigated: 1 })
+    expect(told(r)[1]).toBe('[wallet] send #1: ended, the tab went to another page')
+  })
+
+  it('counts the wallet page closing while a send went, and the send it takes down is a send of a closed page', async () => {
+    const r = rig()
+    await begin(r)
+    for (const then of r.gone) then()
+    expect(told(r)).toContain('[wallet] send #1: the wallet page was closed while it went')
+    await ended(r, { status: 'denied' })
+    expect(sendCounts(r)).toEqual({ sendPageGone: 1 })
+  })
+
+  it('counts a send paid after its page was closed as paid', async () => {
+    const r = rig()
+    await begin(r)
+    r.state.status = { status: 'paying' }
+    for (const then of r.gone) then()
+    await ended(r, { status: 'paid', txid: '0xabc' })
+    expect(sendCounts(r)).toEqual({ sendPaid: 1 })
+  })
+
+  it('counts a send the lookup ran out for, and one the name read again stopped, as the wallet stopped them', async () => {
+    const expired = rig()
+    await begin(expired)
+    expired.clock.now += SEND_HELD_MS
+    await vi.advanceTimersByTimeAsync(SEND_HELD_MS)
+    await ended(expired, { status: 'denied' })
+    expect(sendCounts(expired)).toEqual({ sendExpired: 1 })
+    expect(told(expired)).toContain('[wallet] send #1: ended, the lookup ran out before it was paid')
+    const changed = rig()
+    await begin(changed)
+    changed.state.answer = { recipient: '0x2222222222222222222222222222222222222222', provenance: { by: 'Fixture names', proven: false } }
+    await (changed.held[0] as Extract<SendEntry, { kind: 'name' }>).recheck(never)
+    await ended(changed, { status: 'denied' })
+    expect(sendCounts(changed)).toEqual({ sendChanged: 1 })
+    const unread = rig()
+    await begin(unread)
+    unread.state.answer = null as never
+    await (unread.held[0] as Extract<SendEntry, { kind: 'name' }>).recheck(never)
+    await ended(unread, { status: 'denied' })
+    expect(sendCounts(unread)).toEqual({ sendUnread: 1 })
+  })
+
+  it.each([
+    ['a lookup main never issued', { id: 'nope' }, 'sendStale', '[wallet] send: not started, stale'],
+    ['an amount that is no payment', { amount: 'lots' }, 'sendInvalid', '[wallet] send #1: not started, invalid']
+  ] as const)('counts a send refused for %s and starts nothing', async (_what, over, key, line) => {
+    const r = rig()
+    await begin(r, over)
+    expect(sendCounts(r)).toEqual({ [key]: 1 })
+    expect(r.stats.read().begun).toBe(0)
+    expect(told(r)).toEqual([line])
+  })
+
+  it('counts a send refused for the account another send holds, a door that is not there, and a door that refused', async () => {
+    const busy = rig()
+    await begin(busy)
+    await begin(busy)
+    expect(sendCounts(busy)).toEqual({ sendBusy: 1 })
+    expect(told(busy)).toEqual(['[wallet] send #1: started', '[wallet] send #2: not started, busy'])
+    const away = rig({ door: false })
+    await begin(away)
+    expect(sendCounts(away)).toEqual({ sendUnavailable: 1 })
+    const noClick = rig()
+    noClick.state.begin = async () => await Promise.resolve({ ok: false, reason: 'denied' })
+    await begin(noClick)
+    expect(sendCounts(noClick)).toEqual({ sendRefused: 1 })
+    expect(told(noClick)).toEqual(['[wallet] send #1: not started, refused (no click seen, or the tab is not the wallet page)'])
+    const unavailable = rig()
+    unavailable.state.begin = async () => await Promise.reject(new Error('boom'))
+    await begin(unavailable)
+    expect(sendCounts(unavailable)).toEqual({ sendUnavailable: 1 })
+  })
+
+  it('counts a send the gate closed before its sheet was shown apart from a click not seen, in words of its own, and answers the page as it answers a click not seen', async () => {
+    const r = rig()
+    r.state.begin = async () => await Promise.resolve({ ok: false, reason: 'closed' })
+    expect(await begin(r)).toEqual({ refused: 'denied' })
+    expect(sendCounts(r)).toEqual({ sendClosed: 1 })
+    expect(told(r)).toEqual(['[wallet] send #1: not started, closed before its sheet was shown (the tab left the wallet page, or the page was closed)'])
+  })
+
+  it('names a send by the number of its lookup, the one the lookup\'s own lines carry, so that the lines of a send read as one thread', async () => {
+    const r = rig()
+    await r.lookup('first.fixturens')
+    const id = await r.lookup()
+    await begin(r, {}, id)
+    expect(told(r)).toEqual(['[wallet] send #2: started'])
+  })
+
+  it('names no name, account, amount or answerer in a line, and numbers the sends one after another', async () => {
+    const r = rig()
+    await begin(r)
+    r.ending.resolve({ status: 'paid', txid: '0xabc' })
+    await vi.advanceTimersByTimeAsync(0)
+    await begin(r)
+    const lines = told(r).join('\n')
+    expect(lines).toMatch(/send #1: started/)
+    expect(lines).toMatch(/send #2: started/)
+    for (const secret of ['shop.fixturens', ACCOUNT, '0.5', 'Fixture names', '0xabc']) expect(lines).not.toContain(secret)
+  })
+})
+
+describe('the lookup a send was made from', () => {
+  it('is never pushed out by newer lookups of the page: the name is still read again right before the key is used', async () => {
+    const r = rig()
+    await begin(r)
+    const entry = r.held[0] as Extract<SendEntry, { kind: 'name' }>
+    for (let at = 0; at < SEND_HELD_LIMIT + 3; at += 1) await r.lookup(`n${String(at)}.fixturens`)
+    expect(await entry.recheck(never)).toBeUndefined()
+  })
+
+  it('is let go when the send ends, and the newer lookups of the page then push it out as any other', async () => {
+    const r = rig()
+    const id = await r.lookup()
+    await begin(r, {}, id)
+    r.ending.resolve({ status: 'denied' })
+    await vi.advanceTimersByTimeAsync(0)
+    for (let at = 0; at < SEND_HELD_LIMIT; at += 1) await r.lookup(`n${String(at)}.fixturens`)
+    expect(r.lookups.held(r.page.contents, id)).toBeUndefined()
   })
 })
 

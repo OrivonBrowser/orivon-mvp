@@ -10,7 +10,7 @@ import { askQuestion } from '../shell/question/ask-question.js'
 import type { PlaceDeps, SiteScore } from './asking-place.js'
 import { noticeQuestion } from './bitcoin-link-plan.js'
 import type { LinkNotice } from './bitcoin-link-plan.js'
-import { OWN_SEND_ORIGIN } from './send-book.js'
+import { isOwnSendRoot } from './own-send-origin.js'
 import { showsWalletPage } from './shows-wallet-page.js'
 
 /** How long the sheet waits for the site's score: after it, the site reads as not rated, and the sheet shows. */
@@ -44,7 +44,7 @@ export function shellPlaces (windows: Pick<WindowRegistry, 'findTab'>): ShellPla
       stillOnContents: (contents, key) => {
         const live = contents as WebContents
         if (live.isDestroyed()) return false
-        return key === OWN_SEND_ORIGIN ? showsWalletPage(live) : callerKeyFromSenderFrame(live.mainFrame) === key
+        return isOwnSendRoot(key) ? showsWalletPage(live) : callerKeyFromSenderFrame(live.mainFrame) === key
       }
     },
     async siteScore (contents, origin) {

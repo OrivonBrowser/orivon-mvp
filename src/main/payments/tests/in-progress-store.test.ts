@@ -97,6 +97,19 @@ describe('the file of payments in progress', () => {
     expect(read.payments[0]?.payer).toBe('orivon://wallet')
   })
 
+  it('reads back a payment of an own send whose payer carries the send\'s token, and refuses a token no send of this wallet writes', () => {
+    const file = JSON.parse(fileText([broadcast]))
+    file.payments[0].payer = 'orivon://wallet#7f3c9a52-1e0d-4b9e-8c11-5d2e6a7b8c90'
+    file.payments[0].legs[0].held.payer = 'orivon://wallet#7f3c9a52-1e0d-4b9e-8c11-5d2e6a7b8c90'
+    const read = readFile(JSON.stringify(file), KNOWN)
+    expect(read.payments[0]?.payer).toBe('orivon://wallet#7f3c9a52-1e0d-4b9e-8c11-5d2e6a7b8c90')
+    for (const payer of ['orivon://wallet#', 'orivon://wallet#a b', 'orivon://wallet#../x', `orivon://wallet#${'a'.repeat(65)}`, 'https://shop.example#token']) {
+      file.payments[0].payer = payer
+      file.payments[0].legs[0].held.payer = payer
+      expect(readFile(JSON.stringify(file), KNOWN).payments, payer).toEqual([])
+    }
+  })
+
   it('refuses a leg that names an executor this build does not have', () => {
     const read = readFile(fileText([broadcast]), new Set(['other']))
     expect(read.payments).toEqual([])
