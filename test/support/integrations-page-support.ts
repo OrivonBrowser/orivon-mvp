@@ -105,6 +105,18 @@ export async function pressRowMenu (row: Locator): Promise<void> {
   await row.locator('.btn.icon').click()
 }
 
+/** How long a control a first press armed is given to go back by itself: it stays armed for four seconds. */
+const DISARM_WAIT_MS = 15_000
+
+/**
+ * Waits until `armed`, a control a first press armed, has gone back to its first look. A capture of the armed look can outlast the four seconds
+ * the control stays armed on a loaded machine, so a second press that follows it would meet the control as the clock left it. A spec that
+ * captures the armed look presses the control twice, one after the other with nothing between them, after this.
+ */
+export async function waitDisarmed (armed: Locator): Promise<void> {
+  expect(await waitFor(async () => (await armed.count()) === 0, DISARM_WAIT_MS)).toBe(true)
+}
+
 /** What stands on the page once the section has drawn its first view: the index's lists, or the link back that every other place has. */
 const DRAWN = '.integrations-body .index-list, .integrations-body .back-link'
 

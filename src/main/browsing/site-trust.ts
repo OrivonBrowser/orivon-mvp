@@ -82,7 +82,7 @@ export interface SiteTrust {
   readonly judgedElsewhere: boolean
   /** The manifest of this page's content was still being read; asking again soon gets the answer. */
   readonly homePending: boolean
-  /** What the source that loaded this page lends it, when it is one Orivon does not ship (`../../trust/website-level.ts`); `undefined` for a built-in source. */
+  /** What the source that loaded this page lends it (`../../trust/website-level.ts`); `undefined` when no source is known to have loaded it. */
   readonly sourceCap: SourceCap | undefined
   /** The source's cap is why `displayedLevel` is lower than the page's own level. */
   readonly cappedBySource: boolean
@@ -118,7 +118,7 @@ export interface Web3Score {
   readonly cappedBy?: string | undefined
   /** The level rests on a DDOC counted only because a local origin is running in developer mode. */
   readonly localDev: boolean
-  /** The level is the one this browser observed (2) and no provider has judged the page: its mark reads "Web?", not "Web2.5". */
+  /** The level is the one this browser observed (2) and no provider has judged the page, or one has and the source that loaded it is still being rated: its mark reads "Web?", not "Web2.5". */
   readonly unscored: boolean
   /** No Web3 Score provider is chosen, so no score is coming: the tooltip says so instead of "yet". */
   readonly noProvider: boolean
@@ -139,21 +139,22 @@ export interface Web3Score {
 export function web3Score (trust: SiteTrust | null): Web3Score | null {
   if (trust === null) return null
   const overridden = trust.levelOverride !== undefined
+  const sourceCapPending = trust.sourceCap?.pending === true && trust.cappedBySource
   return {
     level: trust.displayedLevel,
     overridden,
-    cappedBy: trust.cappedBySource ? trust.sourceCap?.source : undefined,
+    cappedBy: trust.cappedBySource && !sourceCapPending ? trust.sourceCap?.source : undefined,
     judgedBy: trust.judgedShown && trust.judged.status === 'judged' ? trust.judged.provider.name : undefined,
     disagreeing: trust.judged.status === 'judged' && !overridden && (trust.judgedShown || trust.mix.shown?.level === trust.displayedLevel) ? trust.mix.disagreeing : [],
     warnings: trust.mix.warnings,
-    pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending,
+    pending: trust.judged.status === 'pending' || trust.mix.pendingFirst || trust.homePending || sourceCapPending,
     asking: trust.mix.providers.some((p) => p.says === 'asking'),
     delivery: trust.displayedDelivery,
     deliveryOverridden: trust.deliveryOverride !== undefined,
     localDev: trust.ddoc.status === 'local-dev',
     ...(trust.look !== undefined && { look: trust.look }),
     markPending: trust.markPending,
-    unscored: !overridden && trust.displayedLevel === 2 && trust.judged.status !== 'judged',
+    unscored: !overridden && trust.displayedLevel === 2 && (trust.judged.status !== 'judged' || sourceCapPending),
     unprotected: !overridden && trust.displayedLevel === 1 && trust.server?.protected === false,
     server: trust.server?.host,
     noProvider: trust.judged.status === 'off',
@@ -251,19 +252,30 @@ export function buildSiteTrust (
   }
 }
 
-/** The level the Web3 Score providers rate the source of a row at, asking them for at most `waitMs`; `not rated` when none has. */
-export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated'>
+/**
+ * The level the Web3 Score providers rate the source of a row at, asking them for at most `waitMs`; `not rated` when none has. `pending` when the first
+ * provider in the order is still being asked about it for the first time, so what it says may yet lift the page: asking again soon gets it.
+ */
+export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated' | 'pending'>
+
+/** What `SourceLevelFor` answers: the providers' rating of a source, none, or still being asked. */
+export type SourceRating = Awaited<ReturnType<SourceLevelFor>>
+
+/** What a source called `source` lends a page, given how the providers rate it: the one reading of a rating that every surface shares. */
+export function sourceCapFrom (source: string, rating: SourceRating): SourceCap {
+  if (rating === 'pending') return { level: UNRATED_SOURCE_LEVEL, source, rated: false, pending: true }
+  return rating === 'not rated'
+    ? { level: UNRATED_SOURCE_LEVEL, source, rated: false }
+    : { level: rating.level, source, rated: true, by: rating.by }
+}
 
 /**
- * What the source that loaded a page lends it: nothing is capped for a source Orivon ships, and a source an installed integration brought lends its own
- * level, or no more than Level 2 when nobody has rated it (`../../trust/website-level.ts`).
+ * What the source that loaded a page lends it: the level a Web3 Score provider rated the integration behind its row at, or no more than Level 2 when
+ * nobody has (`../../trust/website-level.ts`). A source Orivon ships and one an installed integration brought are held to this alike.
  */
-export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'builtIn' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
-  if (loaded === undefined || loaded.builtIn) return undefined
-  const rating = levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const)
-  return rating === 'not rated'
-    ? { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false }
-    : { level: rating.level, source: loaded.name, rated: true, by: rating.by }
+export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
+  if (loaded === undefined) return undefined
+  return sourceCapFrom(loaded.name, levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const))
 }
 
 /** The page's content identity, in the form a Web3 Score provider files it under, when DDOC holds:

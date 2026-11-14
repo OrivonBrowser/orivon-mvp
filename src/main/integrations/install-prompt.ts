@@ -179,7 +179,7 @@ function grantRow (item: PromptItem, index: number, grant: PlannedGrant, softeni
       message,
       ...(detail === undefined ? {} : { detail }),
       risk: shown,
-      ...(grant.optional ? { on: true } : { fixed: true, tag: REQUIRED })
+      ...(grant.optional ? (grant.startsOff === true ? {} : { on: true }) : { fixed: true, tag: REQUIRED })
     }
   }
 }

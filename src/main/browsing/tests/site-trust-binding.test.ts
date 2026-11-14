@@ -144,3 +144,24 @@ describe('a judged level filed under a bundle hash', () => {
     expect(await readHome(source({ kind: 'website' }), 'https://app.eth', null, LIVE_TREE, { status: 'no-score', provider: { name: 'P', address: 'x' } }, WAIT)).toMatchObject({ binding: 'not-applicable' })
   })
 })
+
+describe('a judged level filed under the address an integration serves', () => {
+  const ADDRESS = 'fixproto://hello'
+  const LIVE_ADDRESS = { kind: 'address', value: ADDRESS } as const
+  const ORIGIN = 'https://hello.fixproto.orivon'
+
+  function addressTrust () {
+    const name: NameEvidence = { line: 'n', rows: [], loadedFrom: undefined, content: { source: 'live', address: ADDRESS, integration: 'Fixture protocol' }, nameProven: false }
+    return buildSiteTrust(ORIGIN, null, false, undefined, undefined, 2_000, name)
+  }
+
+  it('is a website with no manifest to bind to, so a judged Level 3 or 4 counts where it was filed', async () => {
+    const trust = addressTrust()
+    expect(trust.level).toMatchObject({ level: 2, assessable: { kind: 'address', value: ADDRESS } })
+    const src = source({ kind: 'app', bytes: new Uint8Array(), manifest: manifest('evil.eth') })
+    const home = await readHome(src, ORIGIN, null, LIVE_ADDRESS, judged(4), WAIT)
+    expect(home).toMatchObject({ binding: 'not-applicable', domain: undefined })
+    expect(src.rootReads).toBe(0)
+    expect(withProviderVerdict(trust, judged(4), { rule: 'home', home })).toMatchObject({ displayedLevel: 4, judgedShown: true })
+  })
+})

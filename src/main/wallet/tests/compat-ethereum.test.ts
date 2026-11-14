@@ -419,9 +419,9 @@ describe('sending a transaction', () => {
 describe('taking the connection back', () => {
   it('revokes every row it asked for, tells the wallet, and answers null', async () => {
     const { handle, gone } = handlerOf()
-    const world = worldOf({ held: [...CONNECTED, row('ETH_0_1', 'sign'), row('ETH_NET_0_1', 'broadcast')] })
+    const world = worldOf({ held: [...CONNECTED, row('ETH_0_1', 'sign'), row('ETH_0_1', 'series'), row('ETH_NET_0_1', 'broadcast')] })
     expect(await handle(ORIGIN, { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, world.tools)).toEqual(ok(null))
-    expect(world.revoked.sort()).toEqual([row('ETH_0_1', 'addresses'), row('ETH_0_1', 'sign'), row('ETH_NET_0_1', 'broadcast'), row('ETH_NET_0_1_READONLY', 'read')].sort())
+    expect(world.revoked.sort()).toEqual([row('ETH_0_1', 'addresses'), row('ETH_0_1', 'series'), row('ETH_0_1', 'sign'), row('ETH_NET_0_1', 'broadcast'), row('ETH_NET_0_1_READONLY', 'read')].sort())
     expect(world.held.size).toBe(0)
     expect(gone).toEqual([ORIGIN])
     expect(await handle(ORIGIN, { method: 'eth_accounts' }, world.tools)).toEqual(ok([]))

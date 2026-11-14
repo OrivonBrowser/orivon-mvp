@@ -96,7 +96,7 @@ export function createConnectSecure ({ deps, handleTable, ledger, canonical, soc
   async function connectSecureEgress (caller: EgressCaller, opts: SecureConnectOptions): Promise<FailableSecureTcpSocket> {
     const { key, grantId } = caller
     const { host: hostArg, port, signal: abandon, ...options } = opts
-    const plan = planEgress(deps, caller, hostArg, port, reach)
+    const plan = planEgress(deps, caller, hostArg, port, reach, true)
     const { target, route } = plan
 
     return await handleTable.run(key, { on: 'grant', grantId }, async (signal) => {

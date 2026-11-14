@@ -34,15 +34,16 @@ describe('the runnable gate', () => {
       { type: 'account', id: 'a', name: 'A', descriptors: [] },
       { type: 'crypto', id: 'c', name: 'C', codes: ['ETH_0_1', 'NOSTR_0_1'], entry: 'crypto.html' },
       { type: 'address-list', id: 'l', name: 'L', codes: ['ETH_0_1', 'BTC_0_1'], entry: 'list.html' },
-      { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] }
+      { type: 'payment', id: 'p', name: 'P', legs: ['swap:ETH>USDC'] },
+      { type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' },
+      { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
     ]
     for (const declaration of runnable) expect(checkDeclaration(declaration, CTX), declaration.type).toEqual([])
   })
 
   it('refuses every other type with the words of a build that cannot run it yet', () => {
     const others: Integration[] = [
-      { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] },
-      { type: 'link-scheme', id: 'm', name: 'M', schemes: ['magnet'] }
+      { type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] }
     ]
     for (const declaration of others) {
       expect(codesOf(declaration), declaration.type).toContain('not-runnable')
@@ -239,6 +240,12 @@ describe('the module kind of a provided code', () => {
       .toBe('NAMES_0_1 is defined for name resolution integrations, not for a network node.')
   })
 
+  it('refuses a node that provides PROTOCOL_0_1, which only a protocol answers, and a site that defines it as its own', () => {
+    const words = checkDeclaration(nodeDeclaration('n', ['PROTOCOL_0_1']), CTX).find((refusal) => refusal.code === 'wrong-kind')?.words
+    expect(words).toBe('PROTOCOL_0_1 is defined for protocol integrations, not for a network node.')
+    expect(codesOf(standard('PROTOCOL_0_1'), { origin: 'https://bisq.eth' })).toEqual(['official-code'])
+  })
+
   it('refuses an address list that lists a code which is not a crypto code', () => {
     expect(codesOf({ type: 'address-list', id: 'l', name: 'L', codes: ['BTC_NET_0_1'] })).toContain('wrong-kind')
     expect(codesOf({ type: 'address-list', id: 'l', name: 'L', codes: ['XMR_0_1@bisq.eth'] })).not.toContain('wrong-kind')
@@ -318,6 +325,13 @@ describe('an integration that has the network', () => {
     }
     expect(refusedFor(withUses({ type: 'data-gathering', id: 'd', name: 'D', records: ['arw'] }, 'XMR_0_1@bisq.eth'))).toEqual(['egress-keys'])
     expect(refusedFor(withUses({ type: 'tunnel', id: 't', name: 'T', kinds: ['tcp'] }, 'PAY_0_1@bisq.eth'))).toEqual(['egress-keys'])
+  })
+
+  it('holds a protocol to the same: it has the network, so it cannot use your keys or payments either', () => {
+    const protocol = (...uses: string[]): Integration => withUses({ type: 'protocol', id: 'fix', name: 'Fix', schemes: ['fixproto'], entry: 'protocol.html' }, ...uses)
+    expect(refusedFor(protocol('XMR_0_1@bisq.eth'))).toEqual(['egress-keys'])
+    expect(checkDeclaration(protocol('PAY_0_1@bisq.eth'), CTX).find((refusal) => refusal.code === 'egress-keys')?.words).toBe('A protocol cannot use your keys or payments (PAY_0_1@bisq.eth).')
+    expect(refusedFor(protocol('ETH_NET_0_1_READONLY'))).toEqual([])
   })
 
   it('says it in the words of the type', () => {

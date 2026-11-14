@@ -14,6 +14,8 @@ export interface EgressCaller {
   readonly key: string
   /** The grant its sockets and in-flight calls are filed under now; a revocation moves it on. */
   readonly grantId: GrantId
+  /** The `host:port` names it is held to, read for this call; undefined when its reach is its type's (`IntegrationEgress.servers`). */
+  readonly servers: readonly string[] | undefined
 }
 
 export interface EgressCallers {
@@ -27,7 +29,7 @@ export interface EgressCallers {
   revoke: (match?: (principal: string) => boolean) => Promise<void>
 }
 
-export function createEgressCallers (handleTable: Pick<HandleTable, 'revoke'>, holds: (principal: string) => boolean): EgressCallers {
+export function createEgressCallers (handleTable: Pick<HandleTable, 'revoke'>, holds: (principal: string) => boolean, servers: (principal: string) => readonly string[] | undefined = () => undefined): EgressCallers {
   /** How often each principal's sockets were revoked: a grant id is spent once revoked, so the next connect files under a new one. */
   const epochs = new Map<string, number>()
   const grantOf = (key: string): GrantId => `egress#${String(epochs.get(key) ?? 0)}`
@@ -39,7 +41,7 @@ export function createEgressCallers (handleTable: Pick<HandleTable, 'revoke'>, h
       if (key === null) throw fail('internal', 'broker method called with a string that is not an origin')
       if (!holds(key)) throw fail('denied', 'this integration holds no network grant')
       if (!epochs.has(key)) epochs.set(key, 0)
-      return { key, grantId: grantOf(key) }
+      return { key, grantId: grantOf(key), servers: servers(key) }
     },
     revoke: async (match = () => true) => {
       const ended: Array<Promise<void>> = []

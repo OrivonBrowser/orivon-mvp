@@ -6,6 +6,7 @@ import { isScoreLevel, sourceCapNote } from '../../trust/website-level.js'
 import type { AssessableKind } from '../../trust/website-level.js'
 import type { MixProvider } from '../../trust/score-mix.js'
 import { paintShield, web3Shield } from '../web3-shield.js'
+import { renderServedBy } from './served-by.js'
 import { providerMarks } from './marks-view.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
@@ -38,7 +39,8 @@ const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
   arw: 'Arweave transaction',
   btmh: 'Torrent multihash',
   btih: 'Torrent info-hash (SHA-1, an older hash)',
-  ethfs: 'EthFS file'
+  ethfs: 'EthFS file',
+  address: 'Address'
 }
 
 /** The level meanings, summarised from the scale in the root README.md. */
@@ -198,12 +200,14 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   const summary = judged?.evaluation.summary
   const heading = paragraph('section-heading', `Website level ${String(displayed)}`)
   const marks = providerMarks(trust)
+  const servedBy = renderServedBy(trust)
   return [
     ...(marks === undefined ? [heading] : [headingWith(heading, marks)]),
     list,
     ...(trust.ddoc.status !== 'local-dev'
       ? [paragraph('level-because', becauseText)]
       : overridden || judged !== undefined ? [localDevNote(), paragraph('level-because', `Observed by this browser: Level ${String(level)}.`)] : [localDevNote()]),
+    ...(servedBy === undefined ? [] : [servedBy]),
     paragraph('disclaimer', disclaimer),
     ...(trust.cappedBySource && trust.sourceCap !== undefined ? [paragraph('level-capped', sourceCapNote(trust.sourceCap))] : []),
     ...(summary === undefined ? [] : [paragraph('judged-summary', summary)]),

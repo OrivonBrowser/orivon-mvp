@@ -22,6 +22,12 @@ export interface IntegrationEgress {
    * `Broker.revokeIntegrations` too, because a socket already open is not asked again.
    */
   readonly holds: (principal: string) => boolean
+  /**
+   * The servers (`host:port`) the integration is held to now, read on every call alongside `holds`. Defined: its `connectSecure` reaches exactly these
+   * names and ports, and its `connect` and `lookup` are refused. Undefined: it reaches whatever the egress rule allows, as its type does. Whoever
+   * changes the list calls `Broker.revokeIntegrations` too, as for `holds`.
+   */
+  readonly servers?: (principal: string) => readonly string[] | undefined
   /** Test builds only: this machine is reachable too. It widens loopback and nothing else, never the local network. */
   readonly allowLoopback?: boolean
 }

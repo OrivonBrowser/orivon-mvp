@@ -79,6 +79,25 @@ describe('recordsOfReply, the checks an ENS record passes', () => {
     expect(await kinds('bzz', `bzz://${'ab'.repeat(64)}`)).toEqual([])
   })
 
+  it('takes a web3 record as the contract that serves the name, in the form NAMES_0_2 writes it, and a default of that type too', async () => {
+    const address = `0x${'ab'.repeat(20)}`
+    const found = await records({ ownerDefault: { type: 'web3', value: `web3://${address}` }, records: [{ type: 'web3', value: `web3://${address}:333` }, { type: 'ipfs', value: `ipfs://${CID}` }] })
+    expect(found.map((record) => [record.type, record.key, record.pointer])).toEqual([
+      ['contenthash', undefined, { kind: 'web3', address, chain: 'eth' }],
+      ['web3', 'contentcontract', { kind: 'web3', address, chain: 'es-m' }],
+      ['ipfs', 'content.ipfs', { kind: 'ipfs', cid: CID }]
+    ])
+    for (const record of found) expect(record.provenance).toEqual(SOURCE)
+  })
+
+  it('drops a web3 record that is no contract, and a default of that type that is not the form its type writes, and keeps one on another chain with its chain', async () => {
+    const address = `0x${'ab'.repeat(20)}`
+    const reply = (ownerDefault: unknown, values: readonly string[]): unknown => ({ ownerDefault, records: values.map((value) => ({ type: 'web3', value })) })
+    expect(await records(reply(null, ['vitalik.eth', `web3://${address}/index.html`, `web3://${address}?x=1`, '', `web3://${address.slice(0, -1)}`]))).toEqual([])
+    expect((await records(reply(null, [`web3://${address}:10`]))).map((record) => record.pointer)).toEqual([{ kind: 'web3', address, chain: '10' }])
+    expect(await records(reply({ type: 'web3', value: address }, []))).toEqual([])
+  })
+
   it('gives the default the type of the Site Owner Default and a text record the key ENS reads it from', async () => {
     const found = await records({ ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [{ type: 'ipfs', value: `ipfs://${CID}` }, { type: 'https', value: 'https://site.example/' }] })
     expect(found.map((record) => [record.type, record.key])).toEqual([['contenthash', undefined], ['ipfs', 'content.ipfs'], ['https', 'content.https']])
