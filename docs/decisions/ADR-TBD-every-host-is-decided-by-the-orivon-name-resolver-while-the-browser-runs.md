@@ -140,6 +140,15 @@ changes how a host is reached, never which path it takes.
   the first, since the partition stamp reads the decision for every request and a connection kept open under the old kind would carry the new kind's marks to a server the old kind reached.
   Only the opener's own connections end, and never the one that triggered it: Electron cannot close one host's connections, and closing a route's all would abort the navigation in flight. A name is handed to the verifier as "Nothing here" only
   when Chromium's resolver says there is no such name: an answer of private addresses is refused `403` and a lookup that did not finish `502`.
+- The verifier host's own requests (a gateway, an Ethereum node, a checkpoint, a DNS-over-HTTPS server) have no session, so no
+  hook in main sees them. They take the road a session that follows the computer takes: `app.setProxy` points them at the shared
+  front while the whole browser is on a tunnel, else at the bridge, else at the composed script, whose name front asks the chain, so
+  a server named by a host under a namespace a resolver took is found by the front and never looked up on this computer. Main answers
+  the front's sign-in for the host's process alone and for the port its requests are pointed at, so the host holds no secret. The
+  host refuses such a name only while no front is on its road, and always a root dot or an empty label. The consequence for the
+  person: with Chromium off in the group a server's name falls under, the chain stops there for the verifier as for a page, and
+  `.eth` and IPFS names stop opening until Chromium is on again or a resolver answers the server's name
+  (`test/integrations/e2e-verifier-gateway-by-name.test.ts`).
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.

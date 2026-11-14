@@ -137,6 +137,13 @@ servers for data. None of them is trusted to be right; each of them sees what it
   `ipfs.filebase.io`, `trustless-gateway.link`) learn the content you fetch, and for some names
   `name.web3.storage`, a DNS-over-HTTPS resolver (`cloudflare-dns.com`, `dns.google`) or a server
   the name's own resolver chooses learns the name. Settings > Web3 lists them all.
+- **Orivon's own reads of those servers follow your name resolvers.** The gateways, Ethereum servers and DNS-over-HTTPS servers named
+  above are found by name, so a name resolver you placed above Chromium for the top-level domain of one (`.dev`, `.io`, `.link`, or every
+  other name) decides it for the verifier as it does for a page: the resolver's address is used, and a name it does not answer goes
+  Chromium's way when Chromium is on in the group. With Chromium off in that group the chain stops there, and so do the reads of the servers
+  under it: `.eth` and IPFS names stop opening until Chromium is on again or a resolver answers them. The verifier never looks such a name up on
+  this computer's resolver, and while no front is on its road (a start that names a proxy of its own, a setting Orivon could not copy
+  and could not bridge) it refuses such a server rather than ask the computer's setting.
 - **Servers you name are told the names, and the file keeps their keys.** With Your own servers
   chosen in Settings > Web3, only your servers are asked for what you fill in (a list or a
   beacon server you leave empty keeps Orivon's server for it), and when they fail `.eth` names
