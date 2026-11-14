@@ -28,6 +28,7 @@ import type { InstalledCryptos } from '../installed-cryptos.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createNeedsSetupNotice } from '../needs-setup-notice.js'
 import type { NameChangeBook } from '../name-change-book.js'
+import type { SendBook } from '../send-book.js'
 import { createNetReads } from '../net-reads.js'
 import { watchSeriesGrant } from '../series-grant.js'
 import { createSeriesStore } from '../series-store.js'
@@ -89,6 +90,8 @@ export interface FixtureOptions {
   readonly nonces?: SiteNonces
   /** The name changes the browser is making, for the names caller's one transaction each; left out, the names caller signs nothing. */
   readonly nameChanges?: NameChangeBook
+  /** The sends the wallet's own page is making, for the one signature each asks; left out, an own send signs nothing. */
+  readonly sends?: SendBook
   /** Whether the grants a series is sent under cannot be read at all, as when the broker holds none. */
   readonly grantUnread?: boolean
   /** The records of the series sites send; the wallet's own over the fixture's node when left out, and none at all when `null`. */
@@ -223,6 +226,7 @@ export async function walletFixture (options: FixtureOptions = {}) {
     log: (message) => { logs.push(message) },
     ...(options.nonces === undefined ? {} : { nonces: options.nonces }),
     ...(options.nameChanges === undefined ? {} : { nameChanges: options.nameChanges }),
+    ...(options.sends === undefined ? {} : { sends: options.sends }),
     ...(options.cryptos === undefined ? {} : { cryptos: options.cryptos }),
     ...(series === undefined ? {} : { series }),
     ...(options.grantUnread === true ? {} : { seriesGrants: (principal: string, root: string) => watchSeriesGrant(grant.ports, principal, root) })
