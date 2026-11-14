@@ -11259,6 +11259,42 @@ PT-OGP-2d-3  A new version that adds a contract the node does not bear out refus
   Status:    open
 ````
 
+### OGP-3i A dApp's batch of calls through window.ethereum runs as one confirmed series and is read back by its id
+
+````
+PT-OGP-3i-1  A batch a viem page sends with sendCalls is mined in order on a real node after one sheet, and is read back by its id
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That a dApp built on viem, with no change, asks for a batch of three calls, is shown one sheet, has the calls mined one after another on a real node, and reads the batch through getCallsStatus by the id it was given
+  Why here:  The end-to-end spec drives viem's own request shapes against a scripted chain; only a real node that mines when the tester says shows the order of the sends and the receipts a library reads, and only a page built the way a dApp is built shows that viem and wagmi take the answers without a workaround
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with the light client off. An anvil devnet (chain id 1, no automatic mining) funded for the Account's address and first in the Ethereum order of Integrations. A localhost page that loads viem, connects with eth_requestAccounts and calls sendCalls with three calls (a transfer, then two calls of a deployed test contract), then polls waitForCallsStatus
+  Steps:     1. Open the page, press Connect and allow the connection. 2. Press Send batch, read the question, allow it, read the sheet and press Send all. 3. Read the page's status line, then mine one block with `cast rpc evm_mine` and read it again; repeat until the node holds three mined transactions. 4. Read the receipts the page lists and `cast nonce <address>`
+  Expected:  Step 2: one question that names the permission to ask for a series of Ethereum transactions, then one sheet with the three calls in order and the totals above them (steps 3, nonces 0 to 2); no second question and no second sheet appear later. Step 3: the page reads "pending" with no receipt while the first transaction waits, the node holds one transaction and, after each block, the next is out; the last status is "success" with three receipts. Step 4: the receipts' hashes are the node's, in the order of the calls, and the count of the address is 3
+  Failure:   Two sheets, or one per call: the batch was not one series. A status of "success" with fewer than three receipts. A transaction in the node before the one before it is mined. A page that shows an error for the id: the id is not one the library reads back
+  Evidence:  The screenshots of the question and of the sheet, the page's status line at each step, `cast nonce` and the node's log of the transactions it received
+  Status:    open
+
+PT-OGP-3i-2  A batch the browser cannot send as asked is refused with the code the library names, and nothing is shown or sent
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That a viem page that asks for an atomic batch, another chain, more than eight calls and a capability the browser lacks is told each time with the error the library names, and that no question or sheet is drawn and no transaction is sent
+  Why here:  The unit tests and the end-to-end spec read the codes as numbers; only a page built on the library shows that its error text is the one a developer meets and that it falls back as it should
+  Setup:     The setup of PT-OGP-3i-1, with the page's four buttons: Send atomic batch (forceAtomic), Send batch on another chain, Send nine calls, and Send batch with a paymaster capability that is not marked optional. The Account is connected
+  Steps:     1. Press each of the four buttons in turn and read the page's message. 2. Read `cast nonce <address>` and the node's log
+  Expected:  Step 1: the messages name, in order, an atomicity that is not supported, an unsupported chain id, a bundle that is too large and an unsupported non-optional capability; no question and no sheet appear. Step 2: the count of the address and the node's log are as before step 1
+  Failure:   A question or a sheet for any of the four: it was asked of the person when it could not be sent as asked. A message that does not name the cause: the code is not the one the library knows
+  Evidence:  The page's four messages, `cast nonce` before and after
+  Status:    open
+
+PT-OGP-3i-3  The sheet of a dApp's batch reads whole on Windows and macOS, with no words of the site
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That the sheet a window.ethereum batch draws, whose calls have no label, shows every call whole in the shell's own words and keeps Send all and Reject in view, and that the question before it reads whole
+  Why here:  The unit tests check the words; only a real Windows and macOS window, at each system's fonts and sizes, shows whether eight calls with long call data wrap, scroll or cut a line
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, and the setup of PT-OGP-3i-1. The page sends a batch of eight calls, each with call data of 4,000 bytes
+  Steps:     1. Press Connect and allow it, then press Send batch and read the question. 2. Read the sheet from its top to its last line, scrolling if it scrolls, with a screenshot at each position. 3. Press Reject and read the page's message
+  Expected:  Step 1: the question names the permission to ask for a series of Ethereum transactions and fits the window. Step 2: the totals lead, then eight numbered calls, each in the shell's words and none with a line that says what the site calls it; no line is cut at the card's edge and the two buttons are in view at every scroll position. Step 3: the message names a rejected request (4001)
+  Failure:   A line cut at the edge, a button out of view, a call that is missing from the list, or a line that quotes words of the site
+  Evidence:  The screenshots of the question and of the sheet at each scroll position on both systems and the page's message
+  Status:    open
+````
 ### OGP-3h The wallet popover shows a series being sent, with Stop, and how it ended
 
 ````
