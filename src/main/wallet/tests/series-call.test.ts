@@ -47,6 +47,19 @@ describe('what a site is answered of its series', () => {
     expect(wire).toEqual(['sendRawTransaction', 'getTransactionReceipt', 'sendRawTransaction', 'getTransactionReceipt', 'sendRawTransaction', 'getTransactionReceipt'])
   })
 
+  it('is listed for the wallet popover under the site it works for, and the person\'s stop reaches it through that list alone', async () => {
+    const fixture = await walletFixture()
+    fixture.auto.answer = 'confirm'
+    const { gate } = watched(fixture, { open: false })
+    const progress = await sendSeries(fixture, seriesOf([transfer(), call()]))
+    const store = fixture.series as NonNullable<typeof fixture.series>
+    expect(store.list().map((each) => [each.id, each.site, each.progress.state])).toEqual([[progress.id, SITE, 'sending']])
+    expect(store.stop(progress.id)).toBe(true)
+    gate.open = true
+    expect((await untilEnds(fixture, progress.id)).state).toBe('cancelled')
+    expect(store.list()[0]?.stoppedBy).toBe('the person')
+  })
+
   it('is its owner\'s alone: another site reads null and cannot stop it', async () => {
     const fixture = await walletFixture()
     fixture.auto.answer = 'confirm'
@@ -260,7 +273,7 @@ describe('how many series a site may have', () => {
     const store = fixture.series as NonNullable<typeof fixture.series>
     // Sixteen series of the site that went out and were mined, started over the store itself: the site's reads are metered per second, and sixteen sheets are not what is under test.
     for (let count = 0; count < 16; count += 1) {
-      store.start(`${SITE}\n${SITE}`, { chainId: 1, signer: `0x${String(count).padStart(40, '0')}`, nonces: [0], bytes: [Uint8Array.of(count)], checks: [[]], wire: { send: async () => `0x${'ab'.repeat(32)}`, receipt: async () => ({ status: 1 }) }, read: async () => null, granted: async () => true })
+      store.start(`${SITE}\n${SITE}`, { chainId: 1, site: SITE, signer: `0x${String(count).padStart(40, '0')}`, nonces: [0], bytes: [Uint8Array.of(count)], checks: [[]], wire: { send: async () => `0x${'ab'.repeat(32)}`, receipt: async () => ({ status: 1 }) }, read: async () => null, granted: async () => true })
     }
     expect(store.kept(`${SITE}\n${SITE}`)).toBe(16)
     expect(await codeOf(sendSeries(fixture, seriesOf([transfer()])))).toBe('limit')

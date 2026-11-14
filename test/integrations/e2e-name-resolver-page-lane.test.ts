@@ -18,6 +18,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { OTHER_LANE_WINDOW } from '../../src/main/integration-host/channel-lane.js'
+import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from '../../src/protocols/verifier-host/serve/sites.js'
 import { launchPhase, openTab, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -33,6 +34,11 @@ const EMBEDDER = 'embed.fixturens'
 const NAME = 'site.fixturens'
 /** More names than the browser's own calls to one resolver may have in flight, and than the host proves at once. */
 const SLOW_NAMES = 24
+/**
+ * How many of the page's lookups the host proves at once: its places for mounts, less the ones only a page the person opened may take. The
+ * next one is asked when one of these answers, which the slow names do after `SLOW_MS`, so this many reaching the resolver is every place full.
+ */
+const OTHER_MOUNT_PLACES = MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM
 /** Longer than the page of the person may wait, shorter than the browser gives up on a name. */
 const SLOW_MS = 30_000
 /** What a tab at a name of the namespace may take to load while the slow names wait. */
@@ -95,7 +101,7 @@ it('[app:name-resolver-lookups-leave-room-for-the-page-the-person-opens] a page 
       // The page that embeds the slow names: each is a name of the namespace no one opened, so each starts a lookup of its own.
       await clickAddressBarRetrying(chrome, `https://${EMBEDDER}/`)
       check('the embedding page opens', (await waitForTab(chrome, { title: 'page lane embedder' }, 60_000)).ok)
-      check('the page\'s slow names reach the resolver', await waitFor(async () => (await asked()).filter((entry) => entry.name.startsWith('slow-')).length >= 4, 30_000))
+      check(`the page's slow names fill the ${String(OTHER_MOUNT_PLACES)} places the host has for them`, await waitFor(async () => (await asked()).filter((entry) => entry.name.startsWith('slow-')).length >= OTHER_MOUNT_PLACES, 30_000))
 
       // The person opens a tab at another name of the namespace while the slow ones wait.
       const startedAt = Date.now()

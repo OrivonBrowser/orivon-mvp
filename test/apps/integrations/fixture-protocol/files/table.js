@@ -1,6 +1,7 @@
 // What the fixture protocol serves: the pages of each name it knows, by path. `index` is the path `/`. A body is text, sent as UTF-8; a page may add
 // `headers` (what the provider says besides the type), `generate` (a body of that many bytes, whose byte at `i` is a letter by `i % 26`, so a range of it
-// can be told by position), `unsized` (the size is not said: the answer is read to its end) and `echo` (the body is the query the read was given).
+// can be told by position), `unsized` (the size is not said: the answer is read to its end), `echo` (the body is the query the read was given) and `net` (the body
+// is JSON of what the host's `orivonIntegration.net` holds).
 window.PROTOCOL_TABLE = {
   hello: {
     index: { status: 200, type: 'text/html; charset=utf-8', body: '<!doctype html><meta charset="utf-8"><title>hello</title><p>Hello from fixproto.</p>' },
@@ -43,6 +44,9 @@ window.PROTOCOL_TABLE = {
     echo: { status: 200, type: 'text/plain; charset=utf-8', echo: true },
     big: { status: 200, type: 'text/plain; charset=utf-8', generate: 3 * 1024 * 1024 },
     stream: { status: 200, type: 'text/plain; charset=utf-8', generate: 1536 * 1024, unsized: true }
+  },
+  servers: {
+    index: { status: 200, type: 'application/json', net: true }
   },
   liar: {
     index: { status: 206, type: 'text/plain', body: 'a status no protocol may answer' },

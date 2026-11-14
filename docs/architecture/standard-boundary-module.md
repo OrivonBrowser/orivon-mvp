@@ -496,7 +496,7 @@ answer when the name holds no account for the coin, and nothing fills it from an
 ## Built-in providers
 
 The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
-provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
+provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, `NAMES_0_2` and `NAMES_PAY_0_1`, the
 IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
 providers no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through

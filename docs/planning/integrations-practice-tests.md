@@ -11340,3 +11340,159 @@ PT-OGP-6d-2  A send the person has paid keeps going past the ten minutes of its 
   Evidence:  The printed answers of steps 3 and 5, the notice of step 5, the explorer's page of step 3 and the text of the report's counts and log lines, on each system
   Status:    open
 ````
+### OGP-4e Orivon's ENS resolver answers which account a .eth name is paid to, proven when the light client read it
+
+````
+PT-OGP-4e-1  A site that asks which account a real .eth name is paid to is answered with the account in checksum case, proven by the light client at a block it names, on Windows and macOS
+  Added:     2026-11-14, OGP-4e, branch wip/int-OGP-4e
+  Check:     That a Web3site the person lets use the names payment code (NAMES_PAY_0_1) is answered by Orivon's own ENS resolver, with the light client on and nothing installed for `.eth`, with the account a real `.eth` name holds on Ethereum, written in mixed case that passes a checksum check, and a provenance that says it is proven and names a block; that a coin the name holds nothing for answers null; and that the report counts the lookups by how they ended without the name or the account
+  Why here:  The specs answer from a table the test build holds and never prove anything. Only a real name on the real chain, read through the light client, shows that the account the site is handed is the one the chain holds for that coin, and that the block named is one the light client verified
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable and the Ethereum light client on. A Web3site whose page has two buttons that call `payTo` of NAMES_PAY_0_1 for a `.eth` name known to hold an Ethereum account, once with coin type 60 and once with a coin type the name holds nothing for (for instance 2147483748, Gnosis), and print the answer or the error code. A block explorer open on the same name
+  Steps:     1. Open the site and press the first button. 2. Read the question: the words, the line that names who answers and what it learns. Allow the site. 3. Compare the printed account with the name's address record on the block explorer, and the printed block with the light client's block in orivon://settings/integrations. 4. Press the second button. 5. Open orivon://report and read the technical details
+  Expected:  Step 2: one row, "Find which account names such as alice.eth are paid to", answered by Orivon's ENS resolver for .eth. Step 3: the same account as the explorer shows, in mixed case that passes a checksum check, `proven` true and a block the light client has verified. Step 4: null for the recipient, with the same source. Step 5: counts of two lookups answered and none failed, and no name or account
+  Failure:   An account that differs from the chain's record or is written in one case; `proven` true with no block, or for an answer a node that proves nothing gave; a recipient other than null for a coin the name holds nothing for; a report that names the name or an account
+  Evidence:  The printed answers of steps 3 and 4, the explorer's address record, the question's text and the report's counts, on each system
+  Status:    open
+````
+````
+PT-OGP-4e-2  When Orivon's ENS resolver cannot read a .eth name a site's payment lookup ends unavailable and a second resolver of .eth is asked only after ENS is switched off, on Windows and macOS
+  Added:     2026-11-14, OGP-4e, branch wip/int-OGP-4e
+  Check:     That with a real second resolver installed for `.eth` and every Ethereum source made unreachable, a site's `payTo` of a `.eth` name ends unavailable with no request to the second resolver's host, while `resolve` of the same name still goes on to the second; and that once the person switches Orivon's ENS resolver off the second answers the payment lookup
+  Why here:  The specs fail a fixture on purpose. Only a real system with its network cut shows that no retry, wait or fallback hands the decision on where money goes to the next resolver, and that the switch the person sees is what changes it
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, and a real name resolver that lists NAMES_0_1 and NAMES_PAY_0_1 for `.eth` installed in orivon://settings/integrations (below Orivon's own ENS resolver, which stays first). A Web3site with one button for `payTo` and one for `resolve` of the same `.eth` name that prints the answer or the error code, allowed both codes. The computer's network disconnected from every Ethereum source, and the network monitor open on the second resolver's host
+  Steps:     1. Press the payment button and the lookup button. 2. Switch Orivon's ENS resolver off in orivon://settings/integrations and press the payment button. 3. Switch it on again and press the payment button
+  Expected:  Step 1: the payment button prints the error `unavailable` (or `timeout`), the monitor shows no request to the second resolver's host for it, and the lookup is answered by the second resolver. Step 2: the account the second resolver holds, credited to its row and not proven. Step 3: `unavailable` again
+  Failure:   A payment lookup that is answered by the second resolver while ENS is on; a request to its host for a payment lookup while ENS is on; an ENS row switched off that still decides
+  Evidence:  The printed answers of the three steps and the monitor's list for the second resolver's host, on each system
+  Status:    open
+````
+### OGP-2f The signing sheet words a call to a contract a name-resolution integration declares, once the person's providers confirm it
+
+````
+PT-OGP-2f-1  A confirmed call to a declared name contract reads in the browser's words with what the name holds now from the browser's own light client, on Windows and macOS
+  Added:     2026-11-13, OGP-2f, branch wip/int-OGP-2f
+  Check:     That a transaction to a real deployed name contract, which an installed resolver declares and which every Web3 Score provider the person uses lists the declaration of, opens a signing sheet titled in the browser's words (a name and what is done to it), with a row for what the name holds now that the browser's own light client read and proved, and a row naming the resolver and the providers that checked it, and that the sheet's risk and its number of presses are the ones the same call has when the resolver is not installed
+  Why here:  The spec answers from a fixture node whose code and storage the test build treats as proven and whose view calls are never proven, so it shows the value marked "(not verified)" and never a value the light client proved. Only the real light client on a real connection shows that the holder it reads is the chain's and that the mark is gone
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, with the Ethereum network on its built-in light client. A site that offers a name resolver for an ending of its own whose declaration lists one deployed Ethereum mainnet contract (its address, the keccak-256 of its code, and a name-claiming function with a view that gives the name's holder), installed from its question. A Web3 Score provider the person hosts, installed as the only one, whose operation file for that contract lists the sha256 of the declared entry in `nameCalls`. A page that asks the built-in Account, through `ETH_0_1`, to sign a transaction that calls the claiming function for a name no one holds, and the same for a name someone holds
+  Steps:     1. Open the page and press its button for the free name. 2. Read the sheet, then press Reject. 3. Press the button for the held name, read the sheet and press Reject. 4. Remove the resolver from orivon://settings/integrations, press the first button again and read the sheet
+  Expected:  Step 2: a title that says a name is registered and names it, a row for the name, a row for what it holds now that says none, a row that names the resolver and the provider, no mark saying the value is not verified, and one line in the log that says the call was read and that the value and the code were proven. Step 3: the same with the holder's address, and a caution that the name already belongs to another address. Step 4: the title and rows of an unknown contract call, the same risk label and the same number of presses as step 2, and no line about a declaration in the log
+  Failure:   A sheet that is titled as an unknown call while the resolver and the provider are in place; a value marked not verified on a synchronised light client; a name or holder in the log; a risk label or a press count that differs between step 2 and step 4; a sheet that takes longer than about six seconds to open
+  Evidence:  A screenshot of each sheet and the log lines of each step, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2f-2  A declaration one provider does not list, or a contract whose code changed, draws the sheet of an unknown call and says why, on Windows and macOS
+  Added:     2026-11-13, OGP-2f, branch wip/int-OGP-2f
+  Check:     That the sheet of the same call is the sheet of an unknown contract call, with one line of fixed words in the log, when a second Web3 Score provider the person uses does not list the declaration, and that a contract whose deployed code is not the code the declaration names draws the sheet of an unknown call with the browser's warning that the contract changed since it was checked, drawn as a danger
+  Why here:  The spec fakes the providers and the chain. Only real providers answering at their own pace show that a provider that is slow or silent is waited for no longer than the sheet's bound, and only a real contract whose code differs from the one declared shows the browser's own reading of the chain refusing the declaration
+  Setup:     PT-OGP-2f-1 passed on the computer. A second provider the person hosts, installed after the first, that judges the contract and lists no `nameCalls`. A second site whose resolver declares the same contract with the keccak-256 of other code, and a provider that lists that declaration
+  Steps:     1. Press the button of the page for the free name and read the sheet. 2. Remove the second provider, install the second site's resolver in place of the first and press the button again. 3. Read the sheet and the log. 4. Block the computer's internet and press the button again, timing the opening of the sheet by a clock
+  Expected:  Step 1: the sheet of an unknown contract call, and a log line that says the declaration was not read because it is not confirmed. Step 3: the sheet of an unknown call with a danger saying the contract changed since it was checked, and a log line that says the code changed. Step 4: the sheet opens within about six seconds as an unknown call, and the log says the code was not read
+  Failure:   A sheet in the browser's words while a provider does not list the declaration; a sheet in the browser's words for code that is not the declared code; a sheet that waits more than about six seconds for a node that does not answer; a name, key or value in a log line
+  Evidence:  A screenshot of each sheet, the clock reading of step 4 and the log lines of each step, on each system
+  Status:    open
+````
+### OGP-2g A made-up name system's call reads with its name once a provider confirms it, and a changed or moved contract does not
+
+````
+PT-OGP-2g-1  A new version of a resolver's site that changes only its contracts moves nothing, and one the person takes brings a changed contract that reads nothing until a provider lists it, on Windows and macOS
+  Added:     2026-11-14, OGP-2g, branch wip/int-OGP-2g
+  Check:     That a site whose name resolver is installed and whose provider lists its declaration, when its `.eth` name moves to a version that changes only the declared contracts, asks nothing and leaves the signing sheet of a call to the contract as it was, and that a later version the person takes (it also names a second ending) draws the sheet of an unknown call for the changed contract until the provider lists the changed declaration
+  Why here:  The spec answers from a fixture gateway and a fixture node, with the names served from a table. Only a real `.eth` name that moves, read by the real light client, shows that the watch finds the new version and decides it asks nothing, and only a provider that publishes its confirmation on its own schedule shows what a person sees in the days between a resolver's change and the provider's listing
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A site at a `.eth` name the tester controls that offers a name resolver whose declaration lists one deployed Ethereum mainnet contract (its address, the keccak-256 of its code and a name-claiming function with its view), and a Web3 Score provider the tester hosts that lists the declaration's hash. The resolver and the provider are installed from their sites; a localhost page asks for the sign group of ETH_0_1 and calls signTransaction for the claim
+  Steps:     1. Press the page's button and read the sheet, then press Reject. 2. Move the `.eth` name to a version of the site that adds a second function to the contract's declaration and changes nothing else, restart the browser, wait a minute, open orivon://settings/integrations and read the resolver's page, press the button again and read the sheet, then press Reject. 3. Move the name to a version that also names a second ending and a second contract, restart the browser, press Update on the question that appears and Later on the restart offer, press the button again and read the sheet, then press Reject. 4. Add the changed declaration's hash to the provider's evaluation, restart the browser and press the button again
+  Expected:  Step 1: a sheet that names the name and what is done to it, with a row naming the resolver and the provider. Step 2: no question appears, the resolver's page lists the one function it was added with, and the sheet is the one of step 1. Step 3: the question names the new version, the sheet is the sheet of an unknown contract call, and the log says no provider confirmed it. Step 4: the sheet is in the browser's words again, as in step 1
+  Failure:   A question about a version that changed only the contracts; a resolver page that lists the second function after step 2; a sheet in the browser's words in step 3 while the provider lists only the old hash; a sheet that is still the unknown call in step 4; a name, key or value in a log line
+  Evidence:  A screenshot of each sheet, the resolver's page after steps 2 and 3, and the log lines of each step, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2g-2  A proxy upgraded after its declaration was confirmed draws the sheet of an unknown call with the browser's danger, on Windows and macOS
+  Added:     2026-11-14, OGP-2g, branch wip/int-OGP-2g
+  Check:     That a call to an upgradeable proxy of a name system, declared with the implementation that was checked and confirmed by the person's provider, reads in the browser's words while its implementation slot names that implementation and draws the sheet of an unknown call with the danger that the contract changed since it was checked once the proxy is upgraded to another implementation
+  Why here:  The spec moves the slot of a fixture node. Only a real proxy on a test network, upgraded by its owner while the browser runs, shows that the browser reads the slot again at every sheet and that the danger needs no restart or refresh
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with an anvil devnet (chain 31337) first in the Ethereum order, a proxy and two implementations deployed on it with `cast`, a resolver installed whose declaration names the proxy and the first implementation, and a provider that lists that declaration
+  Steps:     1. Call signTransaction for the claim from a localhost page, read the sheet and press Reject. 2. With `cast send`, upgrade the proxy to the second implementation (which has the same functions). 3. Call signTransaction again without restarting the browser, read the sheet and press Reject
+  Expected:  Step 1: a sheet that names the name and what is done to it, with a row naming the resolver and the provider. Step 3: the sheet of an unknown contract call, a danger that says the contract changed since it was checked, the risk label and the presses of step 1, and a log line that says the implementation changed
+  Failure:   A sheet in the browser's words after the upgrade; a danger that appears only after a restart; a different risk label or number of presses between the two sheets
+  Evidence:  A screenshot of each sheet, the log lines of each step and the output of `cast storage` for the proxy's implementation slot before and after the upgrade
+  Status:    open
+````
+
+### OGP-3h The wallet popover shows a series being sent, with Stop, and how it ended
+
+````
+PT-OGP-3h-1  A series on a real node is listed at its step in the wallet popover, Stop ends it with the next transaction never sent, and the rows read whole, on Windows and macOS
+  Added:     2026-11-13, OGP-3h, branch wip/int-OGP-3h
+  Check:     That the page "Transactions in a row" of the wallet popover lists a series a site asked for at the step it is at while a real node holds its transaction, that Stop reads "stopping" until the transaction is mined and then "Stopped by you", that the node never receives the next transaction, and that every row's words and the Stop button fit the popover in the fonts of each system
+  Why here:  The specs run the popover on Linux in one window size against a chain on loopback that mines when told; only a real window shows how the rows wrap and where the Stop button sits at the fonts and sizes of Windows and macOS, and only a real node shows that a stop made while a transaction waits for a block leaves the node with that transaction alone
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, with an anvil devnet (no automatic mining) funded for the Account's address first in the Ethereum order. A localhost site that asks for the `series` group of ETH_0_1 and calls sendSeries with three transfers, one of them with a label of eighty characters
+  Steps:     1. Open the site, allow the `series` group, call sendSeries and press Send all. 2. Open the wallet popover from the toolbar and press the line "Sending transactions in a row (1)". 3. Read the row, then mine one block with `cast rpc evm_mine`, and read it again. 4. Press Stop, read the row, mine one more block and read it again. 5. Read `cast nonce <address>` and the node's log of the transactions it received
+  Expected:  Step 2: one row with the site's address, "Sending step 1 of 3." and, once the first transaction is out, "It is sent and waiting to be in a block.", and a Stop button. Step 3: the row reads "Sending step 2 of 3." without being asked again. Step 4: the row reads "Stopping: step 2 of 3 is already out, so it is waited for. Nothing after it will be sent." with no Stop button, then "Stopped by you after step 2 of 3." with "The rest were not sent." and the fees paid. Step 5: the node's count is 2 and it received two transactions of the series and no other; the site's label appears nowhere in the popover; no line is cut at the popover's edge and the Stop button is in view
+  Failure:   A row that keeps its step after a block (the popover is not told when a step moves); a third transaction in the node (a stop that was not read before the send); a Stop button that stays after the stop; any word of the site's label in a row (the row is drawn from the site's words instead of the browser's)
+  Evidence:  A screenshot of the popover at each of steps 2, 3 and 4 on both systems and the node's log
+  Status:    open
+
+PT-OGP-3h-2  The page of series with twenty rows scrolls inside the popover and still reaches Stop on the first one, on Windows and macOS
+  Added:     2026-11-13, OGP-3h, branch wip/int-OGP-3h
+  Check:     That when more series are kept than the popover can show at once, the page scrolls inside the popover, the one still being sent is the first row whatever came after it, and the note about older series that are not shown reads whole at the end
+  Why here:  The unit tests count rows and the visual specs draw three; only a real window at the fonts of Windows and macOS shows whether a page of twenty rows is cut at the window's bottom edge, whether the popover grows past the window or scrolls, and whether the note under the last row is reached
+  Setup:     The setup of PT-OGP-3h-1, and a site that calls sendSeries with one transfer twenty-two times, each after the one before is over, then once more with three transfers held out of every block by the node
+  Steps:     1. Run the twenty-two short series to their end, then the held one. 2. Open the wallet popover and press the line that leads to the series. 3. Read the first row, then scroll the popover to its end and read the last row and the note under it. 4. Scroll back and press Stop on the first row
+  Expected:  Step 3: the first row is the one being sent, with Stop; twenty rows are drawn and the note says that three older series are not shown; the popover is no taller than the window and scrolls. Step 4: the first row starts with "Stopping:" and the rows under it do not move
+  Failure:   A popover taller than the window with its last rows out of reach; a Stop button on a row that is over; the held series placed among the finished ones
+  Evidence:  A screenshot at the top and at the end of the popover on both systems
+  Status:    open
+````
+### OGP-2j A step of a site's series that calls a contract a name system declared is read with its name
+
+````
+PT-OGP-2j-1  A series step to a declared name contract reads with its name in the one sheet of the series, and the steps beside it are drawn as they were, on Windows and macOS
+  Added:     2026-11-14, OGP-2j, branch wip/int-OGP-2j
+  Check:     That the one sheet a series draws shows the step that calls a real deployed name contract, which an installed resolver declares and which every Web3 Score provider the person uses lists the declaration of, as a title in the browser's words (a name and what is done to it), with the row for what the name holds now that the browser's own light client read and proved and the row naming the resolver and the providers that checked it, and that a plain payment and a call to an undeclared contract in the same series are drawn as the same steps are with no resolver installed
+  Why here:  The spec answers from a fixture node whose view calls are never proven, so it shows the value marked "(not verified)" and never a value the light client proved; it also cannot show how the sheet of eight steps reads at the fonts and window sizes of Windows and macOS when several steps carry the extra row. Only the real light client on a real connection, and a real window, show both
+  Setup:     PT-OGP-2f-1 passed on the computer, so the resolver, the provider and the page are in place. The page also holds the `series` group of `ETH_0_1` and asks for a series of three steps: a payment of a small amount, a call to the claiming function of the declared contract for a name no one holds, and a call to another contract the resolver does not declare
+  Steps:     1. Press the page's button for the series and read the sheet from its top to its last line. 2. Press Reject. 3. Remove the resolver from orivon://settings/integrations, press the button again, read the sheet and press Reject
+  Expected:  Step 1: one sheet of three steps in order; the second is titled as a name being registered with the name, what it holds now (none, with no mark saying it is not verified) and the row that names the resolver and the provider, and the log holds one line saying the call was read and one line for the step the browser did not read; the first and third are the payment and the unknown contract call they would be alone, with no row naming a resolver. Step 3: the second step is titled as an unknown contract call with no such row, the other two steps and the totals read as in step 1, and the risk label and the presses of the sheet are the ones of step 1
+  Failure:   A series sheet that titles the second step as an unknown call while the resolver and the provider are in place; a value marked not verified on a synchronised light client; a name or holder in the log; a row naming the resolver on the first or the third step; a risk label or a press count that differs between step 1 and step 3; a sheet that takes longer than about six seconds to open; a line cut at the edge of the window
+  Evidence:  A screenshot of each sheet from its top to its last line and the log lines of each step, on each system
+  Status:    open
+````
+### OGP-3i A dApp's batch of calls through window.ethereum runs as one confirmed series and is read back by its id
+
+````
+PT-OGP-3i-1  A batch a viem page sends with sendCalls is mined in order on a real node after one sheet, and is read back by its id
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That a dApp built on viem, with no change, asks for a batch of three calls, is shown one sheet, has the calls mined one after another on a real node, and reads the batch through getCallsStatus by the id it was given
+  Why here:  The end-to-end spec drives viem's own request shapes against a scripted chain; only a real node that mines when the tester says shows the order of the sends and the receipts a library reads, and only a page built the way a dApp is built shows that viem and wagmi take the answers without a workaround
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with the light client off. An anvil devnet (chain id 1, no automatic mining) funded for the Account's address and first in the Ethereum order of Integrations. A localhost page that loads viem, connects with eth_requestAccounts and calls sendCalls with three calls (a transfer, then two calls of a deployed test contract), then polls waitForCallsStatus
+  Steps:     1. Open the page, press Connect and allow the connection. 2. Press Send batch, read the question, allow it, read the sheet and press Send all. 3. Read the page's status line, then mine one block with `cast rpc evm_mine` and read it again; repeat until the node holds three mined transactions. 4. Read the receipts the page lists and `cast nonce <address>`
+  Expected:  Step 2: one question that names the permission to ask for a series of Ethereum transactions, then one sheet with the three calls in order and the totals above them (steps 3, nonces 0 to 2); no second question and no second sheet appear later. Step 3: the page reads "pending" with no receipt while the first transaction waits, the node holds one transaction and, after each block, the next is out; the last status is "success" with three receipts. Step 4: the receipts' hashes are the node's, in the order of the calls, and the count of the address is 3
+  Failure:   Two sheets, or one per call: the batch was not one series. A status of "success" with fewer than three receipts. A transaction in the node before the one before it is mined. A page that shows an error for the id: the id is not one the library reads back
+  Evidence:  The screenshots of the question and of the sheet, the page's status line at each step, `cast nonce` and the node's log of the transactions it received
+  Status:    open
+
+PT-OGP-3i-2  A batch the browser cannot send as asked is refused with the code the library names, and nothing is shown or sent
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That a viem page that asks for an atomic batch, another chain, more than eight calls and a capability the browser lacks is told each time with the error the library names, and that no question or sheet is drawn and no transaction is sent
+  Why here:  The unit tests and the end-to-end spec read the codes as numbers; only a page built on the library shows that its error text is the one a developer meets and that it falls back as it should
+  Setup:     The setup of PT-OGP-3i-1, with the page's four buttons: Send atomic batch (forceAtomic), Send batch on another chain, Send nine calls, and Send batch with a paymaster capability that is not marked optional. The Account is connected
+  Steps:     1. Press each of the four buttons in turn and read the page's message. 2. Read `cast nonce <address>` and the node's log
+  Expected:  Step 1: the messages name, in order, an atomicity that is not supported, an unsupported chain id, a bundle that is too large and an unsupported non-optional capability; no question and no sheet appear. Step 2: the count of the address and the node's log are as before step 1
+  Failure:   A question or a sheet for any of the four: it was asked of the person when it could not be sent as asked. A message that does not name the cause: the code is not the one the library knows
+  Evidence:  The page's four messages, `cast nonce` before and after
+  Status:    open
+
+PT-OGP-3i-3  The sheet of a dApp's batch reads whole on Windows and macOS, with no words of the site
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That the sheet a window.ethereum batch draws, whose calls have no label, shows every call whole in the shell's own words and keeps Send all and Reject in view, and that the question before it reads whole
+  Why here:  The unit tests check the words; only a real Windows and macOS window, at each system's fonts and sizes, shows whether eight calls with long call data wrap, scroll or cut a line
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, and the setup of PT-OGP-3i-1. The page sends a batch of eight calls, each with call data of 4,000 bytes
+  Steps:     1. Press Connect and allow it, then press Send batch and read the question. 2. Read the sheet from its top to its last line, scrolling if it scrolls, with a screenshot at each position. 3. Press Reject and read the page's message
+  Expected:  Step 1: the question names the permission to ask for a series of Ethereum transactions and fits the window. Step 2: the totals lead, then eight numbered calls, each in the shell's words and none with a line that says what the site calls it; no line is cut at the card's edge and the two buttons are in view at every scroll position. Step 3: the message names a rejected request (4001)
+  Failure:   A line cut at the edge, a button out of view, a call that is missing from the list, or a line that quotes words of the site
+  Evidence:  The screenshots of the question and of the sheet at each scroll position on both systems and the page's message
+  Status:    open
+````

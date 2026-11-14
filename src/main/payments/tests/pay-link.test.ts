@@ -53,6 +53,13 @@ describe('a link\'s request handed to the payment gate', () => {
     expect(begun).toEqual([])
   })
 
+  it('refuses a request whose Ethereum payee is the zero address, as one that does not read', async () => {
+    const { pay, begun } = setup()
+    const zero: PaymentRequest = { amount: { value: '1', unit: 'ETH' }, accepts: [{ code: 'ETH_0_1', to: '0x0000000000000000000000000000000000000000' }] }
+    await expect(pay({ tab: TAB, origin: 'https://shop.example' }, zero)).resolves.toEqual({ kind: 'refused', why: 'unreadable' })
+    expect(begun).toEqual([])
+  })
+
   it('names why the gate refused: a sheet already up is busy, a click not seen or a page gone is declined, anything else failed', async () => {
     for (const [code, why] of [['limit', 'busy'], ['denied', 'declined'], ['closed', 'declined'], ['unavailable', 'failed']] as const) {
       const { pay } = setup(async () => { throw fail(code, 'no') })
