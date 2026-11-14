@@ -1,6 +1,6 @@
 // What the guards ask once the computer's proxy has asked the bridge for a sign-in: the sessions are then on the system's own config, which
 // would hand a name on the integration path to that proxy, so such a name is held and the page says why. The mirror's status says whether
-// the sign-in stands (`reason: 'sign-in'`, until a setting changes and the bridge is tried again). Pure over what it is handed.
+// the sign-in stands (`reason: 'sign-in'`, until a setting changes or the block lapses and the bridge is tried again). Pure over what it is handed.
 
 import type { NamePath } from '../../protocols/name-router.js'
 import type { MirrorStatus } from './proxy-mirror/mirror-status.js'
