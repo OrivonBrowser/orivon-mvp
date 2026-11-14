@@ -1,9 +1,10 @@
 // What the sheet over a tab says for a failure in a session that follows the computer's proxy: the bridge's reason for the host when it noted one, the
-// plain failure when it did not, and nothing for a session that is not on the bridge or a failure that is not a tunnel's.
+// plain failure when it did not, a front's word for a name it refused in a session that is on no front, and nothing else for such a session or for a failure that is not a tunnel's.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { REFUSAL_WORDS } from '../../name-relay/relay-failures.js'
 import type { RefusalWord } from '../../name-relay/relay-failures.js'
+import type { NameRefusalWord } from '../../name-refusals.js'
 import { BRIDGE_SIGN_IN } from '../bridge-opener.js'
 import { bridgeSentence, bridgeSheetWordFor, bridgeTitle, isBridgeSheetWord, setBridgeSheetSource } from '../bridge-sheet.js'
 
@@ -12,7 +13,7 @@ afterEach(() => { setBridgeSheetSource(undefined) })
 const SESSION = {}
 const OTHER = {}
 
-function asked (noted: ReadonlyMap<string, RefusalWord> = new Map()): string[] {
+function asked (noted: ReadonlyMap<string, RefusalWord | NameRefusalWord> = new Map()): string[] {
   const seen: string[] = []
   setBridgeSheetSource({
     reasonFor: (host, port) => { seen.push(`${host}:${String(port)}`); return noted.get(`${host}:${String(port)}`) },
@@ -42,12 +43,18 @@ describe('why a session on the bridge failed to load a page', () => {
     expect(bridgeSheetWordFor(SESSION, 'not a url', -111)).toBe('carry')
   })
 
-  it('is nothing for a session that is not on the bridge, for another code, and before a source is set', () => {
+  it('is nothing for another code, and before a source is set', () => {
     expect(bridgeSheetWordFor(SESSION, 'https://shop.example/', -111)).toBeUndefined()
     const seen = asked(new Map([['shop.example:443', 'refused']]))
-    expect(bridgeSheetWordFor(OTHER, 'https://shop.example/', -111)).toBeUndefined()
     expect(bridgeSheetWordFor(SESSION, 'https://shop.example/', -105)).toBeUndefined()
     expect(seen).toEqual([])
+  })
+
+  it('is, for a session that is on no front, only a front\'s word for a name it refused', () => {
+    asked(new Map<string, RefusalWord | NameRefusalWord>([['shop.example:443', 'refused'], ['name.eth.:443', 'spelling']]))
+    expect(bridgeSheetWordFor(OTHER, 'https://shop.example/', -111)).toBeUndefined()
+    expect(bridgeSheetWordFor(OTHER, 'https://other.example/', -111)).toBeUndefined()
+    expect(bridgeSheetWordFor(OTHER, 'https://name.eth./', -111)).toBe('spelling')
   })
 })
 

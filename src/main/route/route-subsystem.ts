@@ -30,6 +30,7 @@ import { onionRefused } from './onion-guard.js'
 import { createNameFence } from './name-fence.js'
 import { createSignInHold } from './sign-in-hold.js'
 import { createNameHoldGuard } from './name-hold-guard.js'
+import { setSpellingNote } from './front.js'
 import { loadRefusals } from './load-refusals.js'
 import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
@@ -47,7 +48,7 @@ import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
-import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setRelayAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
+import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
 import { createSiteSessions } from './site-sessions.js'
@@ -264,6 +265,12 @@ export const routeSubsystem: Subsystem = {
     setBridgeAnswer(() => { const port = integrationFronts.bridge()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
     // And for a session set to the name relay's listener, which opens a host on the integration path through the same opener.
     setRelayAnswer(() => { const port = nameRelay?.port(); return port === undefined ? undefined : frontAnswerOf(port) })
+    // And for a session set to one of Orivon's route fronts (a tunnel's, an app's, a website's), which opens such a host through the name router or refuses it.
+    setOwnFrontAnswer((answer) => {
+      const port = /^PROXY 127\.0\.0\.1:(\d+)$/.exec(answer)?.[1]
+      return port !== undefined && routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port: Number(port) }) !== undefined
+    })
+    setSpellingNote(integrationFronts.noteSpelling)
     // A change of the router composes the script again at once, and the sessions take it.
     NAME_ROUTER.onChange(() => { void proxyMirror?.refresh() }) // orivon:floating-ok -- refresh never rejects
     // A move, a switch, a revoke or an install changes who answers a name: what a session kept open for one is closed, so the next load asks the chain again.

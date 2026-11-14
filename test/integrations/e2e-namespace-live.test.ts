@@ -87,6 +87,9 @@ it('[app:integration-namespace-live] a resolver for a namespace of its own is in
       const before = await sheetOnceShown(app, 60_000, (text) => text.includes("This site can't be reached"))
       check(`a name under the namespace is Chromium's, and not found (${before.slice(0, 120)})`, before.includes("This site can't be reached"))
 
+      // The sheet over the tab would hold the install's question back: the tab goes to a page of Orivon's own first.
+      await clickAddressBarRetrying(chrome, 'orivon://settings')
+
       // The install adds the row and asks nothing after its one question: a resolver's namespace is routed as soon as its row is on.
       await app.evaluate((_, url) => {
         (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)

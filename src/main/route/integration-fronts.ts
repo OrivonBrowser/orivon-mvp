@@ -79,6 +79,8 @@ export interface IntegrationFronts {
   readonly bridgeReasonFor: (host: string, port: number) => RefusalWord | undefined
   /** The word noted in the last half minute for a name on the integration path a front refused, for the sheet over a tab. */
   readonly nameReasonFor: (host: string, port: number) => NameRefusalWord | undefined
+  /** Notes that a front refused the root-dot spelling of `host`, for the sheet over a tab. */
+  readonly noteSpelling: (host: string, port: number) => void
   /** A session was given the bridge's sign-in in advance (`ok`), or was not: counted for the report. */
   readonly bridgePrimed: (ok: boolean) => void
   /** Starts the name front and the bridge. Rejects when one cannot listen, and each tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Each starts only once while it listens. */
@@ -173,6 +175,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     bridgeReading: bridgeCounts.reading,
     bridgeReasonFor: bridgeFailures.reasonFor,
     nameReasonFor: nameRefusals.reasonFor,
+    noteSpelling: (host, port) => { nameRefusals.note(host, port, 'spelling') },
     bridgePrimed: bridgeCounts.primed,
     start: async () => {
       const fronts = [['name', named], ['bridge', bridged]] as const
