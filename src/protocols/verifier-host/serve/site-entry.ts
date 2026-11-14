@@ -63,3 +63,18 @@ export function forgetHostsWhere (entries: Map<string, Entry>, matches: (host: s
   }
   return forgotten
 }
+
+/** Drops every entry whose mount, or the newer one kept apart from it, read its bytes through an integration whose row is one of `rows` (`ServedFrom.via`), and says how many there were. */
+export function forgetServedVia (entries: Map<string, Entry>, rows: ReadonlySet<string>): number {
+  const readThrough = (record: SiteRecord | undefined): boolean => {
+    const via = record?.site.servedFrom?.via
+    return via !== undefined && rows.has(via.id)
+  }
+  let forgotten = 0
+  for (const [key, entry] of entries) {
+    if (!readThrough(entry.good) && !readThrough(entry.moved)) continue
+    entries.delete(key)
+    forgotten += 1
+  }
+  return forgotten
+}

@@ -132,6 +132,7 @@ describe('a revalidated page of a name that an integration read for the Web3 row
   const stub: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [] }
   const named = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [stub], sources: [] })])
   let reader = ROW_A
+  const claimWeb3 = (row: string | undefined): void => { named.addresses.claimSchemes(row === undefined ? [] : [{ scheme: 'web3', followsNames: true, by: { row, name: 'Reader' } }]) }
   const read = async (): Promise<SiteRecord> => ({ site: { ...siteOf(reader), root: { identity: 'eip155:1:ab@1' }, servedFrom: { source: 'web3', checks: 'unchecked', via: { id: reader, name: 'Reader' } } }, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
   let namedServer: Server
   let namedPort: number
@@ -142,7 +143,7 @@ describe('a revalidated page of a name that an integration read for the Web3 row
     namedPort = (namedServer.address() as AddressInfo).port
   })
   afterAll(() => { namedServer.close() })
-  beforeEach(() => { reader = ROW_A })
+  beforeEach(() => { reader = ROW_A; claimWeb3(ROW_A) })
 
   async function visit (headers: Record<string, string> = {}): Promise<Reply> {
     return await new Promise((resolve, reject) => {
@@ -170,9 +171,22 @@ describe('a revalidated page of a name that an integration read for the Web3 row
   it('is not answered 304 by a tag another integration gave, though both name the same contract at the same block', async () => {
     const first = await visit()
     reader = ROW_B
+    claimWeb3(ROW_B)
     const again = await visit({ 'if-none-match': String(first.headers['etag']) })
     expect(again.status).toBe(200)
     expect(again.headers['etag']).toBe(`"${ROW_B}/eip155:1:ab@1"`)
+  })
+
+  it('is not served from a mount an integration made once another is the scheme\'s, nor once none is, even to a request that carries its tag', async () => {
+    const first = await visit()
+    claimWeb3(ROW_B)
+    const another = await visit({ 'if-none-match': String(first.headers['etag']) })
+    expect(another.status).not.toBe(304)
+    expect(another.text).toContain('now read through another integration')
+    claimWeb3(undefined)
+    const none = await visit()
+    expect(none.status).not.toBe(200)
+    expect(none.text).toContain('now read through another integration')
   })
 
   it('refuses a service worker, as every page whose bytes nothing checked does', async () => {

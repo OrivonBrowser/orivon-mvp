@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
-import { rowNameOf } from '../../resolution/load-order.js'
+import { ROW_SCHEME, rowNameOf } from '../../resolution/load-order.js'
 import type { InstalledRows } from '../../resolution/load-order.js'
 import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
@@ -362,8 +362,10 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
     const claim = integration?.claim
     if (claim !== undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
-    // The Web3 row of a name's page reads it through an integration too, so that integration's row names the tag and its answer's policy is not widened by a 304.
-    const servedBy = claim?.by.row ?? site.servedFrom?.via?.id
+    // The Web3 row of a name's page reads it through an integration too: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be the one the scheme is claimed by.
+    const via = site.servedFrom?.via
+    if (via !== undefined && !registry.addresses.claimedSchemes().some((now) => now.scheme === ROW_SCHEME.web3 && now.by.row === via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
+    const servedBy = claim?.by.row ?? via?.id
     const etag = root === undefined ? undefined : entityTagOf(root, servedBy)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)

@@ -405,9 +405,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const rowsNow = new Map(schemeRows.claims().map((claim) => [claim.scheme, claim.by.row]))
       // A scheme whose row is another now, or none, is not served from what its earlier row mounted: the next request asks the row it has.
       const moved = new Set<string>()
-      for (const [scheme, row] of rowsBefore) if (rowsNow.get(scheme) !== row) moved.add(scheme)
+      const left = new Set<string>()
+      for (const [scheme, row] of rowsBefore) if (rowsNow.get(scheme) !== row) { moved.add(scheme); left.add(row) }
       for (const [scheme, row] of rowsNow) if (rowsBefore.get(scheme) !== row) moved.add(scheme)
-      if (moved.size > 0) for (const { sites: table } of everySites) table.forgetWhere((host) => hostIsUnder(host, moved))
+      // A name's page the Web3 row read through the row that left is not served either: it stands at the name's own address, not under the scheme's.
+      if (moved.size > 0) for (const { sites: table } of everySites) { table.forgetWhere((host) => hostIsUnder(host, moved)); table.forgetServedVia(left) }
     },
     codeReply: (reply) => { ethNodes.asker.reply(reply) },
     shell: (message) => {
