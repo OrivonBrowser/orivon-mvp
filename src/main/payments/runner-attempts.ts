@@ -1,4 +1,5 @@
 // What the runner does with a leg whose beginning failed, and which records it keeps. Pure.
+import { ownSendRootOf } from '../wallet/own-send-origin.js'
 import { AddressHeldError, FeeNotCovered, LegError } from './executors/executor.js'
 import type { SentStep } from './executors/executor.js'
 import type { StopReason, StoredPayment } from './in-progress-model.js'
@@ -41,5 +42,5 @@ export const tellsThePerson = (payment: StoredPayment): boolean => payment.legs.
 /** A payment that ended for want of its address and sent nothing: its record is all there is of it. */
 export const onlyAddressHeld = (payment: StoredPayment): boolean => payment.legs.every((stored) => stored.held === undefined && stored.sent === undefined && stored.state !== 'done') && payment.legs.some((stored) => stored.stop === 'address-held')
 
-/** Whether `other` is an earlier record of the payment `payment`: the same payer, amount and unit, ended for want of its address with nothing sent. */
-export const repeatsOf = (payment: StoredPayment, other: StoredPayment): boolean => onlyAddressHeld(other) && other.payer === payment.payer && other.amount === payment.amount && other.unit.symbol === payment.unit.symbol
+/** Whether `other` is an earlier record of the payment `payment`: the same payer (every send of the wallet page is one), amount and unit, ended for want of its address with nothing sent. */
+export const repeatsOf = (payment: StoredPayment, other: StoredPayment): boolean => onlyAddressHeld(other) && ownSendRootOf(other.payer) === ownSendRootOf(payment.payer) && other.amount === payment.amount && other.unit.symbol === payment.unit.symbol

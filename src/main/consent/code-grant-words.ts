@@ -12,7 +12,7 @@ import { extensionsOnSiteLine } from './grant-prompt-extensions.js'
 import { UNDESCRIBED_CODE_RISK } from '../../standards/risk-table.js'
 import { budgetAmount, throughAmount } from './daily-budget.js'
 import type { BudgetHolder } from './daily-budget.js'
-import { ENDINGS_NOTE, endingsWords } from './name-endings.js'
+import { ALONE_ENDINGS_NOTE, ENDINGS_NOTE, endingsWords } from './name-endings.js'
 import { riskLevelOf, shownRisk } from './risk-scale.js'
 import type { RiskLevel, SofteningFacts } from './risk-scale.js'
 import type { SofteningAnswer } from './score-softening.js'
@@ -46,6 +46,8 @@ export interface CodeFacts {
   readonly answeredBy: Readonly<Record<string, ProviderLine | undefined>>
   /** For a code keyed by namespace: every provider that answers each group, in the router's order, a group nothing answers having no entry. The router picks one by the ending of the name asked, so naming the first alone would understate who answers. Absent for any other code. */
   readonly answerers?: Readonly<Record<string, readonly AnswererLine[] | undefined>>
+  /** For a code keyed by namespace: the groups whose calls only the first resolver of a name's ending answers, so that no other answers when it is down. */
+  readonly firstAnswers?: Readonly<Record<string, true | undefined>>
   /** What a group can carry out of the page it is given to, in the install prompt's words, for the groups a site is told of; a group with no entry says nothing. */
   readonly sends?: Readonly<Record<string, string | undefined>>
   /** The unit a group is metered in, for a group that is; a group with no entry, or facts without this, carries no daily budget. */
@@ -110,10 +112,10 @@ const answererLine = (line: AnswererLine): string => `Answered by ${line.name} (
  * The lines that say who answers `group` of a code: every answerer with the endings it serves, then the note that the ending picks one, for a code keyed by
  * namespace that has any; the one line of `providerDetail` for every other code, and for a group nothing answers.
  */
-export function answeredDetail (facts: Pick<CodeFacts, 'answeredBy' | 'answerers'>, group: string): string {
+export function answeredDetail (facts: Pick<CodeFacts, 'answeredBy' | 'answerers' | 'firstAnswers'>, group: string): string {
   const listed = facts.answerers?.[group]
   if (listed === undefined || listed.length === 0) return providerDetail(facts.answeredBy[group])
-  return [...listed.map(answererLine), ENDINGS_NOTE].join('\n')
+  return [...listed.map(answererLine), facts.firstAnswers?.[group] === true ? ALONE_ENDINGS_NOTE : ENDINGS_NOTE].join('\n')
 }
 
 /** Past this a code is cut when drawn as a row's tag, so the whole code is written at the head of the row's detail instead. */

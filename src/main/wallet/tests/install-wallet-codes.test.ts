@@ -16,6 +16,7 @@ import { SigningLog } from '../signing-log.js'
 import { SignerService } from '../../../protocols/account-signer/service.js'
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { installWalletCodes } from '../install-wallet-codes.js'
+import { seatedSendBook } from '../send-book-seat.js'
 import { createMnemonicAccount } from '../mnemonic-account.js'
 import { createTriageStore } from '../triage-store.js'
 import type { WalletServices } from '../wallet-subsystem.js'
@@ -58,6 +59,14 @@ describe('the providers of the wallet codes', () => {
   it('are added once an Account can answer for each code', async () => {
     const { held } = await setup()
     expect(held()).toEqual(['builtin-eth-wallet', 'builtin-btc-wallet', 'builtin-nostr-wallet'])
+  })
+
+  it('seat a new book of sends for the wallet page at each install', async () => {
+    await setup()
+    const first = seatedSendBook()
+    expect(first).toBeDefined()
+    await setup()
+    expect(seatedSendBook()).not.toBe(first)
   })
 
   it('come with the Ethereum compatibility shim, published for the control channel even while no Account can answer', async () => {

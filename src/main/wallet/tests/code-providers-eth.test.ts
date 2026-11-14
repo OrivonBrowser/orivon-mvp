@@ -88,6 +88,7 @@ describe('a personal message', () => {
     fixture.operate.mockResolvedValueOnce({ ok: false, reason: 'failed' })
     expect(await codeOf(fixture.call('ETH_0_1', 'signMessage', [message], { tab }))).toBe('unavailable')
     expect(fixture.sheets[0]?.failures).toEqual(['The account could not complete this request (failed).'])
+    expect(fixture.sheets[0]?.failureKinds).toEqual([undefined])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
   })
 

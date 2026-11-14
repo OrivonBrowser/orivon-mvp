@@ -2,6 +2,7 @@
 // input: a same-user process or a torn write can shape it, so every field is checked against the shape this version writes, and what
 // does not fit is an unreadable record that stays in the file as it was written, through every save, and is never acted on. Nothing here performs I/O.
 import { parsePrincipal } from '../../broker/policy/principal.js'
+import { isOwnSendRoot } from '../wallet/own-send-origin.js'
 import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
@@ -238,12 +239,15 @@ function readPending (value: unknown): PendingStep | undefined {
   return { chainId, from, nonce, txid, sentAt }
 }
 
+/** A payer is a site, or the wallet page when the person's own send is the payment. */
+const isPayer = (payer: unknown): payer is string => typeof payer === 'string' && (isOwnSendRoot(payer) || parsePrincipal(payer)?.kind === 'site')
+
 export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
   if (!isObject(value)) return undefined
   const { executor, phase, network, payer, from, signedHex, txid, signedAt } = value
   if (typeof executor !== 'string' || !knownExecutors.has(executor) || !PHASES.includes(phase as never)) return undefined
   if (network !== 'ethereum' && network !== 'bitcoin') return undefined
-  if (typeof payer !== 'string' || parsePrincipal(payer)?.kind !== 'site') return undefined
+  if (!isPayer(payer)) return undefined
   if (typeof from !== 'string' || !ADDRESS.test(from)) return undefined
   if (typeof signedHex !== 'string' || signedHex.length > MAX_SIGNED_HEX || !HEX.test(signedHex)) return undefined
   if (typeof txid !== 'string' || !TXID.test(txid) || !natural(signedAt)) return undefined
@@ -328,7 +332,7 @@ function readStoredLeg (value: unknown, knownExecutors: ReadonlySet<string>): St
 export function readPayment (value: unknown, knownExecutors: ReadonlySet<string>): StoredPayment | undefined {
   if (!isObject(value) || typeof value['id'] !== 'string' || !ID.test(value['id'])) return undefined
   const { payer, unit, amount, waived, createdAt, deadlineAt, legs } = value
-  if (typeof payer !== 'string' || parsePrincipal(payer)?.kind !== 'site') return undefined
+  if (!isPayer(payer)) return undefined
   if (!isObject(unit) || typeof unit['symbol'] !== 'string' || !SYMBOL.test(unit['symbol']) || !natural(unit['decimals'], 36)) return undefined
   if (typeof amount !== 'string' || !AMOUNT.test(amount) || !natural(createdAt)) return undefined
   if (deadlineAt !== undefined && !natural(deadlineAt)) return undefined

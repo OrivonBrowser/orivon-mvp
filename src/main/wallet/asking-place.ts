@@ -11,6 +11,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { AGENT_SHOWN } from '../builtin-agent/shown-origin.js'
 import type { ConfirmAsker } from '../shell/confirm-sheet/confirm-spec.js'
 import type { ServedParties } from '../standards/standard-router.js'
+import { OWN_SEND_ORIGIN, ownSendRootOf } from './own-send-origin.js'
 
 export interface PlaceDeps {
   /** The web contents with this id, as the router recorded it for a chain, or undefined when there are none now. */
@@ -26,17 +27,17 @@ export type Place =
 
 const NONE: Place = { kind: 'none' }
 
-/** The principal whose request the whole chain serves: the page's site, or the integration that started it. */
-export const rootOf = (parties: ServedParties): string => parties.onBehalfOf ?? parties.caller
+/** Who the chain's payment is for, as the caller named it: for a send made in the wallet page the page and the send's token (`own-send-origin.ts`). */
+export const payerOf = (parties: ServedParties): string => parties.onBehalfOf ?? parties.caller
 
-export function placeOf (parties: ServedParties, deps: PlaceDeps): Place {
-  const root = rootOf(parties)
-  const parsed = parsePrincipal(root)
-  if (parsed === null) return NONE
-  if (parsed.kind === 'integration') return { kind: 'anchored', principal: root }
-  if (parsed.kind === 'internal') return NONE
-  // Only main's own payments caller, told by main that no tab caused this leg: a page's call is never anchored, and a tab that left is not a reason to open one.
-  if (parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true && parties.background === true && parties.sender === undefined && parsed.kind === 'site') return { kind: 'anchored', principal: root, payment: true }
+/** The principal whose request the whole chain serves: the page's site, or the integration that started it; the wallet page for every send it made, whichever send. */
+export const rootOf = (parties: ServedParties): string => ownSendRootOf(payerOf(parties))
+
+/** Whether the call is one of main's own payments, made for the send the person started in the wallet's page: the one root that is no principal. */
+export const isOwnSend = (parties: ServedParties): boolean => parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true && rootOf(parties) === OWN_SEND_ORIGIN
+
+/** The tab a chain serves, taken from the page the transport saw or from the sender the router recorded, and asked only while its top frame is on `root`. */
+function tabOf (parties: ServedParties, deps: PlaceDeps, root: string): Place {
   const { page } = parties
   const contents = page !== undefined ? page.contents() : parties.sender === undefined ? undefined : deps.contentsById(parties.sender)
   if (typeof contents !== 'object' || contents === null) return NONE
@@ -46,6 +47,18 @@ export function placeOf (parties: ServedParties, deps: PlaceDeps): Place {
     root,
     stillOn: page !== undefined ? () => page.stillOn(root) : () => deps.stillOnContents(contents, root)
   }
+}
+
+export function placeOf (parties: ServedParties, deps: PlaceDeps): Place {
+  const root = rootOf(parties)
+  if (isOwnSend(parties)) return parties.background === true && parties.sender === undefined ? { kind: 'anchored', principal: root, payment: true } : tabOf(parties, deps, root)
+  const parsed = parsePrincipal(root)
+  if (parsed === null) return NONE
+  if (parsed.kind === 'integration') return { kind: 'anchored', principal: root }
+  if (parsed.kind === 'internal') return NONE
+  // Only main's own payments caller, told by main that no tab caused this leg: a page's call is never anchored, and a tab that left is not a reason to open one.
+  if (parties.caller === PAYMENTS_PRINCIPAL && parties.internal === true && parties.background === true && parties.sender === undefined && parsed.kind === 'site') return { kind: 'anchored', principal: root, payment: true }
+  return tabOf(parties, deps, root)
 }
 
 /** What the person's Web3 Score says of a site: its level, or null when none is known in time. */
@@ -85,9 +98,10 @@ function integrationLabel (principal: string): string {
  * the integration, with the site it works for beside it; the site's score is not put on the integration's word.
  */
 export async function askingFor (place: Place, parties: ServedParties, scoreOf: (contents: unknown, origin: string) => Promise<SiteScore>): Promise<Asking> {
-  if (place.kind === 'anchored' && place.payment === true) return { asker: { kind: 'internal', label: `A payment in progress (${siteWords(place.principal)})` } }
+  if (place.kind === 'anchored' && place.payment === true) return { asker: { kind: 'internal', label: place.principal === OWN_SEND_ORIGIN ? 'A send from your wallet' : `A payment in progress (${siteWords(place.principal)})` } }
   if (place.kind === 'anchored') return { asker: { kind: 'internal', label: integrationLabel(WALLET_SERVED_INTERNALS.includes(parties.caller) || parties.caller === NAMES_PRINCIPAL ? place.principal : parties.caller) } }
   if (place.kind === 'none') return { asker: { kind: 'internal', label: 'Unknown' } }
+  if (place.root === OWN_SEND_ORIGIN && isOwnSend(parties)) return { asker: { kind: 'internal', label: 'Your wallet' } }
   // A payment signs in the name of the site it pays, a series of file transactions in the name of the site that stores the files, and a name change in the name of the site that asked for it: the sheet names that site, never the browser's own caller.
   if (parties.caller === place.root || WALLET_SERVED_INTERNALS.includes(parties.caller) || parties.caller === NAMES_PRINCIPAL) {
     const score = await scoreOf(place.contents, place.root).catch((): SiteScore => ({ level: null }))

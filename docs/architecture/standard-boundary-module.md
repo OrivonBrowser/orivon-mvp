@@ -308,6 +308,9 @@ rated" otherwise).
   refusal ends the call as it is, with one wording per code, so what a page reads never names a provider. A
   provider is told the module's code, so a profile reaches it as the module, and is handed only how deep the
   chain is, its deadline and a signal: never the site, whom the chain serves or the code the page asked for.
+  A function a standard says is answered by one provider alone (`NAMES_PAY_0_1.payTo`) goes to the first provider of its key and
+  no other: that provider's failure, timeout or an outcome that says not to ask it ends the call as `'unavailable'` or `'timeout'`,
+  and `orivon://report` counts the call that ended there. A row of the person's list that cannot answer, because it is revoked, passed over for failing, asking, stopped or without a provider, is that first provider all the same: a stand-in answers `'unavailable'` in its place, and only a row the person turned off is skipped.
 - **Keys.** For a keyed module the router reads the routing key of the call: the namespace of a name is its last
   label in lower case with a dot before it (`.eth`), a record type is itself. Only providers that declare that key are asked; a provider with
   no declared keys serves every key.
@@ -370,6 +373,8 @@ rated" otherwise).
   breaks the shape costs that integration a strike and is counted the same way, and the walk goes on to the next
   provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
+  A function may also have an argument the router refuses before any provider is asked, and an answer it rewrites: `NAMES_PAY_0_1.payTo` refuses a coin type
+  that is no coin a name can be paid on, and writes the account in its canonical text or refuses it `'invalid'` (`src/main/standards/call-rules.ts`).
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
   from outside and dropped on its own after the longest call a page may make.
@@ -449,6 +454,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `NAMES_0_1` | name-resolution | `resolve` (name-resolution, risk 2): `resolve` | `keyedBy` the `name` argument, kind `namespace` |
 | `NAMES_0_2` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_1`; `manage` (account, risk 8): `setRecord` | `keyedBy` the `name` argument, kind `namespace`. `setRecord(name, recordType, value)` sets the `contenthash` record to an `ipfs://`, `ipns://` or `bzz://` address and nothing else; its answer is a status (`sent`, `seen`, `declined`, `not-manager`, `no-resolver`, `failed`) with the transaction, the value, the value before and the verified block. Its behaviour vectors are refusals only, so a conformance run never sends a transaction |
 | `NAMES_0_3` | name-resolution | `resolve` (name-resolution, risk 2): `resolve`, as in `NAMES_0_2` and with the record types `ipv4` and `ipv6` besides the others; no `manage` group | `keyedBy` the `name` argument, kind `namespace`. An `ipv4` value is four decimal numbers with no leading zero and an `ipv6` value is RFC 4291 text with no brackets, zone or prefix length; the standard's words say a resolver that provides the code can send a name to a server it chooses and that the site's own certificate is still checked |
+| `NAMES_PAY_0_1` | name-resolution | `pay-to` (name-resolution, risk 2): `payTo` | `keyedBy` the `name` argument, kind `namespace`. `payTo(name, coinType)` answers a `recipient` (an account of the coin, or null) with the provenance of `resolve`. The coin type is an ENSIP-9 number the browser checks before any resolver is asked, and the browser checks the recipient too, so its behaviour vectors are a refusal of a name and one live shape, and hold no refusal of a coin type, which every resolver would then repeat |
 | `CRYPTO_ACCESS_0_1` | core | `read` (crypto-access, risk 1): `supported` | `coreAnswered` |
 | `PAY_0_1` | core | `request` (payments, risk 1): `request` | `coreAnswered`, and no provider is registered for it: the group is the site's right to ask, drawn by `orivon.pay` through the question `orivon.use` draws, and `orivon.use` hands a page no handle for the code |
 | `NOSTR_0_1` | crypto | `public-key` (addresses, risk 3): `getPublicKey`; `sign` (account, risk 8): `signEvent`; `encrypt` (account, risk 8): `nip44Encrypt`, `nip44Decrypt` | decoder `nostr-0-1`; the event's field is `createdAt`, because a name in the type language has no underscore |
@@ -481,11 +487,16 @@ key of an ENS name and the `DDOC=` TXT value of a DNS name.
 resolver that provides that code and dials only when it passes the public-address check
 (`src/protocols/verifier-host/address-records.ts`). It holds `resolve` alone: changing where a name points stays in `NAMES_0_2`, because a
 provider of a code answers every function of it and a resolver of another name system cannot be asked to change a name.
+`NAMES_PAY_0_1` holds `payTo` alone and is a sibling of the lookups, not a function of one of them: `provide` refuses an implementation that lacks a function the module defines, so
+a function added to `NAMES_0_3` would break every provider of it. `coinType` is a whole number from 0 to 4294967295 in the shape; the browser takes `0` (Bitcoin), `60`
+(Ethereum) and `0x80000000` with a chain id from 2 (an EVM chain), and refuses every other number, `0x80000000` and `0x80000001` included. A `recipient` is an account of that coin in the form the browser
+checks (`src/protocols/ens/coin-types.ts`): an EVM account is `0x` and 40 hexadecimal digits, written in EIP-55 case, with the zero account read as `null`; a Bitcoin account is a mainnet address in lower case. `null` is the
+answer when the name holds no account for the coin, and nothing fills it from another resolver, coin or chain. The first resolver of the namespace in the person's order answers, and an installed resolver's answer is never proven.
 
 ## Built-in providers
 
 The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
-provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
+provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, `NAMES_0_2` and `NAMES_PAY_0_1`, the
 IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
 providers no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through

@@ -15,6 +15,7 @@ const NOW = 1_000_000
 const ctx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
 
 const answer: HostReplies['name-records'] = { ok: true, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true, block: 21 } }
+const paid: HostReplies['name-pay-to'] = { ok: true, recipient: null, provenance: { by: 'Helios', proven: true, block: 21 } }
 
 function verifierOf (reply: HostReplies['name-records'] = answer): BuiltinVerifier & { readonly verifierNameRecords: ReturnType<typeof vi.fn> } {
   const unused = (): never => { throw new Error('unexpected request') }
@@ -33,7 +34,13 @@ function envFor (parties: { readonly caller: string, readonly onBehalfOf?: strin
   }
 }
 
+function payVerifierOf (reply: HostReplies['name-pay-to'] = paid): BuiltinVerifier & { readonly verifierNamePayTo: ReturnType<typeof vi.fn> } {
+  const unused = (): never => { throw new Error('unexpected request') }
+  return { verifierEthRpc: unused, verifierNameRecords: unused, verifierNamePayTo: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, verifierSwarmGet: unused } as never
+}
+
 const resolve = async (verifier: BuiltinVerifier, env: BuiltinEnvironment, code = 'NAMES_0_2'): Promise<unknown> => await createEnsNamesProvider(verifier, env).call(code, 'resolve', ['bisq.eth'], ctx)
+const payTo = async (verifier: BuiltinVerifier, env: BuiltinEnvironment): Promise<unknown> => await createEnsNamesProvider(verifier, env).call('NAMES_PAY_0_1', 'payTo', ['bisq.eth', 60], ctx)
 
 async function failure (promise: Promise<unknown>): Promise<{ code: string, message: string }> {
   try {
@@ -151,5 +158,56 @@ describe('the report counts the name lookups by how they ended', () => {
     const env: BuiltinEnvironment = { ...envFor({ caller: AGENT }, noted), partiesOf: () => undefined }
     await failure(resolve(verifierOf(), env))
     expect(noted).toEqual([])
+  })
+})
+
+describe('the account a name is paid to follows no offchain gateway for an AI agent or a protocol integration either', () => {
+  const refused: HostReplies['name-pay-to'] = { ok: false, failure: 'unavailable', reason: OFFCHAIN_NOT_FOLLOWED }
+
+  it('tells the host so when the caller is an AI agent, and when the chain serves one', async () => {
+    for (const parties of [{ caller: AGENT }, { caller: OTHER, onBehalfOf: AGENT }, { caller: AGENT, onBehalfOf: SITE }]) {
+      const verifier = payVerifierOf()
+      await payTo(verifier, envFor(parties))
+      expect(verifier.verifierNamePayTo, JSON.stringify(parties)).toHaveBeenCalledExactlyOnceWith(expect.any(String), 'bisq.eth', 60, 20_000, ctx.signal, undefined, false)
+    }
+  })
+
+  it('tells the host so when the caller is a protocol integration, and when the chain serves one', async () => {
+    for (const parties of [{ caller: PROTOCOL }, { caller: OTHER, onBehalfOf: PROTOCOL }]) {
+      const verifier = payVerifierOf()
+      await payTo(verifier, envFor(parties))
+      expect(verifier.verifierNamePayTo.mock.calls[0]?.[6], JSON.stringify(parties)).toBe(false)
+    }
+  })
+
+  it('does not ask for it for a site, for an integration that is no agent, or for the browser itself, nor in an environment that knows none', async () => {
+    for (const parties of [{ caller: SITE }, { caller: OTHER }, { caller: OTHER, onBehalfOf: SITE }, { caller: 'internal:browser' }]) {
+      const verifier = payVerifierOf()
+      await payTo(verifier, envFor(parties))
+      expect(verifier.verifierNamePayTo.mock.calls[0], JSON.stringify(parties)).toHaveLength(6)
+    }
+    const verifier = payVerifierOf()
+    const { isAgent: _isAgent, isProtocol: _isProtocol, ...plain } = envFor({ caller: AGENT })
+    await payTo(verifier, plain)
+    expect(verifier.verifierNamePayTo.mock.calls[0]).toHaveLength(6)
+  })
+
+  it('is unavailable in the words that say so when the name is answered off the chain', async () => {
+    for (const caller of [AGENT, PROTOCOL]) expect(await failure(payTo(payVerifierOf(refused), envFor({ caller })))).toEqual({ code: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
+  })
+
+  it('is the router\'s one wording of unavailable for any other reason the host gave, and not the words under another failure', async () => {
+    const other: HostReplies['name-pay-to'] = { ok: false, failure: 'unavailable', reason: `${OFFCHAIN_NOT_FOLLOWED} and the address https://gateway.example/0xabc` }
+    expect(await failure(payTo(payVerifierOf(other), envFor({ caller: AGENT })))).toEqual({ code: 'unavailable', message: 'no provider can answer this call now' })
+    const wrong: HostReplies['name-pay-to'] = { ok: false, failure: 'refused', reason: OFFCHAIN_NOT_FOLLOWED }
+    expect(await failure(payTo(payVerifierOf(wrong), envFor({ caller: AGENT })))).toMatchObject({ code: 'invalid' })
+  })
+
+  it('counts an account lookup an agent made that was refused for being offchain as a lookup of records is counted', async () => {
+    const noted: NameLookupEnding[] = []
+    const env: BuiltinEnvironment = { ...envFor({ caller: AGENT }), noteNameLookup: (ending) => { noted.push(ending) } }
+    await failure(payTo(payVerifierOf(refused), env))
+    await payTo(payVerifierOf(), env)
+    expect(noted).toEqual(['refusedOffchain', 'answered'])
   })
 })

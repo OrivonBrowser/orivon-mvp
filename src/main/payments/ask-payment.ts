@@ -20,6 +20,7 @@ import type { Confirmation, PaymentHold } from '../shell/confirm-sheet/ask-confi
 import type { ConfirmSpec } from '../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentBody, PaymentControl, PaymentFrame } from '../shell/confirm-sheet/payment-body.js'
 import type { ShellWindow } from '../shell/window-registry.js'
+import { ownSendPayer } from '../wallet/own-send-origin.js'
 import type { Payer } from './executors/executor.js'
 import type { OfferAccept, PayOffer } from './pay-offer.js'
 import type { PaymentEnd, PaymentSheet, PaymentSheetInput, PaymentSheetResult } from './pay-sheet.js'
@@ -27,6 +28,7 @@ import { earlierPayments } from './earlier-payments.js'
 import type { EarlierPayments } from './earlier-payments.js'
 import type { PendingPayment } from './pending-payments.js'
 import { specOf } from './ask-payment-spec.js'
+import { ownSendServices } from './own-send-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
 import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
@@ -297,7 +299,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
     const accept = acceptOf(route, offer)
     const first = route.legs[0]
     if (accept === undefined || first === undefined) return { kind: 'reshow', notice: NOT_PREPARED_WORDS }
-    const payer: Payer = { origin, sender }
+    // A send made in the wallet page pays as the page and the one send, which is how the wallet's signature finds the send's entry: the sheet and the record of the gate name the page alone.
+    const payer: Payer = { origin: input.own === undefined ? origin : ownSendPayer(input.own.token), sender }
     const destinations: string[] = []
     for (const [at, leg] of route.legs.entries()) {
       const destination = at === route.legs.length - 1 ? destinationOf(accept, route) : await deps.ownAddress(leg.to, payer, signal)
@@ -412,7 +415,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
 
   return {
     async show (input) {
-      const services = deps.plan()
+      const planned = deps.plan()
+      const services = planned === undefined ? undefined : ownSendServices(planned, input.own)
       const target = deps.shell.findTab(input.tab)
       if (services === undefined || target === null) return CLOSED
       const { origin, offer, signal } = input
@@ -445,11 +449,12 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           // reply this sheet would be, in between, and nothing is drawn for it.
           if (signal.aborted || hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
           const control = createControl(deps, services, input, session, ids, account, bitcoinFrom)
-          const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, input.unprotected, control.frame()), { signal, payment: control })
+          const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, input.unprotected, control.frame(), input.own), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.
           confirmation?.finish()
           confirmation = next
           if (await next.answer !== 'confirm') return CLOSED
+          input.onConfirm?.()
           const outcome = await pay(services, input, session, target.sender)
           if (outcome.kind === 'closed') return CLOSED
           if (outcome.kind === 'reshow') {
