@@ -10,7 +10,7 @@ import type { PopoverChain, PopoverView, WalletTarget } from '../main/wallet/wal
 const URL_PREFIX = '--orivon-wallet-popover-url='
 const expectedUrl = process.argv.find((arg) => arg.startsWith(URL_PREFIX))?.slice(URL_PREFIX.length)
 
-const STATES: readonly unknown[] = ['private', 'setting-up', 'needs-setup', 'no-account', 'ready', 'payments']
+const STATES: readonly unknown[] = ['private', 'setting-up', 'needs-setup', 'no-account', 'ready', 'payments', 'series']
 
 function isView (value: unknown): value is PopoverView {
   return typeof value === 'object' && value !== null && STATES.includes((value as { state?: unknown }).state)
@@ -46,6 +46,16 @@ if (expectedUrl !== undefined && location.href === expectedUrl) {
     /** The payments in progress, from the line that leads to them. */
     payments: async (): Promise<PopoverView | null> => {
       const view = await send({ type: 'payments' })
+      return isView(view) ? view : null
+    },
+    /** The series of transactions sites are sending, from the line that leads to them. */
+    series: async (): Promise<PopoverView | null> => {
+      const view = await send({ type: 'series' })
+      return isView(view) ? view : null
+    },
+    /** The Stop of one series, named by the id the view gave it; main honours it only if that view offered it. */
+    stopSeries: async (series: string): Promise<PopoverView | null> => {
+      const view = await send({ type: 'stopSeries', series })
       return isView(view) ? view : null
     },
     back: async (): Promise<PopoverView | null> => {

@@ -21,6 +21,7 @@ import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NameChangeBook } from './name-change-book.js'
+import type { NameCalls } from './name-call-context.js'
 import type { NetReads } from './net-reads.js'
 import type { SendBook, SendEntry } from './send-book.js'
 import { seriesCall } from './series-call.js'
@@ -50,6 +51,8 @@ export interface WalletProvidersDeps extends SessionDeps {
   readonly nameChanges?: NameChangeBook
   /** The sends the wallet's own page is making, for the one signature each asks. Left out, a signature asked for the wallet's own send is denied. */
   readonly sends?: SendBook
+  /** What the sheet reads of a call to a contract a name system's integration declared. Left out, such a call reads as any unknown call does. */
+  readonly nameCalls?: NameCalls
   /** The records of the series sites send. Left out, a series is unavailable. */
   readonly series?: SeriesStore
   /** The watch of the grant of the `series` group of ETH_0_1 that `principal` holds for the site `root`, taken when a series was confirmed and asked before each step is sent. Left out, none is held, and a series stops at its first step. */
@@ -160,10 +163,12 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
         const ready = await prepared(crypto, fn, asked, session)
         const send = ownSendOf(deps, parties, code, ready.request)
         const rows = [...(placed?.rows ?? []), ...(send?.rows ?? [])]
+        const nameCall = fn === 'signTransaction' ? deps.nameCalls?.start({ payload: ready.request.payload, caller: parties.caller, signer: session.text }) : undefined
         const signature = await confirmAndSign(deps.flow, {
           session, context, code, verb, request: ready.request, style: 'parts',
           ...(rows.length === 0 ? {} : { rows }),
           ...(change === undefined ? {} : { eth: { nameChange: change } }),
+          ...(nameCall === undefined ? {} : { nameCall }),
           ...sendChecks(deps, send)
         })
         const answer = await finished(crypto, fn, asked, ready.carry, signature)
