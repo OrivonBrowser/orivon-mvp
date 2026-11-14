@@ -22,6 +22,10 @@ export interface DecisionGateDeps {
 export interface DecisionGate {
   /** `decided()` after the front has had its turn: at once when a decision stands, else once one does, a refusal is noted or the wait ends. */
   readonly settle: <Decision>(session: object, host: string, decided: () => Decision | undefined) => Promise<Decision | undefined>
+  /** Whether a front noted a refusal of `host`: a wait that ended with no decision and no refusal is one a front never answered. */
+  readonly refused: (host: string) => boolean
+  /** How many hosts `session` holds a give-up for, each let through without a wait for `GIVEN_UP_MS`. */
+  readonly givenUp: (session: object) => number
 }
 
 export function createDecisionGate (deps: DecisionGateDeps): DecisionGate {
@@ -34,7 +38,13 @@ export function createDecisionGate (deps: DecisionGateDeps): DecisionGate {
     if (own === undefined) { own = new Map(); map.set(session, own) }
     return own
   }
+  const sweep = (gave: Map<string, number>): void => {
+    const at = now()
+    for (const [key, since] of gave) if (at - since >= GIVEN_UP_MS) gave.delete(key)
+  }
   return {
+    refused: deps.refused,
+    givenUp: (session) => gaveUp.get(session)?.size ?? 0,
     settle: async (session, host, decided) => {
       const standing = decided()
       if (standing !== undefined) return standing
@@ -49,7 +59,7 @@ export function createDecisionGate (deps: DecisionGateDeps): DecisionGate {
           const until = now() + DECISION_WAIT_MS
           await deps.connect(session, host).catch(() => undefined)
           while (decided() === undefined && !deps.refused(host) && now() < until) await sleep(POLL_MS)
-          if (decided() === undefined) gave.set(key, now())
+          if (decided() === undefined) { sweep(gave); gave.set(key, now()) }
         })().finally(() => { own.delete(key) })
         own.set(key, wait)
       }

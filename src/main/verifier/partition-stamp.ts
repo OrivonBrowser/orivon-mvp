@@ -92,8 +92,13 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
     // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
     // every mark is stripped there, the page's and the loader's own, and none is set.
     const decided = (): ReturnType<typeof decisionOnSession> => decisionOnSession(NAME_ROUTER, askRouteOf, target, host)
-    const decision = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? await decisionGate.settle(target, host, decided) : decided()
-    if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decision)) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
+    const gate = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? decisionGate : undefined
+    const decision = gate === undefined ? decided() : await gate.settle(target, host, decided)
+    const carries = BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decision)
+    // A wait that no front answered, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next reaches the verifier,
+    // which would load the site from that source. Every other request that ends so goes out stripped.
+    const unanswered = !carries && gate !== undefined && decision === undefined && !gate.refused(host)
+    if (!carries && !unanswered) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -101,10 +106,11 @@ export function installPartitionStamp (target: Session, choiceOf: (origin: strin
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    const stamped = withNavigation(withPartition(current.requestHeaders, PARTITION_HEADER, partition), NAVIGATION_HEADER, NAVIGATION_SECRET)
     const origin = originOf(details.url)
     const own = origin !== undefined && (partition === undefined || partition === origin)
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
+    if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
+    const stamped = withNavigation(withPartition(current.requestHeaders, PARTITION_HEADER, partition), NAVIGATION_HEADER, NAVIGATION_SECRET)
     // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.
     const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
     const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })
