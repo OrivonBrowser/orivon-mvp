@@ -260,6 +260,18 @@ describe('openConfirmation: after Confirm', () => {
     expect(closed).toBe(true)
   })
 
+  it('puts a line under the waiting sheet, cleaned as a failure is, and says nothing once the sheet has ended', async () => {
+    const fake = fakeWindow()
+    const asked = openConfirmation(fake.window, 'a', SPEC)
+    heldConfirmation(idOf(sheets()[0]))?.settle('confirm')
+    await expect(asked.answer).resolves.toBe('confirm')
+    asked.note?.('Reading alice.eth\nagain...')
+    expect(fake.sent).toEqual([{ type: 'phase', phase: 'waiting', note: 'Reading alice.eth again...' }])
+    asked.finish()
+    asked.note?.('too late')
+    expect(fake.sent).toHaveLength(1)
+  })
+
   it('closes the sheet on finish, once, and does nothing after it', () => {
     const fake = fakeWindow()
     const asked = openConfirmation(fake.window, 'a', SPEC)

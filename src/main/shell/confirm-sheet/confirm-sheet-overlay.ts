@@ -33,6 +33,8 @@ interface Held {
   /** Where the sheet is in its life; read again at every show, so a tab switch away and back keeps it. */
   phase: ConfirmPhase
   failure: string | undefined
+  /** A line under the waiting sheet in place of its usual wait words. */
+  note: string | undefined
 }
 
 /** Held in main by a random id: the page is told an id and never a spec it could be made to restate. */
@@ -41,7 +43,7 @@ const held = new Map<string, Held>()
 /** Holds a spec until it is answered or ends; returns its id. */
 export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle: (answer: ConfirmAnswer) => void, control?: PaymentControl, options: { readonly focusToChrome?: boolean } = {}): string {
   const id = randomBytes(12).toString('hex')
-  held.set(id, { id, window, spec, settle, control, focusToChrome: options.focusToChrome, phase: 'ask', failure: undefined })
+  held.set(id, { id, window, spec, settle, control, focusToChrome: options.focusToChrome, phase: 'ask', failure: undefined, note: undefined })
   return id
 }
 
@@ -66,12 +68,13 @@ export function heldConfirmation (id: unknown): Held | undefined {
 }
 
 /** Moves a held sheet to a later phase and tells the page if it is on screen. */
-export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?: string): void {
+export function setConfirmationPhase (id: string, phase: ConfirmPhase, failure?: string, note?: string): void {
   const entry = held.get(id)
   if (entry === undefined) return
   entry.phase = phase
   entry.failure = failure
-  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
+  entry.note = note
+  try { entry.window.overlays.send(CONFIRM_SHEET_OVERLAY, { type: 'phase', phase, failure, note }) } catch (error) { console.error('[confirm-sheet] telling the page of a phase failed:', error) }
 }
 
 /** Handlers by window, so the body of an integration can tell the sheet that a key went to it. */
@@ -212,7 +215,7 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
       gate = createConfirmGate({ now, doublePress: needsTwoPresses(spec) })
       gate.show()
       strips.end()
-      send({ type: 'view', view: viewOf(entry.id, spec, entry.phase, entry.failure, undefined, undefined, roomNow()) })
+      send({ type: 'view', view: viewOf(entry.id, spec, entry.phase, entry.failure, undefined, undefined, roomNow(), entry.note) })
     }
 
     return {
@@ -233,7 +236,7 @@ export function createConfirmSheet (now: () => number = guardClock): (win: Overl
         gate.show()
         watchWindow()
         const planned = placement.begin(entry.id, spec)
-        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom, roomNow())
+        return viewOf(entry.id, { ...spec, body: planned.body }, entry.phase, entry.failure, planned.panel, planned.noRoom, roomNow(), entry.note)
       },
 
       request: (command) => {

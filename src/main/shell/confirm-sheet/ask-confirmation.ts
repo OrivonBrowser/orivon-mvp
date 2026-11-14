@@ -45,6 +45,8 @@ export interface Confirmation {
   readonly answer: Promise<ConfirmAnswer>
   /** The Account could not sign: the sheet says why, with a Close; resolves when it has closed, however it did. */
   readonly failed: (reason: string) => Promise<void>
+  /** After Confirm, says one line under the waiting sheet in place of its usual wait words, for what the caller does before it asks the Account. Nothing once the sheet ended; a sheet that cannot say it leaves it out. */
+  readonly note?: (words: string) => void
   /** The confirmation is over: the sheet closes. Does nothing once it has. */
   readonly finish: () => void
 }
@@ -288,6 +290,9 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
       if (ended) return
       if (id !== undefined) setConfirmationPhase(id, 'failed', cleanFailure(reason))
       await new Promise<void>((resolve) => { whenEnded.push(resolve) })
+    },
+    note: (words) => {
+      if (!ended && id !== undefined) setConfirmationPhase(id, 'waiting', undefined, cleanFailure(words))
     },
     finish: () => {
       if (ended) return

@@ -89,13 +89,16 @@ export const isRoom = (value: unknown): value is number => typeof value === 'num
  */
 export const TIGHT_ROOM_PX = 440
 
+/** What the footer says while the sheet waits: the line main put there, else the wait of the payment or of the account. */
+export const waitingWords = (view: ConfirmView): string => view.note ?? (view.body.kind === 'payment' ? 'Getting your payment ready...' : 'Waiting for your account...')
+
 export function isConfirmView (value: unknown): value is ConfirmView {
   if (!isRecord(value)) return false
   return typeof value['id'] === 'string' && isAsker(value['asker']) && optionalString(value['onBehalfOf']) && typeof value['verb'] === 'string' &&
     typeof value['code'] === 'string' && isFacts(value['facts']) && isOperationScore(value['operationScore']) && RISKS.includes(value['risk']) &&
     typeof value['riskWord'] === 'string' && isBody(value['body']) && typeof value['confirmLabel'] === 'string' && typeof value['doublePress'] === 'boolean' &&
     typeof value['guardMs'] === 'number' && typeof value['doublePressMs'] === 'number' && typeof value['minSecondPressMs'] === 'number' &&
-    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
+    PHASES.includes(value['phase']) && optionalString(value['failure']) && optionalString(value['note']) && optionalString(value['step']) && (value['panel'] === undefined || isPanelFrame(value['panel'])) && (value['room'] === undefined || isRoom(value['room'])) && (value['setup'] === undefined || value['setup'] === true) &&
     (value['unprotected'] === undefined || value['unprotected'] === true) && optionalString(value['agentWords']) && (value['explained'] === undefined || isExplained(value['explained']))
 }
 
