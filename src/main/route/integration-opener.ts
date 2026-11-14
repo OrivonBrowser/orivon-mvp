@@ -15,6 +15,8 @@ import type { AskLimit } from './ask-limit.js'
 import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from './front.js'
 import type { FrontTarget } from './front.js'
 import { dialledAddresses, portDialledAt } from './front-addresses.js'
+import { createHostConnections } from './host-connections.js'
+import type { HostConnections } from './host-connections.js'
 import type { FrontCounts, RefusalReason } from './integration-counts.js'
 import { NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NOT_REACHED, NAME_NO_PUBLIC_ADDRESS, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED } from './name-refusals.js'
 import { RelayRefusal } from './name-relay/relay-failures.js'
@@ -51,6 +53,8 @@ export interface IntegrationShared {
   readonly mayDial?: (address: string) => boolean
   /** The port an address is dialled on for a name asked on `port`; `front-addresses.ts`'s, which is the asked port outside a test build, when left out. */
   readonly portOf?: (address: string, port: number) => number
+  /** The connections handed out for each host on each route, shared by every front that carries the same hosts: one of its own when left out. */
+  readonly connections?: HostConnections
 }
 
 /** The part that differs from one front to the next: how it reaches an address and a name, how patient it is, and its counts. */
@@ -125,6 +129,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
   const mayDial = shared.mayDial ?? ((address: string) => dialledAddresses([address]).length > 0)
   const portOf = shared.portOf ?? ((address: string, port: number) => portDialledAt(address, port))
   const dialVerifier = shared.dialVerifier ?? (async (port: number, signal: AbortSignal) => await connectDirect('127.0.0.1', port, signal))
+  const connections = shared.connections ?? createHostConnections()
 
   return async (target, route) => {
     const refuse = (status: ConstructorParameters<typeof FrontRefusal>[0], reason: string, why: RefusalReason): never => {
@@ -162,7 +167,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     /**
      * Dials with `dial`, which a front's route may fail with its own reason; any other failure is one word. `unfound` is what a lookup that finds no such name is answered with instead.
      * The decision is recorded only once the dial has resolved: a host's decision tells every other connection, and the partition stamp, what a request for it reaches, so it must not name a road nothing was
-     * connected on. It is still before the socket is handed back, so before the TLS the certificate check reads it for.
+     * connected on. It is still before the socket is handed back, so before the TLS the certificate check reads it for. The connections kept open for the host under another kind of answer end then too
+     * (`host-connections.ts`), since the stamp would otherwise send their requests the marks of the new kind.
      */
     const dialled = async (dial: () => Promise<Socket>, how: NameDecision, unfound?: () => Promise<Socket>): Promise<Socket> => {
       let socket: Socket
@@ -180,6 +186,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         socket.destroy()
         return refuse(502, NAME_NOT_REACHED, 'abandoned')
       }
+      connections.opened(host, route.tunnel, how, socket)
       shared.router.record(host, how, route.tunnel)
       route.counts.carried(how)
       return socket

@@ -114,8 +114,8 @@ Nothing else decides it.
   stays above the engine, and a name decided by the integration the person took away must be decided again). An `address` decision also keeps the integration rows that could have given the address (`answeredBy`): the
   rows of the host's group that were on above the engine row when the front decided, because an answer does not say which of
   them gave it. The site sheet names them and the page is held to the lowest rating among them. Provisional: it is exact where a group has one such
-  row, and it ends when the chain's `address` outcome names the row that gave it. A decision replaced by one of another kind, while the first still stands, is told to `onDecisionChange`
-  listeners with the host and the route: the partition stamp reads the decision for every request, so the sessions on that route close what they kept open (`../main/route/connection-closing.ts`).
+  row, and it ends when the chain's `address` outcome names the row that gave it. The table does not close a connection kept open under a decision it replaced: the partition stamp reads
+  the decision for every request, so the opener that hands a connection out ends the host's connections of another kind itself (`../main/route/host-connections.ts`).
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 

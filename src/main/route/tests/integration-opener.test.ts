@@ -13,6 +13,8 @@ import type { FrontTarget } from '../front.js'
 import { createFrontCounts } from '../integration-counts.js'
 import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NO_PUBLIC_ADDRESS, NAME_NOT_HERE, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED, OUTCOME_SLACK_MS } from '../integration-opener.js'
 import { createAskLimit } from '../ask-limit.js'
+import { createHostConnections } from '../host-connections.js'
+import type { HostConnections } from '../host-connections.js'
 import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { AskLimit } from '../ask-limit.js'
 import { NameOutcomeBusy } from '../../verifier/name-outcome-asker.js'
@@ -44,6 +46,7 @@ function rig (options: {
   outcome?: NameOutcome | (() => Promise<NameOutcome>) | unknown
   verifier?: (port: 443 | 80) => number | undefined
   verifierDial?: () => Promise<Socket>
+  connections?: HostConnections
   addressDial?: (address: string) => Promise<Socket>
   pace?: RoutePace
   addressDials?: Record<string, Error | 'ok'>
@@ -73,6 +76,7 @@ function rig (options: {
       return typeof outcome === 'function' ? await (outcome as () => Promise<NameOutcome>)() : outcome as NameOutcome
     },
     verifierPort: options.verifier ?? ((port) => port === 443 ? 4443 : undefined),
+    ...(options.connections === undefined ? {} : { connections: options.connections }),
     dialVerifier: async (port) => { dials.push(`verifier:${String(port)}`); return options.verifierDial === undefined ? tagged(`verifier:${String(port)}`) : await options.verifierDial() },
     ...(options.mayDial === undefined ? {} : { mayDial: options.mayDial }),
     ...(options.portOf === undefined ? {} : { portOf: options.portOf })
@@ -385,14 +389,11 @@ describe('the decision of a host is recorded once the dial has resolved, and bef
     const other = kind === 'address' ? 'engine' : 'address'
     const { open, route, router, dials } = rig({ outcome, ...hold(gate.dial) })
     router.record('shop.orv', other, undefined)
-    const heard = vi.fn()
-    router.onDecisionChange(heard)
     const attempt = refusal(open(targetOf('shop.orv'), route))
     await vi.waitFor(() => { expect(dials).toHaveLength(1) })
     gate.ends.fail(new Error('connect ECONNREFUSED'))
     expect((await attempt).status).toBe(502)
     expect(router.decisionOf('shop.orv', undefined)).toBe(other)
-    expect(heard).not.toHaveBeenCalled()
   })
 
   it('records an address answer that every dial fails nowhere, so no decision stands for ten minutes on an answer that carried nothing', async () => {
@@ -401,14 +402,11 @@ describe('the decision of a host is recorded once the dial has resolved, and bef
     expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
   })
 
-  it('is told once for a name the engine does not find: the verifier\'s content is the only decision, so no change is announced', async () => {
+  it('records only content for a name the engine does not find: the verifier\'s is the one road it was connected on', async () => {
     const { open, route, router } = rig({ outcome: { kind: 'engine' }, engineDial: new RelayRefusal('not-found') })
     const recorded = vi.spyOn(router, 'record')
-    const heard = vi.fn()
-    router.onDecisionChange(heard)
     await open(targetOf('shop.orv'), route)
     expect(recorded.mock.calls).toEqual([['shop.orv', 'content', undefined]])
-    expect(heard).not.toHaveBeenCalled()
   })
 
   it('records nothing for a connection whose client gave up while it dialled, though the dial resolved', async () => {
@@ -421,6 +419,57 @@ describe('the decision of a host is recorded once the dial has resolved, and bef
     gate.ends.release()
     expect((await attempt).status).toBe(502)
     expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+  })
+})
+
+describe('a connection kept open for a host when the host is answered another way', () => {
+  /** An opener whose chain answers what `answer.now` says, so one host can be answered one way and then another. */
+  function answered (options: { connections?: HostConnections, tunnel?: TunnelKind } = {}) {
+    const answer: { now: NameOutcome } = { now: { kind: 'address', addresses: [PUBLIC_A] } }
+    const made = rig({ outcome: async () => answer.now, ...options })
+    return { ...made, answer }
+  }
+
+  it.each<[string, NameOutcome, NameOutcome]>([
+    ['an address then content', { kind: 'address', addresses: [PUBLIC_A] }, { kind: 'content' }],
+    ['content then an address', { kind: 'content' }, { kind: 'address', addresses: [PUBLIC_A] }],
+    ['an address then the engine', { kind: 'address', addresses: [PUBLIC_A] }, { kind: 'engine' }]
+  ])('ends the connection opened under the first answer when %s answers it, and keeps the new one', async (_how, first, second) => {
+    const { open, route, answer } = answered()
+    answer.now = first
+    const old = await open(targetOf('shop.orv'), route)
+    answer.now = second
+    const fresh = await open(targetOf('shop.orv'), route)
+    expect(old.destroyed).toBe(true)
+    expect(fresh.destroyed).toBe(false)
+  })
+
+  it('keeps it for an answer of the same kind, for another host and for another route', async () => {
+    const { open, route, answer } = answered()
+    const old = await open(targetOf('shop.orv'), route)
+    const again = await open(targetOf('shop.orv'), route)
+    answer.now = { kind: 'content' }
+    const elsewhere = await open(targetOf('other.orv'), route)
+    const nym = await open(targetOf('shop.orv'), { ...route, tunnel: 'nym' })
+    expect([old.destroyed, again.destroyed, elsewhere.destroyed, nym.destroyed]).toEqual([false, false, false, false])
+  })
+
+  it('stays when the new answer cannot be dialled: nothing was handed out in its place', async () => {
+    const { open, route, answer } = answered()
+    const old = await open(targetOf('shop.orv'), route)
+    answer.now = { kind: 'engine' }
+    await refusal(open(targetOf('shop.orv'), { ...route, dialEngine: async () => { throw new Error('connect ECONNREFUSED') } }))
+    expect(old.destroyed).toBe(false)
+  })
+
+  it('is ended by any front that shares the registry, since a host is one host to every front on its route', async () => {
+    const connections = createHostConnections()
+    const first = answered({ connections })
+    const second = answered({ connections })
+    const old = await first.open(targetOf('shop.orv'), first.route)
+    second.answer.now = { kind: 'content' }
+    await second.open(targetOf('shop.orv'), second.route)
+    expect(old.destroyed).toBe(true)
   })
 })
 
