@@ -131,7 +131,7 @@ it('draws on each row of the Loading table the mark its provider gave the source
 
     // Every source wears one, the place of a record type no source gathers wears none, and a mark never covers the mode beside it.
     const sources = await page.locator('.load-order .lo-row').count()
-    expect(sources).toBe(7)
+    expect(sources).toBe(8)
     expect(await page.locator('.load-order .lo-row .lo-marks .web3-mark').count()).toBe(sources)
     expect(await page.locator('.load-order .lo-empty .web3-mark').count()).toBe(0)
     const clear = await page.locator('.load-order .lo-row').evaluateAll((rows) => rows.every((each) => {

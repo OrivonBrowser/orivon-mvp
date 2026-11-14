@@ -310,6 +310,23 @@ describe('what a row uses', () => {
     expect(of(loadEntryId('swarm-node'))).not.toMatchObject({ code: 'ETH_NET_0_1_READONLY' })
   })
 
+  it('has the Web3 row of the load order need an integration that serves web3:// addresses, running, and the Ethereum node it reads through', () => {
+    const w = world()
+    const of = healthOver(w)
+    const web3 = loadEntryId('web3')
+    expect(of(web3)).toEqual({ status: 'working' })
+    w.settings['web3.lightClient'] = false
+    expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'no Ethereum node', code: 'ETH_NET_0_1_READONLY' })
+    w.settings['web3.lightClient'] = true
+    const row = w.entries.find((entry) => entry.id === 'builtin:web3') as IntegrationEntry
+    w.hosted.set(row.principal as string, { status: 'failing', reason: 'did not answer 3 times', since: 4_000, strikes: 3 })
+    expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'web3:// on Ethereum, which serves web3:// addresses, is not running' })
+    w.hosted.delete(row.principal as string)
+    w.entries = (setState(w.entries, { id: 'builtin:web3', key: 'web3' }, 'off') as { entries: readonly IntegrationEntry[] }).entries
+    expect(of(web3)).toEqual({ status: 'needs-setup', reason: 'no integration serves web3:// addresses' })
+    expect(of(loadEntryId('ethfs'))).not.toMatchObject({ reason: 'no integration serves web3:// addresses' })
+  })
+
   it('has each payment facilitator need the node and the service its executors ask, so a node that is off shows on the facilitators that cannot do without it and on no other', () => {
     const w = world()
     const of = healthOver(w)
