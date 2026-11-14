@@ -1,6 +1,6 @@
-// What the verifier host says of who publishes a site and of what a name lists: for a `.eth` name, who controls it and the IPNS key it names;
-// for a DNS name, the DNSLink values DNS gives; for a name, the records it lists. The longest key an answer may carry and the shape of the
-// answers. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
+// What the verifier host says of who publishes a site and of what a name lists: for a `.eth` name, who controls it, the IPNS key it names and the
+// account it is paid to; for a DNS name, the DNSLink values DNS gives; for a name, the records it lists. The longest key and account an answer may
+// carry and the shape of the answers. `protocol.ts` re-exports it, so the host's whole vocabulary stays one import.
 import type { TunnelRoute } from './protocol.js'
 
 /** The longest IPNS key a name's owner answer may carry. */
@@ -17,6 +17,26 @@ export interface NameOwnerAnswer {
   readonly ipnsKey: string | null
   /** Who answered and whether it checked its answer; proven only when the owner and the key both are. */
   readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
+}
+
+/** The longest account an answer may carry: a Bitcoin address in bech32 is at most this long, and an EVM account is 42. */
+export const MAX_PAY_RECIPIENT = 90
+
+/** The account a `.eth` name is paid to on a coin, in its canonical text (an EVM account in EIP-55 case, a Bitcoin address in lower case), or null when the name holds none for it. */
+export interface NamePayToAnswer {
+  readonly recipient: string | null
+  /** Who answered and whether it checked its answer: proven only for a read made through the light client at a block it verified, which `block` names. */
+  readonly provenance: { readonly by: string, readonly proven: boolean, readonly block?: number }
+}
+
+/** What the shell asks the host of where a name is paid. */
+export interface NamePayToRequest {
+  /** The account a `.eth` name is paid to on `coinType`, read at the newest block the light client of the route has verified, from the nodes the person ordered. `ccipRead` false: no offchain (EIP-3668) gateway is followed, so a name whose answer is offchain is `unavailable`; absent follows one, and no other value is accepted. Only the name and the coin are read, never an Ethereum call the asker chooses. */
+  readonly kind: 'name-pay-to'
+  readonly name: string
+  readonly coinType: number
+  readonly route?: TunnelRoute
+  readonly ccipRead?: false
 }
 
 /** The DNSLink values a domain publishes, as DNS says them: sorted, each of the form of a DNSLink value, and never proven, since nobody checks a DNS answer. */
