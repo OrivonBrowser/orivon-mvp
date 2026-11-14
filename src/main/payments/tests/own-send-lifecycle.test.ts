@@ -129,6 +129,36 @@ describe('a send the person pressed Pay on when its lookup runs out', () => {
   })
 })
 
+describe('a send whose sheet is up when the tab commits another document', () => {
+  it('is counted as the tab going to another page, though the tab still shows the wallet page: a reload is no decline', async () => {
+    const tab = { name: 'wallet tab' }
+    const listeners = new Set<() => void>()
+    const requests = createPayRequests({
+      isTab: (sender) => sender === tab,
+      watchDocument: (_tab, onChange) => { listeners.add(onChange); return () => { listeners.delete(onChange) } },
+      servedUnprotected: async () => false,
+      showsWallet: () => true,
+      personInput: () => true,
+      spendInput: () => () => {},
+      sheet: { show: async (input) => { await new Promise<void>((resolve) => { input.signal.addEventListener('abort', () => { resolve() }, { once: true }) }); return { kind: 'closed' } } },
+      notify: async () => {},
+      privateSession: false,
+      now: () => NOW,
+      randomId: () => 'pay_1',
+      log: () => {}
+    })
+    const w = wallet(requests)
+    const answer = await w.sends.begin(w.owner, tab, 'lookup-1', ETH, '0.5')
+    if (!('sendId' in answer)) throw new Error(`refused: ${answer.refused}`)
+    await tick()
+    for (const listener of [...listeners]) listener()
+    await tick()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await w.sends.status(w.owner, answer.sendId)).toEqual({ status: 'denied' })
+    expect(w.counts()).toEqual({ sendNavigated: 1 })
+  })
+})
+
 describe('a send whose payment could not be read', () => {
   /** A gate whose wait never answers: the record is read directly, as `state` says. */
   function unread () {

@@ -83,6 +83,8 @@ export interface InternalBegin {
   readonly own?: OwnSendFacts
   /** With `own`: told when the person confirmed a route in the sheet, which leaves the gate's record asking until the sheet has returned. */
   readonly onConfirm?: () => void
+  /** With `own`: told when the tab commits another document while the call is watched, a reload of the wallet page included, which closes the sheet the person was asked on. */
+  readonly onNavigate?: () => void
 }
 
 /** What main gave a send of the wallet page besides its rows: the sheet is handed the rows, and tells `onConfirm` of the person's Confirm. */
@@ -187,7 +189,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       // The input counted as the person's when the call arrived: the trust read in between can take longer than the window an input lasts.
       if (!call.fresh) throw fail('denied', 'orivon.pay needs a click or key press in the page')
       // Before the first wait: a script can reload the tab and ask at once, and the document that commits then is not the one that asked, whatever the trust reads say.
-      stopWatching = deps.watchDocument(tab, () => { left.abort() })
+      stopWatching = deps.watchDocument(tab, () => { call.onNavigate?.(); left.abort() })
       // The wallet page is the browser's own: what served it is never asked, and an own send is never marked.
       const arrival = call.own === undefined ? unprotected(tab, origin) : Promise.resolve(false)
       grant = await call.grant()

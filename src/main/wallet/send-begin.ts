@@ -42,6 +42,9 @@ export interface SendBeginHost {
 
 export type BeginRefusal = 'stale' | 'invalid' | 'busy' | 'denied' | 'unavailable'
 
+/** Why a send did not start: what the page is told, and `closed` for a send the gate closed before its sheet was shown, which the page is told as it is told of a click not seen. */
+type Refusal = BeginRefusal | 'closed'
+
 /** What the page may read of a send: where its payment is, or why it was stopped. `paid` carries the transaction that paid it. */
 export type SendStatusAnswer = OwnSendStatus | { readonly status: 'changed' | 'unread' | 'expired' }
 
@@ -85,10 +88,11 @@ export function createSendBegin (host: SendBeginHost): {
   }
 
   /** The words and the count of a send that never started; `number` is that of its lookup, none when no lookup is held under the id the page named. */
-  function notStarted (number: number | undefined, reason: BeginRefusal): { readonly refused: BeginRefusal } {
-    const ending: Record<BeginRefusal, SendEnding> = { stale: 'sendStale', invalid: 'sendInvalid', busy: 'sendBusy', denied: 'sendRefused', unavailable: 'sendUnavailable' }
-    told(number, ending[reason], `not started, ${reason === 'denied' ? 'refused (no click seen, or the tab is not the wallet page)' : reason}`)
-    return { refused: reason }
+  function notStarted (number: number | undefined, reason: Refusal): { readonly refused: BeginRefusal } {
+    const ending: Record<Refusal, SendEnding> = { stale: 'sendStale', invalid: 'sendInvalid', busy: 'sendBusy', denied: 'sendRefused', closed: 'sendClosed', unavailable: 'sendUnavailable' }
+    const words: Partial<Record<Refusal, string>> = { denied: 'refused (no click seen, or the tab is not the wallet page)', closed: 'closed before its sheet was shown (the tab left the wallet page, or the page was closed)' }
+    told(number, ending[reason], `not started, ${words[reason] ?? reason}`)
+    return { refused: reason === 'closed' ? 'denied' : reason }
   }
 
   /** How a send that started ended, in the one count and the words that say it: what the wallet checked says why before what the payment's end can. */

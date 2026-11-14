@@ -145,6 +145,16 @@ describe('an own send at the gate', () => {
     expect(w.shown[0]?.onConfirm).toBe(onConfirm)
   })
 
+  it('tells main when the tab commits another document while the sheet is up, though the tab may still show the wallet page', async () => {
+    const w = setup()
+    const onNavigate = vi.fn()
+    await w.own({ onNavigate })
+    await tick()
+    expect(onNavigate).not.toHaveBeenCalled()
+    for (const listener of [...w.listeners]) listener()
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+
   it('says nothing of a send taken down with no words (its page left), nor of one the person closed', async () => {
     const left = setup()
     const ends = new AbortController()

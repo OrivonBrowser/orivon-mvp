@@ -462,6 +462,14 @@ describe('how every send ends is counted for the report and told in the log', ()
     expect(sendCounts(unavailable)).toEqual({ sendUnavailable: 1 })
   })
 
+  it('counts a send the gate closed before its sheet was shown apart from a click not seen, in words of its own, and answers the page as it answers a click not seen', async () => {
+    const r = rig()
+    r.state.begin = async () => await Promise.resolve({ ok: false, reason: 'closed' })
+    expect(await begin(r)).toEqual({ refused: 'denied' })
+    expect(sendCounts(r)).toEqual({ sendClosed: 1 })
+    expect(told(r)).toEqual(['[wallet] send #1: not started, closed before its sheet was shown (the tab left the wallet page, or the page was closed)'])
+  })
+
   it('names a send by the number of its lookup, the one the lookup\'s own lines carry, so that the lines of a send read as one thread', async () => {
     const r = rig()
     await r.lookup('first.fixturens')

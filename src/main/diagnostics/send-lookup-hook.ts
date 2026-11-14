@@ -6,14 +6,14 @@
  * Orivon proved; `lookupClosed` is a lookup a newer one replaced or that the router ended because its asker was gone. A typed address ends `typedTaken` or, when it or any text that is
  * no name was refused, `typedRefused`. `begun` counts the sends that started from a held answer. A name read again before the key signed ends `recheckSame`, `recheckChanged` or `recheckUnread`.
  * A send ends in exactly one of the others: not started (`sendStale` for a lookup that is gone or not that coin's, `sendInvalid` for an amount or asset that is no payment, `sendBusy`,
- * `sendUnavailable`, `sendRefused` for a click not seen or a tab that is not the wallet page), or started and then `sendPaid`, `sendDeclined` (the person closed the sheet or refused),
- * `sendNavigated` (the tab went to another page), `sendPageGone` (the wallet page was closed), `sendFailed`, `sendUnknown` (the payment's state could not be read), `sendExpired` (the lookup
+ * `sendUnavailable`, `sendRefused` for a click not seen or a tab that is not the wallet page, `sendClosed` for a page that left, or a send that was ended, before its sheet was shown), or
+ * started and then `sendPaid`, `sendDeclined` (the person closed the sheet or refused), `sendNavigated` (the tab committed another document, a reload of the wallet page included), `sendPageGone` (the wallet page was closed), `sendFailed`, `sendUnknown` (the payment's state could not be read), `sendExpired` (the lookup
  * ran out before Pay), or stopped by the name read again (`sendChanged`, `sendUnread`).
  */
 export const SEND_ENDINGS = [
   'lookupAnswered', 'lookupProven', 'lookupNoAccount', 'lookupInvalid', 'lookupUnavailable', 'lookupTimeout', 'lookupLimit', 'lookupClosed',
   'typedTaken', 'typedRefused', 'begun', 'recheckSame', 'recheckChanged', 'recheckUnread',
-  'sendStale', 'sendInvalid', 'sendBusy', 'sendUnavailable', 'sendRefused',
+  'sendStale', 'sendInvalid', 'sendBusy', 'sendUnavailable', 'sendRefused', 'sendClosed',
   'sendPaid', 'sendDeclined', 'sendNavigated', 'sendPageGone', 'sendFailed', 'sendUnknown', 'sendExpired', 'sendChanged', 'sendUnread'
 ] as const
 

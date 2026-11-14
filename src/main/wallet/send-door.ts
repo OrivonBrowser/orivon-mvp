@@ -39,8 +39,11 @@ export interface OwnSendCall {
   readonly ends: AbortSignal
 }
 
-/** `invalid`: the amount or the account is no payment the browser reads; `busy`: the tab has a payment on screen; `denied`: the person's click was not seen in the tab or the page left; `unavailable`: nothing can start a payment now. */
-export type OwnSendRefusal = 'invalid' | 'busy' | 'denied' | 'unavailable'
+/**
+ * `invalid`: the amount or the account is no payment the browser reads; `busy`: the tab has a payment on screen; `denied`: the person's click was not seen in the tab; `closed`: the tab
+ * left the wallet page, or the send was ended, before its sheet was shown; `unavailable`: nothing can start a payment now.
+ */
+export type OwnSendRefusal = 'invalid' | 'busy' | 'denied' | 'closed' | 'unavailable'
 
 export type OwnSendBegan =
   | {
@@ -52,7 +55,7 @@ export type OwnSendBegan =
        * being paid or it ended (nothing changes then). One step, so the answer says what happened to the send, and a payment the person confirmed is never called one that was not.
        */
       readonly expire: (words: string) => boolean
-      /** Whether the tab no longer shows the wallet page: read when the payment ended, it tells a sheet closed by the tab going elsewhere from one the person closed. */
+      /** Whether the tab committed another document (a reload of the wallet page included) or no longer shows the wallet page: read when the payment ended, it tells a sheet closed by the tab going elsewhere from one the person closed. */
       readonly left: () => boolean
     }
   | { readonly ok: false, readonly reason: OwnSendRefusal }

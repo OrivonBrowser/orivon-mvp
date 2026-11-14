@@ -35,7 +35,8 @@ const pause = async (ms: number): Promise<void> => await new Promise<void>((reso
 function refusalOf (error: unknown): Extract<OwnSendBegan, { ok: false }>['reason'] {
   const code = (error as { code?: unknown }).code
   if (code === 'limit') return 'busy'
-  if (code === 'denied' || code === 'closed') return 'denied'
+  if (code === 'closed') return 'closed'
+  if (code === 'denied') return 'denied'
   return 'unavailable'
 }
 
@@ -95,6 +96,8 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
       const asking = AbortSignal.any([call.ends, expiry.signal])
       // The gate's record moves to paying only once the sheet has returned, which is after the network was asked to prepare the payment: the sheet says when the person confirmed.
       let confirmed = false
+      // A reload of the wallet page, or a move to one of its subpages, closes the sheet and still shows the wallet page: the gate says it saw the tab commit another document.
+      let navigated = false
       try {
         const { id } = await deps.requests.beginInternal({
           origin: OWN_SEND_ORIGIN,
@@ -103,6 +106,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           ask: offer.ask,
           own: call.facts,
           onConfirm: () => { confirmed = true },
+          onNavigate: () => { navigated = true },
           stillOn: () => deps.stillOn(call.tab),
           // The form's own right, ended by the form when the send must go (its lookup ran out, its page went).
           grant: async () => {
@@ -116,7 +120,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           expiry.abort(words)
           return true
         }
-        return { ok: true, id, ended: ended(id), expire, left: () => !deps.stillOn(call.tab) }
+        return { ok: true, id, ended: ended(id), expire, left: () => navigated || !deps.stillOn(call.tab) }
       } catch (error) {
         return { ok: false, reason: refusalOf(error) }
       }

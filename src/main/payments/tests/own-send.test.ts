@@ -80,11 +80,11 @@ describe('begin', () => {
     expect(w.requests.beginInternal).not.toHaveBeenCalled()
   })
 
-  it('names the gate\'s refusals in the form\'s words: a payment on screen is busy, a click not seen is denied, anything else unavailable', async () => {
+  it('names the gate\'s refusals in the form\'s words: a payment on screen is busy, a click not seen is denied, a page that left is closed, anything else unavailable', async () => {
     const refuse = (code: string) => setup({ begin: async () => await Promise.reject(Object.assign(new Error('x'), { code })) })
     expect(await refuse('limit').door.begin(refuse('limit').call())).toEqual({ ok: false, reason: 'busy' })
     expect(await refuse('denied').door.begin(refuse('denied').call())).toEqual({ ok: false, reason: 'denied' })
-    expect(await refuse('closed').door.begin(refuse('closed').call())).toEqual({ ok: false, reason: 'denied' })
+    expect(await refuse('closed').door.begin(refuse('closed').call())).toEqual({ ok: false, reason: 'closed' })
     expect(await refuse('unavailable').door.begin(refuse('unavailable').call())).toEqual({ ok: false, reason: 'unavailable' })
   })
 
@@ -94,6 +94,26 @@ describe('begin', () => {
     ends.abort()
     expect(await w.door.begin(w.call({ ends: ends.signal }))).toEqual({ ok: false, reason: 'denied' })
     expect(w.requests.beginInternal).not.toHaveBeenCalled()
+  })
+})
+
+describe('left', () => {
+  it('says the tab went to another page when the tab committed another document, though it still shows the wallet page: a reload, or a move to one of its subpages', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    expect(began.left()).toBe(false)
+    w.begun[0]?.onNavigate?.()
+    expect(w.showing.on).toBe(true)
+    expect(began.left()).toBe(true)
+  })
+
+  it('says it too when the tab shows another page', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    w.showing.on = false
+    expect(began.left()).toBe(true)
   })
 })
 
