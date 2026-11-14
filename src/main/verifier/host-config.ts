@@ -42,6 +42,8 @@ export interface HostConfigInputs {
   readonly nameResolvers: () => readonly NameChainEntry[]
   /** The paths of the top-level domains as the name router holds them, read last with the lists above. */
   readonly namePaths: () => NamePaths
+  /** Whether the host's requests leave by a front that decides a name on the integration path, read last with the paths. */
+  readonly requestsCarried: () => boolean
   /** The address schemes integrations claim, with the row that answers each, as the address table holds them. */
   readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly renewal: CheckpointRenewal
@@ -110,12 +112,14 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const ethProviders = inputs.ethProviders()
   const nameResolvers = inputs.nameResolvers()
   const namePaths = inputs.namePaths()
+  const requestsCarried = inputs.requestsCarried()
   const protocolSchemes = inputs.protocolSchemes()
   return {
     port: loopbackPort(),
     routePorts: { nym: routePort('nym'), socks5: routePort('socks5'), integration: routePort('integration') },
     nameResolvers,
     namePaths,
+    ...(requestsCarried && { requestsCarried: true }),
     protocolSchemes,
     protocolPartitionSalt: stored.partitionSalt(),
     ...lightClient,

@@ -147,6 +147,15 @@ changes how a host is reached, never which path it takes.
 - The first request of a session for a host nobody has decided yet waits one round trip to the session's front, which decides it before the stamp marks the request. For a name answered with an address or for the engine the
   front also opens one extra connection to the answer and closes it before any byte, so a third party's server sees one empty connection just before the real one. *Provisional.* What would settle it is deciding without dialling,
   which would remove the extra connection and leave the wait as a read of the front's decision.
+- The verifier host's own requests (a gateway, an Ethereum node, a checkpoint, a DNS-over-HTTPS server) have no session, so no
+  hook in main sees them. They take the road a session that follows the computer takes: `app.setProxy` points them at the shared
+  front while the whole browser is on a tunnel, else at the bridge, else at the composed script, whose name front asks the chain, so
+  a server named by a host under a namespace a resolver took is found by the front and never looked up on this computer. Main answers
+  the front's sign-in for the host's process alone and for the port its requests are pointed at, so the host holds no secret. The
+  host refuses such a name only while no front is on its road, and always a root dot or an empty label. The consequence for the
+  person: with Chromium off in the group a server's name falls under, the chain stops there for the verifier as for a page, and
+  `.eth` and IPFS names stop opening until Chromium is on again or a resolver answers the server's name
+  (`test/integrations/e2e-verifier-gateway-by-name.test.ts`).
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.

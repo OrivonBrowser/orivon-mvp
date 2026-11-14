@@ -28,6 +28,7 @@ import { HostSupervisor } from './host-supervisor.js'
 import { createUncheckedSource } from './unchecked-source.js'
 import type { Reloadable, UncheckedSource, UncheckedSourceDeps } from './unchecked-source.js'
 import { hostForker } from '../diagnostics/host-fork.js'
+import { HOST_LOGIN_FORK } from './host-login-fork.js'
 import { TrafficLedger } from './traffic-ledger.js'
 import type { ProcessInfo } from './process-supervisor.js'
 import { setLaunchRules } from './launch-rules.js'
@@ -388,7 +389,7 @@ export const verifierSubsystem: Subsystem = {
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
     forEachWebsiteSession((target) => { installPartitionStamp(target, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target, sessionHooks.askRouteOf); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
-      fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
+      fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1', ...HOST_LOGIN_FORK }),
       config: async () => await buildHostConfig(hostConfigInputs),
       events: stoppingLoads({
         starting: () => {

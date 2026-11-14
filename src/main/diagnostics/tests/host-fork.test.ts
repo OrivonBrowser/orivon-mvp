@@ -151,3 +151,18 @@ describe('the forks in src/main', () => {
     expect(written(HOST_LINES_PER_MINUTE) * talking + written(QUIET_HOST_LINES_PER_MINUTE) * quiet.length).toBeLessThan(LOG_RING_LINES / 3)
   })
 })
+
+describe('hostForker, for a host whose sign-ins are answered in main', () => {
+  it('asks Electron for the sign-ins of the host\'s requests to be raised in main only when the spec says so, and hands each process it starts to the spec', () => {
+    const forked: unknown[] = []
+    const plain = hostForker(SPEC)()
+    expect(electron.forks[0]?.options).not.toHaveProperty('respondToAuthRequestsFromMainProcess')
+    const answered = hostForker({ ...SPEC, respondToAuthRequestsFromMainProcess: true, onFork: (child) => { forked.push(child) } })
+    const first = answered()
+    const second = answered()
+    expect(electron.forks[1]?.options).toMatchObject({ respondToAuthRequestsFromMainProcess: true, stdio: 'pipe' })
+    expect(electron.forks[2]?.options).toMatchObject({ respondToAuthRequestsFromMainProcess: true })
+    expect(forked).toEqual([first, second])
+    expect(forked).not.toContain(plain)
+  })
+})

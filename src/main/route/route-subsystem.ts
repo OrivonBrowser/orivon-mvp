@@ -23,6 +23,9 @@ import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
 import { setSystemProxyProbe, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
+import { noteHostRoad } from './host-road.js'
+import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
+import { hostFrontCredentials } from './host-front-credentials.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -187,7 +190,7 @@ export const routeSubsystem: Subsystem = {
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? startProxy ?? { mode: 'system' },
         composedConfig: () => proxyMirror?.composedConfig(),
-        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, around: async (made, config, change) => { await bridgePriming.around(made as Session, config, change) } },
+        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, current: () => proxyMirror?.bridgeConfig(), around: async (made, config, change) => { await bridgePriming.around(made as Session, config, change) } },
         ...(startProxy === undefined ? {} : { startProxy }),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,
@@ -195,8 +198,9 @@ export const routeSubsystem: Subsystem = {
         embedPartition: embedPartitionFor,
         allContents: () => webContents.getAllWebContents(),
         onContentsCreated: (listener) => { app.on('web-contents-created', (_event, contents) => { listener(contents) }) },
-        // Ahead of the sheet that asks the person about a proxy's challenge, which must not see this one.
-        onLogin: (listener) => { app.prependListener('login', (event, _contents, _details, info, callback) => { listener(event, info, callback) }) }
+        // Ahead of the sheet that asks the person about a proxy's challenge, which must not see this one. The verifier host's own challenge is answered by `HOST_LOGIN` and goes no further.
+        onLogin: (listener) => { app.prependListener('login', (event, contents, details, info, callback) => { if (HOST_LOGIN.answer(contents, details, info, callback)) event.preventDefault(); else listener(event, info, callback) }) },
+        appRoad: noteHostRoad
       }
     })
     // Every session guards its own main frame: a website that belongs in another session, or a routed one in a session that is not tunnelled, is never loaded there.
@@ -423,6 +427,7 @@ export const routeSubsystem: Subsystem = {
     setReachRoute(routes.hub.routeFor)
     setReachIntegration({ through: (route, origin) => integrationFronts.reach.through(route, () => routes.hub.kindOf(origin), origin) })
     setRouteChallengeSource(routes.controller.challengeCredentials)
+    setHostLoginCredentials(hostFrontCredentials({ nameFront: integrationFronts.nameFrontCredentials, bridge: integrationFronts.bridgeCredentials, sharedFront: routes.hub.credentialsForPort }))
     beforeAppSessionServes(async (appSession, origin) => {
       try {
         await routes.controller.appSessionRegistered(origin, appSession)
