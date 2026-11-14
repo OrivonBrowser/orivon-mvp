@@ -1,6 +1,6 @@
 // The wallet popover under the toolbar's Wallet button, in the running shell: the account's three addresses, what each chain
-// holds and who vouched for it, a copy that puts main's own address on the clipboard, the Ethereum node row that leads to
-// Settings, the account that needs an OS keyring, a private window that shows one sentence and reads nothing, and the page of
+// holds and who vouched for it, a copy that puts main's own address on the clipboard, a Send button that opens the wallet
+// page's Send view, the Ethereum node row that leads to Settings, the account that needs an OS keyring, a private window that shows one sentence and reads nothing, and the page of
 // payments in progress, sized to its content and scrollable past the window. The Ethereum chain is a JSON-RPC fixture, which a light client could never prove, so its answer is never marked verified; the
 // Bitcoin chain is an Esplora fixture on loopback. The Account holds the published BIP-39 test phrase.
 // RUN THIS WITH:
@@ -99,6 +99,8 @@ it('shows the account\'s three addresses with what each chain holds, marks no fi
       // The account holds coins and has not been backed up.
       expect(await popover.locator('.backup').textContent()).toContain('Back up your account')
       expect(await popover.locator('[data-key="back-up"]').textContent()).toBe('Back up')
+      expect(await popover.locator('.head [data-key="send"]').textContent()).toBe('Send')
+      expect(await popover.locator('.head [data-key="open-wallet"]').textContent()).toBe('Open wallet')
       expect(await popover.locator('.networks').count()).toBe(0)
 
       await app.evaluate(({ clipboard }) => { clipboard.writeText('before') })
@@ -137,6 +139,43 @@ it('closes the popover on a second press of the button, and does not read again 
       const second = await openPopover(app, chrome)
       await balanceOf(second, 'bitcoin').and(second.locator('[data-state="ready"]')).waitFor({ timeout: 30_000 })
       expect(fixtures.esplora.requests.length).toBe(read)
+    } finally {
+      await closeElectron(app)
+    }
+  })
+}, QA_TEST_TIMEOUT_MS)
+
+/** Notes the address of every main-frame load any page of the browser starts from here on, a tab that does not exist yet included. */
+async function recordLoadStarts (app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ app: electronApp, webContents }) => {
+    const seen: string[] = []
+    ;(globalThis as unknown as { __loadStarts: string[] }).__loadStarts = seen
+    const watch = (contents: Electron.WebContents): void => {
+      contents.on('did-start-navigation', (details) => { if (details.isMainFrame && !details.isSameDocument) seen.push(details.url) })
+    }
+    for (const contents of webContents.getAllWebContents()) watch(contents)
+    electronApp.on('web-contents-created', (_event, contents) => { watch(contents) })
+  })
+}
+
+const loadStarts = async (app: ElectronApplication): Promise<string[]> =>
+  await app.evaluate(() => [...((globalThis as unknown as { __loadStarts?: string[] }).__loadStarts ?? [])])
+
+it('opens the wallet page at orivon://wallet/send in a tab of its own when Send is pressed, and closes the popover', async () => {
+  await withFixtures(async (fixtures) => {
+    const { app, chrome } = await launchShell({ env: chainEnv(fixtures) })
+    try {
+      const popover = await openPopover(app, chrome)
+      await popover.locator('.row[data-chain="nostr"]').waitFor()
+      await recordLoadStarts(app)
+      const walletTabs = (): number => app.windows().filter((window) => window.url().startsWith('orivon://wallet') && !window.isClosed()).length
+      expect(walletTabs()).toBe(0)
+      await popover.locator('.head [data-key="send"]').click()
+      expect(await waitFor(async () => (await loadStarts(app)).includes('orivon://wallet/send'), 20_000), 'a tab began to load orivon://wallet/send').toBe(true)
+      expect(await waitFor(() => walletTabs() === 1, 20_000)).toBe(true)
+      expect(await waitFor(() => popoverOf(app) === undefined)).toBe(true)
+      // Nothing the popover could write reaches the address: the one load it asked for is main's own address for the word.
+      expect((await loadStarts(app)).filter((address) => address.startsWith('orivon://wallet'))).toEqual(['orivon://wallet/send'])
     } finally {
       await closeElectron(app)
     }
@@ -201,6 +240,7 @@ it.skipIf(process.platform !== 'linux')('says the wallet needs an OS keyring whe
     expect(await popover.locator('.notice').textContent()).toBe('Your wallet needs an OS keyring. Orivon could not find one, so it did not create an account.')
     expect(await popover.locator('[data-key="import"]').textContent()).toBe('Import a recovery phrase')
     expect(await popover.locator('.row').count()).toBe(0)
+    expect(await popover.locator('[data-key="send"]').count()).toBe(0)
   } finally {
     await closeElectron(app)
   }
@@ -216,6 +256,7 @@ it('in a private window says only that the wallet is not available, tells how to
       expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_NOTICE)
       expect(await popover.locator('.hint').textContent()).toBe(PRIVATE_HINT)
       expect(await popover.locator('.row, .copy, .balance').count()).toBe(0)
+      expect(await popover.locator('[data-key="send"]').count()).toBe(0)
       expect(fixtures.esplora.requests).toEqual([])
       expect(fixtures.rpc.calls.filter((call) => call.method === 'eth_getBalance' || call.method === 'eth_getProof')).toEqual([])
     } finally {
@@ -232,6 +273,7 @@ it('in a private window where the Account is allowed says it works on sites ther
       expect(await popover.locator('.notice').textContent()).toBe(PRIVATE_ALLOWED)
       expect(await popover.locator('.hint').count()).toBe(0)
       expect(await popover.locator('.row, .copy, .balance').count()).toBe(0)
+      expect(await popover.locator('[data-key="send"]').count()).toBe(0)
       expect(fixtures.esplora.requests).toEqual([])
       expect(fixtures.rpc.calls.filter((call) => call.method === 'eth_getBalance' || call.method === 'eth_getProof')).toEqual([])
     } finally {
