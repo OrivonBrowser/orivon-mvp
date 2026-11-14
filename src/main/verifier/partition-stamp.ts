@@ -18,9 +18,20 @@ import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
 import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition, withRoute } from './partition.js'
+import type { DecisionGate } from './decision-gate.js'
 import { decisionOnSession } from './session-decision.js'
 import type { AskRouteOf } from './session-decision.js'
 import { isHandedToShell } from './shell-serves.js'
+
+let decisionGate: DecisionGate | undefined
+
+/** Called once at start by whoever runs the fronts: the first request of a session for a name waits for its front's decision, so that it is stamped like the rest. */
+export function setDecisionGate (gate: DecisionGate | undefined): void {
+  decisionGate = gate
+}
+
+/** Whether a front can decide `host`: the root-dot spelling and an empty label are refused by every front, so no decision ever follows them. */
+const canBeDecided = (host: string): boolean => !host.startsWith('.') && !host.endsWith('.') && !host.includes('..')
 
 /** Only a request whose host is on the integration path, read when the request is made: the table changes while the browser runs, and Electron fixes a
  * `{ urls }` filter when it is registered, so `verifiedHostFilter` below lets every https request in and this is the check the owner runs on each. One label
@@ -81,7 +92,9 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
     const host = new URL(details.url).hostname
     // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
     // every mark is stripped there, the page's and the loader's own, and none is set.
-    if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decisionOnSession(NAME_ROUTER, askRouteOf, target, host))) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
+    const decided = (): ReturnType<typeof decisionOnSession> => decisionOnSession(NAME_ROUTER, askRouteOf, target, host)
+    const decision = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? await decisionGate.settle(target, host, decided) : decided()
+    if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decision)) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame

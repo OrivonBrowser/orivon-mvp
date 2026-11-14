@@ -49,7 +49,7 @@ const NOTHING_HERE = 'Nothing here'
 /** A title no page of this spec has: a visit that is to fail waits for the sheet that says why. */
 const NO_PAGE = 'no page is shown'
 /** What the verifier says, as plain text, to a host it does not serve: the proof that a host under `.orivon` reached it. */
-const VERIFIER_REFUSAL = "this server answers only the names and addresses Orivon's protocols serve"
+const VERIFIER_ANSWER = 'No integration serves nothing:// addresses'
 /** The words a front's refusal of a root-dot spelling says, and the ones it must not: there is no tunnel in most of these computers. */
 const SPELLING_SENTENCE = 'Orivon opens this name itself'
 const TUNNEL_WORDS = 'The tunnel did not carry this page'
@@ -242,8 +242,8 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
 
         // A host under the protocols' own suffix goes to the verifier by the same road: it is answered by it, never looked up or sent out.
         const orivon = await visitFresh(app, chrome, 'https://nothing.orivon/', NO_PAGE)
-        const orivonSaid = await waitFor(async () => (await tabText(app, chrome)).includes(VERIFIER_REFUSAL), 20_000)
-        check(`a host under .orivon reaches the verifier, which says it serves no such name (${JSON.stringify(orivon)})`, orivonSaid)
+        const orivonSaid = await waitFor(async () => (await tabText(app, chrome)).includes(VERIFIER_ANSWER), 20_000)
+        check(`a host under .orivon reaches the verifier, which says no integration serves that scheme (${JSON.stringify(orivon)})`, orivonSaid)
         check(`and the computer's side never heard of it (${JSON.stringify(behind.heard('orivon'))})`, behind.heard('orivon').length === 0)
 
         // The listener refuses a root-dot spelling, and the sheet says so: no tunnel is involved, and none is named.
