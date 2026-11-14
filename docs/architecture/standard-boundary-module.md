@@ -308,6 +308,9 @@ rated" otherwise).
   refusal ends the call as it is, with one wording per code, so what a page reads never names a provider. A
   provider is told the module's code, so a profile reaches it as the module, and is handed only how deep the
   chain is, its deadline and a signal: never the site, whom the chain serves or the code the page asked for.
+  A function a standard says is answered by one provider alone (`NAMES_PAY_0_1.payTo`) goes to the first provider of its key and
+  no other: that provider's failure, timeout or an outcome that says not to ask it ends the call as `'unavailable'` or `'timeout'`,
+  and `orivon://report` counts the call that ended there.
 - **Keys.** For a keyed module the router reads the routing key of the call: the namespace of a name is its last
   label in lower case with a dot before it (`.eth`), a record type is itself. Only providers that declare that key are asked; a provider with
   no declared keys serves every key.
@@ -370,6 +373,8 @@ rated" otherwise).
   breaks the shape costs that integration a strike and is counted the same way, and the walk goes on to the next
   provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
+  A function may also have an argument the router refuses before any provider is asked, and an answer it rewrites: `NAMES_PAY_0_1.payTo` refuses a coin type
+  that is no coin a name can be paid on, and writes the account in its canonical text or refuses it `'invalid'` (`src/main/standards/call-rules.ts`).
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
   from outside and dropped on its own after the longest call a page may make.
