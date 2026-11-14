@@ -10,6 +10,7 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameGroup, NameRouter, NameRow, NameRowState } from '../../protocols/name-router.js'
 import { routableResolverRow } from '../integrations/registry-store.js'
 import type { ClaimSource } from './claim-source.js'
+import { mayAnswerAddress } from './name-row-code.js'
 import { claimAddressesFrom } from './scheme-claims.js'
 import type { RevocationOf } from '../integrations/registry-store.js'
 
@@ -36,6 +37,15 @@ function stateOf (entry: IntegrationEntry, source: NameRouterSource): NameRowSta
   if (source.revocationOf(entry) !== undefined) return 'revoked'
   if (entry.principal !== undefined && source.grants.stopped().has(entry.principal)) return 'stopped'
   return entry.state === 'off' ? 'off' : 'on'
+}
+
+/** Whether the row is known to be unable to answer with an address; a row that cannot be read for it is not, so an address answer is attributed to it rather than to no one. */
+function cannotAnswerAddress (entry: IntegrationEntry): boolean {
+  try {
+    return !mayAnswerAddress(entry)
+  } catch {
+    return false
+  }
 }
 
 const idOf = (entry: IntegrationEntry): unknown => {
@@ -67,7 +77,8 @@ export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: 
         continue
       }
       const rows = keyed.get(entry.key) ?? []
-      rows.push({ order: entry.order, row: { kind: isEngineRow(entry) ? 'engine' : 'integration', id: entry.id, state: stateOf(entry, source) } })
+      const engine = isEngineRow(entry)
+      rows.push({ order: entry.order, row: { kind: engine ? 'engine' : 'integration', id: entry.id, state: stateOf(entry, source), ...(engine || !cannotAnswerAddress(entry) ? {} : { noAddress: true as const }) } })
       keyed.set(entry.key, rows)
     } catch (error) {
       said(idOf(entry), `it could not be read (${error instanceof Error ? error.message : String(error)})`)

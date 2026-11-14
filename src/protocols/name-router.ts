@@ -17,6 +17,8 @@ export interface NameRow {
   readonly kind: 'integration' | 'engine'
   readonly id: string
   readonly state: NameRowState
+  /** The row cannot answer with an address (it provides no names code that lets a resolver do so, or the host's own resolvers answer for it), so an address answer is never put to it. Absent: it may have. */
+  readonly noAddress?: true
 }
 
 /** The rows of a namespace (`.orv`) or of `*`, every other name, in the person's order. */
@@ -34,6 +36,12 @@ export type NameDecision = 'content' | 'address' | 'engine'
  * others do.
  */
 export type DecisionRoute = TunnelRoute | undefined
+
+/** What the router holds of the answer to a host on a route: the decision, and the rows that could have given it when it was an address. */
+export interface HostAnswer {
+  readonly decision: NameDecision | undefined
+  readonly rows: readonly string[]
+}
 
 /** What a bug report holds of the router: the sets and a count, never a host. */
 export interface NameRouterSnapshot {
@@ -144,13 +152,13 @@ const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.s
 const rowsKey = (rows: ReadonlyMap<string, readonly NameRow[]>): string => JSON.stringify([...rows].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
 
 /** The integration rows of a group that are on and asked before the chain ends: those above the engine row, up to a row that is stopped or revoked, which ends it. */
-function askedRows (rows: readonly NameRow[]): string[] {
-  const asked: string[] = []
+function askedRows (rows: readonly NameRow[]): NameRow[] {
+  const asked: NameRow[] = []
   for (const row of rows) {
     if (row.state === 'off') continue
     if (row.kind === 'engine') break
     if (row.state !== 'on') break
-    asked.push(row.id)
+    asked.push(row)
   }
   return asked
 }
@@ -333,9 +341,9 @@ export class NameRouter {
   }
 
   /**
-   * The integration rows that answered `host` with an address on `route`: every row of its group that was on above the engine row when the front decided, since the
-   * answer does not say which of them gave it. One row when a group has one, and every one that could have when it has several. None for a host the front did not
-   * answer with an address, one never decided and one whose decision expired.
+   * The integration rows that answered `host` with an address on `route`: every row of its group that was on above the engine row when the front decided and could answer
+   * an address, since the answer does not say which of them gave it. One row when a group has one, and every one that could have when it has several. None for a host the
+   * front did not answer with an address, one never decided and one whose decision expired.
    */
   answeredBy (host: string, route: DecisionRoute): readonly string[] {
     const spelling = spell(host)
@@ -350,10 +358,18 @@ export class NameRouter {
     return [...held.answerers]
   }
 
+  /** The decision a front on `route` holds for `host` and the rows it names, read together and without renewing the decision. */
+  answerOf (host: string, route: DecisionRoute): HostAnswer {
+    return { decision: this.decisionOf(host, route), rows: this.answeredBy(host, route) }
+  }
+
+  /** The rows asked that can answer an address; when the group holds none that can by now, every row asked, so that an address answer is never attributed to no one. */
   #answerersOf (spelling: Spelling): readonly string[] {
     if (spelling.kind !== 'name') return []
     const domain = spelling.labels[spelling.labels.length - 1] ?? ''
-    return askedRows(this.#rows.get(domain) ?? this.#rows.get('*') ?? [])
+    const asked = askedRows(this.#rows.get(domain) ?? this.#rows.get('*') ?? [])
+    const capable = asked.filter((row) => row.noAddress !== true)
+    return (capable.length > 0 ? capable : asked).map((row) => row.id)
   }
 
   snapshot (): NameRouterSnapshot {

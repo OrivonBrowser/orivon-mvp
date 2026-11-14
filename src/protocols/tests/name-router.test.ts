@@ -3,6 +3,7 @@ import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter } from '../name-router.js'
 import type { NameGroup, NameRow } from '../name-router.js'
 
 const integration = (id: string, state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id, state })
+const contentOnly = (id: string, state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id, state, noAddress: true })
 const engine = (state: NameRow['state'] = 'on'): NameRow => ({ kind: 'engine', id: 'engine', state })
 const group = (key: string, ...rows: NameRow[]): NameGroup => ({ key, rows })
 
@@ -437,6 +438,47 @@ describe('the rows that answered an address', () => {
     router.record('example.org', 'address', undefined);
     (router.answeredBy('example.org', undefined) as string[]).push('forged')
     expect(router.answeredBy('example.org', undefined)).toEqual(['first'])
+  })
+
+  it('leave out a row that cannot answer an address, above or below one that can: it asked, and said it was not its name', () => {
+    const { router } = rig(group('.ox', contentOnly('content-first'), integration('address'), contentOnly('content-after'), engine()))
+    router.record('shop.ox', 'address', undefined)
+    expect(router.answeredBy('shop.ox', undefined)).toEqual(['address'])
+  })
+
+  it('name every row asked when none of them can answer an address by now, so that an address answer is never attributed to no one', () => {
+    const { router } = rig(group('.ox', integration('address'), engine()))
+    router.record('stale.ox', 'address', undefined)
+    router.setGroups([group('.ox', contentOnly('content-first'), contentOnly('content-second'), engine())])
+    router.record('shop.ox', 'address', undefined)
+    expect(router.answeredBy('shop.ox', undefined)).toEqual(['content-first', 'content-second'])
+    expect(router.answeredBy('stale.ox', undefined)).toEqual(['address'])
+  })
+
+  it('are the same in the group of every other name', () => {
+    const { router } = rig(group('*', contentOnly('content'), integration('address'), engine()))
+    router.record('example.org', 'address', undefined)
+    expect(router.answeredBy('example.org', undefined)).toEqual(['address'])
+  })
+})
+
+describe('the answer a front gave a host', () => {
+  it('holds the decision and the rows together, as the router holds them now', () => {
+    const { router } = rig(group('.ox', contentOnly('content'), integration('address'), engine()))
+    router.record('shop.ox', 'address', undefined)
+    router.record('page.ox', 'content', undefined)
+    expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: 'address', rows: ['address'] })
+    expect(router.answerOf('page.ox', undefined)).toEqual({ decision: 'content', rows: [] })
+    expect(router.answerOf('page.ox', 'nym')).toEqual({ decision: undefined, rows: [] })
+  })
+
+  it('is none once the decision expires, and reading it renews nothing', () => {
+    const { router, advance } = rig(group('.ox', integration('address'), engine()))
+    router.record('shop.ox', 'address', undefined)
+    advance(DECISION_TTL_MS - 1)
+    expect(router.answerOf('shop.ox', undefined).decision).toBe('address')
+    advance(1)
+    expect(router.answerOf('shop.ox', undefined)).toEqual({ decision: undefined, rows: [] })
   })
 })
 

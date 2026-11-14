@@ -280,6 +280,15 @@ export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'name'> | un
   return sourceCapFrom(loaded.name, levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const))
 }
 
+/** What the cap of a page that rests on an integration's answer this browser no longer holds calls its source. */
+export const UNHELD_ANSWER_SOURCE = 'an integration whose answer this browser no longer holds'
+
+/**
+ * What a page lends itself when it came through an integration's answer that nothing names any more: no more than a source nobody has rated lends, whichever integration
+ * gave the answer and whatever a provider may rate it, since the page cannot be held to a rating it has no integration for.
+ */
+export const unheldAnswerCap = (): SourceCap => sourceCapFrom(UNHELD_ANSWER_SOURCE, 'not rated')
+
 /**
  * What several integrations lend together, when the page came from one of them and the answer does not say which: the lowest of their caps, naming each, so that
  * no integration the page may rest on is rated higher than the page is shown. Pending while any of them is, and not rated when any of them is not.

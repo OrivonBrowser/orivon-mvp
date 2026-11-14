@@ -7,9 +7,11 @@
 // whatever script the system names, which can resolve it or send it anywhere. The table of top-level domains says which hosts those
 // are (`NAME_ROUTER`), including a domain whose row was revoked; the question is refused before any session is asked. A dial to an
 // address the chain gave is asked about the address, which the script cannot resolve, and a name the chain released to the engine is
-// asked by `systemProxyForEngineName`, whose name is Chromium's own.
+// asked by `systemProxyForEngineName`, whose name is Chromium's own. An app's own call is asked about a placeholder address in place of
+// such a name, so that it cannot tell which top-level domains the person's integrations take from a name nobody has.
 
 import { isIntegrationHost } from '../../protocols/integration-path-host.js'
+import { urlAboutAddress } from './front-addresses.js'
 
 type SystemProxyProbe = (url: string) => Promise<string>
 
@@ -45,5 +47,15 @@ export async function systemProxyForEngineName (url: string): Promise<string> {
   return await probe(url)
 }
 
-/** The question T20 asks for a net call of an app: a name on the integration path is refused, as it is for every asker. */
-export const systemProxyForApp = systemProxyFor
+/** An address of TEST-NET-1, which no table puts on the integration path and which no script of the system can resolve to a name. */
+const PLACEHOLDER_ADDRESS = '192.0.2.1'
+
+/**
+ * The question T20 asks for a net call of an app. A name on the integration path is asked about `PLACEHOLDER_ADDRESS`, so the answer is the one a name
+ * nobody has gets: an app holding every host would otherwise read the refusal of the first and the miss of the second, and learn which top-level domains the
+ * person's integrations take. The name never reaches a script of the system, and the call itself ends as a name that does not resolve (`chromium-resolver.ts`).
+ * A host-specific script may answer the placeholder otherwise than it would the name.
+ */
+export async function systemProxyForApp (url: string): Promise<string> {
+  return await systemProxyFor(namesIntegrationHost(url) ? urlAboutAddress(url, PLACEHOLDER_ADDRESS) : url)
+}

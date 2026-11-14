@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addressAnswerersFor, addressAnswerersOf } from '../address-answerers.js'
+import { addressAnswerersFor, addressAnswerersOf, unprovenAnswerFor, unprovenAnswerOf } from '../address-answerers.js'
 import type { AddressAnswererDeps } from '../address-answerers.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { DecisionRoute } from '../../../protocols/name-router.js'
@@ -12,12 +12,14 @@ function deps (over: Partial<AddressAnswererDeps> = {}): { deps: AddressAnswerer
   return {
     asked,
     deps: {
-      answeredBy: (host, route) => { asked.push({ host, route }); return [ROW] },
+      answerOf: (host, route) => { asked.push({ host, route }); return { decision: 'address', rows: [ROW] } },
+      onIntegrationPath: () => true,
       entries: () => [{ id: ROW, name: 'Web2 names' }, { id: OTHER, name: 'Other names' }],
       askRouteOf: () => ({ route: undefined }),
       profileFor: () => undefined,
       isApp: () => false,
       choiceOfContents: () => undefined,
+      shownAnswer: () => undefined,
       ...over
     }
   }
@@ -25,7 +27,7 @@ function deps (over: Partial<AddressAnswererDeps> = {}): { deps: AddressAnswerer
 
 describe('addressAnswerersOf', () => {
   it('names each row that answered the host, by the name the person reads it under', () => {
-    const { deps: d } = deps({ answeredBy: () => [ROW, OTHER] })
+    const { deps: d } = deps({ answerOf: () => ({ decision: 'address', rows: [ROW, OTHER] }) })
     expect(addressAnswerersOf(d)('https://www.example-web2.test')).toEqual([{ row: ROW, name: 'Web2 names' }, { row: OTHER, name: 'Other names' }])
   })
 
@@ -83,8 +85,73 @@ describe('addressAnswerersOf', () => {
   })
 
   it('names nothing when the router holds no address answer for the host', () => {
-    const { deps: d } = deps({ answeredBy: () => [] })
+    const { deps: d } = deps({ answerOf: () => ({ decision: undefined, rows: [] }) })
     expect(addressAnswerersOf(d)('https://www.example-web2.test')).toEqual([])
+  })
+})
+
+// The router forgets a decision after ten minutes, when another connection replaces it, and past its bound: a page that is still open is held to what answered it
+// when it loaded, never to what the router holds by the time the shield is asked.
+describe('addressAnswerersOf, for a page that stays open', () => {
+  const LAPSED = { decision: undefined, rows: [] } as const
+
+  it('keeps naming the rows that answered when the document was answered, after the router has forgotten the decision', () => {
+    const { deps: d, asked } = deps({ answerOf: () => LAPSED, shownAnswer: (id, origin) => id === 7 && origin === 'https://www.example-web2.test' ? { decision: 'address', rows: [ROW, OTHER] } : undefined })
+    expect(addressAnswerersOf(d)('https://www.example-web2.test', 7)).toEqual([{ row: ROW, name: 'Web2 names' }, { row: OTHER, name: 'Other names' }])
+    expect(asked).toEqual([])
+  })
+
+  it('keeps them when another connection has since replaced the decision with one for content', () => {
+    const { deps: d } = deps({ answerOf: () => ({ decision: 'content', rows: [] }), shownAnswer: () => ({ decision: 'address', rows: [ROW] }) })
+    expect(addressAnswerersOf(d)('https://www.example-web2.test', 7)).toEqual([{ row: ROW, name: 'Web2 names' }])
+  })
+
+  it('names nobody for a document that was not answered with an address, whatever the router holds now for its host', () => {
+    const { deps: d } = deps({ shownAnswer: () => ({ decision: 'content', rows: [] }) })
+    expect(addressAnswerersOf(d)('https://www.example-web2.test', 7)).toEqual([])
+  })
+
+  it('asks the router when nothing was noted for the document, and when no tab is named', () => {
+    const { deps: d, asked } = deps()
+    expect(addressAnswerersOf(d)('https://www.example-web2.test', 7)).toEqual([{ row: ROW, name: 'Web2 names' }])
+    expect(addressAnswerersOf(d)('https://www.example-web2.test')).toEqual([{ row: ROW, name: 'Web2 names' }])
+    expect(asked).toHaveLength(2)
+  })
+
+  it('names nothing noted for an installed app', () => {
+    const { deps: d } = deps({ isApp: () => true, shownAnswer: () => ({ decision: 'address', rows: [ROW] }) })
+    expect(addressAnswerersOf(d)('https://www.example-web2.test', 7)).toEqual([])
+  })
+})
+
+describe('unprovenAnswerOf', () => {
+  const ADDRESS_UNNAMED = { decision: 'address', rows: [] } as const
+  const UNDECIDED = { decision: undefined, rows: [] } as const
+
+  it('says an address answer that names no row is `address`, whether the router holds it still or the document noted it', () => {
+    expect(unprovenAnswerOf(deps({ answerOf: () => ADDRESS_UNNAMED }).deps)('https://www.example-web2.test')).toBe('address')
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED, shownAnswer: () => ADDRESS_UNNAMED }).deps)('https://www.example-web2.test', 7)).toBe('address')
+  })
+
+  it('says a host of the integration path that no decision stands for is `undecided`: a page with nothing to say how it loaded', () => {
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED }).deps)('https://www.example-web2.test')).toBe('undecided')
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED, shownAnswer: () => UNDECIDED }).deps)('https://www.example-web2.test', 7)).toBe('undecided')
+  })
+
+  it('says nothing for a host the path does not take', () => {
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED, onIntegrationPath: () => false }).deps)('https://www.example-web2.test')).toBeUndefined()
+  })
+
+  it('says nothing when a row is named, or when the front decided content or the engine', () => {
+    expect(unprovenAnswerOf(deps().deps)('https://www.example-web2.test')).toBeUndefined()
+    for (const decision of ['content', 'engine'] as const) expect(unprovenAnswerOf(deps({ answerOf: () => ({ decision, rows: [] }) }).deps)('https://www.example-web2.test')).toBeUndefined()
+  })
+
+  it('says nothing for an installed app, a tab that chose to go direct, an origin that is no web host and a page whose front decides no host', () => {
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED, isApp: () => true }).deps)('https://www.example-web2.test')).toBeUndefined()
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED, choiceOfContents: () => 'direct' }).deps)('https://www.example-web2.test', 7)).toBeUndefined()
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED }).deps)('orivon://settings')).toBeUndefined()
+    expect(unprovenAnswerOf(deps({ answerOf: () => UNDECIDED, askRouteOf: () => undefined }).deps)('https://www.example-web2.test')).toBeUndefined()
   })
 })
 
@@ -101,6 +168,20 @@ describe('addressAnswerersFor, over the browser\'s router and routes', () => {
       NAME_ROUTER.record(HOST, 'address', undefined)
       expect(addressAnswerersFor(ctx(false, [{ id: ROW, name: 'Web2 names' }]))(`https://${HOST}`)).toEqual([{ row: ROW, name: 'Web2 names' }])
       expect(addressAnswerersFor(ctx(false, [{ id: ROW, name: 'Web2 names' }]))('https://www.other-web2.test')).toEqual([])
+    } finally {
+      NAME_ROUTER.setGroups([])
+    }
+  })
+
+  it('reads what the document noted when it is given the notes, and the router when it is not', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: ROW, state: 'on' }, { kind: 'engine', id: 'chromium', state: 'on' }] }])
+    try {
+      const entries = [{ id: ROW, name: 'Web2 names' }]
+      const noted = (id: number, origin: string): { decision: 'address', rows: string[] } | undefined => id === 7 && origin === `https://${HOST}` ? { decision: 'address', rows: [ROW] } : undefined
+      expect(addressAnswerersFor(ctx(false, entries), noted)(`https://${HOST}`, 7)).toEqual([{ row: ROW, name: 'Web2 names' }])
+      expect(addressAnswerersFor(ctx(false, entries))(`https://${HOST}`, 7)).toEqual([])
+      expect(unprovenAnswerFor(ctx(false, entries), noted)(`https://${HOST}`, 7)).toBeUndefined()
+      expect(unprovenAnswerFor(ctx(false, entries))(`https://${HOST}`, 7)).toBe('undecided')
     } finally {
       NAME_ROUTER.setGroups([])
     }

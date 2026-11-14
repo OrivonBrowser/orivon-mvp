@@ -5,6 +5,8 @@
 // for the global below in the output. Reachable only from Node code already running in this process (Playwright's evaluate()), never from a renderer.
 
 import type { NameOutcome } from '../../protocols/name-outcome.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import type { DecisionRoute, NameDecision } from '../../protocols/name-router.js'
 import { frontReadings } from './integration-counts.js'
 import type { FrontReading } from './integration-counts.js'
 import type { IntegrationShared } from './integration-opener.js'
@@ -38,6 +40,8 @@ export interface FrontEndpointsSeam {
   readonly readings: () => readonly FrontReading[]
   /** The questions the fronts put to the verifier host since this run began, oldest first, and what each was answered. */
   readonly outcomes: () => readonly OutcomeAsked[]
+  /** Records `decision` for `host` on `route` in the name router, as the front does when it answers a connection: the way another connection's answer replaces the one a page was loaded under. */
+  readonly decide: (host: string, decision: NameDecision, route: DecisionRoute) => void
 }
 
 declare global {
@@ -75,6 +79,7 @@ export function installFrontEndpointsSeam (fronts: { readonly name: () => FrontE
     bridge: () => endpointOf(fronts.bridge()),
     tunnel: async (origin) => await fronts.tunnel(origin).then(endpointOf, () => undefined),
     readings: frontReadings,
-    outcomes: () => [...asked]
+    outcomes: () => [...asked],
+    decide: (host, decision, route) => { NAME_ROUTER.record(host, decision, route) }
   }
 }
