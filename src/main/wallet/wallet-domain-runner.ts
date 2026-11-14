@@ -15,6 +15,8 @@ import { forgetServed, sitesServedBy } from './account-connections.js'
 import { accountKeyPinsOf } from './account-key-pins.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
 import { sendAnswererOf } from './send-answerer.js'
+import { seatedSendBook } from './send-book-seat.js'
+import { ownSends } from './send-door.js'
 import { fromLineOf } from './send-from.js'
 import { createSendLookups } from './send-lookups.js'
 import { createSendStats } from './send-stats.js'
@@ -62,11 +64,16 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
   })
   return {
     testNetworks: () => services.settings.get('developer.ethTestnets'),
+    ethereumChain: async () => await ownSends()?.ethereumChain() ?? null,
     from: async (code) => {
       const service = seatedWalletService()
       return service === undefined ? undefined : await fromLineOf({ service, triage: wallet.triage }, code)
     },
     lookups,
+    book: seatedSendBook,
+    door: ownSends,
+    now: Date.now,
+    counts: stats,
     pageGone: (contents, then) => { contents.once('destroyed', then) }
   }
 }

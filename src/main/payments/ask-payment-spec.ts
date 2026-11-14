@@ -6,7 +6,9 @@ import type { ProviderLook } from '../../trust/provider-look.js'
 import type { ScoreLevel } from '../../trust/website-level.js'
 import type { ConfirmSpec } from '../shell/confirm-sheet/confirm-spec.js'
 import type { PaymentFrame } from '../shell/confirm-sheet/payment-body.js'
+import type { OwnSendFacts } from '../wallet/send-door.js'
 import type { PayOffer } from './pay-offer.js'
+import { OWN_SEND_ASKER, ownSendChips, ownSendRows } from './own-send-sheet.js'
 import { priceWords } from './payment-routes.js'
 
 const lightningOnly = (offer: PayOffer): boolean => offer.amount.unit === 'BTC' && offer.accepts.length > 0 && offer.accepts.every((accept) => sameAsset(accept.asset, LIGHTNING))
@@ -18,14 +20,27 @@ function groupedSats (value: string): string {
   return sats.toString().replace(/\B(?=(\d{3})+$)/g, ',')
 }
 
-/** The spec the sheet is asked with: who asks (named as the address bar spells the site; the payment itself stays under `origin`) and for how much (read by the browser, not by the page), whether the page's files were checked, and the frame of the rows. */
-export function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string, readonly look?: ProviderLook }, offer: PayOffer, unprotected: boolean, frame: PaymentFrame): ConfirmSpec {
+/** The spec the sheet is asked with (a send made in the wallet is named as the person's own, with the rows main wrote for it): who asks (named as the address bar spells the site; the payment itself stays under `origin`) and for how much (read by the browser, not by the page), whether the page's files were checked, and the frame of the rows. */
+export function specOf (origin: string, site: { readonly level: ScoreLevel | null, readonly provider?: string, readonly look?: ProviderLook }, offer: PayOffer, unprotected: boolean, frame: PaymentFrame, own?: OwnSendFacts): ConfirmSpec {
   const amount = priceWords(offer.amount.value, offer.amount.unit)
+  const amountRow = { label: 'Amount', value: amount }
   const rows = [
-    { label: 'Amount', value: amount },
+    amountRow,
     ...(offer.reference === undefined ? [] : [{ label: 'The page says', value: offer.reference, payload: true }]),
     ...(offer.deadlineAt === undefined ? [] : [{ label: 'Pay by', value: new Date(offer.deadlineAt).toISOString(), payload: true }])
   ]
+  if (own !== undefined) {
+    return {
+      asker: { kind: 'internal', label: OWN_SEND_ASKER },
+      verb: `send ${amount}`,
+      code: 'PAY_0_1',
+      facts: { headline: `Send ${amount}`, rows: [amountRow, ...ownSendRows(own)], chips: ownSendChips(own) },
+      operationScore: frame.operationScore,
+      risk: frame.risk,
+      body: frame.body,
+      confirmLabel: frame.confirmLabel
+    }
+  }
   return {
     asker: { kind: 'site', origin: BUILTIN_ADDRESSES.displayOrigin(origin), scoreLevel: site.level, ...(site.provider === undefined ? {} : { provider: site.provider }), ...(site.look === undefined ? {} : { look: site.look }) },
     verb: lightningOnly(offer) ? `pay ${groupedSats(offer.amount.value)} sats (Lightning)` : `pay ${amount}`,

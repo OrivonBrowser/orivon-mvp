@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AccountRefusal, KeyResult, SignResult } from '../../../wallet/account.js'
 import { NOT_RATED } from '../../../trust/operation-mix.js'
-import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
 import type { ProviderContext } from '../../standards/standard-router.js'
 import { confirmed, readRequest } from '../sign-flow.js'
 import type { SignFlowDeps, SignJob, Work } from '../sign-flow.js'
@@ -42,7 +42,7 @@ function rig (held: Held = 'same'): Rig {
   const controller = new AbortController()
   let settle: (answer: ConfirmAnswer) => void = () => {}
   const answer = new Promise<ConfirmAnswer>((resolve) => { settle = resolve })
-  const failed = vi.fn(async (_words: string): Promise<void> => { events.push('failed') })
+  const failed = vi.fn(async (_words: string, _kind?: FailureKind): Promise<void> => { events.push('failed') })
   const note = vi.fn((words: string): void => { events.push(`note:${words}`) })
   const sheet = { answer, failed, note, finish: () => { events.push('finish') } }
   const operate = vi.fn(async (): Promise<SignResult> => { events.push('operate'); return { ok: true, signature: SIGNATURE } })
@@ -124,6 +124,21 @@ describe('a signature with no recheck', () => {
   })
 })
 
+describe('the sheet told a failure', () => {
+  it('says what the Account could not do with no kind, so the sheet puts the Account first, and the setup refusal likewise', async () => {
+    const test = rig()
+    test.settle('confirm')
+    const code = await codeOf(confirmed(test.deps, test.work(undefined, { act: async () => ({ ok: false, reason: 'rejected' as AccountRefusal }) })))
+    expect(code).toBe('denied')
+    expect(test.failed).toHaveBeenCalledTimes(1)
+    expect(test.failed.mock.calls[0]).toHaveLength(1)
+    const setup = rig('needs-setup')
+    setup.settle('confirm')
+    await codeOf(confirmed(setup.deps, setup.work()))
+    expect(setup.failed.mock.calls[0]).toHaveLength(1)
+  })
+})
+
 describe('a signature with a recheck', () => {
   it('lets the key sign once when the recheck answers nothing, and asks the recheck once, with the call\'s own signal', async () => {
     const test = rig()
@@ -143,7 +158,7 @@ describe('a signature with a recheck', () => {
     const code = await codeOf(confirmed(test.deps, test.work(async () => WORDS)))
     expect(code).toBe('denied')
     expect(test.failed).toHaveBeenCalledTimes(1)
-    expect(test.failed).toHaveBeenCalledWith(WORDS)
+    expect(test.failed).toHaveBeenCalledWith(WORDS, 'browser')
     expect(test.operate).not.toHaveBeenCalled()
     expect(test.logged).toEqual(['failed'])
   })
@@ -157,6 +172,7 @@ describe('a signature with a recheck', () => {
     const words = String(test.failed.mock.calls[0]?.[0])
     expect(words).toMatch(/nothing was sent/i)
     expect(words).not.toContain('resolver dropped')
+    expect(test.failed.mock.calls[0]?.[1]).toBe('browser')
     expect(test.operate).not.toHaveBeenCalled()
   })
 
@@ -234,6 +250,7 @@ describe('a send that is still held, asked after the name was read again', () =>
     expect(test.operate).not.toHaveBeenCalled()
     expect(test.failed).toHaveBeenCalledTimes(1)
     expect(String(test.failed.mock.calls[0]?.[0])).toMatch(/nothing was sent/i)
+    expect(test.failed.mock.calls[0]?.[1]).toBe('browser')
     expect(test.logged).toEqual(['failed'])
   })
 

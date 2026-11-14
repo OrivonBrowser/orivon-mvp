@@ -20,7 +20,7 @@ import { describeBuiltins } from '../../integrations/builtins/index.js'
 import { profile } from '../../integrations/tests/support.js'
 import type { AnchorCaller, AnchoredConfirmation } from '../../shell/confirm-sheet/confirm-anchor.js'
 import type { Confirmation } from '../../shell/confirm-sheet/ask-confirmation.js'
-import type { ConfirmAnswer, ConfirmSpec } from '../../shell/confirm-sheet/confirm-spec.js'
+import type { ConfirmAnswer, ConfirmSpec, FailureKind } from '../../shell/confirm-sheet/confirm-spec.js'
 import { MNEMONIC_ACCOUNT_ID } from '../builtins.js'
 import { createWalletCoreProviders, createWalletProviders } from '../code-providers.js'
 import type { WalletProvidersDeps } from '../code-providers.js'
@@ -62,6 +62,8 @@ export interface OpenSheet {
   readonly anchored: AnchorCaller | undefined
   readonly spec: ConfirmSpec
   readonly failures: string[]
+  /** The kind each failure came with, in the order of `failures`; none for a failure of the Account. */
+  readonly failureKinds: Array<FailureKind | undefined>
   /** The lines the wallet put under the sheet while it waited after Confirm. */
   readonly notes: string[]
   /** Whether the sheet was opened as one a payment itself asks for. */
@@ -151,12 +153,12 @@ export async function walletFixture (options: FixtureOptions = {}) {
   const open = (contents: unknown, anchored: AnchorCaller | undefined, spec: ConfirmSpec, signal?: AbortSignal, ofPayment = false): Confirmation & AnchoredConfirmation => {
     let settle: (answer: ConfirmAnswer) => void = () => {}
     const answer = new Promise<ConfirmAnswer>((resolve) => { settle = resolve })
-    const sheet: OpenSheet = { contents, anchored, spec, failures: [], notes: [], ofPayment, finished: 0, answer: (given) => { settle(given) } }
+    const sheet: OpenSheet = { contents, anchored, spec, failures: [], failureKinds: [], notes: [], ofPayment, finished: 0, answer: (given) => { settle(given) } }
     sheets.push(sheet)
     // A sheet that ignored the abort would still hand the call a Confirm; the wallet must not sign for it.
     signal?.addEventListener('abort', () => { if (!auto.ignoreAbort) settle('cancelled') }, { once: true })
     if (auto.answer !== undefined) setTimeout(() => { sheet.answer(auto.answer as ConfirmAnswer) }, 0)
-    return { answer, failed: async (reason) => { sheet.failures.push(reason) }, note: (words) => { sheet.notes.push(words) }, finish: () => { sheet.finished += 1; if (!auto.ignoreAbort) settle('cancelled') } }
+    return { answer, failed: async (reason, kind) => { sheet.failures.push(reason); sheet.failureKinds.push(kind) }, note: (words) => { sheet.notes.push(words) }, finish: () => { sheet.finished += 1; if (!auto.ignoreAbort) settle('cancelled') } }
   }
 
   const scores = new Map<string, number>()

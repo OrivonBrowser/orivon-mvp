@@ -2,6 +2,8 @@ import { EventEmitter } from 'node:events'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DOUBLE_PRESS_MS, GUARD_MS } from '../../question/question-spec.js'
 import { MIN_SECOND_PRESS_MS } from '../confirm-gate.js'
+import { cleanConfirmSpec } from '../confirm-spec.js'
+import type { ConfirmSpec } from '../confirm-spec.js'
 import { SPEC } from './confirm-support.js'
 
 vi.mock('../../../overlays/tab-slots.js', () => ({ slotClosed: vi.fn() }))
@@ -322,6 +324,17 @@ describe('after Confirm', () => {
     expect(closes).toHaveLength(1)
   })
 
+  it('tells the page the kind of a failure as a fixed word, draws it again with that kind, and a later phase carries none', () => {
+    const made = ready({ ...SPEC, risk: 'low' })
+    made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
+    setConfirmationPhase(made.id, 'failed', 'Nothing was sent.', undefined, 'browser')
+    expect(made.overlaySent.at(-1)).toEqual({ type: 'phase', phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' })
+    made.handler.closed?.('tab-switch')
+    expect(made.handler.show?.({ id: made.id })).toMatchObject({ phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' })
+    setConfirmationPhase(made.id, 'failed', 'No device')
+    expect(made.handler.show?.({ id: made.id })).not.toHaveProperty('failureKind')
+  })
+
   it('shows a sheet that was hidden and comes back in the phase it was left in', () => {
     const made = ready({ ...SPEC, risk: 'low' })
     made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
@@ -369,7 +382,7 @@ describe('a payment sheet: the rows are main\'s and a press names one', () => {
   const row = (id: string, broken?: string) => ({ id, number: 1, account: undefined, path: 'ETH -> USDC', to: '0x22..22', toFull: '0x22', score: 'L4', fee: 'fee none', time: 'about 1 min', broken, legs: [] })
 
   /** A control with two rows: r1 payable and selected, r2 dimmed until the rule is set aside. */
-  function paying () {
+  function paying (facts?: ConfirmSpec['facts']) {
     const state = { selected: 'r1', waived: false, pays: [] as string[], moves: [] as string[] }
     const control = {
       frame: () => ({
@@ -389,8 +402,8 @@ describe('a payment sheet: the rows are main\'s and a press names one', () => {
     const window = { window: base, overlays: { send: () => {} } }
     const answers: string[] = []
     const handler = createConfirmSheet(() => clock.at)({ window, services: {}, send: (event: unknown) => { sent.push(event) }, close: () => { closes.push(clock.at) } } as never)
-    const id = holdConfirmation(window as never, { ...SPEC, risk: 'medium', body: control.frame().body }, (answer) => { answers.push(answer) }, control)
-    const view = handler.show?.({ id }) as { body: { selected: string }, confirmLabel: string, doublePress: boolean }
+    const id = holdConfirmation(window as never, { ...SPEC, ...(facts === undefined ? {} : { facts }), risk: 'medium', body: control.frame().body }, (answer) => { answers.push(answer) }, control)
+    const view = handler.show?.({ id }) as { body: { selected: string }, confirmLabel: string, doublePress: boolean, facts: ConfirmSpec['facts'] }
     handler.request({ type: 'drawn', id })
     advance(GUARD_MS)
     return { handler, id, view, sent, answers, state, closes }
@@ -401,6 +414,13 @@ describe('a payment sheet: the rows are main\'s and a press names one', () => {
     expect(view.body.selected).toBe('r1')
     expect(view.confirmLabel).toBe('Pay with 1')
     expect(view.doublePress).toBe(false)
+  })
+
+  it('keeps a row the browser marked as its own a shell row under a label of its own, the facts having been cleaned when the sheet was asked', () => {
+    const asked = cleanConfirmSpec({ ...SPEC, facts: { headline: 'Send 1 ETH', rows: [{ label: 'Amount', value: '1 ETH' }, { label: 'Account', value: '0x2222222222222222222222222222222222222222', shell: true }, { label: 'Order', value: 'asked by the page' }], chips: [] } })
+    const { view } = paying(asked.facts)
+    expect(view.facts.rows).toEqual(asked.facts.rows)
+    expect(view.facts.rows.filter((row) => row.payload !== true).map((row) => row.label)).toEqual(['Amount', 'Account'])
   })
 
   it('pays the row it names, after the guard, with one press for a payment whose rules are all kept', () => {

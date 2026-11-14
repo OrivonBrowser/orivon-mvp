@@ -18,6 +18,7 @@ import { answerQuestion, readQuestion, waitQuestion } from '../support/question-
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { grantCode } from '../integrations/code-support.js'
+import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 
 const TEST_PHRASE = 'test test test test test test test test test test test junk'
 const PHRASE_B = 'legal winner thank year wave sausage worth useful legal winner thank yellow'
@@ -545,8 +546,12 @@ it('keeps every word of a phrase out of the log and the report, whether an impor
   }
 }, QA_TEST_TIMEOUT_MS * 2)
 
+/** What points the browser's Ethereum at a chain served here, as the specs of the payments do. */
+const ethereumAt = (url: string): Record<string, string> => ({ ORIVON_TEST_ETH_FIXTURES: JSON.stringify({}), ORIVON_TEST_ETH_RPC: url })
+
 it('answers the send form from main: the assets, the lines it pays from, a typed address held under an id and a name nothing serves, and the report counts them without the words', async () => {
-  const { app, chrome } = await launchShell({ env: FAKE_KEYRING })
+  const rpc = await startEthRpcFixture()
+  const { app, chrome } = await launchShell({ env: { ...FAKE_KEYRING, ...ethereumAt(rpc.url) } })
   try {
     const page = await openWallet(app, chrome)
     const context = await ask(page, { type: 'send.context' })
@@ -574,6 +579,22 @@ it('answers the send form from main: the assets, the lines it pays from, a typed
     // The log names the sends by their number in this launch and says how they ended, and the report holds neither the name nor the account.
     expect(JSON.stringify(shown.log)).toContain('[wallet] send #2: unavailable')
     expect(`${text}\n${mainOutput(app)}`).not.toMatch(/shop\.nothing|f39fd6e51aad88f6f4ce6ab8827279cfffb92266/i)
+  } finally {
+    await closeElectron(app)
+    await rpc.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 2)
+
+it('offers the send form Bitcoin alone while the browser\'s Ethereum cannot be read, and refuses an Ethereum asset by its fixed words', async () => {
+  const unreachable = await startEthRpcFixture()
+  const { url } = unreachable
+  await unreachable.close()
+  const { app, chrome } = await launchShell({ env: { ...FAKE_KEYRING, ...ethereumAt(url) } })
+  try {
+    const page = await openWallet(app, chrome)
+    const context = await ask(page, { type: 'send.context' })
+    expect((context['assets'] as Array<{ id: string }>).map((asset) => asset.id)).toEqual(['BTC'])
+    expect(await ask(page, { type: 'send.lookup', text: HARDHAT_0, asset: 'ETH' })).toEqual({ ok: false, reason: 'invalid-request' })
   } finally {
     await closeElectron(app)
   }
