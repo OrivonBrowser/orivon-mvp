@@ -23,6 +23,9 @@ class FakeWorker {
   terminate (): void {}
 }
 
+/** The surface of a host whose network holds exactly `servers`. */
+const heldServers = (...servers: string[]): Parameters<typeof ethstorageOf>[0] => ({ net: { servers } as unknown as NonNullable<Parameters<typeof ethstorageOf>[0]['net']> })
+
 const piece = bytesOf(900, 4)
 const directory = stored([piece])
 
@@ -38,9 +41,12 @@ function stubPage (asked: string[]): void {
 }
 
 describe('EthStorage in the hidden page', () => {
-  it('reads a network as EthStorage\'s server because the declaration names no other server', () => {
-    expect((WEB3_DECLARATION.net ?? []).map((need) => need.server)).toEqual([ETHSTORAGE_HOST])
-    expect(ethstorageOf({ net: {} as never }).enabled()).toBe(true)
+  it('follows the servers its host holds: on when EthStorage\'s server is among them, off for a network that holds only another server or none', () => {
+    expect((WEB3_DECLARATION.net ?? []).map((need) => need.server)).toContain(ETHSTORAGE_HOST)
+    expect(ethstorageOf(heldServers(ETHSTORAGE_HOST)).enabled()).toBe(true)
+    expect(ethstorageOf(heldServers('index.example:443', ETHSTORAGE_HOST)).enabled()).toBe(true)
+    expect(ethstorageOf(heldServers('index.example:443')).enabled()).toBe(false)
+    expect(ethstorageOf({ net: {} as never }).enabled()).toBe(false)
     expect(ethstorageOf({}).enabled()).toBe(false)
   })
 
@@ -54,11 +60,10 @@ describe('EthStorage in the hidden page', () => {
     expect(FakeWorker.started).toEqual([])
   })
 
-  it('is on when the integration holds the network, asks the one server the pieces, and starts its worker from the bundle\'s own file', async () => {
+  it('is on when the integration holds EthStorage\'s server, asks it the pieces, and starts its worker from the bundle\'s own file', async () => {
     const asked: string[] = []
     stubPage(asked)
-    const net = {} as NonNullable<Parameters<typeof ethstorageOf>[0]['net']>
-    const one = ethstorageOf({ net })
+    const one = ethstorageOf(heldServers(ETHSTORAGE_HOST))
     expect(one.enabled()).toBe(true)
     const held = pieceHash(piece, quickCommit).subarray(0, 24)
     expect(await one.piece({ address: STORE, name: new TextEncoder().encode('index.html'), chunk: 0, held }, new AbortController().signal)).toEqual(piece)
@@ -98,10 +103,10 @@ describe('a web3:// page whose file is kept in EthStorage', () => {
     expect((await (await opened()).read()).status).toBe(501)
   })
 
-  it('is served, each piece checked, when the integration holds the network', async () => {
+  it('is served, each piece checked, when the integration holds EthStorage\'s server', async () => {
     const asked: string[] = []
     stubPage(asked)
-    const one = ethstorageOf({ net: {} as NonNullable<Parameters<typeof ethstorageOf>[0]['net']> })
+    const one = ethstorageOf(heldServers(ETHSTORAGE_HOST))
     const answer = await (await opened(one)).read()
     expect(answer.status).toBe(200)
     expect(answer.bytes).toEqual(piece)

@@ -39,17 +39,21 @@ export function holdsEgress (integrations: Held, principal: Principal): boolean 
   return egressReach(integrations, principal) !== undefined
 }
 
+const keyOf = (reach: EgressReach | undefined): string => reach === undefined ? 'none' : reach.servers === undefined ? 'type' : `servers:${[...reach.servers].sort().join(',')}`
+
 /** One word for the reach held, equal for equal reaches whatever order the switches were turned in: a change of it ends the sockets opened under the old one. */
 export function egressReachKey (integrations: Held, principal: Principal): string {
-  const reach = egressReach(integrations, principal)
-  if (reach === undefined) return 'none'
-  return reach.servers === undefined ? 'type' : `servers:${[...reach.servers].sort().join(',')}`
+  return keyOf(egressReach(integrations, principal))
 }
 
-/** What a host is started with: whether it is given `window.orivonIntegration.net`, and the key of the reach that gave it, kept to tell later whether the reach moved. */
-export function hostEgress (integrations: Held, principal: Principal): { readonly egress: boolean, readonly reach: string } {
-  const reach = egressReachKey(integrations, principal)
-  return { egress: reach !== 'none', reach }
+/**
+ * What a host is started with: whether it is given `window.orivonIntegration.net`, the key of the reach that gave it, kept to tell later whether the reach
+ * moved, and the servers it holds when its declaration lists them, which the host reads as `net.servers`. All three come from one reading of the record,
+ * so the list a host is told and the key that ends it when it moves are the same fact.
+ */
+export function hostEgress (integrations: Held, principal: Principal): { readonly egress: boolean, readonly reach: string, readonly servers?: readonly string[] } {
+  const held = egressReach(integrations, principal)
+  return { egress: held !== undefined, reach: keyOf(held), ...(held?.servers === undefined ? {} : { servers: held.servers }) }
 }
 
 /**
