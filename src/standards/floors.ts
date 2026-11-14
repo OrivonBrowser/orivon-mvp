@@ -15,7 +15,8 @@ export const SECTIONS = [
   'data-gathering',
   'score',
   'integration-list',
-  'resource-sharing'
+  'resource-sharing',
+  'protocol'
 ] as const
 
 export type Section = typeof SECTIONS[number]
@@ -41,7 +42,8 @@ const FLOORS: Record<Section, RiskFloor> = {
   'data-gathering': { floor: 2, confirmEachCall: false },
   score: { floor: 2, confirmEachCall: false },
   'integration-list': { floor: 10, confirmEachCall: false },
-  'resource-sharing': { floor: 4, confirmEachCall: false }
+  'resource-sharing': { floor: 4, confirmEachCall: false },
+  protocol: { floor: 6, confirmEachCall: false }
 }
 for (const section of SECTIONS) Object.freeze(FLOORS[section])
 
@@ -72,6 +74,7 @@ export function requiresCallConfirmation (section: Section, effect: string): boo
  *   (EIP-3668) gateway, so a name the model chose is never sent to a server the name's owner picked.
  * - `addresses`, `crypto-access`: what the agent learns is an address or a yes, and an address is no secret from the model the person chose.
  * - `integration-list`: it shows what is installed, and the grant already carries the highest risk the table has.
+ * - `protocol`: the group is the browser's alone, so no agent reaches it; were one to, what comes back is an integration's word for the pages of an address, so it is gated.
  */
 export type AgentFloor = 'free' | 'own-sheet' | 'gate'
 
@@ -86,7 +89,8 @@ const AGENT: Record<Section, AgentFloor> = {
   'data-gathering': 'free',
   score: 'free',
   'integration-list': 'free',
-  'resource-sharing': 'gate'
+  'resource-sharing': 'gate',
+  protocol: 'gate'
 }
 
 export const AGENT_FLOORS: Readonly<Record<Section, AgentFloor>> = Object.freeze(AGENT)

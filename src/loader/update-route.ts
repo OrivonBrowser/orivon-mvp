@@ -178,6 +178,25 @@ function newDeviceFilter (old: Integration, declaration: Integration): boolean {
   return declaration.hid.some((filter) => !was.has(hidFilterToPattern(filter)))
 }
 
+/**
+ * The servers `declaration` names as a protocol that `old` did not name, or named only as optional while it now requires them. A protocol that named no
+ * list reached any public server, so a list it now names narrows its reach and is no widening: nothing is new in it.
+ */
+function newServers (old: Integration, declaration: Integration): readonly string[] {
+  if (declaration.type !== 'protocol') return []
+  if (old.type === 'protocol' && old.net === undefined) return []
+  const was = old.type === 'protocol' ? old.net ?? [] : []
+  return (declaration.net ?? []).filter((need) => {
+    const prior = was.find((each) => each.server === need.server)
+    return prior === undefined || (prior.optional === true && need.optional !== true)
+  }).map((need) => need.server)
+}
+
+/** A protocol that listed the servers it reaches (even an empty list) and now lists none: its sockets now reach every public server. */
+function dropsServerList (old: Integration, declaration: Integration): boolean {
+  return old.type === 'protocol' && declaration.type === 'protocol' && old.net !== undefined && declaration.net === undefined
+}
+
 /** Stands for a score provider that omits `outputs`, which the format reads as every kind it defines. */
 const EVERY = 'every'
 
@@ -186,7 +205,7 @@ function supplied (declaration: Integration): readonly string[] | typeof EVERY {
   switch (declaration.type) {
     case 'crypto': case 'address-list': case 'network-node': return declaration.codes
     case 'name-resolution': return declaration.namespaces
-    case 'link-scheme': return declaration.schemes
+    case 'link-scheme': case 'protocol': return declaration.schemes
     case 'tunnel': return declaration.kinds
     case 'payment': return declaration.legs
     case 'data-gathering': return declaration.records
@@ -233,7 +252,7 @@ function newKeys (old: Integration, declaration: Integration): boolean {
 
 /**
  * What `next` asks for that `installed`, the declaration the person was asked about, did not: a background
- * run, another way of running, a code newly used or made mandatory, a device filter, a code, namespace,
+ * run, another way of running, a code newly used or made mandatory, a device filter, a server newly named by a protocol or one that drops its list of servers, a code, namespace,
  * scheme, tunnel kind, leg, record type or output newly supplied, a new address to reach, new keys, a panel,
  * a standard whose definition changed.
  * `null` when it asks for nothing more, a rename or a narrowing included. `'removed'` and `'type-changed'`
@@ -254,12 +273,15 @@ export function integrationWideningFrom (installed: Integration, next: Integrati
   const was = new Set(suppliedBefore === EVERY ? [] : suppliedBefore)
   const provides = suppliedNow === EVERY ? (suppliedBefore === EVERY ? [] : ['every output']) : suppliedBefore === EVERY ? [] : suppliedNow.filter((item) => !was.has(item))
   const reachedBefore = new Set(reaches(installed))
+  const servers = newServers(installed, next)
   const widening: IntegrationWidening = {
     id: next.id,
     ...(next.background === true && installed.background !== true && { background: true as const }),
     ...(effectiveHosting(next) !== effectiveHosting(installed) && { hosting: true as const }),
     ...(newCodes.length > 0 && { uses: newCodes }),
     ...(newDeviceFilter(installed, next) && { hid: true as const }),
+    ...(servers.length > 0 && { net: servers }),
+    ...(dropsServerList(installed, next) && { anyServer: true as const }),
     ...(provides.length > 0 && { provides }),
     ...(reaches(next).some((address) => !reachedBefore.has(address)) && { reach: true as const }),
     ...(newKeys(installed, next) && { keys: true as const }),

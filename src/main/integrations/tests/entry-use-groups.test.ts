@@ -80,10 +80,19 @@ describe('turning a group off', () => {
     running.release()
   })
 
-  it('leaves no entry for a code whose last group goes', () => {
+  it('keeps a code whose last group goes, with no group, so the record tells a code switched off from one never granted', () => {
     const rig = assistantRig(['spend'])
     expect(rig.commands.setUseGroup(AGENT_ID, TOKENS, 'spend', false)).toEqual({ ok: true })
-    expect(rig.record()?.uses.map((use) => use.code)).toEqual([CHAIN])
+    expect(rig.record()?.uses).toContainEqual({ code: TOKENS, groups: [] })
+    expect(rig.record()?.uses.map((use) => use.code).sort()).toEqual([TOKENS, CHAIN].sort())
+    expect(() => rig.use.authorizePrincipal(AGENT, TOKENS, 'spend', [])).toThrow(expect.objectContaining({ code: 'denied' }))
+  })
+
+  it('turns a code that was switched fully off back on with the one group the person chooses', () => {
+    const rig = assistantRig(['spend'])
+    rig.commands.setUseGroup(AGENT_ID, TOKENS, 'spend', false)
+    expect(rig.commands.setUseGroup(AGENT_ID, TOKENS, 'publish', true)).toEqual({ ok: true })
+    expect(held(rig, TOKENS)).toEqual(['publish'])
   })
 
   it('is answered without a write when the group is already off', () => {

@@ -1,0 +1,24 @@
+// One page script of a shipped integration, bundled from its source into a single file with nothing to load beside it: the hidden page of a
+// built-in integration loads exactly the files its pinned bundle holds.
+import { resolve } from 'node:path'
+import { build } from 'vite'
+import type { Plugin } from 'vite'
+
+export async function pageScript (root: string, source: string, name: string, plugins: Plugin[] = []): Promise<string> {
+  const result = await build({
+    configFile: false,
+    root,
+    logLevel: 'warn',
+    plugins,
+    build: {
+      write: false,
+      minify: false,
+      target: 'chrome120',
+      lib: { entry: resolve(root, source), formats: ['iife'], name, fileName: () => 'page.js' }
+    }
+  })
+  const chunks = [result].flat().flatMap((out) => 'output' in out ? out.output : []).filter((output) => output.type === 'chunk')
+  const [chunk] = chunks
+  if (chunks.length !== 1 || chunk === undefined) throw new Error(`bundling ${source} produced ${String(chunks.length)} chunks, not one`)
+  return chunk.code
+}

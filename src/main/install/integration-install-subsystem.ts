@@ -13,12 +13,15 @@ import { addedLibraries } from '../integration-host/installed-host-spec.js'
 import { createNodeHosting } from '../integration-host/node-hosting.js'
 import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
 import { createAgentReplace } from '../integrations/agent-replace.js'
+import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createReleasesOwed } from '../integrations/releases-owed.js'
 import { mappedBy } from '../integrations/restart-offer.js'
+import { systemLinkAppsOf } from '../os/system-link-apps.js'
 import { createUpdateKept } from '../integrations/update-kept.js'
 import { restoreInstalledStandards } from '../integrations/restore-standards.js'
 import { createWidgetAdder } from '../dashboard/widget-entries.js'
@@ -36,6 +39,7 @@ import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues, verifierEthRpc, verifierNameOwner } from '../verifier/verifier-subsystem.js'
 import { createEthProvenRead } from '../standards/builtin-providers/eth-net.js'
 import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
+import { seedWeb3Grant } from '../builtin-web3/grants.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
 import { connectionIdOf } from '../../trust/score-provider.js'
@@ -64,6 +68,9 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     const publisher = createPublisherReader({ nameOwner: verifierNameOwner, dnslinkValues: verifierDnslinkValues })
     const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
+    // A scheme whose links the system hands to a program is not claimed by a protocol integration until the person says so.
+    const systemApp = systemLinkAppsOf(ctx.app)
+    const protocolReplace = createProtocolReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry), systemApp })
     const installDeps = {
       loader,
       integrations,
@@ -78,6 +85,8 @@ export const integrationInstallSubsystem: Subsystem = {
       decoders,
       ...(ctx.libraries === undefined ? {} : { libraries: ctx.libraries }),
       invokeFor: testBuildInvokeFor(standards.view),
+      // A protocol row for a scheme Orivon defines (web3) is held to the vectors of that scheme's file, as it is to its module's.
+      extraConformance: schemeConformance,
       // The contracts a name resolver declares are read through the person's own node, and only a proven answer counts.
       chain: { provenRead: createEthProvenRead({ verifierEthRpc }) },
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
@@ -88,12 +97,14 @@ export const integrationInstallSubsystem: Subsystem = {
         return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
       },
       ask: askCaller,
+      systemApp,
       agentSwitch: { isOn: agentsOn, turnOn: () => { setAgentsOn(true) } },
       // Read at the moment of the offer: the wallet's codes are installed after the standards.
       replaceOffer: async (rows, caller, signal) => {
         const ask = async (spec: Parameters<typeof askCaller>[1]): ReturnType<typeof askCaller> => await askCaller(caller, spec, signal)
         await seatedCryptoReplace()?.offer(rows, ask)
         await agentReplace.offer(rows, ask)
+        await protocolReplace.offer(rows, ask)
       },
       publisher,
       // The extensions a site carries are installed by the extension subsystem, which starts before this one.
@@ -132,6 +143,8 @@ export const integrationInstallSubsystem: Subsystem = {
       await bundles.settle(origin).catch((error: unknown) => { console.warn(`[integrations] the files of ${origin} were not settled: ${String(error)}`) })
     }
     await restoreInstalledStandards({ integrations, bundles, registry: standards.registry })
+    // What the web3:// protocol the browser ships may use is recorded once, as an install's answer would have been.
+    seedWeb3Grant({ integrations, use: broker.use, standards: { view: standards.view, providers: standards.providers }, now: () => Date.now(), log: (message) => { console.warn(message) } })
     publishIntegrationInstall(ctx, install)
     // Only the sites a release is owed to, never a site that merely looks empty: a registry that did not load looks empty to every site.
     await install.releaseLeftovers().catch((error: unknown) => { console.warn(`[integrations] what deleted sites left was not released: ${String(error)}`) })

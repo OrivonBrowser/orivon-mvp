@@ -1,0 +1,81 @@
+// What the specs of link schemes share: the programs on PATH that stand in for the system's openers, the recorder a page's own
+// `window.open` of a link ends in, and a read of the links an app's page was sent.
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import type { ElectronApplication, Page } from 'playwright'
+import { evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
+
+/** Whether a link launched through Chromium's opener can be observed: only Linux runs a program found on PATH. */
+export const OPENERS_ON_PATH = process.platform !== 'win32' && process.platform !== 'darwin'
+
+/** `xdg-open` and its siblings on PATH, recording what they are given and launching nothing. `scratch` takes the folder, for the spec to remove. */
+export function stubOpeners (scratch: string[]): { dir: string, launched: () => string } {
+  const dir = mkdtempSync(join(tmpdir(), 'orivon-e2e-openers-'))
+  scratch.push(dir)
+  const log = join(dir, 'launched.log')
+  for (const name of ['xdg-open', 'gio', 'gnome-open', 'kde-open', 'kde-open5', 'exo-open', 'gvfs-open']) {
+    writeFileSync(join(dir, name), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 0\n`)
+    chmodSync(join(dir, name), 0o755)
+  }
+  return { dir, launched: () => { try { return readFileSync(log, 'utf8') } catch { return '' } } }
+}
+
+/** Replaces `shell.openExternal`, the call a page's own `window.open` of a link ends in, with a recorder that launches nothing. */
+export async function stubOpenExternal (app: ElectronApplication): Promise<void> {
+  await app.evaluate(({ shell }) => {
+    const g = globalThis as unknown as { __opened: string[] }
+    g.__opened = []
+    shell.openExternal = (async (url: string) => { g.__opened.push(url) }) as typeof shell.openExternal
+  })
+}
+
+/** What the recorder from `stubOpenExternal` was given. */
+export const openedBySystem = async (app: ElectronApplication): Promise<string[]> => await app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened)
+
+/** The links an app's page was sent, as its script kept them in `window.__links`. */
+export const linksOf = async (view: Page): Promise<string[]> => await evaluateRetrying(view, () => (window as unknown as { __links?: string[] }).__links ?? [])
+
+/** What the page's own buttons were answered, as its script kept it in `window.__answers`: `ask:true`, `is:false`, `is:error:denied`. */
+const answersOf = async (view: Page): Promise<string[]> => await evaluateRetrying(view, () => (window as unknown as { __answers?: string[] }).__answers ?? [])
+
+/**
+ * The page of a site that takes links, found again at every read: a site nobody has allowed is let in as an app at its first
+ * visit, and its tab then loads it again. A read of a page that is gone or not yet back answers as if it had nothing, and a press
+ * of a button there does nothing. A button is pressed only while the page's tab is in front.
+ */
+export function sitePage (app: ElectronApplication, chrome: Page, url: string): { links: () => Promise<string[]>, answers: () => Promise<string[]>, click: (button: 'ask' | 'is') => Promise<void> } {
+  // The tab is not showing while another is in front, and no page shows then: the last page seen stands for it until it is closed.
+  let last: Page | undefined
+  const viewNow = (): Page | undefined => {
+    last = findViewShowing(app, chrome, url) as Page | undefined ?? last
+    return last === undefined || last.isClosed() ? undefined : last
+  }
+  const read = async <T>(from: (view: Page) => Promise<T>, none: T): Promise<T> => {
+    const view = viewNow()
+    if (view === undefined) return none
+    try {
+      return await from(view)
+    } catch {
+      return none
+    }
+  }
+  return {
+    links: async () => await read(linksOf, []),
+    answers: async () => await read(answersOf, []),
+    click: async (button) => { await read(async (view) => { await view.click(`#${button}`, { timeout: 5000 }) }, undefined) }
+  }
+}
+
+/** Presses the button until the page answers something new, and says what: a page being replaced answers nothing, so the press is made again. */
+export async function pressAndRead (site: ReturnType<typeof sitePage>, button: 'ask' | 'is'): Promise<string> {
+  const before = (await site.answers()).length
+  await site.click(button)
+  return await waitFor(async () => (await site.answers()).length > before, 20_000) ? (await site.answers())[before] ?? 'none' : 'none'
+}
+
+/** Brings the tab `siteTab` holding the page `siteView` back in front, after a link opened another. */
+export async function backToSite (chrome: Page, siteView: Page, siteTab: string | undefined): Promise<void> {
+  await chrome.click(`.tab[data-id="${String(siteTab)}"]`)
+  await waitFor(async () => (await evaluateRetrying(siteView, () => document.visibilityState)) === 'visible')
+}

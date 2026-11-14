@@ -11,7 +11,7 @@ import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
 import { Slots } from '../../resolution/slots.js'
-import type { FetchRoute, LoadChoice } from '../protocol.js'
+import type { LoadChoice } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
 import { CrossCheck, secondCandidateOf } from './cross-check.js'
 import { loadableTypes, servedAs } from './site-facts.js'
@@ -19,10 +19,14 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost } from './site-entry.js'
+import { forgetHost, forgetHostsWhere } from './site-entry.js'
 import type { Entry } from './site-entry.js'
+import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
+import type { SchemeMounter } from './scheme-mount.js'
+import type { SiteLane } from './site-source.js'
 
 export type { ProgressPost, TunnelOfTable }
+export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-source.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -120,7 +124,9 @@ export class Sites {
      */
     post?: ProgressPost,
     /** The tunnel this table's loads leave through, when it is one: a load that finds it has carried nothing yet lists the wait for it. Absent: a direct table. */
-    tunnel?: TunnelOfTable
+    tunnel?: TunnelOfTable,
+    /** Mounts a host under a scheme an integration claims through that scheme's row. Absent: such a host is mounted as any other, which finds no resolver for it. */
+    private readonly schemes?: SchemeMounter
   ) {
     this.steps = new PageLoadSteps(post, tunnel)
   }
@@ -218,8 +224,10 @@ export class Sites {
     }
   }
 
+  /** A mount of a host under a claimed scheme is also named by the row that is the scheme's now: a mount another row made is not found once the claim moves, forgotten or not. */
   private keyOf (partition: string, host: string, choice: LoadChoice): string {
-    return `${partition} ${host} ${choiceKey(choice)} g${String(this.generation)}`
+    const row = this.schemes === undefined ? undefined : schemeHostOf(this.registry.addresses, host)?.claim.by.row
+    return `${partition} ${host} ${choiceKey(choice)}${row === undefined ? '' : ` row:${row}`} g${String(this.generation)}`
   }
 
   /** Starts a background re-prove, unless one is already running or a
@@ -368,6 +376,11 @@ export class Sites {
     return forgetHost(this.entries, host)
   }
 
+  /** Forgets the mounts of every host `matches`, in every partition: the claim of a scheme moved to another row or went, so what its row served is not served again; how many were kept. */
+  forgetWhere (matches: (host: string) => boolean): number {
+    return forgetHostsWhere(this.entries, matches)
+  }
+
   /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */
   private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
     const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
@@ -420,6 +433,13 @@ export class Sites {
     // The requests of the proof and the walk are this load's own, so a tunnel that has answered nothing yet is waited on by this load alone.
     const work = this.steps.asLoad(progress, async () => await this.inTurn(partition, async () => await this.inPlace(lane, async () => {
       controller.signal.throwIfAborted()
+      const claimed = fixed === undefined && this.schemes !== undefined ? schemeHostOf(this.registry.addresses, host) : undefined
+      if (claimed !== undefined && this.schemes !== undefined) {
+        const held = schemeHold(claimed, choice.holdUnchecked)
+        if (held !== undefined) throw held
+        stage = 'loading its content'
+        return schemeRecord(await this.schemes.mount(claimed.scheme, claimed.name, partition, controller.signal, progress, choice.scope), claimed, this.now(), progress)
+      }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress, served === undefined ? undefined : { lane: served })
@@ -464,26 +484,4 @@ export class Sites {
     }
   }
 
-}
-
-/** The lane a mount serves when the person asked to open the page it is for; a mount for anything else has none. */
-export type SiteLane = 'page'
-
-/** What the server asks to mount a site: by the route its fetches take. */
-export interface SiteSource {
-  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice, lane?: SiteLane) => Promise<SiteRecord>
-  /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
-  held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
-}
-
-/** What a page's fetch of a record reads: the records it names, mounted in the partition of the code that asked. */
-export interface FixedSites {
-  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute) => Promise<SiteRecord>
-}
-
-/** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
-export interface ServedSites extends SiteSource {
-  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice, lane?: SiteLane) => Promise<SiteRecord>
-  /** The load the files a page asks for after its document are counted on (`Sites.documentLoad`); a table that counts none leaves it out. */
-  documentLoad?: (host: string, partition: string, route?: FetchRoute) => LoadProgress | undefined
 }

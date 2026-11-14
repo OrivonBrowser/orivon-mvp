@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { errorOfOrivon, hexOfBytes, isAddress, MAINNET, permissionsOf, planRequest, ProviderRpcError, readResult, sameAccounts, sameAddress } from '../eip1193.js'
+import { errorOfOrivon, hexOfBytes, isAddress, MAINNET, permissionsOf, planRequest, ProviderRpcError, sameAccounts, sameAddress } from '../eip1193.js'
+import { readResult } from '../eip1193-reads.js'
 import type { EthereumPlan } from '../eip1193.js'
 
 const ADDRESS = '0x9858EfFD232B4033E47d90003D41EC34EcaEda94'

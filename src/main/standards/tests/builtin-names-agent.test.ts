@@ -10,6 +10,7 @@ import type { ProviderContext } from '../standard-router.js'
 const SITE = 'https://bisq.eth'
 const AGENT = integrationPrincipal('https://agent.example', 'agent') as string
 const OTHER = integrationPrincipal('https://other.example', 'helper') as string
+const PROTOCOL = integrationPrincipal('https://protocol.example', 'scheme') as string
 const NOW = 1_000_000
 const ctx: ProviderContext = { depth: 1, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
 
@@ -20,13 +21,14 @@ function verifierOf (reply: HostReplies['name-records'] = answer): BuiltinVerifi
   return { verifierEthRpc: unused, verifierNameRecords: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, verifierSwarmGet: unused } as never
 }
 
-/** An environment whose call serves `parties`, and in which only `AGENT` is the principal of an AI agent. */
+/** An environment whose call serves `parties`, in which only `AGENT` is the principal of an AI agent and only `PROTOCOL` that of a protocol integration. */
 function envFor (parties: { readonly caller: string, readonly onBehalfOf?: string }, noted: NameLookupEnding[] = []): BuiltinEnvironment {
   return {
     now: () => NOW,
     partiesOf: (context) => context === ctx ? parties : undefined,
     routedApp: () => false,
     isAgent: (principal) => principal === AGENT,
+    isProtocol: (principal) => principal === PROTOCOL,
     noteNameLookup: (ending) => { noted.push(ending) }
   }
 }
@@ -83,6 +85,34 @@ describe('a name lookup of an AI agent follows no offchain gateway', () => {
     const { isAgent: _isAgent, ...plain } = envFor({ caller: AGENT })
     await resolve(verifier, plain)
     expect(verifier.verifierNameRecords.mock.calls[0]).toHaveLength(5)
+  })
+})
+
+describe('a name lookup of a protocol integration follows no offchain gateway either', () => {
+  it('tells the host so when the caller is a protocol integration, for either code that resolves', async () => {
+    for (const code of ['NAMES_0_1', 'NAMES_0_2']) {
+      const verifier = verifierOf()
+      await resolve(verifier, envFor({ caller: PROTOCOL }), code)
+      expect(verifier.verifierNameRecords.mock.calls[0]?.[5], code).toBe(false)
+    }
+  })
+
+  it('tells the host so when the chain serves a protocol integration, whichever integration made the call', async () => {
+    const verifier = verifierOf()
+    await resolve(verifier, envFor({ caller: OTHER, onBehalfOf: PROTOCOL }))
+    expect(verifier.verifierNameRecords.mock.calls[0]?.[5]).toBe(false)
+  })
+
+  it('does not ask for it in an environment that knows no protocol integration', async () => {
+    const verifier = verifierOf()
+    const { isProtocol: _isProtocol, ...plain } = envFor({ caller: PROTOCOL })
+    await resolve(verifier, plain)
+    expect(verifier.verifierNameRecords.mock.calls[0]).toHaveLength(5)
+  })
+
+  it('is unavailable in the words that say so when the name is answered off the chain', async () => {
+    const refused: HostReplies['name-records'] = { ok: false, failure: 'unavailable', reason: OFFCHAIN_NOT_FOLLOWED }
+    expect(await failure(resolve(verifierOf(refused), envFor({ caller: PROTOCOL })))).toEqual({ code: 'unavailable', message: OFFCHAIN_NOT_FOLLOWED })
   })
 })
 
