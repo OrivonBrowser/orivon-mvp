@@ -1,6 +1,7 @@
 // The earlier payments that sent a Bitcoin transaction which may still be mined, which the payment sheet names to the person who is about to pay again: one no node
 // shows yet, and one a node showed after the site was told the payment had failed. The ledger of sends (`./executors/unresolved-sends.ts`) knows which transactions
 // are held; the payments know whom they paid and for which site.
+import { ownSendRootOf } from '../wallet/own-send-origin.js'
 import { isLateArrival } from './executors/executor.js'
 import type { LegPhase } from './executors/executor.js'
 import type { StoredPayment } from './in-progress-model.js'
@@ -35,7 +36,7 @@ export function pendingPayments (payments: readonly StoredPayment[], held: Reado
       if (state === undefined || state.network !== 'bitcoin' || !held.has(state.txid)) return []
       const late = isLateArrival(state)
       if (!late && !NOT_SHOWN.includes(state.phase)) return []
-      return [{ origin: payment.payer, payee, amount: payment.amount, unit: payment.unit.symbol, txid: state.txid, from: state.from, ...(late ? { late: true as const } : {}) }]
+      return [{ origin: ownSendRootOf(payment.payer), payee, amount: payment.amount, unit: payment.unit.symbol, txid: state.txid, from: state.from, ...(late ? { late: true as const } : {}) }]
     })
   })
 }

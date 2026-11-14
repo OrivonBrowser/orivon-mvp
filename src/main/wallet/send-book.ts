@@ -2,7 +2,9 @@
 // ask the wallet to sign that payment on the wallet page's behalf, and the wallet signs it only while the book holds the send: the entry is found
 // by what the wallet reads from the bytes it is asked to sign, with its own readers (the account paid, the asset, the chain, the amount), and never
 // by a field a caller wrote beside them. An entry brings the rows and cautions the signature sheet shows, and for an account a name answered the
-// check that reads the name again before the key is used. Only main-process code holds an entry; a call that is not the wallet page's own finds none.
+// check that reads the name again before the key is used. An entry belongs to the one payment main began for its send: it is found only for the payer that carries the entry's
+// token (`own-send-origin.ts`), so a payment whose send let go of its entry cannot be signed under another send's entry that pays the same. Only main-process code holds an
+// entry; a call that is not the wallet page's own finds none.
 import { hexToBytes } from '@noble/hashes/utils.js'
 import type { SignRequest } from '../../wallet/account.js'
 import { encodeAddress } from '../../wallet/btc/btc-address.js'
@@ -14,7 +16,7 @@ import { ETH_PAYLOAD_TAGS } from '../../wallet/sign-payloads/eth.js'
 import { toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'
 import { parseUnsignedTransaction } from '../../wallet/sign-payloads/eth-transaction.js'
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
-import { OWN_SEND_ORIGIN } from './own-send-origin.js'
+import { OWN_SEND_ORIGIN, ownSendTokenOf } from './own-send-origin.js'
 import type { Recheck } from './sign-flow.js'
 
 export { OWN_SEND_ORIGIN }
@@ -32,6 +34,8 @@ export type PaidAsset =
   | { readonly kind: 'bitcoin' }
 
 interface SendTerms {
+  /** What main made for this one send and the payments carry to the signature as the payer's own (`ownSendPayer`); the entry is found for that payer alone. */
+  readonly token: string
   /** The account the send pays, as its coin writes it: EIP-55 case for Ethereum, the address as encoded for Bitcoin. For a token it is the recipient, never the contract. */
   readonly account: string
   readonly asset: PaidAsset
@@ -41,8 +45,6 @@ interface SendTerms {
   readonly rows: readonly ConfirmRow[]
   /** The shell's caution chips of the signature sheet. */
   readonly cautions: readonly string[]
-  /** Called once after the key signed this send, so that its holder lets go of the entry; a send is signed once. */
-  readonly signed?: () => void
 }
 
 /** An account the person typed: nothing answered it, so there is nothing to read again. */
@@ -63,12 +65,12 @@ export type SendEntry = TypedSend | NamedSend
 export type SendHold = { readonly ok: true, readonly release: () => void } | { readonly ok: false, readonly reason: 'busy' }
 
 export interface SendBook {
-  /** Keeps `entry` until the returned function is called; refused `busy` while another entry holds the same account of the same coin. */
+  /** Keeps `entry` until the returned function is called, which is when its payment ends; refused `busy` while another entry holds the same account of the same coin. */
   hold: (entry: SendEntry) => SendHold
   /** Whether `entry` is the one the book holds now: false once it was released, and for an entry that is only equal to a held one. */
   holds: (entry: SendEntry) => boolean
   /**
-   * The entry for the signature `request` asks for, read from its bytes: found only for the wallet page's own origin, and only when the bytes pay
+   * The entry for the signature `request` asks for, read from its bytes: found only for a payer that carries the entry's token (`origin` is that payer), and only when the bytes pay
    * exactly what the entry holds (its account, its asset, its chain and its amount). `owns` says which Bitcoin outputs are the person's own change;
    * without it every output is a payee.
    */
@@ -148,11 +150,12 @@ export function createSendBook (): SendBook {
     },
     holds: (entry) => held.get(keyOfEntry(entry)) === entry,
     find (origin, code, request, owns) {
-      if (origin !== OWN_SEND_ORIGIN) return undefined
+      const token = ownSendTokenOf(origin)
+      if (token === undefined) return undefined
       const paid = code === ETH ? ethPaidBy(request) : code === BTC ? btcPaidBy(request, owns) : null
       if (paid === null) return undefined
       const entry = held.get(keyOf(code, paid.account))
-      return entry !== undefined && codeOf(entry.asset) === code && entry.amount === paid.amount && sameAsset(entry.asset, paid.asset) ? entry : undefined
+      return entry !== undefined && entry.token === token && codeOf(entry.asset) === code && entry.amount === paid.amount && sameAsset(entry.asset, paid.asset) ? entry : undefined
     }
   }
 }

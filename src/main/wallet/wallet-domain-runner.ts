@@ -72,6 +72,7 @@ function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'sett
     book: seatedSendBook,
     door: ownSends,
     now: Date.now,
+    counts: stats,
     pageGone: (contents, then) => { contents.once('destroyed', then) }
   }
 }

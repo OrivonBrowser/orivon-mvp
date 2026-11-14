@@ -38,6 +38,8 @@ export interface HeldLookup {
   readonly proven: boolean
   readonly block?: number
   readonly kind: LookupKind
+  /** The send's number in this launch, which the log names every step of it by (a lookup, a recheck, the send made from it) and never says what it pays. */
+  readonly number: number
   /** When the answer stops being held, in the clock's milliseconds: a send made from it lives no longer. */
   readonly expires: number
 }
@@ -52,6 +54,11 @@ export interface SendLookups {
   lookup: (page: object, text: string, asset: SendAsset) => Promise<LookupOutcome>
   /** What `page` holds under `id`, or undefined for an id that is unknown, expired, another page's or gone. */
   held: (page: object, id: string) => HeldLookup | undefined
+  /**
+   * Holds the lookup `id` for a send made from it, and answers what lets it go (once; calling it again does nothing). A lookup so held is never pushed out by newer ones of its page and
+   * counts against the page's eight, outlives its ten minutes and its page for `recheck`, and is forgotten when released. Undefined for an id that is unknown.
+   */
+  pin: (id: string) => (() => void) | undefined
   /** Asks again what the lookup asked, and compares who answered, what and whether it is proven; never `same` for an answer that is not read. */
   recheck: (id: string, signal: AbortSignal) => Promise<RecheckOutcome>
   /** Ends the lookup in flight for the page and forgets what it holds. */
@@ -75,6 +82,10 @@ interface Stored {
   /** The send's number in this launch, which the log names it by. */
   readonly number: number
   readonly expires: number
+  /** How many sends hold it now; a lookup held is kept past its ten minutes and past its page. */
+  pins: number
+  /** Whether its page went while it was held: it is forgotten when the last send lets go. */
+  orphan: boolean
 }
 
 interface Read {
@@ -132,14 +143,27 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     if (at >= 0) ids?.splice(at, 1)
   }
 
-  function keep (page: object, held: Omit<HeldLookup, 'id' | 'expires'>, number: number): HeldLookup {
+  const pinned = (id: string): boolean => (stored.get(id)?.pins ?? 0) > 0
+
+  /** Makes room for one more answer of the page by pushing out its oldest that no send holds; false when all eight are held. */
+  function room (page: object): boolean {
+    const ids = idsOf.get(page) ?? []
+    while (ids.length >= SEND_HELD_LIMIT) {
+      const oldest = ids.find((id) => !pinned(id))
+      if (oldest === undefined) return false
+      forget(oldest)
+    }
+    return true
+  }
+
+  function keep (page: object, held: Omit<HeldLookup, 'id' | 'expires' | 'number'>, number: number): HeldLookup | undefined {
+    if (!room(page)) return undefined
     const expires = now() + SEND_HELD_MS
-    const whole: HeldLookup = { id: newId(), ...held, expires }
+    const whole: HeldLookup = { id: newId(), ...held, number, expires }
     const ids = idsOf.get(page) ?? []
     idsOf.set(page, ids)
     ids.push(whole.id)
-    stored.set(whole.id, { held: whole, owner: page, number, expires })
-    while (ids.length > SEND_HELD_LIMIT) forget(ids[0] as string)
+    stored.set(whole.id, { held: whole, owner: page, number, expires, pins: 0, orphan: false })
     return whole
   }
 
@@ -177,8 +201,10 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
       end('typedRefused', number, 'typed address refused')
       return { refused: reading.reason }
     }
+    // Eight sends holding their answers leave no room: nothing is asked of a resolver for a lookup there is nowhere to keep.
     if (reading.kind === 'address') {
       const held = keep(page, { text: reading.address, coinType: asset.coinType, account: reading.address, proven: false, kind: 'typed' }, number)
+      if (held === undefined) return refused('limit', number)
       end('typedTaken', number, 'typed address taken')
       return { held }
     }
@@ -186,6 +212,7 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
       end('typedRefused', number, 'typed address refused')
       return { refused: 'no-coin' }
     }
+    if (!room(page)) return refused('limit', number)
     const controller = new AbortController()
     inFlight.set(page, controller)
     const asked = await ask(reading.name, asset.coinType, controller.signal)
@@ -196,15 +223,17 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     const { read } = asked
     const kind = kindOf(reading.ending)
     const held = keep(page, { text: reading.name, coinType: asset.coinType, account: read.account, by: read.by, proven: read.proven, ...(read.block === undefined ? {} : { block: read.block }), kind }, number)
+    if (held === undefined) return refused('limit', number)
     end(read.proven ? 'lookupProven' : 'lookupAnswered', number, read.proven ? 'proven' : kind)
     return { held }
   }
 
   function heldBy (page: object, id: string): HeldLookup | undefined {
     const found = stored.get(id)
-    if (found === undefined || found.owner !== page) return undefined
+    if (found === undefined || found.orphan || found.owner !== page) return undefined
     if (found.expires <= now()) {
-      forget(id)
+      // A lookup a send holds is kept for the recheck, but no send can start from it any more.
+      if (found.pins === 0) forget(id)
       return undefined
     }
     return found.held
@@ -212,7 +241,7 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
 
   async function recheck (id: string, signal: AbortSignal): Promise<RecheckOutcome> {
     const live = stored.get(id)
-    if (live === undefined || live.expires <= now()) {
+    if (live === undefined || (live.expires <= now() && live.pins === 0)) {
       forget(id)
       return unread(undefined)
     }
@@ -238,14 +267,36 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     return 'unread'
   }
 
+  function pin (id: string): (() => void) | undefined {
+    const found = stored.get(id)
+    if (found === undefined) return undefined
+    found.pins += 1
+    let released = false
+    return () => {
+      if (released) return
+      released = true
+      found.pins -= 1
+      if (found.pins === 0 && found.orphan) forget(id)
+    }
+  }
+
   return {
     lookup,
     held: heldBy,
+    pin,
     recheck,
     drop (page) {
       inFlight.get(page)?.abort()
       inFlight.delete(page)
-      for (const id of [...idsOf.get(page) ?? []]) forget(id)
+      for (const id of [...idsOf.get(page) ?? []]) {
+        const found = stored.get(id)
+        // What a send holds outlives the page, for a payment that goes on after the page is gone, and is forgotten with the send.
+        if (found !== undefined && found.pins > 0) {
+          found.orphan = true
+          const ids = idsOf.get(page)
+          ids?.splice(ids.indexOf(id), 1)
+        } else forget(id)
+      }
       idsOf.delete(page)
     }
   }

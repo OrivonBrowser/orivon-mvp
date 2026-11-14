@@ -31,6 +31,11 @@ export interface PayRecords {
   move (record: PayRecord, status: PaymentStatus, receipt?: PaymentReceipt): void
   /** Resolves when the record's status differs from `since`, after `ms`, or when `signal` aborts, whichever comes first; `limit` when the origin already has the most polls waiting. */
   changed (record: PayRecord, since: PaymentStatus, ms: number, signal: AbortSignal): Promise<void>
+  /**
+   * Resolves when the record's status differs from `since` (at once when `since` is absent) or when `signal` aborts. It waits on the record's changes alone, with no timer and no
+   * part of the origin's polls, for a reader inside main that waits for as long as a payment takes.
+   */
+  wait (record: PayRecord, since: PaymentStatus | undefined, signal: AbortSignal): Promise<void>
 }
 
 export function createPayRecords (randomId: () => string): PayRecords {
@@ -80,6 +85,18 @@ export function createPayRecords (randomId: () => string): PayRecords {
         record.listeners.add(done)
         signal.addEventListener('abort', done, { once: true })
       }).finally(() => { polls.set(record.origin, (polls.get(record.origin) ?? 1) - 1) })
+    },
+    async wait (record, since, signal) {
+      if (record.status !== since || signal.aborted) return
+      await new Promise<void>((resolve) => {
+        const done = (): void => {
+          record.listeners.delete(done)
+          signal.removeEventListener('abort', done)
+          resolve()
+        }
+        record.listeners.add(done)
+        signal.addEventListener('abort', done, { once: true })
+      })
     }
   }
 }

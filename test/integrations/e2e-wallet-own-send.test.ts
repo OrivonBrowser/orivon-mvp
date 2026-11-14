@@ -3,6 +3,8 @@
 // account go, so the same send can be made again, and a second send to an account that is held is refused busy. The page's own click in its tab is what
 // the browser needs to see (the same record every tab has), and the sheet is closed when the tab leaves the wallet page.
 //
+// Every ending of a send is counted in the report and told in its log by the send's number, with no name, account or amount in either.
+//
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-own-send.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -147,3 +149,31 @@ it('signs only the send the wallet holds: the signature sheet of a confirmed sen
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS * 3)
+
+it('tells the report how a send ended: counted, and named in the log by its number with no account or amount', async () => {
+  const { app, chrome } = await launchShell({ env: ownSendEnv() })
+  try {
+    await stubNativeDialogs(app)
+    const wallet = await openWallet(app, chrome)
+    const id = (await ask(wallet, { type: 'send.lookup', text: ETH_TO, asset: 'ETH' }))['id'] as string
+    const { sendId } = await begin(wallet, id) as { sendId: string }
+    await pressReject(await waitConfirm(app))
+    expect(await waitFor(async () => (await ask(wallet, { type: 'send.status', sendId }))['status'] === 'denied', 15_000)).toBe(true)
+
+    await chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
+    expect(await waitFor(() => app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed()))).toBe(true)
+    const report = app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
+    await report.waitForSelector('#report-what')
+    await report.fill('#report-what', 'A problem with a send')
+    expect(await waitFor(async () => (await report.locator('#report-preview').textContent() ?? '').includes('A problem with a send'))).toBe(true)
+    const text = await report.locator('#report-preview').textContent() ?? ''
+    const shown = JSON.parse(text) as { diagnostics: { browser: { walletSends: Record<string, number> } }, log: unknown }
+    expect(shown.diagnostics.browser.walletSends).toMatchObject({ typedTaken: 1, begun: 1, sendDeclined: 1, sendPaid: 0, sendFailed: 0, sendBusy: 0 })
+    const log = JSON.stringify(shown.log)
+    expect(log).toContain('[wallet] send #1: started')
+    expect(log).toContain('[wallet] send #1: ended, declined')
+    expect(text).not.toMatch(new RegExp(`${ETH_TO.slice(2).toLowerCase()}|0\\.01 ETH`, 'i'))
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 2)

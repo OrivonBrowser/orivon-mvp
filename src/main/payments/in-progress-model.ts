@@ -2,7 +2,7 @@
 // input: a same-user process or a torn write can shape it, so every field is checked against the shape this version writes, and what
 // does not fit is an unreadable record that stays in the file as it was written, through every save, and is never acted on. Nothing here performs I/O.
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { OWN_SEND_ORIGIN } from '../wallet/own-send-origin.js'
+import { isOwnSendRoot } from '../wallet/own-send-origin.js'
 import { readAsset, readDuration, readFee, readStoppers, readText } from '../../payments/check-quote.js'
 import type { PreparedLeg } from '../../payments/facilitator.js'
 import type { RuleKind } from '../../payments/rules.js'
@@ -240,7 +240,7 @@ function readPending (value: unknown): PendingStep | undefined {
 }
 
 /** A payer is a site, or the wallet page when the person's own send is the payment. */
-const isPayer = (payer: unknown): payer is string => typeof payer === 'string' && (payer === OWN_SEND_ORIGIN || parsePrincipal(payer)?.kind === 'site')
+const isPayer = (payer: unknown): payer is string => typeof payer === 'string' && (isOwnSendRoot(payer) || parsePrincipal(payer)?.kind === 'site')
 
 export function readHeld (value: unknown, knownExecutors: ReadonlySet<string>): LegState | undefined {
   if (!isObject(value)) return undefined

@@ -10,25 +10,31 @@ const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
 const BTC_TO = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
 const assets = sendAssets(true)
 const asset = (id: string) => assets.find((candidate) => candidate.id === id) ?? (() => { throw new Error(id) })()
-const FACTS = { rows: [{ label: 'Account', value: TO }], cautions: [] }
+const FACTS = { rows: [{ label: 'Account', value: TO }], cautions: [], token: 'send-token' }
 
-function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>, statuses?: Array<{ status: string, receipt?: { accepted: number, txid?: string } }> } = {}) {
+type Answer = { status: string, receipt?: { accepted: number, txid?: string } }
+
+function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>, statuses?: Answer[] } = {}) {
   const tab = { name: 'wallet tab' }
   const begun: InternalBegin[] = []
-  const statusCalls: Array<{ origin: string, id: string, since?: string }> = []
+  const waits: Array<{ origin: string, id: string, since?: string }> = []
+  const lines: string[] = []
   const queue = [...(over.statuses ?? [{ status: 'paid', receipt: { accepted: 0, txid: '0xabc' } }])]
   const requests = {
     beginInternal: vi.fn(over.begin ?? (async (call: InternalBegin) => { begun.push(call); return await Promise.resolve({ id: 'pay_1' }) })),
-    status: vi.fn(async (call: { origin: string, id: string, since?: string }) => {
-      statusCalls.push(call)
+    read: vi.fn((): Answer => queue[0] ?? { status: 'denied' }),
+    wait: vi.fn(async (origin: string, id: string, since?: string) => {
+      waits.push({ origin, id, ...(since === undefined ? {} : { since }) })
       const next = queue.length > 1 ? queue.shift() : queue[0]
+      // As the gate's wait: a state that is not an end and has not moved is waited on, which is until the payment changes.
+      if (next !== undefined && next.status === since && !['paid', 'denied', 'failed'].includes(next.status)) return await new Promise<never>(() => {})
       return await Promise.resolve(next ?? { status: 'denied' })
     })
-  } as unknown as Pick<PayRequests, 'beginInternal' | 'status'>
+  } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
   const showing = { on: true }
-  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: () => {} })
+  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 } })
   const call = (over: Partial<OwnSendCall> = {}): OwnSendCall => ({ tab, asset: asset('ETH'), amount: '0.5', account: TO, facts: FACTS, ends: new AbortController().signal, ...over })
-  return { tab, door, begun, requests, statusCalls, showing, call }
+  return { tab, door, begun, requests, waits, lines, showing, call }
 }
 
 describe('begin', () => {
@@ -91,14 +97,54 @@ describe('begin', () => {
   })
 })
 
+describe('expire', () => {
+  const grantOf = async (w: ReturnType<typeof setup>) => await w.begun[0]?.grant()
+
+  it('takes a send that is still being asked down with the words, which the gate reads on the grant it was given', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    const grant = await grantOf(w)
+    expect(began.expire('Look it up again.')).toBe(true)
+    expect(grant?.signal.aborted).toBe(true)
+    expect(grant?.signal.reason).toBe('Look it up again.')
+  })
+
+  it('leaves a send the person pressed Pay on to go on, and says it did', async () => {
+    const w = setup({ statuses: [{ status: 'paying' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    const grant = await grantOf(w)
+    expect(began.expire('Look it up again.')).toBe(false)
+    expect(grant?.signal.aborted).toBe(false)
+  })
+
+  it('leaves a send that already ended alone', async () => {
+    const w = setup({ statuses: [{ status: 'denied' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    expect(began.expire('Look it up again.')).toBe(false)
+  })
+
+  it('still ends the grant when the form ends the send itself, whatever the state', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const ends = new AbortController()
+    await w.door.begin(w.call({ ends: ends.signal }))
+    const grant = await grantOf(w)
+    ends.abort('The page left.')
+    expect(grant?.signal.aborted).toBe(true)
+    expect(grant?.signal.reason).toBe('The page left.')
+  })
+})
+
 describe('the end of a send', () => {
-  it('settles `ended` with the transaction once the gate\'s record is paid, reading the record from the wallet page\'s own origin', async () => {
+  it('settles `ended` with the transaction once the gate\'s record is paid, waiting on the record from the wallet page\'s own origin', async () => {
     const w = setup({ statuses: [{ status: 'asking' }, { status: 'paying' }, { status: 'paid', receipt: { accepted: 0, txid: '0xabc' } }] })
     const began = await w.door.begin(w.call())
     if (!began.ok) throw new Error('refused')
     expect(await began.ended).toEqual({ status: 'paid', txid: '0xabc' })
-    expect(w.statusCalls.map((call) => call.origin)).toEqual([OWN_SEND_ORIGIN, OWN_SEND_ORIGIN, OWN_SEND_ORIGIN])
-    expect(w.statusCalls.map((call) => call.since)).toEqual([undefined, 'asking', 'paying'])
+    expect(w.waits.map((call) => call.origin)).toEqual([OWN_SEND_ORIGIN, OWN_SEND_ORIGIN, OWN_SEND_ORIGIN])
+    expect(w.waits.map((call) => call.since)).toEqual([undefined, 'asking', 'paying'])
   })
 
   it('settles `ended` denied when the gate\'s record was denied, and failed when it failed', async () => {
@@ -117,12 +163,33 @@ describe('the end of a send', () => {
     expect(await began.ended).toEqual({ status: 'failed' })
   })
 
-  it('settles `ended` failed, never rejected and never paid, when the record cannot be read', async () => {
-    const w = setup()
-    ;(w.requests.status as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+  it('reads a state it could not read again, and never takes it for a failure: the payment goes on to be paid', async () => {
+    const w = setup({ statuses: [{ status: 'paid', receipt: { accepted: 0, txid: '0xabc' } }] })
+    const wait = w.requests.wait as unknown as ReturnType<typeof vi.fn>
+    const answer = wait.getMockImplementation() as (...args: unknown[]) => Promise<Answer>
+    wait.mockRejectedValueOnce(new Error('boom')).mockRejectedValueOnce(new Error('boom')).mockImplementation(answer)
     const began = await w.door.begin(w.call())
     if (!began.ok) throw new Error('refused')
-    expect(await began.ended).toEqual({ status: 'failed' })
+    expect(await began.ended).toEqual({ status: 'paid', txid: '0xabc' })
+    expect(w.lines.filter((line) => line.includes('could not be read'))).toHaveLength(2)
+    expect(w.lines.join('\n')).toContain('still going')
+  })
+
+  it('ends `unknown` after the most reads in a row that fail, never `failed`, and says in the log that the state could not be read', async () => {
+    const w = setup()
+    ;(w.requests.wait as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error('refused')
+    expect(await began.ended).toEqual({ status: 'unknown' })
+    expect(w.requests.wait).toHaveBeenCalledTimes(3)
+    expect(w.lines.filter((line) => line.includes('could not be read'))).toHaveLength(3)
+  })
+
+  it('answers status from a direct read of the record, and `unknown` when that cannot be read, never `failed`', async () => {
+    const w = setup({ statuses: [{ status: 'paying' }] })
+    expect(await w.door.status('pay_1')).toEqual({ status: 'paying' })
+    ;(w.requests.read as unknown as ReturnType<typeof vi.fn>).mockImplementation(() => { throw new Error('boom') })
+    expect(await w.door.status('pay_1')).toEqual({ status: 'unknown' })
   })
 
   it('answers status for an id nobody issued as the gate does: denied', async () => {

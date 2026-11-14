@@ -1,7 +1,7 @@
 // What becomes of a leg whose beginning failed: a leg that sent a transaction of its own is never begun again, whichever way it failed.
 import { describe, expect, it } from 'vitest'
 import { AddressHeldError, LegError } from '../executors/executor.js'
-import { afterFailedStart, tellsThePerson } from '../runner-attempts.js'
+import { afterFailedStart, repeatsOf, tellsThePerson } from '../runner-attempts.js'
 import { heldOf, legOf, paymentOf, storedLeg } from './payments-fixture.js'
 
 const later = { first: false, tries: 0, maxTries: 3 }
@@ -42,5 +42,16 @@ describe('which ended payments leave a record', () => {
     expect(tellsThePerson(ended({ held: heldOf() }))).toBe(true)
     expect(tellsThePerson(ended({ stop: 'address-held' }))).toBe(true)
     expect(tellsThePerson(ended({ stop: 'check-failed' }))).toBe(false)
+  })
+})
+
+describe('an earlier record of the same payment', () => {
+  const held = (payer: string) => paymentOf({ payer, id: payer.length > 20 ? 'b1b2c3d4e5f60718' : 'a1b2c3d4e5f60718', legs: [storedLeg({ leg: legOf(true), state: 'failed', stop: 'address-held' })] })
+
+  it('is one of the same site, and one of the same send, of the wallet page, whichever of its sends made it', () => {
+    expect(repeatsOf(held('https://shop.eth'), held('https://shop.eth'))).toBe(true)
+    expect(repeatsOf(held('https://shop.eth'), held('https://other.eth'))).toBe(false)
+    expect(repeatsOf(held('orivon://wallet#send-two'), held('orivon://wallet#send-one'))).toBe(true)
+    expect(repeatsOf(held('orivon://wallet#send-two'), held('https://wallet'))).toBe(false)
   })
 })

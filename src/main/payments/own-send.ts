@@ -2,20 +2,35 @@
 // sheet's rows and a right to ask that ends only when the form says so. The offer is read as a page's would be, so nothing the sheet shows or a route pays was
 // a string nobody read. Provided to the wallet through `send-door.ts`. Tied to Electron through what it is given.
 import { fail } from '../../broker/errors.js'
+import type { PayStatusAnswer } from '../../broker/transport/pay-host.js'
+import type { PaymentStatus } from '../../contracts/index.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../wallet/send-door.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import { readOffer } from './pay-offer.js'
+import type { UnitTable } from './pay-offer.js'
 import type { PayRequests } from './pay-request.js'
 
 export interface OwnSendsDeps {
-  readonly requests: Pick<PayRequests, 'beginInternal' | 'status'>
+  readonly requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
   readonly now: () => number
   /** Whether the tab's top frame still shows the wallet page. */
   readonly stillOn: (tab: unknown) => boolean
   readonly log?: (message: string) => void
+  /** How long a state that cannot be read is waited out before it is read again, and how many reads in a row may fail before the wait ends `unknown`. */
+  readonly unread?: { readonly pauseMs: number, readonly reads: number }
 }
 
+const UNREAD = { pauseMs: 1_000, reads: 30 }
+
 const isEnd = (status: OwnSendStatus): status is OwnSendEnd => status.status !== 'asking' && status.status !== 'paying'
+
+/** Never ends: the wait of a send lasts as long as its payment does. */
+const FOREVER = new AbortController().signal
+
+const statusOf = (answer: PayStatusAnswer): OwnSendStatus =>
+  answer.status === 'paid' ? answer.receipt?.txid === undefined ? { status: 'failed' } : { status: 'paid', txid: answer.receipt.txid } : { status: answer.status }
+
+const pause = async (ms: number): Promise<void> => await new Promise<void>((resolve) => { setTimeout(resolve, ms).unref() })
 
 /** The codes a gate refuses with, in the form's words. */
 function refusalOf (error: unknown): Extract<OwnSendBegan, { ok: false }>['reason'] {
@@ -35,35 +50,50 @@ function requestOf (call: OwnSendCall): Parameters<typeof readOffer>[0] {
   }
 }
 
+/** A send is priced in the asset it sends, so the gate reads its amount to the asset's own decimals and states it in that very asset, whichever chain the asset is on. */
+const unitsOf = (asset: OwnSendCall['asset']): UnitTable => ({ [asset.unit]: { decimals: asset.decimals, asset: asset.ref } })
+
 export function createOwnSends (deps: OwnSendsDeps): OwnSends {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
-  const read = async (id: string, since?: 'asking' | 'paying', signal?: AbortSignal): Promise<OwnSendStatus> => {
-    const answer = await deps.requests.status({ origin: OWN_SEND_ORIGIN, id, ...(since === undefined ? {} : { since }), abandoned: signal ?? new AbortController().signal })
-    if (answer.status === 'paid') return answer.receipt?.txid === undefined ? { status: 'failed' } : { status: 'paid', txid: answer.receipt.txid }
-    return { status: answer.status }
-  }
+  const limit = deps.unread ?? UNREAD
 
-  /** Waits for the payment to end, whatever way; a status that cannot be read ends the wait as a failure, never as a payment. */
+  /**
+   * Waits for the payment to end, whatever way, on the payment's own changes: a page's long polls are not spent, and a payment whose state cannot be read is never taken for one that
+   * failed (it may be paying). A read that fails is read again after a pause; past the most in a row the wait ends `unknown`, which says nothing of whether the payment went.
+   */
   async function ended (id: string): Promise<OwnSendEnd> {
-    try {
-      let now = await read(id)
-      while (!isEnd(now)) now = await read(id, now.status)
-      return now
-    } catch (error) {
-      log(`[pay] a send's status could not be read: ${error instanceof Error ? error.message : String(error)}`)
-      return { status: 'failed' }
+    let since: PaymentStatus | undefined
+    let unread = 0
+    for (;;) {
+      let answer: PayStatusAnswer
+      try {
+        answer = await deps.requests.wait(OWN_SEND_ORIGIN, id, since, FOREVER)
+      } catch (error) {
+        unread += 1
+        log(`[pay] the state of a send's payment could not be read (${String(unread)} of ${String(limit.reads)}), so it is waited on as still going: ${error instanceof Error ? error.message : String(error)}`)
+        if (unread >= limit.reads) return { status: 'unknown' }
+        await pause(limit.pauseMs)
+        continue
+      }
+      unread = 0
+      const now = statusOf(answer)
+      if (isEnd(now)) return now
+      since = now.status
     }
   }
 
   return {
     async begin (call) {
-      const offer = readOffer(requestOf(call), deps.now())
+      const offer = readOffer(requestOf(call), deps.now(), unitsOf(call.asset))
       if (!offer.ok) {
         log(`[pay] a send was not read as a payment: ${offer.message}`)
         return { ok: false, reason: 'invalid' }
       }
       const gone = new AbortController().signal
       if (call.ends.aborted) return { ok: false, reason: 'denied' }
+      // The send is taken down by its form (its page went) or by `expire`, which gives words: the grant ends with either, and carries the reason of the first.
+      const expiry = new AbortController()
+      const asking = AbortSignal.any([call.ends, expiry.signal])
       try {
         const { id } = await deps.requests.beginInternal({
           origin: OWN_SEND_ORIGIN,
@@ -75,16 +105,28 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           // The form's own right, ended by the form when the send must go (its lookup ran out, its page went).
           grant: async () => {
             if (call.ends.aborted) throw fail('closed', 'the send ended before it was asked')
-            return { signal: call.ends, release: () => {} }
+            return { signal: asking, release: () => {} }
           },
           abandoned: gone
         })
-        return { ok: true, id, ended: ended(id) }
+        const expire = (words: string): boolean => {
+          if (asking.aborted || deps.requests.read(OWN_SEND_ORIGIN, id).status !== 'asking') return false
+          expiry.abort(words)
+          return true
+        }
+        return { ok: true, id, ended: ended(id), expire, left: () => !deps.stillOn(call.tab) }
       } catch (error) {
         return { ok: false, reason: refusalOf(error) }
       }
     },
-    status: async (id) => await read(id).catch((): OwnSendStatus => ({ status: 'failed' }))
+    status: async (id) => {
+      try {
+        return statusOf(deps.requests.read(OWN_SEND_ORIGIN, id))
+      } catch (error) {
+        log(`[pay] the state of a send's payment could not be read: ${error instanceof Error ? error.message : String(error)}`)
+        return { status: 'unknown' }
+      }
+    }
   }
 }
 

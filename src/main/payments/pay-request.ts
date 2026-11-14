@@ -25,7 +25,7 @@
 import { fail } from '../../broker/errors.js'
 import { isSecurePageOrigin } from '../../broker/policy/origin.js'
 import type { PayBegin, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from '../../broker/transport/pay-host.js'
-import type { PaymentReceipt } from '../../contracts/index.js'
+import type { PaymentReceipt, PaymentStatus } from '../../contracts/index.js'
 import type { PaymentAsk } from '../../payments/types.js'
 import { PRIVATE_WORDS } from '../wallet/bitcoin-link-plan.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
@@ -86,6 +86,13 @@ export interface InternalBegin {
 export interface PayRequests extends PayHost {
   /** The gate of `begin` for an offer main built; every check but the reading of a page's request. */
   beginInternal (call: InternalBegin): Promise<{ readonly id: string }>
+  /** Where payment `id` of `origin` is now, read directly for main's own readers; an id that is unknown, another origin's or forgotten reads `denied`, as it does to a page. */
+  read (origin: string, id: string): PayStatusAnswer
+  /**
+   * Where the payment is once it differs from `since` (at once when `since` is absent or it already has ended), or as it is when `signal` aborts. It waits on the payment's changes
+   * alone, so it takes no part of the long polls an origin may have waiting and never ends with an error for want of one.
+   */
+  wait (origin: string, id: string, since: PaymentStatus | undefined, signal: AbortSignal): Promise<PayStatusAnswer>
 }
 
 /** The watch on the tab's document from the call's arrival: `left` aborts when the tab commits another one, and `stop` ends the watch. */
@@ -141,6 +148,9 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     grant.release()
     if (result.kind === 'closed') {
       records.move(record, 'denied')
+      // A send taken down while it was asked, by one who gave words, tells the person why the sheet went. Nothing waits on the person's Close.
+      const why = own !== undefined && !watch.left.aborted && typeof grant.signal.reason === 'string' ? grant.signal.reason : undefined
+      if (why !== undefined) deps.notify(tab, record.origin, why).catch((error: unknown) => { log(`[pay] the person could not be told why a send was taken down: ${error instanceof Error ? error.message : String(error)}`) })
       return
     }
     records.move(record, 'paying')
@@ -239,6 +249,16 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       // An id that is unknown, another origin's or no longer kept reads as a payment that ended unpaid: one answer for all three.
       if (record === undefined) return { status: 'denied' }
       if (call.since !== undefined && call.since === record.status && !isTerminal(record.status)) await records.changed(record, call.since, PAY_STATUS_POLL_MS, call.abandoned)
+      return answerOf(record)
+    },
+    read (origin, id) {
+      const record = records.read(origin, id)
+      return record === undefined ? { status: 'denied' } : answerOf(record)
+    },
+    async wait (origin, id, since, signal) {
+      const record = records.read(origin, id)
+      if (record === undefined) return { status: 'denied' }
+      if (!isTerminal(record.status)) await records.wait(record, since, signal)
       return answerOf(record)
     }
   }
