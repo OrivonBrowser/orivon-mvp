@@ -13,7 +13,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -225,6 +225,14 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameLookups: wider } })
     expect(Object.keys(report.browser.nameLookups)).toEqual(['answered', 'refusedOffchain', 'failed'])
     expect(JSON.stringify(report.browser.nameLookups)).not.toMatch(/site\.eth|gateway/)
+  })
+
+  it('states how the wallet\'s send form did as one count for each ending, and nothing else', () => {
+    expect(diagnostics.browser.walletSends).toEqual(FACTS.browser.walletSends)
+    const wider = { ...FACTS.browser.walletSends, name: 'shop.alt', account: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045' }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, walletSends: wider } })
+    expect(Object.keys(report.browser.walletSends)).toEqual(Object.keys(FACTS.browser.walletSends))
+    expect(JSON.stringify(report.browser.walletSends)).not.toMatch(/shop\.alt|0xd8dA/)
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {

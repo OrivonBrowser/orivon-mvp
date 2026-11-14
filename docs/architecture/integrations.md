@@ -636,7 +636,7 @@ as `null`, a mainnet Bitcoin address in lower case and never a testnet one. The 
 resolver of the name's namespace in the person's order that lists the code answers alone: when it fails, times out or is not to be asked, the call ends and no other resolver is asked in its place,
 which `resolve`'s walk still does, because asking a second row only when the first is down would change who decides where money goes. A row the person has not turned off keeps that place when it cannot answer (revoked by Orivon, passed over for failing, asking, stopped or with no provider running): the call ends `unavailable` at it, and only a row the person turned off is skipped. And the answer is written in its canonical text, or the call
 ends `invalid`: a mixed-case account with a wrong checksum, a testnet address, another coin's account and any other value that is no account of the coin asked. `orivon://report` counts each refusal,
-and each call that ended at its first resolver, by the code and the function, never by the name or the account.
+and each call that ended at its first resolver, by the code and the function, never by the name or the account. The wallet's send form asks this call itself, as any caller does, and main keeps the answer under an id the page names (the page never hands main an account); `orivon://report` counts how those lookups ended in `browser.walletSends`, as counts alone.
 
 **Contracts of a name system.** A resolver may declare `contracts`, up to four contracts of its name system on an Ethereum chain the browser
 runs a node for. Each carries its address, the Keccak-256 hash of its code (behind an ERC-1967 proxy, also the implementation and the hash of
