@@ -4,7 +4,7 @@
 import { WebContentsView } from 'electron'
 import type { MessagePortMain, Session, WebContents } from 'electron'
 import { originFromUrl } from '../../broker/policy/origin.js'
-import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT } from '../channels.js'
+import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_NET_SERVERS_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_PROVIDES_ARGUMENT, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT } from '../channels.js'
 import { lockNavigation } from '../shell/lock-navigation.js'
 import { componentLaunchArgument } from './component-launch.js'
 import type { ComponentLaunch } from './component-launch.js'
@@ -23,6 +23,8 @@ export interface HostViewSpec extends HostSessionSpec {
   readonly preload?: string
   /** The declaration reaches the network and holds that reach: its preload is told so, and stands `orivonIntegration.net` and the routed fetch; a component's document is given the sockets for its Worker only. */
   readonly egress?: boolean
+  /** The servers of the declaration's `net` list it holds: its preload is told them and stands them as `orivonIntegration.net.servers`. Read only with `egress`; a component's document is never given them. */
+  readonly servers?: readonly string[]
   /** What the page may provide: each declared code with the functions it must implement. Absent, the page may provide nothing. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** The declaration is a tunnel with that reach: its preload is also told so, and stands `orivonIntegration.provideTunnel`. */
@@ -91,13 +93,27 @@ function watchReady (contents: WebContents): () => Promise<void> {
   }
 }
 
+/** What the preload of a host is told at launch: the entry, what the page may provide, and each thing the browser gave this host from its own record. A component's document is never told the servers, the tunnel or the agent. */
+function launchArguments (spec: HostViewSpec): string[] {
+  const page = spec.component === undefined
+  return [
+    `${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`,
+    `${INTEGRATION_HOST_PROVIDES_ARGUMENT}${JSON.stringify(spec.provides ?? {})}`,
+    ...(spec.component === undefined ? [] : [componentLaunchArgument(spec.component)]),
+    ...(spec.egress === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []),
+    ...(spec.egress === true && page && spec.servers !== undefined ? [`${INTEGRATION_HOST_NET_SERVERS_ARGUMENT}${JSON.stringify(spec.servers)}`] : []),
+    ...(spec.egress === true && page && spec.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : []),
+    ...(spec.agent === true && page ? [INTEGRATION_HOST_AGENT_ARGUMENT] : [])
+  ]
+}
+
 /** Opens the host. The session is confined and checked once more right before the first load. */
 export async function openHostView (spec: HostViewSpec): Promise<HostView> {
   const hostSession = await openHostSession(spec)
   const view = new WebContentsView({
     webPreferences: {
       session: hostSession,
-      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: [`${INTEGRATION_HOST_ENTRY_ARGUMENT}${spec.entryUrl}`, `${INTEGRATION_HOST_PROVIDES_ARGUMENT}${JSON.stringify(spec.provides ?? {})}`, ...(spec.component === undefined ? [] : [componentLaunchArgument(spec.component)]), ...(spec.egress === true ? [INTEGRATION_HOST_NET_ARGUMENT] : []), ...(spec.egress === true && spec.component === undefined && spec.tunnel === true ? [INTEGRATION_HOST_TUNNEL_ARGUMENT] : []), ...(spec.agent === true && spec.component === undefined ? [INTEGRATION_HOST_AGENT_ARGUMENT] : [])] }),
+      ...(spec.preload === undefined ? {} : { preload: spec.preload, additionalArguments: launchArguments(spec) }),
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,

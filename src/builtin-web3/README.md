@@ -14,7 +14,7 @@ Ethereum and ENS under it.
 | `row.ts` | The three functions of `PROTOCOL_0_1`: `canonical`, `mount` and `read`, each given the Ethereum reads of its own call; the mounts the page holds under ids only it can read back; a failure that is the address's or the contract's as a page that says so |
 | `chain.ts` | The client's `Web3Chain` over `ETH_NET_0_1_READONLY`: the block a mount fixes, a call and the code at an address, each at that block |
 | `names.ts` | The one name lookup: the `web3` record of a name, from the name service of the namespace the host ends in, and for a `.eth` name with none, its address, through ENS's Universal Resolver |
-| `ethstorage.ts`, `ethstorage-worker.ts` | The page's EthStorage: on while the integration holds the network, asking EthStorage's server through the page's `fetch`; and the worker script that hashes each piece |
+| `ethstorage.ts`, `ethstorage-worker.ts` | The page's EthStorage: on while the integration holds EthStorage's server, asking it through the page's `fetch`; and the worker script that hashes each piece |
 | `pages.ts`, `host.ts` | The one document and the script it loads, which hands `row.ts` to the browser |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest; `host.ts` is the only file that
@@ -68,10 +68,9 @@ The name is read as the service answers now, and not at the block the mount fixe
 **Safe block, else latest.** A mount fixes the newest block the node calls safe, so a reorganisation does not take back what a page
 showed; a node with no such block gives the latest. The identity of the mount names that block.
 
-**EthStorage is on while the integration holds the network, and that is nothing the page decides.** `ethstorage.ts` reads `surface.net`,
-which the browser hands a page integration only when it holds a server its declaration names, so a copy of this bundle installed from a site and
-this row differ exactly where their records differ. The page is not told which server, and the declaration names only EthStorage's, so holding the network is holding
-it; a unit test fails the day the declaration names another. The declaration names EthStorage's server as an optional need (`net` in `declaration.ts`),
+**EthStorage is on while the integration holds EthStorage's server, and that is nothing the page decides.** `ethstorage.ts` reads `surface.net.servers`,
+which the browser hands a page integration only when it holds a server its declaration names, and which names the servers held, so a copy of this bundle installed from a site and
+this row differ exactly where their records differ. Another server in the declaration would not turn EthStorage on. The declaration names EthStorage's server as an optional need (`net` in `declaration.ts`),
 which the person turns on in Settings, on the page of the row, under What it may do. Without the network the page has no way to ask EthStorage's
 server, and a file kept there answers that EthStorage files are turned off and where to turn them on (`../protocols/web3/words.ts`). The page keeps no
 setting of its own.

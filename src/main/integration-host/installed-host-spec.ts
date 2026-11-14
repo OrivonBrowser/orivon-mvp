@@ -116,7 +116,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)
   if (grant?.bundleHash === undefined) return null
-  const { egress, reach } = hostEgress(integrations, principal)
+  const { egress, reach, servers } = hostEgress(integrations, principal)
   const common = {
     principal,
     origin: parsed.origin,
@@ -126,6 +126,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
     reach,
+    ...(servers === undefined ? {} : { servers }),
     tunnel: egress && first.type === 'tunnel' && hosting === 'page',
     ...(first.type === 'ai-agent' ? { agent: true as const } : {})
   }

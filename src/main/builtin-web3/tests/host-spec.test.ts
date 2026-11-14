@@ -63,7 +63,8 @@ describe('the host of the built-in web3:// integration', () => {
 
   it('has no network while its optional need is off, and the network of the servers held once the person turned it on', () => {
     expect(specOf(own(), WEB3_PRINCIPAL, () => SOURCE, () => {}, recordWith(false))).toMatchObject({ egress: false, reach: 'none' })
-    expect(specOf(own(), WEB3_PRINCIPAL, () => SOURCE, () => {}, recordWith(true))).toMatchObject({ egress: true, reach: `servers:${SERVER}` })
+    expect(specOf(own(), WEB3_PRINCIPAL, () => SOURCE, () => {}, recordWith(true))).toMatchObject({ egress: true, reach: `servers:${SERVER}`, servers: [SERVER] })
+    expect(specOf(own(), WEB3_PRINCIPAL, () => SOURCE, () => {}, recordWith(false))?.servers).toBeUndefined()
   })
 
   it('has no host while its row is off', () => {

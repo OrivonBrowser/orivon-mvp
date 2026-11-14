@@ -14,6 +14,7 @@ import type { OrivonLimits } from './surface/main-world-bridges.js'
 export function installHostNet (
   bridge: HostNetBridge,
   limits: OrivonLimits,
+  servers: readonly string[],
   target: object = typeof window === 'undefined' ? {} : window
 ): void {
   /** A real `Error`, as the platform's own refusals are: the bridge copies an Error without its own properties. */
@@ -128,7 +129,8 @@ export function installHostNet (
     Reflect.defineProperty(target, Symbol.for('orivon.integration-tunnel'), { value: provideTunnel, writable: false, configurable: true, enumerable: false })
   }
 
-  const net = Object.freeze({ connect, connectSecure, lookup })
+  // `servers` is empty when the declaration lists none (it reaches any public server), and then the member is absent, as the contract says.
+  const net = Object.freeze({ connect, connectSecure, lookup, ...(servers.length === 0 ? {} : { servers: Object.freeze([...servers]) }) })
   Reflect.defineProperty(target, Symbol.for('orivon.integration-net'), { value: net, writable: false, configurable: true, enumerable: false })
   // The routed installers dial through this and nothing else. The host's document is the integration's own code, which holds `net`
   // itself, so there is no other script in the document whose call needs telling apart: a caller check would refuse nothing.
