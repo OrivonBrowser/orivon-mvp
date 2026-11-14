@@ -276,7 +276,9 @@ address (the HTTPS-only upgrade leaves these names alone, and no certificate exi
   verifier host and the local nodes ask `example.com` and the addresses of the default gateways, none of them a name the verifier serves.
 
 **Not guarded.** The requests made with no session (`app.setProxy`'s) and those of a utility process are not asked about
-beforehand; this build makes none of them for a name the verifier serves. The session that shows a saved local page and an
+beforehand by main, since no web-request hook sees them. The verifier host asks the router itself before each request of its own and
+refuses a name on the integration path (`guardHostFetch`, `src/protocols/verifier-host/integration-guard.ts`); this build makes no
+other such request for a name the verifier serves. The session that shows a saved local page and an
 app's child host are not website sessions, so a name those ask for is not asked about either. A request Orivon makes itself
 is asked about at its first address only, so a redirect to such a name from a provider the person chose is not caught at
 that hop (a tab icon is, since it follows redirects one by one).

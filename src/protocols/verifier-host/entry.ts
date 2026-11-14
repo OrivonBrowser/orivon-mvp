@@ -13,7 +13,7 @@
 import { net } from 'electron'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { createDirectFetch } from './direct-fetch.js'
-import { guardHostResolvers } from './integration-guard.js'
+import { guardHostFetch, guardHostResolvers } from './integration-guard.js'
 import { createLiveNamePaths } from './live-name-paths.js'
 import type { LiveNamePaths } from './live-name-paths.js'
 import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
@@ -69,9 +69,10 @@ function main (): void {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
         // No credentials: this process's fetches are gateways, RPCs and DNS-over-HTTPS endpoints, never a page's own request, so nothing here should carry a cookie or a client certificate a session might hold.
         // Through the tunnel's front (`config.front`), `net.fetch` would end at the front's 407, so `net.request` answers it: for the front's own port, and no other proxy. It asks for revalidation where `net.fetch` bypassed the cache, and this process's network context is no session's, so no page's fetch fills it.
-        fetch: tunnelFetch === undefined
+        // A name on the integration path is refused before either leaves: `net` has no session, so nothing in main sees the request, and the setting that carries it decides the name.
+        fetch: guardHostFetch(paths, tunnelFetch === undefined
           ? async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })
-          : async (url, init) => await tunnelFetch(url, { ...init, cache: 'no-store' }),
+          : async (url, init) => await tunnelFetch(url, { ...init, cache: 'no-store' })),
         resolveHost,
         // The check of a CCIP-Read gateway judges a name by the name relay's lookup while the relay runs, main's to give.
         resolveForCheck: relayed.resolve,

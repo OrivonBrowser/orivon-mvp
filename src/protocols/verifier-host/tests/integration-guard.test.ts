@@ -1,9 +1,9 @@
-// The host's own lookups and the names on the integration path: a name the paths main sent put there reaches neither the host's resolver nor
-// the one for what runs outside the tunnel, and follows the table as main changes it.
+// The host's own lookups and requests, and the names on the integration path: a name the paths main sent put there reaches neither the host's
+// resolver, the one for what runs outside the tunnel, nor the host's `net` fetch, and follows the table as main changes it.
 
 import { describe, expect, it, vi } from 'vitest'
 import { INTEGRATION_HOST_NOT_LOOKED_UP } from '../../integration-path-host.js'
-import { guardHostResolvers } from '../integration-guard.js'
+import { guardHostFetch, guardHostResolvers } from '../integration-guard.js'
 import { createLiveNamePaths } from '../live-name-paths.js'
 
 const PATHS = { integration: ['orv', 'orivon'], engine: ['com'], other: 'engine' } as const
@@ -48,5 +48,40 @@ describe('the host\'s resolvers', () => {
     const { resolveHost, paths } = rig()
     paths.set({ integration: 'not a list' })
     await expect(resolveHost('shop.orv')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+  })
+})
+
+describe('the host\'s fetch', () => {
+  function fetchRig (paths = createLiveNamePaths(PATHS)) {
+    const reached: string[] = []
+    const inits: Array<RequestInit | undefined> = []
+    const fetch = vi.fn(async (url: string, init?: RequestInit) => { reached.push(url); inits.push(init); return new Response('answered') })
+    return { reached, inits, fetch, paths, guarded: guardHostFetch(paths, fetch) }
+  }
+
+  it('rejects a URL whose host is on the integration path before anything is sent, in every spelling of the host', async () => {
+    const { guarded, fetch } = fetchRig()
+    for (const url of ['https://shop.orv/', 'https://Shop.ORV/x?y=1', 'https://shop.orv./', 'http://x.orivon:8080/', 'https://shop.orv\u3002/', 'https://user@shop.orv/']) {
+      await expect(guarded(url), url).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    }
+    expect(fetch).not.toHaveBeenCalled()
+  })
+
+  it('passes every other URL, with its init, to the fetch it guards', async () => {
+    const { guarded, reached, inits } = fetchRig()
+    const signal = AbortSignal.timeout(1000)
+    await expect((await guarded('https://example.com/a', { method: 'POST', signal })).text()).resolves.toBe('answered')
+    await guarded('http://127.0.0.1:5001/api/v0/id')
+    await guarded('https://[::1]/')
+    expect(reached).toEqual(['https://example.com/a', 'http://127.0.0.1:5001/api/v0/id', 'https://[::1]/'])
+    expect(inits[0]).toMatchObject({ method: 'POST', signal })
+  })
+
+  it('follows the paths main sends while the host runs, and lets everything through until main has sent them', async () => {
+    const { guarded, paths } = fetchRig()
+    await expect(guarded('https://example.org/')).resolves.toBeInstanceOf(Response)
+    paths.set({ integration: ['orv', 'orivon'], engine: [], other: 'integration' })
+    await expect(guarded('https://example.org/')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    await expect(fetchRig(createLiveNamePaths(undefined)).guarded('https://shop.orv/')).resolves.toBeInstanceOf(Response)
   })
 })

@@ -4,9 +4,7 @@ import { CONFINED_BYPASS, createAppRequests } from '../app-requests.js'
 type Config = Parameters<NonNullable<Parameters<typeof createAppRequests>[0]['setAppProxy']>>[0]
 const COMPOSED: Config = { mode: 'pac_script', pacScript: 'data:application/x-ns-proxy-autoconfig;base64,AAAA' }
 
-const BRIDGE: Config = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:7100', proxyBypassRules: '<-loopback>' }
-
-function setup (options: { composed?: () => Config | undefined, bridge?: () => Config | undefined, base?: Config, failing?: number, noSetter?: boolean } = {}) {
+function setup (options: { composed?: () => Config | undefined, base?: Config, failing?: number, noSetter?: boolean } = {}) {
   const sets: Config[] = []
   let failing = options.failing ?? 0
   const requests = createAppRequests({
@@ -15,7 +13,6 @@ function setup (options: { composed?: () => Config | undefined, bridge?: () => C
     routedBypass: '<-loopback>;localhost',
     unreachable: () => 'http://127.0.0.1:9',
     ...(options.composed === undefined ? {} : { composed: options.composed }),
-    ...(options.bridge === undefined ? {} : { bridge: options.bridge }),
     ...(options.base === undefined ? {} : { base: options.base }),
     callMs: 1000
   })
@@ -49,26 +46,6 @@ describe('where the requests made with no session go', () => {
     await requests.point(false)
     expect(sets).toEqual([START, COMPOSED, START])
     expect(sets.some((config) => config.mode === 'system')).toBe(false)
-  })
-
-  it('to the bridge while the sessions that follow the computer are on it, ahead of the proxy the start names and of the system\'s, and back when the bridge lets go', async () => {
-    const START: Config = { mode: 'fixed_servers', proxyRules: '127.0.0.1:8080' }
-    let bridge: Config | undefined = BRIDGE
-    const { requests, sets } = setup({ bridge: () => bridge, base: START })
-    await requests.point(false)
-    bridge = undefined
-    await requests.point(false)
-    expect(sets).toEqual([BRIDGE, START])
-    const plain = setup({ bridge: () => BRIDGE })
-    await plain.requests.point(false)
-    expect(plain.sets).toEqual([BRIDGE])
-    expect(plain.sets.some((config) => config.mode === 'system')).toBe(false)
-  })
-
-  it('to the shared front, not the bridge, while the whole browser is on a tunnel', async () => {
-    const { requests, sets } = setup({ bridge: () => BRIDGE })
-    await requests.point(true)
-    expect(sets).toEqual([{ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:7000', proxyBypassRules: '<-loopback>;localhost' }])
   })
 
   it('to the shared front while the start names a proxy and the whole browser is on a tunnel', async () => {

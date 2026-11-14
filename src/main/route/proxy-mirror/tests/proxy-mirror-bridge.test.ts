@@ -22,7 +22,6 @@ describe('a setting the mirror does not copy, where the bridge listens', () => {
     await mirror.start()
     expect(mirror.config()).toEqual(BRIDGE)
     expect(mirror.isBridge(mirror.config())).toBe(true)
-    expect(mirror.bridgeConfig()).toBe(mirror.config())
     expect(mirror.composedConfig()).toBeUndefined()
     expect(mirror.status()).toMatchObject({ state: 'bridged', config: 'bridge' })
     expect(world.applied).toEqual([BRIDGE])
@@ -48,7 +47,6 @@ describe('a setting the mirror does not copy, where the bridge listens', () => {
     await none.mirror.start()
     expect(none.mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
     expect(none.mirror.isBridge(none.mirror.config())).toBe(false)
-    expect(none.mirror.bridgeConfig()).toBeUndefined()
     none.mirror.stop()
   })
 
@@ -174,7 +172,6 @@ describe('the computer\'s proxy asks for a sign-in', () => {
     expect(world.applied).toHaveLength(1)
     mirror.signIn()
     expect(mirror.config()).toEqual({ mode: 'system' })
-    expect(mirror.bridgeConfig()).toBeUndefined()
     expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in', mode: 'unsupported', config: 'system' })
     await vi.advanceTimersByTimeAsync(0)
     expect(world.applied.at(-1)).toEqual({ mode: 'system' })

@@ -59,8 +59,6 @@ export interface ProxyMirror {
   config: () => SystemProxyConfig
   /** The composed script the sessions are set to now, or undefined when they are on a copy of the system's settings or on its own config. */
   composedConfig: () => SystemProxyConfig | undefined
-  /** The bridge's config while the sessions are set to it, or undefined when they are on a copy, a composed script or the system's own config. */
-  bridgeConfig: () => SystemProxyConfig | undefined
   /** The routing `config` was composed under, for a script this mirror composed and that very object, however long ago; undefined for any other config. What a session set to it does with a name is told by it. */
   routingOf: (config: SystemProxyConfig) => NameRouting | undefined
   /** The system's manual settings as a plain copy (their exceptions are what the name relay reads), or `config()` where there is none. */
