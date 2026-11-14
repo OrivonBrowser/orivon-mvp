@@ -58,7 +58,7 @@ function bridgeWith (registered: TunnelRun[], refusal?: unknown): HostNetBridge 
 
 function stand (bridge: HostNetBridge, tcp: unknown = fakeTcp().tcp): { target: Record<symbol, unknown>, provideTunnel: ((open: unknown) => void) | undefined } {
   const target: Record<symbol, unknown> = { [STREAMS]: vi.fn(() => ({ buildSocket: () => tcp })) }
-  installNet(bridge, LIMITS, target)
+  installNet(bridge, LIMITS, [], target)
   return { target, provideTunnel: target[TUNNEL] as ((open: unknown) => void) | undefined }
 }
 
