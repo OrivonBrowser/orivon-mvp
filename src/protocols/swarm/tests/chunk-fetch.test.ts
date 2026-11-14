@@ -414,6 +414,31 @@ describe('an endpoint that sent one bad answer', () => {
   })
 })
 
+describe('a chunk an endpoint forged', () => {
+  const C = 'https://c.endpoint'
+
+  it('stays a forgery when it is asked again while the forger sits out and the endpoints left say 404, and only that chunk does', async () => {
+    const store = new Map<string, Uint8Array>()
+    const one = buildFile(bytes('first'), store).ref
+    const two = buildFile(bytes('second'), store).ref
+    const swarm = fakeSwarm(store)
+    swarm.tamper(one, [A])
+    swarm.empty.add(B).add(C)
+    let t = 0
+    const pool = new GatewayPool([A, B, C], 6, () => t)
+    const deps: ChunkDeps = { fetch: swarm.fetch, pool, limits: DEFAULT_LIMITS }
+    await expect(new ChunkSource(deps).get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(pool.candidates()).toEqual([B, C])
+    swarm.requests.length = 0
+    await expect(new ChunkSource(deps).get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    expect(swarm.requests.some((url) => url.startsWith(A))).toBe(false)
+    await expect(new ChunkSource(deps).get(two, signal, () => {})).rejects.toMatchObject({ failure: 'unavailable' })
+    t += QUARANTINE_MS + 1
+    swarm.empty.add(A)
+    await expect(new ChunkSource(deps).get(one, signal, () => {})).rejects.toMatchObject({ failure: 'unavailable' })
+  })
+})
+
 describe('lookUpSoc', () => {
   it('is undefined only when every endpoint said 404', async () => {
     const { deps } = setup()
