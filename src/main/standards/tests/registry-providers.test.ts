@@ -114,6 +114,25 @@ describe('the providers of the registry', () => {
     expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: false } }])
   })
 
+  it('write who answered the account a name is paid to over what an installed resolver claims, and leave a built-in resolver\'s word and the account alone', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    const standards = createStandardsService({ now: Date.now })
+    const table = createRegistryProviders({ integrations: service, held: (code) => standards.providers.held(code), coreFor: (code) => standards.providers.coreFor(code) })
+    standards.providers.govern(table)
+    const codes = ['NAMES_0_1', 'NAMES_PAY_0_1']
+    service.seedBuiltIns([builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_PAY_0_1'] })])
+    const claim = { recipient: '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045', provenance: { by: "Orivon's ENS resolver", proven: true, block: 1 } }
+    standards.providers.add(provider('ens-adapter', claim, { codes: ['NAMES_PAY_0_1'] }))
+    table.bind('builtin:ens', 'ens-adapter')
+    const resolver: Integration = { type: 'name-resolution', id: 'mine', name: 'MINE', namespaces: ['.fixturens'], codes }
+    expect(service.install(installed(resolver, '.fixturens')).ok).toBe(true)
+    standards.providers.add(provider('mine-adapter', claim, { codes }))
+    table.bind(`${ORIGIN}#mine`, 'mine-adapter')
+    const context = {} as never
+    const answers = await Promise.all(standards.providers.providersFor('NAMES_PAY_0_1').map(async (entry) => await entry.call('NAMES_PAY_0_1', 'payTo', ['site.fixturens', 60], context)))
+    expect(answers).toEqual([claim, { ...claim, provenance: { by: 'MINE', proven: false } }])
+  })
+
   it('leave the answer of a function whose result carries no provenance as the resolver wrote it', async () => {
     const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
     const standards = createStandardsService({ now: Date.now })
