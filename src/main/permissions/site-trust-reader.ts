@@ -15,7 +15,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { placementOf } from '../browsing/site-home.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { shownAt } from '../browsing/shown-name.js'
-import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, sourceCapOfAll, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOfAll, withProviderVerdict } from '../browsing/site-trust.js'
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
@@ -158,10 +158,13 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const judgedId = providerIdFor(trust)
       // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs.
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
+      // The integration a row asked for the page's bytes limits the page beside whatever limits the row, and the lowest limit wins.
+      const bytesFrom = name?.loadedFrom?.via
+      const capping = [...(answerers.length > 0 ? answerers : name?.loadedFrom === undefined ? [] : [name.loadedFrom]), ...(bytesFrom === undefined ? [] : [bytesFrom])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),
-        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+        sourceCapOfAll(capping, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
       ])
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined

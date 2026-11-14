@@ -35,7 +35,7 @@ export const BUILTIN_ROWS: readonly BuiltinRow[] = [
 ]
 
 /** The address scheme whose protocol integration reads the records a row loads, for a row that loads by asking one: the `web3` row asks the integration that serves `web3://` addresses. */
-export const ROW_SCHEME: Readonly<Partial<Record<typeof BUILTIN_ROW_IDS[number], string>>> = { web3: 'web3' }
+export const ROW_SCHEME = { web3: 'web3' } as const satisfies Readonly<Partial<Record<typeof BUILTIN_ROW_IDS[number], string>>>
 
 export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },

@@ -106,6 +106,8 @@ export interface ServedFrom {
   readonly checks?: SourceChecks
   /** Sources tried before this one that could not serve. */
   readonly failed?: readonly SourceFailure[]
+  /** Set by a row that reads through an integration (the `web3` row asks the one that serves `web3://` addresses): the integration's row handle and the name every screen gives it. The bytes are its word, so what it is rated at is a limit on the page too. */
+  readonly via?: { readonly id: string, readonly name: string }
 }
 
 /** A name's content, with every pointer to its root already followed and checked. */

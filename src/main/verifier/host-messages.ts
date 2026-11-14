@@ -115,6 +115,7 @@ function isServedFrom (value: unknown): value is ServedFrom {
   if (value['source'] !== undefined && !isShortString(value['source'], MAX_SOURCE_ID)) return false
   if (value['record'] !== undefined && !isRecordType(value['record'])) return false
   if (value['checks'] !== undefined && !SOURCE_CHECKS.has(value['checks'])) return false
+  if (value['via'] !== undefined && !isSiteSource(value['via'])) return false
   const failed = value['failed']
   return failed === undefined || (Array.isArray(failed) && failed.length <= MAX_SOURCE_FAILURES && failed.every(isSourceFailure))
 }

@@ -195,7 +195,7 @@ function ownHealth (entry: IntegrationEntry, sources: HealthSources): Own {
     case SWARM_NODE_ID: return nodeHealth(sources.settings.get('web3.swarmNode') === true, sources.swarm.state())
     case HELIOS_ID: return lightClientHealth(sources)
     case GNOSIS_LIGHT_CLIENT_ID: return gnosisHealth(sources)
-    case WEB3_LOAD_ROW: return schemeReadingHealth(ROW_SCHEME.web3 as string, sources)
+    case WEB3_LOAD_ROW: return schemeReadingHealth(ROW_SCHEME.web3, sources)
     case NYM_ID: return nymHealth(sources)
     case SOCKS5_ID: return sources.settings.get('network.route.kind') === 'socks5' ? socks5Health(sources) : WORKING
     case MNEMONIC_ACCOUNT_ID: return sources.wallet?.account() ?? WORKING

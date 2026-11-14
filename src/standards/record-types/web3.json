@@ -4,7 +4,7 @@
   "identifierForms": [
     {
       "prefix": "eip155",
-      "pattern": "^1[:][0-9a-f]{40}[@][0-9]{1,16}$",
+      "pattern": "^1[:]0x[0-9a-f]{40}[@][0-9]{1,16}$",
       "fixedByRecord": false
     }
   ]

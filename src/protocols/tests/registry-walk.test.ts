@@ -527,6 +527,41 @@ describe('ProtocolRegistry.walk', () => {
       const https = source('https', async () => mounted('https', null))
       expect((await registryOf({ https }).walk('a.eth', [server('https')], request())).site.servedFrom?.checks).toBe('unchecked')
     })
+
+    describe('for the Web3 row, which asks the integration that serves web3:// addresses', () => {
+      const contract = typed('web3', { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' })
+      const identity = { identity: `eip155:1:0x${'ab'.repeat(20)}@19000000` }
+      const readsContract = (): Source => source('web3', async () => mounted('web3', identity))
+
+      it('ends in SourceHeld, naming that integration where a server would be, and asks it nothing', async () => {
+        const web3 = readsContract()
+        const error = await registryOf({ web3 }).walk('a.eth', [contract], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
+        expect(error).toBeInstanceOf(SourceHeld)
+        expect(error).toMatchObject({ failure: 'unavailable', row: 'web3', server: 'the integration that serves web3:// addresses' })
+        expect(web3.calls).toEqual([])
+      })
+
+      it('is held by a DDOC record no more than a web server is: nothing in the record is the page\'s hash', async () => {
+        const anchor = typed('ddoc', { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` })
+        const web3 = readsContract()
+        const error = await registryOf({ web3 }).walk('a.eth', [contract, anchor], request({ holdUnchecked: ['https'] })).catch((e: unknown) => e)
+        expect(error).toBeInstanceOf(SourceHeld)
+        expect(web3.calls).toEqual([])
+      })
+
+      it('is held over https alone, not over http or a node', async () => {
+        for (const transport of ['http', 'node'] as const) {
+          const web3 = readsContract()
+          expect((await registryOf({ web3 }).walk('a.eth', [contract], request({ holdUnchecked: [transport] }))).site.servedFrom?.source).toBe('web3')
+          expect(web3.calls).toHaveLength(1)
+        }
+      })
+
+      it('loads when nothing is held, and says its bytes were not checked, whatever it reports', async () => {
+        const walked = await registryOf({ web3: readsContract() }).walk('a.eth', [contract], request())
+        expect(walked.site.servedFrom).toMatchObject({ source: 'web3', record: 'web3', checks: 'unchecked' })
+      })
+    })
   })
 
   describe('mountCandidate, for a source compared with the one that served', () => {

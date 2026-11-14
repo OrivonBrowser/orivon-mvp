@@ -5,6 +5,7 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
+import { isContractIdentity } from '../../protocols/resolution/contract-identity.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { loadedUnderOf, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
@@ -56,6 +57,8 @@ export interface LoadedFrom {
   readonly crossCheck?: CrossCheckWords
   /** Present when an integration served the page for a scheme it claims: the surfaces say "Served by" and it is no row of the load order, so nothing about it can be chosen. */
   readonly protocol?: { readonly scheme: string, readonly address: string }
+  /** The integration the row asked for the page's bytes (the Web3 row asks the one that serves web3:// addresses): its row handle and its name, which limit the page as the row's own source does. */
+  readonly via?: { readonly row: string, readonly name: string }
 }
 
 export interface NameEvidence {
@@ -172,10 +175,25 @@ function refusedReport (provenance: SiteProvenance): string | undefined {
 }
 
 /**
- * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`, `ethfs:`) a source reported and the record allows, or only the web server the
- * record named. A report the record does not allow is no evidence of anything.
+ * A contract a name's `web3` record names, read by the integration that serves web3:// addresses: the page is known by the contract's address, as the page of
+ * that address is, whichever name opened it. No hash covers the bytes, so the integration's own rating is what vouches for them.
+ */
+function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefined {
+  const first = provenance.pointers[0]
+  const via = provenance.servedFrom?.via
+  if (first?.step !== 'contenthash' || first.pointer.kind !== 'web3' || via === undefined) return undefined
+  const identity = provenance.root !== undefined && 'identity' in provenance.root ? provenance.root.identity : undefined
+  if (identity !== undefined && !isContractIdentity(identity, first.pointer.address)) return undefined
+  return { source: 'live', address: `web3://${first.pointer.address.toLowerCase()}`, integration: via.name, ...(identity === undefined ? {} : { identity }) }
+}
+
+/**
+ * A CID, a DDOC hash tree that was checked, the identity (`arw:`, `btmh:`, `btih:`, `ethfs:`) a source reported and the record allows, the address of a contract an
+ * integration read, or only the web server the record named. A report the record does not allow is no evidence of anything.
  */
 function contentOf (provenance: SiteProvenance, pointersVerified: boolean): ContentEvidence | undefined {
+  const contract = contractEvidence(provenance)
+  if (contract !== undefined) return refusedReport(provenance) === undefined ? contract : undefined
   const root = provenance.root
   if (root === undefined) return serverEvidence(provenance)
   if (refusedReport(provenance) !== undefined) return undefined
@@ -260,6 +278,7 @@ function loadedFromOf (provenance: SiteProvenance, installed: InstalledRows): Lo
     failed: failures.map((failure) => failureLine(failure, installed)),
     faulty: failures.filter((failure) => failure.sourceFault).map((failure) => failureLine(failure, installed)),
     ...(served.reason !== undefined && { choice: 'chosen' as const }),
+    ...(served.via !== undefined && { via: { row: served.via.id, name: served.via.name } }),
     ...(crossChecked !== undefined && { crossCheck: crossChecked })
   }
 }
