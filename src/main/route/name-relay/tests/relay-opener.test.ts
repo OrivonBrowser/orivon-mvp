@@ -192,6 +192,14 @@ describe('a name behind an HTTP proxy', () => {
     expect(signIn.seen).toHaveLength(1)
   })
 
+  it('carries to the refusal whether the proxy asked for a scheme only a connection can answer', async () => {
+    for (const [challenges, connectionBased] of [[['NTLM'], true], [['Basic realm="corp"'], false]] as const) {
+      const proxy = await startConnectProxy({ status: 407, challenges })
+      const refused = await refusal(rig({ answer: viaHttp(proxy.port), lookup: () => ({ 4: [PUBLIC_A] }) }).open(targetOf(SITE)))
+      expect({ word: refused.word, connectionBased: refused.connectionBased }).toEqual({ word: 'sign-in', connectionBased })
+    }
+  })
+
   it('moves to the next proxy of the list only when the first cannot be reached, looking the name up through that one', async () => {
     const echo = await startEcho()
     const alive = await startConnectProxy({ targets: { [`${PUBLIC_A}:443`]: echo.port } })

@@ -332,10 +332,10 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     return { ...outcome, config, state: 'bridged', facts: { ...outcome.facts, config: 'bridge' } }
   }
 
-  /** The computer's proxy asked the bridge for a sign-in, which Orivon does not pass on: the sessions go back to the system's config at once, where Chromium can answer it, and the guards say why a name on the integration path is held. */
-  function signIn (): void {
+  /** The computer's proxy asked the bridge for a sign-in, which Orivon does not pass on: the sessions go back to the system's config at once, where Chromium can answer it, and the guards say why a name on the integration path is held. A challenge only a connection can answer blocks the setting for good. */
+  function signIn (connectionBased = false): void {
     if (appliedKind !== 'bridge' || stopped) return
-    if (bridgedFor !== undefined) blocks.add(bridgedFor)
+    if (bridgedFor !== undefined) blocks.add(bridgedFor, connectionBased)
     applied = SYSTEM
     appliedKind = 'system'
     appliedBase = undefined

@@ -11,6 +11,7 @@ import { SocksClient } from 'socks'
 import { createSocks5Provider } from '../../../broker/route/socks5.js'
 import { nextAddressAfterSocks, nextAddressAfterStatus } from './addresses.js'
 import type { ProxyEntry } from './proxied-lookup.js'
+import { answersPerConnection } from './relay-failures.js'
 
 /** How long each step of reaching an address (connecting, then the proxy's answer) may take. */
 export const UPSTREAM_TIMEOUT_MS = 15_000
@@ -22,10 +23,13 @@ export type UpstreamEffect = 'proxy' | 'address' | 'final'
 export class UpstreamFailure extends Error {
   readonly effect: UpstreamEffect
   readonly word: 'unreachable' | 'sign-in' | 'refused'
-  constructor (effect: UpstreamEffect, word: UpstreamFailure['word']) {
+  /** For a `sign-in`: whether the proxy's challenge is one only a connection can answer (`answersPerConnection`). */
+  readonly connectionBased: boolean
+  constructor (effect: UpstreamEffect, word: UpstreamFailure['word'], connectionBased = false) {
     super(`the upstream did not carry the connection (${effect}, ${word})`)
     this.effect = effect
     this.word = word
+    this.connectionBased = connectionBased
   }
 }
 
@@ -83,8 +87,13 @@ export async function dialProxy (proxy: ProxyEntry, signal: AbortSignal, options
   return await readied(netConnect({ host: proxy.host, port: proxy.port }), 'connect', signal, timeoutMs, 'proxy')
 }
 
-/** The status line of the proxy's answer to a CONNECT and whatever followed its head. The stream is paused afterwards. */
-async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: number): Promise<{ status: number, rest: Buffer }> {
+/** The values of the `Proxy-Authenticate` headers of an answer's head, one for each header. */
+function challengesOf (head: string): string[] {
+  return head.split('\r\n').slice(1).flatMap((line) => /^proxy-authenticate:(.*)$/i.exec(line)?.[1]?.trim() ?? [])
+}
+
+/** The status line of the proxy's answer to a CONNECT, its challenges, and whatever followed its head. The stream is paused afterwards. */
+async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: number): Promise<{ status: number, challenges: string[], rest: Buffer }> {
   return await new Promise((resolve, reject) => {
     let buffered = Buffer.alloc(0)
     const finish = (): void => { clearTimeout(timer); signal.removeEventListener('abort', onAbort); socket.off('data', onData); socket.off('close', onClose); socket.pause() }
@@ -98,10 +107,11 @@ async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: numbe
         if (buffered.length > MAX_HEAD_BYTES) fail(new UpstreamFailure('proxy', 'unreachable'))
         return
       }
-      const status = /^HTTP\/1\.[01] (\d{3})[ \r]/.exec(`${buffered.subarray(0, end).toString('latin1')}\r`)
+      const head = buffered.subarray(0, end).toString('latin1')
+      const status = /^HTTP\/1\.[01] (\d{3})[ \r]/.exec(`${head}\r`)
       if (status === null) { fail(new UpstreamFailure('proxy', 'unreachable')); return }
       finish()
-      resolve({ status: Number(status[1]), rest: buffered.subarray(end + 4) })
+      resolve({ status: Number(status[1]), challenges: challengesOf(head), rest: buffered.subarray(end + 4) })
     }
     const timer = setTimeout(() => { fail(new UpstreamFailure('address', 'unreachable')) }, timeoutMs)
     signal.addEventListener('abort', onAbort, { once: true })
@@ -111,9 +121,9 @@ async function readAnswer (socket: Socket, signal: AbortSignal, timeoutMs: numbe
   })
 }
 
-function failureOfStatus (status: number): UpstreamFailure {
+function failureOfStatus (status: number, challenges: readonly string[]): UpstreamFailure {
   if (nextAddressAfterStatus(status)) return new UpstreamFailure('address', 'unreachable')
-  return new UpstreamFailure('final', status === 407 ? 'sign-in' : 'refused')
+  return status === 407 ? new UpstreamFailure('final', 'sign-in', answersPerConnection(challenges)) : new UpstreamFailure('final', 'refused')
 }
 
 /** `CONNECT <address>:<port>` over `socket`, a connection to an HTTP or HTTPS proxy. The request carries the address, or the name `connectThroughProxyByName` checked, and nothing else that could name a site. */
@@ -121,8 +131,8 @@ async function tunnel (socket: Socket, address: string, port: number, signal: Ab
   const authority = `${isIP(address) === 6 ? `[${address}]` : address}:${String(port)}`
   try {
     socket.write(`CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`)
-    const { status, rest } = await readAnswer(socket, signal, timeoutMs)
-    if (status < 200 || status >= 300) throw failureOfStatus(status)
+    const { status, challenges, rest } = await readAnswer(socket, signal, timeoutMs)
+    if (status < 200 || status >= 300) throw failureOfStatus(status, challenges)
     if (rest.length > 0) socket.unshift(rest)
     return socket
   } catch (error) {

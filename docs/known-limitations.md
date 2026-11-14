@@ -63,7 +63,9 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   cannot pass on. To open the names, give the proxy a manual setting that lists `*.eth` and the other suffixes Orivon serves among
   its exceptions (the hosts that bypass it), or turn a tunnel on. The bridge is tried again when the setting changes, and for the same
   setting ten minutes after a sign-in stopped it (a proxy that remembers you after you signed in through a tab then carries it, and one that
-  asks again stops it for another ten minutes, with one load failing each time).
+  asks again stops it for another ten minutes). Each of those tries puts every session on the bridge until the proxy's first refusal sends them back, so
+  every page that starts loading in that moment fails, and the tab says why. A proxy that asks for NTLM or Negotiate (a company's single sign-on) never
+  remembers you, so it is not tried again: the browser stays on your computer's own handling of it until the computer's setting changes.
 
   **A name that a name resolver answers with an address is still named to the computer's proxy.** The address is reached over the computer's own
   network path like any site's, so through a proxy the proxy sees the address it is asked to connect to and, in the TLS server name or the plain

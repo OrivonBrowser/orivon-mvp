@@ -45,6 +45,30 @@ describe('the settings a sign-in blocked the bridge for', () => {
     expect(blocks.lapsed()).toBe(before + 3)
   })
 
+  it('holds a block for a scheme only a connection can answer for as long as the setting stands, though the interval passes', () => {
+    const { blocks, advance } = clocked()
+    const before = blocks.lapsed()
+    blocks.add('a', true)
+    blocks.add('b')
+    advance(SIGN_IN_RETRY_MS * 100)
+    expect(blocks.has('a')).toBe(true)
+    expect(blocks.has('b')).toBe(false)
+    expect(blocks.lapsed()).toBe(before + 1)
+  })
+
+  it('makes a block that the interval would lift stand for good when the retry met a scheme only a connection can answer', () => {
+    const { blocks, advance } = clocked()
+    blocks.add('a')
+    advance(SIGN_IN_RETRY_MS)
+    expect(blocks.has('a')).toBe(false)
+    blocks.add('a', true)
+    advance(SIGN_IN_RETRY_MS * 3)
+    expect(blocks.has('a')).toBe(true)
+    blocks.add('a')
+    advance(SIGN_IN_RETRY_MS * 3)
+    expect(blocks.has('a')).toBe(true)
+  })
+
   it('keeps the interval long enough that a proxy that asks for a sign-in each time is met a few times an hour at most', () => {
     expect(SIGN_IN_RETRY_MS).toBeGreaterThanOrEqual(5 * 60_000)
   })

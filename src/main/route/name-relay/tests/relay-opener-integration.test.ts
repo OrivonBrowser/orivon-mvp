@@ -180,6 +180,15 @@ describe('the carrier, which the name front dials with', () => {
     expect(directLookups).toEqual([])
   })
 
+  it('carries to the refusal whether a proxy that was handed a name asked for a scheme only a connection can answer', async () => {
+    for (const [challenges, connectionBased] of [[['Negotiate'], true], [['Basic realm="corp"'], false]] as const) {
+      const proxy = await startConnectProxy({ byName: true, status: 407, challenges })
+      const { deps } = await rig({ outcome: { kind: 'engine' }, answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+      const refused = await createRelayCarrier({ ...deps, byName: true })(targetOf(), { engine: true }).then(() => undefined, (caught: unknown) => caught)
+      expect(refused).toMatchObject({ word: 'sign-in', connectionBased })
+    }
+  })
+
   it('does not refuse a proxy on a port an anonymity network uses when nothing is looked up through it', async () => {
     const site = await startEcho()
     const proxy = await startConnectProxy({ byName: true, targets: { [`${NAME}:443`]: site.port } })
