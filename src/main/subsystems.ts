@@ -27,6 +27,7 @@ import { sessionAttributionSubsystem } from './sessions/session-attribution.js'
 import { localFilesSubsystem } from './local-files/local-files-subsystem.js'
 import { verifierSubsystem } from './verifier/verifier-subsystem.js'
 import { nameOutcomeSubsystem } from './verifier/name-outcome-subsystem.js'
+import { nameRouterSubsystem } from './verifier/name-router-subsystem.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
@@ -107,6 +108,7 @@ export const subsystems: Subsystem[] = [
   librariesSubsystem, // the shared copies of libraries a pinned site's declared modules are served from -> src/main/libraries/. Publishes ctx.libraries, which loaderSubsystem reads -- must stay above it. Starts none in a private session.
   loaderSubsystem, // build step 4: loader -> src/loader/
   integrationsSubsystem, // the registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader; listed below loaderSubsystem for the packages that install through both.
+  nameRouterSubsystem, // the name router and the address schemes' claims follow the registry of integrations -> src/main/verifier/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above appInstallSubsystem, whose start serves an allowed app again by the path its name takes.
   integrationHostSubsystem, // the sealed hosts the installed integrations run in, started on demand and ended before an integration is removed -> src/main/integration-host/. Publishes ctx.integrationHost. Reads ctx.integrations, ctx.routes AND ctx.standards (the functions of the codes a component provides) -- must stay below all three, and above integrationInstallSubsystem.
   thirdPartyTunnelSubsystem, // the active tunnel integration, handed to the routes, and the check on `network.route.kind` = `integration` -> src/main/integrations/. Reads ctx.routes, ctx.integrations AND ctx.integrationHost -- must stay below all three.
   dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/dashboard/. Publishes ctx.dashboard. Reads ctx.integrations, ctx.routes AND ctx.broker -- must stay below all three and below integrationHostSubsystem.
