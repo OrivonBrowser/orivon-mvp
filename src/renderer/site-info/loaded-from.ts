@@ -1,6 +1,7 @@
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import { chevronDownIcon, warningIcon } from './icons.js'
 import { choiceNote, failedLines, LOAD_FROM_TITLE, USE_MY_ORDER } from './loading-model.js'
+import { renderServedBy } from './served-by.js'
 
 // The Loaded from block of the site-info main page, for a page the verifier served: which source loaded it and what stands behind
 // its bytes, the record, the sources that failed first, what comparing its files with a second source found, and the way to the Load from page. The words are `loading-model.ts`'s and
@@ -32,6 +33,7 @@ function linkButton (id: string, text: string, onClick: () => void): HTMLButtonE
 export function renderLoadedFrom (trust: SiteTrust | null, callbacks: LoadedFromCallbacks): HTMLElement | undefined {
   const loaded = trust?.name?.loadedFrom
   if (trust === null || loaded === undefined) return undefined
+  if (loaded.protocol !== undefined) return renderServedBy(trust)
   const block = document.createElement('div')
   block.className = `loaded-from ${loaded.tone}`
   block.id = 'loaded-from'

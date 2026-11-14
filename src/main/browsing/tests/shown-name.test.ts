@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { shownAt } from '../shown-name.js'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { referenceCid } from '../../../protocols/swarm/reference.js'
 import { canonicalCid, canonicalKey } from '../../../protocols/ipfs/names.js'
 import { CID as Cid } from 'multiformats/cid'
@@ -78,5 +79,27 @@ describe('shownAt', () => {
   it('is developer mode for any origin a local developer hash is set for', () => {
     expect(shownAt('http://127.0.0.1:8875', 'sha256:x', true)).toEqual({ kind: 'developer-mode' })
     expect(shownAt('http://127.0.0.1:8875', 'sha256:x', false)).toEqual({ kind: 'unnamed' })
+  })
+})
+
+describe('shownAt, for a page an integration serves for a scheme it claims', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'fixproto', followsNames: false, by: { row: 'p0123456789ab', name: 'Fixture protocol' } }]) }
+
+  it('is the own address when the identifier judged is the one that address is filed under', () => {
+    claim()
+    expect(shownAt('https://hello.fixproto.orivon', 'address:fixproto://hello', false)).toEqual({ kind: 'own-address' })
+    expect(shownAt('https://my-site-name.fixproto.orivon', 'address:fixproto://my.site.name', false)).toEqual({ kind: 'own-address' })
+  })
+
+  it('is unnamed when another identifier was judged, or none', () => {
+    claim()
+    expect(shownAt('https://hello.fixproto.orivon', 'address:fixproto://other', false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt('https://hello.fixproto.orivon', `cid:${CID}`, false)).toEqual({ kind: 'unnamed' })
+    expect(shownAt('https://hello.fixproto.orivon', undefined, false)).toEqual({ kind: 'unnamed' })
+  })
+
+  it('is unnamed once the scheme is no longer claimed', () => {
+    expect(shownAt('https://hello.fixproto.orivon', 'address:fixproto://hello', false)).toEqual({ kind: 'unnamed' })
   })
 })

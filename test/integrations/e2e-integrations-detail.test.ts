@@ -263,7 +263,9 @@ it('takes a second press to remove an installed integration, and takes its recor
     await page.locator('.entry-actions .btn.armed').click()
     expect(await waitFor(() => new URL(page.url()).pathname === '/integrations/type/network-node')).toBe(true)
     expect(await waitFor(() => !installedOf(app).some((row) => row.id === DESK_ID))).toBe(true)
-    expect(existsSync(fileOf(app, 'grants.json')) ? JSON.parse(readFileSync(fileOf(app, 'grants.json'), 'utf8')).grants : []).toEqual([])
+    // The record of the removed integration is gone; the records of the rows the browser ships are not its to take.
+    const records: Array<{ principal: string }> = existsSync(fileOf(app, 'grants.json')) ? JSON.parse(readFileSync(fileOf(app, 'grants.json'), 'utf8')).grants : []
+    expect(records.filter((record) => record.principal === DESK_PRINCIPAL)).toEqual([])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

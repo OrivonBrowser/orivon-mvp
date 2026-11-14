@@ -10,8 +10,8 @@ import type { PlannedGroup, PlannedUse, UseReach } from '../planned-uses.js'
 const REACHES: readonly UseReach[] = ['free', 'sends', 'writes', 'unclassified']
 const group = (section: Section, reach: UseReach, id = `${section}-${reach}`): PlannedGroup => ({ id, words: `words of ${id}`, risk: 4, section, reach })
 
-/** The sections whose groups write, share, reach an Account or spend: the ones the core asks a plan card and a confirmation of for an AI agent. */
-const CHANGES: ReadonlySet<Section> = new Set<Section>(['write', 'account', 'payments', 'resource-sharing'])
+/** The sections whose groups write, share, reach an Account, spend or answer for an address scheme: the ones the core asks a plan card and a confirmation of for an AI agent. */
+const CHANGES: ReadonlySet<Section> = new Set<Section>(['write', 'account', 'payments', 'resource-sharing', 'protocol'])
 
 describe('which groups only read', () => {
   for (const section of SECTIONS) {

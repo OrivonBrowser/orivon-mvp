@@ -32,7 +32,7 @@ describe('NAMES_0_3 as a module', () => {
     expect(registry.checkResult('NAMES_0_3', 'resolve', answer([address('ipv4', '93.184.216.34'), address('ipv6', '2606:2800:220:1::248')])).ok).toBe(true)
     expect(registry.checkResult('NAMES_0_3', 'resolve', answer([address('ipfs', 'ipfs://bafy'), address('https', 'https://example.com'), address('ipv4', '93.184.216.34')])).ok).toBe(true)
     expect(registry.checkResult('NAMES_0_3', 'resolve', { ownerDefault: { type: 'ipfs', value: 'ipfs://bafy' }, records: [], provenance: { by: 'Resolver', proven: true, block: 1 } }).ok).toBe(true)
-    for (const type of ['contentHash', 'ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http', 'ddoc']) expect(registry.checkResult('NAMES_0_3', 'resolve', answer([address(type, 'x')])).ok, type).toBe(true)
+    for (const type of ['contentHash', 'ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http', 'ddoc']) expect(registry.checkResult('NAMES_0_3', 'resolve', answer([address(type, 'x')])).ok, type).toBe(true)
   })
 
   it('holds the answer to sixteen records and to a type it knows, as NAMES_0_2 does', () => {

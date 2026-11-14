@@ -26,7 +26,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { openSite, runCode } from './code-support.js'
-import { bundleDirectory, outcome, rowIds, seam, startInstall } from './install-seam-support.js'
+import { bundleDirectory, outcome, rowIds, seam, siteGrants, startInstall } from './install-seam-support.js'
 import { NODE_ADDRESSES, ethNodePageSiteFiles } from '../apps/integrations/eth-node-page/site.mjs'
 import { badEthNodePageSiteFiles } from '../apps/integrations/bad-eth-node-page/site.mjs'
 
@@ -96,7 +96,7 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       check(`the question names the node and where it comes from (${asked.title})`, asked.title === 'Add Chain node to your browser?' && asked.message.includes(formatOriginForDisplay(GOOD_ORIGIN)))
       check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 5 tests passed'))
       check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Connection: Not rated'))
-      check(`the node is not added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && readStoredGrants(userData).length === 0)
+      check(`the node is not added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && siteGrants(userData, GOOD_ORIGIN).length === 0)
       check('the host that ran the tests is gone', (await seam<unknown[]>(app, 'hosts')).length === 0)
       await answerQuestion(app, 'Add to browser')
       const added = await outcome(app, 1)

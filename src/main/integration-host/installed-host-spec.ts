@@ -12,7 +12,7 @@ import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import { allowedInPrivateWindows, runsHost } from '../../integrations/registry-model.js'
 import { BACKGROUND_GRANT_ID } from '../../standards/risk-table.js'
-import { holdsEgress } from '../integrations/egress-grant.js'
+import { hostEgress } from '../integrations/egress-grant.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import type { PageIntegration } from '../integrations/node-hosting.js'
 import { REACH_CLASS_BY_TYPE } from '../integrations/reach-tables.js'
@@ -116,7 +116,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
   if (hosting !== 'page' && hosting !== 'component') return null
   const grant = integrations.grants.get(principal)
   if (grant?.bundleHash === undefined) return null
-  const egress = holdsEgress(integrations, principal)
+  const { egress, reach } = hostEgress(integrations, principal)
   const common = {
     principal,
     origin: parsed.origin,
@@ -125,6 +125,7 @@ export function installedHostSpec (integrations: Pick<IntegrationsService, 'entr
     allowedInPrivate: rows.filter((row) => runsHost(row, agentsOn)).every(allowedInPrivateWindows),
     background: declaration.background === true && grant.grants.some((item) => item.id === BACKGROUND_GRANT_ID && item.on),
     egress,
+    reach,
     tunnel: egress && first.type === 'tunnel' && hosting === 'page',
     ...(first.type === 'ai-agent' ? { agent: true as const } : {})
   }

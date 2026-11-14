@@ -24,7 +24,8 @@ export const REACH_CLASS_BY_TYPE: Readonly<Record<IntegrationType, ReachClass>> 
   dashboard: 'open',
   search: 'open',
   'link-scheme': 'open',
-  'ai-agent': 'logic'
+  'ai-agent': 'logic',
+  protocol: 'egress'
 }
 
 /** The logic types that hold the person's keys or addresses: they may consume nothing that carries data out. */
@@ -51,6 +52,8 @@ export const OFFICIAL_FUNCTION_REACH: Readonly<Record<string, Reach>> = {
   // Browser-only, like the Account's: the wallet calls an installed Crypto and an installed Address list, and no integration can use either.
   'ADDRESS_LIST_0_1.describe': 'free',
   'ADDRESS_LIST_0_1.addresses': 'free',
+  // Browser-only: the browser asks an integration that serves a scheme for its pages, and no integration can use it.
+  ...Object.fromEntries(['canonical', 'mount', 'read'].map((fn) => [`PROTOCOL_0_1.${fn}`, 'free' as const])),
   'BOLTZ_NET_0_1.pairs': 'free',
   'BOLTZ_NET_0_1.createSubmarine': 'writes',
   'BOLTZ_NET_0_1.swapStatus': 'free',

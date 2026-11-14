@@ -15,14 +15,14 @@ export const SHA256 = /^[0-9a-f]{64}$/
 export const MARK_ID = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder' | 'note' | 'icon'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder' | 'note' | 'icon'>
 
 /** The principal, origin and declaration of a built-in that runs a bundle the browser ships, or why they cannot be a row's. */
-function hostedIdentity (hosted: NonNullable<NewBuiltIn['hosted']>): Pick<Identity, 'principal' | 'origin' | 'declarationHash' | 'declaration'> | RegistryRefusal {
+function hostedIdentity (hosted: NonNullable<NewBuiltIn['hosted']>): Pick<Identity, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration'> | RegistryRefusal {
   const principal = integrationPrincipal(hosted.origin, hosted.declaration.id)
   if (principal === null) return 'invalid-principal'
   if (!SHA256.test(hosted.declarationHash)) return 'invalid-entry'
-  return { principal, origin: hosted.origin, declarationHash: hosted.declarationHash, declaration: hosted.declaration }
+  return { principal, origin: hosted.origin, declarationHash: hosted.declarationHash, ...(hosted.bundleHash === undefined ? {} : { bundleHash: hosted.bundleHash }), declaration: hosted.declaration }
 }
 
 /** Who the new row is, or why it cannot be a row of this type and key. Only a built-in names a mark: an installed row's name and look are the site's. */

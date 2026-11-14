@@ -152,7 +152,7 @@ describe('buildSiteTrust -- the Website level and a .eth name', () => {
   })
 
   const TREE = 'sha256:' + 'e'.repeat(64)
-  const server = (protectedLink: boolean): NameEvidence => ({ ...proven, content: { source: 'live', server: 'bisq.org', protected: protectedLink }, loadedFrom: { row: 'https', builtIn: true, name: 'Web servers', text: 'Its server (bisq.org) · not checked', tone: 'warn', record: 'its content.https record', failed: [], faulty: [] } })
+  const server = (protectedLink: boolean): NameEvidence => ({ ...proven, content: { source: 'live', server: 'bisq.org', protected: protectedLink }, loadedFrom: { row: 'https', name: 'Web servers', text: 'Its server (bisq.org) · not checked', tone: 'warn', record: 'its content.https record', failed: [], faulty: [] } })
 
   it('a DDOC tree is content-addressed: Website Level 2 with the bundle hash, and a name that is proven reaches Delivery Level 2', () => {
     const tree: NameEvidence = { ...proven, content: { source: 'live', tree: TREE, pointersVerified: true } }
