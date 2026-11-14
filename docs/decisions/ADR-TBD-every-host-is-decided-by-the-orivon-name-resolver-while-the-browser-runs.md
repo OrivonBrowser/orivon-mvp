@@ -140,6 +140,9 @@ changes how a host is reached, never which path it takes.
   the first, since the partition stamp reads the decision for every request and a connection kept open under the old kind would carry the new kind's marks to a server the old kind reached.
   Only the opener's own connections end, and never the one that triggered it: Electron cannot close one host's connections, and closing a route's all would abort the navigation in flight. A name is handed to the verifier as "Nothing here" only
   when Chromium's resolver says there is no such name: an answer of private addresses is refused `403` and a lookup that did not finish `502`.
+- The first request of a session for a host nobody has decided yet waits one round trip to the session's front, which decides it before the stamp marks the request. For a name answered with an address or for the engine the
+  front also opens one extra connection to the answer and closes it before any byte, so a third party's server sees one empty connection just before the real one. *Provisional.* What would settle it is deciding without dialling,
+  which would remove the extra connection and leave the wait as a read of the front's decision.
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.
