@@ -65,7 +65,7 @@ export type PreparedRef = { current: ((leg: Leg) => { output?: bigint, fee?: big
 
 export interface Opened { readonly spec: ConfirmSpec, readonly payment: PaymentControl, readonly answer: (answer: ConfirmAnswer) => void, finished: boolean }
 
-export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, only?: (prepared: PreparedRef) => Facilitator[], runner?: PaymentRunner, exclusiveHold?: boolean, ownAddress?: AskPaymentDeps['ownAddress'], origin?: string, own?: OwnSendFacts } = {}) {
+export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: number }, holdings?: bigint, held?: Holding[], gone?: boolean, noRunner?: boolean, deadlineIn?: number, noLog?: boolean, unprotected?: boolean, code?: boolean | null, only?: (prepared: PreparedRef) => Facilitator[], runner?: PaymentRunner, exclusiveHold?: boolean, ownAddress?: AskPaymentDeps['ownAddress'], origin?: string, own?: OwnSendFacts, onConfirm?: () => void } = {}) {
   const prepared: PreparedRef = { current: undefined }
   const pairs: Pair[] = [{ id: 'dex-a', custodial: false, fee: 400_000_000_000_000n }, { id: 'dex-b', custodial: true, fee: 100_000_000_000_000n }]
   const clock = options.now ?? { at: NOW }
@@ -129,7 +129,7 @@ export function setup (options: { rules?: Partial<PaymentRules>, now?: { at: num
   const read = readOffer({ amount: { value: '25.00', unit: 'USD' }, accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: PAYEE }], ...(options.deadlineIn === undefined ? {} : { deadline: new Date(NOW + options.deadlineIn).toISOString() }) }, NOW)
   if (!read.ok) throw new Error(read.message)
   const controller = new AbortController()
-  const input: PaymentSheetInput = { origin: options.origin ?? SITE, tab: TAB, offer: read.offer, ask: read.ask, unprotected: options.unprotected === true, signal: controller.signal, ...(options.own === undefined ? {} : { own: options.own }) }
+  const input: PaymentSheetInput = { origin: options.origin ?? SITE, tab: TAB, offer: read.offer, ask: read.ask, unprotected: options.unprotected === true, signal: controller.signal, ...(options.own === undefined ? {} : { own: options.own }), ...(options.onConfirm === undefined ? {} : { onConfirm: options.onConfirm }) }
   const shown = (): Promise<PaymentSheetResult> => sheet.show(input)
   const until = async (done: () => boolean): Promise<void> => { for (let turn = 0; turn < 200 && !done(); turn += 1) await new Promise((resolve) => setTimeout(resolve, 2)) }
   const bodyOf = (at = opens.length - 1): PaymentBody => (opens[at] as Opened).payment.frame().body

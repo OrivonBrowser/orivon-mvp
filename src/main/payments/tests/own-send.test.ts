@@ -110,7 +110,18 @@ describe('expire', () => {
     expect(grant?.signal.reason).toBe('Look it up again.')
   })
 
-  it('leaves a send the person pressed Pay on to go on, and says it did', async () => {
+  it('leaves a send the person pressed Pay on to go on, and says it did, though the gate\'s record is still asking: the record moves only once the sheet has answered', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    const grant = await grantOf(w)
+    // The sheet saw the person's Confirm and is on the network with it: no one can tell a record that has not moved from a sheet nobody pressed Pay on, but the sheet.
+    w.begun[0]?.onConfirm?.()
+    expect(began.expire('Look it up again.')).toBe(false)
+    expect(grant?.signal.aborted).toBe(false)
+  })
+
+  it('leaves a send whose record says it is paying to go on as well', async () => {
     const w = setup({ statuses: [{ status: 'paying' }] })
     const began = await w.door.begin(w.call())
     if (!began.ok) throw new Error(began.reason)

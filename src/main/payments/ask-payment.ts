@@ -454,6 +454,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           confirmation?.finish()
           confirmation = next
           if (await next.answer !== 'confirm') return CLOSED
+          input.onConfirm?.()
           const outcome = await pay(services, input, session, target.sender)
           if (outcome.kind === 'closed') return CLOSED
           if (outcome.kind === 'reshow') {

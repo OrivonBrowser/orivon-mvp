@@ -43,3 +43,30 @@ describe('the payer of a send made in the wallet page', () => {
     expect(made.begun[0]?.payer.origin).not.toContain('#')
   })
 })
+
+describe('what the sheet tells the one who asked of the person\'s Confirm', () => {
+  const own = { rows: [], cautions: [], token: 'send-token' }
+
+  it('says it as soon as the person confirmed and before the network is asked for the payment', async () => {
+    const order: string[] = []
+    let release: () => void = () => {}
+    const slow: Facilitator = { ...direct, prepare: async (leg) => { order.push('prepare'); await new Promise<void>((resolve) => { release = resolve }); return { input: leg.input, output: leg.output, fee: leg.fee, target: leg.target ?? '0xvault' } } }
+    const made = setup({ origin: OWN_SEND_ORIGIN, own, held, only: () => [slow], onConfirm: () => { order.push('confirmed') } })
+    const { result, pay } = await asked(made)
+    ;(made.opens[0] as Opened).payment.pay(pay)
+    made.opens[0]?.answer('confirm')
+    await made.until(() => order.includes('prepare'))
+    expect(order).toEqual(['confirmed', 'prepare'])
+    release()
+    expect(await result).toMatchObject({ kind: 'confirmed' })
+  })
+
+  it('says nothing when the person closes the sheet', async () => {
+    const order: string[] = []
+    const made = setup({ origin: OWN_SEND_ORIGIN, own, held, only: () => [direct], onConfirm: () => { order.push('confirmed') } })
+    const { result } = await asked(made)
+    made.opens[0]?.answer('cancelled')
+    expect(await result).toEqual({ kind: 'closed' })
+    expect(order).toEqual([])
+  })
+})

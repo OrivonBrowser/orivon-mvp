@@ -20,6 +20,9 @@ export type OwnSendEnd = { readonly status: 'paid', readonly txid: string } | { 
 /** Where a send's payment is now. */
 export type OwnSendStatus = { readonly status: 'asking' | 'paying' } | OwnSendEnd
 
+/** Whether a payment's state is an ending of it, which `unknown` is: the wait gave up, though the payment may go on. */
+export const isOwnSendEnd = (status: OwnSendStatus): status is OwnSendEnd => status.status !== 'asking' && status.status !== 'paying'
+
 export interface OwnSendCall {
   /** The wallet page's tab, as main knows it: the sheet is drawn on it and the person's click in it is spent. */
   readonly tab: unknown
@@ -45,8 +48,8 @@ export type OwnSendBegan =
       readonly id: string
       readonly ended: Promise<OwnSendEnd>
       /**
-       * Takes the send down with `words` shown to the person, when nobody has pressed Pay yet: true when it was taken down, false when it is being paid or ended (nothing changes then).
-       * One step, so the answer says what happened to the send, and a payment the person confirmed is never called one that was not.
+       * Takes the send down with `words` shown to the person, when the sheet has not seen the person's Confirm: true when it was taken down, false when a Pay is under way, the payment is
+       * being paid or it ended (nothing changes then). One step, so the answer says what happened to the send, and a payment the person confirmed is never called one that was not.
        */
       readonly expire: (words: string) => boolean
       /** Whether the tab no longer shows the wallet page: read when the payment ended, it tells a sheet closed by the tab going elsewhere from one the person closed. */

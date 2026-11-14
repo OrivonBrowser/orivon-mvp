@@ -4,6 +4,7 @@
 import { fail } from '../../broker/errors.js'
 import type { PayStatusAnswer } from '../../broker/transport/pay-host.js'
 import type { PaymentStatus } from '../../contracts/index.js'
+import { isOwnSendEnd } from '../wallet/send-door.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../wallet/send-door.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import { readOffer } from './pay-offer.js'
@@ -21,8 +22,6 @@ export interface OwnSendsDeps {
 }
 
 const UNREAD = { pauseMs: 1_000, reads: 30 }
-
-const isEnd = (status: OwnSendStatus): status is OwnSendEnd => status.status !== 'asking' && status.status !== 'paying'
 
 /** Never ends: the wait of a send lasts as long as its payment does. */
 const FOREVER = new AbortController().signal
@@ -77,7 +76,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
       }
       unread = 0
       const now = statusOf(answer)
-      if (isEnd(now)) return now
+      if (isOwnSendEnd(now)) return now
       since = now.status
     }
   }
@@ -94,6 +93,8 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
       // The send is taken down by its form (its page went) or by `expire`, which gives words: the grant ends with either, and carries the reason of the first.
       const expiry = new AbortController()
       const asking = AbortSignal.any([call.ends, expiry.signal])
+      // The gate's record moves to paying only once the sheet has returned, which is after the network was asked to prepare the payment: the sheet says when the person confirmed.
+      let confirmed = false
       try {
         const { id } = await deps.requests.beginInternal({
           origin: OWN_SEND_ORIGIN,
@@ -101,6 +102,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           offer: offer.offer,
           ask: offer.ask,
           own: call.facts,
+          onConfirm: () => { confirmed = true },
           stillOn: () => deps.stillOn(call.tab),
           // The form's own right, ended by the form when the send must go (its lookup ran out, its page went).
           grant: async () => {
@@ -110,7 +112,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           abandoned: gone
         })
         const expire = (words: string): boolean => {
-          if (asking.aborted || deps.requests.read(OWN_SEND_ORIGIN, id).status !== 'asking') return false
+          if (confirmed || asking.aborted || deps.requests.read(OWN_SEND_ORIGIN, id).status !== 'asking') return false
           expiry.abort(words)
           return true
         }

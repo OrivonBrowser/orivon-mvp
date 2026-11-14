@@ -11,6 +11,7 @@ import { RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS } from './send-lookups.js'
 import { sendFacts } from './send-facts.js'
 import type { PaidAsset, SendBook, SendEntry, SendHold } from './send-book.js'
 import type { SendAsset } from './send-assets.js'
+import { isOwnSendEnd } from './send-door.js'
 import type { OwnSendEnd, OwnSends, OwnSendStatus } from './send-door.js'
 import type { NoteSend, SendEnding } from './send-stats.js'
 
@@ -19,6 +20,8 @@ export const LOOKUP_EXPIRED_WORDS = 'This name was looked up too long ago: look 
 /** How many sends one page has going at once, and how many of the ended ones are remembered for it to read. */
 export const SEND_LIVE_LIMIT = 4
 export const SEND_KEPT_LIMIT = 16
+/** How often a payment whose state could not be read is read again, for as long as it is held. */
+export const SEND_REREAD_MS = 15_000
 
 const ETHEREUM_COIN = 60
 const BITCOIN_COIN = 0
@@ -48,6 +51,8 @@ interface Live {
   readonly number: number
   /** Whether the wallet page was closed while the send was going. */
   left?: true
+  /** Set while the payment's state could not be read: reads it again, and lets go of what is held once it has ended. */
+  reread?: () => Promise<OwnSendStatus>
   /** Aborted when the page goes: the sheet still asking is taken down, and a payment the person confirmed is left to end. */
   readonly ends: AbortController
   /** Why the send was stopped by what the wallet checked, which the payment's own ending cannot say. */
@@ -130,9 +135,11 @@ export function createSendBegin (host: SendBeginHost): {
       const live: Live = { owner, number, ends: new AbortController(), active: true }
       let hold: SendHold | undefined
       let timer: ReturnType<typeof setTimeout> | undefined
+      let rereading: ReturnType<typeof setTimeout> | undefined
       /** Lets the entry and the lookup go: when the payment ends in any way, or the door never started one. */
       const letGo = (): void => {
         clearTimeout(timer)
+        clearTimeout(rereading)
         unpin()
         if (hold?.ok === true) hold.release()
       }
@@ -168,12 +175,37 @@ export function createSendBegin (host: SendBeginHost): {
       }, Math.max(0, held.expires - host.now()))
       timer.unref()
       sends.set(began.id, live)
-      void began.ended.then((end) => {
+      /** The payment ended: what is held for it goes, and the page may read how it ended. */
+      const settle = (end: OwnSendEnd): void => {
         live.final = end
         live.active = false
+        delete live.reread
         letGo()
         forgetOldEnded()
+      }
+      /**
+       * The wait gave up on a state it could not read, which says nothing of whether the payment went: it may still be asked for a signature the entry covers, so nothing is let go of until
+       * it is read again and has ended, by the page asking for its status or by the clock, and the send keeps its place among the page's live ones.
+       */
+      const keepReading = (end: OwnSendEnd): void => {
+        live.final = end
+        live.reread = async () => {
+          const now = await (host.door()?.status(began.id) ?? Promise.resolve<OwnSendStatus>({ status: 'unknown' })).catch((): OwnSendStatus => ({ status: 'unknown' }))
+          if (!isOwnSendEnd(now) || now.status === 'unknown' || live.reread === undefined) return now
+          log(`[wallet] send #${String(number)}: its payment, which could not be read, then ended`)
+          settle(now)
+          return now
+        }
+        const again = (): void => {
+          rereading = setTimeout(() => { void live.reread?.().finally(() => { if (live.reread !== undefined) again() }) }, SEND_REREAD_MS)
+          rereading.unref()
+        }
+        again()
+      }
+      void began.ended.then((end) => {
         const [ending, words] = endedAs(live, end, began.left())
+        if (end.status === 'unknown') keepReading(end)
+        else settle(end)
         told(number, ending, `ended, ${words}`)
       }).catch((error: unknown) => { console.error('[wallet] a send could not be let go of when its payment ended:', error) })
       return { sendId: began.id }
@@ -183,6 +215,7 @@ export function createSendBegin (host: SendBeginHost): {
       // One answer for an id nobody issued, another page's and one forgotten.
       if (live?.owner !== owner) return { status: 'denied' }
       if (live.stopped !== undefined) return { status: live.stopped }
+      if (live.reread !== undefined) return await live.reread()
       if (live.final !== undefined) return live.final
       return await (host.door()?.status(sendId) ?? Promise.resolve<OwnSendStatus>({ status: 'failed' }))
     },

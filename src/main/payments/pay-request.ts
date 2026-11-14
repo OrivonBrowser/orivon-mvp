@@ -81,7 +81,12 @@ export interface InternalBegin {
   readonly abandoned: AbortSignal
   /** Set by main alone, for the wallet page's own send: the gate lets it in only from a tab that shows the wallet page, under that page's origin. */
   readonly own?: OwnSendFacts
+  /** With `own`: told when the person confirmed a route in the sheet, which leaves the gate's record asking until the sheet has returned. */
+  readonly onConfirm?: () => void
 }
+
+/** What main gave a send of the wallet page besides its rows: the sheet is handed the rows, and tells `onConfirm` of the person's Confirm. */
+interface OwnSend { readonly facts: OwnSendFacts, readonly onConfirm: (() => void) | undefined }
 
 export interface PayRequests extends PayHost {
   /** The gate of `begin` for an offer main built; every check but the reading of a page's request. */
@@ -119,19 +124,21 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
   const onScreen = new WeakSet<object>()
 
   /** Shows the sheet, or the notice that stands in for it, and says how it ended. */
-  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, signal: AbortSignal, own: OwnSendFacts | undefined): Promise<PaymentSheetResult> {
+  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, signal: AbortSignal, own: OwnSend | undefined): Promise<PaymentSheetResult> {
     if (deps.privateSession || deps.sheet === undefined) {
       await deps.notify(tab, origin, deps.privateSession ? PRIVATE_WORDS : NO_SHEET_WORDS)
       return { kind: 'closed' }
     }
-    return await deps.sheet.show({ origin, tab, offer, ask, unprotected, signal, ...(own === undefined ? {} : { own }) })
+    return await deps.sheet.show({ origin, tab, offer, ask, unprotected, signal, ...(own === undefined ? {} : { own: own.facts, ...(own.onConfirm === undefined ? {} : { onConfirm: own.onConfirm }) }) })
   }
 
-  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, grant: PayGrant, watch: DocumentWatch, own: OwnSendFacts | undefined): Promise<void> {
+  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, grant: PayGrant, watch: DocumentWatch, own: OwnSend | undefined): Promise<void> {
     const sheetEnds = new AbortController()
     const withdraw = (): void => { sheetEnds.abort() }
     grant.signal.addEventListener('abort', withdraw, { once: true })
     watch.left.addEventListener('abort', withdraw, { once: true })
+    // A right that ended after the call was answered and before this turn has no event left to wait for: the sheet is told at once.
+    if (grant.signal.aborted) withdraw()
     let result: PaymentSheetResult = { kind: 'closed' }
     // The tab may have committed another document since the call was answered: nothing is drawn for a page that is gone.
     if (!watch.left.aborted) {
@@ -202,7 +209,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     const held = grant
     // The sheet opens after the page has its answer, so a page whose call ended meanwhile never leaves a sheet it cannot hear about.
     setImmediate(() => {
-      run(record, tab, call.offer, call.ask, marked, held, watch, call.own).catch((error: unknown) => {
+      run(record, tab, call.offer, call.ask, marked, held, watch, call.own === undefined ? undefined : { facts: call.own, onConfirm: call.onConfirm }).catch((error: unknown) => {
         log(`[pay] the payment for ${origin} could not be carried on: ${error instanceof Error ? error.message : String(error)}`)
         records.move(record, 'failed')
       })
