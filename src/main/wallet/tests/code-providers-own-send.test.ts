@@ -211,6 +211,7 @@ describe('an own send whose name is read again', () => {
     const fixture = await ready(named(async () => words))
     expect(await codeOf(sign(fixture, ether()))).toBe('denied')
     expect(fixture.sheets[0]?.failures).toEqual([words])
+    expect(fixture.sheets[0]?.failureKinds).toEqual(['browser'])
     expect(fixture.operate).not.toHaveBeenCalled()
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
   })
@@ -241,6 +242,7 @@ describe('an own send whose entry was released before the signature', () => {
     expect(await codeOf(sign(fixture, ether()))).toBe('denied')
     expect(fixture.operate).not.toHaveBeenCalled()
     expect(fixture.sheets[0]?.failures).toHaveLength(1)
+    expect(fixture.sheets[0]?.failureKinds).toEqual(['browser'])
     expect(fixture.log.recent().map((line) => line.outcome)).toEqual(['failed'])
   })
 
@@ -480,6 +482,7 @@ describe('an own send of Bitcoin', () => {
     book.hold(bitcoinEntry({ kind: 'name', recheck: async () => 'Nothing was sent.' }))
     expect(await codeOf(signBtc(fixture, payment()))).toBe('denied')
     expect(fixture.sheets[0]?.failures).toEqual(['Nothing was sent.'])
+    expect(fixture.sheets[0]?.failureKinds).toEqual(['browser'])
     expect(fixture.operate).not.toHaveBeenCalled()
   })
 })

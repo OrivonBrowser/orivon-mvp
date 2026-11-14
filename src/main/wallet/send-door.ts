@@ -3,7 +3,7 @@
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import type { SendAsset } from './send-assets.js'
 
-/** What the sheet of a send shows beyond the amount, as plain data main wrote: the rows of the name and the account, and the cautions. A typed address has the account row alone. */
+/** What the sheet of a send shows beyond the amount, as plain data main wrote: the rows of the name and the account, and the cautions. A typed address says it is an address the person typed, above the account row. */
 export interface OwnSendFacts {
   readonly rows: readonly ConfirmRow[]
   readonly cautions: readonly string[]
@@ -19,6 +19,9 @@ export type OwnSendEnd = { readonly status: 'paid', readonly txid: string } | { 
 
 /** Where a send's payment is now. */
 export type OwnSendStatus = { readonly status: 'asking' | 'paying' } | OwnSendEnd
+
+/** Whether a payment's state is an ending of it, which `unknown` is: the wait gave up, though the payment may go on. */
+export const isOwnSendEnd = (status: OwnSendStatus): status is OwnSendEnd => status.status !== 'asking' && status.status !== 'paying'
 
 export interface OwnSendCall {
   /** The wallet page's tab, as main knows it: the sheet is drawn on it and the person's click in it is spent. */
@@ -36,8 +39,11 @@ export interface OwnSendCall {
   readonly ends: AbortSignal
 }
 
-/** `invalid`: the amount or the account is no payment the browser reads; `busy`: the tab has a payment on screen; `denied`: the person's click was not seen in the tab or the page left; `unavailable`: nothing can start a payment now. */
-export type OwnSendRefusal = 'invalid' | 'busy' | 'denied' | 'unavailable'
+/**
+ * `invalid`: the amount or the account is no payment the browser reads; `busy`: the tab has a payment on screen; `denied`: the person's click was not seen in the tab; `closed`: the tab
+ * left the wallet page, or the send was ended, before its sheet was shown; `unavailable`: nothing can start a payment now.
+ */
+export type OwnSendRefusal = 'invalid' | 'busy' | 'denied' | 'closed' | 'unavailable'
 
 export type OwnSendBegan =
   | {
@@ -45,11 +51,11 @@ export type OwnSendBegan =
       readonly id: string
       readonly ended: Promise<OwnSendEnd>
       /**
-       * Takes the send down with `words` shown to the person, when nobody has pressed Pay yet: true when it was taken down, false when it is being paid or ended (nothing changes then).
-       * One step, so the answer says what happened to the send, and a payment the person confirmed is never called one that was not.
+       * Takes the send down with `words` shown to the person, when the sheet has not seen the person's Confirm: true when it was taken down, false when a Pay is under way, the payment is
+       * being paid or it ended (nothing changes then). One step, so the answer says what happened to the send, and a payment the person confirmed is never called one that was not.
        */
       readonly expire: (words: string) => boolean
-      /** Whether the tab no longer shows the wallet page: read when the payment ended, it tells a sheet closed by the tab going elsewhere from one the person closed. */
+      /** Whether the tab committed another document (a reload of the wallet page included) or no longer shows the wallet page: read when the payment ended, it tells a sheet closed by the tab going elsewhere from one the person closed. */
       readonly left: () => boolean
     }
   | { readonly ok: false, readonly reason: OwnSendRefusal }
@@ -59,6 +65,11 @@ export interface OwnSends {
   readonly begin: (call: OwnSendCall) => Promise<OwnSendBegan>
   /** Where the payment `id` is; an id nobody issued reads as one that was denied. */
   readonly status: (id: string) => Promise<OwnSendStatus>
+  /**
+   * The chain id the browser's Ethereum answers on now, read as the direct transfer reads it for a send, or null when it cannot be read. A route exists only on that chain, so the form
+   * offers the Ethereum assets on it and no other.
+   */
+  readonly ethereumChain: () => Promise<number | null>
 }
 
 let current: OwnSends | undefined

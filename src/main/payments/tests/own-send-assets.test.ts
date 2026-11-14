@@ -1,14 +1,21 @@
-// Every asset the send form offers can be sent: its amount is read by the gate, and the built-in direct transfer plans a route for it. The door is the real one over the real gate,
-// and the planner is the real one over the real direct transfer; only the payment sheet, the tab and the network are stood in for.
+// Every asset the send form offers can be sent: its amount is read by the gate, and the built-in direct transfer plans a route for it, and no asset it does not offer has a route. The door
+// is the real one over the real gate, the planner the real one over the real direct transfer, and the chain both read is the real read over the payments' ports; only the payment sheet,
+// the tab and what the browser's Ethereum answers are stood in for.
 import { describe, expect, it } from 'vitest'
+import { fail } from '../../../broker/errors.js'
 import { directSupportedAssets } from '../../../payments/assets.js'
-import { createDirectTransferFacilitator } from '../../../payments/facilitators/direct-transfer.js'
 import { NO_RULES } from '../../../payments/rules.js'
 import { hold } from '../../../payments/tests/fixtures.js'
 import type { PaymentAsk } from '../../../payments/types.js'
 import { sendAssets } from '../../wallet/send-assets.js'
 import type { SendAsset } from '../../wallet/send-assets.js'
-import { createOwnSends } from '../own-send.js'
+import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
+import { sendRequests } from '../../wallet/wallet-send-domain.js'
+import type { InternalCaller } from '../../pages/internal-ipc.js'
+import { directTransferSource } from '../direct-transfer-source.js'
+import { createRouterPorts } from '../executors/router-ports.js'
+import type { RouterPortsDeps } from '../executors/router-ports.js'
+import { chainReadOf, createOwnSends } from '../own-send.js'
 import { readOffer } from '../pay-offer.js'
 import type { PayOffer } from '../pay-offer.js'
 import { createPayRequests } from '../pay-request.js'
@@ -40,7 +47,7 @@ async function throughTheDoor (asset: SendAsset, amount: string): Promise<{ read
     randomId: () => 'pay_1',
     log: () => {}
   })
-  const door = createOwnSends({ requests, now: () => NOW, stillOn: () => true, log: () => {} })
+  const door = createOwnSends({ requests, now: () => NOW, stillOn: () => true, log: () => {}, ethereumChain: chainReadOf(reads(MAINNET)) })
   const began = await door.begin({ tab, asset, amount, account: asset.kind === 'bitcoin' ? BTC_TO : TO, facts: { rows: [], cautions: [], token: 'send-token' }, ends: new AbortController().signal })
   if (!began.ok) return { refused: began.reason }
   await tick()
@@ -49,16 +56,28 @@ async function throughTheDoor (asset: SendAsset, amount: string): Promise<{ read
   return first
 }
 
-/** The real direct transfer over a chain that answers for `chainId`, the person holding plenty of everything. */
-function planning (chainId: number): PlanServices {
-  const direct = createDirectTransferFacilitator({
-    now: () => NOW,
-    testNetworks: () => true,
-    receiptsProvable: () => true,
-    ethereumChain: async () => chainId,
-    ethereumFees: async () => ({ maxFeePerGas: 30_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n }),
-    bitcoinFeeRate: async () => 10
-  })
+const MAINNET = 1
+const SEPOLIA = 11_155_111
+
+/** The payments' reads of the browser's Ethereum and Bitcoin as the router answers them, with the chain the browser's Ethereum is on (null: nothing answers). */
+function reads (chain: number | null): ReturnType<typeof createRouterPorts> {
+  const callInternal = (async (_principal: string, _code: string, fn: string) => {
+    switch (fn) {
+      case 'chainId':
+        if (chain === null) throw fail('unavailable', 'no node answers')
+        return chain
+      case 'gasPrice': return '0x77359400'
+      case 'maxPriorityFeePerGas': return '0x3b9aca00'
+      case 'estimateFees': return { fast: 12 }
+      default: throw fail('unavailable', 'not asked in this test')
+    }
+  }) as unknown as RouterPortsDeps['callInternal']
+  return createRouterPorts({ callInternal, provenRead: async () => { throw new Error('not asked in this test') }, ownBitcoinAddresses: async (receive) => [receive] })
+}
+
+/** The real direct transfer, reading the chain the way it does for a send of the wallet page, the person holding plenty of everything. */
+function planning (chain: number | null): PlanServices {
+  const direct = directTransferSource({ now: () => NOW, testNetworks: () => true, receiptsProvable: () => true, portsFor: reads(chain) }).create(OWN_SEND_ORIGIN)
   const supported = directSupportedAssets(true)
   return {
     facilitators: () => [direct],
@@ -71,21 +90,64 @@ function planning (chainId: number): PlanServices {
   }
 }
 
+/** The wallet page's send form over the real door, asked what it offers (and asked for assets it does not) while the browser's Ethereum is on `chain`. */
+function form (chain: number | null) {
+  const door = createOwnSends({ requests: {} as never, now: () => NOW, stillOn: () => true, log: () => {}, ethereumChain: chainReadOf(reads(chain)) })
+  const handle = sendRequests({
+    testNetworks: () => true,
+    ethereumChain: async () => await door.ethereumChain(),
+    from: async () => undefined,
+    lookups: { lookup: async () => ({ refused: 'unavailable' }), drop: () => {}, held: () => undefined, recheck: async () => 'unread', pin: () => undefined },
+    book: () => undefined,
+    door: () => door,
+    now: () => NOW,
+    pageGone: () => {}
+  })
+  const caller = { page: 'wallet', contents: {} } as unknown as InternalCaller
+  return {
+    ask: async (command: Record<string, unknown>): Promise<any> => await handle(command, caller),
+    offered: async (): Promise<SendAsset[]> => {
+      const { assets } = await handle({ type: 'send.context' }, caller) as { assets: Array<{ id: string }> }
+      return sendAssets(true).filter((asset) => assets.some((offered) => offered.id === asset.id))
+    }
+  }
+}
+
 describe('every asset of the send form', () => {
   const assets = sendAssets(true)
 
-  it('offers the five tokens and coins of mainnet, the two of Sepolia and Bitcoin', () => {
+  it('lists the five tokens and coins of mainnet, the two of Sepolia and Bitcoin when test networks are on', () => {
     expect(assets.map((each) => each.id)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'ETH@sepolia', 'USDC@sepolia', 'BTC'])
   })
 
-  it.each(assets.map((each) => [each.id, each] as const))('%s: the gate reads the amount and the direct transfer plans one route that pays it', async (_id, asset) => {
-    const amount = asset.decimals >= 6 ? '1.5' : '0.001'
-    const through = await throughTheDoor(asset, amount)
-    if ('refused' in through) throw new Error(`the door refused ${asset.id}: ${through.refused}`)
-    expect(through.offer.accepts).toHaveLength(1)
-    expect(through.offer.accepts[0]?.asset).toEqual(asset.ref)
-    const planned = await planRoutes(planning(asset.chainId ?? 1), 'orivon://wallet', through.ask, new AbortController().signal)
-    expect(planned.routes.map((route) => route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset]))).toEqual([[['builtin:direct-transfer', 'transfer', asset.ref.asset, asset.ref.asset]]])
+  describe.each([
+    [MAINNET, ['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'BTC']],
+    [SEPOLIA, ['ETH@sepolia', 'USDC@sepolia', 'BTC']]
+  ] as const)('while the browser\'s Ethereum is on chain %i', (chain, offeredIds) => {
+    it('is offered the assets of that chain and Bitcoin, and no others', async () => {
+      expect((await form(chain).offered()).map((each) => each.id)).toEqual(offeredIds)
+    })
+
+    it.each(assets.map((each) => [each.id, each] as const))('%s: the gate reads the amount, and the direct transfer plans one route that pays it exactly when the form offers it', async (_id, asset) => {
+      const offered = (await form(chain).offered()).some((each) => each.id === asset.id)
+      const amount = asset.decimals >= 6 ? '1.5' : '0.001'
+      const through = await throughTheDoor(asset, amount)
+      if ('refused' in through) throw new Error(`the door refused ${asset.id}: ${through.refused}`)
+      expect(through.offer.accepts).toHaveLength(1)
+      expect(through.offer.accepts[0]?.asset).toEqual(asset.ref)
+      const planned = await planRoutes(planning(chain), OWN_SEND_ORIGIN, through.ask, new AbortController().signal)
+      expect(planned.routes.map((route) => route.legs.map((leg) => [leg.facilitator, leg.mechanism, leg.from.asset, leg.to.asset]))).toEqual(offered ? [[['builtin:direct-transfer', 'transfer', asset.ref.asset, asset.ref.asset]]] : [])
+    })
+  })
+
+  it('is offered Bitcoin alone when the browser\'s Ethereum answers no chain', async () => {
+    expect((await form(null).offered()).map((each) => each.id)).toEqual(['BTC'])
+  })
+
+  it('refuses a lookup in an asset it is not offered, whichever chain, as an asset the form does not know', async () => {
+    expect(await form(MAINNET).ask({ type: 'send.lookup', text: 'shop.alt', asset: 'ETH@sepolia' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await form(SEPOLIA).ask({ type: 'send.lookup', text: 'shop.alt', asset: 'USDT' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await form(null).ask({ type: 'send.lookup', text: 'shop.alt', asset: 'ETH' })).toEqual({ ok: false, reason: 'invalid-request' })
   })
 
   it('leaves a site\'s units as they were: a page cannot ask to be paid in USDT, DAI or WETH', () => {

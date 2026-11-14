@@ -19,6 +19,8 @@ export interface PaymentSheetInput {
   readonly unprotected: boolean
   /** Set only for a send the person made in the wallet page, by main: the sheet names the wallet as the asker, shows these rows and plans over the direct transfer alone. */
   readonly own?: OwnSendFacts
+  /** Set only with `own`, by main: called once for each time the person confirms a route, before the sheet reaches for the network to prepare the payment, so that whoever asked knows a Pay is under way. */
+  readonly onConfirm?: () => void
   /** Aborts when the sheet must go away unconfirmed, such as when the site's permission is taken back. */
   readonly signal: AbortSignal
 }

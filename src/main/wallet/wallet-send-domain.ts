@@ -20,6 +20,8 @@ export interface FromLine {
 export interface SendHost {
   /** Whether the person has Ethereum test networks on, which decides the assets offered. Read at each request. */
   readonly testNetworks: () => boolean
+  /** The chain id the browser's Ethereum answers on now, or null when it cannot be read; the form offers the Ethereum assets on that chain alone. Read at each request. */
+  readonly ethereumChain: () => Promise<number | null>
   /** The line the payments pay `code` from, read without taking an index; undefined when no Account can pay in that coin. */
   readonly from: (code: string) => Promise<FromLine | undefined>
   readonly lookups: Pick<SendLookups, 'lookup' | 'drop' | 'held' | 'recheck' | 'pin'>
@@ -69,6 +71,15 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
   const hooked = new WeakSet<object>()
   const sends = createSendBegin(host)
 
+  /**
+   * The assets the form offers now: Bitcoin's, and Ethereum's on the chain the browser's Ethereum is on, the only chain a direct transfer plans a route on (it plans none for an asset on
+   * another chain). None of Ethereum's while the chain cannot be read. A request in an asset not offered is refused as one the form does not know.
+   */
+  async function offered (): Promise<SendAsset[]> {
+    const chain = await host.ethereumChain().catch((): null => null)
+    return sendAssets(host.testNetworks()).filter((asset) => asset.kind === 'bitcoin' || asset.chainId === chain)
+  }
+
   /** The page's own holds are forgotten with it, hooked at its first request. */
   function watch (caller: InternalCaller): void {
     if (hooked.has(caller.contents)) return
@@ -80,13 +91,13 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
     const lines = await Promise.all(FROM_CODES.map(async (code) => [code, await host.from(code)] as const))
     const from: Record<string, FromLine> = {}
     for (const [code, line] of lines) if (line !== undefined) from[code] = line
-    return { isPrivate: false, assets: sendAssets(host.testNetworks()).map(assetRow), from }
+    return { isPrivate: false, assets: (await offered()).map(assetRow), from }
   }
 
   async function lookup (request: SendRequest, caller: InternalCaller): Promise<unknown> {
     const { text, asset: id } = request
     if (typeof text !== 'string' || text.length > MAX_TEXT || typeof id !== 'string') return invalid()
-    const asset = sendAssets(host.testNetworks()).find((candidate) => candidate.id === id)
+    const asset = (await offered()).find((candidate) => candidate.id === id)
     if (asset === undefined) return invalid()
     const outcome = await host.lookups.lookup(caller.contents, text, asset)
     return 'refused' in outcome ? { refused: outcome.refused } : answerRow(outcome.held)
@@ -96,7 +107,7 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
   async function begin (request: SendRequest, caller: InternalCaller): Promise<unknown> {
     const { id, asset: assetId, amount } = request
     if (typeof id !== 'string' || id.length > sends.limits.id || typeof assetId !== 'string' || typeof amount !== 'string' || amount.length > sends.limits.amount) return invalid()
-    const asset = sendAssets(host.testNetworks()).find((candidate) => candidate.id === assetId)
+    const asset = (await offered()).find((candidate) => candidate.id === assetId)
     if (asset === undefined) return invalid()
     return await sends.begin(caller.contents, caller.contents, id, asset, amount)
   }

@@ -44,6 +44,8 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
     status: { status: 'asking' } as OwnSendStatus,
     left: false,
     begin: undefined as undefined | ((call: OwnSendCall) => Promise<OwnSendBegan>),
+    testNetworks: false,
+    chain: 1 as number | null,
     asked: 0,
     expired: [] as string[]
   }
@@ -64,7 +66,8 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
       // The door takes a send that is still being asked down and says so; one the person has paid is left to go on.
       return { ok: true, id: `pay_${calls.length}`, ended: ending.promise, expire: (words: string) => { state.expired.push(words); return state.status.status === 'asking' }, left: () => state.left }
     },
-    status: async () => await Promise.resolve(state.status)
+    status: async () => await Promise.resolve(state.status),
+    ethereumChain: async () => await Promise.resolve(state.chain)
   }
   const gone: Array<() => void> = []
   const lines: string[] = []
@@ -73,7 +76,8 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
     clipboard: { copy: async () => await Promise.resolve(true) }, ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
     serving: async () => [], forget: () => {}, lockSigner: () => {},
     send: {
-      testNetworks: () => false,
+      testNetworks: () => state.testNetworks,
+      ethereumChain: async () => await Promise.resolve(state.chain),
       from: async () => await Promise.resolve(undefined),
       lookups,
       book: () => options.book === false ? undefined : spied,
@@ -112,10 +116,21 @@ describe('send.begin', () => {
     expect(call?.facts.cautions).toHaveLength(1)
   })
 
-  it('shows a typed address as the account alone, with no name rows and no caution', async () => {
+  it('refuses a send in an asset the browser\'s Ethereum is not on, and starts one in an asset it is on', async () => {
+    const r = rig()
+    r.state.testNetworks = true
+    expect(await begin(r, { asset: 'ETH@sepolia' }, await r.lookup())).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(r.calls).toHaveLength(0)
+    r.state.chain = 11_155_111
+    const sepolia = await r.lookup('shop.fixturens', 'ETH@sepolia')
+    expect(await begin(r, { asset: 'ETH@sepolia' }, sepolia)).toEqual({ sendId: 'pay_1' })
+    expect(r.calls[0]).toMatchObject({ asset: { id: 'ETH@sepolia' } })
+  })
+
+  it('shows a typed address as that above the account, with no answerer, no proof and no caution', async () => {
     const r = rig()
     await begin(r, {}, await r.lookup(ACCOUNT.toLowerCase()))
-    expect(r.calls[0]?.facts).toEqual({ rows: [{ label: 'Account', value: ACCOUNT }], cautions: [], token: expect.any(String) })
+    expect(r.calls[0]?.facts).toEqual({ rows: [{ label: 'Paid to', value: 'An address you typed' }, { label: 'Account', value: ACCOUNT }], cautions: [], token: expect.any(String) })
   })
 
   it('holds the entry, with its account in the coin\'s own spelling, before the door is called', async () => {
@@ -460,6 +475,14 @@ describe('how every send ends is counted for the report and told in the log', ()
     unavailable.state.begin = async () => await Promise.reject(new Error('boom'))
     await begin(unavailable)
     expect(sendCounts(unavailable)).toEqual({ sendUnavailable: 1 })
+  })
+
+  it('counts a send the gate closed before its sheet was shown apart from a click not seen, in words of its own, and answers the page as it answers a click not seen', async () => {
+    const r = rig()
+    r.state.begin = async () => await Promise.resolve({ ok: false, reason: 'closed' })
+    expect(await begin(r)).toEqual({ refused: 'denied' })
+    expect(sendCounts(r)).toEqual({ sendClosed: 1 })
+    expect(told(r)).toEqual(['[wallet] send #1: not started, closed before its sheet was shown (the tab left the wallet page, or the page was closed)'])
   })
 
   it('names a send by the number of its lookup, the one the lookup\'s own lines carry, so that the lines of a send read as one thread', async () => {

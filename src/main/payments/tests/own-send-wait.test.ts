@@ -40,7 +40,7 @@ function rig (tabs: number) {
     log: () => {}
   })
   const lines: string[] = []
-  const door = createOwnSends({ requests, now: () => NOW, stillOn: () => true, log: (line) => { lines.push(line) } })
+  const door = createOwnSends({ requests, now: () => NOW, stillOn: () => true, log: (line) => { lines.push(line) }, ethereumChain: async () => await Promise.resolve(1) })
   const begin = async (at: number) => await door.begin({ tab: tabList[at], asset: ETH, amount: '0.01', account: accountOf(0x5290 + at), facts: { rows: [], cautions: [], token: 'send-token' }, ends: new AbortController().signal })
   return { door, begin, ends, lines }
 }

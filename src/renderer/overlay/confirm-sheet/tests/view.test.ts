@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { explainsCaption, GRANTS_POWER_TAG, isConfirmView, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, UNPROTECTED_LINE, waitingWords } from '../view.js'
+import { explainsCaption, failureWords, GRANTS_POWER_TAG, isConfirmView, isFailureKind, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, UNPROTECTED_LINE, waitingWords } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -163,5 +163,23 @@ describe('the words of a waiting sheet', () => {
   it('come from a view that takes the line as text and nothing else', () => {
     expect(isConfirmView({ ...VIEW, phase: 'waiting', note: 'Reading alice.eth again...' })).toBe(true)
     for (const bad of [7, null, true, ['x']]) expect(isConfirmView({ ...VIEW, note: bad })).toBe(false)
+  })
+})
+
+describe('the words of a failed sheet', () => {
+  it('puts the Account first for a failure of the Account, and says a refusal of the browser as it came, alone', () => {
+    expect(failureWords('No device', undefined)).toBe('Your account could not sign: No device')
+    expect(failureWords(undefined, undefined)).toBe('Your account could not sign: it gave no reason')
+    expect(failureWords('Nothing was sent. Look the name up again before you send.', 'browser')).toBe('Nothing was sent. Look the name up again before you send.')
+    expect(failureWords(undefined, 'browser')).toBe('Orivon stopped this, and nothing was sent.')
+  })
+
+  it('takes the kind of a failure as the one fixed word, or none, and nothing else', () => {
+    expect(isFailureKind('browser')).toBe(true)
+    expect(isFailureKind(undefined)).toBe(true)
+    for (const bad of ['recheck', 'Browser', '', 'could not sign', 1, null, {}]) expect(isFailureKind(bad)).toBe(false)
+    expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 'browser' })).toBe(true)
+    expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 'sign' })).toBe(false)
+    expect(isConfirmView({ ...VIEW, phase: 'failed', failure: 'x', failureKind: 7 })).toBe(false)
   })
 })

@@ -12,7 +12,7 @@ describe('the send form counts of a report', () => {
     expect([...SEND_ENDINGS]).toEqual([
       'lookupAnswered', 'lookupProven', 'lookupNoAccount', 'lookupInvalid', 'lookupUnavailable', 'lookupTimeout', 'lookupLimit', 'lookupClosed',
       'typedTaken', 'typedRefused', 'begun', 'recheckSame', 'recheckChanged', 'recheckUnread',
-      'sendStale', 'sendInvalid', 'sendBusy', 'sendUnavailable', 'sendRefused',
+      'sendStale', 'sendInvalid', 'sendBusy', 'sendUnavailable', 'sendRefused', 'sendClosed',
       'sendPaid', 'sendDeclined', 'sendNavigated', 'sendPageGone', 'sendFailed', 'sendUnknown', 'sendExpired', 'sendChanged', 'sendUnread'
     ])
   })

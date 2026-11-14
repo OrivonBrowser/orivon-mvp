@@ -9,7 +9,7 @@ const window = { window: { isDestroyed: () => false } } as never
 
 function setup (overrides: Partial<AnchorDeps> = {}) {
   const opened: unknown[] = []
-  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void, failures: string[], notes: string[], finished: number }> = []
+  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void, failures: string[], kinds: Array<string | undefined>, notes: string[], finished: number }> = []
   const deps: AnchorDeps = {
     windows: { lastFocused: () => window },
     isPrivate: () => false,
@@ -17,9 +17,9 @@ function setup (overrides: Partial<AnchorDeps> = {}) {
     ask: (_window, tabId) => {
       let resolveAnswer: (answer: ConfirmAnswer) => void = () => {}
       const answer = new Promise<ConfirmAnswer>((resolve) => { resolveAnswer = resolve })
-      const entry = { tabId, resolve: resolveAnswer, failures: [] as string[], notes: [] as string[], finished: 0 }
+      const entry = { tabId, resolve: resolveAnswer, failures: [] as string[], kinds: [] as Array<string | undefined>, notes: [] as string[], finished: 0 }
       asked.push(entry)
-      return { answer, failed: async (reason) => { entry.failures.push(reason) }, note: (words) => { entry.notes.push(words) }, finish: () => { entry.finished++ } }
+      return { answer, failed: async (reason, kind) => { entry.failures.push(reason); entry.kinds.push(kind) }, note: (words) => { entry.notes.push(words) }, finish: () => { entry.finished++ } }
     },
     ...overrides
   }
@@ -117,6 +117,18 @@ describe('a confirmation with no tab', () => {
     await expect(again).resolves.toBe('cancelled')
   })
 
+  it('carries the kind of a failure to the sheet, as the sheet takes it', async () => {
+    const { ask, asked } = setup()
+    const caller = { kind: 'internal' } as const
+    const only = ask(SPEC, caller)
+    await flush()
+    asked[0]?.resolve('confirm')
+    await expect(only.answer).resolves.toBe('confirm')
+    await only.failed('Nothing was sent.', 'browser')
+    expect(asked[0]?.failures).toEqual(['Nothing was sent.'])
+    expect(asked[0]?.kinds).toEqual(['browser'])
+  })
+
   it('keeps the integration\'s place after Confirm until the confirmation ends, and carries a failure to the sheet', async () => {
     const open = vi.fn(async () => 'anchor-tab')
     const { ask, asked } = setup({ open })
@@ -128,6 +140,7 @@ describe('a confirmation with no tab', () => {
     await expect(ask(SPEC, caller).answer).resolves.toBe('cancelled')
     await first.failed('No device is connected')
     expect(asked[0]?.failures).toEqual(['No device is connected'])
+    expect(asked[0]?.kinds).toEqual([undefined])
     const next = ask(SPEC, caller)
     await flush()
     expect(asked).toHaveLength(2)

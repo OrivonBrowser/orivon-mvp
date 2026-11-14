@@ -62,9 +62,9 @@ export function createAskAnchored (deps: AnchorDeps): AskAnchored {
     })
     return {
       answer,
-      failed: async (reason) => {
+      failed: async (reason, kind) => {
         const confirmation = await opened
-        try { await confirmation?.failed(reason) } finally { release() }
+        try { await confirmation?.failed(reason, kind) } finally { release() }
       },
       note: (words) => {
         opened.then((confirmation) => { confirmation?.note?.(words) }).catch((error: unknown) => { console.error('[confirm-sheet] a line under an anchored confirmation could not be shown:', error) })

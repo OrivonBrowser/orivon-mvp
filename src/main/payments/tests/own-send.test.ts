@@ -32,7 +32,7 @@ function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>
     })
   } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
   const showing = { on: true }
-  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 } })
+  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 }, ethereumChain: async () => await Promise.resolve(1) })
   const call = (over: Partial<OwnSendCall> = {}): OwnSendCall => ({ tab, asset: asset('ETH'), amount: '0.5', account: TO, facts: FACTS, ends: new AbortController().signal, ...over })
   return { tab, door, begun, requests, waits, lines, showing, call }
 }
@@ -80,11 +80,11 @@ describe('begin', () => {
     expect(w.requests.beginInternal).not.toHaveBeenCalled()
   })
 
-  it('names the gate\'s refusals in the form\'s words: a payment on screen is busy, a click not seen is denied, anything else unavailable', async () => {
+  it('names the gate\'s refusals in the form\'s words: a payment on screen is busy, a click not seen is denied, a page that left is closed, anything else unavailable', async () => {
     const refuse = (code: string) => setup({ begin: async () => await Promise.reject(Object.assign(new Error('x'), { code })) })
     expect(await refuse('limit').door.begin(refuse('limit').call())).toEqual({ ok: false, reason: 'busy' })
     expect(await refuse('denied').door.begin(refuse('denied').call())).toEqual({ ok: false, reason: 'denied' })
-    expect(await refuse('closed').door.begin(refuse('closed').call())).toEqual({ ok: false, reason: 'denied' })
+    expect(await refuse('closed').door.begin(refuse('closed').call())).toEqual({ ok: false, reason: 'closed' })
     expect(await refuse('unavailable').door.begin(refuse('unavailable').call())).toEqual({ ok: false, reason: 'unavailable' })
   })
 
@@ -94,6 +94,26 @@ describe('begin', () => {
     ends.abort()
     expect(await w.door.begin(w.call({ ends: ends.signal }))).toEqual({ ok: false, reason: 'denied' })
     expect(w.requests.beginInternal).not.toHaveBeenCalled()
+  })
+})
+
+describe('left', () => {
+  it('says the tab went to another page when the tab committed another document, though it still shows the wallet page: a reload, or a move to one of its subpages', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    expect(began.left()).toBe(false)
+    w.begun[0]?.onNavigate?.()
+    expect(w.showing.on).toBe(true)
+    expect(began.left()).toBe(true)
+  })
+
+  it('says it too when the tab shows another page', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    w.showing.on = false
+    expect(began.left()).toBe(true)
   })
 })
 
@@ -110,7 +130,18 @@ describe('expire', () => {
     expect(grant?.signal.reason).toBe('Look it up again.')
   })
 
-  it('leaves a send the person pressed Pay on to go on, and says it did', async () => {
+  it('leaves a send the person pressed Pay on to go on, and says it did, though the gate\'s record is still asking: the record moves only once the sheet has answered', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error(began.reason)
+    const grant = await grantOf(w)
+    // The sheet saw the person's Confirm and is on the network with it: no one can tell a record that has not moved from a sheet nobody pressed Pay on, but the sheet.
+    w.begun[0]?.onConfirm?.()
+    expect(began.expire('Look it up again.')).toBe(false)
+    expect(grant?.signal.aborted).toBe(false)
+  })
+
+  it('leaves a send whose record says it is paying to go on as well', async () => {
     const w = setup({ statuses: [{ status: 'paying' }] })
     const began = await w.door.begin(w.call())
     if (!began.ok) throw new Error(began.reason)

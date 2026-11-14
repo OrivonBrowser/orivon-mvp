@@ -19,7 +19,7 @@ const tick = async (): Promise<void> => { await new Promise((resolve) => setImme
 function setup (over: { showsWallet?: boolean } = {}) {
   const tab = { name: 'tab' }
   const input = { fresh: true, spent: 0, given: 0 }
-  const shown: Array<{ origin: string, own?: OwnSendFacts, unprotected: boolean, signal: AbortSignal }> = []
+  const shown: Array<{ origin: string, own?: OwnSendFacts, onConfirm?: () => void, unprotected: boolean, signal: AbortSignal }> = []
   const opened: Array<(result: PaymentSheetResult) => void> = []
   const trust = { reads: 0 }
   const notices: Array<{ origin: string, words: string }> = []
@@ -33,7 +33,7 @@ function setup (over: { showsWallet?: boolean } = {}) {
     personInput: () => input.fresh,
     spendInput: () => { input.spent += 1; input.fresh = false; return () => { input.given += 1; input.fresh = true } },
     sheet: {
-      show: vi.fn(async (call: { origin: string, own?: OwnSendFacts, unprotected: boolean, signal: AbortSignal }) => {
+      show: vi.fn(async (call: { origin: string, own?: OwnSendFacts, onConfirm?: () => void, unprotected: boolean, signal: AbortSignal }) => {
         shown.push(call)
         return await new Promise<PaymentSheetResult>((resolve) => { opened.push(resolve) })
       })
@@ -125,6 +125,36 @@ describe('an own send at the gate', () => {
     expect(await w.requests.status({ origin: OWN_SEND_ORIGIN, id, abandoned: new AbortController().signal })).toEqual({ status: 'denied' })
   })
 
+  it('takes the sheet down at once when the send was ended after the page was answered and before the sheet\'s turn: the end is not missed, and the person is told why', async () => {
+    const w = setup()
+    const ends = new AbortController()
+    await w.own({ grant: async () => ({ signal: ends.signal, release: vi.fn() }) })
+    ends.abort('This name was looked up too long ago: look it up again.')
+    await tick()
+    expect(w.shown[0]?.signal.aborted).toBe(true)
+    w.opened[0]?.({ kind: 'closed' })
+    await tick()
+    expect(w.notices).toEqual([{ origin: OWN_SEND_ORIGIN, words: 'This name was looked up too long ago: look it up again.' }])
+  })
+
+  it('hands the sheet what main gave to hear the person\'s Confirm', async () => {
+    const w = setup()
+    const onConfirm = vi.fn()
+    await w.own({ onConfirm })
+    await tick()
+    expect(w.shown[0]?.onConfirm).toBe(onConfirm)
+  })
+
+  it('tells main when the tab commits another document while the sheet is up, though the tab may still show the wallet page', async () => {
+    const w = setup()
+    const onNavigate = vi.fn()
+    await w.own({ onNavigate })
+    await tick()
+    expect(onNavigate).not.toHaveBeenCalled()
+    for (const listener of [...w.listeners]) listener()
+    expect(onNavigate).toHaveBeenCalledTimes(1)
+  })
+
   it('says nothing of a send taken down with no words (its page left), nor of one the person closed', async () => {
     const left = setup()
     const ends = new AbortController()
@@ -190,10 +220,11 @@ describe('what a page can and cannot reach', () => {
 
   it('a page\'s begin never carries own facts to the sheet, even one that names them in its request', async () => {
     const w = setup()
-    const forged = { ...REQUEST, own: FACTS } as unknown as PaymentRequest
+    const forged = { ...REQUEST, own: FACTS, onConfirm: () => {} } as unknown as PaymentRequest
     await w.requests.begin({ origin: SITE, request: forged, sender: w.tab, stillOn: () => true, grant: async () => ({ signal: w.never, release: () => {} }), abandoned: w.never })
     await tick()
     expect(w.shown[0]?.own).toBeUndefined()
+    expect(w.shown[0]?.onConfirm).toBeUndefined()
   })
 
   it('a payment main begins without own is unchanged: orivon://wallet is no secure page', async () => {

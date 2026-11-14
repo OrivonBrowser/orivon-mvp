@@ -25,7 +25,7 @@ describe('the row "Answered by" of a name', () => {
     expect(said).toBe('Orivon\'s ENS (a name resolver you installed)')
   })
 
-  it('has no such row for a typed address, which has the account alone', () => {
-    expect(sendFacts({ kind: 'typed', text: ACCOUNT, proven: false }, ACCOUNT)).toEqual({ rows: [{ label: 'Account', value: ACCOUNT }], cautions: [] })
+  it('says an address the person typed is that, above the account, and has no answerer, no proof and no caution', () => {
+    expect(sendFacts({ kind: 'typed', text: ACCOUNT, proven: false }, ACCOUNT)).toEqual({ rows: [{ label: 'Paid to', value: 'An address you typed' }, { label: 'Account', value: ACCOUNT }], cautions: [] })
   })
 })

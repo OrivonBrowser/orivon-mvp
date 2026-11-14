@@ -4,10 +4,12 @@
 import { fail } from '../../broker/errors.js'
 import type { PayStatusAnswer } from '../../broker/transport/pay-host.js'
 import type { PaymentStatus } from '../../contracts/index.js'
+import { isOwnSendEnd } from '../wallet/send-door.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../wallet/send-door.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import { readOffer } from './pay-offer.js'
 import type { UnitTable } from './pay-offer.js'
+import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { PayRequests } from './pay-request.js'
 
 export interface OwnSendsDeps {
@@ -16,13 +18,25 @@ export interface OwnSendsDeps {
   /** Whether the tab's top frame still shows the wallet page. */
   readonly stillOn: (tab: unknown) => boolean
   readonly log?: (message: string) => void
+  /** The chain id the browser's Ethereum answers on, or null; the one read the direct transfer makes for a send. */
+  readonly ethereumChain: (signal: AbortSignal) => Promise<number | null>
   /** How long a state that cannot be read is waited out before it is read again, and how many reads in a row may fail before the wait ends `unknown`. */
   readonly unread?: { readonly pauseMs: number, readonly reads: number }
 }
 
 const UNREAD = { pauseMs: 1_000, reads: 30 }
 
-const isEnd = (status: OwnSendStatus): status is OwnSendEnd => status.status !== 'asking' && status.status !== 'paying'
+/** How long the chain is waited for before the form is told it is not read: the form offers Bitcoin alone meanwhile. */
+const CHAIN_READ_MS = 5_000
+
+/** The read of the chain the browser's Ethereum is on, over the ports of the wallet page's own sends: the one the direct transfer makes for them, null for a read that fails. */
+export const chainReadOf = (portsFor: (origin: string) => Pick<PaymentPorts, 'eth'>): OwnSendsDeps['ethereumChain'] => async (signal) => {
+  try {
+    return await portsFor(OWN_SEND_ORIGIN).eth.chainId(signal)
+  } catch {
+    return null
+  }
+}
 
 /** Never ends: the wait of a send lasts as long as its payment does. */
 const FOREVER = new AbortController().signal
@@ -36,7 +50,8 @@ const pause = async (ms: number): Promise<void> => await new Promise<void>((reso
 function refusalOf (error: unknown): Extract<OwnSendBegan, { ok: false }>['reason'] {
   const code = (error as { code?: unknown }).code
   if (code === 'limit') return 'busy'
-  if (code === 'denied' || code === 'closed') return 'denied'
+  if (code === 'closed') return 'closed'
+  if (code === 'denied') return 'denied'
   return 'unavailable'
 }
 
@@ -77,7 +92,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
       }
       unread = 0
       const now = statusOf(answer)
-      if (isEnd(now)) return now
+      if (isOwnSendEnd(now)) return now
       since = now.status
     }
   }
@@ -94,6 +109,10 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
       // The send is taken down by its form (its page went) or by `expire`, which gives words: the grant ends with either, and carries the reason of the first.
       const expiry = new AbortController()
       const asking = AbortSignal.any([call.ends, expiry.signal])
+      // The gate's record moves to paying only once the sheet has returned, which is after the network was asked to prepare the payment: the sheet says when the person confirmed.
+      let confirmed = false
+      // A reload of the wallet page, or a move to one of its subpages, closes the sheet and still shows the wallet page: the gate says it saw the tab commit another document.
+      let navigated = false
       try {
         const { id } = await deps.requests.beginInternal({
           origin: OWN_SEND_ORIGIN,
@@ -101,6 +120,8 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           offer: offer.offer,
           ask: offer.ask,
           own: call.facts,
+          onConfirm: () => { confirmed = true },
+          onNavigate: () => { navigated = true },
           stillOn: () => deps.stillOn(call.tab),
           // The form's own right, ended by the form when the send must go (its lookup ran out, its page went).
           grant: async () => {
@@ -110,15 +131,16 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           abandoned: gone
         })
         const expire = (words: string): boolean => {
-          if (asking.aborted || deps.requests.read(OWN_SEND_ORIGIN, id).status !== 'asking') return false
+          if (confirmed || asking.aborted || deps.requests.read(OWN_SEND_ORIGIN, id).status !== 'asking') return false
           expiry.abort(words)
           return true
         }
-        return { ok: true, id, ended: ended(id), expire, left: () => !deps.stillOn(call.tab) }
+        return { ok: true, id, ended: ended(id), expire, left: () => navigated || !deps.stillOn(call.tab) }
       } catch (error) {
         return { ok: false, reason: refusalOf(error) }
       }
     },
+    ethereumChain: async () => await deps.ethereumChain(AbortSignal.timeout(CHAIN_READ_MS)).catch((): null => null),
     status: async (id) => {
       try {
         return statusOf(deps.requests.read(OWN_SEND_ORIGIN, id))
