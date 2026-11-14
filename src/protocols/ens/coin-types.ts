@@ -9,6 +9,7 @@ const ETHEREUM = 60
 const EVM_CHAIN_BIT = 0x80000000
 const FIRST_EVM_CHAIN = EVM_CHAIN_BIT + 2
 const LAST_EVM_CHAIN = 0xffffffff
+const LAST_EVM_CHAIN_ID = 0x7fffffff
 const EVM_ACCOUNT_BYTES = 20
 const MAINNET = Address(NETWORK)
 
@@ -23,6 +24,16 @@ function coinOf (coinType: unknown): Coin | undefined {
 /** Whether a name may be paid on this coin: Bitcoin, Ethereum, or an EVM chain from chain id 2 to 0x7FFFFFFF. No other number is a coin this build can check an account of. */
 export function isPayableCoinType (coinType: unknown): coinType is number {
   return coinOf(coinType) !== undefined
+}
+
+/**
+ * The coin type a name is paid on for an asset on the EVM chain `chainId`: Ethereum mainnet (chain id 1) is 60 (ENSIP-9), chain ids 2 to 0x7FFFFFFF are the chain id
+ * with the high bit set (ENSIP-11), and anything else (chain id 0, a negative or fractional number, a chain id past 0x7FFFFFFF) is undefined.
+ */
+export function coinTypeOfChain (chainId: unknown): number | undefined {
+  if (typeof chainId !== 'number' || !Number.isInteger(chainId)) return undefined
+  if (chainId === 1) return ETHEREUM
+  return chainId >= 2 && chainId <= LAST_EVM_CHAIN_ID ? (EVM_CHAIN_BIT | chainId) >>> 0 : undefined
 }
 
 function evmAccount (account: string): string | null | undefined {
