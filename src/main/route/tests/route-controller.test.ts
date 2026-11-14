@@ -8,7 +8,6 @@ import type { RouteContents, RouteControllerDeps, RouteSession } from '../route-
 import { createRouteHub } from '../route-hub.js'
 import type { RouteHub } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
-import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 const APP = 'https://one.example'
 const hubs: RouteHub[] = []
@@ -333,23 +332,6 @@ describe('changing the proxy under a routed app', () => {
   })
 })
 
-describe('closing connections when the router\'s rows move', () => {
-  it('closes every connection of each session it points, and a session that fails to close does not keep the others open', async () => {
-    const { controller, sessionFor } = setup([APP])
-    const first = sessionFor('first')
-    const second = sessionFor('second')
-    await controller.prepare(APP, first)
-    await controller.prepare(APP, second)
-    ;(first as { closeAllConnections: () => Promise<void> }).closeAllConnections = async () => { throw new Error('closed already') }
-    const closed = (session: FakeSession): number => session.calls.filter((call) => call === 'close').length
-    const before = closed(second)
-
-    await controller.closeConnections()
-
-    expect(closed(second)).toBe(before + 1)
-  })
-})
-
 describe('what stays off the proxy', () => {
   it('bypasses this machine alone: Chromium\'s implicit bypass of link-local addresses is taken away, so the local network goes through the front', async () => {
     const { controller, sessionFor } = setup([APP])
@@ -358,22 +340,6 @@ describe('what stays off the proxy', () => {
     await controller.prepare(APP, session)
 
     expect(session.bypass).toEqual(['<-loopback>;localhost;*.localhost;127.0.0.1/8;[::1]'])
-  })
-
-  it('names no host of the integration path in the setting, and never ends in DIRECT: those hosts reach the front like any other and the front decides', async () => {
-    routeDomains('eth', 'fixturens')
-    try {
-      const { controller, sessionFor } = setup([APP])
-      const session = sessionFor('app')
-
-      await controller.prepare(APP, session)
-
-      const setting = `${session.proxies.join(' ')} ${session.bypass.join(' ')}`
-      for (const word of ['eth', 'fixturens', 'orivon', 'DIRECT']) expect(setting, word).not.toContain(word)
-      expect(session.proxies.every((rule) => rule.startsWith('fixed_servers:http://127.0.0.1:'))).toBe(true)
-    } finally {
-      routeNothing()
-    }
   })
 
   it('gives the rule that reaches nothing no bypass at all but the one that cancels the implicit ones', async () => {

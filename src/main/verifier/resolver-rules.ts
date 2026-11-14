@@ -16,9 +16,7 @@
 // asks. A request that goes through a proxy is not resolved here at all, so a
 // name sent on to the person's own SOCKS5 tunnel is unaffected. They come
 // after the rules already given, so a test run's own mapping of an onion name
-// to a local server (the specs that prove a session never asks for one) still
-// wins.
-//
+// to a local server (the specs that prove a session never asks for one) wins.
 // No name a protocol or an installed resolver serves is mapped here: those
 // reach the verifier through a front (`../route/`), decided by the name router
 // at each request, and a root-dot spelling of one is refused by that front.

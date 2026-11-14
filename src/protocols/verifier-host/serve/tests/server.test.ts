@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -26,9 +26,6 @@ import { openPath } from '../../../ipfs/unixfs.js'
 import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
-
-beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024
@@ -155,11 +152,12 @@ let server: Server
 let port: number
 
 beforeAll(async () => {
+  routeDomains('eth')
   server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
-afterAll(() => { server.close() })
+afterAll(() => { server.close(); routeNothing() })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, body: Buffer, error?: string }
 

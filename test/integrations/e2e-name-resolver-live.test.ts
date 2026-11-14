@@ -180,8 +180,8 @@ async function resolverRig (extra: Record<string, unknown> = {}): Promise<Rig> {
   return await startRig({ resolver, page: PAGE }, {})
 }
 
-describe.each(COMPUTERS)('on a computer with $name', (computer) => {
-  it.skipIf(!computer.applies)('[app:integration-namespace-live] serves a resolver installed while the browser runs at once, never puts the name to the computer, and follows the order of its group on every load', async () => {
+describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer with $name', (computer) => {
+  it('[app:integration-namespace-live] serves a resolver installed while the browser runs at once, never puts the name to the computer, and follows the order of its group on every load', async () => {
     await runPhase(`name-resolver-live-${computer.name.replaceAll(' ', '-')}`, async (check) => {
       const rig = await resolverRig()
       const proxy = await startLoggingProxy({ tunnelPorts: [443] })
