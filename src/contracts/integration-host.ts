@@ -194,7 +194,14 @@ export interface OrivonIntegrationHost {
    * `orivon.net`, and the person's route for the integration's origin
    * beneath them.
    */
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'>
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'> & {
+    /**
+     * The servers of the integration's `net` list that it holds now, each as written there; absent when it lists none, so
+     * its sockets reach any public server. The browser reads this once, when it starts the host, and a change of the servers
+     * held ends the host, which it starts again: the list stands for the host's life.
+     */
+    readonly servers?: readonly string[]
+  }
 
   /**
    * Registers the opener the browser calls to carry its own traffic. Present
