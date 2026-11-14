@@ -32,12 +32,12 @@ export interface SendRig {
   close: () => Promise<void>
 }
 
-/** The rig for a Send view run. Orivon's ENS answers `pay.eth` on Ethereum and Bitcoin and `nobody.eth` on Bitcoin only; the resolver's site is itself a `.eth` name. */
-export async function startSendRig (rpcUrl: string): Promise<SendRig> {
+/** The rig for a Send view run. Orivon's ENS answers `pay.eth` on Ethereum and Bitcoin and `nobody.eth` on Bitcoin only; the resolver's site is itself a `.eth` name, and `accounts` adds to (or replaces) the names it answers a payment account for. */
+export async function startSendRig (rpcUrl: string, accounts: Record<string, Record<string, string>> = {}): Promise<SendRig> {
   const resolver = await withDeclaredTree(fixturensResolverFiles({
     codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
     claim: CLAIM,
-    accounts: { 'shop.fixturens': { 60: SHOP.toLowerCase() } }
+    accounts: { 'shop.fixturens': { 60: SHOP.toLowerCase() }, ...accounts }
   }))
   const rig = await startRig({ resolver }, {})
   const names = { [RESOLVER_SITE]: `ipfs://${rig.gateway.roots['resolver'] ?? ''}`, 'pay.eth': { 'addr.60': LOWER, 'addr.0': BITCOIN }, 'nobody.eth': { 'addr.0': BITCOIN } }
