@@ -198,6 +198,20 @@ describe('an own send whose entry was released before the signature', () => {
   })
 })
 
+describe('what the sheet says while an own send\'s name is read again', () => {
+  it('is the words the entry gave, or the fixed words when it gave none, and nothing for a typed account', async () => {
+    const named1 = await ready(named(async () => undefined, { reading: 'Reading alice.eth again...' }))
+    await sign(named1, ether())
+    expect(named1.sheets[0]?.notes).toEqual(['Reading alice.eth again...'])
+    const named2 = await ready(named(async () => undefined))
+    await sign(named2, ether())
+    expect(named2.sheets[0]?.notes).toEqual(['Reading the name again...'])
+    const typed = await ready()
+    await sign(typed, ether())
+    expect(typed.sheets[0]?.notes).toEqual([])
+  })
+})
+
 describe('an own send bound to the asset, the chain and the amount of its entry', () => {
   it('signs the one transfer the entry was made for', async () => {
     const fixture = await ready(usdc())
