@@ -17,6 +17,7 @@ import type { NameChangeContext } from '../../wallet/eth/decoders/ens-resolver.j
 import type { CodeProvider, ProviderContext, ServedParties } from '../standards/standard-router.js'
 import { BTC_WALLET_PROVIDER_ID, ETH_SERIES_WALLET_PROVIDER_ID, ETH_WALLET_PROVIDER_ID, NOSTR_WALLET_PROVIDER_ID } from './builtins.js'
 import { isOwnSend, rootOf } from './asking-place.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
 import { btcContextOf } from './btc-context.js'
 import { paymentsRefundIndexes } from './bitcoin-own-coins.js'
 import type { NameChangeBook } from './name-change-book.js'
@@ -91,20 +92,33 @@ function nameChangeOf (deps: WalletProvidersDeps, parties: ServedParties, fn: st
   return held
 }
 
+const OWN_SEND_MISS = 'wallet: a signature was asked for the wallet page\'s own send and the bytes matched no send the wallet holds, so it was denied'
+
 /**
  * What the send book holds for a signature the payments ask for on behalf of the wallet page's own send, found from the bytes about to be signed; the call is
- * denied, before the Account is used, when it holds nothing. A call made for any other root is not an own send and is left as it was.
+ * denied, before the Account is used, when it holds nothing. A miss leaves a line in the log and a report note, fixed words with no account, name or amount,
+ * because the person is shown nothing for it. A call made for any other root is not an own send and is left as it was.
  */
 function ownSendOf (deps: WalletProvidersDeps, parties: ServedParties, code: string, request: SignRequest, owns?: (script: Uint8Array) => boolean): SendEntry | undefined {
   if (!isOwnSend(parties)) return undefined
   const held = deps.sends?.find(rootOf(parties), code, request, owns)
-  if (held === undefined) throw fail('denied', 'this call is not allowed')
+  if (held === undefined) {
+    const say = deps.log ?? ((message: string) => { console.warn(message) })
+    say(OWN_SEND_MISS)
+    noteProblem({ area: 'wallet', summary: 'A send from your wallet was not signed: what was to be signed matched no send your wallet was making.', code: 'own-send-not-held', detail: 'the bytes matched no held send' })
+    throw fail('denied', 'this call is not allowed')
+  }
   return held
 }
 
-/** What an own send adds to the signature job: the caution chips and the check that reads the name again; its rows join the others by the caller. */
-const sendChecks = (send: SendEntry | undefined): Pick<SignJob, 'cautions' | 'recheck'> =>
-  send === undefined ? {} : { cautions: send.cautions, ...(send.recheck === undefined ? {} : { recheck: send.recheck }) }
+/**
+ * What an own send adds to the signature job: the caution chips, whether the send is still held (asked again just before the key is used), and for a name the
+ * check that reads it again and what the sheet says meanwhile; its rows join the others by the caller.
+ */
+const sendChecks = (deps: WalletProvidersDeps, send: SendEntry | undefined): Pick<SignJob, 'cautions' | 'recheck' | 'rechecking' | 'stillHeld'> =>
+  send === undefined
+    ? {}
+    : { cautions: send.cautions, stillHeld: () => deps.sends?.holds(send) === true, ...(send.kind === 'name' ? { recheck: send.recheck, ...(send.reading === undefined ? {} : { rechecking: send.reading }) } : {}) }
 
 /** The functions of the `series` group of ETH_0_1: a series of transactions the person confirms once, sent by the browser (`series-call.ts`). */
 const SERIES_FUNCTIONS: ReadonlySet<string> = new Set(['sendSeries', 'seriesStatus', 'seriesCancel'])
@@ -150,7 +164,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
           session, context, code, verb, request: ready.request, style: 'parts',
           ...(rows.length === 0 ? {} : { rows }),
           ...(change === undefined ? {} : { eth: { nameChange: change } }),
-          ...sendChecks(send)
+          ...sendChecks(deps, send)
         })
         const answer = await finished(crypto, fn, asked, ready.carry, signature)
         // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
@@ -179,7 +193,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
     ...PROVIDER_FIELDS(BTC_WALLET_PROVIDER_ID, 'Orivon Bitcoin', code),
     async call (_code, fn, args, context) {
       mustBeWanted(context)
-      const parties = partiesOfCall(deps, context)
+      const parties = partiesOfCall(deps, context, code)
       const getTransaction = deps.reads.transaction(context, parties)
       // The funding transactions are read for this caller alone: the Crypto cannot tell callers apart, and the cap is per site.
       const verb = Object.hasOwn(BTC_VERBS, fn) ? BTC_VERBS[fn] : undefined
@@ -205,7 +219,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       const btc = await btcContextOf(session, fn === 'signSwapRefund' ? refundPayScript(ready.request.payload) ?? undefined : undefined, ready.request.ownIndexes)
       mustBeWanted(context)
       const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
-      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(send) })
+      const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
       return await finished(crypto, fn, args, ready.carry, signature)
     }
   }

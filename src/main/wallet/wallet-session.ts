@@ -9,8 +9,9 @@ import { isChoicePrincipal } from '../../wallet/address-groups.js'
 import type { CryptoProvider, SigningSource } from '../../wallet/crypto.js'
 import type { SiteAddress } from '../../wallet/triage.js'
 import type { ProviderContext, ServedParties } from '../standards/standard-router.js'
-import { rootOf } from './asking-place.js'
+import { isOwnSend, rootOf } from './asking-place.js'
 import type { NeedsSetupNotice } from './needs-setup-notice.js'
+import { OWN_SEND_CODES } from './send-book.js'
 import type { WalletService } from './wallet-service.js'
 
 export interface Session {
@@ -42,8 +43,12 @@ export function mustBeWanted (context: ProviderContext): void {
 /** The code a name change is signed through, and the only one the names caller may use. */
 const NAME_CHANGE_CODE = 'ETH_0_1'
 
-/** Whom a call of `code` serves. A context the router did not hand out serves no one, and a caller the wallet keeps no address for is refused. */
-export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext, code?: string): ServedParties {
+/**
+ * Whom a call of `code` serves. A context the router did not hand out serves no one, and a caller the wallet keeps no address for is refused. A call made for
+ * the wallet page's own send is answered on the codes that send signs through and on no other: Nostr and every code a send does not use are denied it here,
+ * so a provider that never looks in the send book cannot be used under the own send's name.
+ */
+export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: ProviderContext, code: string): ServedParties {
   const parties = deps.partiesOf(context)
   if (parties === undefined) throw fail('unavailable', 'no provider can answer this call now')
   // The payments and EthFS callers are the internal principals the wallet answers as it answers a site: with the main address, on the
@@ -51,6 +56,7 @@ export function partiesOfCall (deps: Pick<SessionDeps, 'partiesOf'>, context: Pr
   // The names caller is the same kind of internal caller, for Ethereum alone: a name change signs one transaction, and no other code is its to use.
   const actsForSite = parties.internal === true && (WALLET_SERVED_INTERNALS.includes(parties.caller) || (parties.caller === NAMES_PRINCIPAL && code === NAME_CHANGE_CODE))
   if (!actsForSite && (!isChoicePrincipal(parties.caller) || parsePrincipal(parties.caller) === null)) throw fail('denied', 'this call is not allowed')
+  if (isOwnSend(parties) && !OWN_SEND_CODES.has(code)) throw fail('denied', 'this call is not allowed')
   return parties
 }
 

@@ -8,15 +8,18 @@ import { encodeAddress } from '../../../wallet/btc/btc-address.js'
 import { BIP84, buildPsbt, MASTER_FINGERPRINT, ownScript } from '../../../wallet/btc/tests/psbt-fixtures.js'
 import { ethPayload } from '../../../wallet/sign-payloads/eth.js'
 import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
-import type { SendEntry } from '../send-book.js'
+import type { PaidAsset, SendEntry } from '../send-book.js'
 
 const word = (value: string): string => value.replace(/^0x/, '').padStart(64, '0')
 const PAYEE = '0x2222222222222222222222222222222222222222'
 const ELSEWHERE = '0x3333333333333333333333333333333333333333'
 const USDC = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
+const DAI = '0x6B175474E89094C44Da98b954EedeAC495271d0F'
+const WETH = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'
 const SEPOLIA_USDC = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+const SEPOLIA = 11155111
 const UNPINNED = '0x4444444444444444444444444444444444444444'
-const transferData = (to: string): `0x${string}` => `0xa9059cbb${word(to)}${word((25_000_000).toString(16))}`
+const transferData = (to: string, amount = 25_000_000n): `0x${string}` => `0xa9059cbb${word(to)}${word(amount.toString(16))}`
 
 const FEES = { type: 'eip1559', nonce: 7, gas: 70_000n, maxFeePerGas: 3_000_000_000n, maxPriorityFeePerGas: 1_000_000_000n } as const
 const ethRequest = (fields: Partial<TransactionSerializable> & { to: string }, over: Partial<SignRequest> = {}): SignRequest => ({
@@ -36,7 +39,12 @@ const btcRequest = (outputs: readonly { script: Uint8Array, amount: bigint }[], 
   ...over
 })
 
-const entry = (account: string, over: Partial<SendEntry> = {}): SendEntry => ({ code: 'ETH_0_1', account, rows: [{ label: 'Paid to', value: 'alice.example' }], cautions: ['Not proven'], ...over })
+const ETHER: PaidAsset = { kind: 'ether', chainId: 1 }
+const USDC_MAINNET: PaidAsset = { kind: 'token', chainId: 1, contract: USDC }
+const BITCOIN: PaidAsset = { kind: 'bitcoin' }
+/** An entry of an account the person typed, paid 5 wei of Ether unless a test says otherwise. */
+const entry = (account: string, over: Record<string, unknown> = {}): SendEntry =>
+  ({ kind: 'typed', account, asset: ETHER, amount: 5n, rows: [{ label: 'Paid to', value: 'alice.example' }], cautions: ['Not proven'], ...over }) as SendEntry
 const held = (book: ReturnType<typeof createSendBook>, value: SendEntry): { release: () => void } => {
   const result = book.hold(value)
   if (!result.ok) throw new Error(result.reason)
@@ -55,7 +63,7 @@ describe('the send book, for an Ether transfer', () => {
     const book = createSendBook()
     const mine = entry('0xAbCdEf0123456789aBcDeF0123456789AbCdEf01')
     held(book, mine)
-    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: '0xabcdef0123456789abcdef0123456789abcdef01', value: 1n }))).toBe(mine)
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: '0xabcdef0123456789abcdef0123456789abcdef01', value: 5n }))).toBe(mine)
   })
 
   it('finds none for a transaction paying another account', () => {
@@ -69,30 +77,39 @@ describe('the send book, for an Ether transfer', () => {
     held(book, entry(PAYEE))
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: UNPINNED, data: transferData(PAYEE) }))).toBeUndefined()
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, data: '0x12345678' }))).toBeUndefined()
-    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 1n }, { payload: ethPayload('eth-personal-message', new TextEncoder().encode(PAYEE)) }))).toBeUndefined()
-    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 1n }, { payload: Uint8Array.of(1, 2, 3) }))).toBeUndefined()
-    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 1n }, { payloadType: 'eth-personal-message' }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 5n }, { payload: ethPayload('eth-personal-message', new TextEncoder().encode(PAYEE)) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 5n }, { payload: Uint8Array.of(1, 2, 3) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 5n }, { payloadType: 'eth-personal-message' }))).toBeUndefined()
   })
 })
 
 describe('the send book, for a pinned token\'s transfer', () => {
-  it('finds the entry of the recipient the `transfer` names, to the token\'s contract', () => {
+  const usdc = (over: Record<string, unknown> = {}): SendEntry => entry(PAYEE, { asset: USDC_MAINNET, amount: 25_000_000n, ...over })
+
+  it('finds the entry of the recipient the `transfer` names, to the contract and on the chain the entry was made for', () => {
     const book = createSendBook()
-    const mine = entry(PAYEE)
+    const mine = usdc()
     held(book, mine)
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE) }))).toBe(mine)
-    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: SEPOLIA_USDC, chainId: 11155111, data: transferData(PAYEE) }))).toBe(mine)
+  })
+
+  it('finds a Sepolia token\'s transfer for an entry made for that token on that chain, and for no other', () => {
+    const book = createSendBook()
+    const mine = usdc({ asset: { kind: 'token', chainId: SEPOLIA, contract: SEPOLIA_USDC } })
+    held(book, mine)
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: SEPOLIA_USDC, chainId: SEPOLIA, data: transferData(PAYEE) }))).toBe(mine)
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE) }))).toBeUndefined()
   })
 
   it('finds none when the recipient is another account, even if the contract is the one that was asked for', () => {
     const book = createSendBook()
-    held(book, entry(PAYEE))
+    held(book, usdc())
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(ELSEWHERE) }))).toBeUndefined()
   })
 
   it('finds none when the contract is not one the wallet pins on the chain of the transaction, or the call is not a transfer of that shape', () => {
     const book = createSendBook()
-    held(book, entry(PAYEE))
+    held(book, usdc())
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: UNPINNED, data: transferData(PAYEE) }))).toBeUndefined()
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: SEPOLIA_USDC, data: transferData(PAYEE) }))).toBeUndefined()
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: `${transferData(PAYEE)}00` }))).toBeUndefined()
@@ -101,13 +118,76 @@ describe('the send book, for a pinned token\'s transfer', () => {
 
   it('does not read the account out of the token contract\'s own address', () => {
     const book = createSendBook()
-    held(book, entry(USDC))
+    held(book, entry(USDC, { asset: USDC_MAINNET, amount: 25_000_000n }))
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE) }))).toBeUndefined()
   })
 })
 
+describe('what a send is bound to besides its account', () => {
+  const usdc = (): SendEntry => entry(PAYEE, { asset: USDC_MAINNET, amount: 25_000_000n })
+
+  it('does not find a USDC transfer for the same account as a DAI, a WETH, a Sepolia USDC or an Ether transfer', () => {
+    const book = createSendBook()
+    held(book, usdc())
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: DAI, data: transferData(PAYEE) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: WETH, data: transferData(PAYEE) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: SEPOLIA_USDC, chainId: SEPOLIA, data: transferData(PAYEE) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 25_000_000n }))).toBeUndefined()
+  })
+
+  it('does not find a USDC transfer of another amount, by one token unit either way', () => {
+    const book = createSendBook()
+    held(book, usdc())
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE, 25_000_001n) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE, 24_999_999n) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE, 25_000_000n) }))).toBeDefined()
+  })
+
+  it('does not find an Ether transfer of another amount, a token transfer for an Ether entry, or an Ether transfer on another chain', () => {
+    const book = createSendBook()
+    held(book, entry(PAYEE, { amount: 1_000_000_000_000_000_000n }))
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 1_000_000_000_000_000_001n }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 1_000_000_000_000_000_000n, chainId: SEPOLIA }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE, 1_000_000_000_000_000_000n) }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 1_000_000_000_000_000_000n }))).toBeDefined()
+  })
+
+  it('compares the token contract in any case, and finds nothing, without throwing, for an entry whose chain id is no whole number', () => {
+    const book = createSendBook()
+    held(book, entry(PAYEE, { asset: { kind: 'token', chainId: 1, contract: USDC.toLowerCase() }, amount: 25_000_000n }))
+    expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: USDC, data: transferData(PAYEE) }))).toBeDefined()
+    const other = createSendBook()
+    held(other, entry(PAYEE, { asset: { kind: 'ether', chainId: 1.5 }, amount: 5n }))
+    expect(other.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 5n }))).toBeUndefined()
+  })
+
+  it('does not find a Bitcoin payment for an entry of another amount, and finds the sum of what the payee is paid', () => {
+    const bitcoin = (amount: bigint): SendEntry => entry(outsideAddress(0x11), { asset: BITCOIN, amount })
+    const request = btcRequest([{ script: outside(0x11), amount: 40_000n }, { script: outside(0x11), amount: 50_000n }, { script: change, amount: 9_000n }])
+    const wrong = createSendBook()
+    held(wrong, bitcoin(40_000n))
+    expect(wrong.find(OWN_SEND_ORIGIN, 'BTC_0_1', request, own)).toBeUndefined()
+    const right = createSendBook()
+    const mine = bitcoin(90_000n)
+    held(right, mine)
+    expect(right.find(OWN_SEND_ORIGIN, 'BTC_0_1', request, own)).toBe(mine)
+    const lower = createSendBook()
+    held(lower, bitcoin(89_999n))
+    expect(lower.find(OWN_SEND_ORIGIN, 'BTC_0_1', request, own)).toBeUndefined()
+  })
+
+  it('does not find a Bitcoin entry bound to an Ethereum asset, nor an Ethereum entry bound to Bitcoin', () => {
+    const book = createSendBook()
+    held(book, entry(outsideAddress(0x11), { asset: ETHER, amount: 99_000n }))
+    expect(book.find(OWN_SEND_ORIGIN, 'BTC_0_1', btcRequest([{ script: outside(0x11), amount: 99_000n }]))).toBeUndefined()
+    const other = createSendBook()
+    held(other, entry(PAYEE, { asset: BITCOIN, amount: 5n }))
+    expect(other.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 5n }))).toBeUndefined()
+  })
+})
+
 describe('the send book, for a Bitcoin payment', () => {
-  const bitcoin = (account: string, over: Partial<SendEntry> = {}): SendEntry => entry(account, { code: 'BTC_0_1', ...over })
+  const bitcoin = (account: string, over: Record<string, unknown> = {}): SendEntry => entry(account, { asset: BITCOIN, amount: 90_000n, ...over })
 
   it('finds the entry of the address the one outside output pays, the change being the wallet\'s own', () => {
     const book = createSendBook()
@@ -119,7 +199,7 @@ describe('the send book, for a Bitcoin payment', () => {
 
   it('finds the entry of a single output with nothing said about change', () => {
     const book = createSendBook()
-    const mine = bitcoin(outsideAddress(0x11))
+    const mine = bitcoin(outsideAddress(0x11), { amount: 99_000n })
     held(book, mine)
     expect(book.find(OWN_SEND_ORIGIN, 'BTC_0_1', btcRequest([{ script: outside(0x11), amount: 99_000n }]))).toBe(mine)
   })
@@ -132,7 +212,7 @@ describe('the send book, for a Bitcoin payment', () => {
 
   it('finds none when an output beside the held address pays someone else, whatever the amounts', () => {
     const book = createSendBook()
-    held(book, bitcoin(outsideAddress(0x11)))
+    held(book, bitcoin(outsideAddress(0x11), { amount: 1_000n }))
     const request = btcRequest([{ script: outside(0x11), amount: 1_000n }, { script: outside(0x22), amount: 89_000n }, { script: change, amount: 9_000n }])
     expect(book.find(OWN_SEND_ORIGIN, 'BTC_0_1', request, own)).toBeUndefined()
   })
@@ -147,7 +227,7 @@ describe('the send book, for a Bitcoin payment', () => {
 
   it('finds none for a test network, a message, or bytes that are no PSBT', () => {
     const book = createSendBook()
-    held(book, bitcoin(outsideAddress(0x11)))
+    held(book, bitcoin(outsideAddress(0x11), { amount: 99_000n }))
     const outputs = [{ script: outside(0x11), amount: 99_000n }]
     expect(book.find(OWN_SEND_ORIGIN, 'BTC_0_1', btcRequest(outputs, { context: { chain: 'bitcoin', network: 'testnet' } }))).toBeUndefined()
     expect(book.find(OWN_SEND_ORIGIN, 'BTC_0_1', btcRequest(outputs, { payloadType: 'btc-bip322' }))).toBeUndefined()
@@ -158,7 +238,7 @@ describe('the send book, for a Bitcoin payment', () => {
     const book = createSendBook()
     held(book, bitcoin(outsideAddress(0x11)))
     held(book, entry(PAYEE))
-    expect(book.find(OWN_SEND_ORIGIN, 'BTC_0_1', ethRequest({ to: PAYEE, value: 1n }))).toBeUndefined()
+    expect(book.find(OWN_SEND_ORIGIN, 'BTC_0_1', ethRequest({ to: PAYEE, value: 5n }))).toBeUndefined()
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', btcRequest([{ script: outside(0x11), amount: 99_000n }]))).toBeUndefined()
   })
 })
@@ -188,6 +268,21 @@ describe('what holds an entry, and what releases it', () => {
     expect(book.find(OWN_SEND_ORIGIN, 'ETH_0_1', request)).toBeUndefined()
   })
 
+  it('says whether an entry is held now: while it is, never after its release, and never of an entry another one replaced', () => {
+    const book = createSendBook()
+    const mine = entry(PAYEE)
+    expect(book.holds(mine)).toBe(false)
+    const first = held(book, mine)
+    expect(book.holds(mine)).toBe(true)
+    expect(book.holds(entry(PAYEE))).toBe(false)
+    first.release()
+    expect(book.holds(mine)).toBe(false)
+    const again = entry(PAYEE)
+    held(book, again)
+    expect(book.holds(mine)).toBe(false)
+    expect(book.holds(again)).toBe(true)
+  })
+
   it('refuses a second hold of an account already held, in any case, until the first is released', () => {
     const book = createSendBook()
     const first = held(book, entry(PAYEE))
@@ -201,25 +296,39 @@ describe('what holds an entry, and what releases it', () => {
     const book = createSendBook()
     const one = held(book, entry(PAYEE))
     expect(book.hold(entry(ELSEWHERE)).ok).toBe(true)
-    expect(book.hold(entry(outsideAddress(0x11), { code: 'BTC_0_1' })).ok).toBe(true)
+    expect(book.hold(entry(outsideAddress(0x11), { asset: BITCOIN })).ok).toBe(true)
     one.release()
   })
 
   it('tells a Bitcoin address by its spelling: bech32 in either case is one account, a base58 address is read as written', () => {
     const book = createSendBook()
-    held(book, entry('bc1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4', { code: 'BTC_0_1' }))
-    expect(book.hold(entry('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', { code: 'BTC_0_1' }))).toEqual({ ok: false, reason: 'busy' })
-    held(book, entry('1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', { code: 'BTC_0_1' }))
-    expect(book.hold(entry('1bvbmseystwetqtfn5au4m4gfg7xjanvn2', { code: 'BTC_0_1' })).ok).toBe(true)
+    held(book, entry('bc1QW508D6QEJXTDG4Y5R3ZARVARY0C5XW7KV8F3T4', { asset: BITCOIN }))
+    expect(book.hold(entry('bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', { asset: BITCOIN }))).toEqual({ ok: false, reason: 'busy' })
+    held(book, entry('1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2', { asset: BITCOIN }))
+    expect(book.hold(entry('1bvbmseystwetqtfn5au4m4gfg7xjanvn2', { asset: BITCOIN })).ok).toBe(true)
   })
 
-  it('keeps what the entry carried, and the recheck it was given', () => {
+  it('keeps what the entry carried, and the recheck a name entry was given', () => {
     const book = createSendBook()
     const recheck = async (): Promise<string | undefined> => undefined
-    const mine = entry(PAYEE, { recheck, rows: [{ label: 'Account', value: PAYEE }] })
+    const mine = entry(PAYEE, { kind: 'name', recheck, rows: [{ label: 'Account', value: PAYEE }] })
     held(book, mine)
     const found = book.find(OWN_SEND_ORIGIN, 'ETH_0_1', ethRequest({ to: PAYEE, value: 5n }))
-    expect(found?.recheck).toBe(recheck)
+    expect(found?.kind === 'name' ? found.recheck : undefined).toBe(recheck)
     expect(found?.rows).toEqual([{ label: 'Account', value: PAYEE }])
+  })
+})
+
+describe('an entry is a typed account or a name that is read again', () => {
+  const base = { account: PAYEE, asset: ETHER, amount: 5n, rows: [], cautions: [] }
+
+  it('takes a name entry only with the check that reads the name again, and a typed entry with none', () => {
+    const book = createSendBook()
+    // @ts-expect-error a name entry must carry its recheck
+    book.hold({ ...base, kind: 'name' })
+    // @ts-expect-error a typed entry has nothing to read again
+    book.hold({ ...base, account: ELSEWHERE, kind: 'typed', recheck: async () => undefined })
+    expect(book.hold({ ...base, account: '0x5555555555555555555555555555555555555555', kind: 'name', recheck: async () => undefined }).ok).toBe(true)
+    expect(book.hold({ ...base, account: '0x6666666666666666666666666666666666666666', kind: 'typed' }).ok).toBe(true)
   })
 })
