@@ -16,7 +16,7 @@ const shipped = describeBuiltins(builtinEnv()).filter((row) => row.id === AGENT_
 const own = (): readonly IntegrationEntry[] => seeded(...shipped)
 
 function specOf (entries: readonly IntegrationEntry[], who: Principal = AGENT_PRINCIPAL, agentsOn = true, source: () => HostSource = () => SOURCE, log: (message: string) => void = () => {}): ReturnType<typeof builtinAgentSpec> {
-  return builtinAgentSpec({ entries: () => entries }, who, agentsOn, source, log)
+  return builtinAgentSpec({ entries: () => entries, grants: { get: () => undefined } as never }, who, agentsOn, source, log)
 }
 
 describe('the host of the built-in agent', () => {
@@ -29,6 +29,7 @@ describe('the host of the built-in agent', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      reach: 'none',
       provides: {},
       tunnel: false,
       agent: true,

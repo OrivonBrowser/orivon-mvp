@@ -286,6 +286,7 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
 | `ethfs` | The pointer of an EthFS file on Ethereum in lowercase hex: 40 characters, without the `0x` (the address `eth://0x<pointer>` names). The pointer commits to the file's bytes | `website` | yes |
+| `address` | `<scheme>://<name>`: a page an integration serves for a scheme it claims, in the integration's own spelling of the name (the scheme is a lowercase letter and up to 30 lowercase letters or digits; the name is lowercase letters, digits, `.` and `-`, the first and last a letter or a digit, at most 63 characters). A provider files the page under the address alone, never under what the integration answered for it | `website` ([below](#address-identifiers)) | yes |
 | `caip10` | A CAIP-10 account of an EVM contract: `eip155:`, the chain's number without leading zeros, `:`, and `0x` with 40 lowercase hex characters, so the whole identifier reads `caip10:eip155:1:0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48`. A provider files a contract under the lowercase spelling alone, because its bucket is the hash of the whole identifier. The contract an operation calls; another namespace is not looked up | `operation` | yes |
 | `evmcode` | The code a contract runs, for a contract that one factory copies once for each person: `eip155:`, the chain's number without leading zeros, `:`, `0x` and 64 lowercase hex characters (the keccak-256 of the contract's code shape), then `:0x` and 40 lowercase hex characters when the contract holds an implementation. [Below](#code-identifiers) says how each part is made | `operation` | yes |
 | `caip2` | A CAIP-2 chain, such as `eip155:1`: a network a connection reaches | `connection` | no |
@@ -302,6 +303,15 @@ for the contract a confirmation concerns `operation` buckets and the `functions`
 website's operations and connections from inside its evaluation, and no other operation bucket. It also reads each chosen
 provider's `P/marks.json` ([below](#pmarksjson)) and draws the verdicts that provider gave with it, keeping an
 evaluation's `mark` with the verdict so that the mark it names is drawn.
+
+### Address identifiers
+
+A page an integration serves for a scheme it claims (`fixproto://hello`) has no content hash Orivon could check, so a provider files its
+`website` evaluation under the address, `address:fixproto://hello`. Orivon observes such a page at Level 2 and shows the Level 3 or 4 a provider
+judged it, as it does for any website. The page also shows no more than the integration that served it is rated, which is the integration's
+own verdict under [Integration identifiers](#integration-identifiers): built in or installed, an integration that no provider rates lends Level 2.
+The address is the name in the integration's own spelling (what it answers when asked for the canonical form of the name), so one page has one
+identifier however a person typed it.
 
 ### Connection identifiers
 
@@ -662,10 +672,15 @@ What follows bounds this build of Orivon, not the standard.
   chooses, and the identity is the source's word. A report that fails the check ends the load as a fault of the source and
   looks nothing up (`ADR-TBD-data-sources-report-what-they-loaded`).
 - **No more than the source.** The level shown is the least of the site's level and the level of the source that loaded it. A
-  source installed from an integration is rated like any other connection by the providers the person has on, and a
-  source no provider has rated lends Level 2. The built-in rows (Orivon's IPFS and Swarm nodes, the gateways and web servers)
-  have no cap. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
-  tooltip says "capped by its source".
+  source installed from an integration is rated like any other connection by the providers the person has on; a row Orivon
+  ships (its IPFS and Swarm nodes, the gateways and web servers) is filed as the integration it is, under its registry row
+  (`integration:builtin:load-<row>`), and rated by the same providers the same way. A source no provider has rated lends
+  Level 2, and one rated Level 4 puts no cap on the page. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
+  tooltip says "capped by its source". While the first provider in the order is still being asked about a shipped row, the page is held at
+  Level 2 and marked pending, with Web? and "still checking" in place of any word of a cap, and the shield asks again.
+  A page an integration serves for a scheme it claims is capped the same way, by that integration's verdict, whether Orivon ships the integration or
+  the person added it. A site that holds a broad permission is held before its page loads while that integration is not rated Level 4, and the
+  question names the integration where it names a server.
 - **Named, never merged into what was observed.** The shield and the Web3 Score page show a
   judged Level 3 or 4 with the provider's name; the page keeps what Orivon itself observed beside
   it. Levels 1 and 2 are observed, so a website evaluation at 1 or 2 only marks 3 and 4 as not

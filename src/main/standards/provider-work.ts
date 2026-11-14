@@ -14,8 +14,11 @@ export interface TrackedCall {
 export interface ProviderWork {
   /** How many calls held under `key` have not ended. */
   count (key: string): number
-  /** Counts `work` against `key` until it ends, whoever has stopped waiting for it; a provider that never ends frees the slot one `maxCallMs` after the deadline. */
-  hold (key: string, work: Promise<unknown>, deadlineAt: number): void
+  /**
+   * Counts `work` against `key` until it ends, whoever has stopped waiting for it; a provider that never ends frees the slot one `maxCallMs` after the deadline.
+   * The promise settles when the slot is freed, by either.
+   */
+  hold (key: string, work: Promise<unknown>, deadlineAt: number): Promise<void>
   /** Lists a call of `principal` until `release`; the signal it returns is `asker`'s, and also fires when `cancel` ends the call. */
   track (principal: Principal, asker: AbortSignal): TrackedCall
   /** Ends every call of `principal` as if its asker had left, each answering `closed`; returns how many. */
@@ -30,10 +33,13 @@ export function createProviderWork (now: () => number): ProviderWork {
     hold (key, work, deadlineAt) {
       running.set(key, (running.get(key) ?? 0) + 1)
       let released = false
+      let freed: () => void = () => {}
+      const freedSlot = new Promise<void>((resolve) => { freed = resolve })
       const release = (): void => {
         if (released) return
         released = true
         clearTimeout(backstop)
+        freed()
         const left = (running.get(key) ?? 1) - 1
         if (left <= 0) running.delete(key)
         else running.set(key, left)
@@ -41,6 +47,7 @@ export function createProviderWork (now: () => number): ProviderWork {
       const backstop = setTimeout(release, Math.max(0, deadlineAt + USE_LIMITS.maxCallMs - now()))
       backstop.unref?.()
       void work.then(release, release)
+      return freedSlot
     },
     track (principal, asker) {
       const own = new AbortController()

@@ -17,6 +17,8 @@ export interface Provider {
   readonly asked: string[]
   /** While set, its description does not exist, so the provider cannot be read. */
   down: boolean
+  /** Sets what it answers at `/score/<path>` from now on, so a later run of the shell is told something else of the same subject. */
+  readonly serve: (path: string, body: string) => void
 }
 
 /** What a provider says of a page: its level, the mark it names for it, and the warnings and Security level it gives it when it does. */
@@ -30,7 +32,7 @@ export interface PageScore {
 /** A provider that names itself `name` and rates each page identifier of `levels` at its level, or as the `PageScore` says. `files` are further paths it serves under `/score`, such as its block list. */
 export async function startProvider (tls: { cert: string, key: string }, name: string, levels: Readonly<Record<string, number | PageScore>>, files: Readonly<Record<string, string>> = {}): Promise<Provider> {
   const asked: string[] = []
-  const provider: Pick<Provider, 'asked' | 'down'> = { asked, down: false }
+  const provider: Pick<Provider, 'asked' | 'down' | 'serve'> = { asked, down: false, serve: (path, body) => { served.set(`/score/${path}`, body) } }
   const served = new Map<string, string>([
     ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name, bucketHexChars: 2 })],
     ...Object.entries(files).map(([path, body]): [string, string] => [`/score/${path}`, body]),

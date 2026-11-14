@@ -7,8 +7,8 @@ the screen through the tab's slot queue ([`../overlays/tab-slots.ts`](../overlay
 slot). `loading-screen-overlay.ts` declares the overlay (a `pane` cover on the `page` surface), words it from the
 protocol's descriptor, and follows the steps of the load it covers; `screen-steps.ts` adds the one step only the shell knows. `page-ready.ts` carries one fact from the watcher to the overlay when a cover closes: that the page's document was ready. `install-loading-screen.ts` wires the watcher to every tab. `load-progress-store.ts` keeps the steps the verifier host reports for each load (`onLoadProgress(host, partition, route, listener)`), for the screen to draw and, once a load ends, for a bug report to tell. The page is
 [`../../renderer/overlay/loading-screen/`](../../renderer/overlay/loading-screen/); the words come from a
-protocol's `loadingScreen` in its descriptor ([`../../protocols/README.md`](../../protocols/README.md)), found by
-`ProtocolAddresses.loadingScreenFor`.
+protocol's `loadingScreen` in its descriptor, or in the claim of an integration that serves the scheme ([`../../protocols/README.md`](../../protocols/README.md)), found by
+`ProtocolAddresses.loadingScreenFor`. A screen a claim gives is worded `by <integration's name>` (`LoadingScreenView.by`), under the words the integration chose and never in place of them: the screen shows who is speaking.
 
 **What it depends on.** [`../overlays/`](../overlays/) (`overlay-types.ts`, `tab-slots.ts`); [`../verifier/partition.ts`](../verifier/partition.ts) (`requestPartition`, the partition a main-frame request to the address is filed under), [`../verifier/load-steps-check.ts`](../verifier/load-steps-check.ts) (`LOAD_ROUTES`, the routes a load travels), and for the installer [`../verifier/verifier-subsystem.ts`](../verifier/verifier-subsystem.ts) (`loadRouteOf`, the route of a tab's page);
 [`../../protocols/`](../../protocols/) (`builtin.ts` for the addresses, `protocol.ts` for the `LoadingScreen` type);

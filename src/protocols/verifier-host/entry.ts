@@ -117,12 +117,20 @@ function main (): void {
       host?.then((running) => { running.nameResolvers(message.resolvers) }, () => {})
       return
     }
+    if (message.type === 'protocol-schemes') {
+      host?.then((running) => { running.protocolSchemes(message.schemes) }, () => {})
+      return
+    }
     if (message.type === 'code-reply') {
       host?.then((running) => { running.codeReply(message) }, () => {})
       return
     }
     if (message.type === 'gather-reply') {
       host?.then((running) => { running.gatherReply(message) }, () => {})
+      return
+    }
+    if (message.type === 'protocol-reply') {
+      host?.then((running) => { running.protocolReply(message) }, () => {})
       return
     }
     if (message.type === 'call-progress') {

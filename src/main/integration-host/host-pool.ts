@@ -28,6 +28,8 @@ export interface HostSpec {
   readonly background: boolean
   /** Whether the declaration is of a type that reaches the network and holds that reach: only its host is given `orivonIntegration.net`. */
   readonly egress: boolean
+  /** The key of the reach `egress` was read from (`egressReachKey`), so that a later change of it ends this host. Absent: `egress` alone says it. */
+  readonly reach?: string
   /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** Whether its row is an AI agent's: only its host is given `orivonIntegration.agent`, and the browser asks the person before its calls that write or spend (src/main/agent-floor/). */

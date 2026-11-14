@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { bucketOf, listen, readScore, startSite } from './score-provider-support.js'
+import { bucketOf, listen, readScore, shippedSourceFiles, startSite } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Names e2e provider'
 const LISTED = 'listed.eth'
@@ -60,6 +60,7 @@ it('[app:score-counts-only-at-listed-names] the shield and the Web3 Score page c
         entries: entries.filter((entry) => bucketOf(entry.id) === bucket).map((entry) => ({ id: entry.id, name: 'Fixture site', evaluated: '2026-10-05', trustlessity: { level: entry.level }, ...(entry.names === undefined ? {} : { names: entry.names }) }))
       }))
     }
+    for (const [path, body] of shippedSourceFiles(4)) files.set(path, body)
     const provider = await listen((req, res) => {
       const body = files.get(req.url ?? '')
       if (body === undefined) res.writeHead(404).end()

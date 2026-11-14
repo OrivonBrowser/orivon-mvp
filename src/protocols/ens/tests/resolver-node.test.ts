@@ -105,8 +105,8 @@ describe('the ENS resolver, reading through a node that follows offchain lookups
     const records = await createEnsResolver({ ethNet: () => [installed(dRPC)] }).resolve('offchain.eth')
     expect(records).toEqual([{ type: 'contenthash', pointer: { kind: 'ipfs', cid: cid.toString() }, provenance: { via: 'chain', block: Number(BLOCK), offchain: true, answeredBy: UNPROVEN } }])
     const calls = dRPC.asked.filter((each) => each.method === 'eth_call')
-    // One call for all, then one for the contenthash and each of the nine text keys: a node follows at most 4 lookups in one call.
-    expect(calls.map((each) => each.ccipRead)).toEqual([false, ...Array.from({ length: 10 }, () => true)])
+    // One call for all, then one for the contenthash and each of the ten text keys: a node follows at most 4 lookups in one call.
+    expect(calls.map((each) => each.ccipRead)).toEqual([false, ...Array.from({ length: 11 }, () => true)])
   })
 
   it('pins every call to the newest block the node reports, and gives each the time it has left', async () => {

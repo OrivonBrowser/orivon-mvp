@@ -6,6 +6,7 @@ import type { PinRecord } from '../../broker/policy/pin.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { integrationLabel } from '../../protocols/scheme-claims.js'
 import type { FetchRoute, HostLoadChoice, SiteProvenance, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import { canTunnel } from '../route/site-partition.js'
@@ -15,9 +16,13 @@ import { profileForTab, tunnelOfChoice } from '../route/tab-tunnel.js'
 import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { HostSupervisor } from './host-supervisor.js'
 import { lastProvenance } from './kept-provenance.js'
+import { claimedPageOf } from './claimed-page.js'
+import { protocolScopes } from './protocol-scopes-store.js'
+import type { ServingIntegration } from './document-loads.js'
 import { chooseNameEvidence } from './name-evidence.js'
 import type { NameEvidence } from './name-evidence.js'
 import { nodeEndpointNames } from './node-endpoints.js'
+import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
 
 /** What the evidence reads from the subsystem. */
 export interface SiteEvidenceInputs {
@@ -33,6 +38,8 @@ export interface SiteEvidenceInputs {
   readonly summary: () => string
   /** What every row an installed integration brought is called, so a page's source can be named when one of them loaded it. */
   readonly installedRows?: () => InstalledRows
+  /** The integration that served the document the tab `webContentsId` shows at `origin` (`document-loads.ts`), which is not the mount the site holds when the scheme is served by another row by now. Absent: the mount's. */
+  readonly documentServedBy?: (webContentsId: number, origin: string) => ServingIntegration | undefined
 }
 
 export interface SiteEvidence {
@@ -44,10 +51,16 @@ export interface SiteEvidence {
   readonly loadRouteOf: (origin: string, webContentsId: number) => FetchRoute
   /** Whether a tab showing `origin` carries a tunnel choice that cannot carry the page (this computer's own pages): its verifier reads fail, never go direct. */
   readonly barredOf: (origin: string, webContentsId?: number) => boolean
-  /** Where a protocol origin's content came from and whether DDOC holds, as a tab showing that origin sees it; null when it is not mounted there or the host is down. */
-  readonly siteProvenance: (origin: string, route?: { readonly route?: TunnelRoute }) => Promise<SiteProvenance | null>
-  /** How a `.eth` name or an address led to the content this tab shows; undefined for any other origin. */
-  readonly verifierNameEvidence: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number) => Promise<NameEvidence | undefined>
+  /**
+   * Where a protocol origin's content came from and whether DDOC holds, as a tab showing that origin sees it; null when it is not mounted there or the host is down.
+   * `webContentsId` is the tab it is read for, whose scope on a scheme a site serves on the fly is the one the mount is read in; with none, the scheme's live scope.
+   */
+  readonly siteProvenance: (origin: string, route?: { readonly route?: TunnelRoute }, webContentsId?: number) => Promise<SiteProvenance | null>
+  /**
+   * How a `.eth` name or an address led to the content this tab shows; undefined for any other origin. `webContentsId` makes the read follow that tab's own tunnel choice;
+   * `shownIn` is the tab whose document the evidence is for, read for its scope and for the integration that served its document, and never for a route.
+   */
+  readonly verifierNameEvidence: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number, shownIn?: number) => Promise<NameEvidence | undefined>
 }
 
 export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
@@ -61,20 +74,40 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const profile = profileOf(origin, webContentsId) ?? 'direct'
     return profile === 'direct' ? {} : { route: profile }
   }
-  const siteProvenance = async (origin: string, route = routeOf(origin)): Promise<SiteProvenance | null> => {
+  /**
+   * The scope a site serves the claimed scheme of `host` in on the fly, when the tab is in it: the page is mounted under it, so a read of that mount names it. A tab outside
+   * the scope reads no scoped mount; a read for no tab (`tab` undefined) names the scheme's live scope.
+   */
+  const scopeOf = (host: string, tab: number | undefined): { readonly scope?: string } => {
+    const page = claimedPageOf(host)
+    if (page?.claim.onlyFrom === undefined) return {}
+    const token = tab === undefined ? protocolScopes.claimOf(page.claim.scheme)?.token : protocolScopes.tokenFor({ tab, host, top: undefined, mainFrame: true })
+    return token === undefined ? {} : { scope: token }
+  }
+  const siteProvenance = async (origin: string, route = routeOf(origin), webContentsId?: number): Promise<SiteProvenance | null> => {
     const supervisor = inputs.supervisor()
     if (supervisor === undefined) return null
     try {
-      return await supervisor.request({ kind: 'provenance', host: new URL(origin).hostname, partition: origin, ...route, ...inputs.choiceOf(origin) })
+      const host = new URL(origin).hostname
+      return await supervisor.request({ kind: 'provenance', host, partition: origin, ...route, ...inputs.choiceOf(origin), ...scopeOf(host, webContentsId) })
     } catch {
       return null
     }
   }
-  const verifierNameEvidence = async (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number): Promise<NameEvidence | undefined> => {
+  const verifierNameEvidence = async (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number, shownIn?: number): Promise<NameEvidence | undefined> => {
     if (!servedByVerifier(origin)) return undefined
     const route = routeOf(origin, webContentsId)
-    const { provenance: live, kept } = lastProvenance.resolve(`${origin} ${route.route ?? ''}`, await siteProvenance(origin, route))
-    const address = BUILTIN_ADDRESSES.servedName(new URL(origin).hostname)?.namespace.endsWith(':') === true
+    const hostname = new URL(origin).hostname
+    const tab = shownIn ?? webContentsId
+    // What was last proved is kept for the tab's own scope, so a tab outside it is never shown what the scoped tab's mount proved.
+    const { provenance: live, kept } = lastProvenance.resolve(`${origin} ${route.route ?? ''} ${scopeOf(hostname, tab).scope ?? ''}`, await siteProvenance(origin, route, tab))
+    const page = claimedPageOf(hostname)
+    if (page !== undefined && live !== null && pin === null) {
+      const document = tab === undefined ? undefined : inputs.documentServedBy?.(tab, origin)
+      const mount = provenanceOfDocument(live, document)
+      return protocolNameEvidence(mount, { scheme: page.claim.scheme, name: page.name, integration: mount.source?.name ?? integrationLabel(page.claim.by) }, Date.now(), kept)
+    }
+    const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
     return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.())

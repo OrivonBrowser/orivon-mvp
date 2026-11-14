@@ -25,6 +25,8 @@ export interface LoadingScreenView {
   readonly busy: boolean
   /** What the verifier host has said of the load so far, when it has said anything: the page draws the stages and the step from it. */
   readonly steps?: LoadSteps
+  /** The integration whose words these are, for a scheme an integration serves: the page says "by <name>" until the host has said how the load goes. */
+  readonly by?: string
 }
 
 /** Words a caller brings for an address no protocol words a screen for. */
@@ -79,7 +81,8 @@ interface Closed { readonly ask: Ask, readonly steps: LoadSteps, readonly from: 
 function viewOf (ask: Ask): LoadingScreenView | undefined {
   const screen = ask.text ?? BUILTIN_ADDRESSES.loadingScreenFor(ask.url)
   if (screen === undefined) return undefined
-  return { title: screen.title, detail: screen.detail ?? '', address: BUILTIN_ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true }
+  const by = 'by' in screen ? screen.by : undefined
+  return { title: screen.title, detail: screen.detail ?? '', address: BUILTIN_ADDRESSES.displayUrl(ask.url).slice(0, ADDRESS_LIMIT), busy: ask.text?.busy ?? true, ...(by === undefined ? {} : { by }) }
 }
 
 /** The load the verifier host reports for `url`: the request's host and the partition the shell stamps on a main-frame request to it (it is told under the route of the ask as well). */

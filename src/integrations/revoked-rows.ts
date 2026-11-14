@@ -9,7 +9,7 @@ import type { RevocationIndex } from './revocations.js'
 
 export const TURNED_OFF_BY_ORIVON = 'Turned off by Orivon'
 
-/** Why Orivon turned the row off, or undefined when the list does not name it. A built-in is never named. */
+/** Why Orivon turned the row off, or undefined when the list does not name it. Code compiled into the browser is never named. */
 export function revocationReasonOf (index: RevocationIndex, entry: IntegrationEntry): string | undefined {
   const subject = subjectOfEntry(entry)
   return subject === undefined ? undefined : index.reasonFor(subject)
