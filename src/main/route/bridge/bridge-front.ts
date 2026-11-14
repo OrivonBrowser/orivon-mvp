@@ -26,8 +26,8 @@ export interface BridgeFrontDeps {
   readonly engineAnswer: (url: string) => Promise<string>
   /** The addresses Chromium's resolver gives a host the system sends outside any proxy. */
   readonly lookupDirect: DirectLookup
-  /** The computer's proxy asked for a sign-in, which Orivon does not pass on. */
-  readonly onSignIn: () => void
+  /** The computer's proxy asked for a sign-in, which Orivon does not pass on; `connectionBased` says its challenge is one only a connection can answer (NTLM, Negotiate). */
+  readonly onSignIn: (connectionBased: boolean) => void
   readonly counts: BridgeCounts
   /** How many connections of ordinary hosts the bridge carries at once: the relay's bound when left out. */
   readonly maxOpen?: number

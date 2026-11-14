@@ -39,6 +39,11 @@ describe('the order subsystems start in', () => {
     expect(at('integrationsSubsystem')).toBeGreaterThan(at('loaderSubsystem'))
   })
 
+  it('feeds the name router right below the registry of integrations, above the install that serves an app allowed before a restart again at start, which reads it', () => {
+    expect(at('nameRouterSubsystem')).toBeGreaterThan(at('integrationsSubsystem'))
+    expect(at('nameRouterSubsystem')).toBeLessThan(at('appInstallSubsystem'))
+  })
+
   it('has the wallet below the broker, which the packages that sign through it read', () => {
     expect(at('walletSubsystem')).toBeGreaterThan(-1)
     expect(at('walletSubsystem')).toBeGreaterThan(at('brokerIpcSubsystem'))

@@ -88,6 +88,9 @@ export const NO_LOOKUP: Pick<RelayOpenerDeps, 'lookup' | 'drop'> = {
 /** The proxy's own word for a road, as the system writes it: all a report of a connection may say of the proxy. */
 const ROAD: Readonly<Record<ProxyEntry['scheme'], string>> = { http: 'PROXY', https: 'HTTPS', socks5: 'SOCKS5', socks4: 'SOCKS' }
 
+/** What a failure that ended the attempt is refused with: its word, and for a sign-in whether the proxy's challenge is one only a connection can answer. */
+const refusalOf = (failure: UpstreamFailure): RelayRefusal => new RelayRefusal(failure.word, undefined, undefined, failure.connectionBased)
+
 const BUSY = 'Orivon is already carrying as many connections through your proxy as it allows. Try again in a moment.'
 
 /**
@@ -175,7 +178,7 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
       if (target.signal.aborted) throw abandoned()
       if (!(error instanceof UpstreamFailure)) throw new RelayRefusal('unreachable')
       if (error.effect === 'proxy') throw new ProxyDown()
-      throw new RelayRefusal(error.effect === 'final' ? error.word : 'unreachable')
+      throw error.effect === 'final' ? refusalOf(error) : new RelayRefusal('unreachable')
     }
   }
 
@@ -235,7 +238,7 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
           if (signal.aborted) throw abandoned()
           if (!(error instanceof UpstreamFailure)) throw new RelayRefusal('unreachable')
           if (error.effect === 'proxy') throw new ProxyDown()
-          if (error.effect === 'final') throw new RelayRefusal(error.word)
+          if (error.effect === 'final') throw refusalOf(error)
           continue
         }
         report(target, address, ROAD[entry.scheme])

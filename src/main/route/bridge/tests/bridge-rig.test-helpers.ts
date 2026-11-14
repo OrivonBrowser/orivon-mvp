@@ -23,7 +23,8 @@ export async function closeFronts (): Promise<void> {
 export interface Rig {
   readonly front: BridgeFront
   readonly counts: BridgeCounts
-  readonly signedIn: number[]
+  /** One entry per sign-in the bridge met: whether the proxy's challenge was one only a connection can answer. */
+  readonly signedIn: boolean[]
   readonly systemAsked: string[]
   readonly directAsked: string[]
   readonly chainAsked: string[]
@@ -33,7 +34,7 @@ export interface Rig {
 export async function rig (options: { answer: string | ((url: string) => string), outcome?: NameOutcome, verifier?: number, direct?: readonly string[] }): Promise<Rig> {
   const router = new NameRouter()
   router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-  const signedIn: number[] = []
+  const signedIn: boolean[] = []
   const systemAsked: string[] = []
   const directAsked: string[] = []
   const chainAsked: string[] = []
@@ -48,7 +49,7 @@ export async function rig (options: { answer: string | ((url: string) => string)
     systemAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
     engineAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
     lookupDirect: async (host) => { directAsked.push(host); return options.direct ?? [] },
-    onSignIn: () => { signedIn.push(signedIn.length) },
+    onSignIn: (connectionBased) => { signedIn.push(connectionBased) },
     counts
   })
   fronts.push(front)
@@ -101,13 +102,13 @@ export interface PlainProxy {
   readonly connects: string[]
 }
 
-/** An HTTP proxy that carries plain http as a stock one does: it answers a plain request with `status` and `body` and refuses a `CONNECT` to any port but 443. */
-export async function startPlainProxy (answer: { readonly status: number, readonly body: string } = { status: 200, body: 'from the proxy' }): Promise<PlainProxy> {
+/** An HTTP proxy that carries plain http as a stock one does: it answers a plain request with `status`, `body` and one `Proxy-Authenticate` header for each of `challenges`, and refuses a `CONNECT` to any port but 443. */
+export async function startPlainProxy (answer: { readonly status: number, readonly body: string, readonly challenges?: readonly string[] } = { status: 200, body: 'from the proxy' }): Promise<PlainProxy> {
   const requests: PlainProxy['requests'] = []
   const connects: string[] = []
   const server = createServer((request, response) => {
     requests.push({ line: `${request.method ?? ''} ${request.url ?? ''} HTTP/${request.httpVersion}`, headers: request.headers })
-    response.writeHead(answer.status, { 'content-type': 'text/plain', connection: 'close' }).end(answer.body)
+    response.writeHead(answer.status, { 'content-type': 'text/plain', connection: 'close', ...(answer.challenges === undefined ? {} : { 'proxy-authenticate': [...answer.challenges] }) }).end(answer.body)
   })
   server.on('connect', (request, socket) => {
     socket.on('error', () => {})

@@ -40,7 +40,11 @@ export interface FrontEndpointsSeam {
   readonly readings: () => readonly FrontReading[]
   /** The questions the fronts put to the verifier host since this run began, oldest first, and what each was answered. */
   readonly outcomes: () => readonly OutcomeAsked[]
-  /** Records `decision` for `host` on `route` in the name router, as the front does when it answers a connection: the way another connection's answer replaces the one a page was loaded under. */
+  /**
+   * Records `decision` for `host` on `route` in the name router, the way another connection's answer replaces the one a page was loaded under. It writes the router alone. A real decision
+   * is recorded for a connection that was just handed out, and `host-connections.ts` ends the host's connections of another kind with it; here there is no connection to hand over,
+   * and none is made up, so none ends. A spec that flips with this tests what reads the router, never that ending (`host-connections.test.ts` and `integration-opener.test.ts` test it).
+   */
   readonly decide: (host: string, decision: NameDecision, route: DecisionRoute) => void
 }
 

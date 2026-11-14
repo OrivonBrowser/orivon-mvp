@@ -224,7 +224,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
       }
       case 'engine':
         // A name Chromium's own resolution says does not exist is the verifier's to word: it answers a mount whose chain ends at the engine with Nothing here, as it does with the engine off.
-        // An answer that held only addresses Orivon does not dial on, or a lookup that failed, is no such name: it is refused as it is, and nothing is recorded.
+        // An answer that held only addresses Orivon does not dial on, or a lookup that failed, does not say there is no such name: it is refused as it is, and nothing is recorded.
         return await dialled(async () => await route.dialEngine(read), 'engine', viaVerifier)
     }
   }

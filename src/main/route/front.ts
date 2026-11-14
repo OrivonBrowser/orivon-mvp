@@ -134,8 +134,8 @@ function connectUrls (host: string, port: number): readonly string[] | undefined
   }
 }
 
-/** What a road to an HTTP proxy that is sent a plain request as it is makes of the status of the proxy's answer: a refusal replaces the answer, undefined lets it through. */
-export type ForwardJudge = (status: number) => FrontRefusal | undefined
+/** What a road to an HTTP proxy that is sent a plain request as it is makes of the status of the proxy's answer and the values of its `Proxy-Authenticate` headers: a refusal replaces the answer, undefined lets it through. */
+export type ForwardJudge = (status: number, challenges: readonly string[]) => FrontRefusal | undefined
 
 const forwarding = new WeakMap<Socket, ForwardJudge>()
 
@@ -322,7 +322,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     // A proxy that is sent the request as it is takes the address, not the path; a site, or a tunnel to one, takes the path.
     const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: judge === undefined ? target.path : `http://${target.authority}${target.path}`, headers })
     upstream.on('response', (answer) => {
-      const refusal = judge?.(answer.statusCode ?? 502)
+      const refusal = judge?.(answer.statusCode ?? 502, answer.headersDistinct['proxy-authenticate'] ?? [])
       if (refusal !== undefined) {
         answer.destroy()
         carrier.destroy()

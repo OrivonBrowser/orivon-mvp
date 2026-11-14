@@ -306,6 +306,33 @@ describe('the computer\'s proxy asks for a sign-in', () => {
     mirror.stop()
   })
 
+  it('never tries the bridge again for the same setting when the proxy asked for a scheme only a connection can answer, and still tries another setting at once', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    mirror.signIn(true)
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RETRY_MS * 3)
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
+    expect(world.applied.filter((config) => config.mode === 'fixed_servers')).toHaveLength(1)
+    world.settings = { kind: 'unreadable' }
+    await mirror.refresh()
+    expect(mirror.status()).toMatchObject({ state: 'bridged', reason: 'unreadable' })
+    mirror.stop()
+  })
+
+  it('stops a retry that met a scheme only a connection can answer from coming again', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    mirror.signIn()
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RETRY_MS + 62_000)
+    expect(mirror.config()).toEqual(BRIDGE)
+    mirror.signIn(true)
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RETRY_MS * 3)
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    expect(world.applied.filter((config) => config.mode === 'fixed_servers')).toHaveLength(2)
+    mirror.stop()
+  })
+
   it('does nothing at the end of an interval for a setting the computer has since left for another', async () => {
     const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
     await mirror.start()
