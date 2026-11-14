@@ -38,6 +38,8 @@ export interface HeldLookup {
   readonly proven: boolean
   readonly block?: number
   readonly kind: LookupKind
+  /** The send's number in this launch, which the log names every step of it by (a lookup, a recheck, the send made from it) and never says what it pays. */
+  readonly number: number
   /** When the answer stops being held, in the clock's milliseconds: a send made from it lives no longer. */
   readonly expires: number
 }
@@ -154,10 +156,10 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     return true
   }
 
-  function keep (page: object, held: Omit<HeldLookup, 'id' | 'expires'>, number: number): HeldLookup | undefined {
+  function keep (page: object, held: Omit<HeldLookup, 'id' | 'expires' | 'number'>, number: number): HeldLookup | undefined {
     if (!room(page)) return undefined
     const expires = now() + SEND_HELD_MS
-    const whole: HeldLookup = { id: newId(), ...held, expires }
+    const whole: HeldLookup = { id: newId(), ...held, number, expires }
     const ids = idsOf.get(page) ?? []
     idsOf.set(page, ids)
     ids.push(whole.id)

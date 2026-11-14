@@ -105,7 +105,7 @@ describe('a lookup of a name', () => {
     const { lookups, state, clock } = rig()
     state.reply = async () => await Promise.resolve(answer(ACCOUNT, { by: 'a node', proven: true, block: 21_345_678 }))
     const held = heldOf(await lookups.lookup(PAGE, NAME, ETH))
-    expect(held).toEqual({ id: 'id-1', text: NAME, coinType: 60, account: ACCOUNT, by: 'a node', proven: true, block: 21_345_678, kind: 'unknown', expires: clock.at + SEND_HELD_MS })
+    expect(held).toEqual({ id: 'id-1', text: NAME, coinType: 60, account: ACCOUNT, by: 'a node', proven: true, block: 21_345_678, kind: 'unknown', number: 1, expires: clock.at + SEND_HELD_MS })
     expect(lookups.held(PAGE, held.id)).toEqual(held)
   })
 
@@ -333,7 +333,7 @@ describe('an address typed', () => {
     const { lookups, calls, clock } = rig()
     const held = heldOf(await lookups.lookup(PAGE, ` ${ACCOUNT.toLowerCase()} `, ETH))
     expect(calls).toHaveLength(0)
-    expect(held).toEqual({ id: 'id-1', text: ACCOUNT, coinType: 60, account: ACCOUNT, proven: false, kind: 'typed', expires: clock.at + SEND_HELD_MS })
+    expect(held).toEqual({ id: 'id-1', text: ACCOUNT, coinType: 60, account: ACCOUNT, proven: false, kind: 'typed', number: 1, expires: clock.at + SEND_HELD_MS })
     expect(lookups.held(PAGE, held.id)).toEqual(held)
   })
 

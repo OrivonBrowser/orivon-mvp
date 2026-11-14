@@ -114,7 +114,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
           expiry.abort(words)
           return true
         }
-        return { ok: true, id, ended: ended(id), expire }
+        return { ok: true, id, ended: ended(id), expire, left: () => !deps.stillOn(call.tab) }
       } catch (error) {
         return { ok: false, reason: refusalOf(error) }
       }

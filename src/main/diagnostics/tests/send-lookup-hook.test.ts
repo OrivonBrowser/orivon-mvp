@@ -1,4 +1,4 @@
-// What a report reads of the wallet's send form: one count for each way a lookup, a typed address or a recheck ended, and nothing a count could be made to carry.
+// What a report reads of the wallet's send form: one count for each way a lookup, a typed address, a recheck or a send ended, and nothing a count could be made to carry.
 import { afterEach, describe, expect, it } from 'vitest'
 import { SEND_ENDINGS, sendReading, sendsStated, setSendReader } from '../send-lookup-hook.js'
 import type { SendCounts } from '../send-lookup-hook.js'
@@ -11,7 +11,9 @@ describe('the send form counts of a report', () => {
   it('know exactly the endings the report states, each a flat count', () => {
     expect([...SEND_ENDINGS]).toEqual([
       'lookupAnswered', 'lookupProven', 'lookupNoAccount', 'lookupInvalid', 'lookupUnavailable', 'lookupTimeout', 'lookupLimit', 'lookupClosed',
-      'typedTaken', 'typedRefused', 'begun', 'recheckSame', 'recheckChanged', 'recheckUnread'
+      'typedTaken', 'typedRefused', 'begun', 'recheckSame', 'recheckChanged', 'recheckUnread',
+      'sendStale', 'sendInvalid', 'sendBusy', 'sendUnavailable', 'sendRefused',
+      'sendPaid', 'sendDeclined', 'sendNavigated', 'sendPageGone', 'sendFailed', 'sendUnknown', 'sendExpired', 'sendChanged', 'sendUnread'
     ])
   })
 

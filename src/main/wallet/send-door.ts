@@ -49,6 +49,8 @@ export type OwnSendBegan =
        * One step, so the answer says what happened to the send, and a payment the person confirmed is never called one that was not.
        */
       readonly expire: (words: string) => boolean
+      /** Whether the tab no longer shows the wallet page: read when the payment ended, it tells a sheet closed by the tab going elsewhere from one the person closed. */
+      readonly left: () => boolean
     }
   | { readonly ok: false, readonly reason: OwnSendRefusal }
 

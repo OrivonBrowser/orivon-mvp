@@ -11,7 +11,8 @@ import { RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS } from './send-lookups.js'
 import { sendFacts } from './send-facts.js'
 import type { PaidAsset, SendBook, SendEntry, SendHold } from './send-book.js'
 import type { SendAsset } from './send-assets.js'
-import type { OwnSends, OwnSendStatus } from './send-door.js'
+import type { OwnSendEnd, OwnSends, OwnSendStatus } from './send-door.js'
+import type { NoteSend, SendEnding } from './send-stats.js'
 
 export const LOOKUP_EXPIRED_WORDS = 'This name was looked up too long ago: look it up again.'
 
@@ -30,6 +31,8 @@ export interface SendBeginHost {
   readonly lookups: Pick<SendLookups, 'held' | 'recheck' | 'pin'>
   readonly now: () => number
   readonly log?: (line: string) => void
+  /** Counts how each send ends, for the report; never a name, an account or an amount. Left out, nothing is counted. */
+  readonly counts?: { readonly note: NoteSend }
   /** A fresh token for a send: unguessable, and made of what `own-send-origin.ts` reads. */
   readonly token?: () => string
 }
@@ -41,6 +44,10 @@ export type SendStatusAnswer = OwnSendStatus | { readonly status: 'changed' | 'u
 
 interface Live {
   readonly owner: object
+  /** The number the send is named by in the log, which says nothing of what it pays. */
+  readonly number: number
+  /** Whether the wallet page was closed while the send was going. */
+  left?: true
   /** Aborted when the page goes: the sheet still asking is taken down, and a payment the person confirmed is left to end. */
   readonly ends: AbortController
   /** Why the send was stopped by what the wallet checked, which the payment's own ending cannot say. */
@@ -61,9 +68,36 @@ export function createSendBegin (host: SendBeginHost): {
   readonly gone: (owner: object) => void
   readonly limits: { readonly id: number, readonly amount: number }
 } {
-  const log = host.log ?? ((line: string) => { console.warn(line) })
+  const log = host.log ?? ((line: string) => { console.log(line) })
   const tokenOf = host.token ?? ((): string => randomUUID())
+  const note = host.counts?.note ?? ((): void => {})
   const sends = new Map<string, Live>()
+
+  /** One line for the report's log, fixed words and the send's number (the lookup's, in the one thread of lines a send leaves), and one count: what a send did is told without saying who it paid. */
+  const told = (number: number | undefined, ending: SendEnding, words: string): void => {
+    note(ending)
+    log(`[wallet] send${number === undefined ? '' : ` #${String(number)}`}: ${words}`)
+  }
+
+  /** The words and the count of a send that never started; `number` is that of its lookup, none when no lookup is held under the id the page named. */
+  function notStarted (number: number | undefined, reason: BeginRefusal): { readonly refused: BeginRefusal } {
+    const ending: Record<BeginRefusal, SendEnding> = { stale: 'sendStale', invalid: 'sendInvalid', busy: 'sendBusy', denied: 'sendRefused', unavailable: 'sendUnavailable' }
+    told(number, ending[reason], `not started, ${reason === 'denied' ? 'refused (no click seen, or the tab is not the wallet page)' : reason}`)
+    return { refused: reason }
+  }
+
+  /** How a send that started ended, in the one count and the words that say it: what the wallet checked says why before what the payment's end can. */
+  function endedAs (live: Live, end: OwnSendEnd, tabLeft: boolean): readonly [SendEnding, string] {
+    if (live.stopped === 'changed') return ['sendChanged', 'the name changed before the key was used']
+    if (live.stopped === 'unread') return ['sendUnread', 'the name could not be read again before the key was used']
+    if (live.stopped === 'expired') return ['sendExpired', 'the lookup ran out before it was paid']
+    switch (end.status) {
+      case 'paid': return ['sendPaid', 'paid']
+      case 'failed': return ['sendFailed', 'failed']
+      case 'unknown': return ['sendUnknown', 'its payment could not be read']
+      case 'denied': return live.left === true ? ['sendPageGone', 'the wallet page was closed'] : tabLeft ? ['sendNavigated', 'the tab went to another page'] : ['sendDeclined', 'declined']
+    }
+  }
 
   function forgetOldEnded (): void {
     const ended = [...sends].filter(([, live]) => !live.active)
@@ -74,25 +108,26 @@ export function createSendBegin (host: SendBeginHost): {
     limits: { id: MAX_ID, amount: MAX_AMOUNT },
     async begin (owner, tab, id, asset, amount) {
       const held = host.lookups.held(owner, id)
-      if (held === undefined || held.coinType !== asset.coinType) return { refused: 'stale' }
+      if (held === undefined || held.coinType !== asset.coinType) return notStarted(held?.number, 'stale')
+      const { number } = held
       const units = parseUnits(amount, asset.decimals)
       const paid = paidAsset(asset)
-      if (!units.ok || paid === undefined) return { refused: 'invalid' }
+      if (!units.ok || paid === undefined) return notStarted(number, 'invalid')
       // The account in the one spelling the signature is read back in, so the book finds it by the bytes: a resolver's own spelling is never the key.
       const account = recipientText(asset.kind === 'bitcoin' ? BITCOIN_COIN : ETHEREUM_COIN, held.account)
-      if (typeof account !== 'string') return { refused: 'stale' }
+      if (typeof account !== 'string') return notStarted(number, 'stale')
       const book = host.book()
       const door = host.door()
-      if (book === undefined || door === undefined) return { refused: 'unavailable' }
-      if ([...sends.values()].filter((live) => live.owner === owner && live.active).length >= SEND_LIVE_LIMIT) return { refused: 'busy' }
-      if (held.expires - host.now() <= 0) return { refused: 'stale' }
+      if (book === undefined || door === undefined) return notStarted(number, 'unavailable')
+      if ([...sends.values()].filter((live) => live.owner === owner && live.active).length >= SEND_LIVE_LIMIT) return notStarted(number, 'busy')
+      if (held.expires - host.now() <= 0) return notStarted(number, 'stale')
       // The lookup is held until the payment ends: the recheck before the key is used reads it, and newer lookups of the page cannot push it out.
       const unpin = host.lookups.pin(held.id)
-      if (unpin === undefined) return { refused: 'stale' }
+      if (unpin === undefined) return notStarted(number, 'stale')
 
       const token = tokenOf()
       const { rows, cautions } = sendFacts(held, account)
-      const live: Live = { owner, ends: new AbortController(), active: true }
+      const live: Live = { owner, number, ends: new AbortController(), active: true }
       let hold: SendHold | undefined
       let timer: ReturnType<typeof setTimeout> | undefined
       /** Lets the entry and the lookup go: when the payment ends in any way, or the door never started one. */
@@ -117,18 +152,19 @@ export function createSendBegin (host: SendBeginHost): {
       hold = book.hold(entry)
       if (!hold.ok) {
         unpin()
-        return { refused: 'busy' }
+        return notStarted(number, 'busy')
       }
       const began = await door.begin({ tab, asset, amount, account, facts: { rows, cautions, token }, ends: live.ends.signal }).catch((): { readonly ok: false, readonly reason: 'unavailable' } => ({ ok: false, reason: 'unavailable' }))
       if (!began.ok) {
         letGo()
-        return { refused: began.reason }
+        return notStarted(number, began.reason)
       }
+      told(number, 'begun', 'started')
       // The lookup runs out: a send nobody has paid is taken down with the words that say why, and one the person pressed Pay on is left to go on.
       timer = setTimeout(() => {
         if (!began.expire(LOOKUP_EXPIRED_WORDS)) return
         live.stopped ??= 'expired'
-        log('[wallet] send: the lookup ran out before it was paid, so it was taken down')
+        log(`[wallet] send #${String(number)}: the lookup ran out before it was paid, so it was taken down`)
       }, Math.max(0, held.expires - host.now()))
       timer.unref()
       sends.set(began.id, live)
@@ -137,6 +173,8 @@ export function createSendBegin (host: SendBeginHost): {
         live.active = false
         letGo()
         forgetOldEnded()
+        const [ending, words] = endedAs(live, end, began.left())
+        told(number, ending, `ended, ${words}`)
       }).catch((error: unknown) => { console.error('[wallet] a send could not be let go of when its payment ended:', error) })
       return { sendId: began.id }
     },
@@ -150,7 +188,12 @@ export function createSendBegin (host: SendBeginHost): {
     },
     gone (owner) {
       // The sheet still asking goes with the page; a payment the person confirmed ends by itself, and its entry goes with it.
-      for (const live of sends.values()) if (live.owner === owner && live.active) live.ends.abort()
+      for (const live of sends.values()) {
+        if (live.owner !== owner || !live.active) continue
+        live.left = true
+        log(`[wallet] send #${String(live.number)}: the wallet page was closed while it went`)
+        live.ends.abort()
+      }
     }
   }
 }

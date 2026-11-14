@@ -9,6 +9,7 @@ import { createSendBegin } from './send-begin.js'
 import type { HeldLookup, SendLookups } from './send-lookups.js'
 import type { SendBook } from './send-book.js'
 import type { OwnSends } from './send-door.js'
+import type { NoteSend } from './send-stats.js'
 
 /** The Account's label and the address a coin is paid from, as the wallet page shows them. */
 export interface FromLine {
@@ -26,6 +27,10 @@ export interface SendHost {
   readonly book: () => SendBook | undefined
   readonly door: () => OwnSends | undefined
   readonly now: () => number
+  /** Counts how each send ends, for the report. */
+  readonly counts?: { readonly note: NoteSend }
+  /** Where a line about a send goes, for the report's log; the browser's own output when left out. */
+  readonly log?: (line: string) => void
   /** Calls `then` once when the page is gone, so that what main held for it goes with it. */
   readonly pageGone: (contents: InternalCaller['contents'], then: () => void) => void
 }

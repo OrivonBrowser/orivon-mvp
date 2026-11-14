@@ -42,12 +42,14 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   const state = {
     answer: { recipient: ACCOUNT as string | null, provenance: { by: 'Fixture names', proven: false } },
     status: { status: 'asking' } as OwnSendStatus,
+    left: false,
     begin: undefined as undefined | ((call: OwnSendCall) => Promise<OwnSendBegan>),
     asked: 0,
     expired: [] as string[]
   }
   const callInternal = (async () => { state.asked += 1; return await Promise.resolve(state.answer) }) as unknown as StandardRouter['callInternal']
-  const lookups = createSendLookups({ callInternal, answererOf: () => 'installed', now: () => clock.now, counts: createSendStats(), noteProblem: () => undefined, log: () => {} })
+  const stats = createSendStats()
+  const lookups = createSendLookups({ callInternal, answererOf: () => 'installed', now: () => clock.now, counts: stats, noteProblem: () => undefined, log: () => {} })
   const book: SendBook = createSendBook()
   const held: SendEntry[] = []
   const realHold = book.hold.bind(book)
@@ -60,11 +62,12 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
       // What the book held when the door was asked: a send is held before its payment can ask for a signature.
       if (state.begin !== undefined) return await state.begin(call)
       // The door takes a send that is still being asked down and says so; one the person has paid is left to go on.
-      return { ok: true, id: `pay_${calls.length}`, ended: ending.promise, expire: (words: string) => { state.expired.push(words); return state.status.status === 'asking' } }
+      return { ok: true, id: `pay_${calls.length}`, ended: ending.promise, expire: (words: string) => { state.expired.push(words); return state.status.status === 'asking' }, left: () => state.left }
     },
     status: async () => await Promise.resolve(state.status)
   }
   const gone: Array<() => void> = []
+  const lines: string[] = []
   const host: WalletHost = {
     keystore: made.keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined,
     clipboard: { copy: async () => await Promise.resolve(true) }, ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
@@ -76,6 +79,8 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
       book: () => options.book === false ? undefined : spied,
       door: () => options.door === false ? undefined : door,
       now: () => clock.now,
+      counts: stats,
+      log: (line) => { lines.push(line) },
       pageGone: (_contents, then) => { gone.push(then) }
     }
   }
@@ -83,7 +88,7 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
   const page = tab()
   const send = async (command: unknown, from: InternalCaller = page): Promise<any> => await domain.handle(command, from)
   const lookup = async (text = 'shop.fixturens', asset = 'ETH', from: InternalCaller = page): Promise<string> => (await send({ type: 'send.lookup', text, asset }, from)).id
-  return { send, lookup, state, clock, book, held, calls, ending, gone, page, lookups }
+  return { send, lookup, state, clock, book, held, calls, ending, gone, page, lookups, stats, lines }
 }
 
 const begin = async (r: ReturnType<typeof rig>, over: Record<string, unknown> = {}, id?: string): Promise<any> =>
@@ -117,7 +122,7 @@ describe('send.begin', () => {
     const r = rig()
     r.state.answer = { recipient: ACCOUNT.toLowerCase(), provenance: { by: 'Fixture names', proven: true } }
     const seen: boolean[] = []
-    r.state.begin = async (call) => { seen.push(r.held.length === 1 && r.held[0]?.account === ACCOUNT && holds(r, r.held[0])); return { ok: true, id: 'pay_9', ended: r.ending.promise, expire: () => false } }
+    r.state.begin = async (call) => { seen.push(r.held.length === 1 && r.held[0]?.account === ACCOUNT && holds(r, r.held[0])); return { ok: true, id: 'pay_9', ended: r.ending.promise, expire: () => false, left: () => false } }
     await begin(r)
     expect(seen).toEqual([true])
     expect(r.held[0]).toMatchObject({ kind: 'name', account: ACCOUNT, amount: 500_000_000_000_000_000n, asset: { kind: 'ether', chainId: 1 } })
@@ -349,5 +354,219 @@ describe('what ties an entry to its payment', () => {
     const request = ethRequest(ACCOUNT, 500_000_000_000_000_000n)
     expect(r.book.find(ownSendPayer(token), 'ETH_0_1', request)).toBe(r.held[0])
     expect(r.book.find(OWN_SEND_ORIGIN, 'ETH_0_1', request)).toBeUndefined()
+  })
+})
+
+describe('how every send ends is counted for the report and told in the log', () => {
+  const sendCounts = (r: ReturnType<typeof rig>) => Object.fromEntries(Object.entries(r.stats.read()).filter(([key, value]) => key.startsWith('send') && value > 0))
+  const told = (r: ReturnType<typeof rig>) => r.lines.filter((line) => line.startsWith('[wallet] send'))
+  const ended = async (r: ReturnType<typeof rig>, end: OwnSendEnd) => { r.ending.resolve(end); await vi.advanceTimersByTimeAsync(0) }
+
+  it('counts a send that started, and tells it by its number and fixed words that name no one', async () => {
+    const r = rig()
+    await begin(r)
+    expect(r.stats.read().begun).toBe(1)
+    expect(told(r)).toEqual(['[wallet] send #1: started'])
+  })
+
+  it.each([
+    ['paid', { status: 'paid', txid: '0xabc' }, 'sendPaid', 'ended, paid'],
+    ['failed', { status: 'failed' }, 'sendFailed', 'ended, failed'],
+    ['not read', { status: 'unknown' }, 'sendUnknown', 'ended, its payment could not be read'],
+    ['declined', { status: 'denied' }, 'sendDeclined', 'ended, declined']
+  ] as const)('counts a send whose payment ended %s once, and no other ending', async (_what, end, key, words) => {
+    const r = rig()
+    await begin(r)
+    await ended(r, end)
+    expect(sendCounts(r)).toEqual({ [key]: 1 })
+    expect(told(r)).toEqual(['[wallet] send #1: started', `[wallet] send #1: ${words}`])
+  })
+
+  it('counts a sheet closed because the tab went to another page apart from one the person declined', async () => {
+    const r = rig()
+    await begin(r)
+    r.state.left = true
+    await ended(r, { status: 'denied' })
+    expect(sendCounts(r)).toEqual({ sendNavigated: 1 })
+    expect(told(r)[1]).toBe('[wallet] send #1: ended, the tab went to another page')
+  })
+
+  it('counts the wallet page closing while a send went, and the send it takes down is a send of a closed page', async () => {
+    const r = rig()
+    await begin(r)
+    for (const then of r.gone) then()
+    expect(told(r)).toContain('[wallet] send #1: the wallet page was closed while it went')
+    await ended(r, { status: 'denied' })
+    expect(sendCounts(r)).toEqual({ sendPageGone: 1 })
+  })
+
+  it('counts a send paid after its page was closed as paid', async () => {
+    const r = rig()
+    await begin(r)
+    r.state.status = { status: 'paying' }
+    for (const then of r.gone) then()
+    await ended(r, { status: 'paid', txid: '0xabc' })
+    expect(sendCounts(r)).toEqual({ sendPaid: 1 })
+  })
+
+  it('counts a send the lookup ran out for, and one the name read again stopped, as the wallet stopped them', async () => {
+    const expired = rig()
+    await begin(expired)
+    expired.clock.now += SEND_HELD_MS
+    await vi.advanceTimersByTimeAsync(SEND_HELD_MS)
+    await ended(expired, { status: 'denied' })
+    expect(sendCounts(expired)).toEqual({ sendExpired: 1 })
+    expect(told(expired)).toContain('[wallet] send #1: ended, the lookup ran out before it was paid')
+    const changed = rig()
+    await begin(changed)
+    changed.state.answer = { recipient: '0x2222222222222222222222222222222222222222', provenance: { by: 'Fixture names', proven: false } }
+    await (changed.held[0] as Extract<SendEntry, { kind: 'name' }>).recheck(never)
+    await ended(changed, { status: 'denied' })
+    expect(sendCounts(changed)).toEqual({ sendChanged: 1 })
+    const unread = rig()
+    await begin(unread)
+    unread.state.answer = null as never
+    await (unread.held[0] as Extract<SendEntry, { kind: 'name' }>).recheck(never)
+    await ended(unread, { status: 'denied' })
+    expect(sendCounts(unread)).toEqual({ sendUnread: 1 })
+  })
+
+  it.each([
+    ['a lookup main never issued', { id: 'nope' }, 'sendStale', '[wallet] send: not started, stale'],
+    ['an amount that is no payment', { amount: 'lots' }, 'sendInvalid', '[wallet] send #1: not started, invalid']
+  ] as const)('counts a send refused for %s and starts nothing', async (_what, over, key, line) => {
+    const r = rig()
+    await begin(r, over)
+    expect(sendCounts(r)).toEqual({ [key]: 1 })
+    expect(r.stats.read().begun).toBe(0)
+    expect(told(r)).toEqual([line])
+  })
+
+  it('counts a send refused for the account another send holds, a door that is not there, and a door that refused', async () => {
+    const busy = rig()
+    await begin(busy)
+    await begin(busy)
+    expect(sendCounts(busy)).toEqual({ sendBusy: 1 })
+    expect(told(busy)).toEqual(['[wallet] send #1: started', '[wallet] send #2: not started, busy'])
+    const away = rig({ door: false })
+    await begin(away)
+    expect(sendCounts(away)).toEqual({ sendUnavailable: 1 })
+    const noClick = rig()
+    noClick.state.begin = async () => await Promise.resolve({ ok: false, reason: 'denied' })
+    await begin(noClick)
+    expect(sendCounts(noClick)).toEqual({ sendRefused: 1 })
+    expect(told(noClick)).toEqual(['[wallet] send #1: not started, refused (no click seen, or the tab is not the wallet page)'])
+    const unavailable = rig()
+    unavailable.state.begin = async () => await Promise.reject(new Error('boom'))
+    await begin(unavailable)
+    expect(sendCounts(unavailable)).toEqual({ sendUnavailable: 1 })
+  })
+
+  it('names a send by the number of its lookup, the one the lookup\'s own lines carry, so that the lines of a send read as one thread', async () => {
+    const r = rig()
+    await r.lookup('first.fixturens')
+    const id = await r.lookup()
+    await begin(r, {}, id)
+    expect(told(r)).toEqual(['[wallet] send #2: started'])
+  })
+
+  it('names no name, account, amount or answerer in a line, and numbers the sends one after another', async () => {
+    const r = rig()
+    await begin(r)
+    r.ending.resolve({ status: 'paid', txid: '0xabc' })
+    await vi.advanceTimersByTimeAsync(0)
+    await begin(r)
+    const lines = told(r).join('\n')
+    expect(lines).toMatch(/send #1: started/)
+    expect(lines).toMatch(/send #2: started/)
+    for (const secret of ['shop.fixturens', ACCOUNT, '0.5', 'Fixture names', '0xabc']) expect(lines).not.toContain(secret)
+  })
+})
+
+describe('the lookup a send was made from', () => {
+  it('is never pushed out by newer lookups of the page: the name is still read again right before the key is used', async () => {
+    const r = rig()
+    await begin(r)
+    const entry = r.held[0] as Extract<SendEntry, { kind: 'name' }>
+    for (let at = 0; at < SEND_HELD_LIMIT + 3; at += 1) await r.lookup(`n${String(at)}.fixturens`)
+    expect(await entry.recheck(never)).toBeUndefined()
+  })
+
+  it('is let go when the send ends, and the newer lookups of the page then push it out as any other', async () => {
+    const r = rig()
+    const id = await r.lookup()
+    await begin(r, {}, id)
+    r.ending.resolve({ status: 'denied' })
+    await vi.advanceTimersByTimeAsync(0)
+    for (let at = 0; at < SEND_HELD_LIMIT; at += 1) await r.lookup(`n${String(at)}.fixturens`)
+    expect(r.lookups.held(r.page.contents, id)).toBeUndefined()
+  })
+})
+
+describe('the recheck of a name', () => {
+  const named = async (r: ReturnType<typeof rig>) => {
+    const { sendId } = await begin(r)
+    return { sendId, entry: r.held[0] as Extract<SendEntry, { kind: 'name' }> }
+  }
+
+  it('lets the send go on when the name still answers as it did', async () => {
+    const r = rig()
+    const { entry } = await named(r)
+    expect(await entry.recheck(never)).toBeUndefined()
+  })
+
+  it('stops the send with words when the account changed, and the page reads `changed`', async () => {
+    const r = rig()
+    const { sendId, entry } = await named(r)
+    r.state.answer = { recipient: '0x2222222222222222222222222222222222222222', provenance: { by: 'Fixture names', proven: false } }
+    expect(await entry.recheck(never)).toBe(RECHECK_CHANGED_WORDS)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'changed' })
+  })
+
+  it('stops the send with words when the name could not be read again, and the page reads `unread`', async () => {
+    const r = rig()
+    const { sendId, entry } = await named(r)
+    r.state.answer = null as never
+    expect(await entry.recheck(never)).toBe(RECHECK_UNREAD_WORDS)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'unread' })
+  })
+})
+
+describe('send.status', () => {
+  it('answers where the payment is: asking, paying, then paid with its transaction, denied or failed', async () => {
+    const r = rig()
+    const { sendId } = await begin(r)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'asking' })
+    r.state.status = { status: 'paying' }
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'paying' })
+    r.ending.resolve({ status: 'paid', txid: '0xabc' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status: 'paid', txid: '0xabc' })
+  })
+
+  it.each(['denied', 'failed'] as const)('answers %s once the payment ended so', async (status) => {
+    const r = rig()
+    const { sendId } = await begin(r)
+    r.ending.resolve({ status })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(await r.send({ type: 'send.status', sendId })).toEqual({ status })
+  })
+
+  it('answers one and the same for an id nobody issued and for the id of another page', async () => {
+    const r = rig()
+    const { sendId } = await begin(r)
+    expect(await r.send({ type: 'send.status', sendId: 'pay_unknown' })).toEqual({ status: 'denied' })
+    expect(await r.send({ type: 'send.status', sendId }, tab())).toEqual({ status: 'denied' })
+  })
+
+  it('refuses a status request with no id as invalid', async () => {
+    const r = rig()
+    expect(await r.send({ type: 'send.status' })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+})
+
+describe('the wallet page\'s own origin', () => {
+  it('is the origin the book finds an entry for', () => {
+    expect(OWN_SEND_ORIGIN).toBe('orivon://wallet')
   })
 })
