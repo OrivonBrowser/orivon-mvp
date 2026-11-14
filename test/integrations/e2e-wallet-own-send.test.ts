@@ -69,7 +69,7 @@ it('asks a send on the wallet page as the wallet, by direct transfer, and Cancel
     expect(said.asker).toContain('Your wallet')
     expect(said.asks).toBe('asks you to send 0.01 ETH')
     expect(said.headline).toBe('Send 0.01 ETH')
-    expect(said.shellRows).toEqual(['Amount: 0.01 ETH', `Account: ${ETH_TO}`])
+    expect(said.shellRows).toEqual(['Amount: 0.01 ETH', 'Paid to: An address you typed', `Account: ${ETH_TO}`])
     expect(said.payloadRows).toEqual([])
     expect(said.chips).toEqual([])
     // Only the built-in direct transfer is offered: every route is one step of that facilitator's own, none a swap.

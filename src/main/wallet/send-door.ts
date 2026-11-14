@@ -3,7 +3,7 @@
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
 import type { SendAsset } from './send-assets.js'
 
-/** What the sheet of a send shows beyond the amount, as plain data main wrote: the rows of the name and the account, and the cautions. A typed address has the account row alone. */
+/** What the sheet of a send shows beyond the amount, as plain data main wrote: the rows of the name and the account, and the cautions. A typed address says it is an address the person typed, above the account row. */
 export interface OwnSendFacts {
   readonly rows: readonly ConfirmRow[]
   readonly cautions: readonly string[]

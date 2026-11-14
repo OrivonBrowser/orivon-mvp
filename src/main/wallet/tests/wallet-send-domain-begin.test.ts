@@ -112,10 +112,10 @@ describe('send.begin', () => {
     expect(call?.facts.cautions).toHaveLength(1)
   })
 
-  it('shows a typed address as the account alone, with no name rows and no caution', async () => {
+  it('shows a typed address as that above the account, with no answerer, no proof and no caution', async () => {
     const r = rig()
     await begin(r, {}, await r.lookup(ACCOUNT.toLowerCase()))
-    expect(r.calls[0]?.facts).toEqual({ rows: [{ label: 'Account', value: ACCOUNT }], cautions: [], token: expect.any(String) })
+    expect(r.calls[0]?.facts).toEqual({ rows: [{ label: 'Paid to', value: 'An address you typed' }, { label: 'Account', value: ACCOUNT }], cautions: [], token: expect.any(String) })
   })
 
   it('holds the entry, with its account in the coin\'s own spelling, before the door is called', async () => {
