@@ -16,6 +16,7 @@ import { appManifest, grantApp, pageCall, startAppServer, type AppServer } from 
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { nameFrontPort } from '../web3/system-proxy-support.js'
 
 let server: AppServer
 let echo: TcpServer
@@ -51,10 +52,8 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
   // The suite's blackhole resolver maps `localhost` to nothing, and the self-signed certificate names it: without this the default dial below would fail on the name, not on the certificate.
   const { app, chrome } = await launchShell({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] })
   try {
-    // The loopback port the .eth verifier listens on, which the resolver rules map every name to.
-    const rules = await app.evaluate(({ app: electron }) => electron.commandLine.getSwitchValue('host-resolver-rules'))
-    const ownPort = Number(/127\.0\.0\.1:(\d+)/.exec(rules)?.[1])
-    expect(Number.isInteger(ownPort), `the verifier port is in the resolver rules: ${rules}`).toBe(true)
+    // A loopback port Orivon listens on itself: the name front, which every name on the integration path is asked through.
+    const ownPort = await nameFrontPort(app)
     const manifest = appManifest('broker-rules', {
       net: { tcp: { connect: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, '*:*'], listen: { local: [String(busyPort), '0'] } }, https: { connect: [`localhost:${String(tlsPort)}`] }, concurrentSockets: 2 },
       fs: { quotaBytes: 1024 }
@@ -209,7 +208,7 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
       const show = (key: string): string => JSON.stringify(outcomes[key])
       check('[app:tcp-connect-to-granted-loopback-port] a connection to the exact loopback port the manifest names reaches it and the bytes come back', outcomes['exact']?.ok === true && outcomes['exact']?.value === 'round trip', show('exact'))
       check('[app:wildcard-host-never-reaches-loopback] a `*:*` grant does not reach a loopback port something is listening on: denied', codeOf(outcomes['wildcardLoopback']) === 'denied', show('wildcardLoopback'))
-      check('[app:tcp-connect-never-reaches-orivon-own-loopback-ports] a grant that names the port the .eth verifier listens on does not reach it: denied', codeOf(outcomes['ownPort']) === 'denied', show('ownPort'))
+      check('[app:tcp-connect-never-reaches-orivon-own-loopback-ports] a grant that names the port the name front listens on does not reach it: denied', codeOf(outcomes['ownPort']) === 'denied', show('ownPort'))
       const sameBut = (o: Outcome | undefined, host: string): string => JSON.stringify({ ...o, message: o?.message?.replaceAll(host, 'HOST') })
       check('[app:tcp-connect-to-an-integration-name-fails-as-a-name-nobody-has] a `*:*` grant that dials a `.eth` name is refused as a name that does not resolve, with the code, platform code and words a name under a domain nobody holds gets, and not for the system\'s proxy', codeOf(outcomes['takenName']) === 'unreachable/net::ERR_NAME_NOT_RESOLVED' && sameBut(outcomes['takenName'], 'nobody-home.eth') === sameBut(outcomes['nobodysName'], 'nobody-home.nosuchtld'), `${show('takenName')} ${show('nobodysName')}`)
       check('[app:reserved-port-needs-exact-pattern] a `*:*` grant does not reach a public address on a reserved port (6667): denied', codeOf(outcomes['reserved']) === 'denied', show('reserved'))
