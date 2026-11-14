@@ -133,6 +133,7 @@ function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowPart
   if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, group, ctx)
   return h('section', { className: 'group' },
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
+    group.note === undefined ? null : h('p', { className: 'group-note', textContent: group.note }),
     rows.length === 0 && served.length === 0 ? emptyKey(group, ctx) : list,
     group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
 }

@@ -36,11 +36,21 @@ describe('installedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: true,
+      reach: 'type',
       provides: {},
       tunnel: false,
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
+  })
+
+  it('starts a protocol that names no servers with the reach of its type, and one that names an empty list with none', () => {
+    const peers: Integration = { type: 'protocol', id: 'peers', name: 'Peers', schemes: ['peers'], entry: 'node.html' }
+    const who = integrationPrincipal(ORIGIN, 'peers')!
+    const typeOnly = (declaration: Integration): IntegrationGrant => grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: 'protocol', risk: 6, optional: false, on: true }] })
+    expect(specOf(seeded(installed(peers, 'peers')), typeOnly(peers), who)).toMatchObject({ egress: true, reach: 'type' })
+    const closed: Integration = { ...peers, net: [] }
+    expect(specOf(seeded(installed(closed, 'peers')), typeOnly(closed), who)).toMatchObject({ egress: false, reach: 'none' })
   })
 
   it('resolves the declared entry against the origin, whatever way it is written', () => {
@@ -124,6 +134,7 @@ describe('installedHostSpec for an AI agent', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      reach: 'none',
       provides: {},
       tunnel: false,
       agent: true,
@@ -257,6 +268,7 @@ describe('installedHostSpec for a component', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      reach: 'none',
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },

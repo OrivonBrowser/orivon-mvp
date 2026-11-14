@@ -1,5 +1,5 @@
-// `orivon.net` for an integration that reaches the network (a Network node, Data gathering or a Tunnel): the same
-// sockets as a site's, but reach is the address class and not a pattern list (policy/egress-reach.ts). Sibling of
+// `orivon.net` for an integration that reaches the network (a Network node, Data gathering, a Tunnel or a Protocol): the same sockets as a site's,
+// but reach is the address class and not a pattern list (policy/egress-reach.ts), or for a caller held to named servers only those. Sibling of
 // ./net.ts, which hands a caller here once ./egress-callers.ts named it.
 
 import type { ConnectOptions, LookupAddress } from '../../contracts/index.js'
@@ -50,10 +50,16 @@ export function egressRefusal (refused: EgressNotReached, words: string): Error 
   return refused.code === 'unreachable' ? unresolvedName() : fail(refused.code, words)
 }
 
-/** Checks the request and reads the route. Throws `denied` for a request no integration may make. */
-export function planEgress (deps: Pick<CreateBrokerOptions, 'routeFor'>, caller: EgressCaller, hostArg: string, port: number | undefined, reach: EgressReachOptions): EgressPlan {
+/**
+ * Checks the request and reads the route. Throws `denied` for a request no integration may make. A caller held to named servers
+ * (`EgressCaller.servers`) may make only a secure connection to one of them, as `secureOnly` says the call is.
+ */
+export function planEgress (deps: Pick<CreateBrokerOptions, 'routeFor'>, caller: EgressCaller, hostArg: string, port: number | undefined, reach: EgressReachOptions, secureOnly = false): EgressPlan {
   const target = egressTarget(hostArg, port, reach)
   if (!target.ok) throw fail('denied', 'the connection was not authorised')
+  if (caller.servers !== undefined && !(secureOnly && port !== undefined && !target.isLiteral && caller.servers.includes(`${target.host}:${String(port)}`))) {
+    throw fail('denied', 'the connection was not authorised')
+  }
   const live = deps.routeFor?.(caller.key)
   return { target, route: live !== undefined && !isLoopbackTarget(target.host) ? live : undefined, routed: live !== undefined }
 }

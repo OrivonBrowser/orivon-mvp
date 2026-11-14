@@ -4,6 +4,7 @@ import { expect } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import type { IntegrationHostSeam } from '../../src/main/dev/dev-integration-install.js'
+import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
@@ -38,3 +39,5 @@ export async function seam<T> (app: ElectronApplication, method: keyof Integrati
 
 export const bundleDirectory = (userData: string, origin: string): string => join(userData, 'integrations', 'bundles', originHash(origin))
 export const rowIds = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => !entry.builtIn).map((entry) => entry.id).sort()
+/** The grant records of the integrations the site at `origin` added: a fresh profile already holds the records of the rows the browser ships, which no install touches. */
+export const siteGrants = (userData: string, origin: string) => readStoredGrants(userData).filter((record) => record.origin === origin)

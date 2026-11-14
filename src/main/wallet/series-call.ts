@@ -43,6 +43,7 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
   try {
     return store.start(owner, {
       chainId: signed.chainId,
+      site: rootOf(parties),
       signer: signed.signer,
       nonces: signed.nonces,
       bytes: signed.bytes,

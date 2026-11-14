@@ -44,6 +44,13 @@ const place = (made: IntegrationsService, id: string, key: string, toIndex: numb
 }
 
 describe('a record type no source gathers keeps its place in the load order', () => {
+  it('has no place for a record type no source could gather: the contract a name\'s web3 record names', () => {
+    const list = listOf(open(profile()))
+    expect(list).toContain(ARW)
+    expect(list).toContain(TORRENT)
+    expect(list.filter((id) => id.includes('web3'))).toEqual([])
+  })
+
   it('stays where the person put it after a save and a reload', () => {
     const dir = profile()
     const first = open(dir)
