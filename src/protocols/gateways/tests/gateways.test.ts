@@ -216,6 +216,25 @@ describe('GatewayPool.refuse', () => {
     now += 30_001
     expect(pool.candidates()).toEqual([A])
   })
+
+  it('remembers what a gateway forged for as long as it is not asked, and forgets it once the resource passes its check', () => {
+    let now = 1_000
+    const dropping = new GatewayPool([A, B], 4, () => now)
+    dropping.refuse(A, 'one')
+    expect(dropping.forgedAbout('one')).toBe(true)
+    expect(dropping.forgedAbout('two')).toBe(false)
+    now += 1_000_000_000
+    expect(dropping.forgedAbout('one')).toBe(true)
+    dropping.verified('one')
+    expect(dropping.forgedAbout('one')).toBe(false)
+
+    const local = new GatewayPool([A], 4, () => now, { lieQuarantineMs: 30_000 })
+    local.refuse(A, 'one')
+    local.refuse(A)
+    expect(local.forgedAbout('one')).toBe(true)
+    now += 30_001
+    expect(local.forgedAbout('one')).toBe(false)
+  })
 })
 
 describe('askGateway -- a 5xx', () => {
