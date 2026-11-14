@@ -10,10 +10,11 @@ import type { CodeGrantLedger } from '../grants/code-grant-ledger.js'
 import { DEFAULT_DAILY_BUDGET, isBudgetSetting, isDailyBudget, isThroughBudget, largerBudget, reachedBudget, unaskedShareOf } from '../grants/code-grant-storage.js'
 import type { DailyBudget, ThroughBudget } from '../grants/code-grant-storage.js'
 import { MeterLedger } from '../grants/meter-ledger.js'
+import { originHash } from '../grants/origin-hash.js'
 import { parseStandardCode } from '../policy/standard-code.js'
 import { parsePrincipal } from '../policy/principal.js'
 import type { Principal } from '../policy/principal.js'
-import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization, UseBudgets } from '../use-contracts.js'
+import type { BrokerUseMethods, BudgetChangeCount, BudgetHolding, BudgetReading, BudgetThrough, BudgetTicket, CodeGrantAnswer, CodeGrantPlan, CodeHandleSpec, GrantContext, PlanCode, PlanGroup, StandardRegistryView, UseAuthorization, UseBudgets } from '../use-contracts.js'
 
 export interface UseCapabilityOptions {
   readonly ledger: CodeGrantLedger
@@ -170,10 +171,57 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
     return principal
   }
 
+  /** The doors for a site's figure are main's alone and take a site's origin: the figure is kept on the site's own rows, and no other holder has one. */
+  function siteOnly (holder: string): Principal {
+    const principal = holderOf(holder)
+    if (parsePrincipal(principal)?.kind !== 'site') throw fail('internal', 'this door takes the origin of a site')
+    return principal
+  }
+
+  /** The metered groups `principal` has been granted, one for each module code and group, with the largest budget its grants of the group give, ordered by code and group. */
+  function meteredGroups (principal: Principal): ReadonlyArray<Pick<BudgetHolding, 'code' | 'group' | 'unit' | 'budget'>> {
+    const held = new Map<string, Pick<BudgetHolding, 'code' | 'group' | 'unit' | 'budget'>>()
+    for (const row of ledger.granted(principal)) {
+      const unit = standards?.meterOf(row.code, row.group)?.unit
+      const counted = moduleOf(row.code)
+      if (unit === undefined || counted === undefined) continue
+      const key = `${counted}\n${row.group}`
+      const own = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
+      const before = held.get(key)?.budget
+      held.set(key, { code: counted, group: row.group, unit, budget: before === undefined ? own : largerBudget(own, before) })
+    }
+    return [...held.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : a.group < b.group ? -1 : a.group > b.group ? 1 : 0)
+  }
+
   /** What a site may spend of a holder's metered group: the largest figure its grants give for it, else what a site not asked gets of the holder's budget. A root that is not a site has no grants to give one. */
   function siteCapOf (root: string, counted: string, group: string, budget: DailyBudget): number {
     const figure = parsePrincipal(root)?.kind === 'site' ? ledger.throughBudgetOf(root, counted, group) : undefined
     return figure ?? unaskedShareOf(budget)
+  }
+
+  /** The largest budget the grants of `principal` give the metered group `group` of the module `code`, or null when it holds none now. */
+  function budgetOfHolder (principal: Principal, code: string, group: string): DailyBudget | null {
+    const held = ledger.granted(principal).filter((row) => row.group === group && moduleOf(row.code) === code)
+    return held.length === 0 ? null : held.map((row): DailyBudget => row.dailyBudget ?? DEFAULT_DAILY_BUDGET).reduce(largerBudget)
+  }
+
+  /**
+   * What each site has used today through an integration against the figure it is held to, from the counts of roots. A root is known by its hash, so
+   * it is matched to the sites that hold a grant; one that matches none (a site that was forgotten, a root that is not a site) is held to the share, as
+   * `siteCapOf` holds it.
+   */
+  function throughReadings (): BudgetReading[] {
+    const roots = meter.rootsToday().filter(({ principal }) => parsePrincipal(principal)?.kind === 'integration')
+    if (roots.length === 0) return []
+    const sites = new Map(ledger.sitePrincipals().map((site) => [originHash(site), site]))
+    return roots.map((reading): BudgetReading => {
+      const holder = budgetOfHolder(reading.principal, reading.code, reading.group)
+      const base = { kind: 'site-through-integration' as const, code: reading.code, group: reading.group, used: reading.used, refused: 0 }
+      if (holder === null) return { ...base, budget: null }
+      const site = sites.get(reading.root)
+      const figure = site === undefined ? undefined : ledger.throughBudgetOf(site, reading.code, reading.group)
+      return { ...base, budget: figure ?? unaskedShareOf(holder), figure: figure === undefined ? 'unasked' : 'set' }
+    })
   }
 
   const budgets: UseBudgets = {
@@ -201,28 +249,43 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       }
     },
     readings () {
-      return meter.today().flatMap((reading): BudgetReading[] => {
+      const own = meter.today().flatMap((reading): BudgetReading[] => {
         const kind = parsePrincipal(reading.principal)?.kind
         if (kind !== 'site' && kind !== 'integration' && kind !== 'extension') return []
-        const held = ledger.granted(reading.principal).filter((row) => row.group === reading.group && moduleOf(row.code) === reading.code)
-        const budget = held.length === 0 ? null : held.map((row): DailyBudget => row.dailyBudget ?? DEFAULT_DAILY_BUDGET).reduce(largerBudget)
-        return [{ kind, code: reading.code, group: reading.group, used: reading.used, budget, refused: reading.refused }]
+        return [{ kind, code: reading.code, group: reading.group, used: reading.used, budget: budgetOfHolder(reading.principal, reading.code, reading.group), refused: reading.refused }]
       })
+      return [...own, ...throughReadings()]
     },
     holdings (holder) {
       const principal = holderOf(holder)
-      const held = new Map<string, BudgetHolding>()
+      return meteredGroups(principal).map((held): BudgetHolding => ({ ...held, used: meter.used(principal, held.code, held.group), refused: meter.refused(principal, held.code, held.group) }))
+    },
+    through (site, integration) {
+      const root = siteOnly(site)
+      const caller = integrationOnly(integration)
+      return meteredGroups(caller).map(({ code, group, unit, budget }): BudgetThrough => ({
+        code,
+        group,
+        unit,
+        used: meter.usedForRoot(caller, code, group, root),
+        budget: siteCapOf(root, code, group, budget),
+        set: ledger.throughBudgetOf(root, code, group) !== undefined,
+        holderBudget: budget
+      }))
+    },
+    changeThrough (site, code, group, dailyBudget) {
+      if (!isDailyBudget(dailyBudget)) throw fail('invalid', 'not a daily budget')
+      const principal = siteOnly(site)
+      const counted = moduleOf(code)
+      if (counted === undefined || counted !== code || standards?.meterOf(code, group) == null) return false
+      let changedAny = false
       for (const row of ledger.granted(principal)) {
-        const unit = standards?.meterOf(row.code, row.group)?.unit
-        const counted = moduleOf(row.code)
-        if (unit === undefined || counted === undefined) continue
-        const key = `${counted}\n${row.group}`
-        const own = row.dailyBudget ?? DEFAULT_DAILY_BUDGET
-        const before = held.get(key)?.budget
-        const budget = before === undefined ? own : largerBudget(own, before)
-        held.set(key, { code: counted, group: row.group, unit, budget, used: meter.used(principal, counted, row.group), refused: meter.refused(principal, counted, row.group) })
+        // A metered group has a budget of its own and keeps no figure for another, and a row no module defines answers nothing.
+        if (moduleOf(row.code) === undefined || standards?.meterOf(row.code, row.group) != null) continue
+        if (ledger.setThroughBudget(principal, row.code, row.group, { code: counted, group, dailyBudget })) changedAny = true
       }
-      return [...held.values()].sort((a, b) => a.code < b.code ? -1 : a.code > b.code ? 1 : a.group < b.group ? -1 : a.group > b.group ? 1 : 0)
+      if (changedAny) countChange(principal)
+      return changedAny
     },
     change (holder, code, group, dailyBudget) {
       if (!isBudgetSetting(dailyBudget)) throw fail('invalid', 'not a daily budget')

@@ -229,6 +229,13 @@ describe('the walk a front\'s question leaves for the mount that follows', () =>
     expect(asked).toHaveLength(3)
   })
 
+  it('is used by a load in the page lane, which says whose room the asks take and never what the answer may be', async () => {
+    const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, [defineProtocol(SOL, { resolvers: [] })])
+    await chains.outcome('a.sol')
+    await registry.resolve('a.sol', undefined, undefined, { lane: 'page' })
+    expect(asked).toHaveLength(1)
+  })
+
   it('is forgotten after its time, so a name mounted long after is walked again', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
     const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, [defineProtocol(SOL, { resolvers: [] })])
@@ -411,6 +418,13 @@ describe('the answers kept for the questions and the mount that follow', () => {
     await registry.resolve('a.sol', undefined, undefined, { ccipRead: false } as never)
     await chains.outcome('a.sol')
     expect(asked).toHaveLength(2)
+  })
+
+  it('are written by a load in the page lane, as by any plain load', async () => {
+    const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, sol())
+    await registry.resolve('a.sol', undefined, undefined, { lane: 'page' })
+    await chains.outcome('a.sol')
+    expect(asked).toHaveLength(1)
   })
 
   it('give the mount that takes the walk of a question the line the walk last said, as if the mount had walked', async () => {

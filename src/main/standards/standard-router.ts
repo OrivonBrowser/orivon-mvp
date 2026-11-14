@@ -97,6 +97,13 @@ const EXACTLY_ONE: Readonly<Record<string, Readonly<Record<string, readonly stri
 
 const wordsFor = (code: OrivonErrorCode): string => WORDS[code] ?? WORDS.unavailable as string
 
+/**
+ * The browser's own calls that serve a page the person asked to open (`CallLane`) are counted apart from its other calls to the same provider, up to
+ * this many beside `USE_LIMITS.inFlightPerCode`, so lookups made for a page's own files or a site's calls cannot leave the person's page without a
+ * place. Provisional: eight pages the person opens at once is more than one person does; a measured burst of tabs restored at start would settle it.
+ */
+export const PAGE_LANE_IN_FLIGHT = 8
+
 interface Declared {
   readonly moduleCode: string
   readonly group: string
@@ -112,6 +119,8 @@ interface Admitted {
   readonly found: Declared
   readonly list: readonly CodeProvider[]
   readonly heldKey: string
+  /** How many calls may be in flight under `heldKey`. */
+  readonly heldLimit: number
   /** Set for a call of a metered function by a holder of a grant: what it used is counted against that grant's budget. */
   readonly metered: MeteredCall | null
 }
@@ -218,8 +227,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     // calls in flight then bounds the work that can be started, not only the calls being waited for. The browser's own calls are
     // counted by principal and code, whatever request each serves, because a page can drive an internal caller (a payment or a
     // signing sheet) and the requests are as many as the page makes them.
-    const heldKey = internal ? `internal\n${principal}\n${only ?? ''}\n${found.moduleCode}` : `page\n${principal}\n${rooted}${found.moduleCode}`
-    return { module, found, list, heldKey, metered }
+    const inLane = internal && context.lane === 'page'
+    const heldKey = internal ? `internal\n${principal}\n${only ?? ''}\n${found.moduleCode}${inLane ? '\nlane page' : ''}` : `page\n${principal}\n${rooted}${found.moduleCode}`
+    return { module, found, list, heldKey, heldLimit: inLane ? PAGE_LANE_IN_FLIGHT : USE_LIMITS.inFlightPerCode, metered }
   }
 
   /**
@@ -246,7 +256,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   /** The context a provider is handed, which the router can trace back to the call it serves. */
   function handOut (context: CallContext, deadlineAt: number, internal: boolean): { handed: ProviderContext, controller: AbortController } {
     const controller = new AbortController()
-    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal }
+    const handed: ProviderContext = { depth: context.depth, deadlineAt, signal: controller.signal, ...(context.lane === undefined ? {} : { lane: context.lane }) }
     parents.set(handed, context)
     if (internal) internals.add(handed)
     return { handed, controller }
@@ -262,7 +272,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   }
 
   async function routeWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, abandoned: AbortSignal, internal: boolean, only?: string): Promise<unknown> {
-    const { module, found, list, heldKey, metered } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
+    const { module, found, list, heldKey, heldLimit, metered } = admit(principal, code, fn, args, context, abandoned, internal, false, only)
     const ticket = tracker?.start({
       caller: context.caller,
       ...(context.onBehalfOf === undefined ? {} : { onBehalfOf: context.onBehalfOf }),
@@ -275,7 +285,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
-        if (running(heldKey) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
         metered?.begin(provider.meterOverhead)
@@ -332,7 +342,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
 
   async function routeStreamWalk (principal: Principal, code: string, fn: string, args: readonly unknown[], context: CallContext, tracked: TrackedCall, internal: boolean, only?: string): Promise<RoutedStream> {
     const abandoned = tracked.signal
-    const { module, found, list, heldKey, metered } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
+    const { module, found, list, heldKey, heldLimit, metered } = admit(principal, code, fn, args, context, abandoned, internal, true, only)
     const started = now()
     const endAt = context.depth === 1 ? started + USE_LIMITS.maxStreamMs : Math.min(context.deadlineAt, started + USE_LIMITS.maxStreamMs)
     const idleMs = Math.min(found.deadlineMs, USE_LIMITS.streamIdleMs)
@@ -347,7 +357,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     try {
       for (const provider of list) {
         if (endAt <= now()) throw fail('timeout', wordsFor('timeout'))
-        if (running(heldKey) >= USE_LIMITS.inFlightPerCode) throw fail('limit', wordsFor('limit'))
+        if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
         if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
         const asked = now()
         metered?.begin(provider.meterOverhead)
@@ -427,7 +437,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   function internalContext (principal: Principal, found: Declared, options: InternalCallOptions): CallContext {
     const started = now()
     if (options.parent === undefined) {
-      const context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined)
+      const context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
       if (options.progress !== undefined) lines.set(context, options.progress)
       return context
     }

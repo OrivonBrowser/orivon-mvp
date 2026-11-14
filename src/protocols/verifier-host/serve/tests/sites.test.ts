@@ -8,7 +8,10 @@ import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
 import { nodeSource } from '../../ipfs-sources.js'
 import { referenceCid } from '../../../swarm/reference.js'
-import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+import { FAILURE_TTL_MS, MAX_CONCURRENT_MOUNTS, MAX_MOUNTS_PER_PRINCIPAL, MAX_SITES, PAGE_MOUNT_ROOM, Sites, SITE_TTL_MS, STALE_SERVE_MS } from '../sites.js'
+
+/** The mounts that serve anything but a page the person opened may prove at once: the rest of `MAX_CONCURRENT_MOUNTS` is kept for that page. */
+const OTHER_MOUNTS = MAX_CONCURRENT_MOUNTS - PAGE_MOUNT_ROOM
 import { mustRemount } from '../site-facts.js'
 
 const P = 'https://top.example'
@@ -171,7 +174,7 @@ describe('Sites', () => {
     })
     const sites = new Sites(r)
     await Promise.all(Array.from({ length: MAX_CONCURRENT_MOUNTS * 3 }, async (_, i) => await sites.get(`c${String(i)}.eth`, P)))
-    expect(peak).toBe(MAX_CONCURRENT_MOUNTS)
+    expect(peak).toBe(OTHER_MOUNTS)
   })
 
   it('mounts a name once per partition, and never answers one partition from another', async () => {
@@ -761,7 +764,7 @@ describe('Sites, when each partition has a share of the proofs', () => {
     const { sites, state } = world({ delayMs: 20 })
     const partitions = Array.from({ length: MAX_CONCURRENT_MOUNTS + 2 }, (_, i) => `code:p${String(i)}.example`)
     await Promise.all(partitions.flatMap((partition) => [0, 1].map(async (n) => await sites.get(`evil-${partition}-${String(n)}.eth`, partition))))
-    expect(state.peak).toBe(MAX_CONCURRENT_MOUNTS)
+    expect(state.peak).toBe(OTHER_MOUNTS)
   })
 
   it('keeps no queue for a partition that has nothing waiting', async () => {
@@ -774,9 +777,9 @@ describe('Sites, when each partition has a share of the proofs', () => {
   it('lets a mount kept in no partition, and a table made without a share, fill the shared slots', async () => {
     const shared = world({ delayMs: 10, perPartition: undefined })
     await Promise.all(Array.from({ length: 6 }, async (_, i) => await shared.sites.get(`evil${String(i)}.eth`, EVIL)))
-    expect(shared.state.peak).toBe(MAX_CONCURRENT_MOUNTS)
+    expect(shared.state.peak).toBe(OTHER_MOUNTS)
     const loose = world({ delayMs: 10 })
     await Promise.all(Array.from({ length: 6 }, async (_, i) => await loose.sites.get(`evil${String(i)}.eth`, undefined)))
-    expect(loose.state.peak).toBe(MAX_CONCURRENT_MOUNTS)
+    expect(loose.state.peak).toBe(OTHER_MOUNTS)
   })
 })

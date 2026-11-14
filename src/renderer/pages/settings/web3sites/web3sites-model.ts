@@ -23,6 +23,8 @@ export interface SiteRow {
   readonly deviceRows: ReadonlyArray<{ readonly key: string, readonly label: string }>
   /** The metered groups the site holds, each with today's use against its daily budget and a box to change it. Absent from an older answer. */
   readonly budgets?: readonly BudgetRow[]
+  /** What the site used through each integration that spends a metered group for it, against the figure it is held to, each with a box to change the figure. Absent from an older answer. */
+  readonly throughBudgets?: readonly BudgetRow[]
   /** The kinds of link the person chose this site to open (`magnet`), each shown with a switch that takes it back. */
   readonly linkSchemes: readonly string[]
   readonly storage: { readonly filesBytes: number, readonly codeBytes: number }
@@ -441,6 +443,9 @@ export function noFolderWords (site: Pick<SiteRow, 'capabilityRows'>, status: Si
 
 /** The key a site's metered group is held under in the part: the site, the module's code and the group. */
 export const budgetKey = (origin: string, row: Pick<BudgetRow, 'code' | 'group'>): string => `${origin}|${row.code}|${row.group}`
+
+/** The key a site's figure for a metered group is held under in the part: apart from the site's own limit of the same group, and shared by the lines of every integration, since one figure is set for them all. */
+export const throughKey = (origin: string, row: Pick<BudgetRow, 'code' | 'group'>): string => `${origin}|through|${row.code}|${row.group}`
 
 /** What the section says when a limit could not be set. */
 export const BUDGET_REFUSED = 'That limit could not be set. The site may no longer hold the permission, or the number is out of bounds.'

@@ -55,6 +55,22 @@ describe('codeFactsOf', () => {
     expect(facts?.answeredBy.broadcast?.name).toBe('Helios')
   })
 
+  it('names the browser\'s own provider for the series group of ETH_0_1, which an installed provider that declares the code never answers', () => {
+    const service = createStandardsService()
+    service.providers.add(provider('crypto', ['ETH_0_1'], 'Another Crypto', 'a hidden page'))
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.series).toBeUndefined()
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.sign?.name).toBe('Another Crypto')
+    service.providers.add({ ...provider('own', ['ETH_0_1'], 'Orivon Ethereum'), groups: { ETH_0_1: ['series'] } }, { core: true })
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.series?.name).toBe('Orivon Ethereum')
+    expect(codeFactsOf(service)('ETH_0_1')?.answeredBy.sign?.name).toBe('Another Crypto')
+  })
+
+  it('tells a site what the series group teaches and says nothing of what it sends out beside it', () => {
+    const facts = codeFactsOf(createStandardsService())('ETH_0_1')
+    expect(facts?.learns.series).toBe('the transactions of each series you confirm, and how each ended: its hash, its block, what it cost, and which of the site\'s conditions no longer held')
+    expect(facts?.sends?.series).toBeUndefined()
+  })
+
   it('reads the providers of the module that defines a profile, never of the profile', () => {
     const service = createStandardsService()
     service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
@@ -77,6 +93,75 @@ describe('codeFactsOf', () => {
     expect(facts('IPFS_0_1')?.answeredBy.read).toBeUndefined()
     service.providers.add(provider('kubo', ['IPFS_0_1'], 'IPFS node'))
     expect(facts('IPFS_0_1')?.answeredBy.read?.name).toBe('IPFS node')
+  })
+})
+
+describe('codeFactsOf for a code keyed by namespace', () => {
+  const ENS = "Orivon's ENS resolver"
+  const resolver = (id: string, name: string, keys?: readonly string[], where = 'this computer'): CodeProvider => ({ ...provider(id, ['NAMES_0_1', 'NAMES_0_2'], name, where), ...(keys === undefined ? {} : { keys }) })
+
+  it('lists every provider that answers the group in the router\'s order, each with the endings it serves, where the first alone was named before', () => {
+    const service = createStandardsService()
+    service.providers.add(resolver('builtin-ens', ENS, ['.eth']))
+    service.providers.add(resolver('fixture-names', 'Fixture names', ['.fixturens']))
+    service.connectionLevels.rate('builtin-ens', { level: 2, by: 'Orivon' })
+    const facts = codeFactsOf(service)('NAMES_0_1')
+    expect(facts?.answeredBy.resolve?.name).toBe(ENS)
+    expect(facts?.answerers?.resolve).toEqual([
+      { name: ENS, where: 'this computer', connection: { level: 2, by: 'Orivon' }, endings: ['.eth'] },
+      { name: 'Fixture names', where: 'this computer', connection: 'not rated', endings: ['.fixturens'] }
+    ])
+  })
+
+  it('follows the person\'s order, so a resolver placed first is listed first', () => {
+    const service = createStandardsService()
+    service.providers.add(resolver('builtin-ens', ENS, ['.eth']))
+    service.providers.add(resolver('fixture-names', 'Fixture names', ['.fixturens']))
+    service.providers.order('NAMES_0_1', ['fixture-names', 'builtin-ens'])
+    expect(codeFactsOf(service)('NAMES_0_1')?.answerers?.resolve?.map((line) => line.name)).toEqual(['Fixture names', ENS])
+  })
+
+  it('lists a resolver that serves several endings once, with all of them in the order it serves them, and "*" as every other ending', () => {
+    const service = createStandardsService()
+    // The table in charge hands a resolver that serves several endings back once for each, as the installed rows do.
+    const table = [resolver('multi-a', 'Many names', ['.one']), resolver('multi-b', 'Other names', ['.two']), resolver('multi-a', 'Many names', ['.three']), resolver('multi-b', 'Other names', ['*'])]
+    service.providers.govern({ providersFor: () => table, coreFor: () => [] })
+    expect(codeFactsOf(service)('NAMES_0_1')?.answerers?.resolve?.map((line) => [line.name, line.endings])).toEqual([['Many names', ['.one', '.three']], ['Other names', ['.two', '*']]])
+  })
+
+  it('says a provider with no endings of its own answers every ending, and lists each provider for a group it answers only', () => {
+    const service = createStandardsService()
+    service.providers.add(resolver('everything', 'Any names'))
+    service.providers.add({ ...resolver('reads', 'Reading names', ['.read']), groups: { NAMES_0_1: ['resolve'], NAMES_0_2: ['resolve'] } })
+    const facts = codeFactsOf(service)
+    expect(facts('NAMES_0_1')?.answerers?.resolve?.map((line) => line.endings)).toEqual([undefined, ['.read']])
+    expect(facts('NAMES_0_2')?.answerers?.manage?.map((line) => line.name)).toEqual(['Any names'])
+  })
+
+  it('lists nothing for a group no provider answers, so the question says that none does', () => {
+    const facts = codeFactsOf(createStandardsService())('NAMES_0_1')
+    expect(facts?.answeredBy.resolve).toBeUndefined()
+    expect(facts?.answerers?.resolve).toBeUndefined()
+  })
+
+  it('leaves a code keyed by anything but a namespace with the first provider alone, as it was', () => {
+    const service = createStandardsService()
+    service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
+    service.providers.add(provider('node', ['ETH_NET_0_1'], 'My node'))
+    service.providers.add({ ...provider('ipfs-a', ['IPFS_0_1'], 'IPFS node'), keys: ['.x'] })
+    const facts = codeFactsOf(service)
+    expect(facts('ETH_NET_0_1')?.answerers).toBeUndefined()
+    expect(facts('IPFS_0_1')?.answerers).toBeUndefined()
+  })
+
+  it('asks the score providers about every provider it lists, so no row of the question is drawn unrated that would be rated a moment later', async () => {
+    const service = createStandardsService()
+    service.providers.add(resolver('builtin-ens', ENS, ['.eth']))
+    service.providers.add(resolver('fixture-names', 'Fixture names', ['.fixturens']))
+    const asked: string[] = []
+    service.connectionLevels.attach({ contentIdOf: (id) => `connection:${id}`, ask: async (id) => { asked.push(id) }, known: () => undefined })
+    await connectionsRefresherOf(service)(['NAMES_0_1'])
+    expect(asked.sort()).toEqual(['connection:builtin-ens', 'connection:fixture-names'])
   })
 })
 

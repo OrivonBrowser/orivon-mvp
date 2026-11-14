@@ -3,7 +3,7 @@ import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
-import { setSystemProxyProbe, systemProxyFor, systemProxyForEngineName } from '../system-proxy.js'
+import { setSystemProxyProbe, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
 
@@ -82,7 +82,7 @@ describe('the question T20 asks about a name that is claimed and not yet mapped'
     expect(routed).not.toHaveBeenCalled()
   })
 
-  it('counts as a proxy for T20, so the app\'s call is denied', async () => {
+  it('counts as a proxy to every asker that is not an app\'s call, such as the name relay', async () => {
     setSystemProxyProbe(async () => 'DIRECT', async () => 'DIRECT')
     const probe = cachingProxyProbe(async (url) => await systemProxyFor(url))
     expect(await probe(`https://site.${PENDING}:443/`)).toBe(true)
@@ -160,5 +160,95 @@ describe('the question about a name on the integration path', () => {
 
   it('cannot be asked before the session exists', async () => {
     await expect(systemProxyForEngineName(NAME)).rejects.toThrow('cannot be asked yet')
+  })
+})
+
+// An app whose grant covers every public name asks for a name that is claimed and not yet mapped. T20 must not end that call in a
+// refusal of its own (a name that does not exist ends in the resolver's), or the app tells which namespaces are installed.
+describe('the question T20 asks for an app\'s call about a name that is claimed and not yet mapped', () => {
+  const PENDING = 'pendingns'
+  const GENERIC = 'https://example.com/'
+
+  beforeEach(() => { BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`])) })
+  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+
+  it('is answered as for any public name, and the name goes to neither session', async () => {
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    for (const url of [`https://site.${PENDING}:443/`, `https://SITE.${PENDING.toUpperCase()}:8443/`, `https://site.${PENDING}../`, `https://a..${PENDING}/`]) {
+      expect(await systemProxyForApp(url), url).toBe('DIRECT')
+    }
+    expect(ordinary.mock.calls.map(([url]) => url)).toEqual(Array(4).fill(GENERIC))
+    expect(routed).not.toHaveBeenCalled()
+  })
+
+  it('says "a proxy applies" when the system has one, as it does for a name that does not exist', async () => {
+    setSystemProxyProbe(async () => 'PROXY corp.example:3128')
+    const probe = cachingProxyProbe(async (url) => await systemProxyForApp(url))
+    expect(await probe(`https://site.${PENDING}:443/`)).toBe(true)
+    expect(await probe('https://gone.example:443/')).toBe(true)
+  })
+
+  it('says "no proxy" when the system has none, so the call goes on to the resolver', async () => {
+    setSystemProxyProbe(async () => 'DIRECT')
+    const probe = cachingProxyProbe(async (url) => await systemProxyForApp(url))
+    expect(await probe(`https://site.${PENDING}:443/`)).toBe(false)
+    expect(await probe('https://gone.example:443/')).toBe(false)
+  })
+
+  it('fails closed before the session exists, like any other name', async () => {
+    const probe = cachingProxyProbe(async (url) => await systemProxyForApp(url))
+    expect(await probe(`https://site.${PENDING}:443/`)).toBe(true)
+  })
+
+  it('asks every other name as `systemProxyFor` does, a name the verifier serves of the session that holds the copy', async () => {
+    const ordinary = vi.fn(async () => 'PROXY corp.example:3128')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    expect(await systemProxyForApp('https://fixture.eth/')).toBe('DIRECT')
+    expect(await systemProxyForApp('https://peer.example/')).toBe('PROXY corp.example:3128')
+    expect(routed).toHaveBeenCalledExactlyOnceWith('https://fixture.eth/')
+    expect(ordinary).toHaveBeenCalledExactlyOnceWith('https://peer.example/')
+  })
+
+  it('leaves the other askers\' answer as it is: the name is refused to them without a question', async () => {
+    setSystemProxyProbe(async () => 'DIRECT', async () => 'DIRECT')
+    await expect(systemProxyFor(`https://site.${PENDING}/`)).rejects.toThrow('not asked')
+  })
+})
+
+// The two rules meet for a name the table puts on the integration path while the launch has not mapped its namespace: an app's call asks about it as
+// about any public name, so it cannot tell the namespace from one that does not exist, and no script of the system is run with the name.
+describe('the question T20 asks for an app\'s call about a name on the integration path', () => {
+  const PENDING = 'pendingns'
+
+  beforeEach(() => {
+    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor([`.${PENDING}`]))
+    NAME_ROUTER.setGroups([
+      { key: `.${PENDING}`, rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] },
+      { key: '.foo', rows: [{ kind: 'integration', id: 'other', state: 'revoked' }] }
+    ])
+  })
+  afterEach(() => {
+    BUILTIN_ADDRESSES.claimNamespaces(undefined)
+    NAME_ROUTER.setGroups([])
+  })
+
+  it('is the question about any public name when the name is claimed and not yet mapped, and the name goes to no session', async () => {
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    expect(await systemProxyForApp(`https://shop.${PENDING}/`)).toBe('DIRECT')
+    expect(ordinary.mock.calls.map(([url]) => url)).toEqual(['https://example.com/'])
+    expect(routed).not.toHaveBeenCalled()
+  })
+
+  it('is refused without a question for every other name on the integration path', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    const routed = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary, routed)
+    await expect(systemProxyForApp('https://shop.foo/')).rejects.toThrow('integration path')
+    expect({ ordinary: ordinary.mock.calls.length, routed: routed.mock.calls.length }).toEqual({ ordinary: 0, routed: 0 })
   })
 })

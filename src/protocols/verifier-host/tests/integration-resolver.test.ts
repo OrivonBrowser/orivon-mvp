@@ -25,7 +25,7 @@ function rowOver (ask: Ask, overrides: Partial<RowAskerOptions> = {}, entry: Nam
   return createRowAsker({ asker: { ask }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000, log: () => {}, ...overrides })(entry)
 }
 
-const askOf = async (row: AskRow, name = 'site.fixturens', signal = SIGNAL, report?: Parameters<AskRow>[2]): Promise<Awaited<ReturnType<AskRow>>> => await row(name, signal, report, undefined)
+const askOf = async (row: AskRow, name = 'site.fixturens', signal = SIGNAL, report?: Parameters<AskRow>[2], options?: Parameters<AskRow>[3]): Promise<Awaited<ReturnType<AskRow>>> => await row(name, signal, report, options)
 
 const answering = (reply: unknown): Ask => async () => reply
 
@@ -133,6 +133,16 @@ describe('the row of an installed resolver', () => {
       ['NAMES_0_1', 'resolve', 'r1', 'site.fixturens', 'load of site.fixturens'],
       ['NAMES_0_3', 'resolve', 'r2', 'site.fixturens', 'load of site.fixturens']
     ])
+  })
+
+  it('asks in the page lane for a question made for a page the person opened, and in none for any other', async () => {
+    const ask = vi.fn<Ask>(async () => ({ ownerDefault: null, records: [] }))
+    const row = rowOver(ask)
+    await askOf(row, 'site.fixturens', SIGNAL, undefined, { lane: 'page' })
+    await askOf(row, 'other.fixturens', SIGNAL, undefined, { ccipRead: false })
+    await askOf(row, 'plain.fixturens')
+    expect(ask.mock.calls.map(([call]) => call.lane)).toEqual(['page', undefined, undefined])
+    expect(ask.mock.calls.slice(1).every(([call]) => !Object.keys(call).includes('lane'))).toBe(true)
   })
 
   it('answers the records of a reply, credited to the registry row and to nobody else', async () => {

@@ -5,7 +5,7 @@ address itself while the system names a proxy, sending each lookup through that 
 connect through the proxy to the address, so the relay asks the proxy for an address and never for a name. A connection Chromium
 asks a loopback listener ([`../front.ts`](../front.ts), given an `open`) to make reaches `relay-opener.ts`, which asks the system
 which proxy applies, has the name looked up through it and connects. `relay-switch.ts` runs it while the switch is on and a
-proxy applies (`route-subsystem.ts` wires it), and the callers in main that check an address use its lookup while it runs.
+proxy applies (`route-subsystem.ts` wires it), and the callers in main that check an address (a tab's icon, a CCIP-Read gateway, the page reader) use its lookup while it runs.
 A host on the integration path is not looked up here: the opener hands it to the integration opener ([`../integration-opener.ts`](../integration-opener.ts)), which asks the name chain and dials the relay's own road as the answer says. The system is asked about what the road dials: the URL of the address for an address the chain gave, so a script of the system never sees the name, and the URL of the name only for a name the chain sent to the engine (`engineAnswer`), which Chromium's own path would put to the computer's setting by name too. The same road, as `createRelayCarrier`, carries the name front's dials ([`../../verifier/name-front.ts`](../../verifier/name-front.ts)).
 
 | File | Job | Durable or tied to Electron |
@@ -66,7 +66,9 @@ host that carried one would add a direct road; only a name or an IP literal and 
 **A caller that checks an address pins what it checked.** A check followed by a second lookup is a rebinding: the proxy looks the
 name up again and may get another address than the one the caller cleared. So the relay looks the name up once (`relayLookup`),
 the caller judges every address it returns, and the pinned endpoint connects to the address the caller pinned, through the proxy
-the system names for the URL, as the relay does. The endpoint is a listener of its own with its own secret and never looks a
+the system names for the URL, as the relay does. The callers are a tab's icon ([`../../browsing/favicon-fetch.ts`](../../browsing/favicon-fetch.ts)),
+a CCIP-Read gateway and the page reader ([`../../standards/web-fetch/pinned-road.ts`](../../standards/web-fetch/pinned-road.ts)), which with the relay running
+reads a page through a proxy on this computer, a road it refuses while the relay is off. The endpoint is a listener of its own with its own secret and never looks a
 name up; a host and port with no pin, or an expired one, is refused (`unpinned`) and nothing is sent. A redirect is a new host
 and port, so the caller looks it up and pins it before it follows. Callers switch to this path only while the relay runs: with
 the relay inactive each keeps the lookup and the road it has.

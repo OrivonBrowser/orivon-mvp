@@ -89,6 +89,9 @@
     "functions": {
       "chainId": "addresses",
       "getAddresses": "addresses",
+      "sendSeries": "series",
+      "seriesCancel": "series",
+      "seriesStatus": "series",
       "signMessage": "sign",
       "signTransaction": "sign",
       "signTransactions": "plan",

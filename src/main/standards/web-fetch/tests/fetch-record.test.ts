@@ -31,6 +31,27 @@ describe('the record of pages read', () => {
     expect(record.summary()[0]?.origin).toBe('-')
   })
 
+  it('counts the reads by the road their last request took, as counts alone, and counts a read with no request on no road', () => {
+    const record = createFetchRecord()
+    expect(record.roads()).toEqual({})
+    record.add(read({ at: 1 }), 'pinned')
+    record.add(read({ at: 2 }), 'pinned')
+    record.add(read({ at: 3, outcome: 'proxy', status: undefined, bytes: 0 }), 'inside-proxy')
+    record.add(read({ at: 4, outcome: 'denied', status: undefined, bytes: 0 }))
+    record.add(read({ at: 5 }), 'server')
+    expect(record.roads()).toEqual({ pinned: 2, 'inside-proxy': 1, server: 1 })
+    expect(JSON.stringify(record.roads())).not.toMatch(/example|https|[0-9]\.[0-9]/)
+  })
+
+  it('keeps the counts of the roads when the reads are forgotten or the record is full, as they name no website', () => {
+    const record = createFetchRecord()
+    for (let at = 0; at < MAX_RECORDED_READS + 10; at++) record.add(read({ at }), 'pinned')
+    expect(record.roads()).toEqual({ pinned: MAX_RECORDED_READS + 10 })
+    record.forgetSite('https://pages.example')
+    record.forgetBetween(0, 1_000_000)
+    expect(record.roads()).toEqual({ pinned: MAX_RECORDED_READS + 10 })
+  })
+
   it('keeps the newest reads when it is full', () => {
     const record = createFetchRecord()
     for (let at = 0; at < MAX_RECORDED_READS + 10; at++) record.add(read({ at }))

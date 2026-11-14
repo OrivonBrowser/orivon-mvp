@@ -307,7 +307,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
         const choice = choiceIn(request)
         // A prove-now asks whether the name moved: no walk a front's question left a moment ago may answer it.
         if (request.latest === true) chainsOf(request.route).forget(request.host)
-        return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice)), registryOf(request.route))
+        return provenanceOf(request.host, await (request.latest === true ? sites.proveNow(request.host, request.partition, request.route, choice) : sites.latest(request.host, request.partition, request.route, false, choice, request.lane)), registryOf(request.route))
       }
       case 'provenance': {
         const current = await sites.current(request.host, request.partition, request.route, choiceIn(request))

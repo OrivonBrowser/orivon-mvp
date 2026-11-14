@@ -124,7 +124,7 @@ async function answerOfReply (reply: unknown, entry: NameResolverEntry, allowLoo
 /** The asker of the rows that installed resolvers answer: `ask(entry)` is how the chain asks that row for a name, once. */
 export function createRowAsker (options: RowAskerOptions): (entry: NameResolverEntry) => AskRow {
   const told = new Set<string>()
-  return (entry) => async (host, signal, report) => {
+  return (entry) => async (host, signal, report, asked) => {
     // A row main could not map to a provider that answers a names code is still a row of the group: it fails, and the chain ends there.
     if (entry.unaskable === true) throw new ResolutionError('unavailable', `your name resolver, ${entry.name}, is one this browser cannot ask`)
     if (!HOST_NAME.test(host)) throw new ResolutionError('invalid-name', 'that is not a name an installed resolver is asked about')
@@ -132,7 +132,7 @@ export function createRowAsker (options: RowAskerOptions): (entry: NameResolverE
     signal.throwIfAborted()
     try {
       const deadlineMs = Math.min(MAX_NAMES_CALL_MS, options.budgetMs())
-      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(report === undefined ? {} : { report }) }, signal)
+      const reply = await options.asker.ask({ code: entry.code ?? NAMES_CODE, fn: NAMES_RESOLVE_FN, args: [host], provider: entry.handle, onBehalfOf: `load of ${host}`, deadlineMs, ...(asked?.lane === undefined ? {} : { lane: asked.lane }), ...(report === undefined ? {} : { report }) }, signal)
       return await answerOfReply(reply, entry, options.allowLoopback, () => {
         if (told.has(entry.handle)) return
         told.add(entry.handle)

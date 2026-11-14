@@ -49,11 +49,15 @@ export type CodeReplyMessage =
   | { readonly type: 'code-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'code-reply', readonly id: number, readonly ok: false, readonly code: CodeCallFailure }
 
+/** The lane of a `code-call` whose answer the person waits on: the load of a page they asked to open, never a frame's or a file's. Absent: any other call. */
+export type CodeCallLane = 'page'
+
 /**
  * The host asks the Ethereum node `provider` (a handle main gave it) to answer one function of the read-only code, or an installed name
  * resolver to answer `NAMES_0_1.resolve` for one name of its namespace, for the load `onBehalfOf` names, within `deadlineMs`. Main answers
  * with `code-reply` of the same `id`, and only for a handle it last sent for that code; it never walks on to another provider. `progress: true`: the host
- * shows the provider's lines of what it is doing for this call, so main sends them as `call-progress`.
+ * shows the provider's lines of what it is doing for this call, so main sends them as `call-progress`. `lane: 'page'`: main keeps room for the call beside
+ * the calls it counts apart; the provider is never told.
  */
 export interface CodeCallMessage {
   readonly type: 'code-call'
@@ -65,6 +69,7 @@ export interface CodeCallMessage {
   readonly onBehalfOf: string
   readonly provider: string
   readonly progress?: true
+  readonly lane?: CodeCallLane
 }
 
 /** The host no longer waits for the answer to `code-call` `id`: main stops that call. */

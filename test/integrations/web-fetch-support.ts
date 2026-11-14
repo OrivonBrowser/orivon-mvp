@@ -16,6 +16,7 @@ import { closeElectron } from '../support/launch-electron.mjs'
 import { selfSigned } from '../support/self-signed.js'
 import { findChrome, HERMETIC_RESOLVER } from '../support/smoke-helpers.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchWithoutDesktop } from '../web3/system-proxy-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { FETCH_CODE, READ_CODE, READER_SITE, pageReaderBundle } from '../apps/integrations/page-reader/site.mjs'
@@ -102,6 +103,7 @@ export async function startPageServer (): Promise<PageServer> {
       case '/landed': send(200, 'text/plain; charset=utf-8', 'Landed on the other website.'); return
       case '/to-self': send(301, 'text/plain', 'moved', { location: '/article' }); return
       case '/to-loopback': send(302, 'text/plain', 'moved', { location: `https://127.0.0.1:${String(port)}/secret` }); return
+      case '/to-inside': send(302, 'text/plain', 'moved', { location: `https://${HOST_INSIDE}:${String(port)}/secret` }); return
       case '/secret': send(200, 'text/plain', 'the secret behind the loopback address'); return
       case '/big': send(200, 'text/plain; charset=utf-8', Buffer.alloc(BIG_BYTES, 'z')); return
       case '/leak': {
@@ -206,14 +208,29 @@ async function reading<T> (app: ElectronApplication, method: 'reads' | 'answers'
   }, method) as T
 }
 
+/** What a launch of the reader changes from the ordinary one: a computer whose settings carry a proxy, names the computer's own resolver cannot find. */
+export interface ReaderOptions {
+  /** The page server, when the spec started it first to tell a proxy where it is. It is closed with the run. */
+  readonly pages?: PageServer
+  /** The environment of the launch beyond the fixtures (a desktop's proxy settings, the address of a DNS server for the name relay). */
+  readonly env?: Record<string, string>
+  /** The resolver switch of the launch; by default every fixture name is mapped to this computer. */
+  readonly resolver?: string
+  /** Keys, as `--ignore-certificate-errors-spki-list` names them, of certificates the launch trusts beside the page server's. */
+  readonly trusts?: readonly string[]
+  /** Launches with this process's own desktop and proxy variables out of the environment, so only `env` says what the computer's proxy is. */
+  readonly withoutDesktop?: boolean
+}
+
 /** Launches the shell over the fixture websites, installs the page reader, starts its host and opens a site that can call it. */
-export async function launchReader (): Promise<ReaderRun> {
-  const pages = await startPageServer()
+export async function launchReader (options: ReaderOptions = {}): Promise<ReaderRun> {
+  const pages = options.pages ?? await startPageServer()
   const rig = await startRig({ v1: await withDeclaredTree(pageReaderBundle()) }, {})
   let app: ElectronApplication | undefined
   try {
-    const rules = `--host-resolver-rules=${MAPPED_HOSTS.map((host) => `MAP ${host} 127.0.0.1`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
-    app = await launchPhase(rig, { names: { [READER_SITE]: 'v1' }, args: [rules, `--ignore-certificate-errors-spki-list=${pages.spki}`] })
+    const rules = options.resolver ?? `--host-resolver-rules=${MAPPED_HOSTS.map((host) => `MAP ${host} 127.0.0.1`).join(', ')}, ${HERMETIC_RESOLVER.replace('--host-resolver-rules=', '')}`
+    const launch = async (): Promise<ElectronApplication> => await launchPhase(rig, { names: { [READER_SITE]: 'v1' }, env: options.env ?? {}, args: [rules, `--ignore-certificate-errors-spki-list=${[pages.spki, ...(options.trusts ?? [])].join(',')}`] })
+    app = options.withoutDesktop === true ? await launchWithoutDesktop(launch) : await launch()
     const standard = await seam<{ outcome: string }>(app, 'install', `${ORIGIN}/`, ['read-standard'])
     const reader = await seam<{ outcome: string, refusals?: unknown }>(app, 'install', `${ORIGIN}/`, ['reader'])
     if (standard.outcome !== 'installed' || reader.outcome !== 'installed') throw new Error(`the site was not installed: ${JSON.stringify([standard, reader])}`)

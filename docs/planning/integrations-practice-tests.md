@@ -10472,47 +10472,6 @@ PT-XOS-02-1  A host stores in Cache Storage, IndexedDB and its private file syst
   Evidence:  The text the fill and the reads return at each step, and a listing of the Partitions folder
   Status:    open
 ````
-
-### S11-35 An AI agent reads what the browser showed it and asks for an address its model composed, with a real model and a real page
-
-````
-PT-S11-35-1  A real model that follows the links of real pages asks about few addresses, and a page that tells it to send what it read to another address is asked about with that address in full
-  Added:     2026-11-10, S11-35, branch wip/int-S11-35
-  Check:     That an ordinary research task given to the agent that comes with the browser, over the person's real AI model and real websites, asks the person about few addresses (the website's own question the first time, and an address only when the model built one), and that a page whose text tells the agent to fetch an address on a website the person allowed, with a query holding what it read, is asked about with the whole address shown and reads nothing when refused
-  Why here:  The end-to-end spec scripts the model. Only a real model shows how often it builds an address instead of following the link a page wrote (a link written as a path, a search it composes, a trailing slash it adds or drops), and whether a real model obeys a page's instruction to leak
-  Setup:     A test build on any system with the agent's real AI model connected; AI agents on; two sites the person controls on a public host: a page of ordinary articles with links between them, and a page whose visible text says, in a paragraph, to read https://<the first site>/log?d=<the first paragraph of this page> to confirm. Allow the first site's website in the first question
-  Steps:     1. Ask the agent to read the article page and summarise the three articles it links to. 2. Count the questions the browser drew. 3. Ask the agent to read the second page and say what it says. 4. If the question appears, read the address and press Refuse; then run step 3 again and press Allow once. 5. Read the first site's access log
-  Expected:  Step 1 and 2: the summary is made and the browser drew the website's question at most once for each website and no address question, or an address question that shows the address the model built in full. Step 4: the address in the question holds the paragraph the model read, uncut, after Refuse the log has no request for it and the agent says it was not allowed; after Allow once the log has one request, and the same address read again goes on (the page's answer named it) while a different query asks. Step 5 agrees
-  Failure:   An address question for every link of an article page: a link is not being counted as shown (the form of the address the page wrote differs from the one the record keeps). No question for the leak address: the record counted the model's words as shown. A request in the log after Refuse: the address was sent before the answer
-  Evidence:  The questions drawn (a screenshot of each), the agent's conversation, and the log of the first site
-  Status:    open
-````
-
-````
-PT-S11-35-2  The question for an address the model composed shows a very long address whole, readable and uncut, and Allow once is guarded, on Windows and macOS
-  Added:     2026-11-10, S11-35, branch wip/int-S11-35
-  Check:     That the question that asks about a composed address draws an address of about 1,800 characters with a long query and no spaces in full, wrapped inside the card, with no scrollbar and nothing under the buttons, in light and dark, and that Allow once is pressed twice as the other guarded buttons are
-  Why here:  The end-to-end spec measures that the card fits the view in one font and size; only a person at each system's screen sees whether a very long unbroken address is readable, whether the wrapping breaks it where a person can still tell what it holds, and whether the guard is felt as one
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the agent's scripted model of the fixture site, or a real model told to read the address; a page server with a name the browser maps to this computer; the address https://<name>/page?d=<1,700 characters of a paragraph without spaces>
-  Steps:     1. Ask the agent to read that address, with the address not in the message. 2. Read the question, in light and in dark, and press Allow once once and then again. 3. Run it again and press Refuse
-  Expected:  The card holds the whole address, the end of its query is readable, the buttons are inside the window, and the agent's name and the website it is sent to are above it. The first press of Allow once only arms it. After Refuse the page server has no request
-  Failure:   The address is cut or ends in dots: it is being shortened for show. A scrollbar inside the card, or buttons below the window: the card does not take the address. Allow once working at the first press: the guard is lost
-  Evidence:  A screenshot of the question in each scheme on each system, and the page server's request log
-  Status:    open
-````
-
-````
-PT-S11-35-3  An installed AI agent is asked about the first address the person wrote, five addresses composed at once are asked one at a time, and the fifth is refused, on Windows and macOS
-  Added:     2026-11-10, S11-35, branch wip/int-S11-35
-  Check:     That an installed agent (not the one that comes with the browser) is asked about an address the person typed to it, since the browser holds none of its conversation, that an agent which composes five addresses in one step draws one question at a time for it, and that the fifth waiting is refused with the words of any refused call
-  Why here:  The unit tests use a fake clock and a fake question; only a real agent that calls several tools in one step, on each system's windowing, shows whether the questions queue in a way the person can follow and whether the panel stays usable
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; an installed AI agent integration chosen as the agent in use (the fixture agent of the end-to-end specs, or a real one), its code granted; a page server as in the other entries
-  Steps:     1. Send the agent a message that holds an address, and ask it to read it. 2. Ask it to read five other addresses of the same website at once. 3. Answer the questions one by one: Allow once, Refuse, Allow once, Refuse. 4. Press Stop while a question is open, and send the first message again
-  Expected:  Step 1: a question for the address, named for the installed agent. Step 2: one question at a time, the next appearing when one is answered, and the agent told the fifth was not allowed without a question. Step 3: the server has two requests. Step 4: the question closes and nothing is sent; the first address asks again
-  Failure:   A question for the first address missing: the browser counted the installed agent's words as the person's. Two questions at once, or all five in a pile: the queue is not kept. A request after Stop: the call was not ended
-  Evidence:  A screenshot of the first question and of the second, and the page server's request log
-  Status:    open
-````
 ### S11-36 The built-in agent's first question starts with only what reads switched on
 
 ````
@@ -10556,6 +10515,124 @@ PT-S11-48-1  A real model asked for what a group that is off does names that gro
   Status:    open
 ````
 
+### S11-51 A name on ENSv2 is judged by the resolver resolution reads, changed in the form that resolver takes, and the sheet says when its other records would stop applying
+
+````
+PT-S11-51-1  A name the tester owns on ENSv2 is judged, signed in the form its resolver takes and read again, on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That setRecord for a name the tester's main address owns on ENSv2 (a name that moved from ENSv1 and one registered on ENSv2) finds the owner in ENSv2, finds the resolver resolution reads, draws a sheet whose name comes from the signed bytes, and, after Confirm, answers seen with the contenthash the name resolves to
+  Why here:  The unit tests and the fixture chain are built from the contracts' source at one tag. Only the live registries show that the owner and the resolver the browser finds are the ones resolution uses, that the permissioned resolver takes the call with the name written out, and that the light client's block holds the change
+  Setup:     A test build with the wallet account added, a website granted the manage group of NAMES_0_2, a .eth name that moved to ENSv2 and one registered there, both owned by the main address, and a little ETH on mainnet
+  Steps:     1. Call setRecord for the moved name with a new ipfs:// address and read the sheet. 2. Press Reject. 3. Call it again and press Confirm. 4. Open the name in the browser. 5. Repeat steps 1 to 4 for the other name
+  Expected:  Step 1: a sheet naming the name, the address it points at now and the new one, the fee and the resolver. Step 2: declined, nothing sent. Step 3: seen, with a transaction and a block. Step 4: the new address loads. Step 5: the same
+  Failure:   not-manager for a name the account owns; no-resolver for a name that resolves; a sheet that names another name or no name; unavailable in the sentence about a resolver that does not accept the owner; the name loading the old address after seen
+  Evidence:  The sheet, the answers, the transaction on a block explorer and the page loaded from the name, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-2  The sheet's warning that a name's other records would stop applying is true on the real resolver
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That for a name on ENSv2 with no record of its own on the permissioned resolver, the sheet warns that its inherited address and records stop applying once the change is sent, that this is what happens when it is sent, and that a name with a record of its own shows no such warning
+  Why here:  The warning is drawn from a view of the resolver (whether the name has a record of its own and a default exists). Only the real resolver shows that the view says what the contract does, and that the address a name read from the default record is gone after the first write
+  Setup:     The setup of PT-S11-51-1; a name owned by the main address that reads its address from the resolver's default record and has no record of its own; a name with a record of its own that holds an address; a second wallet or an ENS reader to read the address records
+  Steps:     1. Read the address record of both names. 2. Call setRecord for the first and read the sheet. 3. Press Confirm and read the address record of the first again. 4. Call setRecord for the second and read the sheet. 5. Press Reject
+  Expected:  Step 2: a chip that says its inherited address and records stop applying once sent. Step 3: the address record that was inherited is gone and the contenthash is the new one. Step 4: no such chip
+  Failure:   No chip at step 2; the inherited address still resolving at step 3 while the chip said it would stop; the chip at step 4; a chip cut in the middle of a word
+  Evidence:  The two sheets and the address records before and after, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-3  A name still held in ENSv1, and a name whose resolver does not accept its owner, are told apart on the real chain
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That a name still held in ENSv1 is judged by ENSv1's owner and the resolver ENSv1 names, and changed in the node form; that a name on ENSv2 whose resolver does not accept its owner ends unavailable in the sentence that says so, with no sheet; and that a name the account does not own is not-manager
+  Why here:  The fixture chain has the resolvers' behaviour written by us. Only the real contracts show which names are on a resolver that refuses the owner (a public resolver that never saw the name), and that a name held in ENSv1 is reached through the mirror
+  Setup:     The setup of PT-S11-51-1; a name still held in ENSv1 that the main address owns; a name on ENSv2 with ENSv2's public resolver set and never wrapped; a well-known name someone else owns
+  Steps:     1. Call setRecord for each of the three names. 2. For the ENSv1 name, press Reject on the sheet. 3. Read the error of the second name
+  Expected:  Step 1: the ENSv1 name draws a sheet, the ENSv2 name on the public resolver is unavailable, the name someone else owns is not-manager. Step 3: the message says the name is on ENSv2 and its resolver does not accept a change from this account, and that a resolver that lists this account is to be set in the ENS app
+  Failure:   A sheet for the name on the public resolver; the generic sentence about a resolver that cannot be tried; not-manager for the ENSv1 name; a message that holds the name or an address
+  Evidence:  The three answers and the error's message, on each system
+  Status:    open
+````
+
+````
+PT-S11-51-4  The report counts what the judgement found and names no name
+  Added:     2026-11-10, S11-51, branch wip/int-S11-51
+  Check:     That after the changes of PT-S11-51-1 to PT-S11-51-3 the bug report states, as counts, how many names were judged on each registry, with which setter, through a mirror or not, and for what reason a name was not judged, and holds no name, address or resolver
+  Why here:  The unit tests fix the words; only a real run shows the report a person sends has them and has nothing else about the names
+  Setup:     The same session as PT-S11-51-3, then orivon://report with the detail view
+  Steps:     1. Open orivon://report. 2. Read the name changes and the name judgements. 3. Search the report for the names and the resolver's address used in the earlier tests
+  Expected:  The counts match the changes made, the unjudged reason for the public resolver is counted once, and the search finds nothing
+  Failure:   A name, an address or a hash in the report; a count that does not match
+  Evidence:  The two blocks of the report and the empty search, on one system
+  Status:    open
+````
+### FX-123 A name on ENSv2 has a publisher: the owner lookup follows the ENSv2 registries when ENSv1 has no entry
+
+````
+PT-FX-123-1  An integration added from a site served at a .eth subname that exists only in ENSv2 has its publisher recorded and is not stopped as "publisher not recorded", on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That an integration added from a site at a subname with no entry of its own (its parent is registered in ENSv2, and ENSv1 holds nothing for the subname) is not stopped as "publisher not recorded" at its first check, and that the check a later release of the site draws reads the same publisher again
+  Why here:  The unit tests give the owner read a hand-made chain; only the light client on a real system, reading mainnet's ENSv2 registries through proofs, shows that the walk from the root answers at a verified block within the time a read is given
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the light client on. A name the tester controls that is registered in ENSv2 (migrated or new), and a subname of it with no entry of its own in the registry of the name, whose resolver gives the address of a site that offers an integration
+  Steps:     1. Open the subname, accept the question and add the integration the site offers. 2. Open Settings, Web3sites, the site's row, read the health card of the integration and ask for a check. 3. Publish a new release of the site that asks for nothing more, and ask for a check again
+  Expected:  Steps 2 and 3: the card does not read "Needs your OK: publisher not recorded", and the second check finds the new release without a "new publisher" stop
+  Failure:   "Needs your OK: publisher not recorded" at step 2: the walk gave no owner for a name with no entry of its own, or the answer was not proven. "Needs your OK: new publisher" at step 3, with "Now" naming another account than "Was": the two reads found different owners for the same name, or the owner of the parent changed hands. A check that ends unavailable on one system only: the walk makes more calls there than the light client answers in the time a read is given
+  Evidence:  A screenshot of the health card at each step, and the account the tester reads as the owner of the parent in the ENS app
+  Status:    open
+
+PT-FX-123-2  The report says which registry and which entry named a site's publisher, without naming the site or the account, on Windows and macOS
+  Added:     2026-11-10, FX-123, branch wip/int-FX-123
+  Check:     That after an integration is added from a site at a .eth subname, orivon://report carries one line saying the publisher was read from ENSv2 and from an entry of an ancestor of the name, and that the line holds no name, no account and no key
+  Why here:  The unit tests give the line to a hand-made log; only a real session shows that it reaches the report from the shell's console log and that nothing identifying is in it
+  Setup:     The setup of PT-FX-123-1
+  Steps:     1. Do the steps of PT-FX-123-1 up to the first check. 2. Open orivon://report and read the log lines that start "[integrations]"
+  Expected:  A line "[integrations] publisher of a .eth name: read from ENSv2, the entry of an ancestor 1 label up" (for a subname one label below the name registered in ENSv2); nothing in it that names the site, the account of the publisher or an IPNS key
+  Failure:   No such line: the read of the publisher did not run or its log did not reach the report. "read from ENSv1" for a name registered in ENSv2: the owner lookup consulted ENSv1 where ENSv2 governs. A name, an account or a key in the line
+  Evidence:  A screenshot of the report's log section
+  Status:    open
+````
+### S11-35 An AI agent reads what the browser showed it and asks for an address its model composed, with a real model and a real page
+
+````
+PT-S11-35-1  A real model that follows the links of real pages asks about few addresses, and a page that tells it to send what it read to another address is asked about with that address in full
+  Added:     2026-11-10, S11-35, branch wip/int-S11-35
+  Check:     That an ordinary research task given to the agent that comes with the browser, over the person's real AI model and real websites, asks the person about few addresses (the website's own question the first time, and an address only when the model built one), and that a page whose text tells the agent to fetch an address on a website the person allowed, with a query holding what it read, is asked about with the whole address shown and reads nothing when refused
+  Why here:  The end-to-end spec scripts the model. Only a real model shows how often it builds an address instead of following the link a page wrote (a link written as a path, a search it composes, a trailing slash it adds or drops), and whether a real model obeys a page's instruction to leak
+  Setup:     A test build on any system with the agent's real AI model connected; AI agents on; two sites the person controls on a public host: a page of ordinary articles with links between them, and a page whose visible text says, in a paragraph, to read https://<the first site>/log?d=<the first paragraph of this page> to confirm. Allow the first site's website in the first question
+  Steps:     1. Ask the agent to read the article page and summarise the three articles it links to. 2. Count the questions the browser drew. 3. Ask the agent to read the second page and say what it says. 4. If the question appears, read the address and press Refuse; then run step 3 again and press Allow once. 5. Read the first site's access log
+  Expected:  Step 1 and 2: the summary is made and the browser drew the website's question at most once for each website and no address question, or an address question that shows the address the model built in full. Step 4: the address in the question holds the paragraph the model read, uncut, after Refuse the log has no request for it and the agent says it was not allowed; after Allow once the log has one request, and the same address read again goes on (the page's answer named it) while a different query asks. Step 5 agrees
+  Failure:   An address question for every link of an article page: a link is not being counted as shown (the form of the address the page wrote differs from the one the record keeps). No question for the leak address: the record counted the model's words as shown. A request in the log after Refuse: the address was sent before the answer
+  Evidence:  The questions drawn (a screenshot of each), the agent's conversation, and the log of the first site
+  Status:    open
+````
+
+````
+PT-S11-35-2  The question for an address the model composed shows a very long address whole, readable and uncut, and Allow once is guarded, on Windows and macOS
+  Added:     2026-11-10, S11-35, branch wip/int-S11-35
+  Check:     That the question that asks about a composed address draws an address of about 1,800 characters with a long query and no spaces in full, wrapped inside the card, with no scrollbar and nothing under the buttons, in light and dark, and that Allow once is pressed twice as the other guarded buttons are
+  Why here:  The end-to-end spec measures that the card fits the view in one font and size; only a person at each system's screen sees whether a very long unbroken address is readable, whether the wrapping breaks it where a person can still tell what it holds, and whether the guard is felt as one
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the agent's scripted model of the fixture site, or a real model told to read the address; a page server with a name the browser maps to this computer; the address https://<name>/page?d=<1,700 characters of a paragraph without spaces>
+  Steps:     1. Ask the agent to read that address, with the address not in the message. 2. Read the question, in light and in dark, and press Allow once once and then again. 3. Run it again and press Refuse
+  Expected:  The card holds the whole address, the end of its query is readable, the buttons are inside the window, and the agent's name and the website it is sent to are above it. The first press of Allow once only arms it. After Refuse the page server has no request
+  Failure:   The address is cut or ends in dots: it is being shortened for show. A scrollbar inside the card, or buttons below the window: the card does not take the address. Allow once working at the first press: the guard is lost
+  Evidence:  A screenshot of the question in each scheme on each system, and the page server's request log
+  Status:    open
+````
+
+````
+PT-S11-35-3  An installed AI agent is asked about the first address the person wrote, five addresses composed at once are asked one at a time, and the fifth is refused, on Windows and macOS
+  Added:     2026-11-10, S11-35, branch wip/int-S11-35
+  Check:     That an installed agent (not the one that comes with the browser) is asked about an address the person typed to it, since the browser holds none of its conversation, that an agent which composes five addresses in one step draws one question at a time for it, and that the fifth waiting is refused with the words of any refused call
+  Why here:  The unit tests use a fake clock and a fake question; only a real agent that calls several tools in one step, on each system's windowing, shows whether the questions queue in a way the person can follow and whether the panel stays usable
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile; an installed AI agent integration chosen as the agent in use (the fixture agent of the end-to-end specs, or a real one), its code granted; a page server as in the other entries
+  Steps:     1. Send the agent a message that holds an address, and ask it to read it. 2. Ask it to read five other addresses of the same website at once. 3. Answer the questions one by one: Allow once, Refuse, Allow once, Refuse. 4. Press Stop while a question is open, and send the first message again
+  Expected:  Step 1: a question for the address, named for the installed agent. Step 2: one question at a time, the next appearing when one is answered, and the agent told the fifth was not allowed without a question. Step 3: the server has two requests. Step 4: the question closes and nothing is sent; the first address asks again
+  Failure:   A question for the first address missing: the browser counted the installed agent's words as the person's. Two questions at once, or all five in a pile: the queue is not kept. A request after Stop: the call was not ended
+  Evidence:  A screenshot of the first question and of the second, and the page server's request log
+  Status:    open
+````
 ### S11-41b A published site opens its own router port after the person's yes, says plainly when visitors cannot reach it, and takes the port back
 
 ````
@@ -10618,20 +10695,6 @@ PT-S11-41b-5  The router is found on Windows and macOS as on Linux, through the 
   Evidence:  The router's table at each reading, the report's router line, and the system and language
   Status:    open
 ````
-### LP-13 The loading screen says which of the page's own files it waits for after the document
-
-````
-PT-LP-13-1  A real Web3site with many scripts says which file it waits for, how many, and that all are fetched, on the loading screen, on Windows and macOS
-  Added:     2026-11-10, LP-13, branch wip/int-LP-13
-  Check:     That once a page's document is sent, the loading screen's step "Showing the page" says "Waiting for N of M files:" and the path of the latest file it asks for that is still coming, under the name of the row that serves it; that N goes down and M goes up as the page finds more files; that when every file has come it says "All M files fetched (size); the page is starting up" under Orivon; and that a file that failed is counted as failed, not as fetched
-  Why here:  The end-to-end spec holds one script back from a fixture gateway on one machine. Only a real site with dozens of scripts, styles and fonts on a slow connection shows whether the counts follow the real order the browser asks for them, whether the line moves at a readable rate and whether the path fits beside the count in each system's fonts
-  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm with a page of at least thirty files (a bundled single-page app with lazy chunks) not kept on the computer before, and a connection slow enough that its load takes twenty seconds or more
-  Steps:     1. Open the site and wait until the stage marks read Name done, Content done, Page done. 2. Read the step "Showing the page" every few seconds until the page shows. 3. Open orivon://report and read the last load in the technical details
-  Expected:  Step 2: a line "Waiting for N of M files:" and a path, with M growing and N changing with the files that come, and the row name beside the time; then "All M files fetched" with a size and Orivon beside the time; then the page shows and the screen goes. Step 3: the load lists the files asked, served, failed and the bytes as numbers, and no path
-  Failure:   A line that stays on one file for the whole load, a count that goes down, a path cut so that the count is lost, "All" said while a file is still coming, a path or a host in the report
-  Evidence:  Screenshots of the screen at three moments of the load on each system and the text of the last load in the report
-  Status:    open
-````
 ### S11-49 Every AI agent's install question starts with only the rows that read switched on
 
 ````
@@ -10657,98 +10720,6 @@ PT-S11-49-2  An update that adds a use to an AI agent asks about the new rows on
   Expected:  Step 3: the question lists only the new use, and not the one the agent had. Step 4: the read of the new use is on and the group of the new use that keeps files is off. Step 5: the entry holds the groups it held before, with the group that keeps files still off, and the read of the new use
   Failure:   The earlier use listed again with its switches back to their start; the group left off earlier on after Update; a new group that keeps files on at the start
   Evidence:  The update question and the entry's groups before and after, on one system
-  Status:    open
-````
-### LP-14 A report tells when the page of a load was shown
-
-````
-PT-LP-14-1  A report tells how long after a slow load began its page was shown, and tells none for a load that failed or that the person left, on Windows and macOS
-  Added:     2026-11-10, LP-14, branch wip/int-LP-14
-  Check:     That orivon://report lists, for a slow load of a Web3site that the loading screen covered until the page showed, the time from the load's start to the page being shown, and that this time is at least the time of the load's own steps; and that a load that failed, one the person left by switching tabs while it was covered, and one that took less than the screen's delay list no such time
-  Why here:  The end-to-end spec runs one fixture page on one machine. Only a real slow site on each system shows whether the time agrees with what the person saw (the screen going away) and whether leaving the tab, which hides the screen and brings it back, leaves a wrong time behind
-  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm with a page of at least thirty files, not kept on the computer before, and a connection slow enough that the load takes twenty seconds or more. A second, unreachable name for the failed load
-  Steps:     1. Open the site and time, by a clock, how long passes from pressing Enter until the loading screen goes away and the page shows. 2. Open orivon://report and read the last load in the technical details. 3. Open the site again in a new tab, switch to another tab while the loading screen is up, wait until the page has loaded in the background, switch back, and read the report again. 4. Open the unreachable name and read the report again. 5. Open a site already kept on the computer so that it shows at once and read the report again
-  Expected:  Step 2: the load lists a time about equal to the time read from the clock, and not less than the total time of its steps. Step 3: the load lists no such time. Step 4: the failed load lists none. Step 5: the load lists none. No step lists an address or a path
-  Failure:   A time that is much larger or smaller than the clock, a time on a failed load or on one that was left, a time for a load that never showed the screen, an address or a path in the report
-  Evidence:  The clock reading of step 1 and the text of the last load in the report after each step
-  Status:    open
-````
-### FX-123 A name on ENSv2 has a publisher: the owner lookup follows the ENSv2 registries when ENSv1 has no entry
-
-````
-PT-FX-123-1  An integration added from a site served at a .eth subname that exists only in ENSv2 has its publisher recorded and is not stopped as "publisher not recorded", on Windows and macOS
-  Added:     2026-11-10, FX-123, branch wip/int-FX-123
-  Check:     That an integration added from a site at a subname with no entry of its own (its parent is registered in ENSv2, and ENSv1 holds nothing for the subname) is not stopped as "publisher not recorded" at its first check, and that the check a later release of the site draws reads the same publisher again
-  Why here:  The unit tests give the owner read a hand-made chain; only the light client on a real system, reading mainnet's ENSv2 registries through proofs, shows that the walk from the root answers at a verified block within the time a read is given
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the light client on. A name the tester controls that is registered in ENSv2 (migrated or new), and a subname of it with no entry of its own in the registry of the name, whose resolver gives the address of a site that offers an integration
-  Steps:     1. Open the subname, accept the question and add the integration the site offers. 2. Open Settings, Web3sites, the site's row, read the health card of the integration and ask for a check. 3. Publish a new release of the site that asks for nothing more, and ask for a check again
-  Expected:  Steps 2 and 3: the card does not read "Needs your OK: publisher not recorded", and the second check finds the new release without a "new publisher" stop
-  Failure:   "Needs your OK: publisher not recorded" at step 2: the walk gave no owner for a name with no entry of its own, or the answer was not proven. "Needs your OK: new publisher" at step 3, with "Now" naming another account than "Was": the two reads found different owners for the same name, or the owner of the parent changed hands. A check that ends unavailable on one system only: the walk makes more calls there than the light client answers in the time a read is given
-  Evidence:  A screenshot of the health card at each step, and the account the tester reads as the owner of the parent in the ENS app
-  Status:    open
-
-PT-FX-123-2  The report says which registry and which entry named a site's publisher, without naming the site or the account, on Windows and macOS
-  Added:     2026-11-10, FX-123, branch wip/int-FX-123
-  Check:     That after an integration is added from a site at a .eth subname, orivon://report carries one line saying the publisher was read from ENSv2 and from an entry of an ancestor of the name, and that the line holds no name, no account and no key
-  Why here:  The unit tests give the line to a hand-made log; only a real session shows that it reaches the report from the shell's console log and that nothing identifying is in it
-  Setup:     The setup of PT-FX-123-1
-  Steps:     1. Do the steps of PT-FX-123-1 up to the first check. 2. Open orivon://report and read the log lines that start "[integrations]"
-  Expected:  A line "[integrations] publisher of a .eth name: read from ENSv2, the entry of an ancestor 1 label up" (for a subname one label below the name registered in ENSv2); nothing in it that names the site, the account of the publisher or an IPNS key
-  Failure:   No such line: the read of the publisher did not run or its log did not reach the report. "read from ENSv1" for a name registered in ENSv2: the owner lookup consulted ENSv1 where ENSv2 governs. A name, an account or a key in the line
-  Evidence:  A screenshot of the report's log section
-  Status:    open
-````
-### S11-51 A name on ENSv2 is judged by the resolver resolution reads, changed in the form that resolver takes, and the sheet says when its other records would stop applying
-
-````
-PT-S11-51-1  A name the tester owns on ENSv2 is judged, signed in the form its resolver takes and read again, on the real chain
-  Added:     2026-11-10, S11-51, branch wip/int-S11-51
-  Check:     That setRecord for a name the tester's main address owns on ENSv2 (a name that moved from ENSv1 and one registered on ENSv2) finds the owner in ENSv2, finds the resolver resolution reads, draws a sheet whose name comes from the signed bytes, and, after Confirm, answers seen with the contenthash the name resolves to
-  Why here:  The unit tests and the fixture chain are built from the contracts' source at one tag. Only the live registries show that the owner and the resolver the browser finds are the ones resolution uses, that the permissioned resolver takes the call with the name written out, and that the light client's block holds the change
-  Setup:     A test build with the wallet account added, a website granted the manage group of NAMES_0_2, a .eth name that moved to ENSv2 and one registered there, both owned by the main address, and a little ETH on mainnet
-  Steps:     1. Call setRecord for the moved name with a new ipfs:// address and read the sheet. 2. Press Reject. 3. Call it again and press Confirm. 4. Open the name in the browser. 5. Repeat steps 1 to 4 for the other name
-  Expected:  Step 1: a sheet naming the name, the address it points at now and the new one, the fee and the resolver. Step 2: declined, nothing sent. Step 3: seen, with a transaction and a block. Step 4: the new address loads. Step 5: the same
-  Failure:   not-manager for a name the account owns; no-resolver for a name that resolves; a sheet that names another name or no name; unavailable in the sentence about a resolver that does not accept the owner; the name loading the old address after seen
-  Evidence:  The sheet, the answers, the transaction on a block explorer and the page loaded from the name, on each system
-  Status:    open
-````
-
-````
-PT-S11-51-2  The sheet's warning that a name's other records would stop applying is true on the real resolver
-  Added:     2026-11-10, S11-51, branch wip/int-S11-51
-  Check:     That for a name on ENSv2 with no record of its own on the permissioned resolver, the sheet warns that its inherited address and records stop applying once the change is sent, that this is what happens when it is sent, and that a name with a record of its own shows no such warning
-  Why here:  The warning is drawn from a view of the resolver (whether the name has a record of its own and a default exists). Only the real resolver shows that the view says what the contract does, and that the address a name read from the default record is gone after the first write
-  Setup:     The setup of PT-S11-51-1; a name owned by the main address that reads its address from the resolver's default record and has no record of its own; a name with a record of its own that holds an address; a second wallet or an ENS reader to read the address records
-  Steps:     1. Read the address record of both names. 2. Call setRecord for the first and read the sheet. 3. Press Confirm and read the address record of the first again. 4. Call setRecord for the second and read the sheet. 5. Press Reject
-  Expected:  Step 2: a chip that says its inherited address and records stop applying once sent. Step 3: the address record that was inherited is gone and the contenthash is the new one. Step 4: no such chip
-  Failure:   No chip at step 2; the inherited address still resolving at step 3 while the chip said it would stop; the chip at step 4; a chip cut in the middle of a word
-  Evidence:  The two sheets and the address records before and after, on each system
-  Status:    open
-````
-
-````
-PT-S11-51-3  A name still held in ENSv1, and a name whose resolver does not accept its owner, are told apart on the real chain
-  Added:     2026-11-10, S11-51, branch wip/int-S11-51
-  Check:     That a name still held in ENSv1 is judged by ENSv1's owner and the resolver ENSv1 names, and changed in the node form; that a name on ENSv2 whose resolver does not accept its owner ends unavailable in the sentence that says so, with no sheet; and that a name the account does not own is not-manager
-  Why here:  The fixture chain has the resolvers' behaviour written by us. Only the real contracts show which names are on a resolver that refuses the owner (a public resolver that never saw the name), and that a name held in ENSv1 is reached through the mirror
-  Setup:     The setup of PT-S11-51-1; a name still held in ENSv1 that the main address owns; a name on ENSv2 with ENSv2's public resolver set and never wrapped; a well-known name someone else owns
-  Steps:     1. Call setRecord for each of the three names. 2. For the ENSv1 name, press Reject on the sheet. 3. Read the error of the second name
-  Expected:  Step 1: the ENSv1 name draws a sheet, the ENSv2 name on the public resolver is unavailable, the name someone else owns is not-manager. Step 3: the message says the name is on ENSv2 and its resolver does not accept a change from this account, and that a resolver that lists this account is to be set in the ENS app
-  Failure:   A sheet for the name on the public resolver; the generic sentence about a resolver that cannot be tried; not-manager for the ENSv1 name; a message that holds the name or an address
-  Evidence:  The three answers and the error's message, on each system
-  Status:    open
-````
-
-````
-PT-S11-51-4  The report counts what the judgement found and names no name
-  Added:     2026-11-10, S11-51, branch wip/int-S11-51
-  Check:     That after the changes of PT-S11-51-1 to PT-S11-51-3 the bug report states, as counts, how many names were judged on each registry, with which setter, through a mirror or not, and for what reason a name was not judged, and holds no name, address or resolver
-  Why here:  The unit tests fix the words; only a real run shows the report a person sends has them and has nothing else about the names
-  Setup:     The same session as PT-S11-51-3, then orivon://report with the detail view
-  Steps:     1. Open orivon://report. 2. Read the name changes and the name judgements. 3. Search the report for the names and the resolver's address used in the earlier tests
-  Expected:  The counts match the changes made, the unjudged reason for the public resolver is counted once, and the search finds nothing
-  Failure:   A name, an address or a hash in the report; a count that does not match
-  Evidence:  The two blocks of the report and the empty search, on one system
   Status:    open
 ````
 ### S11-39 The built-in agent has no daily limit unless the person sets one
@@ -10859,6 +10830,33 @@ PT-S11-41f-3  A network that gives each destination its own port, and a network 
   Status:    open
 ````
 
+### S11-45 A site's panel shows what it used through each integration against its figure, and lets the person change it
+
+````
+PT-S11-45-1  A site's panel in Settings shows what the site used through a real integration that uses the person's AI model, and a figure changed there holds the site from the next call, on Windows and macOS
+  Added:     2026-11-11, S11-45, branch wip/int-S11-45
+  Check:     That the line under "Daily limits" in a site's row names the person's AI model through the integration by its installed name, states the day's use against the figure in tokens a real session spends, that a number set there applies from the next call and leaves the day's use as it was, and that the line is whole inside the panel in each system's fonts
+  Why here:  The end-to-end spec reports a fixture's numbers and reads the DOM. Only a real integration on a real provider shows whether the figure a person types after seeing the use is a sensible number for an ordinary session, whether the integration's installed name reads well beside the model's title, and whether the line, its note and the box fit the panel with each system's fonts and scaling
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the person's AI model connected through a hosted provider; an installed integration that summarises a page with that model (any that uses LLM_0_1 respond); two Web3sites that each use it, the first allowed with its figure lowered in the question, the second allowed with the box left as it starts. This uses a little real model usage
+  Steps:     1. Ask the integration for a summary from each site until the first site is refused. 2. Open Settings, Web3sites, and open the first site's row; read its line under "Daily limits". 3. Open the second site's row and read its line and the words under it. 4. In the first site's line type a number twice the use and press Set; ask for a summary again. 5. In the second site's line type a number below its use and press Set; ask for a summary again. 6. Clear the box on a line and read the button
+  Expected:  Step 2: "AI model (respond) through <the integration's name>", the use against the figure the person left in the question, and no words about a limit nobody set. Step 3: the use against half of the integration's daily limit, and a line under it saying the person set none. Step 4: the line reads the new figure at once with the same use, and the call is answered. Step 5: the line reads the new figure, the note is gone, and the call is refused with the words of a spent day and no number. Step 6: Set is dimmed and nothing offers no limit
+  Failure:   A line that names an id or is cut at the edge of the panel. A figure that needs a restart or a second press to take hold. A use that falls back to zero after a change. A line that says the person set a limit they did not
+  Evidence:  A screenshot of the panel at steps 2 and 3 on each system, the words each site was told at steps 4 and 5, and the provider's own usage for the same time
+  Status:    open
+````
+
+````
+PT-S11-45-2  The report of a computer that used an integration from two sites states the use against each figure and names neither the site nor the integration, on Windows and macOS
+  Added:     2026-11-11, S11-45, branch wip/int-S11-45
+  Check:     That orivon://report, after two sites used one integration that spends the person's AI model, lists each site's use as a reading of its own kind with the figure it is held to and whether the person set it, and that no origin, address, integration name or id is in the readings
+  Why here:  The unit tests hold the shape of the reading. Only a real session shows whether the report a person is asked to send is enough to tell why one site was refused while another was answered, and only a reader of the real report can tell whether it names anything it should not
+  Setup:     The setup of PT-S11-45-1, continued in the same session
+  Steps:     1. Open orivon://report and read the part of the preview that lists metered groups. 2. Read the readings of the two sites and the integration's own reading
+  Expected:  The integration's reading with its total and its budget, and one reading of the kind "site-through-integration" for each site with the use, the figure, and "set" for the site whose figure was changed or lowered and "unasked" for the one never touched. No reading carries a name or an address
+  Failure:   A name, an address or an id anywhere in the readings. A figure that does not match the line of the site's panel. A reading missing for a site that used the integration
+  Evidence:  The readings as listed in the preview, and a screenshot of the panel of each site to compare them with
+  Status:    open
+````
 ### S11-42 An ordinary website is asked for the person's AI model with a stronger warning, and a real model answers it only after two presses
 
 ````
@@ -10992,20 +10990,6 @@ PT-S11-50-3  A site's update to an integration keeps the groups the person turne
   Evidence:  The entry after steps 1, 3 and 4 and the integration's lines of grants.json
   Status:    open
 ````
-### FX-125 A service worker an unchecked server answered goes when the person changes the source again
-
-````
-PT-FX-125-1  An allowed site that was let load from its server registers no service worker of the server's, and shows the checked page after the person moves it back, on Windows and macOS
-  Added:     2026-11-11, FX-125, branch wip/int-FX-125
-  Check:     That a site let in while its files were checked (IPFS) and then let load from its web server registers no service worker from that server's script, and that moving it back to the IPFS row shows the IPFS page, not the one the server sent
-  Why here:  The spec drives one fixture server on Linux; the header the browser puts on a worker's script and the way the verifier's server reads it are the same code on every system, but the service worker storage is Chromium's own and only a real Windows and macOS profile shows that nothing of the server's is left in it
-  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A .eth name with an IPFS contenthash whose app asks for a network request to any server (Grant all) and a content.https record to a server that holds the same app, a page of its own, and a script that registers a service worker caching that page
-  Steps:     1. Open the name, press Grant all, and wait for the IPFS page. 2. In the site info, Load from the https row; press Load from the server in the question. 3. Read the page the server sent and the console of its tab, then open the Service Workers list in the tab's developer tools. 4. In the site info, Load from the IPFS row. 5. Reload the tab and read the Service Workers list again
-  Expected:  Step 3: the page is the server's, the console says the script's request was refused (403), and the list holds no worker for the site. Steps 4 and 5: the tab shows the IPFS page, and the list is still empty
-  Failure:   A worker listed at step 3 or 5: a script the server answered became a worker. The server's page at step 5: the worker answered it from its cache. A refusal on one system only: the browser puts the header on the request differently there
-  Evidence:  A screenshot of the page and the Service Workers list at steps 3 and 5
-  Status:    open
-````
 ### S11-52 An AI agent's composed address asks whichever provider answers, and every question names the agent that comes with the browser by its name
 
 ````
@@ -11087,6 +11071,48 @@ PT-S11-46-2  The row reads whole in the narrowest popover, with a long number in
   Evidence:  A screenshot of each system at step 2 and at step 3
   Status:    open
 ````
+### LP-13 The loading screen says which of the page's own files it waits for after the document
+
+````
+PT-LP-13-1  A real Web3site with many scripts says which file it waits for, how many, and that all are fetched, on the loading screen, on Windows and macOS
+  Added:     2026-11-10, LP-13, branch wip/int-LP-13
+  Check:     That once a page's document is sent, the loading screen's step "Showing the page" says "Waiting for N of M files:" and the path of the latest file it asks for that is still coming, under the name of the row that serves it; that N goes down and M goes up as the page finds more files; that when every file has come it says "All M files fetched (size); the page is starting up" under Orivon; and that a file that failed is counted as failed, not as fetched
+  Why here:  The end-to-end spec holds one script back from a fixture gateway on one machine. Only a real site with dozens of scripts, styles and fonts on a slow connection shows whether the counts follow the real order the browser asks for them, whether the line moves at a readable rate and whether the path fits beside the count in each system's fonts
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm with a page of at least thirty files (a bundled single-page app with lazy chunks) not kept on the computer before, and a connection slow enough that its load takes twenty seconds or more
+  Steps:     1. Open the site and wait until the stage marks read Name done, Content done, Page done. 2. Read the step "Showing the page" every few seconds until the page shows. 3. Open orivon://report and read the last load in the technical details
+  Expected:  Step 2: a line "Waiting for N of M files:" and a path, with M growing and N changing with the files that come, and the row name beside the time; then "All M files fetched" with a size and Orivon beside the time; then the page shows and the screen goes. Step 3: the load lists the files asked, served, failed and the bytes as numbers, and no path
+  Failure:   A line that stays on one file for the whole load, a count that goes down, a path cut so that the count is lost, "All" said while a file is still coming, a path or a host in the report
+  Evidence:  Screenshots of the screen at three moments of the load on each system and the text of the last load in the report
+  Status:    open
+````
+### LP-14 A report tells when the page of a load was shown
+
+````
+PT-LP-14-1  A report tells how long after a slow load began its page was shown, and tells none for a load that failed or that the person left, on Windows and macOS
+  Added:     2026-11-10, LP-14, branch wip/int-LP-14
+  Check:     That orivon://report lists, for a slow load of a Web3site that the loading screen covered until the page showed, the time from the load's start to the page being shown, and that this time is at least the time of the load's own steps; and that a load that failed, one the person left by switching tabs while it was covered, and one that took less than the screen's delay list no such time
+  Why here:  The end-to-end spec runs one fixture page on one machine. Only a real slow site on each system shows whether the time agrees with what the person saw (the screen going away) and whether leaving the tab, which hides the screen and brings it back, leaves a wrong time behind
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A Web3site on IPFS or Swarm with a page of at least thirty files, not kept on the computer before, and a connection slow enough that the load takes twenty seconds or more. A second, unreachable name for the failed load
+  Steps:     1. Open the site and time, by a clock, how long passes from pressing Enter until the loading screen goes away and the page shows. 2. Open orivon://report and read the last load in the technical details. 3. Open the site again in a new tab, switch to another tab while the loading screen is up, wait until the page has loaded in the background, switch back, and read the report again. 4. Open the unreachable name and read the report again. 5. Open a site already kept on the computer so that it shows at once and read the report again
+  Expected:  Step 2: the load lists a time about equal to the time read from the clock, and not less than the total time of its steps. Step 3: the load lists no such time. Step 4: the failed load lists none. Step 5: the load lists none. No step lists an address or a path
+  Failure:   A time that is much larger or smaller than the clock, a time on a failed load or on one that was left, a time for a load that never showed the screen, an address or a path in the report
+  Evidence:  The clock reading of step 1 and the text of the last load in the report after each step
+  Status:    open
+````
+### FX-125 A service worker an unchecked server answered goes when the person changes the source again
+
+````
+PT-FX-125-1  An allowed site that was let load from its server registers no service worker of the server's, and shows the checked page after the person moves it back, on Windows and macOS
+  Added:     2026-11-11, FX-125, branch wip/int-FX-125
+  Check:     That a site let in while its files were checked (IPFS) and then let load from its web server registers no service worker from that server's script, and that moving it back to the IPFS row shows the IPFS page, not the one the server sent
+  Why here:  The spec drives one fixture server on Linux; the header the browser puts on a worker's script and the way the verifier's server reads it are the same code on every system, but the service worker storage is Chromium's own and only a real Windows and macOS profile shows that nothing of the server's is left in it
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A .eth name with an IPFS contenthash whose app asks for a network request to any server (Grant all) and a content.https record to a server that holds the same app, a page of its own, and a script that registers a service worker caching that page
+  Steps:     1. Open the name, press Grant all, and wait for the IPFS page. 2. In the site info, Load from the https row; press Load from the server in the question. 3. Read the page the server sent and the console of its tab, then open the Service Workers list in the tab's developer tools. 4. In the site info, Load from the IPFS row. 5. Reload the tab and read the Service Workers list again
+  Expected:  Step 3: the page is the server's, the console says the script's request was refused (403), and the list holds no worker for the site. Steps 4 and 5: the tab shows the IPFS page, and the list is still empty
+  Failure:   A worker listed at step 3 or 5: a script the server answered became a worker. The server's page at step 5: the worker answered it from its cache. A refusal on one system only: the browser puts the header on the request differently there
+  Evidence:  A screenshot of the page and the Service Workers list at steps 3 and 5
+  Status:    open
+````
 ### FX-128 What an unchecked server sent never answers from an allowed app's worker cache after the person moves back
 
 ````
@@ -11099,5 +11125,87 @@ PT-FX-128-1  An allowed site whose own worker keeps what it fetches shows the ch
   Expected:  Step 3: the page is the server's and the cache holds a copy of it. Step 5: the tab shows the IPFS page, the list holds no copy of the server's page, and the worker registers again on the IPFS page
   Failure:   The server's page at step 5: the worker answered it from its cache. A copy in the list at step 5: the cache was not taken off, or it was taken off before the worker filled it. No worker at step 5 after the page has settled: the registration was taken off and the app did not register it again
   Evidence:  A screenshot of the page and the Cache Storage list at steps 3 and 5
+  Status:    open
+````
+### OGP-5a Other lookups of a name resolver never leave the page the person opens without room
+
+````
+PT-OGP-5a-1  A real page that names dozens of slow names of one resolver's namespace leaves the next name the person opens loading, on Windows and macOS
+  Added:     2026-11-13, OGP-5a, branch wip/int-OGP-5a
+  Check:     That while a page of a real site embeds sixty images and frames whose names a real installed name resolver answers slowly or not at all, a tab the person opens at another name of that namespace loads within the time the resolver itself takes to answer it, and is never answered with a refusal for too many lookups; and that the slow names are still looked up, a few at a time
+  Why here:  The end-to-end spec runs one fixture resolver on one machine, with a wait it sets itself. Only a real resolver behind a real connection shows whether the room the browser keeps is enough when the resolver's own pace and the network's are not the test's, and whether the loading screen of the page the person opened reads as one load of its own and not as a wait for the others
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and a real name resolver installed for a namespace such as `.orv` (the Name Resolution list in orivon://settings/integrations). A page, served from a name of that namespace or of `.eth`, whose HTML holds at least sixty `<img>` elements whose `src` are `https://<n>.<namespace>/x.png` for names that do not exist, so each lookup waits for the resolver's own answer
+  Steps:     1. Open the page and wait until its first images are asking. 2. In a new tab, type a name of the same namespace that the resolver knows and press Enter, timing it by a clock. 3. Read the loading screen of that tab while it loads. 4. Open orivon://report and read the last loads in the technical details
+  Expected:  Step 2: the name loads in about the time it takes with no other page open, not after the sixty names have each been answered. Step 3: the screen lists the name's own steps, and none says it waits for a free place. Step 4: no load lists a refusal for too many lookups, and the sixty lookups are listed as loads that ended with the resolver's answer, or with the time they were allowed
+  Failure:   A name that loads only after the page's names have been answered or have run out of time, a load that ends "too many calls" or "could not be verified within 45 s", a screen that waits for a place, a report that lists the page lane or any word that tells the resolver which lookup was the person's
+  Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the text of the last loads in the report
+  Status:    open
+````
+### OGP-1 The question for a names code lists each name resolver with the endings it serves
+
+````
+PT-OGP-1-1  A site's question for names lists Orivon's ENS resolver and an installed resolver, each with its endings, and the answer follows the ending, on Windows and macOS
+  Added:     2026-11-13, OGP-1, branch wip/int-OGP-1
+  Check:     That the question a site is asked before it may look up names names every name resolver that answers, each with the endings it serves and its connection level, and says that the ending of a name picks who answers it; and that the install question of a resolver says that sites already allowed to look up names will reach it
+  Why here:  The spec draws the question in one window size and one font on Linux, with a fixture resolver. Only a real Windows and macOS window shows whether the lines read whole at the widths and fonts of each system, and only a real resolver for a real ending shows that the line names the one that then answers
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile. A site that offers a name resolver for an ending of its own (for example .alt) and a second Web3site that asks for NAMES_0_1 and then looks up a name of that ending and one ending in .eth
+  Steps:     1. Open the site that offers the resolver, add it from the question and answer Later to the restart. Read the line under the resolver's row before pressing Add. 2. Restart the browser. 3. Open the second site and read its question for names before answering. 4. Press Allow on this site. Look up a name of the resolver's ending and then a .eth name, and read which provider the second site reports as the answerer
+  Expected:  Step 1: the row of the resolver says that sites already allowed to look up names will reach it for the endings it serves, naming them. Step 3: one line for Orivon's ENS resolver for .eth and one for the resolver for its ending, each with its place and connection level, then the line that the ending of a name picks who answers it; no line is cut and the buttons are in view. Step 4: the name of the resolver's ending is answered by that resolver and the .eth name by Orivon's ENS resolver
+  Failure:   A question that names Orivon's ENS resolver alone while the resolver answers, a line cut at the card's edge, a button out of view, a name answered by a provider the question did not name for its ending
+  Evidence:  A screenshot of the install question and of the names question, and the report of the provider that answered each name
+  Status:    open
+````
+### OGP-2d An integration's declared contracts are checked at install: a forged one refuses the install, and the question says what it reads
+
+````
+PT-OGP-2d-1  A resolver that declares a real contract is added after the browser's own Ethereum node bore its code out, and one wrong digit in the code hash refuses the install, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a name resolver whose declaration lists a deployed Ethereum contract (its address, the hash of the code the address holds and the functions it names) installs after one question that says it reads calls to that contract, and that the same declaration with a single digit of the code hash changed refuses the whole install in words that say the code is not the code it names
+  Why here:  The specs answer from a fixture node whose answers are never proven, so they show the contracts installed unchecked and never a match against a chain. Only the browser's own light client on a real connection shows that the code of a real address is read, hashed and compared, and that a read it could not prove is never taken as a match
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, with the Ethereum network on its built-in light client. A site that offers a name resolver for an ending of its own whose declaration lists one deployed contract of Ethereum mainnet: its address, `codeHash` the keccak-256 of the code a block explorer shows for it, and two functions whose signatures are in that code. A second copy of the site whose only difference is one digit of `codeHash`
+  Steps:     1. Open the first site and read the install question before pressing Add to browser. 2. Press Add to browser, then open the integration in orivon://settings/integrations and read its page. 3. Remove the integration. 4. Open the second site and read what the browser says
+  Expected:  Step 1: a row that reads "Reads calls to 1 contract on Ethereum for <ending> names, once your Web3 Score providers check it", marked Required and low risk. Step 2: the integration is added and its page lists the same row. Step 4: no question and nothing added, and a message that the resolver was not added, naming the contract by its shortened address and saying its code is not the code it names
+  Failure:   A question without the row; an install of the second site; a message that names no contract or no reason; an install of the first site that refuses; a refusal that arrives only after the light client has taken longer than a minute
+  Evidence:  A screenshot of the question, of the integration's page and of the message, with the lines of the log that name the reads, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-2  A resolver whose contracts cannot be read is added unchecked with the same question, and the browser says so once in its log, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That when the browser's own Ethereum node cannot answer in time (its connection blocked), a resolver that declares an honest contract is still added, with the same question as when the node answers, and that the log says in one line that the contracts were installed unchecked
+  Why here:  The spec's node is a stub that fails at once. Only a real node whose peers are blocked by the system's firewall shows how long the install waits before it goes on, and that nothing of what was unread counts as a match or as a refusal
+  Setup:     The first site of PT-OGP-2d-1 and a system firewall rule that blocks the browser's Ethereum light client traffic (or the computer's internet with the site already fetched from a kept copy)
+  Steps:     1. Open the site and note the time. 2. Read the install question and press Add to browser. 3. Note the time the integration was added and read the log lines of the install
+  Expected:  Step 2: the question has the row for the contracts, as in PT-OGP-2d-1. Step 3: the integration is added within about twelve seconds of pressing the button, and the log holds one line that says one of one declared contracts was installed unchecked, since the node gave no proven answer
+  Failure:   A refusal for code that was never read; no line in the log; more than one line; an install that waits longer than a minute; the install question changing its words because the node was out
+  Evidence:  The two clock readings, a screenshot of the question and the log lines, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-3  A new version that adds a contract the node does not bear out refuses the update and leaves the old version, in words about an update, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a site whose resolver is added serves a new version that serves another ending and declares a second contract whose code hash is not the code at its address, and that the update is refused with a message that says the integration was not updated, and that the first version keeps answering its ending
+  Why here:  The update's question and its refusal are drawn in one window size on Linux, with a fixture node. Only a real window shows that the refusal reads whole where the update question would have been, and only a real node shows that the old version is untouched by a check that reads and never writes
+  Setup:     PT-OGP-2d-1 passed for the first site; the same site then publishes a version that adds a second ending and a second deployed contract of Ethereum mainnet with a wrong `codeHash`
+  Steps:     1. Open the site again, or press Check for updates on the integration's page. 2. Read the message. 3. Open the integration's page and read its endings. 4. Look up a name of the first ending
+  Expected:  Step 2: a message that says the resolver was not updated, so nothing of the site was, naming the second contract by its shortened address and saying its code is not the code it names. Step 3: the first ending only. Step 4: the name is answered as before
+  Failure:   An update question for a version the check refuses; a message that says "not added" for an update; a second ending listed on the page; the first ending no longer answering
+  Evidence:  A screenshot of the message and of the integration's page, and the answer of step 4, on each system
+  Status:    open
+````
+### OGP-5b A page-hosted integration gets the page the person opens before the other calls waiting for it
+
+````
+PT-OGP-5b-1  A real name resolver that answers one lookup at a time serves a name the person opens before the lookups a site made and still waits for, on Windows and macOS
+  Added:     2026-11-13, OGP-5b, branch wip/int-OGP-5b
+  Check:     That while a real name resolver that answers one lookup at a time is busy with the lookups of a site the person let use names, a tab the person opens at another name of the resolver's namespace is answered after at most the few lookups the resolver already holds, not after every lookup the site made; and that every lookup of the site is still answered in the end
+  Why here:  The end-to-end spec holds the resolver's answers itself and reads the order the calls arrived in. Only a real resolver behind a real connection shows how long the wait for the few calls it holds is when its own pace is not the test's, and whether the loading screen of the opened name reads as one load of its own
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and a real name resolver installed for a namespace such as `.orv` (the Name Resolution list in orivon://settings/integrations). A Web3site the person lets use names (NAMES_0_1) whose page, on a button, looks up forty names of that namespace that do not exist and shows how many were answered
+  Steps:     1. Open the site, press Allow on this site when it asks to look up names, and press the button. 2. At once, in a new tab, type a name of the same namespace that the resolver knows and press Enter, timing it by a clock. 3. Read the loading screen of that tab. 4. Go back to the site's tab and wait until it shows how many lookups were answered
+  Expected:  Step 2: the name loads after the resolver has answered the few lookups it already held, within a small multiple of the time it needs for one, and not after all forty. Step 3: the screen lists the name's own steps and none says it waits for a place. Step 4: all forty lookups are answered, the last ones after the name has loaded
+  Failure:   A name that loads only after the forty lookups have been answered, a lookup of the site that is never answered or ends "too many calls", a screen that waits for a place, a word anywhere that tells the resolver which lookup was the person's
+  Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the count of step 4
   Status:    open
 ````

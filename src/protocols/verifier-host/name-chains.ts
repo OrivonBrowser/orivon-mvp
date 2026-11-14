@@ -161,9 +161,11 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
    * as a plain load is taken or kept: one that follows no offchain lookup is a different question.
    */
   async function endOf (name: string, namespace: Namespace, signal: AbortSignal, report: StepReport | undefined, options: ResolveOptions | undefined): Promise<ChainEnd> {
+    // The lane says only whose room the asks take, never what the answer may be, so a walk in the page lane is still a plain load.
+    const plain = options?.ccipRead === undefined
     const waited = kept.get(name)
     if (waited !== undefined) {
-      const reuse = options === undefined && !waited.taken && Date.now() - waited.at < HANDOFF_TTL_MS
+      const reuse = plain && !waited.taken && Date.now() - waited.at < HANDOFF_TTL_MS
       waited.taken = true
       if (reuse) {
         if (waited.said !== undefined) report?.(waited.said.detail, waited.said.fraction)
@@ -174,7 +176,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     live.set(token, name)
     try {
       const end = await walkChain(rowsOf(namespace), name, { signal, ...(report === undefined ? {} : { report }), ...(options === undefined ? {} : { options }) })
-      if (options === undefined && live.has(token)) keep(name, end, undefined, true)
+      if (plain && live.has(token)) keep(name, end, undefined, true)
       return end
     } finally {
       live.delete(token)

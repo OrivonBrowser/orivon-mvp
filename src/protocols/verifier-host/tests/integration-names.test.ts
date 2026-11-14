@@ -87,6 +87,13 @@ describe('a name of an installed resolver\'s namespace', () => {
     expect(provenance).toMatchObject({ resolver: 'name-resolver', pointers: [{ step: 'contenthash', provenance: { via: 'integration', provider: 'Fixture names', proven: false } }] })
   })
 
+  it('asks the resolver in the page lane for the mount the loader asked for as the page the person opens, and in no lane for any other', async () => {
+    const { host, calls } = await hostWith()
+    await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens', lane: 'page' })
+    await host.answer({ kind: 'mount', host: 'other.fixturens', partition: 'https://other.fixturens' })
+    expect(calls.map((call) => [call.args[0], call.lane])).toEqual([['site.fixturens', 'page'], ['other.fixturens', undefined]])
+  })
+
   it('is asked of again in each partition, never answered from another\'s', async () => {
     const { host, calls } = await hostWith()
     await get(host.port, 'site.fixturens', undefined, 'https://one.example')

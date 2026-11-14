@@ -61,6 +61,25 @@ describe('what an extension asks for at install', () => {
     expect(details.filter((detail) => detail === 'No provider yet. You can choose one after allowing.').length).toBe(ids.filter((id) => id !== 'read').length)
   })
 
+  it('lists every answerer of a code keyed by namespace with the endings it serves, as a site\'s question does, never the first alone', () => {
+    const ens = { name: "Orivon's ENS resolver", where: 'this computer', connection: 'not rated' } as const
+    const facts: CodeFacts = {
+      title: 'Names',
+      icon: 'code-network',
+      learns: {},
+      answeredBy: { read: ens },
+      answerers: { read: [{ ...ens, endings: ['.eth'] }, { name: 'Alt names', where: 'this computer', connection: 'not rated', endings: ['.alt'] }] }
+    }
+    const { use } = build()
+    const grants = createExtensionCodeGrants(() => ({ use }) as unknown as Broker, () => (code) => code === NET ? facts : undefined)
+    const reads = grants.rowsFor([NET]).filter((row) => row.words === 'Names (read)')
+    expect(reads.map((row) => row.detail)).toEqual([[
+      "Answered by Orivon's ENS resolver (this computer) for .eth · Connection not rated",
+      'Answered by Alt names (this computer) for .alt · Connection not rated',
+      "A name's ending picks who answers it, and a name system added later answers its own endings."
+    ].join('\n')])
+  })
+
   it('words a group by what it lets the extension do when the browser\'s standards are not up yet', () => {
     const { use } = build()
     const early = createExtensionCodeGrants(() => ({ use }) as unknown as Broker)

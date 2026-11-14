@@ -18,7 +18,7 @@ const RESERVED_SET: ReadonlySet<string> = new Set(RESERVED_NAMESPACES)
 /**
  * True when `namespace` (a dot and its label, `.sol`) is a name no resolver may claim: a special-use name, the address suffix, or a two-letter
  * label that ISO 3166-1 holds. A two-letter label the standard holds is a country's or ISO's own, delegated by ICANN or not (`.bl`, `.eh` and
- * `.bq` are not, and `tldts` does not list them); one it does not hold, such as `.og`, names no country and is open to a resolver. A
+ * `.bq` are not, and `tldts` does not list them); one it does not hold, such as `.ox`, names no country and is open to a resolver. A
  * top-level domain ICANN delegates is not reserved: it may be claimed, and `isEngineFirstNamespace` says where its row stands.
  */
 export function isReservedNamespace (namespace: string): boolean {

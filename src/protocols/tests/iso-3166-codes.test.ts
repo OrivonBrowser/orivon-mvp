@@ -44,7 +44,7 @@ describe('the ISO 3166-1 alpha-2 codes no name resolver may claim', () => {
     expect(ISO_3166_CODES.has(code)).toBe(true)
   })
 
-  it.each(['og', 'zy', 'vx', 'ww'])('leaves %s, which no country has, out', (code) => {
+  it.each(['ox', 'zy', 'vx', 'ww'])('leaves %s, which no country has, out', (code) => {
     expect(ISO_3166_CODES.has(code)).toBe(false)
   })
 
