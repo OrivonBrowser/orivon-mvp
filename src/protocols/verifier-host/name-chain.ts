@@ -18,14 +18,17 @@ export type RowAnswer =
 /** Asks one row for a name. Throws a `ResolutionError`: `not-found` is a nothing, any other failure ends the chain. */
 export type AskRow = (name: string, signal: AbortSignal, report: StepReport | undefined, options: ResolveOptions | undefined) => Promise<RowAnswer>
 
-/** A row as the chain walks it. `own`: the host's own resolvers answer the row (its lines are Orivon's, so they are not headed by a name). */
+/**
+ * A row as the chain walks it. `own`: the host's own resolvers answer the row (its lines are Orivon's, so they are not headed by a name). `handle`: the name main
+ * gave the row, which a chain that ends in its records says it ended in; absent for the host's own resolvers asked with no row of the group.
+ */
 export type ChainRow =
-  | { readonly kind: 'integration', readonly state: NameRowState, readonly name: string, readonly ask: AskRow, readonly own?: true }
+  | { readonly kind: 'integration', readonly state: NameRowState, readonly name: string, readonly ask: AskRow, readonly own?: true, readonly handle?: string }
   | { readonly kind: 'engine', readonly state: 'on' | 'off' }
 
-/** Where a chain ended. `stop` carries the error a page is made from. */
+/** Where a chain ended. `stop` carries the error a page is made from. `row`: the handle of the row whose records ended it. */
 export type ChainEnd =
-  | { readonly kind: 'records', readonly records: readonly NameRecord[], readonly answeredBy: string }
+  | { readonly kind: 'records', readonly records: readonly NameRecord[], readonly answeredBy: string, readonly row?: string }
   | { readonly kind: 'addresses', readonly addresses: readonly string[], readonly answeredBy: string }
   | { readonly kind: 'engine' }
   | { readonly kind: 'stop', readonly reason: NameStop, readonly error: ResolutionError }
@@ -121,7 +124,7 @@ export async function walkChain (rows: readonly ChainRow[], name: string, { sign
     asked++
     try {
       const answer = await row.ask(name, signal, said, options)
-      if (answer.kind === 'records') return { kind: 'records', records: answer.records, answeredBy: answer.answeredBy }
+      if (answer.kind === 'records') return { kind: 'records', records: answer.records, answeredBy: answer.answeredBy, ...(row.handle === undefined ? {} : { row: row.handle }) }
       if (answer.kind === 'addresses') return { kind: 'addresses', addresses: answer.addresses, answeredBy: answer.answeredBy }
       if (answer.unproven === true) return stopOf(answer.failure ?? new ResolutionError('not-found', `${row.name} found nothing, and does not prove its answers`), 'not-found')
       reason = answer.failure ?? reason

@@ -66,6 +66,8 @@ type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its 
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
+  /** The handle of the row of the person's order that chose the name's records, when a row did. */
+  readonly nameRow?: string
   readonly mountedAt: number
   /** Every (row, record) pair the order could load for this mount. */
   readonly candidates: WalkedSite['candidates']
@@ -461,7 +463,7 @@ export class Sites {
       })
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
-      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
+      return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
     }, toPage)))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {

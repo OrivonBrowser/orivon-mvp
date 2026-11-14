@@ -73,6 +73,40 @@ describe('sourceLevelOf for a row Orivon ships', () => {
   })
 })
 
+describe('sourceLevelOf for a row of the registry that Orivon ships and the load order does not name', () => {
+  const asked = (known: { level: number, by: string } | undefined, firstAsking = false) => {
+    const integrationFor = vi.fn(async () => ({}) as never)
+    const integrationKnown = vi.fn(() => known as never)
+    const integrationPending = vi.fn(() => firstAsking)
+    const refresh = vi.fn(async () => 'not rated' as const)
+    const levelFor = sourceLevelOf({ standards: { connectionLevels: { refresh, pending: () => false } as never } }, { integrationFor, integrationKnown, integrationPending })
+    return { levelFor, integrationFor, integrationKnown, refresh }
+  }
+
+  it.each([
+    ['the host\'s own ENS resolver', 'builtin:ens', 'builtin:ens'],
+    ['a standard', 'builtin:std-ETH_0_1', 'builtin:std-ETH_0_1']
+  ])('files %s under the id of its own row, as a row of the load order is, and asks the standards nothing', async (_what, row, filed) => {
+    const { levelFor, integrationFor, integrationKnown, refresh } = asked({ level: 4, by: 'Attila' })
+    expect(await levelFor(row, 1500)).toEqual({ level: 4, by: 'Attila' })
+    expect(integrationFor).toHaveBeenCalledWith({ kind: 'builtin', rowId: filed }, 1500)
+    expect(integrationKnown).toHaveBeenCalledWith({ kind: 'builtin', rowId: filed })
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('answers not rated for a row no provider judged, and pending while the first provider is still being asked, as for any row', async () => {
+    expect(await asked(undefined).levelFor('builtin:ens', 10)).toBe('not rated')
+    expect(await asked(undefined, true).levelFor('builtin:ens', 10)).toBe('pending')
+  })
+
+  it('leaves a row an installed integration brought to the standards', async () => {
+    const { levelFor, integrationFor, refresh } = asked({ level: 4, by: 'Attila' })
+    await levelFor('https://names.example#names', 10)
+    expect(integrationFor).not.toHaveBeenCalled()
+    expect(refresh).toHaveBeenCalledWith('https://names.example#names', 10)
+  })
+})
+
 describe('sourceLevelOf for the row of a claimed scheme', () => {
   const HANDLE = 'p0123456789ab'
   const BUNDLE = `sha256:${'a'.repeat(64)}`

@@ -298,6 +298,8 @@ export interface SiteSource {
 export interface SiteProvenance {
   readonly host: string
   readonly resolver: string
+  /** The handle main gave the row of the person's order that chose the records this mount loaded (`NameResolverEntry.handle`); left out when no row did. */
+  readonly nameRow?: string
   /** The source that served the bytes; left out for a mount no row of the load order loaded. */
   readonly source?: SiteSource
   /** Left out when the source vouches for no identity of the content. */

@@ -230,3 +230,50 @@ describe('the rows of a registry that holds the browser\'s own ENS resolver besi
     expect(resolverRows(list).map((entry) => entry.own === true)).toEqual([false, true])
   })
 })
+
+describe('the row a handle stands for, as main names it to the trust of a page', () => {
+  it('is the registry id of the row and the name the person reads it under, for an installed row and for the host\'s own, and none for a handle never handed out', () => {
+    const entries = seeded(ENS_ROW, resolver('a', '.eth', 'https://one.example'))
+    const { resolvers } = service({ entries })
+    const rows = resolverRows(resolvers.entries())
+    const own = rows.find((entry) => entry.own === true)
+    const installedRow = rows.find((entry) => entry.own !== true)
+    expect(resolvers.rowOf(own?.handle ?? '')).toEqual({ row: ENS_ROW.id, name: ENS_ROW.name })
+    expect(resolvers.rowOf(installedRow?.handle ?? '')).toEqual({ row: rowNamed(entries, 'A').id, name: 'A' })
+    expect(resolvers.rowOf('r000000000000')).toBeUndefined()
+  })
+
+  it('names an installed row as its list does, never as one of the rows Orivon ships', () => {
+    const entries = seeded(resolver('a', '.orv', 'https://one.example', { name: "Orivon's ENS resolver" }))
+    const { resolvers } = service({ entries })
+    const [row] = resolverRows(resolvers.entries())
+    expect(resolvers.rowOf(row?.handle ?? '')?.name).toBe(row?.name)
+    expect(resolvers.rowOf(row?.handle ?? '')?.name).not.toBe("Orivon's ENS resolver")
+  })
+
+  it('is one row of each group it is in, so the handle of a row in two groups names the same row', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('a', '.sol'))
+    const { resolvers } = service({ entries })
+    const handles = resolverRows(resolvers.entries()).map((entry) => resolvers.rowOf(entry.handle)?.row)
+    expect(handles).toHaveLength(2)
+    expect(handles.every((row) => row !== undefined)).toBe(true)
+  })
+
+  it('names a row only for the list last handed out: a row removed since is none', () => {
+    const state: Registry = { entries: seeded(resolver('a', '.orv')) }
+    const { resolvers } = service(state)
+    const first = resolverRows(resolvers.entries())[0]?.handle ?? ''
+    expect(resolvers.rowOf(first)).toBeDefined()
+    state.entries = []
+    resolvers.changed()
+    expect(resolvers.rowOf(first)).toBeUndefined()
+  })
+
+  it('names a row that is off, which answered before the person turned it off and still shows a page', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const off = entries.map((entry) => entry.name === 'A' ? { ...entry, state: 'off' as const } : entry)
+    const { resolvers } = service({ entries: off })
+    const [row] = resolverRows(resolvers.entries())
+    expect(resolvers.rowOf(row?.handle ?? '')?.name).toBe('A')
+  })
+})

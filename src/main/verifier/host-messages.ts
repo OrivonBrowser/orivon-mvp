@@ -143,6 +143,7 @@ function isSiteProvenance (value: unknown): value is SiteProvenance {
   return isRecord(value) &&
     typeof value['host'] === 'string' &&
     typeof value['resolver'] === 'string' &&
+    (value['nameRow'] === undefined || (typeof value['nameRow'] === 'string' && NAME_HANDLE_PATTERN.test(value['nameRow']))) &&
     (value['source'] === undefined || isSiteSource(value['source'])) &&
     (value['root'] === undefined || isContentRoot(value['root'])) &&
     isReadonlyArray(value['pointers'], isPointerStep) &&

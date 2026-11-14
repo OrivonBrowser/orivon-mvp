@@ -33,6 +33,12 @@ export interface NameResolversDeps {
   readonly log?: (message: string) => void
 }
 
+/** The row of the router a handle stands for: its registry id, and the name the person reads it under (an installed row's never passes for one Orivon ships). */
+export interface NameRow {
+  readonly row: string
+  readonly name: string
+}
+
 export interface NameResolvers {
   /** The list a host started now is given. */
   readonly entries: () => readonly NameChainEntry[]
@@ -40,6 +46,8 @@ export interface NameResolvers {
   readonly changed: () => void
   /** The provider, namespace and code behind a handle of the list last handed out. */
   readonly routeOf: (handle: string) => NamesRoute | undefined
+  /** The row behind a handle of the list last handed out, whatever its state: the row a mount says chose its records. Undefined for a handle that list does not hold. */
+  readonly rowOf: (handle: string) => NameRow | undefined
   /** The names the resolvers of the list last handed out are shown under: the only ones a record may be credited to. */
   readonly names: () => ReadonlySet<string>
   /** Whether a namespace has a group of its own in the list last handed out: a name of one is never the row of `*`'s to answer. */
@@ -61,16 +69,18 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   let handed: readonly NameChainEntry[] | undefined
   const behind = new Map<string, NamesRoute>()
   let shown = new Set<string>()
+  let named: ReadonlyMap<string, NameRow> = new Map()
 
-  function read (): { readonly list: readonly NameChainEntry[], readonly map: ReadonlyMap<string, NamesRoute>, readonly names: ReadonlySet<string> } {
+  function read (): { readonly list: readonly NameChainEntry[], readonly map: ReadonlyMap<string, NamesRoute>, readonly names: ReadonlySet<string>, readonly rows: ReadonlyMap<string, NameRow> } {
     const map = new Map<string, NamesRoute>()
     const names = new Set<string>()
+    const rows = new Map<string, NameRow>()
     const list: NameChainEntry[] = []
     for (const group of deps.groups()) {
       for (const row of group.rows) {
         if (list.length >= MAX_NAME_RESOLVERS) {
           said('[verifier] more name resolvers than the verifier host is told of; the last are not asked')
-          return { list, map, names }
+          return { list, map, names, rows }
         }
         if (row.kind === 'engine') {
           list.push({ namespace: group.key, kind: 'engine', state: row.state === 'off' ? 'off' : 'on' })
@@ -87,6 +97,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
           list.push({ namespace: group.key, handle, name: integrationSourceName(entry?.name ?? ''), reaches: false, state: row.state, unaskable: true })
           continue
         }
+        rows.set(handle, { row: entry.id, name: entry.builtIn ? entry.name : integrationSourceName(entry.name) })
         if (!own && !map.has(handle) && provider !== undefined && code !== undefined && row.state === 'on') map.set(handle, { provider, namespace: group.key, code })
         if (!own) names.add(integrationSourceName(entry.name))
         list.push({
@@ -100,12 +111,13 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
         })
       }
     }
-    return { list, map, names }
+    return { list, map, names, rows }
   }
 
   function keep (found: ReturnType<typeof read>): void {
     handed = found.list
     shown = new Set(found.names)
+    named = found.rows
     behind.clear()
     for (const [handle, route] of found.map) behind.set(handle, route)
   }
@@ -123,6 +135,7 @@ export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
       deps.send(found.list)
     },
     routeOf: (handle) => behind.get(handle),
+    rowOf: (handle) => named.get(handle),
     names: () => shown,
     hasGroup: (namespace) => (handed ?? []).some((entry) => entry.namespace === namespace),
     admits: (host, outcome) => outcomeFits(host, outcome, handed ?? [])

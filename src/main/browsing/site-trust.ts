@@ -86,8 +86,10 @@ export interface SiteTrust {
   readonly sourceCap: SourceCap | undefined
   /** The source's cap is why `displayedLevel` is lower than the page's own level. */
   readonly cappedBySource: boolean
-  /** The integrations, by the names the person reads them under, that answered this page's name with the address of the server it was loaded from; absent for a page no integration sent to a server. */
+  /** The integrations, by the names the person reads them under, that answered this page's name: with the address of the server it was loaded from, or (`answeredByRecord`) with the record its files were loaded from; absent for a page no integration answered. */
   readonly answeredBy?: readonly string[]
+  /** `answeredBy` names the one name resolver that chose the record this page was loaded from, and no integration sent the name to a server. */
+  readonly answeredByRecord?: true
   /** `level.level`, a judged level over it, or `levelOverride` -- what every surface should
    * actually show (`../../trust/website-level.js`'s `displayedLevel`). */
   readonly displayedLevel: ScoreLevel
@@ -290,11 +292,13 @@ export const UNHELD_ANSWER_SOURCE = 'an integration whose answer this browser no
 export const unheldAnswerCap = (): SourceCap => sourceCapFrom(UNHELD_ANSWER_SOURCE, 'not rated')
 
 /**
- * What several integrations lend together, when the page came from one of them and the answer does not say which: the lowest of their caps, naming each, so that
- * no integration the page may rest on is rated higher than the page is shown. Pending while any of them is, and not rated when any of them is not.
+ * What several integrations lend together, when the page came from one of them and the answer does not say which, or from a resolver and the source that fetched its
+ * files: the lowest of their caps, naming each, so that no integration the page may rest on is rated higher than the page is shown. A row given twice is asked once.
+ * Pending while any of them is, and not rated when any of them is not.
  */
 export async function sourceCapOfAll (loaded: ReadonlyArray<Pick<LoadedFrom, 'row' | 'name'>>, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
-  const caps = (await Promise.all(loaded.map(async (source) => await sourceCapOf(source, levelFor, waitMs)))).filter((cap): cap is SourceCap => cap !== undefined)
+  const once = loaded.filter((source, at) => loaded.findIndex((other) => other.row === source.row) === at)
+  const caps = (await Promise.all(once.map(async (source) => await sourceCapOf(source, levelFor, waitMs)))).filter((cap): cap is SourceCap => cap !== undefined)
   const [first, ...rest] = caps
   if (first === undefined) return undefined
   if (rest.length === 0) return first

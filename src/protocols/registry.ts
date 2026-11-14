@@ -22,6 +22,8 @@ import type { HeldTransport, WalkPlan, WalkStep } from './resolution/walk.js'
 export interface ResolvedName {
   readonly name: string
   readonly resolver: string
+  /** The handle of the row of the person's order whose records these are, when a row of a group chose them. */
+  readonly row?: string
   readonly records: readonly NameRecord[]
 }
 
@@ -241,7 +243,8 @@ export class ProtocolRegistry {
       try {
         const records = await resolver.resolve(served.name, signal, step?.report, options)
         if (records.length > 0) {
-          const answered = { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, records }
+          const row = resolver.answeredByRow?.(records)
+          const answered = { name: served.name, resolver: resolver.answeredBy?.(records) ?? resolver.id, ...(row === undefined ? {} : { row }), records }
           step?.done(foundWords(records))
           return answered
         }

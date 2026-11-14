@@ -167,6 +167,19 @@ describe('the outcome of a name', () => {
   })
 })
 
+describe('the row the registry says answered a name', () => {
+  it('is the handle of the installed row whose records ended the chain, through the resolver that stands for the group, and none for a name no row answered', async () => {
+    const { chains, registry } = chainsOver([row('.sol', 'r1'), row('.sol', 'r2')], { r1: NOTHING, r2: FOUND }, undefined, [defineProtocol(SOL, { resolvers: [] })])
+    expect(await registry.resolve('bob.sol')).toMatchObject({ row: 'r2' })
+    expect(chains.resolverOf('.sol').answeredByRow?.([])).toBeUndefined()
+  })
+
+  it('is the handle of the host\'s own row when its resolvers answered', async () => {
+    const { registry } = chainsOver([ENS_ROW, row('.eth', 'r1')], {})
+    expect(await registry.resolve('vitalik.eth')).toMatchObject({ row: 'r0' })
+  })
+})
+
 describe('the walk a front\'s question leaves for the mount that follows', () => {
   it('is used by the next load of the name once, so a name a front asked about is asked of its resolvers once', async () => {
     const { chains, asked, registry } = chainsOver([row('.sol', 'r1')], { r1: FOUND }, undefined, [defineProtocol(SOL, { resolvers: [] })])

@@ -167,12 +167,12 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
   function rowsOf (namespace: Namespace): ChainRow[] {
     const own = ownOf(namespace)
     const group = groupOf(names.entries(), namespace, own.length > 0)
-    const ownRow = (state: NameRowState): ChainRow => ({ kind: 'integration', state, name: own.map((resolver) => resolver.title ?? resolver.id).join(', then '), own: true, ask: askOwn(own, namespace) })
+    const ownRow = (state: NameRowState, handle?: string): ChainRow => ({ kind: 'integration', state, name: own.map((resolver) => resolver.title ?? resolver.id).join(', then '), own: true, ask: askOwn(own, namespace), ...(handle === undefined ? {} : { handle }) })
     if (group === 'own') return [ownRow('on')]
     return group.map((entry): ChainRow => {
       if (isEngineEntry(entry)) return { kind: 'engine', state: entry.state ?? 'on' }
       const state = entry.state ?? 'on'
-      return entry.own === true ? ownRow(state) : { kind: 'integration', state, name: entry.name, ask: askerOf(entry) }
+      return entry.own === true ? ownRow(state, entry.handle) : { kind: 'integration', state, name: entry.name, ask: askerOf(entry), handle: entry.handle }
     })
   }
 
@@ -207,6 +207,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
   /** The resolver of a namespace that stands for its whole group. */
   function resolverOf (namespace: Namespace): NameResolver {
     const answered = new WeakMap<object, string>()
+    const answeredRow = new WeakMap<object, string>()
     const canonicalName = ownOf(namespace).find((resolver) => resolver.canonicalName !== undefined)?.canonicalName
     return {
       id: INSTALLED_RESOLVER_ID,
@@ -215,6 +216,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       namespaces: [namespace],
       ...(canonicalName !== undefined && { canonicalName }),
       answeredBy: (records) => answered.get(records) ?? INSTALLED_RESOLVER_ID,
+      answeredByRow: (records) => answeredRow.get(records),
       available: () => isChainAvailable(rowsOf(namespace)),
       async resolve (name, signal = new AbortController().signal, report, options): Promise<NameRecord[]> {
         const end = await endOf(name, namespace, signal, report, options)
@@ -222,6 +224,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
           case 'records': {
             const records = [...end.records]
             answered.set(records, end.answeredBy)
+            if (end.row !== undefined) answeredRow.set(records, end.row)
             return records
           }
           case 'stop': throw end.error

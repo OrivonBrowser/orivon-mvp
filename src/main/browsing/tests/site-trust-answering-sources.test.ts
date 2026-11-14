@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { ProviderVerdict } from '../../../trust/score-provider.js'
 import type { SourceCap } from '../../../trust/website-level.js'
-import { answeredByNote, sourceCapNote } from '../../../trust/website-level.js'
+import { answeredByNote, resolvedByNote, sourceCapNote } from '../../../trust/website-level.js'
 import { shieldLabel } from '../../../renderer/web3-shield.js'
 import type { NameEvidence } from '../../verifier/name-evidence.js'
 import { buildSiteTrust, sourceCapOf, sourceCapOfAll, web3Score, withProviderVerdict } from '../site-trust.js'
@@ -85,6 +85,25 @@ describe('sourceCapOfAll, what the integrations that could have answered lend to
     const down = async (): Promise<never> => { throw new Error('down') }
     expect(await sourceCapOfAll([FIRST], down, 10)).toEqual({ level: 2, source: 'First names', rated: false })
     expect(await sourceCapOfAll([FIRST], undefined, 10)).toEqual({ level: 2, source: 'First names', rated: false })
+  })
+})
+
+describe('sourceCapOfAll, for a row given twice', () => {
+  it('asks the providers about it once, and names it once', async () => {
+    const levelFor = vi.fn(async () => ({ level: 3 as const, by: 'Attila' }))
+    const cap = await sourceCapOfAll([FIRST, SECOND, { row: FIRST.row, name: FIRST.name }], levelFor, 10)
+    expect(levelFor).toHaveBeenCalledTimes(2)
+    expect(cap).toEqual({ level: 3, source: 'First names and Second names', rated: true, by: 'Attila' })
+  })
+})
+
+describe('resolvedByNote, the sentence that names the resolver that chose a record', () => {
+  it('names the resolver, says it chose the record the files were loaded from, and claims no address and no certificate', () => {
+    const note = resolvedByNote('First names')
+    expect(note).toContain('resolved by First names')
+    expect(note).toContain('chose the record')
+    expect(note).not.toContain('address')
+    expect(note).not.toContain('certificate')
   })
 })
 

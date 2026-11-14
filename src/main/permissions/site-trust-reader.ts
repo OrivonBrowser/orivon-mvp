@@ -15,7 +15,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { placementOf } from '../browsing/site-home.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { shownAt } from '../browsing/shown-name.js'
-import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, sourceCapOfAll, unheldAnswerCap, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOfAll, unheldAnswerCap, withProviderVerdict } from '../browsing/site-trust.js'
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
@@ -121,6 +121,11 @@ function servedByServer (name: NameEvidence): NameEvidence {
   return { content: { source: 'live', server: UNNAMED_SERVER, protected: true }, loadedFrom: name.loadedFrom, nameProven: name.nameProven, line: name.line, rows: [said, ...name.rows] }
 }
 
+/** The rows a page loaded from a record rests on: the name resolver that chose the record and the source that fetched its files, whichever of them is known. */
+function resolvedAndLoaded (resolver: NameEvidence['resolvedBy'], loaded: NameEvidence['loadedFrom']): ReadonlyArray<{ readonly row: string, readonly name: string }> {
+  return [...(resolver === undefined ? [] : [resolver]), ...(loaded === undefined ? [] : [loaded])]
+}
+
 export interface SiteTrustReader {
   /** `webContentsId` is the tab the trust is shown for, whose document decides whether the Unprotected mark shows. */
   readonly trustFor: (url: string, webContentsId?: number) => Promise<SiteTrust | null>
@@ -163,18 +168,20 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const loading = name === undefined || choices === undefined || name.loadedFrom?.protocol !== undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
       // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs. For as long as the document shows, so
-      // an answer the router forgets lifts no cap; one nothing names holds the page to the cap of an unrated source.
+      // an answer the router forgets lifts no cap; one nothing names holds the page to the cap of an unrated source. A page loaded from a record rests on the name resolver
+      // that chose the record as much as on the source that fetched its files, and is held to the lower of the two.
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
+      const resolver = answerers.length === 0 ? name?.resolvedBy : undefined
       const unproven = answerers.length === 0 ? trustSources.unprovenAnswerFor?.(origin, webContentsId) : undefined
       const unheld = unproven === 'address' || (unproven === 'undecided' && name?.content === undefined)
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),
-        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : unheld ? unheldAnswerCap() : sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : unheld ? unheldAnswerCap() : sourceCapOfAll(resolvedAndLoaded(resolver, name?.loadedFrom), trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
       ])
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined
-      const observedAndAnswered = answerers.length > 0 ? { ...trust, answeredBy: answerers.map((answerer) => answerer.name) } : trust
+      const observedAndAnswered = answerers.length > 0 ? { ...trust, answeredBy: answerers.map((answerer) => answerer.name) } : resolver === undefined ? trust : { ...trust, answeredBy: [resolver.name], answeredByRecord: true as const }
       return withProviderVerdict(loading === undefined ? observedAndAnswered : { ...observedAndAnswered, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap, marks)
     },
 

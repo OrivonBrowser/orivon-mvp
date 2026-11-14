@@ -56,6 +56,11 @@ export function answeredByNote (names: readonly string[], secure: boolean): stri
   return `This site's name was answered with the address of its server by ${who}, not by the internet's DNS. Orivon connected to that address with the name kept, ${checked}.`
 }
 
+/** The sentence that names the name resolver that chose the record a page's files were loaded from: the page rests on it as much as on the source that served the files. */
+export function resolvedByNote (name: string): string {
+  return `This site's name was resolved by ${name}, which chose the record its files were loaded from. A page shows no more trust than the name resolver and the source behind it are rated at.`
+}
+
 /** What the Web3 Score providers say of the source that loaded a page, whether or not it lowers that page: the evidence beside the level, never part of it. */
 export function sourceRatingLine (cap: SourceCap): string {
   if (cap.pending === true) return `Still asking the Web3 Score provider how well ${cap.source} is rated.`

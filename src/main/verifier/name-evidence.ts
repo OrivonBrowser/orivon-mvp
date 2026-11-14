@@ -58,11 +58,25 @@ export interface LoadedFrom {
   readonly protocol?: { readonly scheme: string, readonly address: string }
 }
 
+/** The row of the person's name resolvers that chose a page's record: its registry id and the name the person reads it under. */
+export interface ResolverRow {
+  readonly row: string
+  readonly name: string
+}
+
+/** What the page's trust calls a row the verifier named and main no longer holds. */
+export const FORGOTTEN_RESOLVER = 'a name resolver this browser no longer holds'
+
+/** The row a handle stands for, as the registry holds it now; undefined for a handle no row of the list has. */
+export type ResolverRowOf = (handle: string) => ResolverRow | undefined
+
 export interface NameEvidence {
   /** Undefined when nothing says what content this name points to. */
   readonly content: ContentEvidence | undefined
   /** Undefined for a protocol that reads from one kind of source only, or a provenance that names none. */
   readonly loadedFrom: LoadedFrom | undefined
+  /** The row of the person's name resolvers that chose the record this page loaded from; absent when no row did (an address, a pin). A row main no longer holds is named `FORGOTTEN_RESOLVER`, never left out. */
+  readonly resolvedBy?: ResolverRow
   /** The rows that could load this name, each with the record it would load, in the order the walk tries them: what a person may choose between. Empty when the evidence is not a live mount's. */
   readonly candidates?: readonly { readonly row: string, readonly record: RecordType }[]
   /** The types of the name's records some row could load: a row of one of them is a candidate even when the walk did not reach it. */
@@ -304,7 +318,7 @@ function liveLine (provenance: SiteProvenance, now: number): string {
 }
 
 /** `kept`: the verifier could not be asked now, so `provenance` is the last time it was. */
-export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}): NameEvidence {
+export function liveNameEvidence (provenance: SiteProvenance, now: number, endpointNames: EndpointNames = {}, kept = false, installed: InstalledRows = {}, rowOf: ResolverRowOf = () => undefined): NameEvidence {
   const loaded = loadedFromOf(provenance, installed)
   const rows = [
     ...provenance.pointers.map((step) => stepRow(step, provenance.pointers.some((p) => p.step === 'swarm-feed'))),
@@ -324,6 +338,7 @@ export function liveNameEvidence (provenance: SiteProvenance, now: number, endpo
   return {
     content: contentOf(provenance, nameProven),
     loadedFrom: loaded,
+    ...(provenance.nameRow === undefined ? {} : { resolvedBy: rowOf(provenance.nameRow) ?? { row: provenance.nameRow, name: FORGOTTEN_RESOLVER } }),
     plainHttp: serverOf(provenance)?.scheme === 'http',
     candidates: provenance.rows ?? [],
     ...(provenance.recordTypes !== undefined && { recordTypes: provenance.recordTypes }),
@@ -368,10 +383,11 @@ export function chooseNameEvidence (
   address: boolean,
   endpointNames: EndpointNames = {},
   keptLive = false,
-  installed: InstalledRows = {}
+  installed: InstalledRows = {},
+  rowOf: ResolverRowOf = () => undefined
 ): NameEvidence {
   if (pinned !== undefined && (servedFromCache || live === null)) return pinnedNameEvidence(pinned, address)
-  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed)
+  if (live !== null) return liveNameEvidence(live, now, endpointNames, keptLive, installed, rowOf)
   const term = address ? 'Address' : 'Name'
   return { content: undefined, loadedFrom: undefined, nameProven: false, line: `${term} not verified. ${unanswered}`, rows: [{ term, value: `Not verified. ${unanswered}` }] }
 }

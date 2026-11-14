@@ -7,6 +7,9 @@ import { isConnectionLevel } from '../standards/connection-levels.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../protocols/resolution/load-order.js'
 
+/** What every id of a row Orivon ships begins with in the registry; an installed integration's id is an origin and a declaration. */
+const REGISTRY_BUILTIN_PREFIX = 'builtin:'
+
 type Scores = Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown' | 'integrationPending'>
 
 /**
@@ -42,6 +45,8 @@ export async function ratingOfIdentity (scores: Scores | undefined, identity: In
 export function sourceLevelOf (ctx: { readonly standards: Pick<StandardsService, 'connectionLevels'> | undefined }, scores: Scores | undefined, protocolRowOf?: ProtocolRowOf): SourceLevelFor {
   return async (row, waitMs) => {
     if ((BUILTIN_ROW_IDS as readonly string[]).includes(row)) return await ratingOfIdentity(scores, { kind: 'builtin', rowId: loadEntryId(row) }, waitMs)
+    // Any other row Orivon ships is the id of its own registry row: the host's own ENS resolver, a standard.
+    if (row.startsWith(REGISTRY_BUILTIN_PREFIX)) return await ratingOfIdentity(scores, { kind: 'builtin', rowId: row }, waitMs)
     const protocol = protocolRowOf?.(row)
     if (protocol !== undefined) return await ratingOfIdentity(scores, protocol.identity, waitMs)
     const levels = ctx.standards?.connectionLevels

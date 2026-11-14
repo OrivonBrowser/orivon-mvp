@@ -2,7 +2,7 @@ import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import type { DdocVerdict } from '../../trust/ddoc.js'
 import { evaluationListsNames } from '../../trust/score-provider.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
-import { answeredByNote, isScoreLevel, sourceCapNote } from '../../trust/website-level.js'
+import { answeredByNote, isScoreLevel, resolvedByNote, sourceCapNote } from '../../trust/website-level.js'
 import type { AssessableKind } from '../../trust/website-level.js'
 import type { MixProvider } from '../../trust/score-mix.js'
 import { paintShield, web3Shield } from '../web3-shield.js'
@@ -209,7 +209,7 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
       : overridden || judged !== undefined ? [localDevNote(), paragraph('level-because', `Observed by this browser: Level ${String(level)}.`)] : [localDevNote()]),
     ...(servedBy === undefined ? [] : [servedBy]),
     paragraph('disclaimer', disclaimer),
-    ...(trust.answeredBy !== undefined && trust.answeredBy.length > 0 ? [paragraph('level-answered-by', answeredByNote(trust.answeredBy, trust.connection === 'secure'))] : []),
+    ...(trust.answeredBy !== undefined && trust.answeredBy.length > 0 ? [paragraph('level-answered-by', trust.answeredByRecord === true ? resolvedByNote(trust.answeredBy.join(', ')) : answeredByNote(trust.answeredBy, trust.connection === 'secure'))] : []),
     ...(trust.cappedBySource && trust.sourceCap !== undefined ? [paragraph('level-capped', sourceCapNote(trust.sourceCap))] : []),
     ...(summary === undefined ? [] : [paragraph('judged-summary', summary)]),
     paragraph('assessable', `A provider would assess: ${assessed}`)

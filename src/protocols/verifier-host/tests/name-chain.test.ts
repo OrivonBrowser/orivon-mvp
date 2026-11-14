@@ -34,6 +34,13 @@ describe('the rows of a chain', () => {
     expect(end).toMatchObject({ kind: 'records', answeredBy: 'b' })
   })
 
+  it('ends in the handle of the row whose records it found, and in none for a row that has none', async () => {
+    const asked: string[] = []
+    const withHandle = (name: string, script: RowAnswer, handle: string): ChainRow => ({ ...row(name, script, asked), handle })
+    expect(await run([withHandle('A', NOTHING, 'r1'), withHandle('B', records('b'), 'r2'), withHandle('C', records('c'), 'r3')])).toMatchObject({ kind: 'records', answeredBy: 'b', row: 'r2' })
+    expect(await run([row('A', records('a'), asked)])).not.toHaveProperty('row')
+  })
+
   it.each(['stopped', 'revoked'] as const)('ends with a page about a row that is %s, asking nothing below it and never reaching the engine', async (state) => {
     const asked: string[] = []
     const end = await run([row('A', NOTHING, asked), row('B', records('b'), asked, state), row('C', records('c'), asked), engine()])

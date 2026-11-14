@@ -45,6 +45,8 @@ export interface NameResolver {
   available?: () => boolean
   /** The id to report for the list `resolve` returned, for a resolver made of several (the built-in ones, then an installed one): the one that answered. Absent: `id`. */
   answeredBy?: (records: readonly NameRecord[]) => string
+  /** The handle main gave the row of the person's order whose records `resolve` returned, for a resolver made of the rows of a group. Absent: none, or no row was behind the answer. */
+  answeredByRow?: (records: readonly NameRecord[]) => string | undefined
   /**
    * The name of the Ethereum node, which does not prove its answers, whose word `outcome` is: the empty list `resolve` returned, or the `not-found` it threw. An
    * empty list or a missing name from such a node says nothing about the name, so no resolver is asked in its place. Absent, or undefined: nobody's.
