@@ -53,6 +53,9 @@ import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
+import { listenOnRoutes } from './serve/route-listeners.js'
+import type { RoutePorts } from './serve/route-listeners.js'
+import { ListenerRoutes } from './serve/route-of.js'
 import { nameRecords } from './name-records.js'
 import { nameOwner } from './name-owner.js'
 import { dnslinkValuesOf } from './dnslink-values.js'
@@ -136,6 +139,8 @@ export interface HostDeps {
 export interface RunningHost {
   readonly server: Server
   readonly port: number
+  /** The port of each tunnel's listener, for the tunnels the config named: a front of that tunnel's profile splices its connections to it, and a request on it is that tunnel's. */
+  readonly routePorts: RoutePorts
   readonly fingerprint: string
   /** Answers `request`. When `cancelled` fires the work is stopped as far as it can be (the fetches of a read end), and the answer is whatever the stopped work ends with; one already cancelled is not begun. */
   answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
@@ -268,7 +273,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered)
+  const listeners = new ListenerRoutes()
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -277,6 +283,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       resolve()
     })
   })
+  listeners.bind((server.address() as AddressInfo).port, 'direct')
+  const routePorts = await listenOnRoutes(server, listeners, config.routePorts)
 
   /** The source of a mount a claimed scheme's row made: the row is named by its handle and the integration by the name every screen gives it. */
   const schemeSourceFor = (row: string): SiteProvenance['source'] => {
@@ -358,6 +366,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   return {
     server,
     port: (server.address() as AddressInfo).port,
+    routePorts,
     fingerprint: certificate.fingerprint,
     answer,
     node: (notice) => { nodes.notice(notice) },

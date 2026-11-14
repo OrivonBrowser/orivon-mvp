@@ -148,7 +148,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
   describe('sends the verifier\'s marks only to a host the verifier serves', () => {
     afterEach(() => { NAME_ROUTER.setGroups([]) })
     const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
-    const MARKED = { 'x-orivon-partition': 'https://attacker.example', 'x-orivon-route': 'nym', 'x-orivon-navigation': 'secret', 'x-orivon-own-read': 'secret', 'x-orivon-load-from': 'http', 'x-orivon-cross-check': '1', accept: '*/*' }
+    const MARKED = { 'x-orivon-partition': 'https://attacker.example', 'x-orivon-navigation': 'secret', 'x-orivon-own-read': 'secret', 'x-orivon-load-from': 'http', 'x-orivon-cross-check': '1', accept: '*/*' }
 
     function sentTo (session: FakeSession, url: string): Record<string, string> {
       const onBeforeSendHeaders = session.webRequest.onBeforeSendHeaders.mock.calls[0]?.[1] as Listener
@@ -170,7 +170,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       NAME_ROUTER.record('shop.example.com', 'content', undefined)
       const sent = sentTo(session, 'https://shop.example.com/')
       expect(sent['x-orivon-partition']).toBe('https://shop.example.com')
-      for (const mark of ['x-orivon-route', 'x-orivon-load-from', 'x-orivon-cross-check']) expect(mark in sent, mark).toBe(false)
+      for (const mark of ['x-orivon-load-from', 'x-orivon-cross-check']) expect(mark in sent, mark).toBe(false)
     })
 
     it('strips them from a name the chain answered with an address after the front decided it content', () => {

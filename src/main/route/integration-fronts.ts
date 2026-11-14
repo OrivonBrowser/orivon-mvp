@@ -7,7 +7,7 @@ import type { RouteProvider } from '../../broker/route/provider.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import { askNameOutcome } from '../verifier/name-outcome-asker.js'
-import { loopbackPort } from '../verifier/loopback-port.js'
+import { verifierPortFor } from '../verifier/loopback-port.js'
 import { startNameFront } from '../verifier/name-front.js'
 import type { NameFront } from '../verifier/name-front.js'
 import { createAskLimit, createKeyedAskLimit } from './ask-limit.js'
@@ -42,8 +42,8 @@ export interface IntegrationFrontsDeps {
   readonly engineAnswer: (url: string) => Promise<string>
   /** The addresses this computer's own resolver gives a name the system sends outside any proxy. */
   readonly lookupDirect: DirectLookup
-  /** The port the verifier listens on for https; its choice for this run when left out. */
-  readonly verifierPort?: () => number
+  /** The port the verifier listens on for https for a front on `tunnel` (undefined: on none); its choice for this run when left out. */
+  readonly verifierPort?: (tunnel: TunnelKind | undefined) => number
   /** What the verifier host answers for a name; `askNameOutcome` when left out. */
   readonly askOutcome?: IntegrationShared['askOutcome']
   /** The computer's proxy answered a connection of the bridge with a request for a sign-in, which Orivon does not pass on: whoever switches the sessions that follow the computer back to its own handling is told. Nothing is done when left out. */
@@ -94,13 +94,13 @@ export { START_RETRY_MAX_MS, START_RETRY_MS } from './listening-front.js'
 const urlOf = (host: string, port: number): string => `https://${host.includes(':') ? `[${host}]` : host}${port === 443 ? '' : `:${String(port)}`}/`
 
 export function createIntegrationFronts (deps: IntegrationFrontsDeps): IntegrationFronts {
-  const verifierPort = deps.verifierPort ?? loopbackPort
+  const verifierPort = deps.verifierPort ?? verifierPortFor
   const nameRefusals = createNameRefusals()
   const shared: IntegrationShared = {
     router: NAME_ROUTER,
     refused: nameRefusals.note,
     askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
-    verifierPort: (port) => port === 443 ? verifierPort() : undefined
+    verifierPort: (port, tunnel) => port === 443 ? verifierPort(tunnel) : undefined
   }
   const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))

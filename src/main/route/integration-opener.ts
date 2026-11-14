@@ -41,8 +41,11 @@ export interface IntegrationShared {
    * as its own bound for a name on that route. `signal` ends when the connection that asks closes or its wait runs out, and the host stops the walk once no one waits for it.
    */
   readonly askOutcome: (host: string, route: TunnelKind | undefined, signal: AbortSignal) => Promise<NameOutcome>
-  /** The loopback port the verifier listens on for traffic to `port` of a name (443: its TLS listener), or undefined where it listens for none: it serves plain http on no port. */
-  readonly verifierPort: (port: 443 | 80) => number | undefined
+  /**
+   * The loopback port the verifier listens on for traffic to `port` of a name (443: its TLS listener) of a front on `tunnel`, or undefined where it listens for none: it serves plain http on no
+   * port. Each route has a port of its own, since the route of a request is the one its connection arrived on.
+   */
+  readonly verifierPort: (port: 443 | 80, tunnel: TunnelKind | undefined) => number | undefined
   /** Told why a front did not carry `host` on `port`, for the sheet over a tab (`name-refusals.ts`): nothing is noted when left out. */
   readonly refused?: (host: string, port: number, reason: RefusalReason) => void
   /** A stream to the verifier's listener on this computer, paused. */
@@ -177,7 +180,7 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
 
     /** Splices to the verifier's listener, which serves the page or the page that says why, and records the decision as content: its certificate check then accepts this run's certificate. */
     const viaVerifier = async (): Promise<Socket> => {
-      const port = shared.verifierPort(carriedPort)
+      const port = shared.verifierPort(carriedPort, route.tunnel)
       if (port === undefined) return refuse(403, NAME_NEEDS_HTTPS, 'no-listener')
       shared.router.record(host, 'content', route.tunnel)
       return await dialled(async () => await dialVerifier(port, target.signal), 'content')

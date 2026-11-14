@@ -19,7 +19,7 @@ import { cachingProxyProbe } from './proxy-probe.js'
 import { withoutIntegrationNames } from '../../main/route/integration-names.js'
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
-import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
+import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { integrationLoopbackAllowed } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
@@ -122,7 +122,7 @@ export const brokerIpcSubsystem: Subsystem = {
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
       // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12).
       ownLoopbackPort: ownLoopbackPortCheck({
-        verifier: loopbackPort,
+        verifier: verifierPorts,
         nodes: heldNodePorts,
         routeFront: (port) => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
       }),
