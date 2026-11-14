@@ -9,7 +9,7 @@ const window = { window: { isDestroyed: () => false } } as never
 
 function setup (overrides: Partial<AnchorDeps> = {}) {
   const opened: unknown[] = []
-  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void, failures: string[], finished: number }> = []
+  const asked: Array<{ tabId: string, resolve: (answer: ConfirmAnswer) => void, failures: string[], notes: string[], finished: number }> = []
   const deps: AnchorDeps = {
     windows: { lastFocused: () => window },
     isPrivate: () => false,
@@ -17,9 +17,9 @@ function setup (overrides: Partial<AnchorDeps> = {}) {
     ask: (_window, tabId) => {
       let resolveAnswer: (answer: ConfirmAnswer) => void = () => {}
       const answer = new Promise<ConfirmAnswer>((resolve) => { resolveAnswer = resolve })
-      const entry = { tabId, resolve: resolveAnswer, failures: [] as string[], finished: 0 }
+      const entry = { tabId, resolve: resolveAnswer, failures: [] as string[], notes: [] as string[], finished: 0 }
       asked.push(entry)
-      return { answer, failed: async (reason) => { entry.failures.push(reason) }, finish: () => { entry.finished++ } }
+      return { answer, failed: async (reason) => { entry.failures.push(reason) }, note: (words) => { entry.notes.push(words) }, finish: () => { entry.finished++ } }
     },
     ...overrides
   }
@@ -214,5 +214,24 @@ describe('the tab the anchor is asked on', () => {
   it('is no tab when a window too full to open the page leaves another page in front', async () => {
     const rig = tabsRig([{ id: 'other', url: 'https://a.example/' }], false)
     await expect(openAnchorTab(rig.window)).resolves.toBeUndefined()
+  })
+})
+
+describe('the line under a waiting anchored sheet', () => {
+  it('goes to the confirmation asked on the anchor tab, once it is open', async () => {
+    const { ask, asked } = setup()
+    const confirmation = ask(SPEC, { kind: 'internal' })
+    confirmation.note?.('Reading alice.eth again...')
+    await flush()
+    asked[0]?.resolve('confirm')
+    await confirmation.answer
+    expect(asked[0]?.notes).toEqual(['Reading alice.eth again...'])
+  })
+
+  it('is dropped for a confirmation that never opened', async () => {
+    const { ask } = setup({ open: async () => undefined })
+    const confirmation = ask(SPEC, { kind: 'internal' })
+    expect(() => { confirmation.note?.('Reading alice.eth again...') }).not.toThrow()
+    await flush()
   })
 })

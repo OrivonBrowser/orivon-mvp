@@ -330,6 +330,26 @@ describe('after Confirm', () => {
   })
 })
 
+describe('the line under a waiting sheet', () => {
+  it('is drawn on a sheet that comes back, and is only sent while the sheet waits', () => {
+    const made = ready({ ...SPEC, risk: 'low' })
+    made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
+    expect(made.handler.show?.({ id: made.id })).not.toHaveProperty('note')
+    setConfirmationPhase(made.id, 'waiting', undefined, 'Reading alice.eth again...')
+    expect(made.overlaySent.at(-1)).toEqual({ type: 'phase', phase: 'waiting', failure: undefined, note: 'Reading alice.eth again...' })
+    made.handler.closed?.('tab-switch')
+    expect(made.handler.show?.({ id: made.id })).toMatchObject({ phase: 'waiting', note: 'Reading alice.eth again...' })
+  })
+
+  it('does not outlive the waiting: the failed phase of the same sheet carries none', () => {
+    const made = ready({ ...SPEC, risk: 'low' })
+    made.handler.request({ type: 'press', id: made.id, button: 'confirm' })
+    setConfirmationPhase(made.id, 'waiting', undefined, 'Reading alice.eth again...')
+    setConfirmationPhase(made.id, 'failed', 'No device')
+    expect(made.handler.show?.({ id: made.id })).not.toHaveProperty('note')
+  })
+})
+
 describe('closing and disposing', () => {
   it('tells the tab slots why it closed, and stops watching the window', () => {
     const { handler, window, base } = setup()

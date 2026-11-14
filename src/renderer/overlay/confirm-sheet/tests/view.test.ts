@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { viewOf } from '../../../../main/shell/confirm-sheet/confirm-spec.js'
-import { explainsCaption, GRANTS_POWER_TAG, isConfirmView, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, UNPROTECTED_LINE } from '../view.js'
+import { explainsCaption, GRANTS_POWER_TAG, isConfirmView, MOVES_VALUE_TAG, moreItemsText, moreParamsText, riskWordOf, saysLabel, SERIES_CLOSING, SITE_SERIES_CAPTION, SITE_STEP_CAPTION, stepName, stepScoreText, UNPROTECTED_LINE, waitingWords } from '../view.js'
 
 const VIEW = {
   id: 'c1',
@@ -150,5 +150,18 @@ describe('isConfirmView and the steps of a series', () => {
     expect(SITE_STEP_CAPTION).toBe('The site calls this step')
     expect(SITE_SERIES_CAPTION).toBe('The site calls this series')
     expect(SERIES_CLOSING).toBe('Each step is sent only after the one before is in a block and succeeded. If a step fails or a condition no longer holds, nothing after it is sent.')
+  })
+})
+
+describe('the words of a waiting sheet', () => {
+  it('are the account\'s own wait, a payment\'s own wait, or the line main put under the sheet', () => {
+    expect(waitingWords({ ...VIEW, phase: 'waiting' } as never)).toBe('Waiting for your account...')
+    expect(waitingWords({ ...VIEW, phase: 'waiting', body: { kind: 'payment' } } as never)).toBe('Getting your payment ready...')
+    expect(waitingWords({ ...VIEW, phase: 'waiting', note: 'Reading alice.eth again...' } as never)).toBe('Reading alice.eth again...')
+  })
+
+  it('come from a view that takes the line as text and nothing else', () => {
+    expect(isConfirmView({ ...VIEW, phase: 'waiting', note: 'Reading alice.eth again...' })).toBe(true)
+    for (const bad of [7, null, true, ['x']]) expect(isConfirmView({ ...VIEW, note: bad })).toBe(false)
   })
 })
