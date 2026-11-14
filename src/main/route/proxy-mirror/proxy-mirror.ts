@@ -15,8 +15,10 @@ import type { SystemProxyConfig } from '../system-follow.js'
 import { within } from '../within.js'
 import { bridgeCarries, bridgeConfigFor } from './bridge-mode.js'
 import { BASE_CANARIES, baseCanaries, exceptionCanaries } from './canaries.js'
+import { createDiscoveredScript } from './discovered-script.js'
 import { mirroredConfig, mirroredScriptConfig } from './mirrored-config.js'
-import type { MirrorCheck, MirrorConfigKind, MirrorProbe, MirrorReason, MirrorStatus } from './mirror-status.js'
+import { STAY_REASON, statusWords } from './mirror-status.js'
+import type { MirrorCheck, MirrorConfigKind, MirrorProbe, MirrorStatus } from './mirror-status.js'
 import type { ConfigFacts, Decision, MirrorPass, ProxyMirror, ProxyMirrorDeps, Verdict } from './mirror-types.js'
 import { leftToComputer } from './name-routing.js'
 import type { NameRouting } from './name-routing.js'
@@ -50,15 +52,6 @@ const SYSTEM_FACTS: ConfigFacts = { config: 'system' }
 const DIRECT_BASE: ScriptBase = { kind: 'direct' }
 
 
-const STAY_REASON: Readonly<Record<Exclude<SystemSettings['kind'], 'manual' | 'script'>, MirrorReason>> = {
-  none: 'no-proxy', detect: 'detect', unsupported: 'unsupported', unreadable: 'unreadable'
-}
-
-/** The log line for a status: what the mirror did with the settings, in words that stay the same however the sessions are set. */
-function words (status: MirrorStatus): string {
-  return `[route] system proxy: ${status.state === 'mirrored' ? 'copied' : status.state === 'bridged' ? 'carried by the bridge' : 'left to the system'} (${status.source}, ${status.mode}, ${status.reason})`
-}
-
 export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   const log = deps.log ?? ((line: string) => { console.info(line) })
   /** The config the sessions stay on where nothing is copied or composed: the computer's own, or the start's proxy where the start names one. */
@@ -71,6 +64,8 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** What the composed script applied was made from, while one is: a move of the router makes it again over this. */
   let appliedBase: ScriptBase | undefined
   const composer = createNameComposer()
+  /** The script the computer finds by itself, where its settings only say to look for one and Chromium's answer shows it found one. */
+  const discovery = createDiscoveredScript({ discover: deps.discover, fetchScript: deps.fetchScript, log })
   /** What the last pass composed under, as JSON, so that a moved router or a front on another port starts a pass. */
   let lastRouting = ''
   /** Whether every session took `applied`; when one did not, the next pass calls `apply` again. */
@@ -85,7 +80,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** What the last pass looked at, so a pass that sees the same does nothing. */
   let lastInputs = ''
   /** The last two lines the mirror logged, so that a pass that changes neither says nothing. */
-  let lastSaid = words(status)
+  let lastSaid = statusWords(status)
   let lastScriptSaid: string | undefined
   let lastAnswers = ''
   /** Moves when a read comes in: an answer of Chromium's taken before it says nothing of the settings it found. */
@@ -156,7 +151,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     switch (settings.kind) {
       // GNOME with no manual host and KDE with no proxy give Chromium nothing, and it reads the environment: a proxy named there is the computer's, and only the system's own config follows it.
       case 'none': return (deps.source === 'gnome' || deps.source === 'kde') && environmentSetsProxy(deps.environment ?? {}) ? undefined : DIRECT_BASE
-      case 'detect': return probeNow() === 'direct' ? DIRECT_BASE : undefined
+      case 'detect': return probeNow() === 'direct' ? DIRECT_BASE : discovery.base()
       case 'manual': return { kind: 'manual', proxyRules: settings.proxyRules, exceptions: settings.exceptions }
       case 'script': return script?.url === settings.url ? { kind: 'script', text: script.text } : undefined
       default: return undefined
@@ -172,7 +167,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     if (config === undefined) return undefined
     const left = leftToComputer(routing)
     const exceptions = settings.kind === 'manual' ? settings.exceptions : []
-    return { config, base, from: base.kind, urls: [...baseCanaries(left), ...exceptionCanaries(exceptions, { leftToComputer: left, misses: true })] }
+    return { config, base, from: settings.kind === 'detect' && base.kind === 'script' ? 'discovered' : base.kind, urls: [...baseCanaries(left), ...exceptionCanaries(exceptions, { leftToComputer: left, misses: true })] }
   }
 
   /** Whether a name front stands and the setting can be read, yet no script of Orivon's own can be made from it: the plain copy has no front in it, so where the bridge listens it carries the setting. */
@@ -345,7 +340,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     appliedBase = undefined
     copy = undefined
     status = { source: deps.source, mode: status.mode, state: 'system', reason: 'sign-in', ...(status.config === undefined ? {} : { config: 'system' as const }) }
-    const said = words(status)
+    const said = statusWords(status)
     if (said !== lastSaid) log(said)
     lastSaid = said
     // orivon:floating-ok -- applyOnce and refresh never reject
@@ -381,6 +376,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
       script = undefined
       built = undefined
     }
+    if (await discovery.follow(settings.kind, probeNow(), answers !== lastAnswers || status.reason === 'disagrees', deps.routing?.())) scriptVersion += 1
     const routing = routingKey()
     // A search for a script composes only while Chromium's answers say it finds none, so that answer is an input too.
     const inputs = JSON.stringify([settings, scriptVersion, routing, settings.kind === 'detect' ? probeNow() : ''])
@@ -403,7 +399,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     lastRouting = routing
     const next: MirrorStatus = { source: deps.source, mode: outcome.mode, state: outcome.state ?? (outcome.config === SYSTEM ? 'system' : 'mirrored'), reason: outcome.reason, ...(deps.routing === undefined ? {} : outcome.facts) }
     const publish = (): void => {
-      const said = words(next)
+      const said = statusWords(next)
       if (said !== lastSaid) log(said)
       lastSaid = said
       const script = next.config === undefined ? undefined : `[route] name script: ${next.config}${next.composedFrom === undefined ? '' : ` from ${next.composedFrom}`}${next.bytes === undefined ? '' : `, ${String(next.bytes)} bytes`}${next.check === undefined ? '' : `, check ${next.check}`}`

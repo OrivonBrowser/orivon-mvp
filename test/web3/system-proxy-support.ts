@@ -143,6 +143,13 @@ export function gnomeScriptProxy (dir: string, scriptUrl: string): { env: Record
   return { env: keyfile.env, write }
 }
 
+/** A computer whose desktop only says to look for a proxy script (`mode='auto'` with no address), as GNOME's settings window leaves it with automatic detection chosen. */
+export function gnomeDetectProxy (dir: string): { env: Record<string, string> } {
+  const keyfile = gnomeKeyfile(dir)
+  keyfile.write('[system/proxy]\nmode=\'auto\'\nignore-hosts=[\'localhost\', \'127.0.0.0/8\', \'::1\']\n')
+  return { env: keyfile.env }
+}
+
 /**
  * A computer whose desktop (KDE's settings) carries the proxy, in a `kioslaverc` under a home of the test's own. Chromium reads
  * `$HOME/.config/kioslaverc` for KDE 5 and 6 and never `XDG_CONFIG_HOME` (here an empty directory, so a reader that looked there
@@ -574,7 +581,7 @@ export interface SystemProxyFact { readonly source: string, readonly mode: strin
 /** What the mirror's report says besides the words of `SystemProxyFact`: the kind of config the sessions follow, what it was composed from, how it was last checked, and how big it is (never its text). */
 export interface SystemProxyDetail extends SystemProxyFact {
   readonly config?: 'composed' | 'copied' | 'bridge' | 'system'
-  readonly composedFrom?: 'direct' | 'manual' | 'script'
+  readonly composedFrom?: 'direct' | 'manual' | 'script' | 'discovered'
   readonly check?: 'agrees' | 'differs' | 'unanswered' | 'skipped'
   readonly bytes?: number
   readonly sessions?: Readonly<Record<'composed' | 'script' | 'copy' | 'bridge' | 'system' | 'unset', number>>
