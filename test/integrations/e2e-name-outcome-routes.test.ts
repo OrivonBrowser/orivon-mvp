@@ -152,7 +152,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`and asked the host on its own road, which answered content (${(await answers(ANSWERED)).join(',')})`, (await answers(ANSWERED)).join(',') === 'own:content')
       check('it counted the name as carried to the verifier', (await reading('name')).content === nameBefore.content + 1)
 
-      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes on to the engine, which never opens a claimed namespace: the verifier is handed it.
+      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes on to the engine, which the tunnel's far side resolves: it finds no such name, so the verifier is handed it.
       const nymBefore = await reading('tunnel')
       const throughNym = await connectVia(nym, `${ANSWERED}:443`)
       throughNym.socket.destroy()
@@ -163,7 +163,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`a name no resolver knows is answered the engine on Nym's route (${(await answers(UNKNOWN)).join(',')})`, (await answers(UNKNOWN)).join(',') === 'nym:engine')
       const nymAfter = await reading('tunnel')
       check(`and handed to the verifier by the Nym front (status ${String(unknown.status)}), counted as content: neither refused nor dialled (${JSON.stringify(nymAfter)})`, unknown.status === 200 && nymAfter.content === nymBefore.content + 2 && nymAfter.refused === nymBefore.refused && nymAfter.engine === nymBefore.engine)
-      check(`the tunnel's own sockets were never asked to dial it (${nymLines().join('|')})`, !dialledByNym(UNKNOWN))
+      check(`no connection to the name was opened through the tunnel: its far side found none to open, and the verifier was handed the name (${nymLines().join('|')})`, !dialledByNym(UNKNOWN))
       const direct = await connectVia(name, `${UNKNOWN}:443`)
       direct.socket.destroy()
       check(`the name front asks on the host's own road for it, and hands it to the verifier too (${(await answers(UNKNOWN)).join(',')}, status ${String(direct.status)})`, (await answers(UNKNOWN)).join(',') === 'nym:engine,own:engine' && direct.status === 200 && (await reading('name')).content === nameBefore.content + 2)
