@@ -35,6 +35,12 @@ export type NameDecision = 'content' | 'address' | 'engine'
  */
 export type DecisionRoute = TunnelRoute | undefined
 
+/** A host whose standing decision on `route` was replaced by one of another kind: connections made under the old one are still open to whatever it reached. */
+export interface DecisionChange {
+  readonly host: string
+  readonly route: DecisionRoute
+}
+
 /** What a bug report holds of the router: the sets and a count, never a host. */
 export interface NameRouterSnapshot {
   readonly integration: readonly string[]
@@ -160,6 +166,7 @@ export class NameRouter {
   readonly #log: (message: string) => void
   readonly #listeners = new Set<() => void>()
   readonly #rowListeners = new Set<() => void>()
+  readonly #decisionListeners = new Set<(change: DecisionChange) => void>()
   readonly #decisions = new Map<string, Held>()
   /** The rows that were revoked at the last `setGroups`, as `domain`, a line break and the row's id: a row revoked since is a change no path shows. */
   #revoked: ReadonlySet<string> = new Set()
@@ -229,10 +236,10 @@ export class NameRouter {
     if (rowsMoved) this.#tell(this.#rowListeners)
   }
 
-  #tell (listeners: ReadonlySet<() => void>): void {
+  #tell<Event extends unknown[]> (listeners: ReadonlySet<(...event: Event) => void>, ...event: Event): void {
     for (const listener of [...listeners]) {
       try {
-        listener()
+        listener(...event)
       } catch (error) {
         this.#log(`[name-router] a listener failed: ${String(error)}`)
       }
@@ -277,11 +284,22 @@ export class NameRouter {
     return () => { this.#rowListeners.delete(listener) }
   }
 
+  /**
+   * Calls `listener` when `record` replaces a decision that still stands with one of another kind: the stamp and the certificate check read a host's decision per request, so a connection kept open under
+   * the old kind would carry the new kind's marks to a server the old kind reached (or lose them where the verifier is). The listener closes what a session kept open on that route. Returns how to stop.
+   */
+  onDecisionChange (listener: (change: DecisionChange) => void): () => void {
+    this.#decisionListeners.add(listener)
+    return () => { this.#decisionListeners.delete(listener) }
+  }
+
   /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. */
   record (host: string, decision: NameDecision, route: DecisionRoute): void {
     const spelling = spell(host)
     if (spelling.kind !== 'name' && spelling.kind !== 'single') return
     const key = decisionKey(spelling, route)
+    const standing = this.#decisions.get(key)
+    const replaced = standing !== undefined && standing.decision !== decision && this.#now() - standing.at < DECISION_TTL_MS
     this.#decisions.delete(key)
     this.#decisions.set(key, { decision, at: this.#now(), spelling, answerers: decision === 'address' ? this.#answerersOf(spelling) : [] })
     while (this.#decisions.size > MAX_DECISIONS) {
@@ -289,6 +307,7 @@ export class NameRouter {
       if (oldest.done === true) break
       this.#decisions.delete(oldest.value)
     }
+    if (replaced) this.#tell(this.#decisionListeners, { host: spelling.key, route })
   }
 
   /** The decision recorded for `host` by a front on `route` and not yet expired; undefined when none is, which the certificate check reads as content. */

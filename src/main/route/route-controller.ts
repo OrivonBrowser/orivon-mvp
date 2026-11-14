@@ -61,6 +61,11 @@ export interface RouteController {
    * made under an earlier answer of the name chain would otherwise serve the next load of its host, which a front decides anew.
    */
   closeConnections: () => Promise<void>
+  /**
+   * `closeConnections` for the sessions whose front asks the name chain on `route` (`askRouteOf`): the host's own road when undefined, else one tunnel profile. A decision of a host replaced by another kind
+   * (`NameRouter.onDecisionChange`) is filed under one route, and Electron cannot close one host's connections, so it closes those of every session that could have made them.
+   */
+  closeConnectionsOn: (route: TunnelKind | undefined) => Promise<void>
   /** The requests made with no session are set again to what they were last set to: a network service that starts anew starts them on the launch's own proxy. */
   resendAppRequests: () => Promise<void>
   /** Whether `session` is set to the composed script now: the name front carries every name on the integration path it sends. */
@@ -137,6 +142,11 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     let sessions = known.get(origin)
     if (sessions === undefined) { sessions = new Map(); known.set(origin, sessions) }
     return sessions
+  }
+  /** Every session the controller knows or points at. */
+  const everySession = (): RouteSession[] => [...new Set<RouteSession>([...[...known.values()].flatMap((own) => [...own.keys()]), ...pointedAt.keys()])]
+  const closeAll = async (sessions: readonly RouteSession[]): Promise<void> => {
+    await Promise.allSettled(sessions.map(async (session) => { await within(session.closeAllConnections(), callMs) }))
   }
   /** The sessions of every origin that is not routed: the ones that follow the system. */
   const following = (): RouteSession[] => [...known].filter(([origin]) => !hub.isRouted(origin)).flatMap(([, sessions]) => [...sessions.keys()])
@@ -368,10 +378,8 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     askRouteOf: (session) => askRouteOfSession(session as RouteSession, known, temporarySessions, hub),
     // A routed origin's sessions are on its front, or being stopped and pointed at it.
     resendAppRequests: async () => { await appRequests.resend() },
-    closeConnections: async () => {
-      const sessions = new Set<RouteSession>([...[...known.values()].flatMap((own) => [...own.keys()]), ...pointedAt.keys()])
-      await Promise.allSettled([...sessions].map(async (session) => { await within(session.closeAllConnections(), callMs) }))
-    },
+    closeConnections: async () => { await closeAll(everySession()) },
+    closeConnectionsOn: async (route) => { await closeAll(everySession().filter((session) => { const asks = askRouteOfSession(session, known, temporarySessions, hub); return asks !== undefined && asks.route === route })) },
     systemChanged: async () => (await Promise.all([follow.changed(following()), hub.isRouted(SHARED_ORIGIN) ? undefined : appRequests.point(false)]))[0],
     composedOn: (session) => follow.composedOn(session as RouteSession),
     onBridge: (session) => follow.kindOf(session as RouteSession) === 'bridge',

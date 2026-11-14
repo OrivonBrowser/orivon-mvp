@@ -11,7 +11,7 @@ import type { FrontTarget } from '../../front.js'
 import { FrontRefusal } from '../../front.js'
 import { createFrontCounts } from '../../integration-counts.js'
 import { createAskLimit } from '../../ask-limit.js'
-import { createIntegrationOpener } from '../../integration-opener.js'
+import { createIntegrationOpener, NAME_NO_PUBLIC_ADDRESS } from '../../integration-opener.js'
 import type { TunnelKind } from '../../route-state.js'
 import { createRelayFailures, RelayRefusal } from '../relay-failures.js'
 import { createRelayCarrier, createRelayOpener } from '../relay-opener.js'
@@ -32,7 +32,7 @@ function targetOf (host = NAME, port = 443, signal: AbortSignal = new AbortContr
   return { host, port, url: `${port === 80 ? 'http' : 'https'}://${host}${port === 80 || port === 443 ? '' : `:${String(port)}`}/`, signal }
 }
 
-async function rig (options: { outcome: NameOutcome, answer: string, direct?: readonly string[], verifier?: number }) {
+async function rig (options: { outcome: NameOutcome, answer: string, direct?: readonly string[], directFails?: Error, verifier?: number }) {
   const router = new NameRouter()
   router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const lookups: Array<{ host: string, about: LookupAbout | undefined }> = []
@@ -44,7 +44,11 @@ async function rig (options: { outcome: NameOutcome, answer: string, direct?: re
     systemAnswer: async () => options.answer,
     lookup: async (host: string, _via: ProxyEntry, about?: LookupAbout) => { lookups.push({ host, about }); return { addresses: [PUBLIC] } },
     drop: () => {},
-    lookupDirect: async (host) => { directLookups.push(host); return options.direct ?? [] },
+    lookupDirect: async (host) => {
+      directLookups.push(host)
+      if (options.directFails !== undefined) throw options.directFails
+      return options.direct ?? []
+    },
     failures: createRelayFailures(),
     integration: { open: integration, counts, pace: DIRECT_ROUTE, asks: createAskLimit(), router }
   }
@@ -107,17 +111,40 @@ describe('a host on the integration path', () => {
     expect(counts.reading()).toMatchObject({ engine: 1 })
   })
 
-  it('keeps an engine answer\'s direct lookup to addresses a front may dial, and hands a name no such address was found for to the verifier, which answers it', async () => {
+  // Chromium's own resolution says one of three things about a name the person's order sent to the engine, and only the first is "Nothing here": no such name (an empty answer), an answer
+  // of addresses Orivon cannot dial on from a front (Chromium's protection of the local network cannot see behind it), and a lookup that did not finish.
+  it('hands a name the direct lookup finds no such name for to the verifier, which answers it, and records content', async () => {
     const verifier = await startEcho('verifier')
-    const { open, directLookups, counts, router } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '192.168.1.5'], verifier: verifier.port })
+    const { open, directLookups, counts, router } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: [], verifier: verifier.port })
     keep(await open(targetOf()))
     expect(directLookups).toEqual([NAME])
     expect(counts.reading()).toMatchObject({ engine: 0, content: 1, refused: 0 })
     expect(router.decisionOf(NAME, undefined)).toBe('content')
   })
 
-  it('refuses a name the engine cannot find when no verifier listens, as a front refuses what it cannot carry, and never dials the addresses it was told', async () => {
-    const { open, counts } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '192.168.1.5'] })
+  it('refuses 403 a name the direct lookup answers with addresses a front may not dial, dials none of them, and neither hands it to the verifier nor records it', async () => {
+    const verifier = await startEcho('verifier')
+    const { open, directLookups, counts, router } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '192.168.1.5'], verifier: verifier.port })
+    const error = await open(targetOf()).then(() => undefined, (caught: unknown) => caught)
+    expect(error).toMatchObject({ status: 403, reason: NAME_NO_PUBLIC_ADDRESS })
+    expect(directLookups).toEqual([NAME])
+    expect(verifier.connections()).toBe(0)
+    expect(counts.reading()).toMatchObject({ engine: 0, content: 0, refused: 1, lastRefusal: 'no-public-address' })
+    expect(router.decisionOf(NAME, undefined)).toBeUndefined()
+  })
+
+  it('refuses 502 a name whose direct lookup failed, which is no proof the name does not exist, and neither hands it to the verifier nor records it', async () => {
+    const verifier = await startEcho('verifier')
+    const { open, counts, router } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', directFails: new Error('net::ERR_NAME_RESOLUTION_FAILED'), verifier: verifier.port })
+    const error = await open(targetOf()).then(() => undefined, (caught: unknown) => caught)
+    expect(error).toMatchObject({ status: 502 })
+    expect(verifier.connections()).toBe(0)
+    expect(counts.reading()).toMatchObject({ engine: 0, content: 0, refused: 1, lastRefusal: 'dial-failed' })
+    expect(router.decisionOf(NAME, undefined)).toBeUndefined()
+  })
+
+  it('refuses a name the direct lookup finds no such name for when no verifier listens, as a front refuses what it cannot carry', async () => {
+    const { open, counts } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: [] })
     const error = await open(targetOf()).then(() => undefined, (caught: unknown) => caught)
     expect(error).toMatchObject({ status: 403 })
     expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'no-listener' })

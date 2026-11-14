@@ -122,6 +122,12 @@ changes how a host is reached, never which path it takes.
   refuses integration-path hosts while ordinary sites keep working.
 - A lookup a page's WebRTC makes for a STUN or TURN server is made by Chromium's network context outside the proxy setting:
   how far such a name under an integration's domain reaches is measured and written into the security model.
+- A name the chain releases to the engine, in a group whose resolver sits above the engine (the group of every other name, or a delegated domain such as `.com`), is dialled by a front, which cannot apply Chromium's
+  rules for the local network. It dials only public addresses, so a name that resolves only to a private address (a split-horizon name of a company's network, `nas.home.arpa`) is refused
+  where the engine path would open it. *Provisional boundary of this build.* What would settle it is the owner's call on whether a name the chain sends to the engine may reach the local network.
+- The decision of a host is recorded once a dial has resolved, and a decision replaced by another kind closes what the sessions of its route kept open, since the partition stamp reads it for
+  every request and a connection kept open under the old kind would carry the new kind's marks to a server the old kind reached. A name is handed to the verifier as "Nothing here" only
+  when Chromium's resolver says there is no such name: an answer of private addresses is refused `403` and a lookup that did not finish `502`.
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.

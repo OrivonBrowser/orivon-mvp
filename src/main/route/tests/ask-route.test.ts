@@ -15,6 +15,10 @@ const hubs: RouteHub[] = []
 afterEach(async () => { for (const hub of hubs.splice(0)) await hub.dispose() })
 
 const fakeSession = (): RouteSession => ({ setProxy: async () => {}, closeAllConnections: async () => {} })
+const closing = (): RouteSession & { readonly closed: { count: number } } => {
+  const closed = { count: 0 }
+  return { closed, setProxy: async () => {}, closeAllConnections: async () => { closed.count += 1 } }
+}
 
 describe('the route a session\'s front asks on', () => {
   const asks = { route: 'nym' as const }
@@ -125,5 +129,52 @@ describe('the route controller\'s answer', () => {
     await controller.settled()
 
     expect(controller.askRouteOf(session)).toBeUndefined()
+  })
+
+  describe('closing the connections of one route', () => {
+    it("closes the sessions whose front asks on that route and no other: the host's own road, or one tunnel profile", async () => {
+      const { controller } = setup()
+      const own = closing()
+      const site = closing()
+      const nym = closing()
+      const proxy = closing()
+      controller.adopt(own)
+      await controller.prepare(SITE, site)
+      await controller.prepareSite(NYM_PROFILE_ORIGIN, nym)
+      await controller.prepareSite(PROXY_PROFILE_ORIGIN, proxy)
+
+      await controller.closeConnectionsOn('nym')
+      expect([own, site, nym, proxy].map((session) => session.closed.count)).toEqual([0, 0, 1, 0])
+
+      await controller.closeConnectionsOn(undefined)
+      expect([own, site, nym, proxy].map((session) => session.closed.count)).toEqual([1, 1, 1, 0])
+    })
+
+    it("leaves a routed app's session and a temporary session alone: their fronts file no decision", async () => {
+      const { controller } = setup({ routed: [APP] })
+      const app = closing()
+      const temporary = closing()
+      await controller.prepare(APP, app)
+      await controller.prepareTemporary(temporary, { port: 40000, username: 'u', secret: 's' }, 'nym')
+
+      await controller.closeConnectionsOn(undefined)
+      await controller.closeConnectionsOn('nym')
+      await controller.closeConnectionsOn('socks5')
+
+      expect(app.closed.count + temporary.closed.count).toBe(0)
+    })
+
+    it('does not let a session that fails to close keep the others open', async () => {
+      const { controller } = setup()
+      const broken = closing()
+      const second = closing()
+      ;(broken as { closeAllConnections: () => Promise<void> }).closeAllConnections = async () => { throw new Error('closed already') }
+      await controller.prepare(SITE, broken)
+      await controller.prepare(`${SITE}/other`, second)
+
+      await controller.closeConnectionsOn(undefined)
+
+      expect(second.closed.count).toBe(1)
+    })
   })
 })
