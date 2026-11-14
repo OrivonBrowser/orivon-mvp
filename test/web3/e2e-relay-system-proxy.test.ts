@@ -392,11 +392,11 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     expect(facts.on.tlsHosts).toContain(APP_HOST)
   })
 
-  it('opens a .eth name with the proxy seeing nothing, and sends a host the system\'s exceptions list direct', () => {
+  it('opens a .eth name through the relay with the proxy seeing nothing, and sends a host the system\'s exceptions list direct', () => {
     expect(facts.on.eth.result, JSON.stringify(facts.on.eth)).toBe('page')
     expect(verifierNames(facts.on.seen)).toEqual([])
     expect(facts.on.ethSeen, 'what the proxy was asked while the name opened').toEqual([])
-    for (const kind of Object.keys(facts.on.ethSessions)) expect(facts.on.ethSessions[kind], `${kind} session, .eth`).toBe('DIRECT')
+    for (const kind of Object.keys(facts.on.ethSessions)) expect(facts.on.ethSessions[kind], `${kind} session, .eth: the relay's listener, never DIRECT and never the computer's proxy`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
     expect(facts.on.excepted.result, JSON.stringify(facts.on.excepted)).toBe('page')
     expect(facts.on.directHosts.length).toBeGreaterThan(0)
     expect(facts.on.seen.filter((line) => line.includes(EXCEPTED))).toEqual([])
