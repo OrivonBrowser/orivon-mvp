@@ -99,7 +99,7 @@ describe('a website whose record names a server', () => {
   })
 
   it('does not load an http record by name while a proxy applies or the whole browser is on the tunnel, and loads one that is an address', async () => {
-    const front = { port: 9, username: 'u', password: 'p' }
+    const front = { port: 9 }
     for (const overrides of [{}, { front }] as const) {
       const spied = deps()
       const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' }, 'rebind.eth': { 'content.http': 'http://192-168-1-1.nip.io/' }, 'bare.eth': { 'content.http': `http://${PUBLIC}/` } }, spied, { ccipDirect: false, ...overrides })

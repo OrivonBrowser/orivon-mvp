@@ -56,7 +56,7 @@ export async function tunnelFront (routes: RouteService | undefined): Promise<No
   // `app.setProxy` reaches a utility process's requests, which cannot be seen from here but through this answer: a host that would fetch around the tunnel is not started.
   const answer = await app.resolveProxy('https://example.com/')
   if (!answersFront(answer, front.port)) throw new RefusedToStart('the tunnel is on for the whole browser, but the requests the verifier makes were not pointed at it, so the verifier stays off')
-  return { port: front.port, username: front.username, password: front.secret }
+  return { port: front.port }
 }
 
 /**

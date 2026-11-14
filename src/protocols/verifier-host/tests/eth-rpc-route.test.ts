@@ -88,7 +88,7 @@ describe('the light client a read goes through', () => {
     const front = vi.fn(async () => new Response('{}'))
     const outside = vi.fn(async () => new Response('{}'))
     const { deps, clients } = world({ fetch: front, outside: { send: outside, resolveHost: async () => ['93.184.216.34'] } })
-    const host = await startHost(config({ front: { port: 1, username: 'u', password: 'p' }, ethereumOutside: true }), deps)
+    const host = await startHost(config({ front: { port: 1 }, ethereumOutside: true }), deps)
     running.push(host)
     expect(clients.started, 'the reads client waits for the first read').toEqual([undefined])
     expect(await balance(host)).toBe('0x4')
@@ -100,7 +100,7 @@ describe('the light client a read goes through', () => {
 
   it('stays the shared one for every other website where the host has no way outside the tunnel to begin with', async () => {
     const { deps, clients } = world()
-    const host = await startHost(config({ front: { port: 1, username: 'u', password: 'p' }, ethereumOutside: true }), deps)
+    const host = await startHost(config({ front: { port: 1 }, ethereumOutside: true }), deps)
     running.push(host)
     expect(await balance(host)).toBe('0x1')
     expect(clients.asked).toEqual({ direct: 1 })

@@ -372,13 +372,13 @@ describe('the light client of a tunnel-profile website', () => {
     await get(direct.port, 'unknown.eth', true)
     expect(waits).toEqual([{ route: undefined, wait: DIRECT_PACE.syncWaitMs, startAfter: 0, hedge: DIRECT_PACE.rpcHedgeMs }, { route: 'nym', wait: TUNNEL_PACE.syncWaitMs, startAfter: 0, hedge: TUNNEL_PACE.rpcHedgeMs }])
     waits.length = 0
-    const through = await startHost(config({ lightClient: CONFIG, front: { port: 1, username: 'u', password: 'p' } }), deps({ startLightClient: record }))
+    const through = await startHost(config({ lightClient: CONFIG, front: { port: 1 } }), deps({ startLightClient: record }))
     running.push(through)
     expect(waits).toEqual([{ route: undefined, wait: TUNNEL_PACE.syncWaitMs, startAfter: TUNNEL_PACE.lightClientStartAfterMs, hedge: TUNNEL_PACE.rpcHedgeMs }])
   })
 
   describe('when the light client runs outside the tunnel', () => {
-    const FRONT = { port: 1, username: 'u', password: 'p' }
+    const FRONT = { port: 1 }
     const quiet = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'x') } } })
 
     it('leaves through the outside fetch while the whole browser is on the tunnel, never the front, and syncs at the direct pace', async () => {
@@ -427,7 +427,7 @@ describe('the light client of a tunnel-profile website', () => {
       localEndpoints: ['http://192.168.1.20:8545/rpc/FAKE-KEY-0123456789', 'http://127.0.0.1:5052'],
       ownServers: { execution: true, consensus: true }
     }
-    const FRONT = { port: 1, username: 'u', password: 'p' }
+    const FRONT = { port: 1 }
     const quiet = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'x') } } })
     const local: string[] = []
     const localFetch = async (url: string): Promise<Response> => { local.push(url); return new Response('{}') }

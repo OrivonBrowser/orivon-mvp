@@ -83,7 +83,7 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
 
   it('lists it for the first load while the whole browser is on the tunnel, and for no load after', async () => {
     const spied = deps()
-    const host = await startHost(config({ front: { port: 1, username: 'u', password: 'p' } }), spied)
+    const host = await startHost(config({ front: { port: 1 } }), spied)
     running.push(host)
     expect(await load(host.port, 'first.eth', undefined)).toBe(200)
     expect(await load(host.port, 'second.eth', undefined)).toBe(200)

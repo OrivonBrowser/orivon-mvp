@@ -15,7 +15,7 @@ import type { EthTestSeam } from '../test-seam.js'
 import type { VerifierStore } from '../verifier-store.js'
 
 vi.mock('../host-proxy.js', () => ({
-  tunnelFront: vi.fn(async (): Promise<{ port: number, username: string, password: string } | undefined> => undefined),
+  tunnelFront: vi.fn(async (): Promise<{ port: number } | undefined> => undefined),
   unproxiedGatewaysFor: async () => [],
   ccipDirectFor: async () => false,
   recordHttpDirectFor: vi.fn(async () => false),
@@ -75,6 +75,7 @@ describe('buildHostConfig', () => {
     routesOf: () => undefined,
     nameResolvers: () => [],
     namePaths: () => ({ integration: ['orivon'], engine: [], other: 'engine' }),
+    requestsCarried: () => false,
     protocolSchemes: () => [],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
     ethServers: new EthServersSource(),
@@ -100,7 +101,7 @@ describe('buildHostConfig', () => {
     vi.mocked(recordHttpDirectFor).mockResolvedValue(true)
     expect((await buildHostConfig(inputs('node'))).recordHttpDirect).toBe(true)
     expect(recordHttpDirectFor).toHaveBeenLastCalledWith(false)
-    vi.mocked(tunnelFront).mockResolvedValue({ port: 1, username: 'u', password: 'p' })
+    vi.mocked(tunnelFront).mockResolvedValue({ port: 1 })
     expect((await buildHostConfig(inputs('node'))).recordHttpDirect, 'through the tunnel nothing is dialled around it').toBeUndefined()
     vi.mocked(tunnelFront).mockResolvedValue(undefined)
     vi.mocked(ethTestSeam).mockReturnValue(seam())
@@ -117,6 +118,13 @@ describe('buildHostConfig', () => {
     const namePaths = vi.fn(() => paths)
     expect((await buildHostConfig({ ...inputs('node'), namePaths })).namePaths).toEqual(paths)
     expect(namePaths).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells the host its requests leave by a front that decides a name only while they do, read once for each start', async () => {
+    const requestsCarried = vi.fn(() => true)
+    expect((await buildHostConfig({ ...inputs('node'), requestsCarried })).requestsCarried).toBe(true)
+    expect(requestsCarried).toHaveBeenCalledTimes(1)
+    expect(await buildHostConfig(inputs('node'))).not.toHaveProperty('requestsCarried')
   })
 
   it('hands the host the installed name resolvers as main lists them, read once for each start', async () => {
