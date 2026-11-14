@@ -263,8 +263,14 @@ it('[app:ethereum-send-calls-runs-as-a-series] answers a status only to the orig
   expect(await request(where, 'wallet_showCallsStatus', [given])).toEqual(refused(4200))
   expect(await request(where, 'wallet_getCallsStatus', ['0x00'])).toEqual(refused(5730))
 
-  // Another origin, connected as well, is told the batch is not known, whether it asks by the site's id or by the one the browser gave.
+  // Another origin that holds the series group itself, having sent a batch of its own, is told the batch is not known, whether it asks by the site's id or by the one the
+  // browser gave: the browser's own record answers its owner alone.
   const other = await dapp()
+  const sendingOther = viemOf(other).sendCalls({ calls: [{ to: TARGET as Address, data: dataOf(4, 4) }] })
+  await answerAndRead(app, 'Allow on this site')
+  await pressConfirm(await waitConfirm(app))
+  const { id: foreign } = await sendingOther
+  expect(await viemOf(other).waitForCallsStatus({ id: foreign, pollingInterval: 1000, timeout: 90_000 })).toMatchObject({ statusCode: 200 })
   for (const id of ['order-7', given]) expect(await request(other, 'wallet_getCallsStatus', [id]), id).toEqual(refused(5730))
   expect(await request(other, 'wallet_showCallsStatus', [given])).toEqual(refused(5730))
 }, QA_TEST_TIMEOUT_MS * 2)
