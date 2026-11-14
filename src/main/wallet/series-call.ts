@@ -35,7 +35,7 @@ async function startSeries (deps: WalletProvidersDeps, context: ProviderContext,
   // One series at a time sends from an address: its nonces follow one another from the next one, and a second would sign the ones the first still holds.
   if (store.holds(session.text)) throw addressInTheWay()
   const place = async (member: readonly unknown[]) => await placeTransaction(placingOf(deps), { session, context, net, args: member, sendsLater: true })
-  const signed = await signSeries(deps.flow, { session, context, crypto, net, ask: asked, place })
+  const signed = await signSeries(deps.flow, { session, context, crypto, net, ask: asked, place, caller: parties.caller, ...(deps.nameCalls === undefined ? {} : { nameCalls: deps.nameCalls }) })
   const wire = deps.reads.series(parties)
   // What the person confirmed is read here and not before, once every signature is made: a grant that cannot be read is not held, so the series stops at its first step rather
   // than send for a site that may have lost its permission. One that ended with the site's last page does not stop it; one the person removed does (`series-grant.ts`).

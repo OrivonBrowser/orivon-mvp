@@ -1,104 +1,18 @@
 import { createHash } from 'node:crypto'
 import { hexToBytes } from '@noble/hashes/utils.js'
-import { encodeAbiParameters, encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
+import { encodeFunctionData, parseAbi, toFunctionSelector } from 'viem'
 import { describe, expect, it } from 'vitest'
-import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import type { NameCallContract } from '../../../contracts/index.js'
 import { canonicalJson } from '../../../standards/canonical-json.js'
-import type { MixProvider } from '../../../trust/score-mix.js'
-import type { ProvenRead, ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
+import type { ProvenReadOptions } from '../../standards/builtin-providers/eth-net.js'
 import { needsTwoPresses } from '../../shell/confirm-sheet/confirm-spec.js'
-import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { HOLDER, IMPLEMENTATION, NAMESPACE, OTHER, REGISTRY, SIGNATURES, describing, nodeOver, plain, resolverOf } from '../../integrations/tests/name-call-world.js'
+import { HOLDER, IMPLEMENTATION, NAMESPACE, OTHER, REGISTRY, SIGNATURES, describing, plain, resolverOf } from '../../integrations/tests/name-call-world.js'
 import type { Deployed } from '../../integrations/tests/name-call-world.js'
-import { ORIGIN, installed, seeded } from '../../integrations/tests/support.js'
+import { installed, seeded } from '../../integrations/tests/support.js'
 import { createNameCalls, nameCallHashOf } from '../name-call-context.js'
-import type { NameCallDeps } from '../name-call-context.js'
+import { claimData, confirming, FIRST, held, HELD_BY, HOLDER_SELECTOR, id, nameCallLines, PRINCIPAL, SECOND, setTextData, UNKNOWN, worldOf } from './name-call-sheet-support.js'
+import type { WorldOptions } from './name-call-sheet-support.js'
 import { nextSheet, SITE, walletFixture } from './wallet-fixture.js'
-import type { FixtureOptions, WalletFixture } from './wallet-fixture.js'
-
-const FIRST = 'Attila'
-const SECOND = 'Kann'
-const PRINCIPAL = integrationPrincipal(ORIGIN, 'demo') ?? ''
-const HELD_BY = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
-const id = (address: string): string => `caip10:eip155:1:${address}`
-const held = plain()
-
-const labelOf = (label: string): `0x${string}` => `0x${Buffer.from(label).toString('hex').padEnd(64, '0')}`
-const claimData = (label: string): Uint8Array => hexToBytes(encodeFunctionData({ abi: parseAbi(['function claim(bytes32 name)']), args: [labelOf(label)] } as never).slice(2))
-const setTextData = (label: string, key: string, value: string): Uint8Array =>
-  hexToBytes(encodeFunctionData({ abi: parseAbi(['function setText(bytes32 name, string key, string value)']), args: [labelOf(label), key, value] } as never).slice(2))
-const addressWord = (address: string): Uint8Array => hexToBytes(`${'00'.repeat(12)}${address.slice(2)}`)
-const stringAnswer = (text: string): Uint8Array => hexToBytes(encodeAbiParameters([{ type: 'string' }], [text]).slice(2))
-
-/** What the person's node does: the world's code and slots, and the answer of each view the declaration reads. */
-interface Node {
-  readonly chain: NameCallDeps['chain']
-  readonly asked: Array<{ readonly fn: string, readonly to: string, readonly data: string, readonly options: ProvenReadOptions }>
-}
-
-interface NodeOptions {
-  readonly world?: Readonly<Record<string, Deployed>>
-  readonly proven?: boolean
-  readonly holder?: string
-  readonly text?: string
-  readonly deadlineMs?: number
-  /** Answers nothing, ever: the node is out of reach. */
-  readonly silent?: boolean
-  /** Answers every read with a refusal: the person's node has no verified answer to give. */
-  readonly refusing?: boolean
-}
-
-function nodeWith (options: NodeOptions = {}): Node {
-  const base = nodeOver(options.world ?? { [REGISTRY]: held }, options.proven ?? true)
-  const asked: Node['asked'] = []
-  const provenRead = async (fn: string, args: readonly unknown[], over: ProvenReadOptions): Promise<ProvenRead> => {
-    const transaction = fn === 'call' ? args[0] as { to: string, data: Uint8Array } : undefined
-    asked.push({ fn, to: String(transaction?.to ?? args[0]), data: transaction === undefined ? '' : Buffer.from(transaction.data).toString('hex'), options: over })
-    if (options.silent === true) return await new Promise<ProvenRead>(() => {})
-    if (options.refusing === true) throw new Error('no provider can answer this call now')
-    if (transaction === undefined) return await base.read(fn, args, over)
-    const selector = Buffer.from(transaction.data.subarray(0, 4)).toString('hex')
-    const value = selector === HOLDER_SELECTOR ? addressWord(options.holder ?? `0x${'00'.repeat(20)}`) : stringAnswer(options.text ?? '')
-    return { value: { data: value, revert: null, offchainLookup: null }, proven: options.proven ?? true, block: 100 }
-  }
-  return { asked, chain: { provenRead, ...(options.deadlineMs === undefined ? {} : { deadlineMs: options.deadlineMs }) } }
-}
-
-const HOLDER_SELECTOR = ((): string => {
-  const data = encodeFunctionData({ abi: parseAbi(['function holderOf(bytes32 name)']), args: [labelOf('x')] } as never)
-  return data.slice(2, 10)
-})()
-
-interface World {
-  readonly fixture: WalletFixture
-  readonly node: Node
-  readonly hash: string
-}
-
-interface WorldOptions extends NodeOptions {
-  readonly entries?: readonly IntegrationEntry[]
-  readonly contract?: NameCallContract
-  readonly providers?: (hash: string) => readonly MixProvider[]
-  readonly answerer?: string | undefined
-  readonly revoked?: boolean
-  readonly options?: FixtureOptions
-}
-
-/** A wallet whose person installed a name resolver that declares the contract `REGISTRY`, with the providers' say of it. */
-async function worldOf (over: WorldOptions = {}): Promise<World> {
-  const contract = over.contract ?? describing(held)
-  const entries = over.entries ?? seeded(installed(resolverOf([contract]), NAMESPACE))
-  const node = nodeWith(over)
-  const hash = nameCallHashOf(contract)
-  const nameCalls = createNameCalls({ entries: () => entries, revoked: () => over.revoked === true, answerer: () => 'answerer' in over ? over.answerer : PRINCIPAL, chain: node.chain })
-  const fixture = await walletFixture({ nameCalls, ...over.options })
-  fixture.scores.set(id(REGISTRY), 3)
-  fixture.voices.set(id(REGISTRY), (over.providers ?? ((each) => [confirming(FIRST, each)]))(hash))
-  return { fixture, node, hash }
-}
-
-const confirming = (name: string, hash: string | undefined, first = true): MixProvider => ({ name, first, says: { level: 3 }, ...(hash === undefined ? {} : { nameCalls: [hash] }) })
+import type { WalletFixture } from './wallet-fixture.js'
 
 const transaction = (data: Uint8Array, value?: string): { to: string, data: Uint8Array, value?: string } => ({ to: REGISTRY, data, ...(value === undefined ? {} : { value }) })
 
@@ -109,9 +23,7 @@ async function sheetOf (fixture: WalletFixture, data: Uint8Array, value?: string
   return (await nextSheet(fixture)).spec
 }
 
-const nameCallLines = (fixture: WalletFixture): string[] => fixture.said.filter((line) => line.startsWith('[wallet] name call'))
 const rowOf = (spec: Awaited<ReturnType<typeof sheetOf>>, label: string) => spec.facts.rows.find((row) => row.label === label)
-const UNKNOWN = /^Contract call \(unknown function 0x[0-9a-f]{8}\)$/
 
 describe('the sheet of a call to a contract a name system declared', () => {
   it('reads a confirmed call in the browser\'s words: the name, what it holds now by the browser\'s own proven read, and the shell\'s row naming who described it and who checked', async () => {

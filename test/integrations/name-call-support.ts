@@ -108,18 +108,82 @@ async function drawn (app: ElectronApplication, opened: { readonly site: AppServ
   return { ...read, dangers }
 }
 
+/** The file of a provider's `operation` subject that answers for `contract`. */
+const operationPath = (contract: string): string => `/score/operation/${bucketOf(subject(contract))}.json`
+
+/** Waits until every provider has been asked about `contract`, after a call to it of a function no declaration names: see `SheetRig.providers`. */
+async function warmed (app: ElectronApplication, opened: { readonly site: AppServer, readonly view: Page }, providers: NonNullable<SheetRig['providers']>, contract: string): Promise<void> {
+  const path = operationPath(contract)
+  const times = (provider: Pick<Provider, 'asked'>): number => provider.asked.filter((asked) => asked === path).length
+  const seen = providers.map(times)
+  await drawn(app, opened, contract, UNDECLARED_CALL)
+  expect(await waitFor(() => providers.every((provider, at) => times(provider) > seen[at]!), 20_000), 'every provider was asked about the contract').toBe(true)
+}
+
 /** What the sheet of the call says, read as the person sees it, and then rejected: the page is answered `denied`. */
 export async function sheetOf ({ app, chrome, servers, providers }: SheetRig, id: string, to: string, data: string, value?: string): Promise<CallSheet> {
   const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }])
   servers.push(opened.site)
-  if (providers !== undefined) {
-    const path = `/score/operation/${bucketOf(subject(to))}.json`
-    const times = (provider: Pick<Provider, 'asked'>): number => provider.asked.filter((asked) => asked === path).length
-    const seen = providers.map(times)
-    await drawn(app, opened, to, UNDECLARED_CALL)
-    expect(await waitFor(() => providers.every((provider, at) => times(provider) > seen[at]!), 20_000), 'every provider was asked about the contract').toBe(true)
-  }
+  if (providers !== undefined) await warmed(app, opened, providers, to)
   return await drawn(app, opened, to, data, value)
+}
+
+/** One transaction of a series as the site asks for it. */
+export interface SeriesAsk {
+  readonly to: string
+  readonly data?: string
+  readonly value?: string
+  readonly gas?: number
+}
+
+/** One step of a series sheet, read as the person sees it. */
+export interface StepSheet {
+  readonly headline: string
+  readonly chips: string[]
+  /** The chips the step draws as a danger. */
+  readonly dangers: string[]
+  /** The rows the shell wrote, and the rows that came from the request, each as "label: value". */
+  readonly shellRows: string[]
+  readonly payloadRows: string[]
+}
+
+export interface SeriesSheet extends ConfirmText {
+  readonly steps: StepSheet[]
+}
+
+const stepsOf = async (sheet: Page): Promise<StepSheet[]> => await sheet.evaluate(() => {
+  const rows = (item: Element, selector: string): string[] => Array.from(item.querySelectorAll(`${selector} dt`), (dt) => `${dt.textContent ?? ''}: ${dt.nextElementSibling?.textContent ?? ''}`)
+  const texts = (item: Element, selector: string): string[] => Array.from(item.querySelectorAll(selector), (chip) => (chip.textContent ?? '').trim())
+  return Array.from(document.querySelectorAll('.cs-sstep'), (item) => ({
+    headline: (item.querySelector('.cs-sstep-headline')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
+    chips: texts(item, '.cs-chip'),
+    dangers: texts(item, '.cs-chip.danger'),
+    shellRows: rows(item, 'dl.cs-rows:not(.cs-payload-rows)'),
+    payloadRows: rows(item, '.cs-payload-rows')
+  }))
+})
+
+/**
+ * The one sheet a site's series draws, each step read as the person sees it, and then rejected: the page is answered `denied`. With providers given,
+ * every contract a step calls is first asked about, as `sheetOf` does for one.
+ */
+export async function seriesSheetOf ({ app, chrome, servers, providers }: SheetRig, id: string, steps: readonly SeriesAsk[]): Promise<SeriesSheet> {
+  const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign', 'series'] }])
+  servers.push(opened.site)
+  if (providers !== undefined) {
+    // Contracts whose rating is in one file are asked about together, so one call to each file is enough: a second would never be asked again.
+    const byFile = new Map(steps.filter((step) => step.data !== undefined).map((step) => [operationPath(step.to), step.to]))
+    for (const contract of byFile.values()) await warmed(app, opened, providers, contract)
+  }
+  const asked = steps.map((step) => ({ to: step.to, gas: step.gas ?? 100_000, ...(step.value === undefined ? {} : { value: step.value }), ...(step.data === undefined ? {} : { data: { $hex: step.data } }) }))
+  const pending = runCode(opened.site, opened.view, 'ETH_0_1', [{ fn: 'sendSeries', args: [{ chainId: 1, steps: asked }] }], { groups: ['series'] })
+  const sheet = await waitConfirm(app)
+  const read = await readConfirm(sheet)
+  const inSheet = await stepsOf(sheet)
+  await pressReject(sheet)
+  expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
+  expect((await pending).steps).toEqual([{ ok: false, code: 'denied' }])
+  return { ...read, steps: inSheet }
 }
 
 /** The lines the browser's log holds about name calls so far, from the words every one starts with. */
