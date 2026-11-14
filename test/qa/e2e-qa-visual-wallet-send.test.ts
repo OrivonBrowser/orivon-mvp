@@ -62,28 +62,28 @@ it('orivon://wallet/send draws the empty form, an installed resolver\'s answer, 
           await lookUp(wallet, 'shop.fixturens')
           await wallet.mouse.move(1270, 20)
           await state(check, app, `wallet-send-installed-answer-${scheme}`, {
-            expected: `orivon://wallet at /send with ${SIDEBAR}. The form shows "0.01" in the "Amount" box and "shop.fixturens" in the "To" box. Under "To" stands one framed card: "Name" with "shop.fixturens" in bold, "Account" with the account in full (0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed) in monospace and a small "Copy" button beside it, and "Answered by" with "Fixture names (a name resolver you installed)". Under the rows an orange sentence "Not proven. Fixture names, a name resolver you installed, answered, and Orivon cannot check its answer." and no caution box. The button "Continue" under the card is filled indigo and enabled. The card's labels sit in a grey column, its values share one left edge, the words are whole and nothing overlaps.`,
+            expected: `orivon://wallet at /send with ${SIDEBAR}. The form shows "0.01" in the "Amount" box and "shop.fixturens" in the "To" box, which has the indigo outline of a focused field. Under "To" stands one framed card: "Name" with "shop.fixturens" in bold, "Account" with the account in full (0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed) in monospace and a small "Copy" button beside it, and "Answered by" with "Fixture names (a name resolver you installed)". Under the rows a sentence in orange-brown (light) or orange (dark), "Not proven. Fixture names, a name resolver you installed, answered, and Orivon cannot check its answer.", and no caution box. The button "Continue" under the card is filled indigo and enabled. The card's labels sit in a grey column, its values share one left edge, the words are whole and nothing overlaps.`,
             action: 'Typed 0.01 as the amount and the name of the installed resolver as the recipient, and pressed Enter.'
           })
 
           await lookUp(wallet, 'pay.eth')
           await wallet.mouse.move(1270, 20)
           await state(check, app, `wallet-send-eth-answer-${scheme}`, {
-            expected: `orivon://wallet at /send with ${SIDEBAR}. The "To" box holds "pay.eth". The card under it shows "Name" with "pay.eth" in bold, "Account" with 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 in full in monospace and a small "Copy" button, and "Answered by" with "fixture (Orivon's ENS)". Under the rows an orange sentence "Not proven. Orivon's ENS read it from fixture without the light client." The enabled filled button "Continue" is under the card. Nothing overlaps or is cut.`,
+            expected: `orivon://wallet at /send with ${SIDEBAR}. The "To" box holds "pay.eth" with the indigo outline of a focused field. The card under it shows "Name" with "pay.eth" in bold, "Account" with 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 in full in monospace and a small "Copy" button, and "Answered by" with "fixture (Orivon's ENS)". Under the rows a sentence in orange-brown (light) or orange (dark), "Not proven. Orivon's ENS read it from fixture without the light client." The enabled filled button "Continue" is under the card. Nothing overlaps or is cut.`,
             action: 'Looked up pay.eth, a name of Orivon\'s own ENS in the test build, with the amount 0.01 still typed.'
           })
 
           await lookUp(wallet, 'nobody.eth')
           await wallet.mouse.move(1270, 20)
           await state(check, app, `wallet-send-no-account-${scheme}`, {
-            expected: `orivon://wallet at /send with ${SIDEBAR}. The "To" box holds "nobody.eth", and under it, where the card was, one red sentence "nobody.eth has no Ethereum account, so nothing can be sent to it." No card is drawn. The button "Continue" is dimmed. The red sentence is whole and sits under the "To" box with the same left edge.`,
+            expected: `orivon://wallet at /send with ${SIDEBAR}. The "To" box holds "nobody.eth" with the indigo outline of a focused field, and under it, where the card was, one red sentence "nobody.eth has no Ethereum account, so nothing can be sent to it." No card is drawn. The button "Continue" is dimmed. The red sentence is whole and sits under the "To" box with the same left edge.`,
             action: 'Looked up nobody.eth, a name that holds a Bitcoin account and no Ethereum account.'
           })
 
           await lookUp(wallet, WRONG_CHECKSUM)
           await wallet.mouse.move(1270, 20)
           await state(check, app, `wallet-send-bad-checksum-${scheme}`, {
-            expected: `orivon://wallet at /send with ${SIDEBAR}. The "To" box holds the address 0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045, and under it one red sentence "This address has a mistake in its capital letters (its checksum), so it may be mistyped. Check it, or paste it again." No card is drawn and the address is not repeated in the sentence. The button "Continue" is dimmed. The sentence is whole and nothing overlaps.`,
+            expected: `orivon://wallet at /send with ${SIDEBAR}. The "To" box holds the address 0xD8dA6BF26964aF9D7eEd9e03E53415D37aA96045 with the indigo outline of a focused field, and under it one red sentence "This address has a mistake in its capital letters (its checksum), so it may be mistyped. Check it, or paste it again." No card is drawn and the address is not repeated in the sentence. The button "Continue" is dimmed. The sentence is whole and nothing overlaps.`,
             action: 'Typed an address whose capital letters do not match its checksum.'
           })
 
@@ -93,7 +93,7 @@ it('orivon://wallet/send draws the empty form, an installed resolver\'s answer, 
           await settledSheet(sheet)
           check('the sheet names the wallet as the one that asks and the name and account it pays', (await textOf(sheet, '.cs-asker')).includes('Your wallet') && (await textOf(sheet, '.cs')).includes('Paid to'))
           await state(check, app, `wallet-send-payment-sheet-${scheme}`, {
-            expected: 'The wallet page at /send is dimmed under a translucent wash that stops at the address bar and the tab strip, with one payment sheet centred on it. Header: "Your wallet" as the one that asks, the line "asks you to send 0.01 ETH". Under it the facts strip: "Amount" with "0.01 ETH", "Paid to" with "pay.eth", "Account" with 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 in full, "Answered by" with "fixture" and a kind in brackets or no kind, and "Proof" with "Not proven: the answer is the word of whoever answered", and an orange chip "Name answer not proven". Under the facts a list of routes of a direct transfer. At the foot "Cancel" and the accent-coloured "Pay" button. Nothing overlaps, no row is cut off, the sheet has no scrollbar.',
+            expected: 'The wallet page at /send is dimmed under a translucent wash that stops at the address bar and the tab strip, with one payment sheet centred on it, wider than the form. Header: "Your wallet" as the one that asks, with "Operation not rated" at the right, and the line "asks you to send 0.01 ETH". Under it one card with an accent edge: "Send 0.01 ETH" with a "Medium risk" pill at the right, an orange pill "Name answer not proven", and the facts "Amount" 0.01 ETH, "Paid to" pay.eth, "Account" 0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045 in full, "Answered by" fixture and "Proof" "Not proven: the answer is the word of whoever answered". Under the card one selected route "1 Main account ETH (Ethereum) -> 0xd8dA..6045 not rated fee 0.0000315 ETH about 1 min" with a "1 step" pill. At the foot "Details", the grey line "Pay does not sign: each step asks for its own signature.", "Cancel" and the accent-coloured "Pay with 1". Under the wash, the page shows the dimmed Continue and the line "Waiting for your answer in the payment sheet.". Nothing overlaps, no row is cut off, the sheet has no scrollbar.',
             action: 'Looked up pay.eth, pressed Continue with 0.01 ETH and waited out the sheet\'s guard.',
             audit: { pages: [sheet], verticalScroll: 'forbid' }
           })
