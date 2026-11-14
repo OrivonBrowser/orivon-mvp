@@ -9,6 +9,7 @@ import type { Socket as DgramSocket } from 'node:dgram'
 import { createServer, isIPv6 } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { SocksClient } from 'socks'
+import { DnsError } from './dns.js'
 import { AcquireError, StallError } from './instances.js'
 import type { Lease, TcpStream, UdpChannel } from './instances.js'
 import { USER_NAME } from './protocol.js'
@@ -21,8 +22,10 @@ const METHOD_NONE_ACCEPTABLE = 0xff
 const COMMAND_CONNECT = 0x01
 const COMMAND_ASSOCIATE = 0x03
 const REPLY_OK = 0x00
+const REPLY_FAILURE = 0x01
 const REPLY_NOT_ALLOWED = 0x02
 const REPLY_HOST_UNREACHABLE = 0x04
+const REPLY_TTL_EXPIRED = 0x06
 const REPLY_COMMAND_NOT_SUPPORTED = 0x07
 const REPLY_ADDRESS_NOT_SUPPORTED = 0x08
 
@@ -202,6 +205,15 @@ async function openStream (lease: Lease, destination: Destination, ms: number): 
   }
 }
 
+/**
+ * What a client is told of a stream that did not open. Host unreachable is the one reply that says the name has no address, and a client may act on it as on a name that does not exist, so
+ * it is given for that alone; a stream that never opened is a time that expired, and anything else (a resolver that failed, a destination that refused, a tunnel that broke) a failure.
+ */
+function replyToFailedOpen (error: unknown): number {
+  if (error instanceof StallError) return REPLY_TTL_EXPIRED
+  return error instanceof DnsError && error.kind === 'no-such-name' ? REPLY_HOST_UNREACHABLE : REPLY_FAILURE
+}
+
 async function connect (socket: Socket, request: Request, lease: Lease, limits: { connectTimeoutMs: number, halfCloseGraceMs: number }): Promise<void> {
   let stream: TcpStream
   const began = Date.now()
@@ -210,7 +222,7 @@ async function connect (socket: Socket, request: Request, lease: Lease, limits: 
   } catch (error) {
     lease.report(error instanceof StallError ? 'stalled' : 'refused', began)
     lease.release()
-    socket.end(reply(REPLY_HOST_UNREACHABLE))
+    socket.end(reply(replyToFailedOpen(error)))
     return
   }
   lease.report('opened')

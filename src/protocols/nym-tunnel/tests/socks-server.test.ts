@@ -3,6 +3,7 @@ import type { AddressInfo, Server, Socket } from 'node:net'
 import { createSocket } from 'node:dgram'
 import { afterEach, describe, expect, it } from 'vitest'
 import { SocksClient } from 'socks'
+import { DnsError } from '../dns.js'
 import { AcquireError, StallError } from '../instances.js'
 import type { Lease, TcpStream, Tunnel, UdpChannel } from '../instances.js'
 import { Reader, startSocksServer } from '../socks-server.js'
@@ -19,10 +20,11 @@ interface Recorder {
 }
 
 /** A tunnel that connects to an echo server on this computer whatever the name, and answers a datagram with the same bytes. */
-function fakeTunnel (echoPort: number, record: Recorder, options: { failConnect?: boolean, stallConnect?: boolean } = {}): Tunnel {
+function fakeTunnel (echoPort: number, record: Recorder, options: { failConnect?: boolean, stallConnect?: boolean, lookup?: DnsError } = {}): Tunnel {
   return {
     connectTcp: async (host, port) => {
       record.tcp.push(`${host}:${String(port)}`)
+      if (options.lookup !== undefined) throw options.lookup
       if (options.failConnect === true) throw new Error('no route')
       if (options.stallConnect === true) throw new StallError('no resolver answered')
       const socket: Socket = netConnect(echoPort, '127.0.0.1')
@@ -156,13 +158,25 @@ describe('the SOCKS5 server of the Nym tunnel', () => {
     expect(record.acquired).toEqual(['app-one'].slice(0, 0))
   })
 
-  it('answers a destination the tunnel cannot reach as unreachable, and gives the tunnel back', async () => {
+  it('answers a name no resolver knows as a host it cannot reach, and gives the tunnel back', async () => {
     const record = recorder()
     const echo = await echoServer()
-    const port = await start(async () => leaseOf(fakeTunnel(echo, record, { failConnect: true }), record), record)
-    await expect(SocksClient.createConnection({ proxy: proxyOf(port), command: 'connect', destination: { host: 'service.example', port: 80 } })).rejects.toThrow(/HostUnreachable/i)
+    const port = await start(async () => leaseOf(fakeTunnel(echo, record, { lookup: new DnsError('no-such-name', 'service.example does not exist') }), record), record)
+    await expect(SocksClient.createConnection({ proxy: proxyOf(port), command: 'connect', destination: { host: 'service.example', port: 80 } })).rejects.toThrow(/ - HostUnreachable$/)
     expect(record.released).toBe(1)
-    expect(record.outcomes, 'a destination that said no says nothing against the tunnel').toEqual(['refused'])
+    expect(record.outcomes, 'a name that does not exist says nothing against the tunnel').toEqual(['refused'])
+  })
+
+  it('answers every other failure of a stream as a failure, never as a host it cannot reach: only a missing name is that', async () => {
+    const echo = await echoServer()
+    for (const options of [{ failConnect: true }, { lookup: new DnsError('failed', 'the resolvers could not answer for service.example') }, { lookup: new DnsError('closed', 'the tunnel is closed') }]) {
+      const record = recorder()
+      const port = await start(async () => leaseOf(fakeTunnel(echo, record, options), record), record)
+      await expect(SocksClient.createConnection({ proxy: proxyOf(port), command: 'connect', destination: { host: 'service.example', port: 80 } })).rejects.toThrow(/ - Failure$/)
+      expect(record.released).toBe(1)
+      expect(record.outcomes, 'a destination that said no says nothing against the tunnel').toEqual(['refused'])
+      await socks?.close()
+    }
   })
 
   it('tells the tunnel when a stream opened, and when nothing answered', async () => {
@@ -175,17 +189,17 @@ describe('the SOCKS5 server of the Nym tunnel', () => {
     await socks?.close()
     const stalled = recorder()
     const stalledPort = await start(async () => leaseOf(fakeTunnel(echo, stalled, { stallConnect: true }), stalled), stalled)
-    await expect(SocksClient.createConnection({ proxy: proxyOf(stalledPort), command: 'connect', destination: { host: 'service.example', port: 80 } })).rejects.toThrow(/HostUnreachable/i)
+    await expect(SocksClient.createConnection({ proxy: proxyOf(stalledPort), command: 'connect', destination: { host: 'service.example', port: 80 } })).rejects.toThrow(/ - TTLExpired$/)
     expect(stalled.outcomes).toEqual(['stalled'])
   })
 
-  it('gives up on a stream that never opens, answers unreachable, and closes it should it open late', async () => {
+  it('gives up on a stream that never opens, answers that its time expired, and closes it should it open late', async () => {
     const record = recorder()
     let open: (stream: TcpStream) => void = () => {}
     const closed: string[] = []
     const hanging: Tunnel = { connectTcp: async () => await new Promise<TcpStream>((resolve) => { open = resolve }), bindUdp: async () => { throw new Error('no') }, disconnect: async () => {} }
     const port = await start(async () => leaseOf(hanging, record), record, { connectTimeoutMs: 150 })
-    await expect(SocksClient.createConnection({ proxy: proxyOf(port), command: 'connect', destination: { host: 'service.example', port: 80 } })).rejects.toThrow(/HostUnreachable/i)
+    await expect(SocksClient.createConnection({ proxy: proxyOf(port), command: 'connect', destination: { host: 'service.example', port: 80 } })).rejects.toThrow(/ - TTLExpired$/)
     expect(record.released).toBe(1)
     expect(record.outcomes).toEqual(['stalled'])
     open({ read: async () => null, write: async () => {}, close: async () => { closed.push('closed') } })

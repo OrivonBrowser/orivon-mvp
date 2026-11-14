@@ -145,11 +145,11 @@ describe('the server of a tunnel integration', () => {
     await expect(viaServer(first, ALICE, second.secret)).rejects.toBeDefined()
   })
 
-  it('answers a client whose stream the tunnel could not open as a host it cannot reach', async () => {
+  it('answers a client whose stream the tunnel could not open as a failure, never as a host that does not exist: the bridge cannot say which it was', async () => {
     const opened: Opened[] = []
     const server = await serve(opened, TUNNEL, { refuse: true })
 
-    await expect(viaServer(server, ALICE)).rejects.toThrow(/HostUnreachable/)
+    await expect(viaServer(server, ALICE)).rejects.toThrow(/ - Failure$/)
     expect(opened).toHaveLength(1)
   })
 
