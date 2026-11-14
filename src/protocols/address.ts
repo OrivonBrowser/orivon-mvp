@@ -139,7 +139,7 @@ export class ProtocolAddresses {
     this.pending = new Set(this.claimed.filter((domain) => !this.routed.has(domain)))
   }
 
-  /** Calls `listener` after each `claimNamespaces` that changed the claimed set, so what acts on `pendingNamespaces` follows it at once. Returns how to stop. */
+  /** Calls `listener` after each `claimNamespaces` or `claimSchemes` that changed the claimed set, so what acts on `pendingNamespaces` or the claimed schemes follows it at once. Returns how to stop. */
   onClaimsChanged (listener: () => void): () => void {
     this.claimListeners.add(listener)
     return () => { this.claimListeners.delete(listener) }
