@@ -18,7 +18,7 @@ export interface WalletPopover {
 }
 
 /** What the window gives the popover: the view's source, and the places its buttons lead. */
-export type WalletPopoverSource = Pick<WalletPopoverActions, 'summary' | 'onBalances' | 'copy' | 'payments'>
+export type WalletPopoverSource = Pick<WalletPopoverActions, 'summary' | 'onBalances' | 'copy' | 'payments' | 'series'>
 
 export interface WalletPopoverPlaces {
   /** A page of the shell, by its address, opened in a tab. */
