@@ -144,6 +144,16 @@ describe('codeFactsOf for a code keyed by namespace', () => {
     expect(facts?.answerers?.resolve).toBeUndefined()
   })
 
+  it('marks the group of a function that only the first provider of an ending answers, and no other group of a names code', () => {
+    const service = createStandardsService()
+    service.providers.add({ ...provider('pay', ['NAMES_PAY_0_1', 'NAMES_0_1'], 'Pay names'), keys: ['.fixturens'] })
+    const facts = codeFactsOf(service)
+    expect(facts('NAMES_PAY_0_1')?.firstAnswers).toEqual({ 'pay-to': true })
+    expect(facts('NAMES_0_1')?.firstAnswers).toEqual({})
+    expect(facts('NAMES_0_2')?.firstAnswers).toEqual({})
+    expect(facts('ETH_NET_0_1')?.firstAnswers).toBeUndefined()
+  })
+
   it('leaves a code keyed by anything but a namespace with the first provider alone, as it was', () => {
     const service = createStandardsService()
     service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))

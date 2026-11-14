@@ -11,6 +11,9 @@ const ENDINGS_LISTED = 6
 /** Said once under the answerers of a code keyed by namespace: the grant is for the code, and the endings decide who answers a name. */
 export const ENDINGS_NOTE = "A name's ending picks who answers it, and a name system added later answers its own endings."
 
+/** Said instead of `ENDINGS_NOTE` under the answerers of a group whose calls only the first resolver of an ending answers: no other stands in for it when it is down. */
+export const ALONE_ENDINGS_NOTE = "A name's ending picks who answers it, and only the first resolver of an ending answers, even when it is down."
+
 /** `a`, `a and b`, `a, b and c`. */
 function joinAnd (items: readonly string[]): string {
   if (items.length <= 1) return items.join('')

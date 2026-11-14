@@ -632,7 +632,11 @@ that provides it, and a payment power inside `NAMES_0_3` would tie it to the pow
 that answered payments and nothing else would leave every name of its namespace unloadable. A resolver that lists it says so at install ("says which account a name is paid
 to"), at the risk of the type, and its reach is `sends`, as `resolve`'s is. The coin type is ENSIP-9's number: `0` Bitcoin, `60` Ethereum, `0x80000000` together with a chain id from 2 for an EVM chain.
 `src/protocols/ens/coin-types.ts` says which of them a name may be paid on and reads an account from text or from ENSIP-9 bytes: an EVM account in EIP-55 case, the zero account
-as `null`, a mainnet Bitcoin address in lower case and never a testnet one. In this build the router's checks of the coin type and of the answer, and the rule that one resolver answers, follow.
+as `null`, a mainnet Bitcoin address in lower case and never a testnet one. The router keeps three rules for `payTo` (`src/main/standards/call-rules.ts`). A coin type this build cannot check an account of ends the call `invalid` before any resolver is asked. The first
+resolver of the name's namespace in the person's order that lists the code answers alone: when it fails, times out or is not to be asked, the call ends and no other resolver is asked in its place,
+which `resolve`'s walk still does, because asking a second row only when the first is down would change who decides where money goes. A row the person has not turned off keeps that place when it cannot answer (revoked by Orivon, passed over for failing, asking, stopped or with no provider running): the call ends `unavailable` at it, and only a row the person turned off is skipped. And the answer is written in its canonical text, or the call
+ends `invalid`: a mixed-case account with a wrong checksum, a testnet address, another coin's account and any other value that is no account of the coin asked. `orivon://report` counts each refusal,
+and each call that ended at its first resolver, by the code and the function, never by the name or the account.
 
 **Contracts of a name system.** A resolver may declare `contracts`, up to four contracts of its name system on an Ethereum chain the browser
 runs a node for. Each carries its address, the Keccak-256 hash of its code (behind an ERC-1967 proxy, also the implementation and the hash of
