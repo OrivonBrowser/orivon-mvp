@@ -111,9 +111,9 @@ describe('loadedUnder, whether a load was one Orivon checked', () => {
 })
 
 describe('the source that loaded a page, as the popover names it', () => {
-  it('is built in for a row Orivon ships and not for one an installed integration brought', () => {
+  it('names the row and the source as the person reads it, for a row Orivon ships and for one an installed integration brought alike', () => {
     const installed = { [ROW]: { type: 'arw', name: 'Arweave mirror' } } as const
-    expect(liveNameEvidence(arweave(`arw:${ARWEAVE_ID}`), NOW, {}, false, installed).loadedFrom).toMatchObject({ row: ROW, builtIn: false, name: 'Arweave mirror' })
-    expect(liveNameEvidence(provenance({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }), NOW).loadedFrom).toMatchObject({ row: 'ipfs-node', builtIn: true })
+    expect(liveNameEvidence(arweave(`arw:${ARWEAVE_ID}`), NOW, {}, false, installed).loadedFrom).toMatchObject({ row: ROW, name: 'Arweave mirror' })
+    expect(liveNameEvidence(provenance({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }), NOW).loadedFrom).toMatchObject({ row: 'ipfs-node' })
   })
 })

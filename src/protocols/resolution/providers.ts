@@ -69,6 +69,10 @@ export interface GatheredFile {
   readonly listing?: true
   /** Only bytes that were checked against their hash before being yielded, unless the site's `ddoc()` reports `unchecked`: then the bytes are the source's word. */
   readonly body: AsyncIterable<Uint8Array>
+  /** The status the content answers with, for a protocol whose pages say it (a 404 page of its own, a redirect). Absent: 200. Any other than 200 is served whole, with no range. */
+  readonly status?: number
+  /** The headers of the answer the core let through (`serve/protocol-answer.ts`), in lower case. Absent: none. */
+  readonly headers?: Readonly<Record<string, string>>
 }
 
 /**
@@ -123,9 +127,10 @@ export interface MountedSite {
    * `/` and a directory serve its `index.html` (a protocol may list a directory that has none). Throws a ResolutionError; `not-found` for a missing path.
    * `report` is handed only to the read of a page the person asked to open, and says what the gatherer is doing now (blocks checked, bytes, from which source)
    * on the step that lists that read, until the read ends. A gatherer that says anything owns the step's line from its first word; one that says nothing leaves
-   * the server's bytes-sent line. Absent for every other file, and for a load nobody watches.
+   * the server's bytes-sent line. Absent for every other file, and for a load nobody watches. `query` is the request's query without its `?`, which only a
+   * protocol whose pages depend on it reads; every other gatherer ignores it.
    */
-  open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport) => Promise<GatheredFile>
+  open: (path: string, range?: GatherRange, signal?: AbortSignal, report?: StepReport, query?: string) => Promise<GatheredFile>
   /** The entries of the folder at `path`, each typed, which a scan of the whole content needs: `open` of a folder answers a page made for people. Offered by a protocol whose content is folders and files (IPFS). Throws a ResolutionError. */
   folder?: (path: string, signal?: AbortSignal) => Promise<FolderEntries>
   ddoc: () => DdocReport

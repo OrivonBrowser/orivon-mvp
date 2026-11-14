@@ -27,6 +27,8 @@ export interface CheckDeps {
   readonly provider: ProviderCheckDeps
   readonly decoders?: ConformanceDeps['decoders']
   readonly invokeFor?: ConformanceDeps['invokeFor']
+  /** The tests of one declaration beyond its code's own: those of the schemes a protocol serves that Orivon defines. Absent, a code is held to its module's vectors alone. */
+  readonly extraConformance?: ConformanceDeps['extraConformance']
   /** Starts the host of a page integration for its tests. Absent, a page integration cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
   /** Reads the contracts a name resolver declares through the person's node; absent, they are installed unchecked. See `ConformanceDeps.chain`. */
@@ -72,6 +74,7 @@ export async function checkAll (deps: CheckDeps, plan: Pick<InstallPlan, 'origin
     decoders: deps.decoders,
     registry: deps.standards.view,
     invokeFor: deps.invokeFor,
+    extraConformance: deps.extraConformance,
     chain: deps.chain,
     startNode: nodes === undefined ? undefined : async (declaration) => {
       if (pin === undefined) return { ok: false, reason: 'the site\'s files were not downloaded' }

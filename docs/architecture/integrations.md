@@ -5,7 +5,9 @@ that the browser uses for everything it does, for one **type**, and it is the on
 installs. A site names the integrations it carries in its manifest, so the browser can offer them
 and a person can add them with one click.
 
-The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts); the
+The types are defined in [`src/contracts/integrations.ts`](../../src/contracts/integrations.ts), with the Account
+document in [`account-descriptors.ts`](../../src/contracts/account-descriptors.ts) and the protocol type in
+[`integration-protocols.ts`](../../src/contracts/integration-protocols.ts); the
 manifest fields that carry them are in [`src/contracts/manifest.ts`](../../src/contracts/manifest.ts).
 Those files transcribe this page; where they disagree, this page wins ([`src/contracts/README.md`](../../src/contracts/README.md), section Source of truth).
 
@@ -54,13 +56,13 @@ widget `name` has the same 60-character bound as an integration's.
 
 | Field | Meaning |
 |---|---|
-| `type` | One of the seventeen below. A browser that does not know a type skips that entry and loads the rest |
+| `type` | One of the eighteen below. A browser that does not know a type skips that entry and loads the rest |
 | `id` | Lower-case letters, digits and hyphens, starting with a letter, 40 characters at most, unique in the manifest. It names the entry in the grants it holds and in the person's order of preference. A library's shared id is its own `library` member |
 | `name` | What the person reads, 60 characters at most. Self-asserted, like `Manifest.name` |
 | `hosting` | `page`, `component` or `data` (section Hosting shapes). Omitted, the type's default |
 | `entry` | The hidden page of a page-hosted integration, or the page of a dashboard, as a path in the site's bundle |
 | `module`, `hash`, `export` | A component's WebAssembly file, its SHA-256, and the interface it exports for the browser to call |
-| `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs |
+| `onTheFly` | `true` lets the integration run for its own site alone, with no install, while the browser has none for what the site needs; a protocol serves its scheme for the pages the site opens |
 | `background` | `true` asks to keep running with no tab of the site open. Its own grant, asked at install |
 | `uses` | Standard codes the integration calls: `{ code, optional?, why }`. Each is a grant the person sees at install |
 | `panel` | A page of the integration that the browser draws inside the confirmation of an operation it takes part in (section The panel) |
@@ -69,7 +71,7 @@ widget `name` has the same 60-character bound as an integration's.
 Every path is inside the site's own bundle; a path that leaves it is refused. A `hash` is 64
 lower-case hexadecimal digits.
 
-### The seventeen types
+### The eighteen types
 
 | Type | Supplies | Members beyond the common ones | Default hosting |
 |---|---|---|---|
@@ -90,6 +92,7 @@ lower-case hexadecimal digits.
 | `search` | An address-bar engine | `url` (with `%s` for the query), `suggest?` | `data` |
 | `link-scheme` | Opens links of schemes such as `magnet` | `schemes` | `page` |
 | `ai-agent` | The assistant: turns what the person says into calls to standard codes, and has no network of its own | none | `page` |
+| `protocol` | The pages of the address schemes it lists, such as `web3://`, answered over `PROTOCOL_0_1` | `schemes`, `followsNames?`, `loadingScreen?`, `net?` | `page` |
 
 The defaults are provisional until the install step reads them; what would settle them is the first
 integration of each type installed from a real site.
@@ -117,12 +120,80 @@ published at (`agent.orivon.invalid`), and nothing is granted to it until the pe
 Going back to it from an installed agent asks nothing; it is the one already trusted. Where its path differs from an installed
 agent's is listed in [`src/main/builtin-agent/README.md`](../../src/main/builtin-agent/README.md).
 
+A row that runs files the browser ships is identified to the Web3 Score providers by those files, as an installed copy of the same bundle is:
+`integration:<bundle hash>#<declaration id>`, the hash the build pinned them under (`NewBuiltIn.hosted.bundleHash`). A release that ships
+new files is unjudged until a provider judges it, and a verdict on one release never covers the next. The build writes the identifier beside
+the browser's code (`out/main/shipped-integrations/<name>.json`, from `scripts/embed-bundle-plugin.ts`) so that a provider can read it. The
+revocation list names such a row as it names an installed one, by its declaration or its origin. A built-in with no code of its own (a
+network node, a name service) keeps its row id as its identifier.
+
+The `web3://` protocol that comes with the browser is a row of the same kind (`builtin:web3`, a `protocol` integration for the scheme
+`web3`, origin `web3.orivon.invalid`), and everything above holds for it. Its page is bundled from [`src/builtin-web3/`](../../src/builtin-web3/)
+when the browser is built, with a manifest that declares it as any site that offers a protocol would, and the files are pinned and
+embedded the way the agent's are (one shared assembly, [`src/main/shipped-bundle/`](../../src/main/shipped-bundle/)). It reads Ethereum
+only through `ETH_NET_0_1_READONLY` and names only through `NAMES_0_2_READONLY`, as the call it is answering was handed those codes, so it
+reads from the Ethereum nodes the person chose, and from the name service the person has for a name's namespace, and a node that is off
+is a node it does not use; with none answering, its row says "no Ethereum node" or "no name resolver". A name in an address stands for the
+contract of its `web3` record, whichever name system holds it, and no lookup is followed offchain. Serving, trust and
+Settings never name it and never ask whether a protocol row is built in: a protocol a site offers for `web3` is added beside it, made
+the one in use by the same question and the same two presses, and then serves the same pages and is listed the same way
+(`test/integrations/e2e-web3-protocol-parity.test.ts`); a site's row is told from the shipped one by its site, which the question,
+the list and the page that says an integration failed show beside a name the two share. Its grant is recorded at every start for the
+declaration this build ships, as an accepted update would record it, with each need the install question draws as off (below) held off until
+the person turns it on. It declares one optional server, EthStorage's, so the files a `web3://` address keeps there open only while the
+person has turned that switch on, in the shipped row and in a copy a site offers alike.
+
 An `ai-agent` also declares a `panel`, a page of its own bundle that the side panel shows beside the page of the tab
 in front, in a view of the host's session (see [`integration-hosting.md`](integration-hosting.md)), under a frame the
 browser draws with the agent's name, its site, a full view and Stop. AI agents are off until the person turns them on in
 Settings, or adds one, whose question says so; one function decides whether a row runs, so the switch off ends the
 agent in every place that starts it. Stop and the switch each answer the agent's calls in flight `closed` and end its host
 and panels.
+
+A `protocol` entry lists the address schemes it serves, each a lower-case letter then lower-case letters and digits, at most 31
+characters (a scheme becomes a label of the host `<label>.<scheme>.orivon` its pages open at), and at most 32 schemes in a manifest. An
+install, an update and a site's own copy accept at most eight (`MAX_PROTOCOL_SCHEMES` in `src/standards/risk-table.ts`): the question that
+asks about them names every scheme, and eight fill about four lines, so a declaration with more is refused with the count and the most. It may set
+`followsNames: true`, the only value accepted, which says that a name under a top-level domain Orivon serves (`.eth`) written
+after the scheme opens that name's own site and never asks this integration; and a `loadingScreen`, a `title` of 1 to 48
+characters and an optional `detail` of 1 to 140, shown over a tab while one of its pages loads. A text with a control, format or
+bidirectional character is refused, and an unknown member skips the entry, as for every type. A protocol runs as a page or a component, and
+provides the browser-only code `PROTOCOL_0_1` (`canonical`, `mount` and `read`), which the install tests through its own host with no network.
+Its network is only what it declares (class egress, section Reach in [`integration-hosting.md`](integration-hosting.md)): see the next section.
+It is exclusive per scheme: the row added beside the active one for a scheme is idle, and choosing it asks 'Open `<scheme>://`
+addresses with <name>?' first, then makes the old one idle. The offer after an install or an update asks about each scheme alone. A scheme
+whose links an app opens now (the program the system hands them to, an app the person chose) or that the person has the browser ask about each time
+is added idle and asks 'Open `<scheme>:` links in the browser with <name>?', saying which app has them and that they would open in the browser
+through the integration instead; a system that cannot say which program opens the scheme (no `xdg-mime`, a sandbox) counts as an app on this
+computer opening it, so a missing tool never lets a row take links unasked. The system is read before the registry changes, never inside the change.
+Nothing is claimed until the person answers, and a question that cannot be shown leaves the row idle. The Integrations page lists the rows under Protocols, each as 'Opens
+`<scheme>://` addresses'. A protocol is installed, tested and listed, and its active row, when it is not turned off or revoked,
+claims its schemes (section Claimed schemes, under Name resolution). A protocol marked `onTheFly` is not added: it serves its
+scheme for the pages its site opens, while the site is open (section Running for the site alone, below).
+
+**The servers a protocol reaches.** A protocol may list needs in `net`, at most eight, each `{ server, optional?, why }`: `server` is
+`host:port` (one lower-case host name of two labels or more whose last is not all digits, so never an address or a wildcard, and one port;
+at most 120 characters), `why` is one line of at most 160 characters, and `optional: true` says the protocol still works without it. A
+duplicate server and a non-boolean `optional` refuse the declaration, an unknown member of a need skips the entry, and a browser that predates
+the field skips an entry that carries it. **A protocol with no `net` keeps the reach of its type**, as a network node, data gathering and a tunnel do:
+its sockets reach any public server the egress rule allows, which a protocol whose peers cannot be listed (`hyper://`, `ssb://`) needs, and the
+install question and Settings say "connects to any public server on the internet". **One with `net` is narrowed to the servers it names that are on**, and
+an empty list is a protocol that connects to no server; its rows say "connects only to the servers named below" or "connects to no server". Each need
+is a grant of its own, `net:<server>`, recorded beside the grant of the type:
+
+- A required need is a row marked Required, on from the install.
+- An optional need is a row the install question draws as "Off until you turn it on: <why>", and accepting the install never turns it on.
+- On the integration's page in Settings (section What it may do) each optional need is a switch, as Background and a device filter are.
+
+What a protocol that declares `net` reaches is the servers of the needs it holds and nothing else: a secure connection (`connectSecure`) to the exact name and
+port, which the broker checks before it resolves anything, with the certificate checked against the name and the address rule every
+integration's sockets meet (public addresses only, the person's route for the integration's origin beneath it). Any other host or port, a plain
+TCP connection and a name lookup are refused. One function (`egressReach`, `src/main/integrations/egress-grant.ts`) reads the record for the
+broker, for the host that is started and for the check that a change moved the reach, for a row that ships with the browser as for an installed
+one. `net` is fixed when a host starts, so a change in what the integration holds ends its host and the sockets that no longer fit (the next call
+starts one with what is held now; the claim of the scheme names the reach, so what the old host mounted is dropped and the names are mounted anew, and a page open at that moment reads "reload the page" once). An update that names a server the person did
+not accept, or makes an optional need required, asks again; a new optional need arrives off, and a need the declaration drops loses its grant
+(`docs/decisions/ADR-TBD-a-protocol-integration-names-the-servers-it-reaches-and-the-person-may-leave-one-off.md`).
 
 A standard's kind in [`standard-boundary-module.md`](standard-boundary-module.md) is the type that
 implements its code: every kind except `core` is one of the types above.
@@ -137,7 +208,7 @@ the person accepted it, never from the site's current manifest.
 
 | Group | Rows | Types, by what they are keyed on |
 |---|---|---|
-| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `ai-agent` (one for the browser) |
+| Exclusive | One row is active; a row added beside an active one is idle, and an installed `dashboard` is idle whatever else is active, since only choosing it, after its question, makes it the dashboard; an `ai-agent` that is not the one in use is idle and does not run | `crypto` per code, `tunnel` per scope, `dashboard` (not its `widget:<id>` keys), `link-scheme` per scheme, `protocol` per scheme, `ai-agent` (one for the browser) |
 | Ordered | Tried in the person's order; a new row lands below the last | `network-node` per code, `name-resolution` per namespace, `data-gathering` per record type, `web3-score` |
 | Additive | Every row that is on is available | `account`, `address-list` per code, `payment`, `extension`, `library`, `standard`, `catalogue`, `search`, and a `dashboard` widget (`widget:<id>`) |
 
@@ -278,6 +349,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:thornode` | Network node (ordered), `THORNODE_NET_0_1` | provides `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:boltz` | Network node (ordered), `BOLTZ_NET_0_1` | provides `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:ens` | Name resolution (ordered), `.eth` | provides `NAMES_0_1`, uses `ETH_NET_0_1_READONLY` | its row in the registry |
+| `builtin:web3` | Protocol (exclusive), `web3` | provides `PROTOCOL_0_1` for `web3`, uses `ETH_NET_0_1_READONLY` and `NAMES_0_2_READONLY` | its row in the registry |
 | `builtin:direct-transfer` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1`, `ETH_0_1`, `BTC_NET_0_1_READONLY`, `BTC_NET_0_1` and `BTC_0_1` | its row in the registry |
 | `builtin:uniswap` | Payment (additive), `payment` | provides nothing, uses `ETH_NET_0_1_READONLY`, `ETH_NET_0_1` and `ETH_0_1` | its row in the registry |
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
@@ -348,6 +420,8 @@ the others of the same site still are.
 | Private window | Any install, before anything is read. Use on the fly and the copies of integrations the person allowed run in a private window; adding one does not |
 | Runnable | A type or a hosting this version of Orivon cannot run yet |
 | Namespace | A `name-resolution` namespace that is reserved, or that Orivon cannot route (section Name resolution) |
+| Scheme | A `protocol` scheme that cannot be the label of an address host, or that is reserved (below) |
+| Claimed scheme | A `link-scheme` whose scheme a protocol serves as an address, since the browser opens such links itself |
 | Cycle | A declaration that closes the chain section Registry describes, counting the declarations installed in the same step beside the registry's rows. A cycle the registry already holds is not the new install's |
 | Provided codes | A code whose module is defined for another kind of integration, and a code the core answers itself, as a whole or in every group |
 | Defining a code | A `standard` whose code has no definer, one Orivon ships, or one whose definer is not the offering site's own `https` host (no port, no subdomain) |
@@ -355,7 +429,7 @@ the others of the same site still are.
 
 **Reach follows the type** (the egress and logic classes are named under Reach in
 [`integration-hosting.md`](integration-hosting.md)). A type that has the network (network node, data
-gathering, tunnel) uses no code that reaches keys, addresses, an Account or payments. A type that holds
+gathering, tunnel, protocol) uses no code that reaches keys, addresses, an Account or payments. A type that holds
 keys or addresses (account, crypto, address list) uses only codes Orivon defines, and of those only groups
 whose calls stay with a provider the person ordered: reads of Bitcoin and Ethereum on the read-only
 profile, prices and scores. It uses no group in section `write`, and no read whose argument picks the party
@@ -466,6 +540,70 @@ A `name-resolution` integration claims namespaces, each a dot and a label (`.sol
 (`NAMES_0_1` when it lists none) for the names under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
 (`--host-resolver-rules`). A resolver added for a namespace that was mapped at that start works at once, and so do its
 reordering, its switch and its removal; a resolver added for any other namespace opens it from the next start.
+
+**What a protocol may claim.** The install checks refuse each scheme that cannot be the label of a host (the manifest reader skips
+such an entry; a declaration pinned elsewhere or run on the fly meets the same words) and each scheme that is reserved
+(`isReservedScheme` in `src/integrations/reserved.ts`, over the lists of `src/protocols/reserved-names.ts`): the schemes the
+browser already means something by (`http`, `https`, `file`, `data`, `blob`, `about`, `mailto`, `javascript` and the rest of the
+protocol layer's own list), every scheme starting `orivon`, Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
+schemes the external-link gate never hands to the system, the link schemes read with a grammar of their own (`magnet`,
+`bitcoin`, `nostr`), every scheme IANA lists as permanent (a pinned snapshot, `src/protocols/iana-uri-schemes.json`, refreshed from the
+registry's CSV as the list of top-level domains is), the schemes Orivon registers itself (`crx`), and the schemes of the built-in
+protocols, read from their descriptors. A scheme IANA lists as provisional or historical is not reserved (`hyper`, `dat`, `ssb`, `ens`, `matrix`,
+`otpauth`, `ar`, `web3` and the rest): any integration may serve the scheme of its network. What keeps the links an app opens now from moving
+unseen is the install, which names every scheme, and the question asked before a row takes a scheme an app holds (section Protocols). The
+lists that live in `src/main/` stay there, and a unit test holds each to be reserved.
+
+**Claimed schemes.** The scheme of the active, working row of a protocol (not turned off, not revoked) is claimed: it joins the
+table every address reader uses, while the browser runs and with no restart, and leaves it when the row is turned off, removed
+or revoked, or another row becomes the active one. A claim carries the scheme, whether it follows names, the words of its loading
+screen and an opaque handle for its row with the integration's name; it never says whether a row is built in, so the browser treats
+every row alike. The address bar, links, `window.open`, the external-link gate, history and the page's address shown over the
+loading screen then read `<scheme>://<name>/<path>` as they read a built-in scheme: it loads from `https://<scheme>.orivon/<written>`,
+is shown as written, and raises no question about another program; a frame or a subresource of a page cannot load it. The verifier
+host is sent the claims by `protocol-schemes`, checks them again, and serves a claimed scheme through its row (below); a host under
+the suffix that nothing claims, or whose claim has gone, is answered with a page that says no integration serves the address (404,
+no script) in place of the refusal a host that is no address gets. A claim of a scheme a descriptor serves, one the browser or the internet keeps, or one that cannot be
+a host label is dropped. A link scheme and a protocol are exclusive: a site that offers a claimed scheme to apps is refused at
+install, and an installed link scheme row of a scheme that becomes claimed stays, its group on the Integrations page saying that
+the browser opens the scheme through Protocols. A `link-scheme` declaration is installable as the site's own page: its row is a
+candidate beside the scheme's first built-in ('Ask each time' for most schemes), which stays in use until the person picks the
+row in the question or makes it the default. A row's site is a candidate for the scheme of its row with no capability grant: the install question named the scheme, so adding the row is the person's consent to be offered its links, and the site's page reads them through `orivon.app`, as the question to make it the default and `isSchemeHandler` do. The row covers its own schemes and no other, and it stops counting once it is switched off, removed or revoked. A site that is only an app, listing a scheme in its manifest's `protocols`, is still a candidate only while it holds a grant, and so is not one for a scheme its row does not name. An address in a claimed scheme that only arrives in the launch arguments of a cold
+start (`orivon:open?u=...`) is read before the registry is, so it is a search until the browser is running. An `orivon:open` link opens only
+a scheme that an installed or a built-in row claims: a scheme claimed for one site's pages alone is that site's own address.
+
+**The pages of a claimed scheme.** `fixproto://Hello/a?x=1` is sent to `https://fixproto.orivon/Hello/a?x=1`, which asks the row for
+the one spelling it gives `Hello` (`canonical`, 5 s) and redirects to `https://hello.fixproto.orivon/a?x=1`; so one site has one
+origin, a label reached directly is refused unless the row spells it as it is, a name that cannot be a host label is refused with
+"too long, or not lowercase, to be a host of its own", and a scheme that follows names sends a name that is already a host name to
+its own origin with the row never asked. The pages of that origin are read from the row (`mount`, then `read` one 1 MiB chunk at a
+time, 30 s each), by the host asking main, which asks the row's provider as the verifier and only while that row is still the active
+one: the host answers for no row, and the rows the browser ships and the ones a site offered are asked alike. A row's answer is
+never believed past a check: a status outside the allow-list (200, 204, 301, 302, 303, 307, 308, 400, 401, 403, 404, 405, 410,
+429, 451 and 500 to 504; `206`, `304` and `416` are the core's) or a header outside it (`content-type`, `content-encoding`,
+`content-language`, `content-disposition`, `location` on a redirect, `permissions-policy`, `referrer-policy`, `x-frame-options`,
+`access-control-allow-origin: *`, `content-security-policy`), more bytes than were asked, an answer that changes between two
+reads, or one past the bounds (512 MiB, or 16 MiB when the size is not said and the answer is held whole) is a fault of the
+source: a 502 page with the row's name, never a try of another row. What Orivon sets stays its own (`nosniff`, the check mark
+`x-orivon-loaded-under: unchecked-https`, `cache-control`, the length, the ranges and an entity tag made from the mount's
+identity, `no-store` when there is none); the row's content security policy is sent beside Orivon's, so a page can narrow what it
+may do and never widen it; no cookie, service worker header or mark of Orivon's own gets through, and no page registers a service
+worker. A page the row answers with a status of its own (its 404 page, a redirect to a path or to another address of the scheme)
+is shown as the page, served whole to that request, never cached. When the row cannot give a page the error page says so, and
+the words the row used (its refusal of a name, the detail of a problem) are shown under its name as the integration's, apart from
+the browser's own lead. The loading screen lists "Checking the address" and "Loading the content" under the integration's name and
+shows the progress lines the row reports while it works. A row sees a name, a path and a query to load them, the name of the load
+they are for, and one opaque key for the profile space, never the origin of the page asking.
+
+**The trust of a page a claimed scheme serves.** Nothing checks the bytes of such a page, so it is observed at Level 2 and judged by its address, as
+the Web3 Score provider filed `address:<scheme>://<name>`, and it shows no more than the integration that served it is rated: an integration no provider
+rates lends Level 2, one rated Level n lends n, and one rated Level 4 caps nothing. The integration is filed under what every integration is
+([`web3-score-provider.md`](web3-score-provider.md) section Integration identifiers), so a row Orivon ships and a row a site offered, of one declaration,
+get one level, and nothing in the serving, the level, the question or Settings asks whether a row is built in. The Web3 Score page and the site info say "Served by
+<integration>" with a mark at the integration's own rating, the address and what the mount reads, which is evidence beside the level and never in it. A site
+that holds a broad permission it was given while its files were checked is held before the row is asked while the integration is not rated Level 4, with the
+question naming the integration where it names a server; once a provider rates the integration Level 4 the same page loads with no question. While the first
+provider is still asked about the integration the shield shows Level 2 and "still checking", and asks again.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
@@ -642,6 +780,39 @@ A declaration with `onTheFly` is not added to the browser: it is the site's own 
   A call from a page that loaded other files is answered as unavailable.
 - **What forgets it.** Delete of the site, and Clear data (site settings forget the choice; cookies and site data end the hosts).
 
+**A protocol run for the pages its site opens.** A `protocol` declaration with `onTheFly` is checked as an installed one is
+(`checkDeclaration`: the same refusals for a scheme the browser or the internet keeps), and it is offered when a page of the
+site follows a link to an address of its scheme that no row serves, not when a code goes missing. The sheet is asked in the
+site's tab ("Open `<scheme>://` addresses with <name> from <site>? Only for pages opened from <site>, while it is open.", with
+the site's score), and the choice is kept as every on-the-fly choice is, so the next visit asks nothing. The scheme is then the
+site's **scope**, held by main (`src/integrations/protocol-scopes.ts`, pure; the process's one table in
+`src/main/verifier/protocol-scopes-store.ts`):
+
+- **Who is in it.** The tab the address opens in, a new tab beside the site's own, so the site's last page is never the one that
+  leaves; a tab a page of the scope opens to an address of the scheme, or a tab a page of the site opens to one; and a link of the
+  site's page, while the scope is live, opens beside it the same way. A tab leaves the scope when it commits a page that is not a
+  page of the scheme (a document with no address of its own, such as `about:blank`, is no page to leave for), and when it closes.
+- **The token.** Each scope has an opaque token. The shell's request handler (`installPartitionStamp`) stamps it, as
+  `x-orivon-protocol-scope`, on a request of a tab in the scope to `<name>.<scheme>.orivon` or `<scheme>.orivon` (a subframe or a
+  file counts only while the tab's top page is a page of the scheme), and removes the header from every other request, so no page,
+  worker or frame can set it. The verifier host passes on a value only in the token's exact shape, keeps a scoped mount apart from
+  an unscoped one, and hands the token to main with each `protocol-call`. Main names the provider only for a live token whose scope
+  has the call's handle and scheme (`protocolProviderOf`), and answers a read of a mount only for the token the mount was made
+  for, so a stale or missing token is refused and the row is never asked.
+- **The claim.** While a scope is live its scheme is claimed (the address table's `onlyFrom` is the site), so the addresses load in
+  the browser. A registry's claim for the scheme comes first, since an integration the person added answers for the whole
+  browser. A load of the scheme outside every scope gets a page that says `<scheme>://` opens only from the site, with an Add to
+  browser button: a link to a fragment of the page itself, which main answers with the ordinary install question (`addOne`), loading
+  the page again once the row is in. Main acts on the fragment only when the person's own click or key press in that tab made it
+  and has not been spent, so a script that sets the fragment asks nothing; and not in a tab inside a scope, nor for a scheme that an
+  installed or built-in row serves, whose pages can name the fragment as any page can.
+- **How it is answered.** The router lists a scope's provider to the verifier for `PROTOCOL_0_1` alone, and the call names it; the
+  provider is the declaration's own page in the sealed host of the site's on-the-fly integration, which ends with the site's last
+  page.
+- **What ends it.** The site's last page, Delete of the site and Clear data, the choice of that declaration being forgotten, and
+  the person adding an integration for the scheme, whose row then keeps the scheme claimed. The page is held to the trust rule of
+  an installed row: there is no branch for being run on the fly.
+
 ## The kill switch
 
 Orivon keeps a list of what it has turned off ([ADR-TBD](../decisions/ADR-TBD-the-browser-holds-a-kill-switch-for-integrations.md)).
@@ -775,7 +946,7 @@ on the Electron shell.
 
 | Part | Where |
 |---|---|
-| The types and their bounds | `src/contracts/integrations.ts` |
+| The types and their bounds | `src/contracts/integrations.ts`; the Account document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts` |
 | The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
 | The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |

@@ -122,6 +122,8 @@ const TORRENT_MULTIHASH = /^1220[0-9a-f]{64}$/
 const TORRENT_INFOHASH = /^[0-9a-f]{40}$/
 /** The pointer of an EthFS file: the 20 bytes of its address, without the `0x`. */
 const ETHFS_POINTER = /^[0-9a-f]{40}$/
+/** The address a protocol integration serves: its scheme, `://`, and a canonical name, which fits one host label (lower-case letters, digits, dots and hyphens, none at either end). */
+const SERVED_ADDRESS = /^[a-z][a-z0-9]{0,30}:\/\/[a-z0-9](?:[a-z0-9.-]{0,61}[a-z0-9])?$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
 
 type Fields = Readonly<Record<string, unknown>>
@@ -147,6 +149,7 @@ export function scoreIdOf (assessable: Assessable): string | undefined {
     case 'btmh': return TORRENT_MULTIHASH.test(assessable.value) ? `btmh:${assessable.value}` : undefined
     case 'btih': return TORRENT_INFOHASH.test(assessable.value) ? `btih:${assessable.value}` : undefined
     case 'ethfs': return ETHFS_POINTER.test(assessable.value) ? `ethfs:${assessable.value}` : undefined
+    case 'address': return SERVED_ADDRESS.test(assessable.value) ? `address:${assessable.value}` : undefined
   }
 }
 

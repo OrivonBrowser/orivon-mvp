@@ -308,3 +308,28 @@ describe('the loading screen page, as the load goes wrong and ends', () => {
 function send_ (mounted: ReturnType<typeof rig>['mounted'], steps: LoadSteps): void {
   mounted.shown({ ...view(), steps })
 }
+
+describe('the loading screen page, for the words of an integration', () => {
+  it('says by whom they are until the verifier host has said how the load goes, and says nothing of it for any other address', () => {
+    const { mounted, find } = rig()
+    mounted.shown({ ...view({ title: 'Reading a contract', detail: 'Asking the chain', address: 'mynet://hello/', by: 'My network' }) })
+    expect(find('.loading-screen-byline').textContent).toBe('by My network')
+    expect(find('.loading-screen-byline').hidden).toBe(false)
+    mounted.shown({ ...view() })
+    expect(find('.loading-screen-byline').hidden).toBe(true)
+    expect(find('.loading-screen-byline').textContent).toBe('')
+  })
+
+  it('leaves the line to the steps once they come, which name who is doing each', () => {
+    const { mounted, find, send } = rig()
+    mounted.shown({ ...view({ by: 'My network' }) })
+    send({ type: 'steps', steps: loadSteps([NAME_DONE, CONTENT_RUNNING]) })
+    expect(find('.loading-screen-byline').hidden).toBe(true)
+  })
+
+  it('shows nothing for a view whose by is not text', () => {
+    const { mounted, overlay } = rig()
+    mounted.shown({ ...view(), by: 1 })
+    expect(overlay.close).toHaveBeenCalled()
+  })
+})

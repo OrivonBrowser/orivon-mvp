@@ -1,5 +1,6 @@
 import { EventEmitter } from 'node:events'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { holdNavigation, refuseHeldNavigation } from '../navigation-hold.js'
 import { loadServedAddresses } from '../served-address.js'
 
@@ -80,5 +81,28 @@ describe('loadServedAddresses with a gateway', () => {
     go('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/')
     expect(wc.loadURL).toHaveBeenCalledTimes(1)
     expect(open).not.toHaveBeenCalled()
+  })
+})
+
+describe('loadServedAddresses for a scheme an integration claims', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+
+  it('loads a link of a claimed scheme at the URL it is served at, and leaves it alone once nothing claims it', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    const { wc, go } = tab()
+    expect(go('mynet://hello/page').prevented).toBe(true)
+    expect(wc.loadURL).toHaveBeenCalledExactlyOnceWith('https://mynet.orivon/hello/page')
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(go('mynet://hello/page').prevented).toBe(false)
+    expect(wc.loadURL).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not load it while a question about the page is open, as for any address of a protocol', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }])
+    const { wc, go } = tab()
+    const release = holdNavigation(wc)
+    expect(go('mynet://hello/').prevented).toBe(true)
+    expect(wc.loadURL).not.toHaveBeenCalled()
+    release()
   })
 })

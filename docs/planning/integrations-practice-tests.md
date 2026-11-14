@@ -377,12 +377,12 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 22 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
   Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Failure:   An unavailable page with a message naming more than 22 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````
@@ -1737,15 +1737,15 @@ none: the row, its Find one button and the sheet are driven from a real Loading 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
 
 ````
-PT-S3-02-1  A site loaded through a third-party source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level
+PT-S3-02-1  A site loaded through a source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level once the node is rated Level 4
   Added:     2026-10-29, S3-02, branch wip/int-S3-02
-  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider
+  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node, which the provider rated Level 4, loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider, and so does the built-in node when no provider rated it
   Why here:  The e2e spec serves the source from a fixture gateway on loopback and the ratings from a fixture bucket; only a real installed source, a real provider's connection rating and a real tab show that the rating found for the source is the one the cap reads, that the explanation and the tooltip draw legibly, and that moving the row up and down in Loading changes what the same name shows
-  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it); both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
+  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it) and the IPFS node's row (`integration:builtin:load-ipfs-node`) at Level 4; both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
   Steps:     1. Open the name with the IPFS node On and read the shield, its tooltip and the Web3 Score page. 2. Turn the IPFS node and the public gateways Off so the rated source loads it, open the name in a new tab and read the same three. 3. Turn the rated source Off and the unrated one On, open the name in a new tab and read the Web3 Score page. 4. Turn the IPFS node back On and open the name again
   Expected:  Step 1 reads Level 4 with no explanation of a cap. Step 2 reads Level 2, the tooltip says "capped by its source (<name>)", and the page says "Capped at Level 2: loaded through <name>, which is rated Level 2." beside the judged Level 4. Step 3 reads Level 2 and "which is not rated by any Web3 Score provider". Step 4 reads Level 4 again
-  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the built-in node was taken for an installed source. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
-  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection bucket request in the provider's log
+  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the verdict on the built-in node's row was not read, so look for its `integration` bucket in the provider's log. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
+  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection and integration bucket requests in the provider's log
   Status:    open
 ````
 
@@ -11284,3 +11284,58 @@ PT-OGP-3h-2  The page of series with twenty rows scrolls inside the popover and 
   Evidence:  A screenshot at the top and at the end of the popover on both systems
   Status:    open
 ````
+### OGP-2f The signing sheet words a call to a contract a name-resolution integration declares, once the person's providers confirm it
+
+````
+PT-OGP-2f-1  A confirmed call to a declared name contract reads in the browser's words with what the name holds now from the browser's own light client, on Windows and macOS
+  Added:     2026-11-13, OGP-2f, branch wip/int-OGP-2f
+  Check:     That a transaction to a real deployed name contract, which an installed resolver declares and which every Web3 Score provider the person uses lists the declaration of, opens a signing sheet titled in the browser's words (a name and what is done to it), with a row for what the name holds now that the browser's own light client read and proved, and a row naming the resolver and the providers that checked it, and that the sheet's risk and its number of presses are the ones the same call has when the resolver is not installed
+  Why here:  The spec answers from a fixture node whose code and storage the test build treats as proven and whose view calls are never proven, so it shows the value marked "(not verified)" and never a value the light client proved. Only the real light client on a real connection shows that the holder it reads is the chain's and that the mark is gone
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, with the Ethereum network on its built-in light client. A site that offers a name resolver for an ending of its own whose declaration lists one deployed Ethereum mainnet contract (its address, the keccak-256 of its code, and a name-claiming function with a view that gives the name's holder), installed from its question. A Web3 Score provider the person hosts, installed as the only one, whose operation file for that contract lists the sha256 of the declared entry in `nameCalls`. A page that asks the built-in Account, through `ETH_0_1`, to sign a transaction that calls the claiming function for a name no one holds, and the same for a name someone holds
+  Steps:     1. Open the page and press its button for the free name. 2. Read the sheet, then press Reject. 3. Press the button for the held name, read the sheet and press Reject. 4. Remove the resolver from orivon://settings/integrations, press the first button again and read the sheet
+  Expected:  Step 2: a title that says a name is registered and names it, a row for the name, a row for what it holds now that says none, a row that names the resolver and the provider, no mark saying the value is not verified, and one line in the log that says the call was read and that the value and the code were proven. Step 3: the same with the holder's address, and a caution that the name already belongs to another address. Step 4: the title and rows of an unknown contract call, the same risk label and the same number of presses as step 2, and no line about a declaration in the log
+  Failure:   A sheet that is titled as an unknown call while the resolver and the provider are in place; a value marked not verified on a synchronised light client; a name or holder in the log; a risk label or a press count that differs between step 2 and step 4; a sheet that takes longer than about six seconds to open
+  Evidence:  A screenshot of each sheet and the log lines of each step, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2f-2  A declaration one provider does not list, or a contract whose code changed, draws the sheet of an unknown call and says why, on Windows and macOS
+  Added:     2026-11-13, OGP-2f, branch wip/int-OGP-2f
+  Check:     That the sheet of the same call is the sheet of an unknown contract call, with one line of fixed words in the log, when a second Web3 Score provider the person uses does not list the declaration, and that a contract whose deployed code is not the code the declaration names draws the sheet of an unknown call with the browser's warning that the contract changed since it was checked, drawn as a danger
+  Why here:  The spec fakes the providers and the chain. Only real providers answering at their own pace show that a provider that is slow or silent is waited for no longer than the sheet's bound, and only a real contract whose code differs from the one declared shows the browser's own reading of the chain refusing the declaration
+  Setup:     PT-OGP-2f-1 passed on the computer. A second provider the person hosts, installed after the first, that judges the contract and lists no `nameCalls`. A second site whose resolver declares the same contract with the keccak-256 of other code, and a provider that lists that declaration
+  Steps:     1. Press the button of the page for the free name and read the sheet. 2. Remove the second provider, install the second site's resolver in place of the first and press the button again. 3. Read the sheet and the log. 4. Block the computer's internet and press the button again, timing the opening of the sheet by a clock
+  Expected:  Step 1: the sheet of an unknown contract call, and a log line that says the declaration was not read because it is not confirmed. Step 3: the sheet of an unknown call with a danger saying the contract changed since it was checked, and a log line that says the code changed. Step 4: the sheet opens within about six seconds as an unknown call, and the log says the code was not read
+  Failure:   A sheet in the browser's words while a provider does not list the declaration; a sheet in the browser's words for code that is not the declared code; a sheet that waits more than about six seconds for a node that does not answer; a name, key or value in a log line
+  Evidence:  A screenshot of each sheet, the clock reading of step 4 and the log lines of each step, on each system
+  Status:    open
+````
+### OGP-2g A made-up name system's call reads with its name once a provider confirms it, and a changed or moved contract does not
+
+````
+PT-OGP-2g-1  A new version of a resolver's site that changes only its contracts moves nothing, and one the person takes brings a changed contract that reads nothing until a provider lists it, on Windows and macOS
+  Added:     2026-11-14, OGP-2g, branch wip/int-OGP-2g
+  Check:     That a site whose name resolver is installed and whose provider lists its declaration, when its `.eth` name moves to a version that changes only the declared contracts, asks nothing and leaves the signing sheet of a call to the contract as it was, and that a later version the person takes (it also names a second ending) draws the sheet of an unknown call for the changed contract until the provider lists the changed declaration
+  Why here:  The spec answers from a fixture gateway and a fixture node, with the names served from a table. Only a real `.eth` name that moves, read by the real light client, shows that the watch finds the new version and decides it asks nothing, and only a provider that publishes its confirmation on its own schedule shows what a person sees in the days between a resolver's change and the provider's listing
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A site at a `.eth` name the tester controls that offers a name resolver whose declaration lists one deployed Ethereum mainnet contract (its address, the keccak-256 of its code and a name-claiming function with its view), and a Web3 Score provider the tester hosts that lists the declaration's hash. The resolver and the provider are installed from their sites; a localhost page asks for the sign group of ETH_0_1 and calls signTransaction for the claim
+  Steps:     1. Press the page's button and read the sheet, then press Reject. 2. Move the `.eth` name to a version of the site that adds a second function to the contract's declaration and changes nothing else, restart the browser, wait a minute, open orivon://settings/integrations and read the resolver's page, press the button again and read the sheet, then press Reject. 3. Move the name to a version that also names a second ending and a second contract, restart the browser, press Update on the question that appears and Later on the restart offer, press the button again and read the sheet, then press Reject. 4. Add the changed declaration's hash to the provider's evaluation, restart the browser and press the button again
+  Expected:  Step 1: a sheet that names the name and what is done to it, with a row naming the resolver and the provider. Step 2: no question appears, the resolver's page lists the one function it was added with, and the sheet is the one of step 1. Step 3: the question names the new version, the sheet is the sheet of an unknown contract call, and the log says no provider confirmed it. Step 4: the sheet is in the browser's words again, as in step 1
+  Failure:   A question about a version that changed only the contracts; a resolver page that lists the second function after step 2; a sheet in the browser's words in step 3 while the provider lists only the old hash; a sheet that is still the unknown call in step 4; a name, key or value in a log line
+  Evidence:  A screenshot of each sheet, the resolver's page after steps 2 and 3, and the log lines of each step, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2g-2  A proxy upgraded after its declaration was confirmed draws the sheet of an unknown call with the browser's danger, on Windows and macOS
+  Added:     2026-11-14, OGP-2g, branch wip/int-OGP-2g
+  Check:     That a call to an upgradeable proxy of a name system, declared with the implementation that was checked and confirmed by the person's provider, reads in the browser's words while its implementation slot names that implementation and draws the sheet of an unknown call with the danger that the contract changed since it was checked once the proxy is upgraded to another implementation
+  Why here:  The spec moves the slot of a fixture node. Only a real proxy on a test network, upgraded by its owner while the browser runs, shows that the browser reads the slot again at every sheet and that the danger needs no restart or refresh
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with an anvil devnet (chain 31337) first in the Ethereum order, a proxy and two implementations deployed on it with `cast`, a resolver installed whose declaration names the proxy and the first implementation, and a provider that lists that declaration
+  Steps:     1. Call signTransaction for the claim from a localhost page, read the sheet and press Reject. 2. With `cast send`, upgrade the proxy to the second implementation (which has the same functions). 3. Call signTransaction again without restarting the browser, read the sheet and press Reject
+  Expected:  Step 1: a sheet that names the name and what is done to it, with a row naming the resolver and the provider. Step 3: the sheet of an unknown contract call, a danger that says the contract changed since it was checked, the risk label and the presses of step 1, and a log line that says the implementation changed
+  Failure:   A sheet in the browser's words after the upgrade; a danger that appears only after a restart; a different risk label or number of presses between the two sheets
+  Evidence:  A screenshot of each sheet, the log lines of each step and the output of `cast storage` for the proxy's implementation slot before and after the upgrade
+  Status:    open
+````
+

@@ -68,6 +68,18 @@ describe('NAMES_0_1 over the ENS resolver', () => {
     expect(Object.keys((value as { provenance: object }).provenance)).toEqual(['by', 'proven'])
   })
 
+  it('answers the contract a name serves through web3:// to NAMES_0_2 and NAMES_0_3 callers only, since NAMES_0_1 has no such record type', async () => {
+    const web3 = { type: 'web3' as const, value: `web3://0x${'ab'.repeat(20)}` }
+    const withContract = { ...answer, records: [answer.records[0]!, web3] }
+    const provider = createEnsNamesProvider(verifierOf(withContract), env)
+    const second = await provider.call('NAMES_0_2', 'resolve', ['bisq.eth'], ctx)
+    expect(second).toEqual({ ownerDefault: answer.ownerDefault, records: [answer.records[0], web3], provenance: answer.provenance })
+    expect(registry.checkResult('NAMES_0_2', 'resolve', second).ok).toBe(true)
+    const first = await provider.call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx)
+    expect(first).toEqual({ ownerDefault: answer.ownerDefault, records: answer.records, provenance: answer.provenance })
+    expect(registry.checkResult('NAMES_0_1', 'resolve', first).ok).toBe(true)
+  })
+
   it('answers a name with no default and no record as an answer, not as a failure', async () => {
     const none: NameRecordsReply = { ok: true, ownerDefault: null, records: [], provenance: { by: 'Orivon', proven: false } }
     const value = await createEnsNamesProvider(verifierOf(none), env).call('NAMES_0_1', 'resolve', ['nothing.eth'], ctx)
