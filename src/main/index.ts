@@ -59,7 +59,6 @@ import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
-import { followNamesFrom } from './verifier/name-router-feed.js'
 import { createProtocolCap, protocolRowsOfContext } from './verifier/protocol-trust.js'
 import { protocolProviderOf } from './verifier/scheme-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
@@ -320,8 +319,6 @@ export function boot (runtime: Runtime): void {
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
     ctx.integrations?.onChange(nameResolversChanged)
-    // The namespaces those resolvers claim, and the address schemes its protocols claim, are claimed in this run whether or not Chromium was told of them at launch, and the name router follows the same rows.
-    if (ctx.integrations !== undefined) followNamesFrom(ctx.integrations)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
     // A page asks for a payment with orivon.pay: a click in the tab, the site's right to ask, then the payment sheet on that tab.
