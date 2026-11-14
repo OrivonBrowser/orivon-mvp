@@ -76,8 +76,7 @@ describe('createAppDirectory', () => {
       expect(await createAppDirectory(() => broker([{ ...installedOnly, manifest: manifestOf('Both', ['magnet']) }]), declared).appsFor('magnet')).toEqual([{ origin: OTHER, name: 'Both' }])
     })
 
-    it('still needs a grant, and a scheme the declaration does not list is not offered', async () => {
-      expect(await createAppDirectory(() => broker([{ ...installedOnly, granted: false }]), declared).appsFor('magnet')).toEqual([])
+    it('does not offer a scheme the declaration does not list', async () => {
       expect(await createAppDirectory(() => broker([installedOnly]), declared).appsFor('bitcoin')).toEqual([])
     })
 

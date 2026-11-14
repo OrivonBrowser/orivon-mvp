@@ -6,7 +6,7 @@
 import { integrationPrincipal, parsePrincipal } from '../../broker/policy/principal.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf } from '../../broker/policy/standard-code.js'
-import type { Integration } from '../../contracts/index.js'
+import type { Integration, ProtocolIntegration } from '../../contracts/index.js'
 import { providesOf, usesOf } from '../../integrations/dependency-graph.js'
 import type { FirstManifestApp } from '../../loader/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
@@ -29,6 +29,8 @@ export interface OnTheFlyOffer {
   readonly codes: readonly string[]
   readonly keys?: readonly string[]
   readonly level: ScoreLevel | null | undefined
+  /** What a protocol declaration says of the addresses it serves: the schemes, and the words and names rule of each. */
+  readonly protocol?: Pick<ProtocolIntegration, 'schemes' | 'followsNames' | 'loadingScreen'>
 }
 
 export interface OnTheFlyDeps {
@@ -77,6 +79,8 @@ export interface OnTheFly {
   offersFor: (origin: string, code: string) => Promise<readonly OnTheFlyOffer[]>
   /** Remembers the choice of `offer` for `origin`. False when the store did not keep it (the file is left as it is, holds an entry for the site that this build cannot read, or a forget of the site's choices is not finished): the choice then does not stand, and whoever asked must say so; `refused` is told why. */
   choose: (origin: string, offer: OnTheFlyOffer, refused?: (why: string) => void) => boolean
+  /** Whether the person's choice of `declarationId` for `origin` is kept for exactly the declaration `declarationHash` stands for. */
+  chosen: (origin: string, declarationId: string, declarationHash: string) => boolean
   /**
    * The providers `caller` is given for the module code `moduleCode`: only a caller in the scope of a choice (the site, and its own
    * on-the-fly integrations) is given one, and only for what no browser-wide provider answers. `wide` says whether one does, for the
@@ -374,6 +378,7 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
           name: declaration.name,
           codes: providesOf(declaration),
           ...(declaration.type === 'name-resolution' ? { keys: declaration.namespaces } : {}),
+          ...(declaration.type === 'protocol' ? { protocol: { schemes: declaration.schemes, ...(declaration.followsNames === undefined ? {} : { followsNames: declaration.followsNames }), ...(declaration.loadingScreen === undefined ? {} : { loadingScreen: declaration.loadingScreen }) } } : {}),
           level
         })
       }
@@ -383,6 +388,8 @@ export function createOnTheFly (deps: OnTheFlyDeps): OnTheFly {
     choose (origin, offer, refused) {
       return deps.choices.put({ origin, declarationId: offer.declarationId, declarationHash: offer.declarationHash, name: offer.name, codes: offer.codes, ...(offer.keys === undefined ? {} : { keys: offer.keys }) }, refused)
     },
+
+    chosen: (origin, declarationId, declarationHash) => deps.choices.get(origin, declarationId)?.declarationHash === declarationHash,
 
     providersFor (moduleCode, caller, wide) {
       const origin = scopeOf(caller)

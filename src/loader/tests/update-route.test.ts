@@ -169,6 +169,7 @@ describe('integrationsChangedBetween: what an integration supplies and where it 
     ['an address-list code added', { type: 'address-list', id: 'list', name: 'List', codes: ['BTC_0_1'] }, { type: 'address-list', id: 'list', name: 'List', codes: ['BTC_0_1', 'ETH_0_1'] }, ['ETH_0_1']],
     ['a standard whose code became another', { type: 'standard', id: 'trade', name: 'Trade', code: 'FOO_0_1@x.eth', module: 'trade.json', hash: sha }, { type: 'standard', id: 'trade', name: 'Trade', code: 'IPFS_0_1', module: 'trade.json', hash: sha }, ['IPFS_0_1']],
     ['a scheme added', { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['magnet'] }, { type: 'link-scheme', id: 'links', name: 'Links', schemes: ['magnet', 'https'] }, ['https']],
+    ['a protocol scheme added', { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'] }, { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages', 'web3'] }, ['web3']],
     ['a tunnel kind added', { type: 'tunnel', id: 'relay', name: 'Relay', kinds: ['tcp'] }, { type: 'tunnel', id: 'relay', name: 'Relay', kinds: ['tcp', 'udp'] }, ['udp']],
     ['a payment leg added', { type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR'] }, { type: 'payment', id: 'swap', name: 'Swap', legs: ['atomic-swap:BTC>XMR', 'atomic-swap:XMR>BTC'] }, ['atomic-swap:XMR>BTC']],
     ['a record type added', { type: 'data-gathering', id: 'dg', name: 'Dg', records: ['arw'] }, { type: 'data-gathering', id: 'dg', name: 'Dg', records: ['arw', 'ipfs'] }, ['ipfs']],
@@ -188,6 +189,8 @@ describe('integrationsChangedBetween: what an integration supplies and where it 
 
   it.each([
     ['a namespace dropped', { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.com'] }, { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol'] }],
+    ['a protocol scheme dropped', { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages', 'web3'] }, { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'] }],
+    ['a protocol that now follows names, and one whose loading words changed', { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], loadingScreen: { title: 'Loading' } }, { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], followsNames: true, loadingScreen: { title: 'Opening' } }],
     ['the namespaces reordered', { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.sol', '.com'] }, { type: 'name-resolution', id: 'sol', name: 'Sol', namespaces: ['.com', '.sol'] }],
     ['a network code dropped', { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1', 'ETH_NET_0_1'] }, { type: 'network-node', id: 'node', name: 'Node', codes: ['IPFS_0_1'] }]
   ] as [string, Integration, Integration][])('lists nothing supplied for %s', (_label, before, after) => {

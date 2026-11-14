@@ -35,6 +35,7 @@ import { canViewSource } from '../page-tools/view-source.js'
 import { sitePopups } from '../site-settings/site-popups.js'
 import { askExternalLink } from '../sessions/permission-gate.js'
 import { refuseHeldNavigation, refuseHeldWindow } from './navigation-hold.js'
+import { openScopedLink, joinScope } from './scoped-links.js'
 import { loadServedAddresses } from './served-address.js'
 import { gatewayRedirectFor } from './eth-gateway-rule.js'
 import { gatewayLinkTarget, loadInTab } from './load-in-tab.js'
@@ -357,7 +358,7 @@ export function wireView (id: string, record: TabRecord): void {
     target: (url) => gatewayLinkTarget(record, url),
     // The address bar's own test for a load: a link inside a cache-served app's tab lands on the default session.
     open: (url) => { if (shown()) loadInTab(id, record, url) }
-  })
+  }, (url) => openScopedLink(wc, url))
   wc.on('context-menu', (_event, params) => {
     const { window } = record.host
     if (window === undefined) return
@@ -399,7 +400,11 @@ export function wireView (id: string, record: TabRecord): void {
   // -- never the opener's own session.
   wc.setWindowOpenHandler(windowOpenHandler({
     atCapacity: () => record.host.atCapacity(),
-    openTab: (url, active, loadOptions) => record.host.openTab(url, active, loadOptions, record.tunnelChoice),
+    openTab: (url, active, loadOptions) => {
+      const opened = record.host.openTab(url, active, loadOptions, record.tunnelChoice)
+      joinScope(wc, opened, url)
+      return opened
+    },
     adoptPopup: (view, partition, url, active) => {
       watchAppTab(view, appTabArgsFor(url, record.host.broker), url)
       record.host.adoptPopup(view, partition, active, record.tunnelChoice)

@@ -26,6 +26,9 @@ import { Ordinals, numbered } from './kept-words.js'
 import { createIntegrationBundles } from './integration-bundles.js'
 import { createOnTheFly, declarationCheck } from './on-the-fly.js'
 import { createOnTheFlyChoices } from './on-the-fly-choices.js'
+import { installProtocolScopes } from './protocol-scope-wiring.js'
+import { withProtocolScopes } from './protocol-on-the-fly.js'
+import { protocolScopes } from '../verifier/protocol-scopes-store.js'
 import { INTEGRATIONS_DIR } from './stored-file.js'
 
 const BUNDLES_DIR = 'on-the-fly-bundles'
@@ -78,7 +81,7 @@ export const onTheFlySubsystem: Subsystem = {
       reported.once(principal, () => noteProblem({ area: 'integration', summary: numbered(ON_THE_FLY_HELD, numbers.of(principal)), code: 'on-the-fly-held', detail: `${principal} is held by a record this version cannot read` }))
     }
 
-    const onTheFly = createOnTheFly({
+    const onTheFly = withProtocolScopes(createOnTheFly({
       choices,
       servedRoot: async (origin) => (await loader.pinFor(origin))?.content?.cid,
       read: async (origin) => {
@@ -129,7 +132,7 @@ export const onTheFlySubsystem: Subsystem = {
         return score === undefined || score.provider === null ? undefined : score.level
       },
       log: (message) => { console.warn(message) }
-    })
+    }), protocolScopes, (principal) => holdsPrincipal(integrations, principal))
 
     ctx.integrationHost?.onTheFlyFrom(onTheFly.hostSpecOf)
     // An integration the person installs from the site ends the site's own copy: the installed one answers for the whole browser.
@@ -137,6 +140,8 @@ export const onTheFlySubsystem: Subsystem = {
     // A declaration Orivon's list turns off, or that a check refuses for another reason, stops running with its site still open.
     integrations.onChange(() => { onTheFly.recheck().catch((error: unknown) => { console.error('[integrations] a site\'s own integration the checks refuse could not be ended:', error) }) })
     publishOnTheFly(ctx, onTheFly)
+    // The pages a site's own protocol serves: a scheme is the site's for as long as it is open, and the person is asked once.
+    installProtocolScopes(ctx, () => ctx.onTheFly, pageTracker)
   },
   // The pool shuts the hosts down; the files they ran from go with the process.
   beforeQuit: async () => { await leave?.() }
