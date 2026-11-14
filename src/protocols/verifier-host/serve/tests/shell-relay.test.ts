@@ -89,8 +89,6 @@ describe('which requests are handed to the shell', () => {
     expect(relay.wants('kept.example', stamped('https://kept.example', 'cross-site'))).toBe(true)
     expect(relay.wants('kept.example', stamped('https://evil.example', 'same-origin'))).toBe(false)
     expect(relay.wants('kept.example', { ...stamped('https://evil.example', 'cross-site'), 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' })).toBe(true)
-    // A tunnel profile's request is the shell's too, whether the app is served from its pin or live: the shell's live reads leave by that profile's tunnel.
-    expect(relay.wants('kept.example', { ...mark('same-origin'), 'x-orivon-route': 'socks5' })).toBe(true)
     expect(relay.wants('other.example', mark('same-origin'))).toBe(false)
   })
 

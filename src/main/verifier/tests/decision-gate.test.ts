@@ -62,6 +62,23 @@ describe('the first request for a name on the integration path', () => {
     expect(await gate.settle({}, 'name.eth', () => undefined)).toBeUndefined()
   })
 
+  it('forgets a host it gave up on once the time it is let through for has passed, so what it holds does not grow with every host a front refused', async () => {
+    const timing = clock()
+    const gate = createDecisionGate({ connect: async () => {}, refused: () => true, ...timing })
+    const session = {}
+    for (const host of ['a.eth', 'b.eth', 'c.eth']) await gate.settle(session, host, () => undefined)
+    expect(gate.givenUp(session)).toBe(3)
+    await timing.sleep(10_000)
+    await gate.settle(session, 'd.eth', () => undefined)
+    expect(gate.givenUp(session)).toBe(1)
+  })
+
+  it('says whether a front noted a refusal of the host, so a wait that ended with none can be told from one that ended on a refusal', () => {
+    const gate = createDecisionGate({ connect: async () => {}, refused: (host) => host === 'refused.eth' })
+    expect(gate.refused('refused.eth')).toBe(true)
+    expect(gate.refused('slow.eth')).toBe(false)
+  })
+
   it('keeps each session\'s waits apart', async () => {
     let opened = 0
     const gate = createDecisionGate({ connect: async () => { opened += 1 }, refused: () => true })

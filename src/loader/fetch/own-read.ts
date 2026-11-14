@@ -16,9 +16,9 @@ export function ownReadToken (): string {
 }
 
 /**
- * `headers` for a read of `url`, with the mark added when `url` is a name of the verifier that no front has answered with an address or for the engine on any route,
- * and left as given for every other host: the secret must reach no server but the verifier's own. An ordinary site's name is never marked, whatever a front decided,
- * since no app the shell serves is at one.
+ * `headers` for a read of `url`, with the mark added when `url` is a name of the verifier that a front decided `content` and none answered with an address or for the engine,
+ * or an address under the suffix, and left as given for every other host: the secret must reach no server but the verifier's own, and a name nobody has decided yet may still be
+ * answered by a third party. An ordinary site's name is never marked, whatever a front decided, since no app the shell serves is at one.
  */
 export function asOwnRead (url: string, headers: Readonly<Record<string, string>> = {}): Record<string, string> {
   return servedByVerifier(url) && mayCarryTheMark(url) ? { ...headers, [OWN_READ_HEADER]: TOKEN } : { ...headers }

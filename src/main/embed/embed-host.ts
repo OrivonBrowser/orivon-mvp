@@ -17,7 +17,7 @@ import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
-import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition, withRoute } from '../verifier/partition.js'
+import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition } from '../verifier/partition.js'
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
@@ -35,7 +35,6 @@ import { watchPageDialogs } from '../shell/page-dialogs.js'
  * which this directory's README forbids depending on -- a shown page is
  * another site's document, never a pinned bundle. */
 const PARTITION_HEADER = 'x-orivon-partition'
-const ROUTE_HEADER = 'x-orivon-route'
 
 export interface EmbedHost {
   /** The app origin that shows guest `webContentsId`, or undefined for anything that is not a live guest. */
@@ -156,9 +155,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    // An embed is never in a tunnel profile: a route mark a page set is stripped. Nor does it follow the person's choice of where
-    // a site loads from, which a page could otherwise make for itself: both headers of that choice are stripped.
-    callback({ requestHeaders: withLoadChoice(withRoute(withPartition(details.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, undefined), { crossCheck: false }) })
+    // An embed does not follow the person's choice of where a site loads from, which a page could otherwise make for itself: both headers of that choice are stripped.
+    callback({ requestHeaders: withLoadChoice(withPartition(details.requestHeaders, PARTITION_HEADER, partition), { crossCheck: false }) })
   })
 }
 

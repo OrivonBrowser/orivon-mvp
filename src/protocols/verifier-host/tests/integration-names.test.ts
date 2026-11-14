@@ -18,9 +18,9 @@ import { LoadProgress } from '../../resolution/progress.js'
 import type { StepReport } from '../../resolution/progress.js'
 import { createNodeAsker } from '../node-asker.js'
 import type { FromHost, HostConfig, NameChainEntry, NameResolverEntry, TunnelRoute } from '../protocol.js'
-import { NAME_ROUTER } from '../../name-router.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
+import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
 const dag = await buildDag({ 'index.html': '<h1>from a resolver</h1>' })
 const CID = dag.root.toString()
@@ -35,7 +35,7 @@ const ROUTE = { tunnelled: false, allowLoopback: false, budgetMs: () => 5000, lo
 const SAID = { ownerDefault: { type: 'ipfs', value: `ipfs://${CID}` }, records: [], provenance: { by: 'Helios', proven: true } }
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, namePaths: { integration: ['eth', 'fixturens'], engine: [], other: 'engine' }, nameResolvers: [ENTRY], ...overrides }
+  return { port: 0, routePorts: EVERY_TUNNEL_PORT, lightClient: undefined, gateways: ['https://a.gateway'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, namePaths: { integration: ['eth', 'fixturens'], engine: [], other: 'engine' }, nameResolvers: [ENTRY], ...overrides }
 }
 
 /** A host whose resolvers answer from `answers` (a handle's answer, or an error code) and whose calls are listed. */
@@ -66,9 +66,9 @@ async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Rec
   return { host, calls }
 }
 
-async function get (port: number, host: string, tunnel?: TunnelRoute, partition = `https://${host}`): Promise<{ readonly status: number, readonly body: string }> {
+async function get (running: Pick<RunningHost, 'port' | 'routePorts'>, host: string, tunnel?: TunnelRoute, partition = `https://${host}`): Promise<{ readonly status: number, readonly body: string }> {
   return await new Promise((resolve, reject) => {
-    request({ host: '127.0.0.1', port, path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': partition, ...(tunnel === undefined ? {} : { 'x-orivon-route': tunnel }) } }, (res) => {
+    request({ host: '127.0.0.1', port: portFor(running, tunnel), path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': partition } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString() }) })
@@ -79,7 +79,7 @@ async function get (port: number, host: string, tunnel?: TunnelRoute, partition 
 describe('a name of an installed resolver\'s namespace', () => {
   it('loads the content the resolver said, with the registry row as the source, unproven whatever the reply claims', async () => {
     const { host, calls } = await hostWith()
-    const page = await get(host.port, 'site.fixturens')
+    const page = await get(host, 'site.fixturens')
     expect(page).toEqual({ status: 200, body: expect.stringContaining('from a resolver') })
     expect(calls).toHaveLength(1)
     expect(calls[0]).toMatchObject({ code: 'NAMES_0_1', fn: 'resolve', args: ['site.fixturens'], provider: 'r1', onBehalfOf: 'load of site.fixturens' })
@@ -96,22 +96,22 @@ describe('a name of an installed resolver\'s namespace', () => {
 
   it('is asked of again in each partition, never answered from another\'s', async () => {
     const { host, calls } = await hostWith()
-    await get(host.port, 'site.fixturens', undefined, 'https://one.example')
-    await get(host.port, 'site.fixturens', undefined, 'https://two.example')
+    await get(host, 'site.fixturens', undefined, 'https://one.example')
+    await get(host, 'site.fixturens', undefined, 'https://two.example')
     expect(calls).toHaveLength(2)
   })
 
   it('answers a name the resolver has nothing for as not found, and one it could not answer as unavailable', async () => {
     const { host } = await hostWith({}, { r1: { ownerDefault: null, records: [] } })
-    expect((await get(host.port, 'site.fixturens')).status).toBe(404)
+    expect((await get(host, 'site.fixturens')).status).toBe(404)
     const down = await hostWith({}, { r1: 'unavailable' })
-    expect((await get(down.host.port, 'site.fixturens')).status).not.toBe(200)
+    expect((await get(down.host, 'site.fixturens')).status).not.toBe(200)
     expect(await down.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: false, failure: 'unavailable', reason: expect.stringContaining('Fixture names') })
   })
 
   it('says on its not-found page, in words, which resolver gave no usable answer, and never a resolver\'s id', async () => {
     const { host } = await hostWith({}, { r1: { ownerDefault: null, records: [] } })
-    const page = await get(host.port, 'site.fixturens')
+    const page = await get(host, 'site.fixturens')
     expect(page.status).toBe(404)
     expect(page.body).toContain('No record was found for site.fixturens: Fixture names gave no usable answer.')
     expect(page.body).not.toContain('name-resolver')
@@ -120,7 +120,7 @@ describe('a name of an installed resolver\'s namespace', () => {
 
   it('answers a name the resolver has nothing for as not found when the engine row follows it, as main lists every group: the name is on this host, which nothing else can serve', async () => {
     const { host } = await hostWith({ nameResolvers: [ENTRY, { namespace: '.fixturens', kind: 'engine' }] }, { r1: { ownerDefault: null, records: [] } })
-    const page = await get(host.port, 'site.fixturens')
+    const page = await get(host, 'site.fixturens')
     expect(page.status).toBe(404)
     expect(page.body).toContain('No record was found for site.fixturens: Fixture names gave no usable answer.')
     expect(page.body).not.toContain('name-resolver')
@@ -130,7 +130,7 @@ describe('a name of an installed resolver\'s namespace', () => {
   it('says on its not-found page that no resolver is on for the namespace, once the last one is switched off', async () => {
     const { host } = await hostWith()
     host.nameResolvers([])
-    const page = await get(host.port, 'site.fixturens')
+    const page = await get(host, 'site.fixturens')
     expect(page.status).toBe(404)
     expect(page.body).toContain('No name resolver is on for .fixturens names, so site.fixturens cannot be looked up.')
     expect(page.body).not.toContain('no resolver handles')
@@ -138,11 +138,11 @@ describe('a name of an installed resolver\'s namespace', () => {
 
   it('is read from the next list as soon as the person changes it, with nothing served from the old one', async () => {
     const { host, calls } = await hostWith()
-    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect((await get(host, 'site.fixturens')).status).toBe(200)
     host.nameResolvers([])
-    expect((await get(host.port, 'site.fixturens')).status).toBe(404)
+    expect((await get(host, 'site.fixturens')).status).toBe(404)
     host.nameResolvers([ENTRY])
-    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect((await get(host, 'site.fixturens')).status).toBe(200)
     expect(calls).toHaveLength(2)
   })
 
@@ -154,7 +154,7 @@ describe('a name of an installed resolver\'s namespace', () => {
     expect(uses.calls).toHaveLength(0)
     expect(await uses.host.answer({ kind: 'name-records', name: 'site.fixturens' })).toMatchObject({ ok: true })
     const plain = await hostWith()
-    expect((await get(plain.host.port, 'site.fixturens', 'nym')).status).toBe(200)
+    expect((await get(plain.host, 'site.fixturens', 'nym')).status).toBe(200)
   })
 })
 
@@ -165,32 +165,32 @@ describe('the not-found page of a name that loaded before', () => {
   it('spells the name as the address bar does once its content came from IPFS, and as its origin before any did', async () => {
     const { host } = await hostWith()
     host.nameResolvers([])
-    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
+    expect((await get(host, 'site.fixturens')).body).toContain(NOT_HERE)
     host.nameResolvers([ENTRY])
-    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect((await get(host, 'site.fixturens')).status).toBe(200)
     host.nameResolvers([])
-    expect((await get(host.port, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+    expect((await get(host, 'site.fixturens')).body).toContain(AS_ON_IPFS)
   })
 
   it('spells a name an earlier run loaded the same way, from what main stored', async () => {
     const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
-    expect((await get(host.port, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+    expect((await get(host, 'site.fixturens')).body).toContain(AS_ON_IPFS)
   })
 
   it('goes back to the origin when main forgets the names, and ignores a scheme no protocol serves', async () => {
     const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
     host.nameSchemes({})
-    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
+    expect((await get(host, 'site.fixturens')).body).toContain(NOT_HERE)
     host.nameSchemes({ 'site.fixturens': 'gopher' })
-    expect((await get(host.port, 'site.fixturens')).body).toContain(NOT_HERE)
+    expect((await get(host, 'site.fixturens')).body).toContain(NOT_HERE)
   })
 })
 
 describe('a resolver for a namespace a built-in protocol serves', () => {
   it('is not asked for a name the built-in resolver could not answer, such as every name while the light client is off', async () => {
     const { host, calls } = await hostWith({ nameResolvers: [ENS_ROW, ETH_ENTRY], fixtures: { 'fixture.eth': `ipfs://${CID}` } })
-    expect((await get(host.port, 'fixture.eth')).status).toBe(200)
-    expect((await get(host.port, 'other.eth')).status).not.toBe(200)
+    expect((await get(host, 'fixture.eth')).status).toBe(200)
+    expect((await get(host, 'other.eth')).status).not.toBe(200)
     expect(calls).toHaveLength(0)
   })
 
@@ -446,7 +446,7 @@ describe('the list of resolvers in the config', () => {
   it('keeps a well-formed entry and drops, on its own, one that is not', async () => {
     const bad = [{ namespace: 'fixturens', handle: 'r5', name: 'No dot', reaches: false }, { namespace: '.fixturens', handle: 'R!', name: 'Bad handle', reaches: false }, { namespace: '.fixturens', handle: 'r6', name: '', reaches: false }, { namespace: '.fixturens', handle: 'r7', name: 'No flag' }, null, 'r8']
     const { host, calls } = await hostWith({ nameResolvers: [...bad, ENTRY] as unknown as readonly NameResolverEntry[] })
-    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect((await get(host, 'site.fixturens')).status).toBe(200)
     expect(calls.map((call) => call.provider)).toEqual(['r1'])
   })
 
@@ -477,13 +477,13 @@ describe('the list of resolvers in the config', () => {
 
   it('asks a row by the code its entry names, the highest of its namespace\'s, and by NAMES_0_1 when it names none', async () => {
     const { host, calls } = await hostWith({ nameResolvers: [{ ...ENTRY, code: 'NAMES_0_2' }] }, { r1: SAID })
-    await get(host.port, 'site.fixturens')
+    await get(host, 'site.fixturens')
     expect(calls[0]).toMatchObject({ code: 'NAMES_0_2', provider: 'r1' })
   })
 
   it('shows a resolver called like the light client under a qualified name', async () => {
     const { host } = await hostWith({ nameResolvers: [{ ...ENTRY, name: 'Helios' }] })
-    await get(host.port, 'site.fixturens')
+    await get(host, 'site.fixturens')
     const provenance = await host.answer({ kind: 'mount', host: 'site.fixturens', partition: 'https://site.fixturens' })
     expect(provenance).toMatchObject({ pointers: [{ provenance: { via: 'integration', provider: 'Helios (installed resolver)', proven: false } }] })
   })
@@ -493,7 +493,7 @@ describe('the question "what becomes of this host", asked of a running host', ()
   it('answers with the kind of the chain\'s end, and the load of the name that follows does not ask the resolver again', async () => {
     const { host, calls } = await hostWith()
     expect(await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })).toEqual({ kind: 'content' })
-    expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+    expect((await get(host, 'site.fixturens')).status).toBe(200)
     expect(calls).toHaveLength(1)
   })
 
@@ -535,7 +535,7 @@ describe('the question "what becomes of this host", asked of a running host', ()
       const { host, calls } = await hostWith()
       await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
       await clear(host)
-      expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+      expect((await get(host, 'site.fixturens')).status).toBe(200)
       expect(calls).toHaveLength(2)
     })
 
@@ -550,49 +550,8 @@ describe('the question "what becomes of this host", asked of a running host', ()
       const { host, calls } = await hostWith()
       await host.answer({ kind: 'name-outcome', host: 'site.fixturens' })
       await host.answer({ kind: 'name-forget', host: 'other.fixturens' })
-      expect((await get(host.port, 'site.fixturens')).status).toBe(200)
+      expect((await get(host, 'site.fixturens')).status).toBe(200)
       expect(calls).toHaveLength(1)
     })
-  })
-})
-
-describe('a host only a tunnel\'s front decided, reached with no tunnel mark', () => {
-  const OG = { ...ENTRY, namespace: '.ox' }
-  const PATHS = { integration: ['ox'], engine: [], other: 'engine' } as const
-  const decided = { namePaths: PATHS, nameResolvers: [OG] } satisfies Partial<HostConfig>
-  /** The host's name router is one for the whole process, so a decision a test left would answer the next test's request. */
-  const forgetDecisions = (): void => { NAME_ROUTER.setPaths({ integration: [], engine: ['ox'], other: 'engine' }) }
-  afterEach(forgetDecisions)
-
-  it('is refused, since the shell marks every request of a tunnel profile\'s page and this one is not that page\'s', async () => {
-    const { host } = await hostWith(decided)
-    expect(await host.answer({ kind: 'name-outcome', host: 'site.ox', route: 'nym' })).toEqual({ kind: 'content' })
-    expect((await get(host.port, 'site.ox')).status).toBe(403)
-    expect((await get(host.port, 'site.ox', 'socks5')).status).not.toBe(403)
-    expect((await get(host.port, 'site.ox', 'nym')).status).not.toBe(403)
-  })
-
-  it('is refused for a stop a tunnel front spliced in as it is for content, and for each tunnel', async () => {
-    for (const route of ['nym', 'socks5', 'integration'] as const) {
-      const { host } = await hostWith(decided, { r1: { ownerDefault: null, records: [] } })
-      expect(await host.answer({ kind: 'name-outcome', host: 'site.ox', route })).toMatchObject({ kind: 'stop' })
-      expect((await get(host.port, 'site.ox')).status, route).toBe(403)
-      forgetDecisions()
-    }
-  })
-
-  it('is served to a front of the host\'s own road that decided it as well, and to a host no front asked about', async () => {
-    const { host } = await hostWith(decided)
-    expect((await get(host.port, 'quiet.ox')).status).not.toBe(403)
-    await host.answer({ kind: 'name-outcome', host: 'site.ox', route: 'nym' })
-    await host.answer({ kind: 'name-outcome', host: 'site.ox' })
-    expect((await get(host.port, 'site.ox')).status).not.toBe(403)
-  })
-
-  it('is served when the host\'s own road carried a request for it first, which no decision stands for, whatever a tunnel\'s front decided since', async () => {
-    const { host } = await hostWith(decided)
-    expect((await get(host.port, 'own.ox')).status).not.toBe(403)
-    await host.answer({ kind: 'name-outcome', host: 'own.ox', route: 'nym' })
-    expect((await get(host.port, 'own.ox')).status).not.toBe(403)
   })
 })

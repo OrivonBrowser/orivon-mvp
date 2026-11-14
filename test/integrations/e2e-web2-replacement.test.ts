@@ -6,7 +6,8 @@
 //   (1) The resolver installed below Chromium (where a resolver for a name the internet answers lands): the host takes Chromium's path, which is
 //       the computer's proxy, and finds no page.
 //   (2) Moved above Chromium with the confirmation sheet: the host opens from the fixture server, the site sheet says which integration answered
-//       it, still says so after another answer replaced the router's decision, and the computer's proxy never heard of it.
+//       it, still says so after another answer replaced the router's decision, the computer's proxy never heard of it, and no request the fixture
+//       server received, the first included, carries a header that names Orivon.
 //   (3) A host the resolver does not know falls through to Chromium's path: the computer's proxy is asked for it.
 //   (4) Chromium switched off in the group, allowed while a resolver above it is on: the chain stops for that host, the tab shows the verifier's
 //       refusal, and the computer's proxy is never asked for it.
@@ -218,6 +219,9 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
       report(`${target.label} above Chromium`, above)
       check(`above Chromium the host opens from the fixture server (${JSON.stringify(above.visit)})`, above.visit.result === 'page' && served() > 0)
       check('the verifier host answered the host with an address', (await outcomesOf(app, target.answered)).at(-1) === 'address')
+      // The first request of a fresh launch is stamped before the front has decided the host: it waits for the decision and goes out with nothing of Orivon's on it.
+      const marked = server.requests.flatMap((request) => Object.keys(request.headers).filter((name) => name.startsWith('x-orivon-')))
+      check(`no request the address's server received, the first included, carries an x-orivon header (${JSON.stringify(marked)} in ${String(server.requests.length)} requests)`, server.requests.length > 0 && marked.length === 0)
       check(`the computer's proxy was never asked for the host (${String(above.proxied)} times)`, above.proxied === 0)
       const shield = await readShield(chrome)
       check(`the page shows Level 2 at most (${JSON.stringify(shield)})`, shield.level !== null && Number(shield.level) <= 2)

@@ -578,11 +578,19 @@ describe('the icon of a page the verifier serves', () => {
     expect(net.request).toHaveBeenCalledTimes(1)
   })
 
-  it('is read as the shell\'s own when the shell keeps no copy of the site, so it is the verifier that answers', async () => {
+  it('is read as the shell\'s own when the shell keeps no copy of the site and a front decided the name, so it is the verifier that answers', async () => {
     resolveProxy.mockResolvedValue(FRONT)
+    NAME_ROUTER.record('page.eth', 'content', undefined)
     mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
     await fetchUncached('https://page.eth/favicon.ico', PAGE)
     expect(requests[0]?.setHeader).toHaveBeenCalledWith(OWN_READ_HEADER, ownReadToken())
+  })
+
+  it('carries no mark of the shell\'s own reads when no front has decided the name yet, since a third party may still answer it', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+    await fetchUncached('https://undecided.eth/favicon.ico', 'https://undecided.eth/')
+    expect(requests[0]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
   })
 
   it('is left for the copy the shell keeps of the page\'s own site to answer, in the shared session as in a partition of its own', async () => {

@@ -37,7 +37,7 @@ Each route has its own front, because a front cannot tell which session a connec
 
 Each front carries an integration-path host as the integration answers:
 
-- content is spliced to the verifier's own listener;
+- content is spliced to the verifier's listener of the front's route (one for the own road, one for each tunnel), which is how the verifier knows a request's route;
 - an address is dialled through that route, after the same public-address checks as a DNS answer;
 - a name that falls through to the engine is dialled by name through that route.
 
@@ -144,6 +144,9 @@ changes how a host is reached, never which path it takes.
   for NXDOMAIN alone; through a tunnel it is the one SOCKS5 reply "host unreachable", and a refused connection, a timeout, a rule and a circuit fault are `502`. *Provisional boundary of this build:* "host unreachable" is
   the reply Tor gives for any lookup that failed, so a SOCKS5 tunnel of the person's own can hand over a name whose lookup failed; Nym's tunnel gives it for a missing name alone, and a tunnel integration's bridge cannot say
   that a name is missing, so a name of the engine through one ends in `502`. A reply that tells them apart settles it.
+- The first request of a session for a host nobody has decided yet waits one round trip to the session's front, which decides it before the stamp marks the request. For a name answered with an address or for the engine the
+  front also opens one extra connection to the answer and closes it before any byte, so a third party's server sees one empty connection just before the real one. *Provisional.* What would settle it is deciding without dialling,
+  which would remove the extra connection and leave the wait as a read of the front's decision.
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.

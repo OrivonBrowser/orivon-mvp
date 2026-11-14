@@ -44,7 +44,7 @@ async function refusal (attempt: Promise<unknown>): Promise<FrontRefusal> {
 
 function rig (options: {
   outcome?: NameOutcome | (() => Promise<NameOutcome>) | unknown
-  verifier?: (port: 443 | 80) => number | undefined
+  verifier?: (port: 443 | 80, tunnel: TunnelKind | undefined) => number | undefined
   verifierDial?: () => Promise<Socket>
   connections?: HostConnections
   addressDial?: (address: string) => Promise<Socket>
@@ -171,6 +171,14 @@ describe('content and every way the chain ends without something to dial', () =>
     expect(dials).toEqual(['verifier:4443'])
     expect(router.decisionOf('shop.orv', undefined)).toBe('content')
     expect(counts.reading()).toMatchObject({ content: 1, address: 0, engine: 0, refused: 0 })
+  })
+
+  it.each<TunnelKind | undefined>([undefined, 'nym', 'socks5', 'integration'])('dials the verifier\'s listener of the route the front is on (%s), which is how the verifier knows the route of every request it carries', async (tunnel) => {
+    const { open, route, dials } = rig({ tunnel, verifier: (port, via) => port === 443 ? 4000 + ['', 'nym', 'socks5', 'integration'].indexOf(via ?? '') : undefined })
+    const socket = await open(targetOf('shop.orv'), route)
+    const expected = `verifier:${String(4000 + ['', 'nym', 'socks5', 'integration'].indexOf(tunnel ?? ''))}`
+    expect(tagOf(socket)).toBe(expected)
+    expect(dials).toEqual([expected])
   })
 
   it('has no http listener of the verifier to dial for port 80 today, and says so instead of sending plain http anywhere', async () => {
