@@ -44,6 +44,8 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
     status: { status: 'asking' } as OwnSendStatus,
     left: false,
     begin: undefined as undefined | ((call: OwnSendCall) => Promise<OwnSendBegan>),
+    testNetworks: false,
+    chain: 1 as number | null,
     asked: 0,
     expired: [] as string[]
   }
@@ -64,7 +66,8 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
       // The door takes a send that is still being asked down and says so; one the person has paid is left to go on.
       return { ok: true, id: `pay_${calls.length}`, ended: ending.promise, expire: (words: string) => { state.expired.push(words); return state.status.status === 'asking' }, left: () => state.left }
     },
-    status: async () => await Promise.resolve(state.status)
+    status: async () => await Promise.resolve(state.status),
+    ethereumChain: async () => await Promise.resolve(state.chain)
   }
   const gone: Array<() => void> = []
   const lines: string[] = []
@@ -73,7 +76,8 @@ function rig (options: { door?: boolean, book?: boolean } = {}) {
     clipboard: { copy: async () => await Promise.resolve(true) }, ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }),
     serving: async () => [], forget: () => {}, lockSigner: () => {},
     send: {
-      testNetworks: () => false,
+      testNetworks: () => state.testNetworks,
+      ethereumChain: async () => await Promise.resolve(state.chain),
       from: async () => await Promise.resolve(undefined),
       lookups,
       book: () => options.book === false ? undefined : spied,
@@ -110,6 +114,17 @@ describe('send.begin', () => {
     expect(call?.facts.rows.map((row) => row.label)).toEqual(['Paid to', 'Account', 'Answered by', 'Proof'])
     expect(call?.facts.rows.find((row) => row.label === 'Account')?.value).toBe(ACCOUNT)
     expect(call?.facts.cautions).toHaveLength(1)
+  })
+
+  it('refuses a send in an asset the browser\'s Ethereum is not on, and starts one in an asset it is on', async () => {
+    const r = rig()
+    r.state.testNetworks = true
+    expect(await begin(r, { asset: 'ETH@sepolia' }, await r.lookup())).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(r.calls).toHaveLength(0)
+    r.state.chain = 11_155_111
+    const sepolia = await r.lookup('shop.fixturens', 'ETH@sepolia')
+    expect(await begin(r, { asset: 'ETH@sepolia' }, sepolia)).toEqual({ sendId: 'pay_1' })
+    expect(r.calls[0]).toMatchObject({ asset: { id: 'ETH@sepolia' } })
   })
 
   it('shows a typed address as that above the account, with no answerer, no proof and no caution', async () => {

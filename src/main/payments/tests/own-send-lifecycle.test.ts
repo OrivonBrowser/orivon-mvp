@@ -38,7 +38,7 @@ function wallet (requests: Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>,
   const entries: SendEntry[] = []
   const lines: string[] = []
   const stats = createSendStats()
-  const door = createOwnSends({ requests, now: () => clock.now, stillOn: () => true, log: () => {}, unread })
+  const door = createOwnSends({ requests, now: () => clock.now, stillOn: () => true, log: () => {}, unread, ethereumChain: async () => await Promise.resolve(1) })
   const sends = createSendBegin({
     book: () => ({ ...book, hold: (entry) => { entries.push(entry); return book.hold(entry) } }),
     door: () => door,

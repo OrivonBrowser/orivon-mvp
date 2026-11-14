@@ -32,7 +32,7 @@ function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>
     })
   } as unknown as Pick<PayRequests, 'beginInternal' | 'read' | 'wait'>
   const showing = { on: true }
-  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 } })
+  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: (line) => { lines.push(line) }, unread: { pauseMs: 0, reads: 3 }, ethereumChain: async () => await Promise.resolve(1) })
   const call = (over: Partial<OwnSendCall> = {}): OwnSendCall => ({ tab, asset: asset('ETH'), amount: '0.5', account: TO, facts: FACTS, ends: new AbortController().signal, ...over })
   return { tab, door, begun, requests, waits, lines, showing, call }
 }

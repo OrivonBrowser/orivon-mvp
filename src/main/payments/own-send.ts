@@ -9,6 +9,7 @@ import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } f
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import { readOffer } from './pay-offer.js'
 import type { UnitTable } from './pay-offer.js'
+import type { PaymentPorts } from './executors/direct-transfer.js'
 import type { PayRequests } from './pay-request.js'
 
 export interface OwnSendsDeps {
@@ -17,11 +18,25 @@ export interface OwnSendsDeps {
   /** Whether the tab's top frame still shows the wallet page. */
   readonly stillOn: (tab: unknown) => boolean
   readonly log?: (message: string) => void
+  /** The chain id the browser's Ethereum answers on, or null; the one read the direct transfer makes for a send. */
+  readonly ethereumChain: (signal: AbortSignal) => Promise<number | null>
   /** How long a state that cannot be read is waited out before it is read again, and how many reads in a row may fail before the wait ends `unknown`. */
   readonly unread?: { readonly pauseMs: number, readonly reads: number }
 }
 
 const UNREAD = { pauseMs: 1_000, reads: 30 }
+
+/** How long the chain is waited for before the form is told it is not read: the form offers Bitcoin alone meanwhile. */
+const CHAIN_READ_MS = 5_000
+
+/** The read of the chain the browser's Ethereum is on, over the ports of the wallet page's own sends: the one the direct transfer makes for them, null for a read that fails. */
+export const chainReadOf = (portsFor: (origin: string) => Pick<PaymentPorts, 'eth'>): OwnSendsDeps['ethereumChain'] => async (signal) => {
+  try {
+    return await portsFor(OWN_SEND_ORIGIN).eth.chainId(signal)
+  } catch {
+    return null
+  }
+}
 
 /** Never ends: the wait of a send lasts as long as its payment does. */
 const FOREVER = new AbortController().signal
@@ -125,6 +140,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
         return { ok: false, reason: refusalOf(error) }
       }
     },
+    ethereumChain: async () => await deps.ethereumChain(AbortSignal.timeout(CHAIN_READ_MS)).catch((): null => null),
     status: async (id) => {
       try {
         return statusOf(deps.requests.read(OWN_SEND_ORIGIN, id))

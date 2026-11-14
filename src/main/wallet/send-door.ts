@@ -65,6 +65,11 @@ export interface OwnSends {
   readonly begin: (call: OwnSendCall) => Promise<OwnSendBegan>
   /** Where the payment `id` is; an id nobody issued reads as one that was denied. */
   readonly status: (id: string) => Promise<OwnSendStatus>
+  /**
+   * The chain id the browser's Ethereum answers on now, read as the direct transfer reads it for a send, or null when it cannot be read. A route exists only on that chain, so the form
+   * offers the Ethereum assets on it and no other.
+   */
+  readonly ethereumChain: () => Promise<number | null>
 }
 
 let current: OwnSends | undefined
