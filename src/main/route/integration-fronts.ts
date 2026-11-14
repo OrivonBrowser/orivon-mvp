@@ -47,8 +47,8 @@ export interface IntegrationFrontsDeps {
   readonly verifierPort?: (tunnel: TunnelKind | undefined) => number
   /** What the verifier host answers for a name; `askNameOutcome` when left out. */
   readonly askOutcome?: IntegrationShared['askOutcome']
-  /** The computer's proxy answered a connection of the bridge with a request for a sign-in, which Orivon does not pass on: whoever switches the sessions that follow the computer back to its own handling is told. Nothing is done when left out. */
-  readonly onSignIn?: () => void
+  /** The computer's proxy answered a connection of the bridge with a request for a sign-in, which Orivon does not pass on: whoever switches the sessions that follow the computer back to its own handling is told, and whether the proxy's challenge is one only a connection can answer (NTLM, Negotiate). Nothing is done when left out. */
+  readonly onSignIn?: (connectionBased: boolean) => void
   /** Starts the name front; `startNameFront` when left out. Testing only. */
   readonly startFront?: typeof startNameFront
   /** Starts the bridge; `startBridgeFront` when left out. Testing only. */

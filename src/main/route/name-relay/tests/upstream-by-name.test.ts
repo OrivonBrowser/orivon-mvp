@@ -60,6 +60,13 @@ describe('through an HTTP proxy', () => {
     expectFailure(await failure(connectThroughProxyByName({ scheme: 'http', host: '127.0.0.1', port: unreachable.port }, NAME, 443, signal())), 'address', 'unreachable')
   })
 
+  it('says whether a 407 for a name names a scheme only a connection can answer', async () => {
+    const connectionBased = await startConnectProxy({ byName: true, status: 407, challenges: ['Negotiate'] })
+    expect((await failure(connectThroughProxyByName({ scheme: 'http', host: '127.0.0.1', port: connectionBased.port }, NAME, 443, signal()))).connectionBased).toBe(true)
+    const basic = await startConnectProxy({ byName: true, status: 407, challenges: ['Basic realm="corp"'] })
+    expect((await failure(connectThroughProxyByName({ scheme: 'http', host: '127.0.0.1', port: basic.port }, NAME, 443, signal()))).connectionBased).toBe(false)
+  })
+
   it('says the proxy is down when nothing listens at its address', async () => {
     expectFailure(await failure(connectThroughProxyByName({ scheme: 'http', host: '127.0.0.1', port: await closedPort() }, NAME, 443, signal())), 'proxy', 'unreachable')
   })

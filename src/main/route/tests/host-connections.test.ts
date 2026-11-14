@@ -55,6 +55,45 @@ describe('the connections kept open for a host', () => {
     expect(ended).toBe(0)
   })
 
+  it('keeps no connection that had closed when it was handed over, since nothing would ever tell the registry it is gone', async () => {
+    const connections = createHostConnections()
+    const gone = socket()
+    gone.destroy()
+    await new Promise<void>((resolve) => { gone.once('close', resolve) })
+    let ended = 0
+    const destroyWith = gone.destroy.bind(gone)
+    gone.destroy = ((error?: Error) => { ended += 1; return destroyWith(error) }) as Socket['destroy']
+    connections.opened('shop.orv', undefined, 'address', gone)
+    connections.opened('shop.orv', undefined, 'content', socket())
+    expect(ended).toBe(0)
+  })
+
+  it('keeps no connection that was destroyed but has not yet said so, and still ends the live ones of the host', () => {
+    const connections = createHostConnections()
+    const dying = socket()
+    dying.destroy()
+    let ended = 0
+    const destroyWith = dying.destroy.bind(dying)
+    dying.destroy = ((error?: Error) => { ended += 1; return destroyWith(error) }) as Socket['destroy']
+    const live = socket()
+    connections.opened('shop.orv', undefined, 'address', dying)
+    connections.opened('shop.orv', undefined, 'address', live)
+    connections.opened('shop.orv', undefined, 'content', socket())
+    expect(ended).toBe(0)
+    expect(live.destroyed).toBe(true)
+  })
+
+  it('still ends the connections of the old answer when the socket carrying the new one had closed already', async () => {
+    const connections = createHostConnections()
+    const old = socket()
+    connections.opened('shop.orv', undefined, 'address', old)
+    const gone = socket()
+    gone.destroy()
+    await new Promise<void>((resolve) => { gone.once('close', resolve) })
+    connections.opened('shop.orv', undefined, 'content', gone)
+    expect(old.destroyed).toBe(true)
+  })
+
   it('ends a connection with an error the front hears, so the client side is closed too, and never lets that error go unheard', async () => {
     const connections = createHostConnections()
     const old = socket()

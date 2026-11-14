@@ -56,7 +56,11 @@ session which proxy the computer names for the address, and connects that way: t
 A bridge whose proxy asks for a sign-in cannot carry ordinary traffic, because Orivon passes no proxy sign-in of its own. That
 session returns to the computer's own setting, so ordinary sites keep working, and a host on the integration path is refused
 with a page that says why. The bridge is tried again for that setting after ten minutes (*provisional*), since a proxy that
-remembers its client once the person has signed in through a tab then carries it.
+remembers its client once the person has signed in through a tab then carries it. A retry puts every session on the bridge until
+the first 407 sends them back, so every load that starts on the bridge in that window fails, and the sheet over it says why. A proxy
+whose challenge is NTLM or Negotiate authenticates each connection and remembers no client, so no retry can pass it: it is never
+retried, and the setting stays on the computer's own handling for as long as the computer's setting stays the same, which is the run
+unless the person changes it.
 
 **The per-host decision is what the rest of the browser reads.** The certificate check accepts only this run's certificate for
 a host whose content the verifier serves, and Chromium's own verdict for an address or engine host. The check is keyed by
@@ -132,7 +136,8 @@ changes how a host is reached, never which path it takes.
 - A name a resolver answers with an address is dialled over the computer's own road, so the computer's proxy, where there is one,
   sees the address it is asked to connect to and, in the TLS server name or the `Host` header, the name. A proxy that logs either
   learns the name on every visit; a tunnel keeps it out. Refusing such an answer behind a proxy would close it at the cost of every
-  address-answered name behind a proxy, and stays *provisional* until a person would rather have the refusal.
+  address-answered name behind a proxy, and stays *provisional* until a person says they would rather have the refusal. What would settle it is the owner's call on how that person would ask for it:
+  a Settings switch, off by default, that refuses an address answer whose road is a proxy, or the refusal as the default, which closes every such name behind a proxy.
 - A name the chain releases to the engine, in a group whose resolver sits above the engine (the group of every other name, or a delegated domain such as `.com`), is dialled by a front, which cannot apply Chromium's
   rules for the local network. It dials only public addresses, so a name that resolves only to a private address (a split-horizon name of a company's network, `nas.home.arpa`) is refused
   where the engine path would open it. *Provisional boundary of this build.* What would settle it is the owner's call on whether a name the chain sends to the engine may reach the local network.

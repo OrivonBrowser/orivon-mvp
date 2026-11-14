@@ -78,6 +78,8 @@ export interface ConnectProxyOptions {
   readonly targets?: Readonly<Record<string, number>>
   /** Answers every CONNECT with this status instead of tunnelling. */
   readonly status?: number
+  /** The `Proxy-Authenticate` lines a refusal carries, one header each: a 407 with none is what a proxy that names no scheme sends. */
+  readonly challenges?: readonly string[]
   /** Written in the same segment as the 200 answer, as a server that speaks first would. */
   readonly firstBytes?: string
   /** Accepts the connection and never answers. */
@@ -127,7 +129,7 @@ export async function startConnectProxy (options: ConnectProxyOptions = {}): Pro
       if (options.garbage === true) { socket.end('this is not http\r\n\r\n'); return }
       const local = options.targets?.[target]
       const status = options.status ?? (local === undefined ? 502 : 200)
-      if (status < 200 || status >= 300) { socket.end(`HTTP/1.1 ${String(status)} Refused\r\nContent-Length: 0\r\n\r\n`); return }
+      if (status < 200 || status >= 300) { socket.end(`HTTP/1.1 ${String(status)} Refused\r\n${(options.challenges ?? []).map((value) => `Proxy-Authenticate: ${value}\r\n`).join('')}Content-Length: 0\r\n\r\n`); return }
       if (local === undefined) { socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); return }
       const upstream = netConnect({ host: '127.0.0.1', port: local })
       upstream.on('error', () => { socket.destroy() })

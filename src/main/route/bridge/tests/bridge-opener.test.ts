@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 import { ONION_NEEDS_TOR } from '../../../../broker/route/onion.js'
 import type { NamePath } from '../../../../protocols/name-router.js'
 import { FrontRefusal } from '../../front.js'
-import type { FrontTarget } from '../../front.js'
+import type { ForwardJudge, FrontTarget } from '../../front.js'
 import { RelayRefusal } from '../../name-relay/relay-failures.js'
 import type { RefusalWord } from '../../name-relay/relay-failures.js'
 import { BRIDGE_PRIMING_HOST, BRIDGE_SIGN_IN, createBridgeOpener } from '../bridge-opener.js'
@@ -22,9 +22,9 @@ function targetOf (host: string, port = 443, url?: string): FrontTarget {
 
 const SOCKET = { carried: true } as unknown as Socket
 
-function rig (options: { ordinary?: (target: FrontTarget) => Promise<Socket>, integration?: (target: FrontTarget) => Promise<Socket> } = {}) {
+function rig (options: { ordinary?: (target: FrontTarget, forwarded: ForwardJudge) => Promise<Socket>, integration?: (target: FrontTarget) => Promise<Socket> } = {}) {
   const calls: Array<{ road: 'integration' | 'ordinary', host: string }> = []
-  const signedIn: number[] = []
+  const signedIn: boolean[] = []
   const counted: string[] = []
   const counts: BridgeCounting = {
     ordinary: () => { counted.push('ordinary') },
@@ -34,8 +34,8 @@ function rig (options: { ordinary?: (target: FrontTarget) => Promise<Socket>, in
   const open = createBridgeOpener({
     pathOf: (host): NamePath => host.endsWith('.orv') || host.endsWith('.onion') ? 'integration' : 'engine',
     integration: async (target) => { calls.push({ road: 'integration', host: target.host }); return await (options.integration ?? (async () => SOCKET))(target) },
-    ordinary: async (target) => { calls.push({ road: 'ordinary', host: target.host }); return await (options.ordinary ?? (async () => SOCKET))(target) },
-    onSignIn: () => { signedIn.push(signedIn.length) },
+    ordinary: async (target, forwarded) => { calls.push({ road: 'ordinary', host: target.host }); return await (options.ordinary ?? (async () => SOCKET))(target, forwarded) },
+    onSignIn: (connectionBased) => { signedIn.push(connectionBased) },
     counts
   })
   return { open, calls, signedIn, counted }
@@ -102,6 +102,28 @@ describe('a proxy that asks for a sign-in', () => {
     expect(refusal.reason).toBe(BRIDGE_SIGN_IN)
     expect(signedIn).toHaveLength(1)
     expect(counted).toEqual(['sign-in', 'refused sign-in'])
+  })
+
+  it('is told whether the proxy\'s challenge is one only a connection can answer, from the refusal of the road or the status of a plain request', async () => {
+    const ordinary = rig({ ordinary: async () => { throw new RelayRefusal('sign-in', 502, undefined, true) } })
+    await refusalOf(ordinary.open(targetOf(ORDINARY_HOST)))
+    const integration = rig({ integration: async () => { throw new RelayRefusal('sign-in', 502, undefined, true) } })
+    await refusalOf(integration.open(targetOf(INTEGRATION_HOST)))
+    const basic = rig({ ordinary: async () => { throw new RelayRefusal('sign-in') } })
+    await refusalOf(basic.open(targetOf(ORDINARY_HOST)))
+    expect([ordinary.signedIn, integration.signedIn, basic.signedIn]).toEqual([[true], [true], [false]])
+  })
+
+  it('judges the status of a plain request to a proxy by the schemes in its challenge, and lets any other status through', async () => {
+    let judge: ForwardJudge | undefined
+    const { open, signedIn } = rig({ ordinary: async (_target, forwarded) => { judge = forwarded; return SOCKET } })
+    await open(targetOf(ORDINARY_HOST))
+    expect(judge?.(407, ['NTLM'])).toBeInstanceOf(RelayRefusal)
+    expect(judge?.(407, ['Basic realm="corp"'])).toBeInstanceOf(RelayRefusal)
+    expect(judge?.(407, [])).toBeInstanceOf(RelayRefusal)
+    expect(judge?.(403, ['NTLM'])).toBeUndefined()
+    expect(judge?.(200, [])).toBeUndefined()
+    expect(signedIn).toEqual([true, false, false])
   })
 
   it('is told when the road of a name on the integration path meets it too', async () => {

@@ -111,4 +111,13 @@ describe('a proxy of the computer\'s that answers a sign-in', () => {
     expect(counts.reading().signIns).toBe(2)
     expect(counts.reading().refused['sign-in']).toBe(2)
   })
+
+  it('tells whether the proxy named a scheme only a connection can answer, as the proxy\'s own 407 says', async () => {
+    for (const [challenges, connectionBased] of [[['Negotiate', 'NTLM'], true], [['Basic realm="corp"'], false]] as const) {
+      const proxy = await startConnectProxy({ byName: true, status: 407, challenges })
+      const { front, signedIn } = await rig({ answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+      expect((await connectThrough(front, 'shop.example:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+      expect(signedIn).toEqual([connectionBased])
+    }
+  })
 })

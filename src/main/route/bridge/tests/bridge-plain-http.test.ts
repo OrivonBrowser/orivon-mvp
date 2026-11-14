@@ -71,6 +71,18 @@ describe('a plain http request whose road is an HTTP proxy', () => {
     expect(counts.reading().refused['sign-in']).toBe(1)
   })
 
+  it('tells the mirror whether the 407 names a scheme only a connection can answer, from the Proxy-Authenticate lines the proxy sent', async () => {
+    const told: boolean[] = []
+    for (const [challenges, connectionBased] of [[['Basic realm="corp"', 'NTLM'], true], [['Negotiate'], true], [['Basic realm="corp"'], false]] as const) {
+      const proxy = await startPlainProxy({ status: 407, body: 'the proxy wants a sign-in', challenges })
+      const { front, signedIn } = await rig({ answer: `PROXY 127.0.0.1:${String(proxy.port)}` })
+      expect((await getThrough(front, 'http://shop.example/')).status).toBe('HTTP/1.1 502 Bad Gateway')
+      told.push(...signedIn)
+      expect(signedIn).toEqual([connectionBased])
+    }
+    expect(told).toEqual([true, true, false])
+  })
+
   it('is tried on the next proxy of the answer when the first cannot be reached', async () => {
     const proxy = await startPlainProxy()
     const { front } = await rig({ answer: `PROXY 127.0.0.1:1; PROXY 127.0.0.1:${String(proxy.port)}` })

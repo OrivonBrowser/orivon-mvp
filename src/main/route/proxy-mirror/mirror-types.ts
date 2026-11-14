@@ -67,8 +67,11 @@ export interface ProxyMirror {
   copiedConfig: () => SystemProxyConfig
   /** Whether `config` is the one that points a session at the bridge, whichever port it had. */
   isBridge: (config: SystemProxyConfig) => boolean
-  /** The computer's proxy asked the bridge for a sign-in, which Orivon does not pass on: the sessions go back to `{ mode: 'system' }` at once, and the bridge is tried again only once the settings or Chromium's answers differ from what they were. */
-  signIn: () => void
+  /**
+   * The computer's proxy asked the bridge for a sign-in, which Orivon does not pass on: the sessions go back to `{ mode: 'system' }` at once. The bridge is tried again for another setting at once and for the
+   * same one after `SIGN_IN_RETRY_MS`, unless `connectionBased` (the challenge was NTLM or Negotiate, which no retry can pass): that setting then stays on the system's own handling until the computer's setting changes.
+   */
+  signIn: (connectionBased?: boolean) => void
   status: () => MirrorStatus
   /** Calls `listener` at the end of every pass, including one that changed nothing, with what that pass saw. Returns the call that removes it. A listener that throws is skipped and the mirror goes on. */
   onPass: (listener: (pass: MirrorPass) => void) => () => void

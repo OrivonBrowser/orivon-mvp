@@ -10,7 +10,7 @@ Chromium would hand it, or straight to an address Chromium's resolver gave.
 
 | File | Job | Durable or tied to Electron |
 |---|---|---|
-| `bridge-opener.ts` | The whole per-host decision, over the calls it is handed: onion refused, integration-path host to the chain's opener, held name refused, any other host to the computer's road; a 407 from the computer's proxy is counted, told to `onSignIn` and refused with the sentence for it | Durable: pure |
+| `bridge-opener.ts` | The whole per-host decision, over the calls it is handed: onion refused, integration-path host to the chain's opener, held name refused, any other host to the computer's road; a 407 from the computer's proxy is counted, told to `onSignIn` (with whether its challenge is NTLM or Negotiate) and refused with the sentence for it | Durable: pure |
 | `direct-addresses.ts` | Which addresses a straight connection may be made to: public ones, and for a host the computer itself treats as local, any | Durable: pure |
 | `bridge-counts.ts` | What `orivon://report` says of the bridge: whether it listens, the name front's words for the integration-path hosts, the ordinary connections carried and made straight, each refusal word, the sign-ins met, and how many sessions were given the bridge's sign-in in advance and how many were not | Durable: pure |
 | `bridge-sheet.ts` | What the sheet over a tab says when a load in a session on the bridge fails with Chromium's tunnel or proxy code: the word the bridge noted for the host and port, or `carry` when it noted none, as a fixed sentence | Durable: pure |
@@ -47,7 +47,8 @@ through the proxy the system names for that address, as `CONNECT <address>:<port
 https request and in the `Host` header of a plain one, which cross the proxy in the clear as they would from Chromium: a proxy that inspects or logs either
 learns the name on every visit, and never resolves it. Refusing an address answer whose road is a proxy would close it at the cost of every such name
 behind a proxy, so the bridge carries it and this is written down as a boundary of this build (`docs/known-limitations.md`, the security model's row for
-the fronts). *Provisional*, until a need shows that a person would rather have the refusal.
+the fronts). *Provisional*, until a person says they would rather have the refusal. What would settle it is the owner's call on how they would ask for it: a Settings switch, off by default,
+that refuses an address answer whose road is a proxy, or the refusal for everyone, which closes every such name behind a proxy.
 
 **What Chromium sends to no proxy, the bridge sends to none.** `<-loopback>` takes Chromium's own rule (`localhost`, `*.localhost`, the loopback and
 link-local addresses never go to a proxy) from the sessions, so that the bridge sees those requests, and `bypassesProxies` gives them back: the
@@ -72,7 +73,10 @@ puts every session back on `{ mode: 'system' }` at once, so ordinary sites get C
 then held, in the hold guard and the verifier name guard, with the page that says this network's proxy needs a sign-in
 (`../sign-in-hold.ts`). The bridge stays off for that setting of the computer for ten minutes (`proxy-mirror/sign-in-blocks.ts`): the proxy that asked once asks again, and a
 bridge tried each time a pass differs would send a name on the integration path through a proxy that cannot pass. After that the next pass tries it once more, because a
-proxy that remembers its client after the person signed in through a tab's prompt then carries it, and one that asks again blocks the setting for another ten minutes. A
+proxy that remembers its client after the person signed in through a tab's prompt then carries it, and one that asks again blocks the setting for another ten minutes. The
+retry puts every session on the bridge until the first 407 sends them back, so every load that starts on the bridge in that window fails. A proxy whose challenge is NTLM
+or Negotiate (read from its `Proxy-Authenticate` headers, with a `CONNECT` or a plain request alike) remembers no client, so it is never tried again: the setting stays on
+the system's handling until the computer's setting changes. A
 setting of the computer that is another one (its proxy or its script changed) is tried at once, and the sheet over a bridged tab says so in the same words (`BRIDGE_SIGN_IN`).
 
 **A load that fails in a session on the bridge is explained by the bridge, not by a tunnel.** A `CONNECT` the bridge answers with a refusal loses its

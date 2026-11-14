@@ -147,7 +147,7 @@ export const routeSubsystem: Subsystem = {
     const relayLookups = createProxiedLookup({ makeSession: (partition) => session.fromPartition(partition), secureDns: () => secureDns })
     setNameLookupForgetter(relayLookups.clear)
     // The fronts that carry a host on the integration path; `relayDirect` is read when a name is first carried, after it is defined.
-    const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host), onSignIn: () => { proxyMirror?.signIn() } })
+    const integrationFronts = createIntegrationFronts({ systemAnswer: systemProxyFor, engineAnswer: systemProxyForEngineName, lookupDirect: async (host) => await relayDirect(host), onSignIn: (connectionBased) => { proxyMirror?.signIn(connectionBased) } })
     // What a script of Orivon's own is composed under: the name front's port, the router's sets and a developer run's names, none while the front does not listen.
     const nameRouting = createNameFeed({ router: NAME_ROUTER, frontPort: () => integrationFronts.nameFront()?.port, developerHosts: () => devEthNames().names })
     const bridgePriming = createBridgePriming({ net, answer: answerRouteChallenge, isBridge: (config) => proxyMirror?.isBridge(config) === true, gate: primingGate, primed: integrationFronts.bridgePrimed })

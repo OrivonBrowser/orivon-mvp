@@ -8,7 +8,7 @@ import type { NameDecision } from '../../protocols/name-router.js'
 import type { TunnelKind } from './route-state.js'
 
 export interface HostConnections {
-  /** Notes `socket`, which was just opened for `host` on `route` under `kind`, and ends every connection still open for that host on that route that was opened under another kind. */
+  /** Notes `socket`, which was just opened for `host` on `route` under `kind`, and ends every connection still open for that host on that route that was opened under another kind. A socket already destroyed is not noted, though the answer it carries still ends the others. */
   readonly opened: (host: string, route: TunnelKind | undefined, kind: NameDecision, socket: Socket) => void
 }
 
@@ -32,6 +32,12 @@ export function createHostConnections (): HostConnections {
         // The front closes the client's side when its upstream fails; a socket nobody listens to would throw the error.
         other.socket.on('error', () => {})
         other.socket.destroy(new Error('the host was answered another way'))
+      }
+      // The answer still replaces the old one, so the others ended above. A socket that is gone has no 'close' left to say so: kept, it would stay until another kind of answer ended it for nothing.
+      if (socket.destroyed) {
+        if (held.size === 0) open.delete(key)
+        else open.set(key, held)
+        return
       }
       const mine: Held = { socket, kind }
       held.add(mine)
