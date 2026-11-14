@@ -1,6 +1,7 @@
 // The providers of a code as the person's registry of integrations puts them: the rows that are on, in the person's order,
 // each answered by the provider bound to it. It sits in charge of `ProviderBook.providersFor`, so the router and the
 // consent facts read one order. Plain TypeScript over the registry's rows.
+import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf as moduleOf } from '../../broker/policy/standard-code.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
@@ -10,6 +11,8 @@ import { integrationSourceName } from '../../protocols/resolution/records.js'
 import { isStreamResult } from '../../standards/module-format.js'
 import type { StandardRegistryView } from '../../standards/registry.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
+import { noteRefusedCall } from './answer-form-notes.js'
+import { answersAlone, hasAloneFunction } from './call-rules.js'
 import { liveRegistry } from './live-registry.js'
 import type { CodeProvider, ProviderTable } from './standard-router.js'
 
@@ -90,6 +93,32 @@ function restrictedTo (entry: IntegrationEntry, provider: CodeProvider, registry
   }
 }
 
+/**
+ * The provider that holds the place of a row the person has not turned off but that cannot answer now, in the list of a code one provider answers alone. It
+ * answers every call `unavailable` and is never asked for anything: the row's own provider, when there is one, is only read for its name. The router ends the
+ * call at the first provider of the key, so a call stops here and never reaches a row below. Its id is its own, so a miss never strikes the row.
+ */
+function standInFor (entry: IntegrationEntry, code: string, known: CodeProvider | undefined): CodeProvider {
+  return {
+    id: `${entry.id}#stand-in`,
+    name: known?.name ?? entry.name,
+    where: known?.where ?? (entry.origin === undefined ? 'this computer' : new URL(entry.origin).host),
+    codes: [code],
+    ...(entry.type === 'name-resolution' || entry.type === 'data-gathering' ? { keys: [entry.key] } : {}),
+    call: async (_code, fn) => {
+      if (answersAlone(code, fn)) noteRefusedCall(code, fn, 'first-cannot-answer')
+      throw fail('unavailable', 'The first resolver of the name cannot answer.')
+    }
+  }
+}
+
+/** A provider in the list of a code, with the row it stands for; a stand-in is the place of a row that cannot answer. */
+interface Placed {
+  readonly entry: IntegrationEntry
+  readonly provider: CodeProvider
+  readonly standIn: boolean
+}
+
 export function createRegistryProviders ({ integrations, held, coreFor, hosted, shared, skip, scoped, registry = liveRegistry().view }: RegistryProvidersOptions): RegistryProviders {
   const bound = new Map<string, string>()
   const hostedKept = new Map<string, { readonly hash: string | undefined, readonly provider: CodeProvider | undefined }>()
@@ -114,6 +143,18 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
     return integrations.entries()
       .filter((entry) => states.includes(entry.state) && (bound.has(entry.id) || hostedFor(entry) !== undefined || sharedFor(entry) !== undefined) && integrations.revocationOf(entry) === undefined &&
         (sharedFor(entry) === undefined || moduleOf(entry.key) === code) && entryProvides(entry).some((provided) => moduleOf(provided) === code))
+      .sort((a, b) => a.order - b.order)
+  }
+
+  /**
+   * For a code one provider answers alone: the rows of an ordered group that provide it and that the person has not turned off, in the person's order, whatever
+   * state they are in. A row that is revoked, passed over, asking, stopped or without a provider is not left out here, as `rowsFor` leaves it: it holds its place.
+   * A revocation leaves its row off in the registry, so a revoked row is kept for the reason it names and not for its state.
+   */
+  function placedRows (code: string): IntegrationEntry[] {
+    return integrations.entries()
+      .filter((entry) => (entry.state !== 'off' || integrations.revocationOf(entry) !== undefined) && GROUP_BY_TYPE[entry.type] === 'ordered' && (sharedFor(entry) === undefined || moduleOf(entry.key) === code) &&
+        entryProvides(entry).some((provided) => moduleOf(provided) === code))
       .sort((a, b) => a.order - b.order)
   }
 
@@ -156,10 +197,16 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
     providersFor (code, caller) {
       const available = held(code)
       const taken = new Set<string>()
-      const answering = rowsFor(code, code === LOAD_CODE && caller === 'internal:verifier' ? ['on', 'ask'] : ['on']).flatMap((listed) => {
+      const alone = hasAloneFunction(code)
+      const rows = alone ? placedRows(code) : rowsFor(code, code === LOAD_CODE && caller === 'internal:verifier' ? ['on', 'ask'] : ['on'])
+      const answering = rows.flatMap((listed): Placed[] => {
+        const providerOf = (row: IntegrationEntry): CodeProvider | undefined => hostedFor(row) ?? available.find((candidate) => candidate.id === (bound.get(row.id) ?? sharedFor(row)))
+        // A row one provider answers alone for stays on the list when it cannot answer: the call ends at it, and no row below it decides in its place.
+        const holdsPlace = (): Placed[] => alone ? [{ entry: listed, provider: standInFor(listed, code, providerOf(listed)), standIn: true }] : []
+        if (alone && (listed.state !== 'on' || integrations.revocationOf(listed) !== undefined)) return holdsPlace()
         let entry: IntegrationEntry | undefined = listed
         if (isSkipped(listed)) entry = GROUP_BY_TYPE[listed.type] === 'exclusive' ? builtInBeside(listed, code) : undefined
-        if (entry === undefined) return []
+        if (entry === undefined) return holdsPlace()
         const hostedProvider = hostedFor(entry)
         // A declaration with several rows answers once for each key it serves, not once for each row.
         if (hostedProvider !== undefined) {
@@ -168,11 +215,11 @@ export function createRegistryProviders ({ integrations, held, coreFor, hosted, 
           taken.add(once)
         }
         const provider = hostedProvider ?? available.find((candidate) => candidate.id === (bound.get(entry.id) ?? sharedFor(entry)))
-        return provider === undefined ? [] : [{ entry, provider: restrictedTo(entry, provider, registry) }]
+        return provider === undefined ? holdsPlace() : [{ entry, provider: restrictedTo(entry, provider, registry), standIn: false }]
       })
       // A row an integration named for its own calls answers them alone; one that is off or gone leaves the person's order.
       const chosen = overrideFor(caller, code)
-      const own = chosen === undefined ? undefined : answering.find(({ entry }) => entry.id === chosen)
+      const own = chosen === undefined ? undefined : answering.find(({ entry, standIn }) => !standIn && entry.id === chosen)
       if (own !== undefined) return [own.provider]
       const governed = new Set(bound.values())
       return [...answering.map(({ provider }) => provider), ...available.filter((provider) => !governed.has(provider.id)), ...scoped?.(code, caller, (key) => answeredBrowserWide(code, key)) ?? []]

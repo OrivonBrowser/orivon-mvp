@@ -11285,6 +11285,20 @@ PT-OGP-4c-2  A failing first resolver ends a payment lookup and no second resolv
   Evidence:  The printed answers of steps 2 to 4, the monitor's lists for both hosts during step 3 and the report's counts, on each system
   Status:    open
 ````
+### OGP-4g A payment lookup ends at the first resolver of a namespace, even when that resolver is stopped, revoked or failing
+
+````
+PT-OGP-4g-1  A first resolver that Orivon turns off or that cannot be reached ends a site's payment lookup, and the second resolver of the namespace is never asked, on Windows and macOS
+  Added:     2026-11-14, OGP-4g, branch wip/int-OGP-4g
+  Check:     That with two real resolvers that both list NAMES_PAY_0_1 for one namespace, the first in the person's order, a site's `payTo` is answered by the first; answered by the second when the person switches the first off; and, when the first is turned off by Orivon (a revocation list that names it) or its host is made unreachable, ends unavailable with no request to the second resolver, while `resolve` of the same name is still answered by the second
+  Why here:  The specs turn a row off with a list the test serves and fail a fixture page on purpose. Only real resolvers on a real system show that the row the person sees as stopped, revoked or failing is the one that decides, and that no retry, wait or skipping of a failing integration hands a payment lookup to the next row
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and two real name resolvers that list NAMES_0_1 and NAMES_PAY_0_1 for the same namespace installed in orivon://settings/integrations, in that order. A Web3site with one button for `payTo` and one for `resolve` of the same name that prints the answer or the error code. The network monitor open on both resolvers' hosts
+  Steps:     1. Allow the site both codes and read the line about who answers. 2. Press the payment button. 3. Switch the first resolver off on its row, press the payment button, switch it on again. 4. Block the first resolver's host with the system's firewall and press the payment button twice. 5. Press the lookup button. 6. Open orivon://report and read the technical details
+  Expected:  Step 1: a line that says only the first resolver of an ending answers, even when it is down. Step 2: the account the first resolver holds. Step 3: the account the second holds, then the first's again. Step 4: both presses print the error `unavailable` (or `timeout`) and the monitor shows no request to the second resolver's host. Step 5: the lookup is answered, by the second resolver. Step 6: a count of calls of `payTo` of `NAMES_PAY_0_1` that ended at their first provider, and no name, account or resolver
+  Failure:   A payment lookup that is answered by the second resolver while the first is blocked or turned off by Orivon; a request to the second resolver's host for it; a first resolver switched off that is not skipped; a report that names the name, an account or a resolver
+  Evidence:  The printed answers of steps 2 to 5, the monitor's lists for both hosts during step 4 and the report's counts, on each system
+  Status:    open
+````
 ### OGP-2f The signing sheet words a call to a contract a name-resolution integration declares, once the person's providers confirm it
 
 ````

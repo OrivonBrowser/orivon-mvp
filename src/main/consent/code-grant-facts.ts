@@ -5,6 +5,7 @@
 import { CHANNEL_WORDS, SITE_CHANNEL_GROUPS } from '../integrations/reach-tables.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
 import type { BudgetHolding } from '../../broker/use-contracts.js'
+import { answersAlone } from '../standards/call-rules.js'
 import { answersGroup } from '../standards/standard-router.js'
 import type { CodeProvider } from '../standards/standard-router.js'
 import type { StandardsService } from '../standards/standards-service.js'
@@ -64,11 +65,13 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
     const sends: Record<string, string | undefined> = {}
     const answeredBy: Record<string, ProviderLine | undefined> = {}
     const answerers: Record<string, readonly AnswererLine[] | undefined> = {}
+    const firstAnswers: Record<string, true | undefined> = {}
     const meters: Record<string, string | undefined> = {}
     const through: Record<string, ThroughFact | undefined> = {}
     const spentBy = new Map<string, ThroughFact | undefined>()
     for (const group of described.groups) {
       learns[group.id] = group.learns
+      if (standards.view.functionsFor(code, [group.id]).some((fn) => answersAlone(module.code, fn))) firstAnswers[group.id] = true
       const channel = `${module.code}.${group.id}`
       sends[group.id] = SITE_CHANNEL_GROUPS.has(channel) ? CHANNEL_WORDS[channel] : undefined
       meters[group.id] = standards.view.meterOf(code, group.id)?.unit
@@ -85,7 +88,7 @@ export function codeFactsOf (standards: Pick<StandardsService, 'view' | 'provide
         if (spent !== undefined) through[group.id] = spent
       }
     }
-    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, sends, answeredBy, ...(keyedByNamespace(module) ? { answerers } : {}), meters, through }
+    const facts: CodeFacts = { title: described.title, icon: iconOf(module.kind, module.code), learns, sends, answeredBy, ...(keyedByNamespace(module) ? { answerers, firstAnswers } : {}), meters, through }
     return facts
   }
 }
