@@ -20,7 +20,7 @@ import type { GatherSourceFacts } from '../../verifier/gather-answerer.js'
 export { loadEntryId }
 
 /** The built-in rows that read Ethereum, and so use the read-only code of whichever node the person put first: the rows' own words say which. */
-const READS_ETHEREUM: readonly string[] = ['ethfs']
+const READS_ETHEREUM: readonly string[] = ['ethfs', 'web3']
 
 /** The built-in rows, each starting in the place and the mode the recommended order gives it. */
 export const loadingSource = (): readonly NewBuiltIn[] =>
@@ -42,7 +42,7 @@ export const gapEntryId = (recordType: string): string => `builtin:no-source-${r
 /** The record types a server is trusted for: a row of one stands after every source whose bytes are checked. */
 const SERVER_TRUSTED: readonly string[] = ['https', 'http']
 
-/** Whether a load can take a record type from a source: a built-in row gathers it, or a page an integration brings can. A type that is none of these (a contract named by `web3`) has no place in the load order. */
+/** Whether a load can take a record type from a source: a built-in row gathers it, or a page an integration brings can. A type that is none of these has no place in the load order. */
 export const loadsFromSource = (recordType: string): boolean =>
   BUILTIN_ROWS.some((row) => row.type === recordType) || (PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(recordType)
 

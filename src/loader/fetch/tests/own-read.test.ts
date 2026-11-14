@@ -15,11 +15,23 @@ describe('the mark on the main process\'s own reads of a host a protocol serves'
 
   it.each([
     'https://kept.eth/app.js',
-    'https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon/',
     'https://sub.name.eth/'
-  ])('is added to a read of %s, beside the headers given', (url) => {
+  ])('is added to a read of %s once a front decided the name content, beside the headers given', (url) => {
+    NAME_ROUTER.record(new URL(url).hostname, 'content', undefined)
     expect(asOwnRead(url, { 'x-orivon-content-root': 'bafy' })).toEqual({ 'x-orivon-content-root': 'bafy', [OWN_READ_HEADER]: ownReadToken() })
     expect(asOwnRead(url)).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
+  })
+
+  it.each([
+    'https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.orivon/',
+    'https://ipfs.orivon/'
+  ])('is added to a read of %s with no decision, since the chain answers nothing under the suffix but the verifier', (url) => {
+    expect(asOwnRead(url)).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
+  })
+
+  it('is never sent to a name nobody has decided yet: a third party may still be the answer, and the secret reaches no server but the verifier\'s own', () => {
+    expect(asOwnRead('https://kept.eth/app.js', { accept: '*/*' })).toEqual({ accept: '*/*' })
+    expect(asOwnRead('https://kept.eth/app.js')).toEqual({})
   })
 
   it.each([
@@ -60,8 +72,10 @@ describe('the mark on a read of a host the front has answered', () => {
     expect(asOwnRead('https://shop.example.com/')).toEqual({})
   })
 
-  it('is still sent to a launch-mapped name no front has decided yet', () => {
+  it('is not sent to a name no front has decided yet, and is once a front decided it content', () => {
     everyName()
+    expect(asOwnRead('https://kept.eth/app.js')).toEqual({})
+    NAME_ROUTER.record('kept.eth', 'content', 'nym')
     expect(asOwnRead('https://kept.eth/app.js')).toEqual({ [OWN_READ_HEADER]: ownReadToken() })
   })
 })

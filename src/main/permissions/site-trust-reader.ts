@@ -121,11 +121,6 @@ function servedByServer (name: NameEvidence): NameEvidence {
   return { content: { source: 'live', server: UNNAMED_SERVER, protected: true }, loadedFrom: name.loadedFrom, nameProven: name.nameProven, line: name.line, rows: [said, ...name.rows] }
 }
 
-/** The rows a page loaded from a record rests on: the name resolver that chose the record and the source that fetched its files, whichever of them is known. */
-function resolvedAndLoaded (resolver: NameEvidence['resolvedBy'], loaded: NameEvidence['loadedFrom']): ReadonlyArray<{ readonly row: string, readonly name: string }> {
-  return [...(resolver === undefined ? [] : [resolver]), ...(loaded === undefined ? [] : [loaded])]
-}
-
 export interface SiteTrustReader {
   /** `webContentsId` is the tab the trust is shown for, whose document decides whether the Unprotected mark shows. */
   readonly trustFor: (url: string, webContentsId?: number) => Promise<SiteTrust | null>
@@ -174,10 +169,17 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const resolver = answerers.length === 0 ? name?.resolvedBy : undefined
       const unproven = answerers.length === 0 ? trustSources.unprovenAnswerFor?.(origin, webContentsId) : undefined
       const unheld = unproven === 'address' || (unproven === 'undecided' && name?.content === undefined)
+      // The integration a row asked for the page's bytes limits the page beside whatever limits the row, and the lowest limit wins. A row that read through an integration
+      // is always one of them, beside an integration's address answer; any other row is, unless an address answer says what the page rests on. The name resolver that chose
+      // the record a page was loaded from is one too, and the cap names the ones that hold the page lowest.
+      const loadedFrom = name?.loadedFrom
+      const bytesFrom = loadedFrom?.via
+      const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
+      const capping = [...answerers, ...(resolver === undefined ? [] : [resolver]), ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),
-        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : unheld ? unheldAnswerCap() : sourceCapOfAll(resolvedAndLoaded(resolver, name?.loadedFrom), trustSources.sourceLevelFor, PROVIDER_WAIT_MS, 'lowest')
+        unheld ? unheldAnswerCap() : sourceCapOfAll(capping, trustSources.sourceLevelFor, PROVIDER_WAIT_MS, 'lowest')
       ])
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined

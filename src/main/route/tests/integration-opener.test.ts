@@ -5,6 +5,7 @@ import { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { NameRouter } from '../../../protocols/name-router.js'
+import type { NameDecision } from '../../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../../protocols/route-pace.js'
 import type { RoutePace } from '../../../protocols/route-pace.js'
 import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from '../front.js'
@@ -12,6 +13,8 @@ import type { FrontTarget } from '../front.js'
 import { createFrontCounts } from '../integration-counts.js'
 import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NO_PUBLIC_ADDRESS, NAME_NOT_HERE, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED, OUTCOME_SLACK_MS } from '../integration-opener.js'
 import { createAskLimit } from '../ask-limit.js'
+import { createHostConnections } from '../host-connections.js'
+import type { HostConnections } from '../host-connections.js'
 import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { AskLimit } from '../ask-limit.js'
 import { NameOutcomeBusy } from '../../verifier/name-outcome-asker.js'
@@ -41,10 +44,14 @@ async function refusal (attempt: Promise<unknown>): Promise<FrontRefusal> {
 
 function rig (options: {
   outcome?: NameOutcome | (() => Promise<NameOutcome>) | unknown
-  verifier?: (port: 443 | 80) => number | undefined
+  verifier?: (port: 443 | 80, tunnel: TunnelKind | undefined) => number | undefined
+  verifierDial?: () => Promise<Socket>
+  connections?: HostConnections
+  addressDial?: (address: string) => Promise<Socket>
   pace?: RoutePace
   addressDials?: Record<string, Error | 'ok'>
   engineDial?: Error | 'ok'
+  engineHold?: () => Promise<Socket>
   mayDial?: (address: string) => boolean
   portOf?: (address: string, port: number) => number
   groups?: Parameters<NameRouter['setGroups']>[0]
@@ -69,7 +76,8 @@ function rig (options: {
       return typeof outcome === 'function' ? await (outcome as () => Promise<NameOutcome>)() : outcome as NameOutcome
     },
     verifierPort: options.verifier ?? ((port) => port === 443 ? 4443 : undefined),
-    dialVerifier: async (port) => { dials.push(`verifier:${String(port)}`); return tagged(`verifier:${String(port)}`) },
+    ...(options.connections === undefined ? {} : { connections: options.connections }),
+    dialVerifier: async (port) => { dials.push(`verifier:${String(port)}`); return options.verifierDial === undefined ? tagged(`verifier:${String(port)}`) : await options.verifierDial() },
     ...(options.mayDial === undefined ? {} : { mayDial: options.mayDial }),
     ...(options.portOf === undefined ? {} : { portOf: options.portOf })
   }
@@ -83,12 +91,12 @@ function rig (options: {
       dials.push(`address:${address}:${String(target.port)}`)
       const answer = options.addressDials?.[address] ?? 'ok'
       if (answer !== 'ok') throw answer
-      return tagged(`address:${address}`)
+      return options.addressDial === undefined ? tagged(`address:${address}`) : await options.addressDial(address)
     },
     dialEngine: async (target) => {
       dials.push(`engine:${target.host}:${String(target.port)}`)
       if (options.engineDial !== undefined && options.engineDial !== 'ok') throw options.engineDial
-      return tagged('engine')
+      return options.engineHold === undefined ? tagged('engine') : await options.engineHold()
     }
   }
   return { open: createIntegrationOpener(shared), route, router, asked, askedOn, signals, dials, counts }
@@ -163,6 +171,14 @@ describe('content and every way the chain ends without something to dial', () =>
     expect(dials).toEqual(['verifier:4443'])
     expect(router.decisionOf('shop.orv', undefined)).toBe('content')
     expect(counts.reading()).toMatchObject({ content: 1, address: 0, engine: 0, refused: 0 })
+  })
+
+  it.each<TunnelKind | undefined>([undefined, 'nym', 'socks5', 'integration'])('dials the verifier\'s listener of the route the front is on (%s), which is how the verifier knows the route of every request it carries', async (tunnel) => {
+    const { open, route, dials } = rig({ tunnel, verifier: (port, via) => port === 443 ? 4000 + ['', 'nym', 'socks5', 'integration'].indexOf(via ?? '') : undefined })
+    const socket = await open(targetOf('shop.orv'), route)
+    const expected = `verifier:${String(4000 + ['', 'nym', 'socks5', 'integration'].indexOf(tunnel ?? ''))}`
+    expect(tagOf(socket)).toBe(expected)
+    expect(dials).toEqual([expected])
   })
 
   it('has no http listener of the verifier to dial for port 80 today, and says so instead of sending plain http anywhere', async () => {
@@ -314,11 +330,11 @@ describe('an engine answer for a name Chromium\'s own resolution does not find',
     expect(counts.reading()).toMatchObject({ content: 1, engine: 0, refused: 0, lastRefusal: null })
   })
 
-  it('is refused where the front carries no content, and the decision stays the engine\'s', async () => {
+  it('is refused where the front carries no content, and no decision stands: nothing was dialled', async () => {
     const { open, route, router, counts } = rig({ outcome: { kind: 'engine' }, engineDial: NO_SUCH_NAME, verifier: () => undefined })
     const refused = await refusal(open(targetOf('shop.orv'), route))
     expect(refused.status).toBe(403)
-    expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
     expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'no-listener' })
   })
 
@@ -330,7 +346,7 @@ describe('an engine answer for a name Chromium\'s own resolution does not find',
       const failed = rig({ outcome: { kind: 'engine' }, engineDial: new RelayRefusal(word) })
       expect((await refusal(failed.open(targetOf('shop.orv'), failed.route))).status, word).not.toBe(200)
       expect(failed.dials, word).toEqual(['engine:shop.orv:443'])
-      expect(failed.router.decisionOf('shop.orv', undefined), word).toBe('engine')
+      expect(failed.router.decisionOf('shop.orv', undefined), word).toBeUndefined()
     }
   })
 
@@ -347,6 +363,141 @@ describe('an engine answer for a name Chromium\'s own resolution does not find',
     expect(tagOf(await content.open(targetOf('shop.orv'), content.route))).toBe('verifier:4443')
     const address = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] }, engineDial: NO_SUCH_NAME })
     expect(tagOf(await address.open(targetOf('shop.orv'), address.route))).toBe(`address:${PUBLIC_A}`)
+  })
+})
+
+describe('the decision of a host is recorded once the dial has resolved, and before the socket is handed back', () => {
+  /** A dial that ends when the test says so: `started` is true once the opener has made it. */
+  function held () {
+    const ends: { release: () => void, fail: (error: Error) => void } = { release: () => {}, fail: () => {} }
+    const dial = async (): Promise<Socket> => await new Promise<Socket>((resolve, reject) => { ends.release = () => { resolve(tagged('held')) }; ends.fail = reject })
+    return { dial, ends }
+  }
+  const heldAs: ReadonlyArray<readonly [NameDecision, NameOutcome, (dial: () => Promise<Socket>) => Parameters<typeof rig>[0]]> = [
+    ['content', { kind: 'content' }, (dial) => ({ verifierDial: dial })],
+    ['address', { kind: 'address', addresses: [PUBLIC_A] }, (dial) => ({ addressDial: dial })],
+    ['engine', { kind: 'engine' }, (dial) => ({ engineHold: dial })]
+  ]
+
+  it.each(heldAs)('stands for %s only when the dial resolves, and a connection that is still dialling leaves what stood alone', async (kind, outcome, hold) => {
+    const gate = held()
+    const other = kind === 'address' ? 'engine' : 'address'
+    const { open, route, router, dials } = rig({ outcome, ...hold(gate.dial) })
+    router.record('shop.orv', other, undefined)
+    const attempt = open(targetOf('shop.orv'), route)
+    await vi.waitFor(() => { expect(dials).toHaveLength(1) })
+    expect(router.decisionOf('shop.orv', undefined)).toBe(other)
+    gate.ends.release()
+    await attempt
+    expect(router.decisionOf('shop.orv', undefined)).toBe(kind)
+  })
+
+  it.each(heldAs)('records %s nothing when the dial fails, and what stood before stands', async (kind, outcome, hold) => {
+    const gate = held()
+    const other = kind === 'address' ? 'engine' : 'address'
+    const { open, route, router, dials } = rig({ outcome, ...hold(gate.dial) })
+    router.record('shop.orv', other, undefined)
+    const attempt = refusal(open(targetOf('shop.orv'), route))
+    await vi.waitFor(() => { expect(dials).toHaveLength(1) })
+    gate.ends.fail(new Error('connect ECONNREFUSED'))
+    expect((await attempt).status).toBe(502)
+    expect(router.decisionOf('shop.orv', undefined)).toBe(other)
+  })
+
+  it('records an address answer that every dial fails nowhere, so no decision stands for ten minutes on an answer that carried nothing', async () => {
+    const { open, route, router } = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A, PUBLIC_B] }, addressDials: { [PUBLIC_A]: new Error('refused'), [PUBLIC_B]: new Error('refused') } })
+    await refusal(open(targetOf('shop.orv'), route))
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+  })
+
+  it('records only content for a name the engine does not find: the verifier\'s is the one road it was connected on', async () => {
+    const { open, route, router } = rig({ outcome: { kind: 'engine' }, engineDial: new RelayRefusal('not-found') })
+    const recorded = vi.spyOn(router, 'record')
+    await open(targetOf('shop.orv'), route)
+    expect(recorded.mock.calls).toEqual([['shop.orv', 'content', undefined]])
+  })
+
+  it('records nothing for a connection whose client gave up while it dialled, though the dial resolved', async () => {
+    const gate = held()
+    const abandoned = new AbortController()
+    const { open, route, router, dials } = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] }, addressDial: gate.dial })
+    const attempt = refusal(open(targetOf('shop.orv', 443, abandoned.signal), route))
+    await vi.waitFor(() => { expect(dials).toHaveLength(1) })
+    abandoned.abort()
+    gate.ends.release()
+    expect((await attempt).status).toBe(502)
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+  })
+})
+
+describe('a connection kept open for a host when the host is answered another way', () => {
+  /** An opener whose chain answers what `answer.now` says, so one host can be answered one way and then another. */
+  function answered (options: { connections?: HostConnections, tunnel?: TunnelKind } = {}) {
+    const answer: { now: NameOutcome } = { now: { kind: 'address', addresses: [PUBLIC_A] } }
+    const made = rig({ outcome: async () => answer.now, ...options })
+    return { ...made, answer }
+  }
+
+  it.each<[string, NameOutcome, NameOutcome]>([
+    ['an address then content', { kind: 'address', addresses: [PUBLIC_A] }, { kind: 'content' }],
+    ['content then an address', { kind: 'content' }, { kind: 'address', addresses: [PUBLIC_A] }],
+    ['an address then the engine', { kind: 'address', addresses: [PUBLIC_A] }, { kind: 'engine' }]
+  ])('ends the connection opened under the first answer when %s answers it, and keeps the new one', async (_how, first, second) => {
+    const { open, route, answer } = answered()
+    answer.now = first
+    const old = await open(targetOf('shop.orv'), route)
+    answer.now = second
+    const fresh = await open(targetOf('shop.orv'), route)
+    expect(old.destroyed).toBe(true)
+    expect(fresh.destroyed).toBe(false)
+  })
+
+  it('keeps it for an answer of the same kind, for another host and for another route', async () => {
+    const { open, route, answer } = answered()
+    const old = await open(targetOf('shop.orv'), route)
+    const again = await open(targetOf('shop.orv'), route)
+    answer.now = { kind: 'content' }
+    const elsewhere = await open(targetOf('other.orv'), route)
+    const nym = await open(targetOf('shop.orv'), { ...route, tunnel: 'nym' })
+    expect([old.destroyed, again.destroyed, elsewhere.destroyed, nym.destroyed]).toEqual([false, false, false, false])
+  })
+
+  it('stays when the new answer cannot be dialled: nothing was handed out in its place', async () => {
+    const { open, route, answer } = answered()
+    const old = await open(targetOf('shop.orv'), route)
+    answer.now = { kind: 'engine' }
+    await refusal(open(targetOf('shop.orv'), { ...route, dialEngine: async () => { throw new Error('connect ECONNREFUSED') } }))
+    expect(old.destroyed).toBe(false)
+  })
+
+  it('is ended by any front that shares the registry, since a host is one host to every front on its route', async () => {
+    const connections = createHostConnections()
+    const first = answered({ connections })
+    const second = answered({ connections })
+    const old = await first.open(targetOf('shop.orv'), first.route)
+    second.answer.now = { kind: 'content' }
+    await second.open(targetOf('shop.orv'), second.route)
+    expect(old.destroyed).toBe(true)
+  })
+})
+
+describe('an engine dial the route refuses for an address or a lookup, which is no name that does not exist', () => {
+  it('passes a refusal for an answer that held only addresses Orivon does not dial on as it is, and neither hands the name over nor records it', async () => {
+    const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineDial: new RelayRefusal('inside', 403, NAME_NO_PUBLIC_ADDRESS) })
+    const refused = await refusal(open(targetOf('shop.orv'), route))
+    expect(refused.status).toBe(403)
+    expect(refused.reason).toBe(NAME_NO_PUBLIC_ADDRESS)
+    expect(dials).toEqual(['engine:shop.orv:443'])
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+    expect(counts.reading()).toMatchObject({ engine: 0, content: 0, refused: 1, lastRefusal: 'no-public-address' })
+  })
+
+  it('passes a lookup that failed on as a 502, and neither hands the name over nor records it', async () => {
+    const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineDial: new RelayRefusal('unreachable') })
+    expect((await refusal(open(targetOf('shop.orv'), route))).status).toBe(502)
+    expect(dials).toEqual(['engine:shop.orv:443'])
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+    expect(counts.reading()).toMatchObject({ content: 0, refused: 1, lastRefusal: 'dial-failed' })
   })
 })
 

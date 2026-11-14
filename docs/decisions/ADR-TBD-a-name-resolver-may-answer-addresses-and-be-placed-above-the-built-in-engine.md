@@ -74,6 +74,10 @@ network through a resolver's answer.
 - A resolver above the engine for a delegated domain carries those names through Orivon's front: address answers and names
   falling through are dialled by main, not by Chromium.
 - The list of ISO 3166-1 codes ships in the browser and changes when ISO assigns a code.
+- A resolver above the engine for `*`, or for the top-level domain of a gateway, an Ethereum node or a DNS-over-HTTPS server Orivon reads, decides that
+  server's name for the verifier host too: the host's requests take the front's road, and a resolver's address for the name is the one the
+  front dials. A resolver that answers nothing for it leaves it Chromium's, and with Chromium off in the group the chain stops there and
+  `.eth` and IPFS names stop opening.
 
 ## Reversibility
 

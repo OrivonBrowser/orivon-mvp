@@ -30,7 +30,10 @@ import type { UpstreamOptions } from './upstream.js'
 /** How many connections the relay carries at once, the opening ones included. */
 export const RELAY_MAX_OPEN = 512
 
-/** The addresses this computer gives `host`, for a connection the system sends outside any proxy. A rejection counts as no address. */
+/**
+ * The addresses this computer gives `host`, for a connection the system sends outside any proxy. An empty answer says there is no such name (what Chromium's resolver says with
+ * `ERR_NAME_NOT_RESOLVED`); a rejection says the lookup did not finish. A name the person's order sent to the engine tells the two apart; every other caller counts a rejection as no address.
+ */
 export type DirectLookup = (host: string, signal: AbortSignal) => Promise<readonly string[]>
 
 /** The addresses of `found`, which this computer's resolver gave `target`'s host, that a connection the system sends outside any proxy may be made to, in the order given. */
@@ -186,9 +189,19 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
     }
   }
 
-  /** What Chromium's own resolver gives `host`: a lookup that fails is no address. */
-  async function resolvedHere (host: string, signal: AbortSignal): Promise<readonly string[]> {
-    return await untilAbandoned((async () => await deps.lookupDirect(host, signal))().catch(() => []), signal)
+  /**
+   * What Chromium's own resolver gives `host`: a lookup that fails is no address, unless `strict` says it is told apart from a name that is not there, in which case it is an `unreachable`
+   * refusal.
+   */
+  async function resolvedHere (host: string, signal: AbortSignal, strict = false): Promise<readonly string[]> {
+    const lookup = (async () => await deps.lookupDirect(host, signal))()
+    if (!strict) return await untilAbandoned(lookup.catch(() => []), signal)
+    try {
+      return await untilAbandoned(lookup, signal)
+    } catch {
+      if (signal.aborted) throw abandoned()
+      throw new RelayRefusal('unreachable')
+    }
   }
 
   async function throughProxy (target: FrontTarget, entry: ProxyEntry, options: CarryOptions): Promise<Socket> {
@@ -249,11 +262,11 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
 
   async function openDirect (target: FrontTarget, options: CarryOptions): Promise<Socket> {
     const { host, port, signal } = target
-    const found = options.pinned !== undefined ? [...options.pinned] : isIP(host) !== 0 ? [host] : await resolvedHere(host, signal)
+    const found = options.pinned !== undefined ? [...options.pinned] : isIP(host) !== 0 ? [host] : await resolvedHere(host, signal, options.engine === true)
     const judged = options.pinned === undefined && options.engine !== true && deps.directAddresses !== undefined
     const addresses = keepResolverOrder(options.engine === true ? dialledAddresses(found) : judged ? await judgedBy(deps.directAddresses, target, found, signal) : found)
-    // An address the rule left out is no address of the name the person can use: say so, not that the name was not found.
-    if (addresses.length === 0) throw judged && found.length > 0 ? new RelayRefusal('inside', 403, NAME_NO_PUBLIC_ADDRESS) : new RelayRefusal('not-found')
+    // An address the rule (or, for a name of the engine, the check every dial passes) left out is no address of the name the person can use: say so, not that the name was not found.
+    if (addresses.length === 0) throw (judged || options.engine === true) && found.length > 0 ? new RelayRefusal('inside', 403, NAME_NO_PUBLIC_ADDRESS) : new RelayRefusal('not-found')
     for (const address of addresses) {
       let socket: Socket
       try {

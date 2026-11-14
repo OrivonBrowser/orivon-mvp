@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { setRouteChallengeSource } from '../lookup-session.js'
 import { fetchThroughRoute } from '../routed-fetch.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
@@ -49,15 +50,18 @@ describe('a request made by main through an app\'s route', () => {
     expect(await response.json()).toEqual({ ok: true })
   })
 
-  it('marks a read of a host the verifier serves as the shell\'s own, and a read of any other host not at all', async () => {
+  it('marks a read of a host the verifier serves and a front decided as the shell\'s own, and a read of any other host, or of one nobody has decided, not at all', async () => {
     const seen: Array<Record<string, string>> = []
     const { net } = fakeNet((request) => { seen.push(request.headers); request.emit('response', answer(200, '{}')) })
+    NAME_ROUTER.record('score.eth', 'content', 'nym')
 
     await fetchThroughRoute(net, SESSION, 'https://score.eth/x.json', new AbortController().signal)
     await fetchThroughRoute(net, SESSION, 'https://score.example/x.json', new AbortController().signal)
+    await fetchThroughRoute(net, SESSION, 'https://fresh.eth/x.json', new AbortController().signal)
 
     expect(seen[0]?.[OWN_READ_HEADER]).toMatch(/^[0-9a-f]{48}$/)
     expect(seen[1]?.[OWN_READ_HEADER]).toBeUndefined()
+    expect(seen[2]?.[OWN_READ_HEADER]).toBeUndefined()
   })
 
   it('answers the front\'s proxy challenge itself, which the application\'s login event never sees for a request without web contents', async () => {

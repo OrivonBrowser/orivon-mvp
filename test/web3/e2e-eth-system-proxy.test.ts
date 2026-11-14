@@ -356,7 +356,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries the proxy, the who
 
   it('a .eth name loads in the shared session, which the tunnel\'s front serves, and the proxy is never asked about it', () => {
     expect(facts.eth.result, JSON.stringify(facts.eth)).toBe('page')
-    expect(facts.sessions['eth']!['default']).toBe('DIRECT')
+    expect(facts.sessions['eth']!['default'], 'the tunnel\'s front answers it, never DIRECT').toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
     expect(facts.sessions['ordinary']!['default']).toMatch(/^PROXY 127\.0\.0\.1:/)
   })
 

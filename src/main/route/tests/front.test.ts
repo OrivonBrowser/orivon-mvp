@@ -6,7 +6,7 @@ import { connect as netConnect, createServer as createTcpServer } from 'node:net
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
-import { FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, startRouteFront } from '../front.js'
+import { FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, setSpellingNote, startRouteFront } from '../front.js'
 import type { FrontTarget, RouteFront, RouteFrontOptions } from '../front.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -296,6 +296,18 @@ describe('absolute-form requests', () => {
       expect((await getThrough(f, url, { 'proxy-authorization': basic(f) })).status, url).toBe(403)
     }
     expect(asked).toEqual([])
+  })
+
+  it('tells the spelling note which host and port it refused, so the sheet over the tab can say why', async () => {
+    const noted: string[] = []
+    setSpellingNote((host, port) => { noted.push(`${host}:${String(port)}`) })
+    try {
+      const f = await front(providerFor({}))
+      await getThrough(f, 'http://vitalik.eth./', { 'proxy-authorization': basic(f) })
+      expect(noted).toEqual(['vitalik.eth.:80'])
+    } finally {
+      setSpellingNote(undefined)
+    }
   })
 
   it('answers 502 when the route cannot carry it, and 503 when there is no proxy', async () => {

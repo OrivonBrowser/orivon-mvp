@@ -19,6 +19,10 @@ export interface HostForkSpec {
   readonly unlimited?: boolean
   /** For a host whose process also runs a library that prints what it likes: only a line that begins with `prefix` is written, and the rest is counted as coming from this (`the Nym library`). `unlimited` writes it all. */
   readonly onlyTagged?: string
+  /** The host's `net` requests meet a proxy's 401 or 407 in main, as the application's `login` event with no web contents, and not in the host: for a host whose requests go through a front of Orivon's, whose secret must not enter it. */
+  readonly respondToAuthRequestsFromMainProcess?: boolean
+  /** Told of each process the function it returns starts, for whoever needs its pid and its end. */
+  readonly onFork?: (child: UtilityProcess) => void
 }
 
 /**
@@ -41,8 +45,9 @@ export function hostForker (spec: HostForkSpec): () => UtilityProcess {
       // held back for the minute's end is then in that file, not lost with the process.
       app.prependListener('will-quit', () => { log.flush() })
     }
-    const child = utilityProcess.fork(spec.module, [], { serviceName: spec.serviceName, stdio: 'pipe' })
+    const child = utilityProcess.fork(spec.module, [], { serviceName: spec.serviceName, stdio: 'pipe', ...(spec.respondToAuthRequestsFromMainProcess === true && { respondToAuthRequestsFromMainProcess: true }) })
     log.attach(child)
+    spec.onFork?.(child)
     return child
   }
 }

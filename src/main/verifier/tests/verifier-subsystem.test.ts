@@ -565,7 +565,7 @@ describe('the verifier subsystem', () => {
     }
   })
 
-  it('marks the requests of the tunnel profile\'s session as a tunnel-profile website\'s and strips the mark from every other session\'s', async () => {
+  it('stamps the requests of every website session, the tunnel profiles\' as well, and puts no route on any: the verifier takes the route from the listener the connection arrived on', async () => {
     const ownRoad = { controller: { settled: async () => {}, askRouteOf: () => ({ route: undefined }) }, hub: { isRouted: () => false, front: async () => ({ port: 1, username: 'orivon', secret: 'secret' }), profileFor: () => undefined }, defaultKind: () => 'nym' }
     await launch(undefined, { routes: ownRoad })
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
@@ -575,9 +575,9 @@ describe('the verifier subsystem', () => {
     expect(registered.stamps).toHaveLength(4)
     const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
     NAME_ROUTER.record('a.eth', 'content', undefined)
-    const stamped = await Promise.all(registered.stamps.map(async (stamp) => (await stamp({ url: 'https://a.eth/', resourceType: 'mainFrame', frame: undefined }, { requestHeaders: { 'X-Orivon-Route': 'nym', accept: '*/*' } })).requestHeaders))
-    expect(stamped.map((headers) => headers['x-orivon-route'])).toEqual([undefined, 'nym', undefined, 'socks5'])
-    expect(stamped.map((headers) => Object.keys(headers).filter((name) => name.toLowerCase() === 'x-orivon-route').length)).toEqual([0, 1, 0, 1])
+    const stamped = await Promise.all(registered.stamps.map(async (stamp) => (await stamp({ url: 'https://a.eth/', resourceType: 'mainFrame', frame: undefined }, { requestHeaders: { accept: '*/*' } })).requestHeaders))
+    expect(stamped.map((headers) => headers['x-orivon-partition'])).toEqual(['https://a.eth', 'https://a.eth', 'https://a.eth', 'https://a.eth'])
+    expect(stamped.map((headers) => Object.keys(headers).filter((name) => name.toLowerCase() === 'x-orivon-route').length)).toEqual([0, 0, 0, 0])
   })
 
   describe('with the tunnel profile', () => {

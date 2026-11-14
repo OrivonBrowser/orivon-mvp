@@ -4,6 +4,7 @@
 // array or on a prototype, so a script that replaces a built-in method changes nothing. It makes no lookup. The order of
 // its rules is `NameRouter.pathOf`'s (`../../../protocols/name-router.ts`), which README.md's Design notes say is why.
 
+import { OTHER_STOP_CHARACTERS } from '../../../protocols/name-router.js'
 import type { NameLists } from './name-routing.js'
 
 /** A domain as the table spells one: lower-case labels, no dot at either end. */
@@ -22,6 +23,12 @@ function spelled (text: string): Array<[string, string]> {
 /** The domains as lists of spelled characters. */
 function spellings (domains: readonly string[]): string {
   return JSON.stringify(checked(domains).map((domain) => spelled(domain)))
+}
+
+/** The statement that is true of a character the router reads as a dot: `.` and the full stops of other scripts, each as an escape, so the text stays ASCII. */
+function stopTest (character: string): string {
+  const escape = (stop: string): string => `\\u${(stop.codePointAt(0) as number).toString(16).padStart(4, '0')}`
+  return [`${character} === '.'`, ...OTHER_STOP_CHARACTERS.map((stop) => `${character} === '${escape(stop)}'`)].join(' || ')
 }
 
 /** What the script answers for a host that goes to the name front on `port`: the front alone, never followed by `DIRECT`, so that a front that is down fails the request. */
@@ -66,6 +73,9 @@ function labelIn (host, from, to, set) {
   }
   return false;
 }
+function stop (character) {
+  return ${stopTest('character')};
+}
 function numeric (host, from, to) {
   if (to - from >= 2 && host[from] === '0' && (host[from + 1] === 'x' || host[from + 1] === 'X')) {
     for (var i = from + 2; i < to; i += 1) {
@@ -81,7 +91,7 @@ function numeric (host, from, to) {
 function kindOf (host) {
   if (typeof host !== 'string') return FRONT_ANSWER === undefined ? KIND_DIRECT : KIND_FRONT;
 ${developerKind}  var end = host.length;
-  while (end > 0 && host[end - 1] === '.') end -= 1;
+  while (end > 0 && stop(host[end - 1])) end -= 1;
   var start = 0;
   var last = 0;
   var dots = 0;
@@ -89,7 +99,7 @@ ${developerKind}  var end = host.length;
   var inFront = false;
   for (var i = 0; i <= end; i += 1) {
     if (i < end && host[i] === ':') return KIND_BASE;
-    if (i < end && host[i] !== '.') continue;
+    if (i < end && !stop(host[i])) continue;
     if (i === start) empty = true;
     else if (labelIn(host, start, i, FRONT)) inFront = true;
     if (i < end) dots += 1;

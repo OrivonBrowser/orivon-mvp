@@ -53,6 +53,9 @@ import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
+import { listenOnRoutes } from './serve/route-listeners.js'
+import type { RoutePorts } from './serve/route-listeners.js'
+import { ListenerRoutes } from './serve/route-of.js'
 import { nameRecords } from './name-records.js'
 import { nameOwner } from './name-owner.js'
 import { dnslinkValuesOf } from './dnslink-values.js'
@@ -69,6 +72,8 @@ import type { LightClientNetwork } from './chain-params.js'
 import { createCheckpointAsker } from './checkpoint-asker.js'
 import { createProtocolAsker } from './protocol-asker.js'
 import { createSchemeAnswerer } from './scheme-answerer.js'
+import type { SchemeAnswerer } from './scheme-answerer.js'
+import type { Web3Reads } from './web3-row.js'
 import { BufferBudget } from './serve/buffer-budget.js'
 import { hostIsUnder } from './serve/scheme-mount.js'
 import type { SchemeMounter } from './serve/scheme-mount.js'
@@ -136,6 +141,8 @@ export interface HostDeps {
 export interface RunningHost {
   readonly server: Server
   readonly port: number
+  /** The port of each tunnel's listener, for the tunnels the config named: a front of that tunnel's profile splices its connections to it, and a request on it is that tunnel's. */
+  readonly routePorts: RoutePorts
   readonly fingerprint: string
   /** Answers `request`. When `cancelled` fires the work is stopped as far as it can be (the fetches of a read end), and the answer is whatever the stopped work ends with; one already cancelled is not begun. */
   answer: (request: HostRequest, cancelled?: AbortSignal) => Promise<HostReplies[HostRequest['kind']]>
@@ -197,7 +204,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const ethNodes = createEthNodes(config.ethProviders, deps.post)
   // While the whole browser is on a tunnel, a request of the shared table through the host's fetch goes out through it.
   const browserTunnel = config.front === undefined ? undefined : new TunnelLatch()
-  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes)
+  // What the Web3 row asks is made from the registry its own row is part of, so it is looked up when a contract is opened, not when the protocols start.
+  const web3ReadsIn = (tunnel: TunnelRoute | undefined): (() => Web3Reads) => () => ({ claimOf: schemeRows.claimOf, ...schemesIn(tunnel) })
+  const { protocols, lightClient, stores, route, ens, eth, nodeGatherer } = startProtocols(config, browserTunnel === undefined ? deps : { ...deps, fetch: browserTunnel.watching(deps.fetch) }, nodes, controls, ethNodes, web3ReadsIn(undefined))
   // The installed name resolvers are asked through main the way the Ethereum nodes other than the light client are: one asker, so call ids never repeat.
   const names = createIntegrationNames(config.nameResolvers, ethNodes.asker)
   const livePaths = createLiveNamePaths(config.namePaths, (line) => { console.warn(line) })
@@ -214,10 +223,13 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The server's own budget, so what a row's answers hold in memory (the chunks kept, an answer held whole) counts against the partition's share with the files it sends.
   const buffered = new BufferBudget()
   const schemeAnswerer = createSchemeAnswerer({ asker: protocolAsker, claimOf: schemeRows.claimOf, ...(config.protocolPartitionSalt === undefined ? {} : { salt: config.protocolPartitionSalt }), served: (address) => registry.addresses.servedUrl(address), budget: buffered })
-  const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter => {
+  const schemesIn = (tunnel: TunnelRoute | undefined): SchemeMounter & Pick<SchemeAnswerer, 'canonical'> => {
     if (tunnel === undefined) return schemeAnswerer
-    if (config.tunnelSitesReadIntegrations?.[tunnel] !== true) return { mount: async () => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) } }
-    return { mount: async (scheme, name, partition, signal, progress, scope) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
+    if (config.tunnelSitesReadIntegrations?.[tunnel] !== true) {
+      const refused = async (): Promise<never> => { throw new ResolutionError('unavailable', INTEGRATION_NOT_TUNNELLED) }
+      return { mount: refused, canonical: refused }
+    }
+    return { canonical: schemeAnswerer.canonical, mount: async (scheme, name, partition, signal, progress, scope) => await schemeAnswerer.mount(scheme, name, partition, signal, progress, scope, tunnel) }
   }
   schemeRows.follow(BUILTIN_ADDRESSES)
   schemeRows.follow(registry.addresses)
@@ -246,7 +258,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const tunnelSet = (tunnel: TunnelRoute): TunnelSet => {
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
-      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
+      const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel, web3ReadsIn(tunnel))
       const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, true, tunnel))
       const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       schemeRows.follow(tunnelRegistry.addresses)
@@ -268,7 +280,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   const fetchSlots = new PartitionSlots(Number.MAX_SAFE_INTEGER, FETCHES_PER_PARTITION)
   const shell = new ShellRelay({ post: deps.post, ownReadToken: config.shell?.ownReadToken })
   shell.setServed(config.shell?.origins ?? [])
-  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered)
+  const listeners = new ListenerRoutes()
+  const server = createVerifierServer(registry, sites, certificate, undefined, { direct: route, tunnel: (tunnel) => tunnelSet(tunnel).route, listeners }, consent, (held) => { deps.post({ type: 'source-held', ...held }) }, shell, async (scheme, written, signal, scope, partition) => await schemeAnswerer.canonical(scheme, written, signal, scope, partition), buffered)
   server.once('close', () => { shell.dispose(); deps.chunkChecks?.close() })
   await new Promise<void>((resolve, reject) => {
     server.once('error', reject)
@@ -277,6 +290,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       resolve()
     })
   })
+  listeners.bind((server.address() as AddressInfo).port, 'direct')
+  const routePorts = await listenOnRoutes(server, listeners, config.routePorts)
 
   /** The source of a mount a claimed scheme's row made: the row is named by its handle and the integration by the name every screen gives it. */
   const schemeSourceFor = (row: string): SiteProvenance['source'] => {
@@ -358,6 +373,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   return {
     server,
     port: (server.address() as AddressInfo).port,
+    routePorts,
     fingerprint: certificate.fingerprint,
     answer,
     node: (notice) => { nodes.notice(notice) },
@@ -393,9 +409,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       const rowsNow = new Map(schemeRows.claims().map((claim) => [claim.scheme, claim.by.row]))
       // A scheme whose row is another now, or none, is not served from what its earlier row mounted: the next request asks the row it has.
       const moved = new Set<string>()
-      for (const [scheme, row] of rowsBefore) if (rowsNow.get(scheme) !== row) moved.add(scheme)
+      const left = new Set<string>()
+      for (const [scheme, row] of rowsBefore) if (rowsNow.get(scheme) !== row) { moved.add(scheme); left.add(row) }
       for (const [scheme, row] of rowsNow) if (rowsBefore.get(scheme) !== row) moved.add(scheme)
-      if (moved.size > 0) for (const { sites: table } of everySites) table.forgetWhere((host) => hostIsUnder(host, moved))
+      // A name's page the Web3 row read through the row that left is not served either: it stands at the name's own address, not under the scheme's.
+      if (moved.size > 0) for (const { sites: table } of everySites) { table.forgetWhere((host) => hostIsUnder(host, moved)); table.forgetServedVia(left) }
     },
     codeReply: (reply) => { ethNodes.asker.reply(reply) },
     shell: (message) => {

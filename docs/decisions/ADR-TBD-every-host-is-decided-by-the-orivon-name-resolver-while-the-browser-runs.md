@@ -37,7 +37,7 @@ Each route has its own front, because a front cannot tell which session a connec
 
 Each front carries an integration-path host as the integration answers:
 
-- content is spliced to the verifier's own listener;
+- content is spliced to the verifier's listener of the front's route (one for the own road, one for each tunnel), which is how the verifier knows a request's route;
 - an address is dialled through that route, after the same public-address checks as a DNS answer;
 - a name that falls through to the engine is dialled by name through that route.
 
@@ -55,7 +55,8 @@ session which proxy the computer names for the address, and connects that way: t
 
 A bridge whose proxy asks for a sign-in cannot carry ordinary traffic, because Orivon passes no proxy sign-in of its own. That
 session returns to the computer's own setting, so ordinary sites keep working, and a host on the integration path is refused
-with a page that says why.
+with a page that says why. The bridge is tried again for that setting after ten minutes (*provisional*), since a proxy that
+remembers its client once the person has signed in through a tab then carries it.
 
 **The per-host decision is what the rest of the browser reads.** The certificate check accepts only this run's certificate for
 a host whose content the verifier serves, and Chromium's own verdict for an address or engine host. The check is keyed by
@@ -120,8 +121,41 @@ changes how a host is reached, never which path it takes.
   hosts on the integration path never reach the computer's proxy or DNS meanwhile.
 - A bridged session gives up HTTP/3 and passes every connection through main. A bridge behind a proxy that asks for a sign-in
   refuses integration-path hosts while ordinary sites keep working.
-- A lookup a page's WebRTC makes for a STUN or TURN server is made by Chromium's network context outside the proxy setting:
-  how far such a name under an integration's domain reaches is measured and written into the security model.
+- A lookup a page's WebRTC makes for a STUN or TURN server is made by Chromium's network context outside the proxy setting, so a
+  page that names such a server under an integration's domain makes the computer's resolver see that name. It stays a named
+  residual (*provisional*): the page's author chose the name, as on any page, and the lookup tells the resolver no more than the
+  page's own requests tell its server. Closing it has a known cost: `disable_non_proxied_udp` on the pages the verifier serves
+  would stop their lookups and, with them, the peer-to-peer media of a Web3site, because the only road left for WebRTC would be TCP
+  through the proxy setting, and the front carries ports 443 and 80 alone, so only a relay on one of those two ports would
+  remain. What would settle it is the owner's call between that media and the lookup; it is not taken (measured in
+  `test/integrations/e2e-integration-path-webrtc.test.ts`; the security model's row on STUN names has the rest).
+- A name a resolver answers with an address is dialled over the computer's own road, so the computer's proxy, where there is one,
+  sees the address it is asked to connect to and, in the TLS server name or the `Host` header, the name. A proxy that logs either
+  learns the name on every visit; a tunnel keeps it out. Refusing such an answer behind a proxy would close it at the cost of every
+  address-answered name behind a proxy, and stays *provisional* until a person would rather have the refusal.
+- A name the chain releases to the engine, in a group whose resolver sits above the engine (the group of every other name, or a delegated domain such as `.com`), is dialled by a front, which cannot apply Chromium's
+  rules for the local network. It dials only public addresses, so a name that resolves only to a private address (a split-horizon name of a company's network, `nas.home.arpa`) is refused
+  where the engine path would open it. *Provisional boundary of this build.* What would settle it is the owner's call on whether a name the chain sends to the engine may reach the local network.
+- The decision of a host is recorded once a dial has resolved, and when the opener hands out a connection of another kind for a host, it ends the connections it handed out for that host under
+  the first, since the partition stamp reads the decision for every request and a connection kept open under the old kind would carry the new kind's marks to a server the old kind reached.
+  Only the opener's own connections end, and never the one that triggered it: Electron cannot close one host's connections, and closing a route's all would abort the navigation in flight. A name is handed to the verifier as "Nothing here" only
+  when the road it was dialled on says there is no such name, and every other failure to reach it is `502` (`403` for an answer of private addresses) with nothing recorded and no connection of the host ended.
+  On the direct road that is Chromium's resolver (`ERR_NAME_NOT_RESOLVED` or an empty answer); through the computer's proxy a name goes by name and no failure of the proxy is "no such name"; the relay's lookup says it
+  for NXDOMAIN alone; through a tunnel it is the one SOCKS5 reply "host unreachable", and a refused connection, a timeout, a rule and a circuit fault are `502`. *Provisional boundary of this build:* "host unreachable" is
+  the reply Tor gives for any lookup that failed, so a SOCKS5 tunnel of the person's own can hand over a name whose lookup failed; Nym's tunnel gives it for a missing name alone, and a tunnel integration's bridge cannot say
+  that a name is missing, so a name of the engine through one ends in `502`. A reply that tells them apart settles it.
+- The first request of a session for a host nobody has decided yet waits one round trip to the session's front, which decides it before the stamp marks the request. For a name answered with an address or for the engine the
+  front also opens one extra connection to the answer and closes it before any byte, so a third party's server sees one empty connection just before the real one. *Provisional.* What would settle it is deciding without dialling,
+  which would remove the extra connection and leave the wait as a read of the front's decision.
+- The verifier host's own requests (a gateway, an Ethereum node, a checkpoint, a DNS-over-HTTPS server) have no session, so no
+  hook in main sees them. They take the road a session that follows the computer takes: `app.setProxy` points them at the shared
+  front while the whole browser is on a tunnel, else at the bridge, else at the composed script, whose name front asks the chain, so
+  a server named by a host under a namespace a resolver took is found by the front and never looked up on this computer. Main answers
+  the front's sign-in for the host's process alone and for the port its requests are pointed at, so the host holds no secret. The
+  host refuses such a name only while no front is on its road, and always a root dot or an empty label. The consequence for the
+  person: with Chromium off in the group a server's name falls under, the chain stops there for the verifier as for a page, and
+  `.eth` and IPFS names stop opening until Chromium is on again or a resolver answers the server's name
+  (`test/integrations/e2e-verifier-gateway-by-name.test.ts`).
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.

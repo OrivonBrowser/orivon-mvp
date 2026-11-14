@@ -16,7 +16,7 @@ import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './check
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
-import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
@@ -148,6 +148,11 @@ export interface ShellServes {
 
 export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly port: number
+  /**
+   * The loopback port of each tunnel's listener, beside `port`, which is the host's own road's. A front on a tunnel splices a connection to the listener of its own tunnel, so the route
+   * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
+   */
+  readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
   /** Undefined when the light client does not run: every `.eth` name then fails closed. */
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */
@@ -177,11 +182,10 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly recordHttpDirect?: boolean
   /**
    * Present while the whole browser is on the tunnel: the front the host's requests go through (main points the process's own
-   * network context at it with `app.setProxy`), and the sign-in it expects. `net.fetch` in a utility process cannot answer the
-   * front's challenge, so the host fetches with `net.request` and answers it itself, for this port alone. Absent, the host
-   * fetches with `net.fetch` as it always has.
+   * network context at it with `app.setProxy`). Its sign-in is answered in main for this process, so the host never holds the
+   * secret and fetches with `net.fetch` whichever road its requests have.
    */
-  readonly front?: { readonly port: number, readonly username: string, readonly password: string }
+  readonly front?: { readonly port: number }
   /**
    * The front of each tunnel's profile, which every fetch for a website in that profile goes through (`routed-fetch.ts`) and
    * nothing else carries. A tunnel with none here fails such a website's fetches: they are never made another way.
@@ -432,6 +436,7 @@ export type ToHost =
   | EthProvidersMessage
   | NameResolversMessage
   | NamePathsMessage
+  | RequestsCarriedMessage
   | ProtocolSchemesMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */

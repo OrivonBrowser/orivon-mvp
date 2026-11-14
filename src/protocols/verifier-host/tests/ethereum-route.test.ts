@@ -25,12 +25,12 @@ describe('the lookup the check of a CCIP-Read gateway uses', () => {
   })
 
   it('is left to the far end of a tunnel, which looks the name up, however the check was given', () => {
-    const route = ethereumRoute({ ccipDirect: false, front: { port: 1, username: 'u', password: 'p' } } as unknown as HostConfig, deps({ resolveForCheck: relayed }), DIRECT_ROUTE)
+    const route = ethereumRoute({ ccipDirect: false, front: { port: 1 } } as unknown as HostConfig, deps({ resolveForCheck: relayed }), DIRECT_ROUTE)
     expect(route.ccip.farEnd).toBe(true)
   })
 
   it('is the outside route\'s own, for a lane the person asked to run outside the tunnel', () => {
-    const config = { ccipDirect: false, ethereumOutside: true, front: { port: 1, username: 'u', password: 'p' } } as unknown as HostConfig
+    const config = { ccipDirect: false, ethereumOutside: true, front: { port: 1 } } as unknown as HostConfig
     const route = ethereumRoute(config, deps({ resolveForCheck: relayed, outside: { send: async () => new Response(), resolveHost: outside } }), DIRECT_ROUTE)
     expect(route.ccip.resolveHost).toBe(outside)
   })

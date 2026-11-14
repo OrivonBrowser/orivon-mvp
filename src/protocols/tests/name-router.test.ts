@@ -391,6 +391,33 @@ describe('the decision of a host', () => {
   })
 })
 
+describe('whether a front decided a host as content on any route', () => {
+  it('is true while a standing content decision is held on any route, in any spelling of the host', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    expect(router.decidedAsContent('id.orv')).toBe(false)
+    router.record('id.orv', 'content', 'nym')
+    expect(router.decidedAsContent('ID.orv.')).toBe(true)
+    expect(router.decidedAsContent('other.orv')).toBe(false)
+  })
+
+  it('is false for a host decided an address or for the engine, and for one decision that expired', () => {
+    const { router, advance } = rig(group('.orv', integration('a')))
+    router.record('shop.orv', 'address', undefined)
+    router.record('plain.orv', 'engine', undefined)
+    router.record('old.orv', 'content', undefined)
+    advance(DECISION_TTL_MS)
+    expect(router.decidedAsContent('shop.orv')).toBe(false)
+    expect(router.decidedAsContent('plain.orv')).toBe(false)
+    expect(router.decidedAsContent('old.orv')).toBe(false)
+  })
+
+  it('does not read a host that is no name', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    router.record('10.0.0.1', 'content', undefined)
+    expect(router.decidedAsContent('10.0.0.1')).toBe(false)
+  })
+})
+
 describe('the rows that answered an address', () => {
   it('are the integration rows that are on above the engine row of the host\'s own group, as they stood when the front decided', () => {
     const { router } = rig(group('.com', integration('off-one', 'off'), integration('first'), integration('second'), engine(), integration('below')))

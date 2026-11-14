@@ -47,11 +47,12 @@ async function listen (server: Server): Promise<number> {
 /**
  * The sites a spec builds (a string is a site that is one file), a gateway serving them, and a provider that judges `judged` (site name -> level)
  * at the CID each root has. A static server, as a built provider is. `listed` (site name -> names) is what a
- * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it.
+ * site's evaluation lists: a site with no entry lists none, so only its manifest's `domain` binds it. `tls` serves the gateway over HTTPS with that certificate,
+ * for a spec whose gateway the host reaches by a name.
  */
-export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}): Promise<Rig> {
+export async function startRig (sites: Record<string, Record<string, string | Uint8Array> | string>, judged: Record<string, number>, listed: Record<string, readonly string[]> = {}, tls?: { cert: string, key: string }): Promise<Rig> {
   const dnslinks: Record<string, string> = {}
-  const gateway = await startFixtureGateway(sites, { dnslinks })
+  const gateway = await startFixtureGateway(sites, { dnslinks, ...(tls === undefined ? {} : { tls }) })
   const byBucket = new Map<string, Array<Record<string, unknown>>>()
   for (const [site, level] of Object.entries(judged)) {
     const id = `cid:${gateway.roots[site]!}`

@@ -7,7 +7,7 @@ import type { Server } from 'node:https'
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import type { MountedSite } from '../../../resolution/providers.js'
+import type { MountedSite, NameResolver } from '../../../resolution/providers.js'
 import type { SchemeClaim } from '../../../scheme-claims.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
@@ -122,5 +122,75 @@ describe('a revalidated page of a claimed scheme', () => {
     changeRowTo(ROW_A)
     const again = await get({ 'if-none-match': String(first.headers['etag']) })
     expect(again.status).toBe(304)
+  })
+})
+
+// A name's page the Web3 row read through an integration is served at the name's own origin, with no claim on the host: the row the page was read through is
+// what names its tag and what keeps the 304 from widening its policy.
+describe('a revalidated page of a name that an integration read for the Web3 row', () => {
+  const NAME = 'x.example.eth'
+  const stub: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [] }
+  const named = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [stub], sources: [] })])
+  let reader = ROW_A
+  const claimWeb3 = (row: string | undefined): void => { named.addresses.claimSchemes(row === undefined ? [] : [{ scheme: 'web3', followsNames: true, by: { row, name: 'Reader' } }]) }
+  const read = async (): Promise<SiteRecord> => ({ site: { ...siteOf(reader), root: { identity: 'eip155:1:ab@1' }, servedFrom: { source: 'web3', checks: 'unchecked', via: { id: reader, name: 'Reader' } } }, resolver: 'stub', mountedAt: Date.now(), candidates: [], recordTypes: [] })
+  let namedServer: Server
+  let namedPort: number
+
+  beforeAll(async () => {
+    namedServer = createVerifierServer(named, { get: read, latest: read }, createRunCertificate())
+    await new Promise<void>((resolve) => namedServer.listen(0, '127.0.0.1', resolve))
+    namedPort = (namedServer.address() as AddressInfo).port
+  })
+  afterAll(() => { namedServer.close() })
+  beforeEach(() => { reader = ROW_A; claimWeb3(ROW_A) })
+
+  async function visit (headers: Record<string, string> = {}): Promise<Reply> {
+    return await new Promise((resolve, reject) => {
+      const req = request({ host: '127.0.0.1', port: namedPort, path: '/narrowed', servername: NAME, rejectUnauthorized: false, headers: { host: NAME, 'sec-fetch-site': 'none', ...headers } }, (res) => {
+        const chunks: Buffer[] = []
+        res.on('data', (chunk: Buffer) => chunks.push(chunk))
+        res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, text: Buffer.concat(chunks).toString() }) })
+      })
+      req.on('error', reject)
+      req.end()
+    })
+  }
+
+  it('is tagged with the integration it was read through as well as the identity it reported', async () => {
+    expect((await visit()).headers['etag']).toBe(`"${ROW_A}/eip155:1:ab@1"`)
+  })
+
+  it('keeps the policy its integration narrowed the core\'s with: the 304 carries no policy of its own', async () => {
+    const first = await visit()
+    const again = await visit({ 'if-none-match': String(first.headers['etag']) })
+    expect(again.status).toBe(304)
+    expect(again.headers['content-security-policy']).toBeUndefined()
+  })
+
+  it('is not answered 304 by a tag another integration gave, though both name the same contract at the same block', async () => {
+    const first = await visit()
+    reader = ROW_B
+    claimWeb3(ROW_B)
+    const again = await visit({ 'if-none-match': String(first.headers['etag']) })
+    expect(again.status).toBe(200)
+    expect(again.headers['etag']).toBe(`"${ROW_B}/eip155:1:ab@1"`)
+  })
+
+  it('is not served from a mount an integration made once another is the scheme\'s, nor once none is, even to a request that carries its tag', async () => {
+    const first = await visit()
+    claimWeb3(ROW_B)
+    const another = await visit({ 'if-none-match': String(first.headers['etag']) })
+    expect(another.status).not.toBe(304)
+    expect(another.text).toContain('now read through another integration')
+    claimWeb3(undefined)
+    const none = await visit()
+    expect(none.status).not.toBe(200)
+    expect(none.text).toContain('now read through another integration')
+  })
+
+  it('refuses a service worker, as every page whose bytes nothing checked does', async () => {
+    const worker = await visit({ 'service-worker': 'script' })
+    expect(worker.status).toBe(403)
   })
 })

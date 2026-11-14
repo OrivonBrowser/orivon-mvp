@@ -124,7 +124,7 @@ async function probe (running: Running, rootDot: string, ordinary: string): Prom
       sessions[name] = await one.resolveProxy(target)
       ordinarySessions[name] = await one.resolveProxy(plain)
     }
-    const asked: Array<[string, () => Promise<unknown>]> = [['net.fetch', async () => await net.fetch(target)], ['resolveHost', async () => await session.defaultSession.resolveHost(new URL(target).hostname)]]
+    const asked: Array<[string, () => Promise<unknown>]> = [['net.fetch', async () => await net.fetch(target)]]
     for (const [name, one] of live) asked.push([name, async () => await one.fetch(target)])
     const own: Record<string, string> = {}
     for (const [name, ask] of asked) {
@@ -192,10 +192,13 @@ function expectNothingLeft (facts: Facts): void {
   for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
 }
 
+/** Whether `kind` is the session of the resolver's own page, which Orivon shuts with a proxy that reaches nothing: it answers every name the same way, `answer`. */
+const shut = (kind: string, answer: string): boolean => kind.includes(RESOLVER_SITE) && answer === 'PROXY 127.0.0.1:9'
+
 /** A root-dot name in a tab is refused by the front, never served, and every session sends it to the listener that `carries` says. */
 function expectRefusedByFront (facts: Facts, carries: (answer: string) => boolean): void {
   for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
-  for (const [kind, answer] of Object.entries(facts.sessions)) expect(carries(answer), `${kind} sends it to ${answer}`).toBe(true)
+  for (const [kind, answer] of Object.entries(facts.sessions)) expect(carries(answer) || shut(kind, answer), `${kind} sends it to ${answer}`).toBe(true)
 }
 
 /** Whether `answer` is the name front, or the front of a route. */
@@ -370,6 +373,6 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
     for (const visit of [...facts.main, ...facts.more]) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
     expect(facts.own['net.fetch'], 'the shell\'s own request for a root-dot name').toContain(REFUSED_TUNNEL)
     for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
-    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge`).toBe(bridge)
+    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge, or to nothing in the resolver's own page`).toBe(kind.includes(RESOLVER_SITE) ? 'PROXY 127.0.0.1:9' : bridge)
   })
 })

@@ -1,6 +1,7 @@
 // What a script Orivon composes needs to know about names: which top-level domains go to the name front, which exact hosts a developer
 // run maps to loopback, and which path every other name takes. Pure.
 
+import { foldStops } from '../../../protocols/name-router.js'
 import type { NamePath } from '../../../protocols/name-router.js'
 
 export interface NameRouting {
@@ -52,7 +53,7 @@ export function leftToComputer (routing: NameRouting): (host: string) => boolean
   const developer = new Set(lists.developer)
   return (host) => {
     if (developer.has(asciiLower(host))) return false
-    const labels = host.toLowerCase().replace(/\.+$/, '').split('.')
+    const labels = foldStops(host.toLowerCase()).replace(/\.+$/, '').split('.')
     const last = labels[labels.length - 1] ?? ''
     if (labels.length === 1 || host.includes(':') || /^(?:\d+|0x[0-9a-f]*)$/.test(last)) return true
     if (answered.has(last) || (labels.includes('') && labels.some((label) => answered.has(label)))) return false
@@ -76,7 +77,7 @@ export function sendsToFront (routing: NameRouting): (host: string) => boolean {
   return (host) => {
     const lowered = asciiLower(host)
     if (developer.has(lowered)) return false
-    const text = lowered.replace(/\.+$/, '')
+    const text = foldStops(lowered).replace(/\.+$/, '')
     if (text.includes(':') || lowered.startsWith('[')) return false
     const labels = text.split('.')
     const last = labels[labels.length - 1] ?? ''

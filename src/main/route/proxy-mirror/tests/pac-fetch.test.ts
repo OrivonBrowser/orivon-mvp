@@ -53,12 +53,12 @@ describe('the fetch of the system\'s proxy script', () => {
     expect(await fetcher(state)(ADDRESS)).toBe(SCRIPT)
   })
 
-  it('asks for the address with no credentials, no cache and a signal that ends it', async () => {
+  it('asks for the address with no credentials, no cache, no redirect followed and a signal that ends it', async () => {
     const state = fake(() => reply(SCRIPT))
     await fetcher(state)(ADDRESS)
     expect(state.calls).toHaveLength(1)
     expect(state.calls[0]?.url).toBe(ADDRESS)
-    expect(state.calls[0]?.init).toMatchObject({ credentials: 'omit', cache: 'no-store', redirect: 'follow' })
+    expect(state.calls[0]?.init).toMatchObject({ credentials: 'omit', cache: 'no-store', redirect: 'error' })
     expect(state.calls[0]?.init?.signal).toBeInstanceOf(AbortSignal)
   })
 
@@ -204,6 +204,15 @@ describe('the fetch of the system\'s proxy script', () => {
     it('a network error', async () => {
       const state = fake(() => { throw new TypeError('fetch failed') })
       expect(await failure(async () => await fetcher(state)(ADDRESS))).toBe('network')
+    })
+
+    it('a redirect, which is refused where it is met so that the host it names is never asked for', async () => {
+      const state = fake((_url, init) => {
+        if (init?.redirect === 'error') throw new TypeError('Attempted to redirect, but redirect policy was \'error\'')
+        return reply(SCRIPT)
+      })
+      expect(await failure(async () => await fetcher(state)(ADDRESS))).toBe('redirect')
+      expect(state.calls).toHaveLength(1)
     })
 
     it('an answer that comes from a final address that is not http or https', async () => {

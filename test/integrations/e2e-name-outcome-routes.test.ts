@@ -4,7 +4,8 @@
 // front did and what the host answered it. (a) The name front asks on the host's own road and takes a name its resolver answered to the verifier.
 // (b) The Nym profile's front asks on Nym's route for the same name, and for a name no resolver knows, which the chain sends on to the engine: a name under
 // a namespace a resolver claims is never opened by the engine, so each front hands it to the verifier, which says that no resolver serves it, and the tunnel's
-// own sockets, which the stand-in records, are never asked to dial it. (c) A resolver the tunnel may not carry ends the name in a stop on that route, never in
+// own sockets, which the stand-in records, are never asked to dial it; a name the tunnel's resolver knows whose stream cannot be opened is a failure to reach it, a `502` of
+// the tunnel that records nothing, never the verifier's "Nothing here". (c) A resolver the tunnel may not carry ends the name in a stop on that route, never in
 // the engine, and the very same name is answered by the resolver on the host's own road. A page-hosted resolver makes no request of its own, so what shows that its lookup leaves by Nym's
 // route is the route the host walked and the refusal of a resolver Nym cannot carry.
 //
@@ -32,6 +33,8 @@ const REACHING_SITE = 'reaching-resolver.eth'
 /** A name the plain resolver answers, one it does not know (so the chain goes on to the engine), and a name the reaching resolver answers. */
 const ANSWERED = 'site.fixturens'
 const UNKNOWN = 'missing.fixturens'
+/** A name the tunnel's resolver does answer, whose server the tunnel cannot open a stream to: a name that may exist, not one that does not. */
+const DOWN = 'down.fixturens'
 const REACHING = 'site.reachns'
 /** A website whose entry is Nym: the front that carries it is the Nym profile's. */
 const NYM_ORIGIN = 'https://through-nym.test'
@@ -103,7 +106,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
     const nymLog = join(dir, 'fake.log')
     writeFileSync(nymLog, '')
     const nymConfig = join(dir, 'fake.json')
-    writeFileSync(nymConfig, JSON.stringify({ log: nymLog, targets: {} }))
+    writeFileSync(nymConfig, JSON.stringify({ log: nymLog, targets: {}, missingNames: [UNKNOWN] }))
     const nymLines = (): string[] => readFileSync(nymLog, 'utf8').split('\n').filter((line) => line !== '')
     const dialledByNym = (name: string): boolean => nymLines().some((line) => line.startsWith('tcp ') && line.endsWith(`${name}:443`))
 
@@ -152,7 +155,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`and asked the host on its own road, which answered content (${(await answers(ANSWERED)).join(',')})`, (await answers(ANSWERED)).join(',') === 'own:content')
       check('it counted the name as carried to the verifier', (await reading('name')).content === nameBefore.content + 1)
 
-      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes on to the engine, which never opens a claimed namespace: the verifier is handed it.
+      // (b) The Nym profile's front: the same resolver, asked on Nym's route; a name no resolver knows goes on to the engine, which the tunnel's far side resolves: it finds no such name, so the verifier is handed it.
       const nymBefore = await reading('tunnel')
       const throughNym = await connectVia(nym, `${ANSWERED}:443`)
       throughNym.socket.destroy()
@@ -163,10 +166,18 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
       check(`a name no resolver knows is answered the engine on Nym's route (${(await answers(UNKNOWN)).join(',')})`, (await answers(UNKNOWN)).join(',') === 'nym:engine')
       const nymAfter = await reading('tunnel')
       check(`and handed to the verifier by the Nym front (status ${String(unknown.status)}), counted as content: neither refused nor dialled (${JSON.stringify(nymAfter)})`, unknown.status === 200 && nymAfter.content === nymBefore.content + 2 && nymAfter.refused === nymBefore.refused && nymAfter.engine === nymBefore.engine)
-      check(`the tunnel's own sockets were never asked to dial it (${nymLines().join('|')})`, !dialledByNym(UNKNOWN))
+      check(`no connection to the name was opened through the tunnel: its far side found none to open, and the verifier was handed the name (${nymLines().join('|')})`, !dialledByNym(UNKNOWN))
       const direct = await connectVia(name, `${UNKNOWN}:443`)
       direct.socket.destroy()
       check(`the name front asks on the host's own road for it, and hands it to the verifier too (${(await answers(UNKNOWN)).join(',')}, status ${String(direct.status)})`, (await answers(UNKNOWN)).join(',') === 'nym:engine,own:engine' && direct.status === 200 && (await reading('name')).content === nameBefore.content + 2)
+
+      // A name that exists but whose stream the tunnel cannot open (its resolver answered an address, the far side found nothing to connect to) is a failure to reach it: the verifier is not handed it.
+      const downBefore = await reading('tunnel')
+      const unopened = await connectVia(nym, `${DOWN}:443`)
+      unopened.socket.destroy()
+      const downAfter = await reading('tunnel')
+      check(`a name whose stream the tunnel cannot open was asked on Nym's route and answered the engine (${(await answers(DOWN)).join(',')})`, (await answers(DOWN)).join(',') === 'nym:engine')
+      check(`and is a 502 of the tunnel (status ${String(unopened.status)}): refused, never carried to the verifier as "Nothing here" and never recorded (${JSON.stringify(downAfter)})`, unopened.status === 502 && downAfter.refused === downBefore.refused + 1 && downAfter.content === downBefore.content && downAfter.engine === downBefore.engine)
 
       // (c) A resolver that uses other codes cannot be carried by a tunnel: on Nym's route the name ends in a stop, and the engine is never asked.
       const engineBefore = (await reading('tunnel')).engine

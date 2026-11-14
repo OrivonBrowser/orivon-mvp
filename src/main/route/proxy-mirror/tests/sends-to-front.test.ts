@@ -2,8 +2,9 @@
 // was last set to does with a host. Held equal to the script, run in a context of its own, on every spelling a random walk finds.
 
 import { describe, expect, it } from 'vitest'
+import { pathInSets } from '../../../../protocols/name-router.js'
 import type { NameRouting } from '../name-routing.js'
-import { sendsToFront } from '../name-routing.js'
+import { leftToComputer, sendsToFront } from '../name-routing.js'
 import { DIRECT_BASE, FRONT, routing, runComposed } from './name-script.test-helpers.js'
 
 const DEVELOPER = ['clipboardprobe.eth', 'thelounge.orivonstack.eth']
@@ -40,6 +41,9 @@ function hostsFrom (next: () => number, count: number): string[] {
   })
 }
 
+/** The full stops of other scripts, which a browser's URL parser reads as a dot and the router folds to one. */
+const OTHER_STOPS = ['\u3002', '\uff0e', '\uff61']
+
 /** `name` with every other letter capitalised. */
 const alternating = (name: string): string => [...name].map((letter, at) => at % 2 === 0 ? letter.toUpperCase() : letter).join('')
 
@@ -61,6 +65,37 @@ describe('what the fence asks of the script a session holds', () => {
 
     it.each(['vitalik.eth', 'vitalik.eth.', 'a.b.orv', 'a..orv', 'a.orv..b', 'ORIVON', 'x.orivon', 'x.ox', 'x.sub.ox', 'x.sol', 'x.com', 'x.nothing', 'localhost', '10.0.0.1', '[::1]', '::1', 'a.0x7f', ''])('says what the script says for %j', (host) => {
       expect(sends(host)).toBe(answer('https://x/', host) === FRONT)
+    })
+  })
+
+  describe.each(ROUTINGS)('the full stops of other scripts, under %s', (_, under) => {
+    const { answer } = runComposed(DIRECT_BASE, under)
+    const sends = sendsToFront(under)
+    const left = leftToComputer(under)
+    const paths = { integration: under.integration, engine: under.engine, other: under.other }
+
+    it.each(OTHER_STOPS)('read as a dot by the script, the fence and the check, as the router reads %j', (stop) => {
+      const spellings = [`vitalik${stop}eth`, `vitalik${stop}eth${stop}`, `vitalik.eth${stop}${stop}`, `a${stop}${stop}eth`, `a${stop}b.orv${stop}`, `x${stop}ox`, `x.sub${stop}ox`, `x${stop}com`, `x${stop}0x7f`, `x${stop}12`, `localhost${stop}`, `${stop}eth`, `eth${stop}`, `ETH${stop}`, `x${stop}orivon${stop}`]
+      for (const host of spellings) {
+        const dotted = host.split(stop).join('.')
+        expect(sends(host), JSON.stringify(host)).toBe(sends(dotted))
+        expect(answer('https://x/', host), JSON.stringify(host)).toBe(answer('https://x/', dotted))
+        expect(left(host), JSON.stringify(host)).toBe(left(dotted))
+        expect(pathInSets(paths, host) === 'integration', JSON.stringify(host)).toBe(pathInSets(paths, dotted) === 'integration')
+      }
+    })
+
+    it('reads every code unit alone between two labels as the router does: a dot for the script, the fence and the check exactly when it is one for the router', () => {
+      const dotted = pathInSets(paths, 'vitalik.eth') === 'integration'
+      for (let code = 0; code < 0x10000; code += 1) {
+        const host = `vitalik${String.fromCharCode(code)}eth`
+        const stop = code === 0x2e || OTHER_STOPS.includes(String.fromCharCode(code))
+        const router = pathInSets(paths, host) === 'integration'
+        expect(router, code.toString(16)).toBe(stop ? dotted : false)
+        expect(sends(host), code.toString(16)).toBe(stop ? sends('vitalik.eth') : false)
+        expect(answer('https://x/', host) === FRONT, code.toString(16)).toBe(sends(host))
+        expect(left(host), code.toString(16)).toBe(stop ? left('vitalik.eth') : true)
+      }
     })
   })
 

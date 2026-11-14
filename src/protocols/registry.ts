@@ -6,7 +6,7 @@
 
 import { ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
-import { CHECK_WORDS, GENERIC_YES, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
+import { CHECK_WORDS, GENERIC_YES, ROW_SCHEME, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
 import { GatewaysOffered, IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, SourceOffered, mostSpecificFailure, sourceOffered } from './resolution/records.js'
 import type { ContentIdentity, ContentRoot, NameRecord, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from './resolution/records.js'
@@ -65,6 +65,12 @@ function anchorsFor (row: string, records: readonly NameRecord[], gatherer: Data
   return row === 'https' || row === 'http' || gatherer?.checksDdoc === true ? records.filter((record) => record.type === 'ddoc') : []
 }
 
+/** What a question about a held load calls the source of a row that asks an integration for a scheme's addresses, where a server would be named. */
+const readerOf = (row: string): string | undefined => {
+  const scheme = ROW_SCHEME[row as keyof typeof ROW_SCHEME]
+  return scheme === undefined ? undefined : `the integration that serves ${scheme}:// addresses`
+}
+
 /** The host of the first web server a record of `records` names, for the offer to load from it. */
 function serverOf (records: readonly NameRecord[]): string | undefined {
   for (const record of records) {
@@ -88,7 +94,7 @@ const heldWords = (step: Extract<WalkStep, { kind: 'try' }>): string => step.unp
 
 /** The hold at `step`, a source nothing can check reached by a site that holds permissions the person has not confirmed for one. A load an unproven Ethereum node or an installed name resolver pointed at is held whatever the row, and the question names it. */
 function heldAt (name: string, step: Extract<WalkStep, { kind: 'try' }>): SourceHeld {
-  const server = serverOf([step.record])
+  const server = serverOf([step.record]) ?? readerOf(step.row)
   if (step.unprovenBy !== undefined) {
     const resolver = step.record.provenance.via === 'integration'
     return new SourceHeld(step.row, `${name} holds permissions it was given while its files were checked, and ${unprovenWho(step, step.unprovenBy)}, which said where it points, does not prove its answers, so its content is held back until the person answers`, server, step.unprovenBy, resolver ? true : undefined)

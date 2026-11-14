@@ -19,7 +19,7 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost, forgetHostsWhere } from './site-entry.js'
+import { forgetHost, forgetHostsWhere, forgetServedVia } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import type { SchemeMounter } from './scheme-mount.js'
@@ -381,6 +381,11 @@ export class Sites {
   /** Forgets the mounts of every host `matches`, in every partition: the claim of a scheme moved to another row or went, so what its row served is not served again; how many were kept. */
   forgetWhere (matches: (host: string) => boolean): number {
     return forgetHostsWhere(this.entries, matches)
+  }
+
+  /** Forgets the mounts that read their bytes through an integration of `rows`, whatever their host: the claim of the scheme it served moved to another row or went (a name's page is served at the name's own address); how many were kept. */
+  forgetServedVia (rows: ReadonlySet<string>): number {
+    return forgetServedVia(this.entries, rows)
   }
 
   /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */

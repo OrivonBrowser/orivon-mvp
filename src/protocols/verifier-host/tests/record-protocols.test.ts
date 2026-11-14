@@ -12,6 +12,7 @@ import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
 const PUBLIC = '93.184.216.34'
 const running: RunningHost[] = []
@@ -20,7 +21,7 @@ afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 const order = (http: 'on' | 'off') => setMode(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'), 'http', http)
 
 function config (fixtures: NonNullable<HostConfig['fixtures']>, overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures, loadOrder: order('on'), ...overrides }
+  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures, loadOrder: order('on'), ...overrides }
 }
 
 const html = (title: string): Response => new Response(`<h1>${title}</h1>`, { headers: { 'content-type': 'text/html', 'content-length': String(title.length + 9) } })
@@ -51,9 +52,9 @@ function deps (overrides: Partial<HostDeps> = {}, resolve: (host: string) => rea
   }
 }
 
-async function get (port: number, host: string, tunnel?: TunnelRoute): Promise<{ status: number, body: string }> {
+async function get (running: Pick<RunningHost, 'port' | 'routePorts'>, host: string, tunnel?: TunnelRoute): Promise<{ status: number, body: string }> {
   return await new Promise((resolve, reject) => {
-    request({ host: '127.0.0.1', port, path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, ...(tunnel === undefined ? {} : { 'x-orivon-route': tunnel }), 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } }, (res) => {
+    request({ host: '127.0.0.1', port: portFor(running, tunnel), path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } }, (res) => {
       let body = ''
       res.on('data', (c: Buffer) => { body += c.toString() })
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
@@ -71,7 +72,7 @@ describe('a website whose record names a server', () => {
   it('is read by name through the host\'s ordinary fetch while a proxy applies, with the fence applied first', async () => {
     const spied = deps()
     const host = await started({ 'rec.eth': { 'content.https': 'https://site.example/' } }, spied)
-    expect(await get(host.port, 'rec.eth')).toEqual({ status: 200, body: '<h1>by name</h1>' })
+    expect(await get(host, 'rec.eth')).toEqual({ status: 200, body: '<h1>by name</h1>' })
     expect(spied.via.fetch).toEqual(['https://site.example/'])
     expect(spied.via.resolved).toContain('site.example')
     expect(spied.via.record).toEqual([])
@@ -81,7 +82,7 @@ describe('a website whose record names a server', () => {
     const dialled: Array<{ url: string, addresses: readonly string[] }> = []
     const spied = deps({ recordFetch: async (url, _init, addresses) => { dialled.push({ url, addresses }); return html('pinned') } })
     const host = await started({ 'rec.eth': { 'content.https': 'https://site.example/' } }, spied, { ccipDirect: true })
-    expect(await get(host.port, 'rec.eth')).toEqual({ status: 200, body: '<h1>pinned</h1>' })
+    expect(await get(host, 'rec.eth')).toEqual({ status: 200, body: '<h1>pinned</h1>' })
     expect(dialled).toEqual([{ url: 'https://site.example/', addresses: [PUBLIC] }])
     expect(spied.via.fetch, 'and not once by name').toEqual([])
   })
@@ -91,21 +92,21 @@ describe('a website whose record names a server', () => {
     const spied = deps({ recordFetch: async (url, _init, addresses) => { dialled.push(`${url} ${addresses.join(',')}`); return html('plain') } })
     const fixtures = { 'plain.eth': { 'content.http': 'http://site.example/' } }
     const off = await started(fixtures, spied, { ccipDirect: true, recordHttpDirect: true, loadOrder: order('off') })
-    expect((await get(off.port, 'plain.eth')).status).toBeGreaterThanOrEqual(400)
+    expect((await get(off, 'plain.eth')).status).toBeGreaterThanOrEqual(400)
     expect(dialled, 'with the row Off nothing is asked').toEqual([])
     const on = await started(fixtures, spied, { ccipDirect: true, recordHttpDirect: true })
-    expect(await get(on.port, 'plain.eth')).toEqual({ status: 200, body: '<h1>plain</h1>' })
+    expect(await get(on, 'plain.eth')).toEqual({ status: 200, body: '<h1>plain</h1>' })
     expect(dialled).toEqual([`http://site.example/ ${PUBLIC}`])
   })
 
   it('does not load an http record by name while a proxy applies or the whole browser is on the tunnel, and loads one that is an address', async () => {
-    const front = { port: 9, username: 'u', password: 'p' }
+    const front = { port: 9 }
     for (const overrides of [{}, { front }] as const) {
       const spied = deps()
       const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' }, 'rebind.eth': { 'content.http': 'http://192-168-1-1.nip.io/' }, 'bare.eth': { 'content.http': `http://${PUBLIC}/` } }, spied, { ccipDirect: false, ...overrides })
-      for (const name of ['plain.eth', 'rebind.eth']) expect((await get(host.port, name)).status, name).toBeGreaterThanOrEqual(400)
+      for (const name of ['plain.eth', 'rebind.eth']) expect((await get(host, name)).status, name).toBeGreaterThanOrEqual(400)
       expect(spied.via.fetch, 'nothing was asked by name').toEqual([])
-      expect(await get(host.port, 'bare.eth')).toEqual({ status: 200, body: '<h1>by name</h1>' })
+      expect(await get(host, 'bare.eth')).toEqual({ status: 200, body: '<h1>by name</h1>' })
       expect(spied.via.fetch).toEqual([`http://${PUBLIC}/`])
     }
   })
@@ -115,10 +116,10 @@ describe('a website whose record names a server', () => {
     const spied = deps({ recordFetch: async (url) => { dialled.push(url); return html('pinned') } })
     const fixtures = { 'plain.eth': { 'content.http': 'http://site.example/' }, 'secure.eth': { 'content.https': 'https://site.example/' } }
     const host = await started(fixtures, spied, { ccipDirect: true, recordHttpDirect: false })
-    expect((await get(host.port, 'plain.eth')).status, 'the http row is neither pinned nor sent through the proxy by name').toBeGreaterThanOrEqual(400)
+    expect((await get(host, 'plain.eth')).status, 'the http row is neither pinned nor sent through the proxy by name').toBeGreaterThanOrEqual(400)
     expect(spied.via.fetch, 'no plain-HTTP request by name').toEqual([])
     expect(dialled, 'no plain-HTTP dial around the proxy').toEqual([])
-    expect(await get(host.port, 'secure.eth'), 'the https row is dialled, as no proxy applies to https').toEqual({ status: 200, body: '<h1>pinned</h1>' })
+    expect(await get(host, 'secure.eth'), 'the https row is dialled, as no proxy applies to https').toEqual({ status: 200, body: '<h1>pinned</h1>' })
     expect(dialled).toEqual(['https://site.example/'])
   })
 
@@ -126,7 +127,7 @@ describe('a website whose record names a server', () => {
     for (const answer of [['127.0.0.1'], ['10.1.2.3'], ['192.168.0.9'], ['169.254.1.1'], ['::1'], [PUBLIC, '10.0.0.1']]) {
       const spied = deps({}, () => answer)
       const host = await started({ 'rebind.eth': { 'content.http': 'http://rebind.example/' } }, spied, { ccipDirect: true, recordHttpDirect: true })
-      expect((await get(host.port, 'rebind.eth')).status, answer.join(',')).toBeGreaterThanOrEqual(400)
+      expect((await get(host, 'rebind.eth')).status, answer.join(',')).toBeGreaterThanOrEqual(400)
       expect([...spied.via.record, ...spied.via.fetch], `${answer.join(',')} was never dialled`).toEqual([])
     }
   })
@@ -158,7 +159,7 @@ describe('a website in a tunnel profile whose record names a server', () => {
   it('is read through that tunnel\'s routed fetch alone: nothing by name, nothing pinned, nothing resolved on this computer', async () => {
     const spied = deps({ resolveHost: async () => { throw new Error('a name is resolved at the far end of the tunnel') } })
     const host = await started({ 'rec.eth': { 'content.https': 'https://site.example/' } }, spied, { ccipDirect: true })
-    expect(await get(host.port, 'rec.eth', 'nym')).toEqual({ status: 200, body: '<h1>routed</h1>' })
+    expect(await get(host, 'rec.eth', 'nym')).toEqual({ status: 200, body: '<h1>routed</h1>' })
     expect(spied.via.routed.nym).toEqual(['https://site.example/'])
     expect(spied.via.routed.socks5, 'the other tunnel\'s').toEqual([])
     expect([...spied.via.fetch, ...spied.via.record]).toEqual([])
@@ -167,21 +168,21 @@ describe('a website in a tunnel profile whose record names a server', () => {
   it('keeps the fence in front of the tunnel: a local name is refused with no request through it', async () => {
     const spied = deps()
     const host = await started({ 'lan.eth': { 'content.https': 'https://printer.local/' }, 'bare.eth': { 'content.https': 'https://intranet/' } }, spied)
-    for (const name of ['lan.eth', 'bare.eth']) expect((await get(host.port, name, 'socks5')).status, name).toBeGreaterThanOrEqual(400)
+    for (const name of ['lan.eth', 'bare.eth']) expect((await get(host, name, 'socks5')).status, name).toBeGreaterThanOrEqual(400)
     expect(spied.via.routed.socks5).toEqual([])
   })
 
   it('fails when the tunnel does, and reads nothing around it', async () => {
     const spied = deps({ routedFetch: () => async () => { throw new TunnelUnavailable('the tunnel is down') } })
     const host = await started({ 'rec.eth': { 'content.https': 'https://site.example/' } }, spied)
-    expect((await get(host.port, 'rec.eth', 'nym')).status).toBeGreaterThanOrEqual(500)
+    expect((await get(host, 'rec.eth', 'nym')).status).toBeGreaterThanOrEqual(500)
     expect([...spied.via.fetch, ...spied.via.record]).toEqual([])
   }, 40_000)
 
   it('does not load an http record by name through a tunnel, whatever its routed fetch takes', async () => {
     const spied = deps()
     const host = await started({ 'plain.eth': { 'content.http': 'http://site.example/' } }, spied)
-    expect((await get(host.port, 'plain.eth', 'nym')).status).toBeGreaterThanOrEqual(400)
+    expect((await get(host, 'plain.eth', 'nym')).status).toBeGreaterThanOrEqual(400)
     expect([...spied.via.fetch, ...spied.via.record, ...spied.via.routed.nym, ...spied.via.routed.socks5]).toEqual([])
   })
 })

@@ -15,6 +15,7 @@ import { isOriginPinnedSync } from '../../loader/electron/serve.js'
 import { hasOwnPartition } from '../shell/app-session.js'
 import { partitionFor } from '../../broker/grants/origin-hash.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
+import { lookedUpDirect } from './name-relay/direct-lookup.js'
 import { setLeavingRoutes } from './leaving-routes.js'
 import { answerChallengeOnly, answerRouteChallenge, lookupSessionFor, setDirectLookupSource, setLookupSessionSource, setRouteChallengeSource } from './lookup-session.js'
 import { followsSystem, hasOwnProxy } from './own-proxy.js'
@@ -22,6 +23,9 @@ import { migrateRouteKinds, moveNymProfileToProxy } from './kinds-migration.js'
 import { migrateLegacySites } from './legacy-sites.js'
 import { setOwnRequests } from './own-requests.js'
 import { setSystemProxyProbe, systemProxyFor, systemProxyForEngineName } from './system-proxy.js'
+import { noteHostRoad } from './host-road.js'
+import { HOST_LOGIN, setHostLoginCredentials } from '../verifier/host-login-fork.js'
+import { hostFrontCredentials } from './host-front-credentials.js'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
@@ -30,6 +34,8 @@ import { onionRefused } from './onion-guard.js'
 import { createNameFence } from './name-fence.js'
 import { createSignInHold } from './sign-in-hold.js'
 import { createNameHoldGuard } from './name-hold-guard.js'
+import { installDecisionGate } from './decision-gate-wiring.js'
+import { setSpellingNote } from './front.js'
 import { loadRefusals } from './load-refusals.js'
 import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
@@ -47,7 +53,7 @@ import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
-import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setRelayAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
+import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { isOnionUrl } from '../../broker/route/onion.js'
 import { createSiteSessions } from './site-sessions.js'
@@ -184,7 +190,7 @@ export const routeSubsystem: Subsystem = {
         deadEnd: deadEndRule,
         systemConfig: () => proxyMirror?.config() ?? startProxy ?? { mode: 'system' },
         composedConfig: () => proxyMirror?.composedConfig(),
-        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, around: async (made, config, change) => { await bridgePriming.around(made as Session, config, change) } },
+        bridge: { is: (config) => proxyMirror?.isBridge(config) === true, current: () => proxyMirror?.bridgeConfig(), around: async (made, config, change) => { await bridgePriming.around(made as Session, config, change) } },
         ...(startProxy === undefined ? {} : { startProxy }),
         relay: () => nameRelay,
         nameFront: integrationFronts.nameFrontCredentials,
@@ -192,8 +198,9 @@ export const routeSubsystem: Subsystem = {
         embedPartition: embedPartitionFor,
         allContents: () => webContents.getAllWebContents(),
         onContentsCreated: (listener) => { app.on('web-contents-created', (_event, contents) => { listener(contents) }) },
-        // Ahead of the sheet that asks the person about a proxy's challenge, which must not see this one.
-        onLogin: (listener) => { app.prependListener('login', (event, _contents, _details, info, callback) => { listener(event, info, callback) }) }
+        // Ahead of the sheet that asks the person about a proxy's challenge, which must not see this one. The verifier host's own challenge is answered by `HOST_LOGIN` and goes no further.
+        onLogin: (listener) => { app.prependListener('login', (event, contents, details, info, callback) => { if (HOST_LOGIN.answer(contents, details, info, callback)) event.preventDefault(); else listener(event, info, callback) }) },
+        appRoad: noteHostRoad
       }
     })
     // Every session guards its own main frame: a website that belongs in another session, or a routed one in a session that is not tunnelled, is never loaded there.
@@ -264,13 +271,21 @@ export const routeSubsystem: Subsystem = {
     setBridgeAnswer(() => { const port = integrationFronts.bridge()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
     // And for a session set to the name relay's listener, which opens a host on the integration path through the same opener.
     setRelayAnswer(() => { const port = nameRelay?.port(); return port === undefined ? undefined : frontAnswerOf(port) })
+    // And for a session set to one of Orivon's route fronts (a tunnel's, an app's, a website's), which opens such a host through the name router or refuses it.
+    setOwnFrontAnswer((answer) => {
+      const port = /^PROXY 127\.0\.0\.1:(\d+)$/.exec(answer)?.[1]
+      return port !== undefined && routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port: Number(port) }) !== undefined
+    })
+    setSpellingNote(integrationFronts.noteSpelling)
+    // The first request of a session for a name on the integration path waits for its front's decision: Chromium stamps it before it connects.
+    installDecisionGate({ credentialsOfFront: routes.controller.challengeCredentials, refusalNoted: (host) => integrationFronts.nameReasonFor(host, 443) !== undefined })
     // A change of the router composes the script again at once, and the sessions take it.
     NAME_ROUTER.onChange(() => { void proxyMirror?.refresh() }) // orivon:floating-ok -- refresh never rejects
     // A move, a switch, a revoke or an install changes who answers a name: what a session kept open for one is closed, so the next load asks the chain again.
     NAME_ROUTER.onRowsChange(() => { void routes.controller.closeConnections().catch((error: unknown) => { console.warn('[route] connections kept open could not be closed after a change of names:', error) }) }) // orivon:floating-ok -- the catch is the report
     const relayFailures = createRelayFailures()
     const refusalLog = createRefusalLog()
-    const relayDirect = async (host: string): Promise<string[]> => (await systemMirrorSession().resolveHost(host)).endpoints.map((endpoint) => endpoint.address)
+    const relayDirect = async (host: string): Promise<string[]> => await lookedUpDirect(async () => await systemMirrorSession().resolveHost(host))
     // A refusal is logged as a word, at most one line a minute for each; the listener counts its own, a pinned endpoint's are counted here.
     const logRefusal = (word: RefusalWord): void => {
       const line = refusalLog(word)
@@ -412,6 +427,7 @@ export const routeSubsystem: Subsystem = {
     setReachRoute(routes.hub.routeFor)
     setReachIntegration({ through: (route, origin) => integrationFronts.reach.through(route, () => routes.hub.kindOf(origin), origin) })
     setRouteChallengeSource(routes.controller.challengeCredentials)
+    setHostLoginCredentials(hostFrontCredentials({ nameFront: integrationFronts.nameFrontCredentials, bridge: integrationFronts.bridgeCredentials, sharedFront: routes.hub.credentialsForPort }))
     beforeAppSessionServes(async (appSession, origin) => {
       try {
         await routes.controller.appSessionRegistered(origin, appSession)

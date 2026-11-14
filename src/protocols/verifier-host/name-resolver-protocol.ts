@@ -69,6 +69,11 @@ export interface NameResolverConfig {
   readonly nameResolvers?: readonly NameChainEntry[]
   /** The paths of the top-level domains as of the host's start (`name-paths` changes them while the host runs). Absent: the engine path for every name. */
   readonly namePaths?: NamePaths
+  /**
+   * Whether the requests the host makes with `net` leave by a front of Orivon's that decides a name on the integration path (the tunnel's, the bridge's, or the name front
+   * the composed script names), as of the host's start (`requests-carried` changes it while the host runs). Absent: no, and a request for such a name is refused before it leaves.
+   */
+  readonly requestsCarried?: boolean
 }
 
 /** What becomes of the host `host` (a name in any top-level domain): the rows of its group asked in the person's order on `route`, ending in content the host serves, the address of a server, the built-in engine, or a stop. Nothing is mounted; `content` is served by the next mount of the name. */
@@ -79,3 +84,6 @@ export interface NameResolversMessage { readonly type: 'name-resolvers', readonl
 
 /** The paths of the top-level domains changed: the host replaces what it holds. */
 export interface NamePathsMessage { readonly type: 'name-paths', readonly paths: NamePaths }
+
+/** The road of the host's own requests changed: they leave by a front that decides a name on the integration path, or by the computer's own setting. */
+export interface RequestsCarriedMessage { readonly type: 'requests-carried', readonly carried: boolean }

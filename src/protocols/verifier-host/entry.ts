@@ -11,19 +11,19 @@
 // It is started and restarted by src/main/verifier/.
 
 import { net } from 'electron'
-import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { createDirectFetch } from './direct-fetch.js'
-import { guardHostResolvers } from './integration-guard.js'
+import { guardHostFetch, guardHostResolvers } from './integration-guard.js'
 import { createLiveNamePaths } from './live-name-paths.js'
 import type { LiveNamePaths } from './live-name-paths.js'
 import { RECORD_FETCH_OPTIONS } from './record-fetch-options.js'
+import { createRequestsRoad } from './requests-road.js'
+import type { RequestsRoad } from './requests-road.js'
 import { lookup } from 'node:dns/promises'
 import { Worker } from 'node:worker_threads'
 import { ChunkCheckPool } from './chunk-check-pool.js'
 import { createOutsideFetch } from './outside-fetch.js'
 import { createLocalRpcFetch } from './local-rpc-fetch.js'
 import { createRoutedFetch } from './routed-fetch.js'
-import { answerForFront } from './front-login.js'
 import { startHeliosLightClient } from './light-client/light-client.js'
 import type { FromHost, ToHost } from './protocol.js'
 import { RequestsInFlight, errorText } from './requests-in-flight.js'
@@ -52,13 +52,15 @@ function main (): void {
   let relayed: RelayedAddresses | undefined
   // The paths main sent, read by the host's own lookups, which never take a name on the integration path.
   let paths: LiveNamePaths | undefined
+  // Whether main points this process's requests at a front that decides a name on the integration path, which the host's fetch reads before it sends one.
+  let road: RequestsRoad | undefined
   process.parentPort.on('message', (event) => {
     const message = event.data as ToHost
     if (message.type === 'start') {
       if (host !== undefined) return
       const { front } = message.config
       paths = createLiveNamePaths(message.config.namePaths, (line) => { console.warn(line) })
-      const tunnelFetch = front === undefined ? undefined : createRequestFetch({ net, answer: answerForFront(front) })
+      road = createRequestsRoad(message.config.requestsCarried, (line) => { console.warn(line) })
       // A name is never resolved on this computer while the tunnel carries the host's requests: the far end resolves it.
       const own = front === undefined
         ? async (name: string): Promise<readonly string[]> => (await net.resolveHost(name)).endpoints.map((endpoint) => endpoint.address)
@@ -68,10 +70,9 @@ function main (): void {
       host = startHost(message.config, {
         // No HTTP cache: one would answer a block another site's pages fetched faster, and so tell a page where the person has been (A256).
         // No credentials: this process's fetches are gateways, RPCs and DNS-over-HTTPS endpoints, never a page's own request, so nothing here should carry a cookie or a client certificate a session might hold.
-        // Through the tunnel's front (`config.front`), `net.fetch` would end at the front's 407, so `net.request` answers it: for the front's own port, and no other proxy. It asks for revalidation where `net.fetch` bypassed the cache, and this process's network context is no session's, so no page's fetch fills it.
-        fetch: tunnelFetch === undefined
-          ? async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })
-          : async (url, init) => await tunnelFetch(url, { ...init, cache: 'no-store' }),
+        // The sign-in of the front these requests are pointed at is answered in main for this process alone (`../../main/verifier/host-login.ts`), so `net.fetch` carries it whichever front that is, and this process holds no front's secret.
+        // A name on the integration path leaves only while main says a front decides it: `net` has no session, so nothing in main sees the request, and the setting that carries it decides the name.
+        fetch: guardHostFetch(paths, road, async (url, init) => await net.fetch(url, { ...init, cache: 'no-store', credentials: 'omit' })),
         resolveHost,
         // The check of a CCIP-Read gateway judges a name by the name relay's lookup while the relay runs, main's to give.
         resolveForCheck: relayed.resolve,
@@ -123,6 +124,10 @@ function main (): void {
     if (message.type === 'name-paths') {
       paths?.set(message.paths)
       host?.then((running) => { running.namePaths(message.paths) }, () => {})
+      return
+    }
+    if (message.type === 'requests-carried') {
+      road?.set(message.carried)
       return
     }
     if (message.type === 'protocol-schemes') {

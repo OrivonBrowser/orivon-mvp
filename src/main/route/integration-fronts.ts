@@ -7,12 +7,13 @@ import type { RouteProvider } from '../../broker/route/provider.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import { askNameOutcome } from '../verifier/name-outcome-asker.js'
-import { loopbackPort } from '../verifier/loopback-port.js'
+import { verifierPortFor } from '../verifier/loopback-port.js'
 import { startNameFront } from '../verifier/name-front.js'
 import type { NameFront } from '../verifier/name-front.js'
 import { createAskLimit, createKeyedAskLimit } from './ask-limit.js'
 import { watchOutcomes } from './front-endpoints-test-seam.js'
 import { FrontRefusal } from './front.js'
+import { createHostConnections } from './host-connections.js'
 import { dialledAddresses } from './front-addresses.js'
 import { startBridgeFront } from './bridge/bridge-front.js'
 import type { BridgeFront } from './bridge/bridge-front.js'
@@ -42,8 +43,8 @@ export interface IntegrationFrontsDeps {
   readonly engineAnswer: (url: string) => Promise<string>
   /** The addresses this computer's own resolver gives a name the system sends outside any proxy. */
   readonly lookupDirect: DirectLookup
-  /** The port the verifier listens on for https; its choice for this run when left out. */
-  readonly verifierPort?: () => number
+  /** The port the verifier listens on for https for a front on `tunnel` (undefined: on none); its choice for this run when left out. */
+  readonly verifierPort?: (tunnel: TunnelKind | undefined) => number
   /** What the verifier host answers for a name; `askNameOutcome` when left out. */
   readonly askOutcome?: IntegrationShared['askOutcome']
   /** The computer's proxy answered a connection of the bridge with a request for a sign-in, which Orivon does not pass on: whoever switches the sessions that follow the computer back to its own handling is told. Nothing is done when left out. */
@@ -79,6 +80,8 @@ export interface IntegrationFronts {
   readonly bridgeReasonFor: (host: string, port: number) => RefusalWord | undefined
   /** The word noted in the last half minute for a name on the integration path a front refused, for the sheet over a tab. */
   readonly nameReasonFor: (host: string, port: number) => NameRefusalWord | undefined
+  /** Notes that a front refused the root-dot spelling of `host`, for the sheet over a tab. */
+  readonly noteSpelling: (host: string, port: number) => void
   /** A session was given the bridge's sign-in in advance (`ok`), or was not: counted for the report. */
   readonly bridgePrimed: (ok: boolean) => void
   /** Starts the name front and the bridge. Rejects when one cannot listen, and each tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Each starts only once while it listens. */
@@ -94,13 +97,14 @@ export { START_RETRY_MAX_MS, START_RETRY_MS } from './listening-front.js'
 const urlOf = (host: string, port: number): string => `https://${host.includes(':') ? `[${host}]` : host}${port === 443 ? '' : `:${String(port)}`}/`
 
 export function createIntegrationFronts (deps: IntegrationFrontsDeps): IntegrationFronts {
-  const verifierPort = deps.verifierPort ?? loopbackPort
+  const verifierPort = deps.verifierPort ?? verifierPortFor
   const nameRefusals = createNameRefusals()
   const shared: IntegrationShared = {
     router: NAME_ROUTER,
     refused: nameRefusals.note,
+    connections: createHostConnections(),
     askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
-    verifierPort: (port) => port === 443 ? verifierPort() : undefined
+    verifierPort: (port, tunnel) => port === 443 ? verifierPort(tunnel) : undefined
   }
   const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))
@@ -117,7 +121,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
   keepers.bridge = bridged
   // An app's reach is HTTPS to an address or a name: the verifier's listener is no road for it, whose certificate Node does not trust, so content is not carried.
   // Its TLS is Node's, which reads no decision of the table, so it records none: a decision belongs to the connection Chromium's certificate check reads it for.
-  const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })
+  const reachOpen = createIntegrationOpener({ ...shared, verifierPort: () => undefined, connections: { opened: () => {} }, router: { pathOf: (host) => NAME_ROUTER.pathOf(host), record: () => {} } })
   const direct = async (host: string, port: number, signal: AbortSignal): Promise<Socket> => {
     for (const address of dialledAddresses(await deps.lookupDirect(host, signal)).slice(0, MAX_ADDRESSES_TRIED)) {
       try {
@@ -173,6 +177,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     bridgeReading: bridgeCounts.reading,
     bridgeReasonFor: bridgeFailures.reasonFor,
     nameReasonFor: nameRefusals.reasonFor,
+    noteSpelling: (host, port) => { nameRefusals.note(host, port, 'spelling') },
     bridgePrimed: bridgeCounts.primed,
     start: async () => {
       const fronts = [['name', named], ['bridge', bridged]] as const

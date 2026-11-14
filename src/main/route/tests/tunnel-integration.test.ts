@@ -4,6 +4,7 @@
 import { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
+import { SOCKS5_REPLY } from '../../../broker/route/socks5.js'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import { FrontRefusal } from '../front.js'
@@ -47,6 +48,37 @@ describe('a host on the integration path through a tunnel', () => {
     expect(calls).toEqual(['shop.orv:80'])
     expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
     expect(counts.reading()).toMatchObject({ engine: 1 })
+  })
+
+  it('hands a name the tunnel\'s far side says has no address to the verifier, which words it, and records nothing on the tunnel', async () => {
+    const provider: RouteProvider = { connect: async () => { throw new Error('Socks5 proxy rejected connection - HostUnreachable') } }
+    const { open, counts, router } = rig({ kind: 'engine' }, () => provider)
+    await expect(open(target('nobody.orv'))).rejects.toMatchObject({ status: 403 })
+    expect(counts.reading()).toMatchObject({ lastRefusal: 'no-listener' })
+    expect(router.decisionOf('nobody.orv', undefined)).toBeUndefined()
+  })
+
+  it.each(Object.keys(SOCKS5_REPLY).filter((name) => name !== 'HostUnreachable'))('answers a tunnel whose far side replied %s as a failure to reach the name, never as a name nobody has, and records nothing', async (reply) => {
+    const provider: RouteProvider = { connect: async () => { throw new Error(`Socks5 proxy rejected connection - ${reply}`) } }
+    const { open, counts, router } = rig({ kind: 'engine' }, () => provider)
+    await expect(open(target('shop.orv'))).rejects.toMatchObject({ status: 502 })
+    expect(counts.reading()).toMatchObject({ lastRefusal: 'dial-failed', content: 0, engine: 0 })
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+  })
+
+  it('answers a reply the package has no name for as a failure to reach the name', async () => {
+    const provider: RouteProvider = { connect: async () => { throw new Error('Socks5 proxy rejected connection - undefined') } }
+    const { open, counts, router } = rig({ kind: 'engine' }, () => provider)
+    await expect(open(target('shop.orv'))).rejects.toMatchObject({ status: 502 })
+    expect(counts.reading()).toMatchObject({ lastRefusal: 'dial-failed', content: 0 })
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+  })
+
+  it('answers a tunnel that could not be reached as a failure of the tunnel, not as a name nobody has', async () => {
+    const provider: RouteProvider = { connect: async () => { throw new Error('the proxy did not answer') } }
+    const { open, counts } = rig({ kind: 'engine' }, () => provider)
+    await expect(open(target('nobody.orv'))).rejects.toMatchObject({ status: 502 })
+    expect(counts.reading()).toMatchObject({ lastRefusal: 'dial-failed' })
   })
 
   it('reads the tunnel at each connection, so a tunnel that moved applies to the next', async () => {

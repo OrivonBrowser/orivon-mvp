@@ -115,6 +115,15 @@ describe('the requests made with no session while the start names a proxy', () =
     expect(appProxies).toEqual(['fixed_servers:127.0.0.1:8080', 'pac_script:', 'fixed_servers:127.0.0.1:8080'])
   })
 
+  it('follow the bridge while the sessions that follow the computer are on it, and the system\'s proxy again when they leave it', async () => {
+    let bridged: RouteProxyConfig | undefined = { mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:7100', proxyBypassRules: '<-loopback>' }
+    const { controller, appProxies } = world({ bridge: { is: () => false, around: async (_session, _config, change) => { await change() }, current: () => bridged } })
+    await controller.systemChanged()
+    bridged = undefined
+    await controller.systemChanged()
+    expect(appProxies).toEqual(['fixed_servers:http://127.0.0.1:7100', 'system:'])
+  })
+
   it('are pointed at the system\'s proxy when the start names none', async () => {
     const { controller, appProxies } = world()
     await controller.systemChanged()

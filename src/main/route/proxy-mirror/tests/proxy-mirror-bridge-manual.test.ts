@@ -3,14 +3,28 @@
 // for it would reach the computer's proxy. With no bridge listening the plain copy stays. Driven on a fake clock.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { parseKdeSettings } from '../read-kde.js'
 import type { SystemSettings } from '../settings-source.js'
-import { BRIDGE, setup } from './proxy-mirror-bridge.test-helpers.js'
+import { BRIDGE, PROXY, setup } from './proxy-mirror-bridge.test-helpers.js'
 
 const RULES = 'http=proxy.test:3128;https=proxy.test:3128'
 const manual = (exceptions: readonly string[], proxyRules = RULES): SystemSettings => ({ kind: 'manual', proxyRules, exceptions })
 
 beforeEach(() => { vi.useFakeTimers() })
 afterEach(() => { vi.useRealTimers() })
+
+describe('the exceptions KDE writes by default, where the bridge listens', () => {
+  const kde = (noProxyFor: string): SystemSettings => parseKdeSettings([`[Proxy Settings]\nProxyType=1\nhttpProxy=proxy.test 3128\nhttpsProxy=proxy.test 3128\nNoProxyFor=${noProxyFor}\n`])
+
+  it.each(['localhost,127.0.0.1,::1', '::1', 'localhost,127.0.0.1,::1,fe80::1,2001:db8::1'])('are composed, and the bridge does not carry the whole browser for %s', async (list) => {
+    const { mirror, world } = setup(kde(list), { source: 'kde', answer: PROXY })
+    await mirror.start()
+    expect(mirror.isBridge(mirror.config())).toBe(false)
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', reason: 'copied', config: 'composed' })
+    expect(world.applied).toHaveLength(1)
+    mirror.stop()
+  })
+})
 
 describe('a manual setting the composer refuses, where the bridge listens', () => {
   it.each<[string, SystemSettings]>([

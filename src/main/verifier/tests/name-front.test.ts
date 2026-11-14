@@ -155,18 +155,29 @@ describe('a name the chain sends to the engine', () => {
     expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
   })
 
-  it('goes straight when the system says DIRECT, through this computer\'s own resolver, and only to an address a name may reach', async () => {
+  it('goes straight when the system says DIRECT, through this computer\'s own resolver, and is the verifier\'s to word when that resolver finds no such name', async () => {
     const echo = await startEcho()
     const spy = watchDns()
-    const { front, directAsked } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '10.0.0.5', '169.254.169.254'], verifier: echo.port })
+    const { front, directAsked, router } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: [], verifier: echo.port })
     const { status } = await connectThrough(front, 'shop.orv:443')
-    expect(status, 'the verifier\'s own listener answers where no address a name may reach was found').toBe('HTTP/1.1 200 Connection Established')
+    expect(status, 'the verifier\'s own listener answers a name no lookup found').toBe('HTTP/1.1 200 Connection Established')
     expect(directAsked).toEqual(['shop.orv'])
     expect(askedAbout(spy)).not.toContain('shop.orv')
+    expect(router.decisionOf('shop.orv', undefined)).toBe('content')
+  })
+
+  it('goes straight to no address a name may not reach, and a name that resolves only to such addresses is refused, never worded as a name that does not exist', async () => {
+    const echo = await startEcho()
+    const { front, directAsked, router } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '10.0.0.5', '169.254.169.254'], verifier: echo.port })
+    const { status } = await connectThrough(front, 'shop.orv:443')
+    expect(status).toBe('HTTP/1.1 403 Forbidden')
+    expect(directAsked).toEqual(['shop.orv'])
+    expect(echo.connections(), 'the verifier\'s listener is not asked').toBe(0)
+    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
   })
 
   it('is refused where the verifier listens for no port, since a name no lookup found is its to word and nothing else may answer it', async () => {
-    const { front } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['10.0.0.5'] })
+    const { front } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: [] })
     expect((await connectThrough(front, 'shop.orv:443')).status).toBe('HTTP/1.1 403 Forbidden')
   })
 

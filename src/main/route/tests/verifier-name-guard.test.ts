@@ -5,7 +5,7 @@ import { forgetSystemSettings, systemSettingsAre } from './mirror-status.test-he
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import {
   createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NEEDS_SIGN_IN, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, refusalOfAnswer,
-  refuseWhenProxySees, refusesPlain, refusingProxiedNames, setBridgeAnswer, setNameFrontAnswer, verifierNameFilter, verifierNameGuard
+  refuseWhenProxySees, refusesPlain, refusingProxiedNames, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, verifierNameFilter, verifierNameGuard
 } from '../verifier-name-guard.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { NameRefusal } from '../verifier-name-guard.js'
@@ -42,6 +42,17 @@ describe('what the guard makes of a session\'s answer for a name on the integrat
   it('refuses every answer when no listener of Orivon\'s own is set: exactly DIRECT is a lookup on this computer, and any other is a proxy that would see the name', () => {
     for (const answer of ['DIRECT', ' DIRECT ']) expect(refusalOfAnswer(answer, 'name.eth', none), answer).toEqual({ kind: 'unsure' })
     for (const answer of ['PROXY 127.0.0.1:3128', 'SOCKS5 127.0.0.1:9050', 'HTTPS proxy.test:443', 'PROXY p:1; DIRECT', 'DIRECT; PROXY p:1', '', 'direct']) expect(refusalOfAnswer(answer, 'name.eth', none), answer).toMatchObject({ kind: 'would-see' })
+  })
+
+  it('accepts the answer of a front of Orivon\'s own, which carries the name through the router or refuses it, and no other proxy', () => {
+    setOwnFrontAnswer((answer) => answer === 'PROXY 127.0.0.1:4100')
+    try {
+      expect(refusalOfAnswer('PROXY 127.0.0.1:4100', 'name.eth', none)).toBeUndefined()
+      expect(refusalOfAnswer('PROXY 127.0.0.1:4100; DIRECT', 'name.eth', none)).toMatchObject({ kind: 'would-see' })
+      expect(refusalOfAnswer('PROXY 127.0.0.1:4101', 'name.eth', none)).toMatchObject({ kind: 'would-see' })
+    } finally {
+      setOwnFrontAnswer(undefined)
+    }
   })
 
   it('accepts DIRECT only for a developer name, which a resolver rule answers on this computer, in either spelling of the root dot', () => {

@@ -4,6 +4,7 @@
 import { Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
+import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { setNameFrontsReader } from '../../diagnostics/name-router-hook.js'
 import { setNameOutcomeAsker } from '../../verifier/name-outcome-asker.js'
@@ -400,3 +401,23 @@ describe('the name front when it cannot start', () => {
   })
 })
 
+
+describe('a connection kept open for a host that another front answers another way', () => {
+  const signal = new AbortController().signal
+
+  it('is ended by the other front: the fronts share one registry, since the partition stamp reads one decision for the host', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const answer: { now: NameOutcome } = { now: { kind: 'address', addresses: ['93.184.216.34'] } }
+    const fronts = build({ askOutcome: async () => answer.now })
+    const kept = new Socket()
+    const relayRoute = { counts: fronts.relay.counts, pace: fronts.relay.pace, tunnel: undefined, asks: fronts.relay.asks, dialAddress: async () => kept, dialEngine: async () => { throw new Error('unused') } }
+    await fronts.relay.open({ host: 'shop.orv', port: 443, url: 'https://shop.orv/', signal }, relayRoute)
+
+    answer.now = { kind: 'engine' }
+    const carried = new Socket()
+    const open = fronts.tunnel(() => ({ connect: async () => carried }), undefined)
+    await open({ host: 'shop.orv', port: 443, url: 'https://shop.orv/', signal })
+
+    expect({ kept: kept.destroyed, carried: carried.destroyed }).toEqual({ kept: true, carried: false })
+  })
+})

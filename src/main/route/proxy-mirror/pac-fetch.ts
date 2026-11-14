@@ -1,8 +1,9 @@
 // Fetches the text of the proxy script the system names, as Chromium fetches one: direct, with no cookies or credentials,
 // nothing cached, `http:` and `https:` only, a megabyte and thirty seconds at most, decoded by the charset the answer names
-// (a byte-order mark, else Latin-1, when it names none). Tied to Electron through the session it makes for the purpose, which is
-// in memory, on `{ mode: 'direct' }`, with no spell checker, and marked as one that sets a proxy of its own. A failure says why in one word and never
-// carries the address or the text.
+// (a byte-order mark, else Latin-1, when it names none). Unlike Chromium it follows no redirect: a session's fetch cannot show where one
+// leads before it goes (the response's address is empty), and a second request to a host the network chose is a lookup on the computer's
+// DNS. Tied to Electron through the session it makes for the purpose, which is in memory, on `{ mode: 'direct' }`, with no spell checker,
+// and marked as one that sets a proxy of its own. A failure says why in one word and never carries the address or the text.
 
 import type { Session } from 'electron'
 import { markOwnProxy } from '../own-proxy.js'
@@ -15,13 +16,16 @@ export const MOST_SCRIPT_BYTES = 1_048_576
 /** The longest Chromium waits for a script. */
 export const SCRIPT_FETCH_MS = 30_000
 
-export type PacFetchFailure = 'scheme' | 'credentials' | 'status' | 'size' | 'time' | 'network' | 'charset'
+export type PacFetchFailure = 'scheme' | 'credentials' | 'status' | 'size' | 'time' | 'network' | 'charset' | 'redirect'
 
 export class PacFetchFailed extends Error {
   constructor (readonly failure: PacFetchFailure) {
     super(`the proxy script could not be fetched (${failure})`)
   }
 }
+
+/** Whether `error` is the fetch's refusal of a redirect. */
+const refusedRedirect = (error: unknown): boolean => error instanceof Error && /redirect/i.test(error.message)
 
 /** What a fetch needs of a session. */
 export type PacFetchSession = Pick<Session, 'fetch' | 'setProxy'> & QuietableSession
@@ -116,9 +120,9 @@ export function createPacFetch (makeSession: () => PacFetchSession): (url: strin
         const session = await pending
         let response: Response
         try {
-          response = await session.fetch(address, { credentials: 'omit', cache: 'no-store', redirect: 'follow', signal: controller.signal })
-        } catch {
-          throw new PacFetchFailed(controller.signal.aborted ? 'time' : 'network')
+          response = await session.fetch(address, { credentials: 'omit', cache: 'no-store', redirect: 'error', signal: controller.signal })
+        } catch (error) {
+          throw new PacFetchFailed(controller.signal.aborted ? 'time' : refusedRedirect(error) ? 'redirect' : 'network')
         }
         if (response.status !== 200) throw new PacFetchFailed('status')
         if (response.url !== '') checkedAddress(response.url)

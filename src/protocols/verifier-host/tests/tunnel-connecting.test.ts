@@ -8,6 +8,7 @@ import type { FromHost, HostConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -15,7 +16,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 const config = (overrides: Partial<HostConfig> = {}): HostConfig => ({
-  port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {},
+  port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {},
   fixtures: { 'first.eth': `ipfs://${dag.root.toString()}`, 'second.eth': `ipfs://${dag.root.toString()}` }, ...overrides
 })
 
@@ -38,9 +39,9 @@ function deps (): HostDeps & { readonly posted: FromHost[] } {
   }
 }
 
-async function load (port: number, host: string, tunnel: TunnelRoute | undefined): Promise<number> {
+async function load (running: Pick<RunningHost, 'port' | 'routePorts'>, host: string, tunnel: TunnelRoute | undefined): Promise<number> {
   return await new Promise((resolve, reject) => {
-    request({ host: '127.0.0.1', port, path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document', ...(tunnel === undefined ? {} : { 'x-orivon-route': tunnel }) } }, (res) => {
+    request({ host: '127.0.0.1', port: portFor(running, tunnel), path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, 'sec-fetch-site': 'none', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } }, (res) => {
       res.resume()
       res.on('end', () => { resolve(res.statusCode ?? 0) })
     }).on('error', reject).end()
@@ -58,8 +59,8 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await load(host.port, 'first.eth', 'nym')).toBe(200)
-    expect(await load(host.port, 'second.eth', 'nym')).toBe(200)
+    expect(await load(host, 'first.eth', 'nym')).toBe(200)
+    expect(await load(host, 'second.eth', 'nym')).toBe(200)
     expect(endedSteps(spied.posted, 'first.eth')?.[0]).toEqual({ stage: 'route', by: 'Nym', label: 'Connecting through Nym', state: 'done' })
     expect(endedSteps(spied.posted, 'second.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
   })
@@ -68,9 +69,9 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await load(host.port, 'first.eth', undefined)).toBe(200)
-    expect(await load(host.port, 'first.eth', 'nym')).toBe(200)
-    expect(await load(host.port, 'first.eth', 'socks5')).toBe(200)
+    expect(await load(host, 'first.eth', undefined)).toBe(200)
+    expect(await load(host, 'first.eth', 'nym')).toBe(200)
+    expect(await load(host, 'first.eth', 'socks5')).toBe(200)
     const routes = new Set(spied.posted.flatMap((message) => message.type === 'load-progress' && message.host === 'first.eth' ? [message.route] : []))
     expect([...routes].sort()).toEqual(['direct', 'nym', 'socks5'])
     const stagesOf = (route: string): readonly string[] | undefined => {
@@ -83,10 +84,10 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
 
   it('lists it for the first load while the whole browser is on the tunnel, and for no load after', async () => {
     const spied = deps()
-    const host = await startHost(config({ front: { port: 1, username: 'u', password: 'p' } }), spied)
+    const host = await startHost(config({ front: { port: 1 } }), spied)
     running.push(host)
-    expect(await load(host.port, 'first.eth', undefined)).toBe(200)
-    expect(await load(host.port, 'second.eth', undefined)).toBe(200)
+    expect(await load(host, 'first.eth', undefined)).toBe(200)
+    expect(await load(host, 'second.eth', undefined)).toBe(200)
     expect(endedSteps(spied.posted, 'first.eth')?.[0]).toEqual({ stage: 'route', by: 'the tunnel', label: 'Connecting through the tunnel', state: 'done' })
     expect(endedSteps(spied.posted, 'second.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
   })
@@ -95,7 +96,7 @@ describe('the wait for a tunnel, listed by the loads that leave through it', () 
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await load(host.port, 'first.eth', undefined)).toBe(200)
+    expect(await load(host, 'first.eth', undefined)).toBe(200)
     expect(endedSteps(spied.posted, 'first.eth')?.map((step) => step.stage)).toEqual(['name', 'content', 'page'])
   })
 })

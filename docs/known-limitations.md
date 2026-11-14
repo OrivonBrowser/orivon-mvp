@@ -61,13 +61,22 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   proxy answers a connection with 407, every session goes back to the system's own setting at once, so ordinary sites work with
   Chromium's own sign-in, and a name the verifier serves cannot open there: the tab says this network's proxy needs a sign-in Orivon
   cannot pass on. To open the names, give the proxy a manual setting that lists `*.eth` and the other suffixes Orivon serves among
-  its exceptions (the hosts that bypass it), or turn a tunnel on. The bridge is not tried again for that setting for the rest of the run,
-  and is tried when the setting changes.
+  its exceptions (the hosts that bypass it), or turn a tunnel on. The bridge is tried again when the setting changes, and for the same
+  setting ten minutes after a sign-in stopped it (a proxy that remembers you after you signed in through a tab then carries it, and one that
+  asks again stops it for another ten minutes, with one load failing each time).
 
   **A name that a name resolver answers with an address is still named to the computer's proxy.** The address is reached over the computer's own
   network path like any site's, so through a proxy the proxy sees the address it is asked to connect to and, in the TLS server name or the plain
   http `Host` header, the name; it never resolves the name. A proxy that inspects or logs either learns the name on every visit, behind the bridge and
-  behind a copy of the setting alike. A tunnel keeps it out.
+  behind a copy of the setting alike. A tunnel keeps it out. Orivon does not refuse such an answer behind a proxy: that would close it at the
+  cost of every address-answered name behind one, so it stays open (*provisional*) until a person would rather have the refusal.
+- **A page can make this computer's resolver see a name from a domain your name resolvers serve.** A page that starts a peer connection and
+  names a STUN or TURN server under such a domain (a Web3site that names `stun.example.eth`, say) makes the browser's network service look the
+  name up on this computer, outside your proxy setting and outside Orivon's name front, and the STUN request leaves over UDP from this
+  computer's address. The page's author chose the name, as the author of any page chooses the names it asks its own server for. It is the only way known
+  for a page served through your integrations to make this computer's resolver see a name of its own domain. Closing it would take peer-to-peer
+  media away from Web3sites, since the browser would let their WebRTC use only a relay on port 443 or 80, so it stays open until the owner
+  decides which matters more. A tunnel for the page keeps the lookup out of this computer's resolver.
 - **Behind a proxy, the proxy looks up the names you open, unless you turn on "Look up site addresses in Orivon, not in your
   proxy" (Settings > Privacy and network, off by default).** The proxy then learns each site's name when a secure connection starts,
   and finds the address with its own DNS. With the setting on, Orivon looks the name up itself over HTTPS with your Secure DNS
@@ -128,6 +137,13 @@ servers for data. None of them is trusted to be right; each of them sees what it
   `ipfs.filebase.io`, `trustless-gateway.link`) learn the content you fetch, and for some names
   `name.web3.storage`, a DNS-over-HTTPS resolver (`cloudflare-dns.com`, `dns.google`) or a server
   the name's own resolver chooses learns the name. Settings > Web3 lists them all.
+- **Orivon's own reads of those servers follow your name resolvers.** The gateways, Ethereum servers and DNS-over-HTTPS servers named
+  above are found by name, so a name resolver you placed above Chromium for the top-level domain of one (`.dev`, `.io`, `.link`, or every
+  other name) decides it for the verifier as it does for a page: the resolver's address is used, and a name it does not answer goes
+  Chromium's way when Chromium is on in the group. With Chromium off in that group the chain stops there, and so do the reads of the servers
+  under it: `.eth` and IPFS names stop opening until Chromium is on again or a resolver answers them. The verifier never looks such a name up on
+  this computer's resolver, and while no front is on its road (a start that names a proxy of its own, a setting Orivon could not copy
+  and could not bridge) it refuses such a server rather than ask the computer's setting.
 - **Servers you name are told the names, and the file keeps their keys.** With Your own servers
   chosen in Settings > Web3, only your servers are asked for what you fill in (a list or a
   beacon server you leave empty keeps Orivon's server for it), and when they fail `.eth` names

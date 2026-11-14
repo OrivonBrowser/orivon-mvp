@@ -6,10 +6,11 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { decodeFunctionData, encodeFunctionResult, hexToBytes, parseAbi, toHex } from 'viem'
 import type { Hex } from 'viem'
 import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
-import type { EthProviderEntry, FromHost, HostConfig, LightClientConfig } from '../protocol.js'
+import type { EthProviderEntry, FromHost, HostConfig, LightClientConfig, TunnelRoute } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
 import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
+import { EVERY_TUNNEL_PORT, portFor } from './route-ports.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>named</h1>' })
@@ -56,7 +57,7 @@ afterEach(() => {
 })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, namePaths: ETH_PATHS, lightClient: CONFIG, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
+  return { port: 0, routePorts: EVERY_TUNNEL_PORT, namePaths: ETH_PATHS, lightClient: CONFIG, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
 }
 
 function deps (): HostDeps & { posted: FromHost[], lightClients: number } {
@@ -95,9 +96,9 @@ function answeringNodes (host: RunningHost, posted: readonly FromHost[], refuse 
   }, 2))
 }
 
-async function get (port: number, host: string, route?: string): Promise<{ status: number, body: string }> {
+async function get (running: Pick<RunningHost, 'port' | 'routePorts'>, host: string, route?: TunnelRoute): Promise<{ status: number, body: string }> {
   return await new Promise((resolve, reject) => {
-    request({ host: '127.0.0.1', port, path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, ...(route === undefined ? {} : { 'x-orivon-route': route }) } }, (res) => {
+    request({ host: '127.0.0.1', port: portFor(running, route), path: '/', servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}` } }, (res) => {
       let body = ''
       res.on('data', (c: Buffer) => { body += c.toString() })
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
@@ -119,7 +120,7 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
   it('asks the node the person put first, as the handle main gave it, for the load of the name, and says the node answered, unproven', async () => {
     const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
     answeringNodes(host, made.posted)
-    expect(await get(host.port, 'named.eth')).toEqual({ status: 200, body: '<h1>named</h1>' })
+    expect(await get(host, 'named.eth')).toEqual({ status: 200, body: '<h1>named</h1>' })
     const calls = codeCalls(made.posted)
     expect(calls.length).toBeGreaterThan(1)
     expect(calls.every((call) => call.provider === 'n1' && call.code === 'ETH_NET_0_1_READONLY' && call.onBehalfOf === 'load of named.eth')).toBe(true)
@@ -130,7 +131,7 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
   it('answers from the light client in this process, asking no node, when it is first', async () => {
     const { host, made } = await started({ ethProviders: [HELIOS, NODE] })
     answeringNodes(host, made.posted)
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
     expect(codeCalls(made.posted)).toEqual([])
     expect(answeredBy(await provenanceOf(host))).toEqual({ id: 'helios', provider: 'Helios', proven: true })
   })
@@ -138,7 +139,7 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
   it('asks the light client when the node first in the order cannot answer', async () => {
     const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
     answeringNodes(host, made.posted, true)
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
     expect(codeCalls(made.posted).length).toBeGreaterThan(0)
     expect(answeredBy(await provenanceOf(host))).toEqual({ id: 'helios', provider: 'Helios', proven: true })
   })
@@ -146,21 +147,21 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
   it('drops what was mounted under the old order when main sends a new one, so the next load is read through the new first node', async () => {
     const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
     answeringNodes(host, made.posted)
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
     expect(answeredBy(await provenanceOf(host))).toMatchObject({ id: 'n1', proven: false })
     host.ethProviders([HELIOS, NODE])
     expect(await provenanceOf(host)).toBeNull()
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
     expect(answeredBy(await provenanceOf(host))).toEqual({ id: 'helios', provider: 'Helios', proven: true })
     host.ethProviders([NODE, HELIOS])
     expect(await provenanceOf(host)).toBeNull()
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
     expect(answeredBy(await provenanceOf(host))).toMatchObject({ id: 'n1', proven: false })
   })
 
   it('reads through the light client alone before main has said anything, as a host started by an older shell would', async () => {
     const { host, made } = await started()
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
     expect(codeCalls(made.posted)).toEqual([])
     expect(answeredBy(await provenanceOf(host))).toMatchObject({ id: 'helios', proven: true })
   })
@@ -168,10 +169,10 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
   it('reads through the nodes alone, and with no node says why, when the light client does not run', async () => {
     const { host, made } = await started({ lightClient: undefined, lightClientOff: 'the light client is switched off', ethProviders: [NODE] })
     answeringNodes(host, made.posted)
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
     expect(answeredBy(await provenanceOf(host))).toMatchObject({ id: 'n1', proven: false })
     host.ethProviders([])
-    const off = await get(host.port, 'named.eth')
+    const off = await get(host, 'named.eth')
     expect(off.status).toBeGreaterThanOrEqual(500)
     expect(off.body).toContain('the light client is switched off')
   })
@@ -179,10 +180,10 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
   it('reports no wait of its own on a name a node main reaches answers, which main records as the call it is', async () => {
     const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
     answeringNodes(host, made.posted)
-    await get(host.port, 'named.eth')
+    await get(host, 'named.eth')
     expect(made.posted.filter((message) => message.type === 'code-wait')).toEqual([])
     host.ethProviders([HELIOS, NODE])
-    await get(host.port, 'other.eth')
+    await get(host, 'other.eth')
     expect(made.posted.filter((message) => message.type === 'code-wait').map((message) => message.type === 'code-wait' ? message.state : '')).toEqual(['start', 'end'])
   })
 
@@ -190,7 +191,7 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
     it('is read by the tunnel\'s own light client alone, whatever nodes the person ordered', async () => {
       const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
       answeringNodes(host, made.posted)
-      const tunnelled = await get(host.port, 'named.eth', 'nym')
+      const tunnelled = await get(host, 'named.eth', 'nym')
       expect(tunnelled.status).toBe(200)
       expect(codeCalls(made.posted)).toEqual([])
       expect(made.lightClients).toBe(2)
@@ -199,7 +200,7 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
     it('shares the order of the rest of the browser when the light client runs outside the tunnel', async () => {
       const { host, made } = await started({ ethProviders: [NODE, HELIOS], ethereumOutside: true })
       answeringNodes(host, made.posted)
-      expect((await get(host.port, 'named.eth', 'nym')).status).toBe(200)
+      expect((await get(host, 'named.eth', 'nym')).status).toBe(200)
       expect(codeCalls(made.posted).length).toBeGreaterThan(0)
       expect(made.lightClients).toBe(1)
     })
@@ -209,6 +210,6 @@ describe('the host reading a .eth name through the nodes the person ordered', ()
     const { host, made } = await started({ ethProviders: [NODE, HELIOS] })
     host.codeReply({ type: 'code-reply', id: 999, ok: true, value: { number: 1 } })
     answeringNodes(host, made.posted)
-    expect((await get(host.port, 'named.eth')).status).toBe(200)
+    expect((await get(host, 'named.eth')).status).toBe(200)
   })
 })
