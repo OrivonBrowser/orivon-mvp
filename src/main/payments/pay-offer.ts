@@ -70,11 +70,16 @@ function assetOf (code: string, asset: string | undefined, chain: string | undef
   return ethereumAsset(network as EthereumNetwork, asset ?? NATIVE_SYMBOL)
 }
 
-/** The address form each code has. */
-function addressOk (code: string, to: string): boolean {
-  if (code === ETHEREUM_CODE) return parseAddress(to) !== null
+/** Why a payee cannot be paid: an address not in the form of its code, or the Ethereum zero address, which nobody holds. Undefined for a payee. */
+function payeeRefusal (code: string, to: string): string | undefined {
+  const outOfForm = `an address that is not in the form of ${code}`
+  if (code === ETHEREUM_CODE) {
+    const bytes = parseAddress(to)
+    if (bytes === null) return outOfForm
+    return bytes.every((byte) => byte === 0) ? 'the zero address as a payee, where funds could not be taken back' : undefined
+  }
   const decoded = decodeAddress(to)
-  return decoded !== null && decoded.network === 'mainnet'
+  return decoded !== null && decoded.network === 'mainnet' ? undefined : outOfForm
 }
 
 /** Whole satoshis of an invoice's amount, or undefined when it names none or is not whole. */
@@ -109,7 +114,8 @@ export function readOffer (request: PaymentRequest, now: number): Offer {
     if (accept.code !== ETHEREUM_CODE && accept.code !== BITCOIN_CODE) return refuse(`a code with no address form (${accept.code.slice(0, 32)})`)
     const asset = assetOf(accept.code, accept.asset, accept.chain)
     if (typeof asset === 'string') return refuse(asset)
-    if (!addressOk(accept.code, accept.to)) return refuse(`an address that is not in the form of ${accept.code}`)
+    const unpayable = payeeRefusal(accept.code, accept.to)
+    if (unpayable !== undefined) return refuse(unpayable)
     if (accept.lightning !== undefined && accept.code !== BITCOIN_CODE) return refuse('a Lightning invoice on a code that is not Bitcoin')
     let lightning: string | undefined
     if (accept.lightning !== undefined) {

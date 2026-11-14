@@ -11,7 +11,7 @@ Every answer's `provenance` is the `claim` a spec sets, `{ by: 'Fixture names', 
 namespaces a spec names), the integration's name on the Integrations page (`title`, so two copies installed from two sites can be
 told apart) and the table, `codes` and `claim` the spec chose, so its records can point at a content identifier only the spec knows. `delayMs` makes a name that
 starts with `slow-` wait that long before it is answered; `hold` makes it wait besides until the spec calls `window.releaseSlow()`, and `serial` makes the page answer
-one call at a time, in the order they arrived. The page keeps the name and the sorted keys of the context of every call, in that order
+one call at a time, in the order they arrived; `contracts` puts the contracts a spec chose into the declaration, for the specs of a signing sheet that reads a name system's calls (none unless a spec names them). The page keeps the name and the sorted keys of the context of every call, in that order
 (`window.askedContexts()`), which a spec reads with the host seam's `call`.
 
 **What it depends on.** Nothing at runtime beyond the page's own files.

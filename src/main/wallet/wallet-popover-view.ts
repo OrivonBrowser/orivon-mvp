@@ -90,6 +90,33 @@ export interface PaymentsView {
   readonly active: number
 }
 
+/** How a series of transactions a site asked for stands: the record's own state. */
+export type SeriesStatus = 'sending' | 'stopping' | 'done' | 'failed' | 'cancelled'
+
+/** What a button of one series asks main to do: stop sending it. Offered only while it is being sent. */
+export type SeriesAction = 'stop'
+
+export interface SeriesItemView {
+  /** The id the panel names a series by, which is the record's: main looks the series up from it and honours a Stop only for one the view offered it for. */
+  readonly id: string
+  /** The site the series works for, as its address: the browser's own reading of where it came from, never a word the site wrote. */
+  readonly site: string
+  readonly status: SeriesStatus
+  /** How it stands or how it ended, in the browser's words. */
+  readonly now: string
+  /** What came of the rest and what it cost; empty when there is nothing more to say. */
+  readonly then: string
+  readonly actions: readonly SeriesAction[]
+}
+
+export interface SeriesView {
+  readonly items: readonly SeriesItemView[]
+  /** Series being sent or stopping: the ones that are not over. */
+  readonly active: number
+  /** Series kept but not drawn, the oldest ones. */
+  readonly hidden: number
+}
+
 export type PopoverView =
   | { readonly state: 'private', readonly notice: string, readonly hint?: string }
   | { readonly state: 'setting-up' }
@@ -109,9 +136,13 @@ export type PopoverView =
     readonly networks?: readonly NetworkOption[]
     /** The "Payments in progress (n)" line: absent while there is nothing to show. */
     readonly payments?: { readonly count: number }
+    /** The "Transactions in a row" line: absent while no series is kept. `active` counts those still being sent. */
+    readonly series?: { readonly count: number, readonly active: number }
   }
   /** The payments in progress, opened from the line above. */
   | { readonly state: 'payments', readonly payments: PaymentsView }
+  /** The series of transactions sites are sending, opened from the line above. */
+  | { readonly state: 'series', readonly series: SeriesView }
 
 export const NETWORK_LABELS: Readonly<Record<WalletNetwork, string>> = { mainnet: 'Ethereum Mainnet', sepolia: 'Ethereum Sepolia', hoodi: 'Ethereum Hoodi' }
 

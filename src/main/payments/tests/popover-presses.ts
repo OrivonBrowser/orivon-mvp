@@ -20,6 +20,7 @@ export function popoverOver (runner: Pick<PaymentRunner, 'view' | 'askAgain' | '
   const actions: WalletPopoverActions = {
     summary: { build: async () => { throw new Error('no wallet in this test') }, addressOf: (to) => `orivon://wallet/${to}` },
     payments: { view: runner.view, askAgain: runner.askAgain, dismiss: runner.dismiss, letGo: runner.letGo, setAside: runner.setAside, onChange: () => () => {} },
+    series: { view: () => ({ items: [], active: 0, hidden: 0 }), stop: () => false, onChange: () => () => {} },
     onBalances: () => () => {},
     copy: vi.fn(),
     openPage: vi.fn(),
