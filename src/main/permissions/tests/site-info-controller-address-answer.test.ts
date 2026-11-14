@@ -108,15 +108,26 @@ describe('the trust of a page the Web3 row read through an integration', () => {
     expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Web3 Sites on Ethereum and web3:// on Ethereum', rated: false } })
   })
 
-  it('is held by the integration\'s rating when the name\'s resolver is rated higher, and by the resolver\'s when the integration is', async () => {
-    const reader = await createSiteInfoController(ctx(), through([FIRST], { [FIRST.row]: 4, [READER.row]: 2 })).siteTrustFor(ORIGIN)
-    expect(reader).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'First names and web3:// on Ethereum' } })
-    const resolver = await createSiteInfoController(ctx(), through([FIRST], { [FIRST.row]: 2, [READER.row]: 4 })).siteTrustFor(ORIGIN)
-    expect(resolver).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'First names and web3:// on Ethereum' } })
+  it('is held by the integration\'s rating when the name\'s resolver is rated higher, and by the resolver\'s when the integration is, with the row rated Level 4', async () => {
+    const reader = await createSiteInfoController(ctx(), through([FIRST], { [FIRST.row]: 4, [READER.row]: 2, web3: 4 })).siteTrustFor(ORIGIN)
+    expect(reader).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'First names and Web3 Sites on Ethereum and web3:// on Ethereum' } })
+    const resolver = await createSiteInfoController(ctx(), through([FIRST], { [FIRST.row]: 2, [READER.row]: 4, web3: 4 })).siteTrustFor(ORIGIN)
+    expect(resolver).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'First names and Web3 Sites on Ethereum and web3:// on Ethereum' } })
   })
 
-  it('shows the whole level the provider judged once the integration and the resolver are both rated Level 4', async () => {
+  it('is held at Level 2 by the load row while it is not rated, beside an integration\'s address answer and the integration that read the contract, both rated Level 4', async () => {
     const trust = await createSiteInfoController(ctx(), through([FIRST], { [FIRST.row]: 4, [READER.row]: 4 })).siteTrustFor(ORIGIN)
+    expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, rated: false, source: 'First names and Web3 Sites on Ethereum and web3:// on Ethereum' } })
+  })
+
+  it('shows the whole level the provider judged once the load row, the integration and the resolver are all rated Level 4', async () => {
+    const trust = await createSiteInfoController(ctx(), through([FIRST], { [FIRST.row]: 4, [READER.row]: 4, web3: 4 })).siteTrustFor(ORIGIN)
+    expect(trust).toMatchObject({ displayedLevel: 3, cappedBySource: false, sourceCap: { level: 4, rated: true } })
+  })
+
+  it('leaves a row that read no integration out of the cap when an integration answered with an address, which is what the page rests on', async () => {
+    const plain: NameEvidence = { ...evidence, loadedFrom: { row: 'https', name: 'HTTPS Web servers', text: 'HTTPS', tone: 'warn', record: 'its https record', failed: [], faulty: [] } }
+    const trust = await createSiteInfoController(ctx(), { ...sources([FIRST], rated({ [FIRST.row]: 4 })), nameEvidenceFor: async () => plain }).siteTrustFor(ORIGIN)
     expect(trust).toMatchObject({ displayedLevel: 3, cappedBySource: false, sourceCap: { level: 4, rated: true } })
   })
 })

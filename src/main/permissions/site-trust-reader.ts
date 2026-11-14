@@ -158,9 +158,12 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const judgedId = providerIdFor(trust)
       // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs.
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
-      // The integration a row asked for the page's bytes limits the page beside whatever limits the row, and the lowest limit wins.
-      const bytesFrom = name?.loadedFrom?.via
-      const capping = [...(answerers.length > 0 ? answerers : name?.loadedFrom === undefined ? [] : [name.loadedFrom]), ...(bytesFrom === undefined ? [] : [bytesFrom])]
+      // The integration a row asked for the page's bytes limits the page beside whatever limits the row, and the lowest limit wins. A row that read through an integration
+      // is always one of them, beside an integration's address answer; any other row is, unless an address answer says what the page rests on.
+      const loadedFrom = name?.loadedFrom
+      const bytesFrom = loadedFrom?.via
+      const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
+      const capping = [...answerers, ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),
