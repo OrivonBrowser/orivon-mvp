@@ -13,7 +13,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { openIntegrations, waitDisarmed } from '../support/integrations-page-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -130,6 +130,9 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://settings/integrations is open on "Libraries". Above the list is one box with the bold title "3 copies are in the folder and not in the list" over grey sentences that give their size (2.5 MB), say the browser could not be sure that nothing needs them, and say removing them frees the space and cannot be undone; under the sentences is a red button that reads "Press again to remove 3", drawn in its pressed-once look. Under the box are two rows, "hasher 1.0.2" (used by 2 Web3sites, 90 kB) and "sqlite3 3.46.0" (used by 1 Web3site, 1.2 MB), each with a red "Remove" button. Nothing overlaps and nothing is cut',
           action: 'Started a profile whose libraries folder holds two listed modules and three the list does not show, with a member in index.json of a later version, opened Libraries and pressed Remove all once.'
         })
+        // The capture may have taken longer than the first press stays armed: the two presses are made again, one after the other.
+        await waitDisarmed(page.getByRole('button', { name: 'Press again to remove 3' }))
+        await page.getByRole('button', { name: 'Remove all 3' }).click()
         await page.getByRole('button', { name: 'Press again to remove 3' }).click()
         check('the second press removes the copies and the box goes', await waitFor(async () => (await page.locator('.empty-state strong').count()) === 0))
         check('the page says what the press removed', await waitFor(async () => (await page.locator('p.muted').filter({ hasText: 'Removed 3 copies that the list did not show.' }).count()) === 1))

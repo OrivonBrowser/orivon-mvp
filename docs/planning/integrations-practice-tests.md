@@ -377,12 +377,12 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 22 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
   Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Failure:   An unavailable page with a message naming more than 22 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````
@@ -1737,15 +1737,15 @@ none: the row, its Find one button and the sheet are driven from a real Loading 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
 
 ````
-PT-S3-02-1  A site loaded through a third-party source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level
+PT-S3-02-1  A site loaded through a source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level once the node is rated Level 4
   Added:     2026-10-29, S3-02, branch wip/int-S3-02
-  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider
+  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node, which the provider rated Level 4, loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider, and so does the built-in node when no provider rated it
   Why here:  The e2e spec serves the source from a fixture gateway on loopback and the ratings from a fixture bucket; only a real installed source, a real provider's connection rating and a real tab show that the rating found for the source is the one the cap reads, that the explanation and the tooltip draw legibly, and that moving the row up and down in Loading changes what the same name shows
-  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it); both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
+  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it) and the IPFS node's row (`integration:builtin:load-ipfs-node`) at Level 4; both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
   Steps:     1. Open the name with the IPFS node On and read the shield, its tooltip and the Web3 Score page. 2. Turn the IPFS node and the public gateways Off so the rated source loads it, open the name in a new tab and read the same three. 3. Turn the rated source Off and the unrated one On, open the name in a new tab and read the Web3 Score page. 4. Turn the IPFS node back On and open the name again
   Expected:  Step 1 reads Level 4 with no explanation of a cap. Step 2 reads Level 2, the tooltip says "capped by its source (<name>)", and the page says "Capped at Level 2: loaded through <name>, which is rated Level 2." beside the judged Level 4. Step 3 reads Level 2 and "which is not rated by any Web3 Score provider". Step 4 reads Level 4 again
-  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the built-in node was taken for an installed source. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
-  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection bucket request in the provider's log
+  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the verdict on the built-in node's row was not read, so look for its `integration` bucket in the provider's log. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
+  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection and integration bucket requests in the provider's log
   Status:    open
 ````
 

@@ -6,7 +6,7 @@ import { choiceNote, failedLines, FAILED_SHOWN, hasSecondSource, introText, load
 
 // The words and the radios of the Load from page; the DOM is covered by test/sites/e2e-site-info-load-from.test.ts.
 
-const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: 'ipfs-node', builtIn: true, name: 'IPFS node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
+const loaded = (overrides: Partial<LoadedFrom> = {}): LoadedFrom => ({ row: 'ipfs-node', name: 'IPFS node', text: 'x', tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [], ...overrides })
 const loading = (overrides: Partial<SiteLoading> = {}): SiteLoading => ({
   choice: null,
   crossCheck: false,

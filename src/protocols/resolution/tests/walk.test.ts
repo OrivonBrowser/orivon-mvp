@@ -16,6 +16,7 @@ const contenthash = (pointer: ContentPointer = ipfs(), provenance: Provenance = 
 const record = (type: RecordType, pointer: ContentPointer): NameRecord => ({ type, key: `content.${type}`, pointer, provenance: CHAIN })
 const swarm: ContentPointer = { kind: 'swarm', cid: 'bzzcid' }
 const ethfs: ContentPointer = { kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }
+const web3: ContentPointer = { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }
 const WITH_ETHFS: WalkOptions = { gathered: new Set([...ALL_ROWS.gathered, 'ethfs']) }
 const url = (scheme: 'https' | 'http', host = 'example.com'): ContentPointer => ({ kind: 'url', scheme, url: `${scheme}://${host}/` })
 const ddoc = (): NameRecord => ({ type: 'ddoc', key: 'content.ddoc', pointer: { kind: 'ddoc-root', bundleHash: `sha256:${'a'.repeat(64)}` }, provenance: CHAIN })
@@ -40,6 +41,8 @@ describe('recordTypeOf', () => {
     [record('bzz', swarm), 'bzz'],
     [contenthash(ethfs), 'ethfs'],
     [record('ethfs', ethfs), 'ethfs'],
+    [contenthash(web3), 'web3'],
+    [record('web3', web3), 'web3'],
     [ddoc(), 'ddoc']
   ])('types %j as %s', (input, expected) => {
     expect(recordTypeOf(input)).toBe(expected)
@@ -53,6 +56,9 @@ describe('pointerKey', () => {
     expect(pointerKey(ipfs())).not.toBe(pointerKey(swarm))
     expect(pointerKey(ethfs)).toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'ab'.repeat(20)}` }))
     expect(pointerKey(ethfs)).not.toBe(pointerKey({ kind: 'ethfs', pointer: `0x${'cd'.repeat(20)}` }))
+    expect(pointerKey(web3)).toBe(pointerKey({ kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }))
+    expect(pointerKey(web3)).not.toBe(pointerKey({ ...web3, chain: 'es-m' }))
+    expect(pointerKey(web3)).not.toBe(pointerKey({ kind: 'web3', address: `0x${'cd'.repeat(20)}`, chain: 'eth' }))
   })
 
   it('keys a DNSLink pointer on its target when it has one', () => {

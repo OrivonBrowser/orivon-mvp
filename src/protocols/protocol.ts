@@ -2,7 +2,7 @@
 // route and show, and the providers the verifier host runs for them.
 // Rationale, and how to add one: README.md.
 
-import { RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
+import { RESERVED_SCHEMES, RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
 import { BUILTIN_ROW_IDS, isRowId } from './resolution/load-order.js'
 import type { InstalledRow } from './resolution/load-order.js'
 import type { DataGatherer, NameResolver, Namespace } from './resolution/providers.js'
@@ -20,6 +20,8 @@ export interface LoadingScreen {
   readonly title: string
   /** A sentence under it, 1 to 140 characters. */
   readonly detail?: string
+  /** The integration whose words these are, shown with them. Only the address table sets it, for a scheme an integration serves; a descriptor never does. */
+  readonly by?: string
 }
 
 export interface ProtocolDescriptor {
@@ -55,17 +57,12 @@ export interface Protocol {
 
 const ID = /^[a-z][a-z0-9-]{0,62}$/
 /** A URL scheme that is also one DNS label, since it becomes a label of the host. */
-const SCHEME = /^[a-z][a-z0-9]{0,30}$/
-const LOADING_TITLE_LIMIT = 48
-const LOADING_DETAIL_LIMIT = 140
+export const SCHEME = /^[a-z][a-z0-9]{0,30}$/
+export const LOADING_TITLE_LIMIT = 48
+export const LOADING_DETAIL_LIMIT = 140
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARACTER = /[\x00-\x1f\x7f]/
 const TOP_LEVEL_DOMAIN = /^[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/
-/** Schemes the browser already means something by. Every scheme starting with `orivon` is Orivon's own. */
-const RESERVED_SCHEMES: ReadonlySet<string> = new Set([
-  'about', 'blob', 'chrome', 'data', 'devtools', 'file', 'filesystem', 'ftp', 'http', 'https',
-  'javascript', 'mailto', 'view-source', 'ws', 'wss'
-])
 
 export function namespacesOf (descriptor: ProtocolDescriptor): Namespace[] {
   return [

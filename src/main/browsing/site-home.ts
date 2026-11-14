@@ -33,7 +33,7 @@ export async function readHome (source: HomeSource, origin: string, pin: PinReco
     const pinned = await source.manifestFor(origin).catch(() => undefined)
     return homeAt(origin, pinned === undefined ? { kind: 'unread' } : { kind: 'app', domain: pinned.domain })
   }
-  if (live === undefined) return homeAt(origin, { kind: 'website' })
+  if (live === undefined || live.kind === 'address') return homeAt(origin, { kind: 'website' })
   if (live.kind !== 'cid') return homeAt(origin, judgedAbove2(verdict) ? { kind: 'unread' } : { kind: 'website' })
   return await readHomeAtRoot(source.manifestAt, origin, live.value, verdict, waitMs)
 }

@@ -22,7 +22,7 @@ const HASH = `sha256:${'cd'.repeat(32)}`
 
 describe('the text keys', () => {
   it('are the namespaced content.* keys, and ENSIP-5 url', () => {
-    expect(RECORD_KEYS).toEqual({ ipfs: 'content.ipfs', bzz: 'content.bzz', arw: 'content.arw', magnet: 'content.magnet', ethfs: 'content.ethfs', https: 'content.https', http: 'content.http', ddoc: 'content.ddoc', link: 'url' })
+    expect(RECORD_KEYS).toEqual({ ipfs: 'content.ipfs', bzz: 'content.bzz', arw: 'content.arw', magnet: 'content.magnet', ethfs: 'content.ethfs', https: 'content.https', http: 'content.http', ddoc: 'content.ddoc', web3: 'contentcontract', link: 'url' })
   })
 })
 
@@ -127,6 +127,22 @@ describe('parseTextRecord -- content.ethfs', () => {
     for (const value of [POINTER, 'eth://snake.svg', `eth://${POINTER}/`, `eth://${POINTER}/index.html`, `eth://${POINTER}?x=1`, `eth://${POINTER}#x`, `eth://${POINTER} `, ` eth://${POINTER}`, `ETH://${POINTER}`, `ethfs://${POINTER}`, `eth://${POINTER.slice(0, -1)}`, `eth://${POINTER}0`]) {
       expect(parseTextRecord('ethfs', value), value).toBeUndefined()
     }
+  })
+})
+
+describe('parseTextRecord -- contentcontract', () => {
+  const ADDRESS = `0x${'0a'.repeat(20)}`
+
+  it('reads the contract of ERC-6821 as the site the name serves through web3://, in either spelling a record has', () => {
+    expect(parseTextRecord('web3', ADDRESS)).toEqual({ kind: 'web3', address: ADDRESS, chain: 'eth' })
+    expect(parseTextRecord('web3', `eth:${ADDRESS}`)).toEqual({ kind: 'web3', address: ADDRESS, chain: 'eth' })
+    expect(parseTextRecord('web3', `web3://0x${'0A'.repeat(20)}`)).toEqual({ kind: 'web3', address: ADDRESS, chain: 'eth' })
+    expect(parseTextRecord('web3', `es-m:${ADDRESS}`)).toEqual({ kind: 'web3', address: ADDRESS, chain: 'es-m' })
+  })
+
+  it('keeps a contract on another chain with its chain, for the words of a refusal, and refuses what is no contract', () => {
+    expect(parseTextRecord('web3', `oeth:${ADDRESS}`)).toEqual({ kind: 'web3', address: ADDRESS, chain: 'oeth' })
+    for (const value of ['', 'vitalik.eth', `web3://${ADDRESS}/x`, `${ADDRESS}0`, ` ${ADDRESS}`]) expect(parseTextRecord('web3', value), value).toBeUndefined()
   })
 })
 

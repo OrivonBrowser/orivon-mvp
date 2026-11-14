@@ -20,7 +20,7 @@ export function historyAddress (url: string): string | null {
   try {
     const { protocol } = new URL(shown)
     if (protocol === 'file:') return sanitizeLocalFileUrl(shown)
-    return RECORDED_SCHEMES.has(protocol) ? shown : null
+    return RECORDED_SCHEMES.has(protocol) || BUILTIN_ADDRESSES.claimedSchemes().some((claim) => `${claim.scheme}:` === protocol) ? shown : null
   } catch {
     return null
   }
