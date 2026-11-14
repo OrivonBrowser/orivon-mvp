@@ -59,6 +59,7 @@ const OTHER_STOPS = new RegExp(`[${OTHER_STOP_CHARACTERS.join('')}]`, 'g')
 
 /** `host` with the full stops of other scripts as dots. */
 export const foldStops = (host: string): string => host.replace(OTHER_STOPS, '.')
+
 const NUMERIC_LAST_LABEL = /^(?:\d+|0x[0-9a-f]*)$/
 
 interface Sets {

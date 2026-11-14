@@ -1,9 +1,9 @@
 // Fetches the text of the proxy script the system names, as Chromium fetches one: direct, with no cookies or credentials,
 // nothing cached, `http:` and `https:` only, a megabyte and thirty seconds at most, decoded by the charset the answer names
 // (a byte-order mark, else Latin-1, when it names none). Unlike Chromium it follows no redirect: a session's fetch cannot show where one
-// leads before it goes (the response's address is empty), and a second request to a host the network chose is a lookup on the computer's DNS. Tied to Electron through the session it makes for the purpose, which is
-// in memory, on `{ mode: 'direct' }`, with no spell checker, and marked as one that sets a proxy of its own. A failure says why in one word and never
-// carries the address or the text.
+// leads before it goes (the response's address is empty), and a second request to a host the network chose is a lookup on the computer's
+// DNS. Tied to Electron through the session it makes for the purpose, which is in memory, on `{ mode: 'direct' }`, with no spell checker,
+// and marked as one that sets a proxy of its own. A failure says why in one word and never carries the address or the text.
 
 import type { Session } from 'electron'
 import { markOwnProxy } from '../own-proxy.js'
