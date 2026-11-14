@@ -19,6 +19,8 @@ import type { IntegrationNames } from './integration-names.js'
 import { isEngineEntry } from './protocol.js'
 import type { NameChainEntry } from './protocol.js'
 import { FAILURE_TTL_MS, SITE_TTL_MS } from './serve/sites.js'
+import { listWalk } from './walk-listing.js'
+import type { ListWalk, WalkListing } from './walk-listing.js'
 
 export interface IntegrationNamesRoute {
   /** The protocols serve a website in a tunnel's profile. */
@@ -28,6 +30,8 @@ export interface IntegrationNamesRoute {
   readonly budgetMs: () => number
   /** Where a word to the person who reads the log goes. */
   readonly log: (message: string) => void
+  /** Where the walk made for a front is listed as a load, so the shell can show it. Absent: no one follows a walk. */
+  readonly listWalk?: ListWalk
 }
 
 export interface NameChains {
@@ -36,7 +40,8 @@ export interface NameChains {
   /**
    * What becomes of `host`: the chain of its group, walked as far as it goes. A host under the suffix the protocols serve their addresses at is content, which no
    * group decides; a host no group names goes where the router sends every other name, to the engine. The one walk of a name in progress is shared by every
-   * question about it, and its end is kept as a resolution is.
+   * question about it, and its end is kept as a resolution is. A question whose `signal` ends stops waiting; the walk itself stops, with the call of each resolver
+   * it is making, once no question that can end waits for it, and a walk stopped so keeps no end.
    */
   readonly outcome: (host: string, signal?: AbortSignal) => Promise<NameOutcome>
   /** Drops what the host kept of the walk of `host` (every name's: none) and the walks under way: whatever it answers next is read again from the rows. */
@@ -57,11 +62,24 @@ interface Said {
   readonly fraction?: number
 }
 
+/**
+ * One walk of a name for the questions a front asks: the end they all wait for, the controller that stops it, and how many questions wait. `taken` is the walk that
+ * began again for those questions when the list or a forget overtook this one, which then holds their count.
+ */
+interface Walk {
+  readonly end: Promise<ChainEnd>
+  readonly stop: AbortController
+  waiting: number
+  taken?: Walk
+}
+
 /** What the host keeps of a finished walk of a name. `taken`: a mount has looked at it (a mount takes a walk made for a front once). */
 interface Kept {
   readonly end: ChainEnd
   readonly at: number
   readonly said: Said | undefined
+  /** The load the walk was listed on, still open until the mount takes the walk. */
+  readonly listing: WalkListing | undefined
   taken: boolean
 }
 
@@ -117,7 +135,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
   const ownOf = (namespace: Namespace): readonly NameResolver[] => protocols.flatMap((protocol) => protocol.resolvers).filter((resolver) => resolver.namespaces.includes(namespace))
   /** The finished walk of each name (the newest last), the walks under way, and the walks that began and were not forgotten since: only such a walk may leave its end. */
   const kept = new Map<string, Kept>()
-  const walking = new Map<string, Promise<ChainEnd>>()
+  const walking = new Map<string, Walk>()
   const live = new Map<object, string>()
   const forget = (host?: string): void => {
     const spelled = host === undefined ? undefined : spellHost(host)
@@ -133,9 +151,9 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     }
   }
   names.onChange(() => { forget() })
-  const keep = (name: string, end: ChainEnd, said: Said | undefined, taken: boolean): void => {
+  const keep = (name: string, end: ChainEnd, said: Said | undefined, taken: boolean, listing?: WalkListing): void => {
     kept.delete(name)
-    kept.set(name, { end, at: Date.now(), said, taken })
+    kept.set(name, { end, at: Date.now(), said, listing, taken })
     while (kept.size > MAX_KEPT_OUTCOMES) {
       const oldest = kept.keys().next()
       if (oldest.done === true) break
@@ -167,6 +185,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     if (waited !== undefined) {
       const reuse = plain && !waited.taken && Date.now() - waited.at < HANDOFF_TTL_MS
       waited.taken = true
+      waited.listing?.close()
       if (reuse) {
         if (waited.said !== undefined) report?.(waited.said.detail, waited.said.fraction)
         return waited.end
@@ -204,7 +223,8 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
             return records
           }
           case 'stop': throw end.error
-          case 'engine': throw new ResolutionError('unavailable', `${name} is a name the browser's own networking takes, not one a name resolver serves`)
+          // A mount is a request that already reached this host, which the engine cannot serve: what the rows above it found is all there is to say.
+          case 'engine': throw new ResolutionError('not-found', `${name} is not one a name resolver serves: the rows above the browser's own networking found nothing for it`)
           case 'addresses': throw new ResolutionError('unavailable', `${name} is at the address of a server, which Orivon does not serve pages from`)
         }
       }
@@ -212,22 +232,29 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
   }
 
   /**
-   * The end of `name`'s chain for a front's question: the walk under way, shared by every question while it runs, or the one kept from an earlier walk while
-   * a resolution is kept. A walk the list or a forget overtook is made again for the questions waiting on it, once, and is a stop when that one is overtaken too.
+   * The walk of `name` for a front's question: the one under way, shared by every question while it runs, or the end kept from an earlier walk while a resolution is
+   * kept. A walk the list or a forget overtook is made again for the questions waiting on it, once, and is a stop when that one is overtaken too. A walk that is stopped
+   * because no question waits for it (`left`) leaves nothing: it is neither kept nor made again.
    */
-  function walkFor (name: string, namespace: Namespace, again = false): Promise<ChainEnd> {
+  function walkFor (name: string, namespace: Namespace, host: string, again = false): Walk {
     const running = walking.get(name)
     if (running !== undefined) return running
     const held = kept.get(name)
-    if (held !== undefined && fresh(held)) return Promise.resolve(held.end)
+    if (held !== undefined && fresh(held)) return { end: Promise.resolve(held.end), stop: new AbortController(), waiting: 0 }
     const token = {}
     live.set(token, name)
-    const limit = deadlineSignal(new AbortController().signal, route.budgetMs())
+    const stop = new AbortController()
+    const limit = deadlineSignal(stop.signal, route.budgetMs())
     let said: Said | undefined
-    const report: StepReport = (detail, fraction) => { said = { detail, ...(fraction === undefined ? {} : { fraction }) } }
+    const rows = rowsOf(namespace)
+    const listing = listWalk(route.listWalk, host, name, chainTitle(rows), HANDOFF_TTL_MS)
+    const report: StepReport = (detail, fraction) => {
+      said = { detail, ...(fraction === undefined ? {} : { fraction }) }
+      listing?.report(detail, fraction)
+    }
     const run: Promise<ChainEnd> = (async (): Promise<ChainEnd> => {
       try {
-        return await walkChain(rowsOf(namespace), name, { signal: limit.signal, report })
+        return await walkChain(rows, name, { signal: limit.signal, report })
       } catch (error) {
         const slow = limit.timeout.aborted
         const failure = slow ? new ResolutionError('unavailable', `${name} took longer than a name may take`) : failureOf(error)
@@ -236,18 +263,36 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
         limit.dispose()
       }
     })().then(async (end) => {
+      listing?.ended(end)
       const current = live.delete(token)
-      if (walking.get(name) === run) walking.delete(name)
+      if (walking.get(name) === walk) walking.delete(name)
+      if (stop.signal.aborted) return end
       if (current) {
-        keep(name, end, said, false)
+        keep(name, end, said, false, listing)
         return end
       }
-      if (!again) return await walkFor(name, namespace, true)
+      if (!again) {
+        const next = walkFor(name, namespace, host, true)
+        walk.taken = next
+        next.waiting += walk.waiting
+        return await next.end
+      }
       const error = new ResolutionError('unavailable', `${name} was being looked up when the name resolvers changed`)
       return { kind: 'stop', reason: error.failure, error }
     })
-    walking.set(name, run)
-    return run
+    const walk: Walk = { end: run, stop, waiting: 0 }
+    walking.set(name, walk)
+    return walk
+  }
+
+  /** One question about `name` no longer waits on `walk` (it was answered or cancelled): the walk is stopped, and no later question joins it, when none is left. */
+  function left (name: string, walk: Walk): void {
+    let current = walk
+    while (current.taken !== undefined) current = current.taken
+    current.waiting -= 1
+    if (current.waiting > 0) return
+    if (walking.get(name) === current) walking.delete(name)
+    current.stop.abort()
   }
 
   return {
@@ -268,7 +313,14 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       if (spelled.namespace === `.${ADDRESS_SUFFIX}`) return { kind: 'content' }
       // No group names the domain and none stands for every other name: the router sends such a host to the engine.
       if (rowsOf(spelled.namespace).length === 0) return { kind: 'engine' }
-      return outcomeOf(await unlessAborted(walkFor(spelled.name, spelled.namespace), signal))
+      signal?.throwIfAborted()
+      const walk = walkFor(spelled.name, spelled.namespace, host)
+      walk.waiting += 1
+      try {
+        return outcomeOf(await unlessAborted(walk.end, signal))
+      } finally {
+        left(spelled.name, walk)
+      }
     },
     forget
   }

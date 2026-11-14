@@ -29,9 +29,9 @@ export function reachHeld (host: string): boolean {
   return holds(host)
 }
 
-/** How a host on the integration path is opened over an app's route: the opener's rules, which judge every address. */
+/** How a host on the integration path is opened over an app's route: the opener's rules, which judge every address. `origin` is the app whose route `route` reads, which main asks what tunnel that route leaves by. */
 export interface ReachIntegration {
-  readonly through: (route: () => RouteProvider | undefined) => Pick<RouteProvider, 'connect'>
+  readonly through: (route: () => RouteProvider | undefined, origin: string) => Pick<RouteProvider, 'connect'>
 }
 
 let integration: ReachIntegration | undefined
@@ -48,5 +48,5 @@ export function reachIntegrationHost (host: string): boolean {
 
 /** For `nodeReachDial`'s `integrationRoute`: the way to open a host on the path over `origin`'s app's route, once main has given one. */
 export function reachIntegrationOf (origin: string): () => Pick<RouteProvider, 'connect'> | undefined {
-  return () => integration?.through(reachRouteOf(origin))
+  return () => integration?.through(reachRouteOf(origin), origin)
 }

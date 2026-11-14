@@ -82,6 +82,9 @@ async function launch (now = SHIPPED_AT_MS + DAY_MS) {
   vi.setSystemTime(now)
   const subsystem = await import('../verifier-subsystem.js')
   const access = await import('../verifier-access.js')
+  // The registry's rows of `.eth`, as the browser feeds the router: Orivon's ENS resolver above the engine, so a `.eth` name is on the integration path.
+  const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
+  NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'builtin:ens', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
   await subsystem.verifierSubsystem.afterReady?.({} as never)
   subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false })
   const gate = registered.beforeRequest[0]
@@ -551,7 +554,7 @@ describe('the verifier subsystem', () => {
     expect(registered.headersReceived).toHaveLength(6)
     for (const { filter } of registered.headersReceived) {
       expect(filter.types, 'a file of an unprotected mount is heard as well as a page').toBeUndefined()
-      expect(filter.urls.every((url) => url.startsWith('https://*.'))).toBe(true)
+      expect(filter.urls, 'every https request is heard, and the owner asks the name router of each, because the table changes while the browser runs').toEqual(['https://*/*'])
     }
   })
 

@@ -52,3 +52,14 @@ export function forgetHost (entries: Map<string, Entry>, host: string): number {
   }
   return forgotten
 }
+
+/** Drops every entry whose host `matches`, whatever its partition or choice, and says how many there were. */
+export function forgetHostsWhere (entries: Map<string, Entry>, matches: (host: string) => boolean): number {
+  let forgotten = 0
+  for (const [key, entry] of entries) {
+    if (!matches(entry.host)) continue
+    entries.delete(key)
+    forgotten += 1
+  }
+  return forgotten
+}

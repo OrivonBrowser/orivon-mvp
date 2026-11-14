@@ -29,8 +29,7 @@ import { installDownloads } from './downloads/install-downloads.js'
 import { installDownloadsPeek } from './downloads/auto-open.js'
 import { createSubsystemContext, criticalFailureMessage, publishOpenTabs, publishScoreSofteningFor, publishScoreVerdictFor, publishShowNotice, publishWindowForSender, runAfterReady, runBeforeQuit, runBeforeReady, type SubsystemFailure } from './registry.js'
 import { subsystems } from './subsystems.js'
-import { startupSummary } from './subsystem-timing.js'
-import type { SubsystemTiming } from './subsystem-timing.js'
+import { startupSummary, type SubsystemTiming } from './subsystem-timing.js'
 import { DebouncedWriter } from './storage/debounced-writer.js'
 import { devOnlySwitches } from './shell/dev-switches.js'
 import { applyGlobalPrivacyControl } from './privacy/gpc-switch.js'
@@ -43,8 +42,7 @@ import { setTelemetryOn, telemetryRenewal, welcomeOffersTelemetry } from '../tel
 import { firstWindowOptions } from './shell/first-window.js'
 import { seedClosedStack } from './session-restore/restore.js'
 import { flavourOfCommandLine, offerFirstRunFlavour } from './launch/first-run-flavour.js'
-import { atStartup, readLaunchRequest } from './launch/launch-request.js'
-import type { LaunchRequest } from './launch/launch-request.js'
+import { atStartup, readLaunchRequest, type LaunchRequest } from './launch/launch-request.js'
 import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
@@ -62,6 +60,8 @@ import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { followNamesFrom } from './verifier/name-router-feed.js'
+import { createProtocolCap, protocolRowsOfContext } from './verifier/protocol-trust.js'
+import { protocolProviderOf } from './verifier/scheme-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
@@ -145,9 +145,8 @@ function report (failures: SubsystemFailure[]): void {
 
 // A change made within the debounce window of the browser closing (a starred
 // page, a setting) must not be silently lost -- that is precisely what
-// DebouncedWriter.flushAll() exists to prevent, so quit waits for it. A
-// subsystem's own quit work (telemetry's last send) runs beside it and shares
-// the same bound.
+// DebouncedWriter.flushAll() exists to prevent, so quit waits for it. A subsystem's
+// own quit work (telemetry's last send) runs beside it and shares the same bound.
 // Bounded, not indefinite: flushAll() itself never rejects (a slow or failed
 // store reports its own failure), runBeforeQuit never rejects either, and the
 // race below caps the wait so a stuck disk or a dead network turns into a lost
@@ -280,7 +279,7 @@ export function boot (runtime: Runtime): void {
     publishOpenTabs(ctx, {
       on: (origin) => shell.windows.liveTabsOn(origin),
       origins: () => shell.windows.liveTabOrigins(),
-      open: (url, from) => { openBeside(shell.windows, url, from) }
+      open: (url, from) => openBeside(shell.windows, url, from)
     })
     publishScoreVerdictFor(ctx, shell.scoreProvider.verdictFor)
     // Asked by every consent surface, long after this line: whether a site's high-risk rows are shown softened.
@@ -321,7 +320,7 @@ export function boot (runtime: Runtime): void {
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
     ctx.integrations?.onChange(nameResolversChanged)
-    // The namespaces those resolvers claim are claimed in this run whether or not they were mapped at launch, and the name router follows the same rows.
+    // The namespaces those resolvers claim, and the address schemes its protocols claim, are claimed in this run whether or not Chromium was told of them at launch, and the name router follows the same rows.
     if (ctx.integrations !== undefined) followNamesFrom(ctx.integrations)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
@@ -372,6 +371,7 @@ export function boot (runtime: Runtime): void {
       endpointSources: () => ctx.integrations === undefined ? [] : endpointSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
       gatherSources: () => ctx.integrations === undefined ? [] : gatherSourcesOf(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf)),
       gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
+      protocolProviderOf: (handle, scheme, scope) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme, scope),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
@@ -392,7 +392,7 @@ export function boot (runtime: Runtime): void {
       const standards = ctx.standards
       const factsOf = standards === undefined ? undefined : codeFactsOf(standards)
       configureUncheckedSource({
-        broker: ctx.broker,
+        broker: ctx.broker, protocolCap: createProtocolCap(protocolRowsOfContext(ctx), shell.scoreProvider),
         tabsOn: (origin) => shell.windows.liveTabsOn(origin),
         callerFor: (tab) => dialogCallerFor(tab, (sender) => ctx.windowForSender?.(sender as never)),
         // The code grants a site holds at a broad risk are asked about again beside its capabilities.

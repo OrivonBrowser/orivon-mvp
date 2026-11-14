@@ -5,6 +5,7 @@
 
 import { withIpfsSource } from '../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../protocols/resolution/load-order.js'
+import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { EthProviderEntry, HostConfig, NamePaths, NameChainEntry } from '../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../route/route-service.js'
 import type { CheckpointRenewal } from './checkpoint-renewal.js'
@@ -43,6 +44,8 @@ export interface HostConfigInputs {
   readonly nameResolvers: () => readonly NameChainEntry[]
   /** The paths of the top-level domains as the name router holds them, read last with the lists above. */
   readonly namePaths: () => NamePaths
+  /** The address schemes integrations claim, with the row that answers each, as the address table holds them. */
+  readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly renewal: CheckpointRenewal
   /** The Ethereum servers the light client asks, read once for each host built. */
   readonly ethServers: Pick<EthServersSource, 'forHost'>
@@ -109,11 +112,14 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const ethProviders = inputs.ethProviders()
   const nameResolvers = inputs.nameResolvers()
   const namePaths = inputs.namePaths()
+  const protocolSchemes = inputs.protocolSchemes()
   return {
     port: loopbackPort(),
     namespaces: inputs.namespaces(),
     nameResolvers,
     namePaths,
+    protocolSchemes,
+    protocolPartitionSalt: stored.partitionSalt(),
     ...lightClient,
     loadOrder,
     ...(endpointSources.length > 0 && { endpointSources }),

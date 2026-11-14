@@ -59,8 +59,10 @@ export interface NewBuiltIn {
   /**
    * A built-in that runs a bundle of files the browser ships, declared as any integration is: the origin the bundle is served as and its
    * declaration. The row then has the principal, origin and declaration an installed row has, and its host is held to the same seal.
+   * `bundleHash` is the hash the build pinned those files under, as an install record holds a site's (`sha256:` and 64 hex characters): the
+   * row is judged by it as an installed copy of the same files is. Absent when the build embedded no files, which leaves nothing to judge.
    */
-  readonly hosted?: { readonly origin: string, readonly declaration: Integration, readonly declarationHash: string }
+  readonly hosted?: { readonly origin: string, readonly declaration: Integration, readonly declarationHash: string, readonly bundleHash?: string }
   readonly installedAt: number
 }
 
@@ -72,6 +74,8 @@ export interface NewInstalled {
   readonly declarationHash: string
   readonly key: string
   readonly installedAt: number
+  /** The row starts idle in an exclusive group though none is active: its key is one an app already takes, which stays with the app until the person answers. */
+  readonly idle?: true
 }
 
 export type NewEntry = NewBuiltIn | NewInstalled
@@ -114,14 +118,14 @@ function isValidKey (type: IntegrationType, key: string): boolean {
   }
 }
 
-/** An installed dashboard sees every integration the person installed, so it is never active because nothing else was: only choosing it, after its question, makes it so. */
-const startsIdle = (input: NewEntry, type: IntegrationType): boolean => !input.builtIn && type === 'dashboard'
+/** An installed dashboard sees every integration the person installed, so it is never active because nothing else was: only choosing it, after its question, makes it so. A row asked to start idle is the same. */
+const startsIdle = (input: NewEntry, type: IntegrationType): boolean => !input.builtIn && (type === 'dashboard' || input.idle === true)
 
 /**
  * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it, except that a built-in may name the place it starts in,
  * and that a name resolver, installed or built in, lands directly above the engine row of its group, or below it where the internet's DNS answers the namespace (`withInstalledRow`), the group of an installed one getting its
  * engine row first when it has none. An exclusive group's new row is
- * idle unless none is active (an installed dashboard's always is), an ordered or additive group's is on, and the first row of a key that keeps a default
+ * idle unless none is active (an installed dashboard's, and one `idle` asks for, always is), an ordered or additive group's is on, and the first row of a key that keeps a default
  * becomes it. An installed row's principal is built here, and the add is refused when the origin or the id cannot
  * make one, or when the key is not one the declaration lists.
  */
@@ -382,6 +386,8 @@ export interface UpdatedDeclaration {
   /** SHA-256 of `declaration`, which the caller computed. */
   readonly declarationHash: string
   readonly installedAt: number
+  /** The new keys whose rows start idle though none is active, as `NewInstalled.idle` says. */
+  readonly idleKeys?: readonly string[]
 }
 
 /**
@@ -395,7 +401,7 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
   const first = rows[0]
   if (first === undefined) return refuse('unknown-entry')
   if (rows.some((row) => row.builtIn)) return refuse('built-in')
-  const { declaration, declarationHash, origin, installedAt } = next
+  const { declaration, declarationHash, origin, installedAt, idleKeys = [] } = next
   if (integrationPrincipal(origin, declaration.id) !== first.principal || `${origin}#${declaration.id}` !== id) return refuse('invalid-principal')
   if (!SHA256.test(declarationHash)) return refuse('invalid-entry')
   const keys = keysOf(declaration)
@@ -405,7 +411,7 @@ export function updateDeclaration (entries: readonly IntegrationEntry[], id: str
   current = current.map((entry) => entry.id === id && !changedType ? { ...entry, name: declaration.name, declaration, declarationHash } : entry)
   for (const key of keys) {
     if (!changedType && rows.some((row) => row.key === key)) continue
-    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key, installedAt })
+    const edit = add(current, { builtIn: false, origin, declaration, declarationHash, key, installedAt, ...(idleKeys.includes(key) ? { idle: true as const } : {}) })
     if (!edit.ok) return edit
     current = edit.entries
   }

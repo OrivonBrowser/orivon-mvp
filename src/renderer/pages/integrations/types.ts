@@ -94,6 +94,8 @@ export interface IntegrationGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
   /** A group of name resolvers whose names the internet's DNS answers: a move above its engine row is confirmed first. */
   readonly engineFirst?: true
+  /** A line under the heading, for a scheme whose links open in the browser. */
+  readonly note?: string
 }
 
 /** The place a record type no source gathers yet holds in the load order; none of a group's rows. */

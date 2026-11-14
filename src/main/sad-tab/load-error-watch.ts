@@ -6,6 +6,7 @@ import type { WebContents } from 'electron'
 import { isCertError } from '../auth/cert-error-text.js'
 import type { requestSlot } from '../overlays/tab-slots.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
+import type { BridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import type { RefusalWord } from '../route/name-relay/relay-failures.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { isErrorName } from './load-error-text.js'
@@ -26,12 +27,15 @@ export interface LoadErrorDeps {
   readonly heldNamespace?: (contentsId: number, url: string) => string | undefined
   /** Why the name relay did not carry the secure connection this failed load was for, as one of its words, when it noted one: Chromium names such a failure a tunnel that did not connect, and the sheet says the switch is why. */
   readonly relay?: (url: string, code: number) => RefusalWord | undefined
+  /** Why the bridge did not carry the connection this failed load was for, when the tab's session is set to the bridge: Chromium names that failure a tunnel that did not connect, though the session has no tunnel. */
+  readonly bridge?: (contents: WebContents, url: string, code: number) => BridgeSheetWord | undefined
   /** The tab is about to move to another session and load this address there, so the failure is not the page's last word. Asked with the partition the tab is in now. */
   readonly movesTab?: (partition: string | undefined, url: string, code: number) => boolean
 }
 
 const refusalPayload = (refusal: LoadRefusal | undefined): { refusal?: LoadRefusal } => refusal === undefined ? {} : { refusal }
 const relayPayload = (relay: RefusalWord | undefined): { relay?: RefusalWord } => relay === undefined ? {} : { relay }
+const bridgePayload = (bridge: BridgeSheetWord | undefined): { bridge?: BridgeSheetWord } => bridge === undefined ? {} : { bridge }
 
 /** Each watched web contents, with what takes its sheet away. */
 const watched = new WeakMap<WebContents, () => void>()
@@ -64,12 +68,13 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
     if (found === null || deps.claimed?.(contents.id, url, code) === true) return
     if (deps.movesTab?.(found.window.tabs.partitionOf(found.tabId), url, code) === true) return
     withdraw()
+    const relay = deps.relay?.(url, code)
     pending = deps.ask({
       window: found.window,
       tabId: found.tabId,
       slot: 'center',
       overlay: LOAD_ERROR_OVERLAY,
-      payload: { code, name: isErrorName(name) ? name : '', url, ...refusalPayload(deps.refused?.(contents.id, url)), ...heldIn(deps, contents.id, url), ...relayPayload(deps.relay?.(url, code)) },
+      payload: { code, name: isErrorName(name) ? name : '', url, ...refusalPayload(deps.refused?.(contents.id, url)), ...heldIn(deps, contents.id, url), ...relayPayload(relay), ...bridgePayload(relay === undefined ? deps.bridge?.(contents, url, code) : undefined) },
       closed: () => { pending = undefined }
     })
   })

@@ -59,6 +59,15 @@ describe('the records of a name, written as addresses', () => {
     expect(answer.records).toEqual([{ type: 'ethfs', value: `eth://0x${HASH}` }])
   })
 
+  it('lists the contract a name serves through web3:// as an address, on Ethereum or on EthStorage, and gives it no default', () => {
+    const address = `0x${HASH}`
+    const answer = answerOfRecords(fixtureRecords([['web3', { kind: 'web3', address, chain: 'eth' }]]))
+    expect(answer.ownerDefault).toBeNull()
+    expect(answer.records).toEqual([{ type: 'web3', value: `web3://${address}` }])
+    expect(answerOfRecords(fixtureRecords([['web3', { kind: 'web3', address, chain: 'es-m' }]])).records).toEqual([{ type: 'web3', value: `web3://${address}:es-m` }])
+    expect(answerOfRecords(fixtureRecords([['web3', { kind: 'web3', address, chain: 'oeth' }]])).records).toEqual([{ type: 'web3', value: `web3://${address}:oeth` }])
+  })
+
   it('names the protocol of a contenthash by the address it is written as', () => {
     const typeOf = (pointer: NameRecord['pointer']): string | undefined => answerOfRecords(fixtureRecords([['contenthash', pointer]])).ownerDefault?.type
     expect(typeOf({ kind: 'ipns-key', key: 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8' })).toBe('ipns')

@@ -37,6 +37,8 @@ export interface FrontTarget {
   readonly url: string
   /** Other URLs the system is asked about too, which may answer differently: a tunnel to a port other than 443 may carry `ws:` or `wss:`, so both schemes are asked, and the answer is the stricter of them. Left out for a request that has one URL. */
   readonly alsoAsk?: readonly string[]
+  /** Set for a request that came in absolute form (plain http), as opposed to a `CONNECT`: a road that ends at an HTTP proxy may hand it the request as it is, as Chromium does (`forwardedStream`). */
+  readonly plain?: true
   /** Aborted when the client gives up before the stream is handed over. */
   readonly signal: AbortSignal
 }
@@ -136,6 +138,21 @@ function connectUrls (host: string, port: number): readonly string[] | undefined
   }
 }
 
+/** What a road to an HTTP proxy that is sent a plain request as it is makes of the status of the proxy's answer: a refusal replaces the answer, undefined lets it through. */
+export type ForwardJudge = (status: number) => FrontRefusal | undefined
+
+const forwarding = new WeakMap<Socket, ForwardJudge>()
+
+/**
+ * Marks `socket`, a connection to an HTTP or HTTPS proxy with nothing said on it yet, as one a plain http request is written to as it is: in absolute form,
+ * `GET http://host/path`, where Chromium sends a proxy a request for a plain page and never a `CONNECT host:80`, which a proxy that filters or caches
+ * plain http refuses. `judge` sees the status of the proxy's answer first.
+ */
+export function forwardedStream (socket: Socket, judge: ForwardJudge): Socket {
+  forwarding.set(socket, judge)
+  return socket
+}
+
 const PAGE_STYLE = 'font:16px system-ui,sans-serif;max-width:32em;margin:4em auto;padding:0 1em'
 
 /** What a page asked for as plain http sees when the route could not carry the request: Chromium draws an empty answer as a blank page. */
@@ -152,6 +169,12 @@ const NOT_REACHED = 'Orivon could not reach this site.'
 
 /** Why a front with `open` refuses a name a protocol serves, which the page of a tunnel front would not say. */
 export const ROUTED_NAME_NOT_CARRIED = 'Orivon opens this name itself, so it is never sent through your proxy.'
+
+/** The page a plain http request is answered with when it was not carried: the reason as text, or the tunnel's own page where none was given. */
+function showRefusal (res: ServerResponse, status: number, reason: string | undefined): void {
+  const page = reason === undefined ? NOT_CARRIED_PAGE : refusalPage(reason)
+  res.writeHead(status, { Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
+}
 
 function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
   socket.end(`HTTP/1.1 ${status}\r\n${extraHeaders}Connection: close\r\nContent-Length: 0\r\n\r\n`)
@@ -183,7 +206,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
    * and a domain whose row was revoked, or every other name once `*` has a chain, is on the path and not in the table. An onion name is no such host: a
    * tunnel that speaks to Tor carries it, and the chain is never asked about a hidden service.
    */
-  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal): Promise<{ socket: Socket } | { status: string, reason?: string }> {
+  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string }> {
     const onPath = pathOf(host) === 'integration' && !isOnionHost(host)
     const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
@@ -195,7 +218,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       const [url, ...also] = urls ?? []
       if (url === undefined) return { status: '400 Bad Request' }
       try {
-        return { socket: await open({ host, port, url, ...(also.length > 0 ? { alsoAsk: also } : {}), signal }) }
+        return { socket: await open({ host, port, url, ...(also.length > 0 ? { alsoAsk: also } : {}), ...(plain ? { plain: true as const } : {}), signal }) }
       } catch (error) {
         const refusal = error instanceof FrontRefusal ? error : new FrontRefusal(502, NOT_REACHED)
         return { status: `${String(refusal.status)} ${REFUSAL_STATUS[refusal.status]}`, reason: refusal.reason }
@@ -273,13 +296,13 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     }
     const abandoned = new AbortController()
     res.once('close', () => { abandoned.abort() })
-    const opened = await reach(target.host, target.port, [target.url], abandoned.signal)
+    const opened = await reach(target.host, target.port, [target.url], abandoned.signal, true)
     if ('status' in opened) {
-      const page = opened.reason === undefined ? NOT_CARRIED_PAGE : refusalPage(opened.reason)
-      res.writeHead(Number.parseInt(opened.status, 10), { Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
+      showRefusal(res, Number.parseInt(opened.status, 10), opened.reason)
       return
     }
     const carrier = opened.socket
+    const judge = forwarding.get(carrier)
     if (res.destroyed) { carrier.destroy(); return }
     track(carrier)
     // A client that gave up leaves nothing open on the route.
@@ -292,8 +315,16 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     headers.connection = 'close'
     // The address in the request line is the destination, whatever Host says.
     headers.host = target.authority
-    const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: target.path, headers })
+    // A proxy that is sent the request as it is takes the address, not the path; a site, or a tunnel to one, takes the path.
+    const upstream = httpRequest({ createConnection: () => carrier, host: target.host, port: target.port, method: req.method, path: judge === undefined ? target.path : `http://${target.authority}${target.path}`, headers })
     upstream.on('response', (answer) => {
+      const refusal = judge?.(answer.statusCode ?? 502)
+      if (refusal !== undefined) {
+        answer.destroy()
+        carrier.destroy()
+        showRefusal(res, refusal.status, refusal.reason)
+        return
+      }
       const forwarded: string[] = []
       for (let index = 0; index + 1 < answer.rawHeaders.length; index += 2) {
         const name = answer.rawHeaders[index] ?? ''

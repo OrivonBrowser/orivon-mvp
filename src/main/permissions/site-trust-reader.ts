@@ -15,7 +15,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { placementOf } from '../browsing/site-home.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { shownAt } from '../browsing/shown-name.js'
-import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, sourceCapOfAll, withProviderVerdict } from '../browsing/site-trust.js'
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
@@ -35,8 +35,11 @@ export interface SiteTrustSources {
   readonly hasOwnPartition?: (origin: string) => boolean
   readonly pinCoverageFor: (origin: string) => PinCoverageEvidence | undefined
   /** How a `.eth` name led to this origin's content; undefined for any other origin. */
-  /** `webContentsId` names the tab that asked, whose own tunnel choice the read follows; without it the first tab showing the origin does. */
-  readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number) => Promise<NameEvidence | undefined>
+  /**
+   * `webContentsId` names the tab that asked, whose own tunnel choice the read follows; without it the first tab showing the origin does. `shownIn` is the tab whose
+   * document the evidence is for, read for the scope it is in and the integration that served its document, never for a route.
+   */
+  readonly nameEvidenceFor: (origin: string, pin: PinRecord | null, servedFromCache: boolean, webContentsId?: number, shownIn?: number) => Promise<NameEvidence | undefined>
   /** A developer-only Website level override for this origin, or `undefined` (`../dev/score-levels.ts`). */
   readonly levelOverrideFor: (origin: string) => ScoreLevel | undefined
   /** Whether this origin's high-risk rows are shown softened (`../consent/score-softening.ts`); the developer override alone when absent. */
@@ -53,6 +56,11 @@ export interface SiteTrustSources {
   readonly loadChoices?: LoadChoiceAccess
   /** The level of a source an installed integration brought, as the Web3 Score providers rate it; without it such a source counts as unrated. */
   readonly sourceLevelFor?: SourceLevelFor
+  /**
+   * The integrations that answered the host of `origin` with the address of a server, as the tab `webContentsId` asked: its row, and the name the person reads it under. The page was loaded
+   * from that server, so it is held to what those integrations are rated at. Empty for a host that was not answered so, and without it no page is.
+   */
+  readonly addressAnswerersFor?: (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[]
   /**
    * Whether the document the tab `webContentsId` shows at `origin`, or the document of another tab of its session at that origin, was served by a plain HTTP mount nothing
    * checked, as the verifier said on its answers (`../verifier/document-loads.ts`). Without it no document is known to have been.
@@ -96,9 +104,9 @@ function servedOverPlainHttp (name: NameEvidence | undefined): NameEvidence {
   }
 }
 
-/** Whether the mount the site holds says its files were checked: a CID, a hash tree or a reported identity that no node's unproven word chose, loaded by a source that vouched for the bytes. */
+/** Whether the mount the site holds says its files were checked: a CID, a hash tree or a reported identity that no node's unproven word chose, loaded by a source that vouched for the bytes. A page an integration served for its scheme is never one: its bytes are the integration's word, whatever the document says. */
 function mountChecked ({ content, loadedFrom }: NameEvidence): boolean {
-  return content !== undefined && !('server' in content) && content.unprovenBy === undefined && (loadedFrom === undefined || loadedFrom.tone === 'ok')
+  return content !== undefined && !('server' in content) && !('address' in content) && content.unprovenBy === undefined && (loadedFrom === undefined || loadedFrom.tone === 'ok')
 }
 
 /** The evidence of a page whose document a server over HTTPS sent, or a node's unproven word chose, that nothing checked, for a mount the site holds that says its files were: the server's word, which sits at Level 1 with the Web2 mark. */
@@ -126,7 +134,7 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
     const [pin, published] = await Promise.all([loader.pinFor(origin), loader.ddocFor(origin)])
     const servedFromCache = (trustSources.isOriginPinnedSync ?? trustSources.isOriginServedFromCacheSync)(origin)
     const [name, localDevHash] = await Promise.all([
-      ownRoute ? trustSources.nameEvidenceFor(origin, pin, servedFromCache, webContentsId) : trustSources.nameEvidenceFor(origin, pin, servedFromCache),
+      trustSources.nameEvidenceFor(origin, pin, servedFromCache, ownRoute ? webContentsId : undefined, webContentsId),
       pin === null ? trustSources.localDdocHashFor(origin) : undefined
     ])
     // The mount the site holds is made again as other tabs and pages ask, so it can say the files were checked about a document an unprotected mount served.
@@ -146,13 +154,19 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       if (observed === null) return null
       const { loader, origin, pin, name, localDevHash, trust } = observed
       const choices = trustSources.loadChoices
-      const loading = name === undefined || choices === undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
+      const loading = name === undefined || choices === undefined || name.loadedFrom?.protocol !== undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
-      const { verdict, mix } = await trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin)
+      // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs.
+      const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
+      // Asked together, so a provider that cannot be reached costs one wait and not two.
+      const [{ verdict, mix }, cap] = await Promise.all([
+        trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),
+        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+      ])
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
-      const cap = await sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined
-      return withProviderVerdict(loading === undefined ? trust : { ...trust, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap, marks)
+      const observedAndAnswered = answerers.length > 0 ? { ...trust, answeredBy: answerers.map((answerer) => answerer.name) } : trust
+      return withProviderVerdict(loading === undefined ? observedAndAnswered : { ...observedAndAnswered, loading }, verdict, await placementOf(loader, origin, pin, trust.level.assessable, verdict, at, PROVIDER_WAIT_MS), mix, cap, marks)
     },
 
     async servedUnprotectedFor (url, webContentsId) {

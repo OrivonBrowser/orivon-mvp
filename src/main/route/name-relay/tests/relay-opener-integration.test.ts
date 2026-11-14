@@ -11,7 +11,9 @@ import { DIRECT_ROUTE } from '../../../../protocols/route-pace.js'
 import type { FrontTarget } from '../../front.js'
 import { FrontRefusal } from '../../front.js'
 import { createFrontCounts } from '../../integration-counts.js'
+import { createAskLimit } from '../../ask-limit.js'
 import { createIntegrationOpener } from '../../integration-opener.js'
+import type { TunnelKind } from '../../route-state.js'
 import { createRelayFailures, RelayRefusal } from '../relay-failures.js'
 import { createRelayCarrier, createRelayOpener } from '../relay-opener.js'
 import type { RelayOpenerDeps } from '../relay-opener.js'
@@ -33,19 +35,29 @@ async function rig (options: { outcome: NameOutcome, answer: string, direct?: re
   const lookups: Array<{ host: string, about: LookupAbout | undefined }> = []
   const directLookups: string[] = []
   const counts = createFrontCounts('relay')
-  const integration = createIntegrationOpener({ router, askOutcome: async () => options.outcome, verifierPort: (port) => port === 443 ? options.verifier : undefined })
+  const askedOn: Array<TunnelKind | undefined> = []
+  const integration = createIntegrationOpener({ router, askOutcome: async (_host, route) => { askedOn.push(route); return options.outcome }, verifierPort: (port) => port === 443 ? options.verifier : undefined })
   const deps: RelayOpenerDeps = {
     systemAnswer: async () => options.answer,
     lookup: async (host: string, _via: ProxyEntry, about?: LookupAbout) => { lookups.push({ host, about }); return { addresses: [PUBLIC] } },
     drop: () => {},
     lookupDirect: async (host) => { directLookups.push(host); return options.direct ?? [] },
     failures: createRelayFailures(),
-    integration: { open: integration, counts, pace: DIRECT_ROUTE, router }
+    integration: { open: integration, counts, pace: DIRECT_ROUTE, asks: createAskLimit(), router }
   }
-  return { open: createRelayOpener(deps), deps, lookups, directLookups, counts, router }
+  return { open: createRelayOpener(deps), deps, lookups, directLookups, counts, router, askedOn }
 }
 
 describe('a host on the integration path', () => {
+  it('asks the chain on the host\'s own road, since the relay is on no tunnel profile, and records its decision there', async () => {
+    const verifier = await startEcho('verifier')
+    const { open, askedOn, router } = await rig({ outcome: { kind: 'content' }, answer: 'DIRECT', verifier: verifier.port })
+    keep(await open(targetOf()))
+    expect(askedOn).toEqual([undefined])
+    expect(router.decisionOf(NAME, undefined)).toBe('content')
+    expect(router.decisionOf(NAME, 'nym')).toBeUndefined()
+  })
+
   it('is spliced to the verifier\'s listener for content, with no lookup and no question to the system', async () => {
     const verifier = await startEcho('verifier')
     const asked: string[] = []

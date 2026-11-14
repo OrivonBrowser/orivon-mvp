@@ -51,10 +51,11 @@ import { installedSources } from './installed-sources.js'
 import { pinnedRecordOf } from './pinned-record.js'
 import { installCertificateCheck, installListeningGate } from './session-hooks.js'
 import type { SessionHookInputs } from './session-hooks.js'
+import { documentServedBy } from './document-loads-store.js'
 import { createSiteEvidence } from './site-evidence.js'
 import { ethNodeStateFrom } from './ethereum-nodes.js'
 import { createNodeAsks } from './node-asks.js'
-import { createHostAsks, type SourceOf } from './host-asks.js'
+import { createHostAsks, type ProtocolProviderOf, type SourceOf } from './host-asks.js'
 import { beaconJson } from './checkpoint-fetch-net.js'
 import { createTestnetCheckpoints } from './testnet-checkpoints.js'
 import { buildHostConfig, effectiveLoadOrder } from './host-config.js'
@@ -68,8 +69,7 @@ import { provideVerifierAccess } from './verifier-access.js'
 import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-node-subsystem.js'
 import { installIpfsNodeKey } from './ipfs-node-key-launch.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
-import { NAME_ROUTER } from '../../protocols/name-router.js'
-import { followNamePaths, namePathsOf } from './name-paths.js'
+import { followAddressFeeds } from './address-feeds.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node-subsystem.js'
 import { forgetEvents } from './forget-events.js'
 import { forgetStats } from './forgotten-stats.js'
@@ -85,7 +85,6 @@ import { configureNodeRoute } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
 import { followNodes } from './node-notices.js'
-
 export { configurePinnedRecord } from './pinned-record.js'
 
 let hostThroughTunnel = false
@@ -112,14 +111,14 @@ const hostAsks = createHostAsks({
   checkpoints: { fresh: async (network) => network === 'gnosis' ? await gnosis.checkpoints.fresh() : await testnetCheckpoints.fresh(network) }
 })
 
+/** The address schemes integrations claim and the paths of the top-level domains, as the host is told them: in its config at each start, and when they change while it runs. */
+const addressFeeds = followAddressFeeds((message) => { supervisor?.send(message) })
+
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
 
 /** The person's integrations changed (a name resolver added, moved, turned off or removed): the host is told the resolvers its names are asked of, if they changed. */
 export const nameResolversChanged = hostAsks.nameResolvers.changed
-
-/** The host is told the paths of the top-level domains whenever the name router changes. */
-followNamePaths(NAME_ROUTER, (message) => { supervisor?.send(message) })
 
 /** The nodes the host may ask for, by name. */
 const NODES: ReadonlyMap<string, LocalNodeSubsystem> = new Map([[SWARM_NODE_IDENTITY.name, swarmNode], [IPFS_NODE_IDENTITY.name, ipfsNode]])
@@ -156,11 +155,12 @@ export function tunnelDefaultChanged (): void {
 }
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
-export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
+export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolProviderOf?: ProtocolProviderOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
   if (options.nodesFollowTunnel !== undefined) configureNodeRoute({ followTunnel: options.nodesFollowTunnel, nodesTunnel: () => routesOf()?.defaultKind() ?? 'nym' })
   if (options.loadOrder !== undefined) loadOrderChoice = options.loadOrder
   installedSources.configure(options)
   if (options.gatherSourceOf !== undefined) hostAsks.sourcesFrom(options.gatherSourceOf)
+  if (options.protocolProviderOf !== undefined) hostAsks.protocolRowsFrom(options.protocolProviderOf)
   if (options.siteKeepsData !== undefined) siteData = createSiteDataHold({ probe: options.siteKeepsData })
   nodeRowWasOff = rowMode('ipfs-node') === 'off'
   if (options.ipfsLookupService !== undefined) ipfsLookupServiceChoice = options.ipfsLookupService
@@ -274,7 +274,7 @@ export function configureUncheckedSource<Tab extends Reloadable> (deps: Omit<Unc
 let siteData: SiteDataHold | undefined
 const { choiceOf, stampedChoiceOf } = createStampedChoice({
   chosen: (origin) => loadChoices().get(origin),
-  held: (origin) => uncheckedSource?.holds(origin) ?? [],
+  held: (origin) => uncheckedSource?.holds(origin) ?? [], settle: async (origin) => await uncheckedSource?.settle(origin),
   httpRowOn: () => hostLoadOrder().some((row) => row.id === 'http' && row.mode === 'on'),
   siteData: () => siteData
 })
@@ -290,7 +290,7 @@ function verifierStore (): VerifierStore {
 const renewal = new CheckpointRenewal({ store: verifierStore, switchedOff: () => lightClientSwitchedOff(), changed: () => { changed() }, hostRunning: () => !hostAsleep, restartHost: () => { idleHost(); startHost() }, consensus: () => ethServers.consensus() })
 
 // Exported for `network-service-reapply.ts`: a network service that restarts starts without the certificate check, and it goes on again with these.
-export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate }
+export const sessionHooks: SessionHookInputs = { fingerprint: () => fingerprint, hostDown: () => hostDown, hostAsleep: () => hostAsleep, startHost: () => { startHost() }, listeningGate, askRouteOf: (target) => routesOf()?.controller.askRouteOf(target) }
 
 const hostConfigInputs: HostConfigInputs = {
   loadOrder: () => loadOrderChoice(),
@@ -300,7 +300,7 @@ const hostConfigInputs: HostConfigInputs = {
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   namespaces: () => BUILTIN_ADDRESSES.mappedNamespaces(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
-  namePaths: () => namePathsOf(NAME_ROUTER),
+  ...addressFeeds,
   renewal,
   ethServers,
   gnosis: gnosis.hostInputs,
@@ -310,7 +310,7 @@ const hostConfigInputs: HostConfigInputs = {
   throughTunnel: (through) => { hostThroughTunnel = through }
 }
 
-const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows })
+const { profileOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence } = createSiteEvidence({ supervisor: () => supervisor, routesOf: () => routesOf(), tabChoiceOf: tabChoiceShowing, tabChoiceOfContents: (id) => allowedTabChoice(tabChoiceOfContents(id)), choiceOf: choiceFieldsOf, summary: () => verifierView().summary, installedRows: installedSources.rows, documentServedBy })
 export { siteProvenance, verifierNameEvidence, loadRouteOf }
 
 const { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome } = createVerifierRequests({
@@ -388,7 +388,7 @@ export const verifierSubsystem: Subsystem = {
     BUILTIN_ADDRESSES.learnSchemes((name) => verifierStore().nameScheme(name))
     installCertificateCheck(session.defaultSession, sessionHooks)
     // The shared session and each session of its own a website gets: any of them can load a `.eth` page.
-    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
+    forEachWebsiteSession((target, tunnel) => { installPartitionStamp(target, tunnel, stampedChoiceOf, sessionHooks.askRouteOf); installShellAnswerWatch(target); installWorkerScriptGuard(target); installFileFailureWatch(target); installDocumentLoadWatch(target); installListeningGate(target, sessionHooks) })
     const host = new HostSupervisor({
       fork: hostForker({ module: join(__dirname, 'verifier-host.js'), serviceName: 'Orivon verifier', prefix: '[verifier]', unlimited: process.env['ORIVON_VERIFIER_LOG'] === '1' }),
       config: async () => await buildHostConfig(hostConfigInputs),

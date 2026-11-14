@@ -1,13 +1,14 @@
 // The reads a Crypto makes while it prepares a request (the chain, a nonce, the fees, a funding transaction), made as the
 // wallet's own caller on the call's behalf. Each is bound to a code that holds the read functions alone, so a function that
 // moves coins (`broadcastTransaction`) is refused by the router before any provider is asked. `broadcast` is the one
-// exception, bound to the full code and used only after the person confirmed a payment. The router meters a read made
-// inside a page's call by nobody, so the wallet counts them per site here.
+// exception, bound to the full code and used only after the person confirmed a payment; the send of a series the person confirmed
+// (`series`) is its twin, and its reads outlive the call that asked, so they are metered by the router alone and never counted in the
+// site's reads here. The router meters a read made inside a page's call by nobody, so the wallet counts those per site here.
 import { fail } from '../../broker/errors.js'
 import type { EthNetCall } from '../../wallet/eth/eth-crypto.js'
 import type { CallContext } from '../../standards/call-context.js'
 import { originOf } from '../standards/builtin-providers/environment.js'
-import type { ProviderContext, ServedParties, StandardRouter } from '../standards/standard-router.js'
+import type { InternalCallOptions, ProviderContext, ServedParties, StandardRouter } from '../standards/standard-router.js'
 import { rootOf } from './asking-place.js'
 
 export const WALLET_PRINCIPAL = 'internal:wallet'
@@ -15,6 +16,8 @@ export const ETH_READ_CODE = 'ETH_NET_0_1_READONLY'
 export const BTC_READ_CODE = 'BTC_NET_0_1_READONLY'
 /** The full Bitcoin network code, which a payment the wallet itself starts is sent through: its broadcast is the one function the read code lacks. */
 export const BTC_NET_CODE = 'BTC_NET_0_1'
+/** The full Ethereum network code, which the send of a series the person confirmed goes through. */
+export const ETH_NET_CODE = 'ETH_NET_0_1'
 
 /** Reads one site may cause in a window. A prepare makes at most five, and a build at most twenty-five. */
 export const READS_PER_SITE = 120
@@ -31,6 +34,14 @@ export interface NetReadDeps {
 /** One call to BTC_NET_0_1_READONLY: the function name and its arguments. */
 export type BtcNetCall = (fn: string, args: readonly unknown[]) => Promise<unknown>
 
+/** The reads and the send of a series the person confirmed, made while it runs after the call that asked has ended. */
+export interface SeriesNet {
+  /** One function of `ETH_NET_0_1_READONLY`. */
+  readonly read: (fn: string, args: readonly unknown[], signal: AbortSignal) => Promise<unknown>
+  /** Sends a signed transaction through the person's nodes and answers its hash. */
+  readonly send: (raw: Uint8Array, signal: AbortSignal) => Promise<string>
+}
+
 export interface NetReads {
   /** The Ethereum reads for a call served by `context`, made for `parties` and counted against the site they serve. */
   eth: (context: ProviderContext, parties: ServedParties) => EthNetCall
@@ -40,6 +51,8 @@ export interface NetReads {
   btc: (context: ProviderContext, parties: ServedParties) => BtcNetCall
   /** Sends a signed Bitcoin transaction through the person's nodes and answers its id. Only a payment the person just confirmed is sent this way. */
   broadcast: (context: ProviderContext, parties: ServedParties) => (transaction: Uint8Array) => Promise<unknown>
+  /** The reads and the send of a series the person confirmed, made on the site's behalf and by its route, for as long as `signal` says they are wanted. Never counted in the site's reads. */
+  series: (parties: ServedParties) => SeriesNet
 }
 
 export function createNetReads (deps: NetReadDeps): NetReads {
@@ -59,18 +72,41 @@ export function createNetReads (deps: NetReadDeps): NetReads {
     return seen.count <= READS_PER_SITE
   }
 
-  async function read (code: string, fn: string, args: readonly unknown[], context: ProviderContext, parties: ServedParties): Promise<unknown> {
-    if (context.signal.aborted) throw fail('closed', 'the call is no longer wanted')
-    const site = rootOf(parties)
-    // The node routes a read by the party it serves, so the read is made on behalf of the site and the tab that asked, and an app the person
-    // routed through a tunnel is not answered: a node of the person's would read it from this computer's own address.
+  /** Refuses a party that is an app the person routed through a tunnel: a node of the person's would read for it from this computer's own address. */
+  function mustReachNodes (parties: ServedParties, site: string): void {
     for (const party of [parties.caller, site]) {
       const origin = originOf(party)
       if (origin !== undefined && deps.routedApp(origin)) throw fail('unavailable', 'no provider can answer this call now')
     }
+  }
+
+  async function read (code: string, fn: string, args: readonly unknown[], context: ProviderContext, parties: ServedParties): Promise<unknown> {
+    if (context.signal.aborted) throw fail('closed', 'the call is no longer wanted')
+    const site = rootOf(parties)
+    // The node routes a read by the party it serves, so the read is made on behalf of the site and the tab that asked, and an app the person
+    // routed through a tunnel is not answered.
+    mustReachNodes(parties, site)
     if (!take(site)) throw fail('limit', 'too many reads for one site')
     const serves: CallContext = { caller: parties.caller, onBehalfOf: site, ...(parties.sender === undefined ? {} : { sender: parties.sender }), depth: context.depth, deadlineAt: context.deadlineAt }
     return await deps.callInternal(WALLET_PRINCIPAL, code, fn, args, { parent: serves, signal: context.signal })
+  }
+
+  function seriesNet (parties: ServedParties): SeriesNet {
+    const site = rootOf(parties)
+    const options = (signal: AbortSignal): InternalCallOptions => ({ onBehalfOf: site, ...(parties.sender === undefined ? { background: true as const } : { sender: parties.sender }), signal })
+    const ask = async (code: string, fn: string, args: readonly unknown[], signal: AbortSignal): Promise<unknown> => {
+      if (signal.aborted) throw fail('closed', 'the series is no longer wanted')
+      mustReachNodes(parties, site)
+      return await deps.callInternal(WALLET_PRINCIPAL, code, fn, args, options(signal))
+    }
+    return {
+      read: async (fn, args, signal) => await ask(ETH_READ_CODE, fn, args, signal),
+      send: async (raw, signal) => {
+        const hash = await ask(ETH_NET_CODE, 'sendRawTransaction', [raw], signal)
+        if (typeof hash !== 'string') throw fail('unavailable', 'no provider can answer this call now')
+        return hash
+      }
+    }
   }
 
   return {
@@ -81,6 +117,7 @@ export function createNetReads (deps: NetReadDeps): NetReads {
       return raw instanceof Uint8Array ? raw : null
     },
     btc: (context, parties) => async (fn, args) => await read(BTC_READ_CODE, fn, args, context, parties),
-    broadcast: (context, parties) => async (transaction) => await read(BTC_NET_CODE, 'broadcastTransaction', [transaction], context, parties)
+    broadcast: (context, parties) => async (transaction) => await read(BTC_NET_CODE, 'broadcastTransaction', [transaction], context, parties),
+    series: seriesNet
   }
 }

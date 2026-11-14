@@ -1,0 +1,28 @@
+# `src/main/shipped-bundle/`: the files of an integration the browser carries, assembled and served the way any site's are
+
+**What lives here.** The two pieces every integration that ships with the browser shares: how its files become one pinned bundle at build
+time, and how that bundle is handed to the loader as a read-only store. The integrations that use it ([`../builtin-agent/`](../builtin-agent/),
+[`../builtin-web3/`](../builtin-web3/)) own what is specific to them: the page scripts, the declaration, the grants.
+
+| File | Job |
+|---|---|
+| `assemble.ts` | `assembleShipped`: the pages and the manifest of one integration, the bundle hash of all of them and the pin that records the hash and every file's digest, with a fixed time so the same files always make the same pin. `EmbeddedBundle`, the shape the build leaves in the browser |
+| `storage.ts` | `embeddedStorage`: the bundle as a read-only `LoaderStorage`, so the host session serves it through the loader's own path (the pin is read back and the whole tree re-verified before a byte is served). Every write rejects, and no origin but the bundle's has anything in it |
+
+**Tied to Electron?** No: both files import nothing from `electron` and run under plain vitest.
+
+**What the build leaves beside the browser.** `scripts/embed-bundle-plugin.ts` also writes `shipped-integrations/<name>.json` into the main build's
+output: the integration's id as a provider is asked about it (`integration:<bundle hash>#<declaration id>`), the declaration id, the origin and the
+bundle hash. A release or a provider reads the id of what the browser ships there instead of working it out; it changes with the files.
+
+**What it depends on.** [`../../broker/policy/`](../../broker/policy/) (the bundle hash and the pin), [`../../loader/`](../../loader/) (`LoaderStorage`).
+
+**What it must never import.** The renderer; a way to write into the bundle's storage.
+
+**Owner stream.** `integrations`.
+
+## Design notes
+
+**One assembly and one storage serve every shipped bundle, so a second shipped integration cannot drift from the first.** A copy of
+either would be a second place where the pin is made or read, and the pin is what keeps the files the browser carries the ones its build
+made. The build embeds each bundle with `scripts/embed-bundle-plugin.ts`, which is also shared.

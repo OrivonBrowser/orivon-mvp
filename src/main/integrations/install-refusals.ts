@@ -28,6 +28,10 @@ export type RefusalCode =
   | 'library-source'
   | 'reserved-namespace'
   | 'unroutable-namespace'
+  | 'reserved-scheme'
+  | 'claimed-scheme'
+  | 'bad-scheme'
+  | 'too-many-schemes'
   | 'account-reach'
   | 'payment-route'
   | 'wallet-coin'
@@ -64,7 +68,8 @@ const TYPE_WORDS: Readonly<Record<IntegrationType, string>> = {
   dashboard: 'dashboard',
   search: 'search',
   'link-scheme': 'link scheme',
-  'ai-agent': 'AI agent'
+  'ai-agent': 'AI agent',
+  protocol: 'protocol'
 }
 
 /** What a module kind is called when a code is defined for it: the kind is the type that implements the code. */
@@ -197,6 +202,20 @@ export const libraryNeedsKeptSite = (origin: string): Refusal =>
 
 export const reservedNamespace = (namespace: string): Refusal =>
   refusal('reserved-namespace', `${namespace} is a name the network, Orivon or a country's two-letter code already uses, so no name resolver can claim it.`)
+
+export const reservedScheme = (scheme: string): Refusal =>
+  refusal('reserved-scheme', `${scheme} is not an address scheme an integration can serve here: the internet or Orivon already uses it.`)
+
+/** A link scheme an integration already serves as an address: its links open in the browser, so no app can take them. */
+export const claimedScheme = (scheme: string, by: string): Refusal =>
+  refusal('claimed-scheme', `${scheme}: links open in the browser through ${by}, which serves ${scheme}:// addresses, so no app can take them.`)
+
+export const badScheme = (scheme: string): Refusal =>
+  refusal('bad-scheme', `${JSON.stringify(scheme)} cannot be the scheme of an address: it must be a lower-case letter, then lower-case letters and digits, at most 31 characters.`)
+
+/** A protocol that lists more schemes than the question that asks about them can name one by one. */
+export const tooManySchemes = (name: string, count: number, most: number): Refusal =>
+  refusal('too-many-schemes', `${name} lists ${String(count)} address schemes, and an integration may list at most ${String(most)}, so that the question that asks about them can name each one.`)
 
 export const unroutableNamespace = (namespace: string): Refusal =>
   refusal('unroutable-namespace', `${namespace} is not a name Orivon can route. It starts with a letter, holds only letters, digits and hyphens, and does not end in a hyphen.`)

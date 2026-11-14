@@ -1,27 +1,30 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 
-type Handler = (details: { url: string, resourceType: string, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>
+type Handler = (details: { url: string, resourceType: string, webContentsId?: number, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>
 interface Started { id?: number, resourceType: string, url: string, webContents?: object, fromCache?: boolean, responseHeaders?: Record<string, string[]>, initiatorOrigin?: string }
 type Received = (details: Started, current: { responseHeaders: Record<string, string[]>, cancel?: boolean }) => { responseHeaders: Record<string, string[]>, cancel?: boolean }
-const { captured } = vi.hoisted(() => ({ captured: { handler: undefined as Handler | undefined, started: undefined as ((details: Started) => void) | undefined, received: undefined as Received | undefined } }))
+const { captured } = vi.hoisted(() => ({ captured: { handler: undefined as Handler | undefined, started: undefined as ((details: Started) => void) | undefined, received: undefined as Received | undefined, receivedMatches: undefined as ((url: string) => boolean) | undefined, startedMatches: undefined as ((url: string) => boolean) | undefined } }))
 vi.mock('electron', () => ({ webContents: { fromId: () => undefined } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({
   RUN_LAST: 0,
   webRequestOwnerFor: () => ({
     onBeforeSendHeaders: (_order: number, _filter: unknown, _matches: unknown, handler: Handler) => { captured.handler = handler },
-    onHeadersReceived: (_order: number, _filter: unknown, _matches: unknown, handler: Received) => { captured.received = handler },
+    onHeadersReceived: (_order: number, _filter: unknown, matches: (url: string) => boolean, handler: Received) => { captured.received = handler; captured.receivedMatches = matches },
     onCompleted: () => {},
-    onResponseStarted: (_filter: unknown, _matches: unknown, handler: (details: Started) => void) => { captured.started = handler }
+    onResponseStarted: (_filter: unknown, matches: (url: string) => boolean, handler: (details: Started) => void) => { captured.started = handler; captured.startedMatches = matches }
   })
 }))
 
 const { registerAppOrigin, retireAppOrigin } = await import('../../../loader/electron/app-partitions.js')
-const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard } = await import('../partition-stamp.js')
+const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard, targetsVerifiedHost, verifiedHostFilter } = await import('../partition-stamp.js')
+const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } = await import('../../../protocols/verifier-host/protocol.js')
+const { protocolScopes } = await import('../protocol-scopes-store.js')
 
 const HOST_ORIGIN = 'https://stamped.eth'
 
@@ -30,8 +33,11 @@ function fakeSession (): Session {
   return { protocol: { isProtocolHandled: (scheme: string) => handled.has(scheme), unhandle: (scheme: string) => { handled.delete(scheme) }, handle: (scheme: string) => { handled.add(scheme) } } } as unknown as Session
 }
 
+/** The session of a front that files its decisions on the host's own road. */
+const OWN_ROAD = (): { readonly route: undefined } => ({ route: undefined })
+
 async function send (url: string, top: string | undefined, headers: Record<string, string>): Promise<Record<string, string>> {
-  installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }))
+  installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }), OWN_ROAD)
   const answered = await captured.handler?.({ url, resourceType: top === undefined ? 'mainFrame' : 'script', ...(top === undefined ? {} : { frame: { top: { url: top } } }) }, { requestHeaders: headers })
   return answered?.requestHeaders ?? {}
 }
@@ -60,6 +66,58 @@ describe('the HTTP cache a request of a served app is kept out of', () => {
   it('leaves everything in the cache for an origin the shell does not serve', async () => {
     const request = await send(`${HOST_ORIGIN}/`, undefined, { 'Sec-Fetch-Site': 'none', 'Sec-Fetch-Mode': 'navigate', 'Sec-Fetch-Dest': 'document' })
     expect(request['If-Match']).toBeUndefined()
+  })
+})
+
+describe('the hosts the stamp is for', () => {
+  it('stamps a frame request to a served host with the origin of its top-level page, and names no address outside the served hosts, which a redirect of a row\'s answer leads to', async () => {
+    const page = 'https://hello.fixproto.orivon/'
+    expect((await send(`${page}offsite`, page, {}))[PARTITION_HEADER]).toBe('https://hello.fixproto.orivon')
+    expect(['https://outside.test/seen', 'https://127.0.0.1/', 'https://outside.test/x.orivon', 'http://hello.fixproto.orivon/'].map(targetsVerifiedHost)).toEqual([false, false, false, false])
+    expect(targetsVerifiedHost(`${page}offsite`)).toBe(true)
+  })
+})
+
+describe('the scope of a scheme a site serves for the pages it opens', () => {
+  const SCOPE = 'x-orivon-protocol-scope'
+  const site = { origin: 'https://fixa.eth', declarationId: 'fix', name: 'Fixture protocol', scheme: 'fixproto', followsNames: false, site: 'fixa.eth' }
+  const stamp = async (url: string, top: string | undefined, headers: Record<string, string>, webContentsId: number | undefined): Promise<Record<string, string>> => {
+    installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }), OWN_ROAD)
+    const answered = await captured.handler?.({ url, resourceType: top === undefined ? 'mainFrame' : 'script', ...(webContentsId === undefined ? {} : { webContentsId }), ...(top === undefined ? {} : { frame: { top: { url: top } } }) }, { requestHeaders: headers })
+    return answered?.requestHeaders ?? {}
+  }
+  afterEach(() => { protocolScopes.endAll() })
+
+  it('stamps the token on the requests of a tab in the scope to the hosts of its scheme, and no other', async () => {
+    const scope = protocolScopes.open(site, 41)
+    const page = 'https://hello.fixproto.orivon/'
+    expect((await stamp('https://fixproto.orivon/hello', undefined, {}, 41))[SCOPE]).toBe(scope?.token)
+    expect((await stamp(`${page}logo.png`, page, {}, 41))[SCOPE]).toBe(scope?.token)
+    expect((await stamp(`${page}logo.png`, page, {}, 42))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://hello.otherproto.orivon/', undefined, {}, 41))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://fixa.eth/', undefined, {}, 41))[SCOPE]).toBeUndefined()
+    expect((await stamp(`${page}logo.png`, 'https://fixa.eth/', {}, 41))[SCOPE]).toBeUndefined()
+  })
+
+  it('strips the header from every request that is not stamped, whatever the page put there, and from a request with no tab', async () => {
+    const scope = protocolScopes.open(site, 41)
+    const forged = { [SCOPE]: scope?.token ?? '' }
+    expect((await stamp('https://hello.fixproto.orivon/', undefined, forged, 42))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://hello.fixproto.orivon/x', 'https://evil.example/', forged, 41))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://hello.fixproto.orivon/', undefined, forged, undefined))[SCOPE]).toBeUndefined()
+    expect((await stamp('https://other.eth/', undefined, { 'X-Orivon-Protocol-Scope': 'guess' }, 41))[SCOPE]).toBeUndefined()
+  })
+
+  it('puts a different value on a request of the scope than the one the page set, and never keeps both', async () => {
+    const scope = protocolScopes.open(site, 41)
+    const headers = await stamp('https://hello.fixproto.orivon/', undefined, { 'X-Orivon-Protocol-Scope': 'guess' }, 41)
+    expect(Object.entries(headers).filter(([name]) => name.toLowerCase() === SCOPE)).toEqual([[SCOPE, scope?.token]])
+  })
+
+  it('stamps nothing once the scope has ended', async () => {
+    protocolScopes.open(site, 41)
+    protocolScopes.endSite('https://fixa.eth')
+    expect((await stamp('https://hello.fixproto.orivon/', undefined, {}, 41))[SCOPE]).toBeUndefined()
   })
 })
 
@@ -187,5 +245,143 @@ describe('the service worker scripts of a served origin', () => {
     guardWorkerScripts(HOST_ORIGIN)
     expect((await answer({ webContents: {} })).cancel).toBeUndefined()
     expect((await answer({ resourceType: 'xhr' })).cancel).toBeUndefined()
+  })
+})
+
+describe('the requests that are the verifier\'s, read from the table when each is made', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('lets every https request into the filter, since Electron fixes a filter when it is registered', () => {
+    expect(verifiedHostFilter()).toEqual({ urls: ['https://*/*'] })
+  })
+
+  it('catches a top-level domain added to the table after the filter was made, and lets an ordinary site and an engine-path name through', () => {
+    NAME_ROUTER.setGroups([{ key: '.com', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }, { key: '.orv', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.orv/')).toBe(false)
+    expect(targetsVerifiedHost('https://example.com/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.orv/')).toBe(true)
+    expect(targetsVerifiedHost('https://a.b.orv./')).toBe(true)
+    expect(targetsVerifiedHost('https://SHOP.ORV/')).toBe(true)
+    expect(targetsVerifiedHost('https://example.com/')).toBe(false)
+  })
+
+  it('never catches a request that is not https', () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('http://shop.orv/')).toBe(false)
+    expect(targetsVerifiedHost('not a url')).toBe(false)
+  })
+})
+
+describe('a tunnel profile\'s page opening a host that only a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  async function sendOn (tunnel: 'nym' | 'socks5' | undefined, url: string, headers: Record<string, string>): Promise<Record<string, string>> {
+    installPartitionStamp({} as Session, tunnel, () => ({ crossCheck: false }), () => ({ route: tunnel }))
+    const answered = await captured.handler?.({ url, resourceType: 'script', frame: { top: { url: 'https://shop.ox/' } } }, { requestHeaders: headers })
+    return answered?.requestHeaders ?? {}
+  }
+
+  it('marks each request with the profile\'s tunnel once the profile\'s front decided the host content, a host the launch never mapped included, and replaces a mark the page set itself', async () => {
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.ox/app.js')).toBe(true)
+    for (const route of ['nym', 'socks5', undefined] as const) NAME_ROUTER.record('shop.ox', 'content', route)
+    expect((await sendOn('nym', 'https://shop.ox/app.js', {}))[ROUTE_HEADER]).toBe('nym')
+    expect((await sendOn('socks5', 'https://shop.ox/app.js', { [ROUTE_HEADER]: 'nym' }))[ROUTE_HEADER]).toBe('socks5')
+    expect(ROUTE_HEADER in await sendOn(undefined, 'https://shop.ox/app.js', { [ROUTE_HEADER]: 'nym' })).toBe(false)
+  })
+
+  it('stamps nothing of a host on the engine path, so a profile\'s ordinary sites are not touched', async () => {
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.ox/app.js')).toBe(false)
+  })
+})
+
+describe('the verifier\'s marks on a request, which only a host the verifier serves is sent', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  /** Every header the shell reads or sets for the verifier, as a page or the loader could have put it on the request. */
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [ROUTE_HEADER]: 'nym', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [CONTENT_ROOT_HEADER]: 'bafy', [EXPECT_LEAF_HEADER]: 'sha256:00', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, ROUTE_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER]
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
+  const choice = { crossCheck: true, from: 'row', holdUnchecked: ['http'], holdsSiteData: true } as const
+
+  async function stamp (url: string, route: 'nym' | undefined, askedOn: 'nym' | undefined = route, headers: Record<string, string> = MARKED): Promise<Record<string, string>> {
+    installPartitionStamp({} as Session, route, () => choice, () => ({ route: askedOn }))
+    const answered = await captured.handler?.({ url, resourceType: 'script', frame: { top: { url: `${new URL(url).origin}/` } } }, { requestHeaders: headers })
+    return answered?.requestHeaders ?? {}
+  }
+
+  it.each(MARKS)('never sends %s to a server the chain answered with an address or the engine, and strips what the request carried', async (mark) => {
+    everyName()
+    for (const decision of ['address', 'engine'] as const) {
+      NAME_ROUTER.record('shop.example.com', decision, undefined)
+      const sent = await stamp('https://shop.example.com/app.js', undefined)
+      expect(mark in sent, `${decision}: ${mark}`).toBe(false)
+      expect(sent['accept']).toBe('*/*')
+    }
+  })
+
+  it('stamps nothing on a server of a launch-mapped name that was answered with an address, which is a third party\'s too', async () => {
+    everyName()
+    NAME_ROUTER.record('vitalik.eth', 'address', undefined)
+    const sent = await stamp('https://vitalik.eth/', undefined)
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+  })
+
+  it('sends none to a name the launch did not map that no front has decided yet, since a third party may answer it', async () => {
+    everyName()
+    const sent = await stamp('https://shop.example.com/app.js', undefined)
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+  })
+
+  it('stamps a name the front decided content, a name the launch never mapped included: the partition, the choice, the navigation mark and the tunnel the profile is on', async () => {
+    everyName()
+    NAME_ROUTER.record('shop.example.com', 'content', 'nym')
+    const sent = await stamp('https://shop.example.com/app.js', 'nym', 'nym', { ...MARKED, [ROUTE_HEADER]: 'socks5' })
+    expect(sent[PARTITION_HEADER]).toBe('https://shop.example.com')
+    expect(sent[ROUTE_HEADER]).toBe('nym')
+    expect(sent[NAVIGATION_HEADER]).toBe('1')
+    expect(sent[LOAD_FROM_HEADER]).toBe('row')
+    expect(sent[CROSS_CHECK_HEADER]).toBe('1')
+  })
+
+  it('stamps a launch-mapped name no front has decided yet, as the launch sends it to the verifier whatever a front says', async () => {
+    everyName()
+    const sent = await stamp('https://vitalik.eth/', undefined)
+    expect(sent[PARTITION_HEADER]).toBe('https://vitalik.eth')
+    expect(sent[LOAD_FROM_HEADER]).toBe('row')
+  })
+
+  it('reads the decision under the route the session\'s front asks on, never the tunnel the profile has: another route\'s answer or the host\'s own road\'s is not this front\'s', async () => {
+    everyName()
+    NAME_ROUTER.record('shop.example.com', 'content', undefined)
+    NAME_ROUTER.record('shop.example.com', 'address', 'nym')
+    expect((await stamp('https://shop.example.com/app.js', undefined, undefined))[PARTITION_HEADER]).toBe('https://shop.example.com')
+    expect(PARTITION_HEADER in await stamp('https://shop.example.com/app.js', 'nym', 'nym')).toBe(false)
+    expect(PARTITION_HEADER in await stamp('https://shop.example.com/app.js', undefined, 'nym')).toBe(false)
+  })
+
+  it('reads none for a session whose front files none, so a name the launch did not map carries no mark there', async () => {
+    everyName()
+    NAME_ROUTER.record('shop.example.com', 'content', undefined)
+    installPartitionStamp({} as Session, undefined, () => choice, () => undefined)
+    const answered = await captured.handler?.({ url: 'https://shop.example.com/', resourceType: 'script' }, { requestHeaders: MARKED })
+    for (const mark of MARKS) expect(mark in (answered?.requestHeaders ?? {}), mark).toBe(false)
+  })
+})
+
+describe('which responses the shell\'s answer mark and worker script guard read', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('are the hosts the launch maps to the verifier alone: the shell serves an app at no other, and a server the chain answered with an address could write the mark itself', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
+    installShellAnswerWatch({} as Session)
+    const watched = [captured.receivedMatches, captured.startedMatches]
+    installWorkerScriptGuard({} as Session)
+    for (const matches of [...watched, captured.receivedMatches]) {
+      for (const url of ['https://app.example.com/', 'https://shop.example.org/sw.js', 'http://vitalik.eth/']) expect(matches?.(url), url).toBe(false)
+      for (const url of ['https://vitalik.eth/', 'https://sub.vitalik.eth/sw.js', 'https://bafy.ipfs.orivon/']) expect(matches?.(url), url).toBe(true)
+    }
   })
 })

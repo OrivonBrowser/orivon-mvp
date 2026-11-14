@@ -4,9 +4,10 @@ import { ProtocolAddresses } from '../../../protocols/address.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import type { BeforeRequestHandler, WebRequestHandlerHandle } from '../../sessions/web-request-owner.js'
-import { createLoadRefusals } from '../load-refusals.js'
+import { createLoadRefusals, loadRefusals } from '../load-refusals.js'
 import type { LoadRefusals } from '../load-refusals.js'
 import { createPendingGuard, HELD_LOADS_LOGGED_PER_MINUTE, heldHost, PENDING_FILTER_URLS, pendingNamespaceOf, pendingNamespaceOfHost } from '../pending-namespace-guard.js'
+import type { Hold } from '../pending-namespace-guard.js'
 
 /** A table that mapped `.fixturens` at launch and has been told `.orv` and `.fixturens` are claimed now. */
 function table (mapped: readonly string[] = ['.fixturens'], claimed: readonly string[] = ['.orv', '.fixturens']): ProtocolAddresses {
@@ -112,17 +113,18 @@ const details = (url: string, resourceType = 'mainFrame', webContentsId: number 
 const refusalsOf = (): LoadRefusals<string> => createLoadRefusals<string>()
 
 describe('the guard on a session', () => {
-  it('registers nothing while no namespace is pending, and a handler for every page scheme once one is', () => {
+  it('registers one handler for every page scheme when a session is attached, whether or not a namespace is pending', () => {
     const mine = table(['.fixturens'], ['.fixturens'])
     const rec = recorder()
     const guard = createPendingGuard(mine, rec.ownerOf, refusalsOf())
     const session = {}
     guard.attach(session)
-    expect(rec.live(session)).toHaveLength(0)
-    guard.follow()
-    mine.claimNamespaces(installedNamesDescriptor(['.fixturens', '.orv']))
     expect(rec.live(session)).toHaveLength(1)
     expect(rec.live(session)[0]?.filter.urls).toEqual([...PENDING_FILTER_URLS])
+    expect(rec.live(session)[0]?.matches('https://id.orv/'), 'nothing is pending, so nothing is held').toBe(false)
+    mine.claimNamespaces(installedNamesDescriptor(['.fixturens', '.orv']))
+    expect(rec.live(session)[0]?.matches('https://id.orv/'), 'the claim moved, and the handler already there follows it').toBe(true)
+    expect(rec.registered).toHaveLength(1)
   })
 
   it('cancels a pending name before anything else, and notes a main-frame load for the sheet', () => {
@@ -163,42 +165,6 @@ describe('the guard on a session', () => {
     mine.claimNamespaces(undefined)
     const current = { redirectURL: 'https://elsewhere.example/' }
     expect(handler?.run(details('https://id.orv/'), current)).toBe(current)
-  })
-
-  it('follows the claim on every session it holds: a handler while some namespace is pending, none once none is', () => {
-    const mine = table(['.fixturens'], [])
-    const rec = recorder()
-    const guard = createPendingGuard(mine, rec.ownerOf, refusalsOf())
-    const first = {}
-    const second = {}
-    guard.attach(first)
-    guard.follow()
-    mine.claimNamespaces(installedNamesDescriptor(['.orv']))
-    guard.attach(second)
-    expect(rec.live(first)).toHaveLength(1)
-    expect(rec.live(second)).toHaveLength(1)
-
-    mine.claimNamespaces(undefined)
-    expect(rec.live(first)).toHaveLength(0)
-    expect(rec.live(second)).toHaveLength(0)
-
-    mine.claimNamespaces(installedNamesDescriptor(['.sol']))
-    expect(rec.live(first)).toHaveLength(1)
-    expect(rec.live(second)).toHaveLength(1)
-  })
-
-  it('does not touch a session again while the pending set stays as empty or as full as it was', () => {
-    const mine = table(['.fixturens'], ['.orv'])
-    const rec = recorder()
-    const guard = createPendingGuard(mine, rec.ownerOf, refusalsOf())
-    guard.attach({})
-    guard.follow()
-    expect(rec.registered).toHaveLength(1)
-    mine.claimNamespaces(installedNamesDescriptor(['.orv', '.fixturens']))
-    expect(rec.registered, 'a namespace that is mapped is not pending, so the set is the same').toHaveLength(1)
-    mine.claimNamespaces(installedNamesDescriptor(['.orv', '.sol']))
-    expect(rec.registered, 'a second pending namespace is judged by the handler already there').toHaveLength(1)
-    expect(rec.registered[0]?.removed).toBe(false)
   })
 
   it('takes a session once: attaching it again changes nothing', () => {
@@ -260,5 +226,115 @@ describe('the line a held load leaves in the log', () => {
     advance(60_000)
     expect(lines).toHaveLength(HELD_LOADS_LOGGED_PER_MINUTE + 1)
     expect(lines.at(-1)).toContain('3 more loads')
+  })
+})
+
+describe('what a session holds back, as its owner says', () => {
+  const PENDING_HOLD: Hold = { kind: 'pending', namespace: '.orv' }
+
+  it('holds a name where the owner says and carries it where it does not, and holds it again the moment it does', () => {
+    const rec = recorder()
+    let onScript = true
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {}, holds: (_target, host) => onScript && host.endsWith('.orv') ? undefined : PENDING_HOLD })
+    const session = {}
+    guard.attach(session)
+    const [handler] = rec.live(session)
+    expect(handler?.matches('https://id.orv/')).toBe(false)
+    const current = { redirectURL: 'https://elsewhere.example/' }
+    expect(handler?.run(details('https://id.orv/'), current)).toBe(current)
+    onScript = false
+    expect(handler?.matches('https://id.orv/')).toBe(true)
+    expect(handler?.run(details('https://id.orv/'), {})).toEqual({ cancel: true })
+  })
+
+  it('is asked for the host of the URL in any spelling: the root dot, a port, user information', () => {
+    const rec = recorder()
+    const asked: string[] = []
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {}, holds: (_target, host) => { asked.push(host); return PENDING_HOLD } })
+    const session = {}
+    guard.attach(session)
+    const [handler] = rec.live(session)
+    for (const url of ['https://a.orv./', 'https://user:pw@a.orv:444/x', 'wss://A.ORV/s']) expect(handler?.run(details(url), {})).toEqual({ cancel: true })
+    expect(asked).toEqual(['a.orv.', 'a.orv', 'a.orv'])
+  })
+
+  it('judges each session by itself', () => {
+    const rec = recorder()
+    const composed = {}
+    const copied = {}
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {}, holds: (target) => target === composed ? undefined : PENDING_HOLD })
+    guard.attach(composed)
+    guard.attach(copied)
+    expect(rec.live(composed)[0]?.matches('https://id.orv/')).toBe(false)
+    expect(rec.live(copied)[0]?.matches('https://id.orv/')).toBe(true)
+  })
+
+  it('holds a name under a pending namespace on every session when the owner says nothing', () => {
+    const rec = recorder()
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {} })
+    const session = {}
+    guard.attach(session)
+    expect(rec.live(session)[0]?.matches('https://id.orv/')).toBe(true)
+  })
+
+  it('reads only the schemes a page loads over, and a URL that is no URL holds nothing', () => {
+    const rec = recorder()
+    const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: () => {}, holds: () => PENDING_HOLD })
+    guard.attach({})
+    const handler = rec.registered[0]
+    for (const url of ['ftp://a.orv/', 'data:text/plain,a.orv', 'not a url', '']) expect(handler?.matches(url), url).toBe(false)
+  })
+
+  describe('a name on the integration path that the session does not send to the name front', () => {
+    const UNCARRIED: Hold = { kind: 'uncarried' }
+
+    it('is cancelled, and a main-frame load is remembered for the sheet as one whose proxy could not be told about', () => {
+      const rec = recorder()
+      const lines: string[] = []
+      const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: (line) => { lines.push(line) }, holds: () => UNCARRIED })
+      const session = {}
+      guard.attach(session)
+      const [handler] = rec.live(session)
+      expect(handler?.run(details('https://shop.anything/', 'mainFrame', 41), {})).toEqual({ cancel: true })
+      expect(loadRefusals.claims(41, 'https://shop.anything/')).toBe('unsure')
+      expect(handler?.run(details('https://shop.anything/a.png', 'image', 42), {})).toEqual({ cancel: true })
+      expect(loadRefusals.claims(42, 'https://shop.anything/a.png')).toBeUndefined()
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).not.toContain('shop.anything')
+    })
+
+    it('keeps the namespace out of the sheet for a restart: only a pending name asks for one', () => {
+      const rec = recorder()
+      const refusals = refusalsOf()
+      const guard = createPendingGuard<object>(table(), rec.ownerOf, refusals, { log: () => {}, holds: () => UNCARRIED })
+      guard.attach({})
+      rec.registered[0]?.run(details('https://shop.anything/', 'mainFrame', 43), {})
+      expect(refusals.claims(43, 'https://shop.anything/')).toBeUndefined()
+    })
+  })
+
+  describe('a name on the integration path held because the computer\'s proxy asks for a sign-in', () => {
+    const SIGN_IN: Hold = { kind: 'sign-in' }
+
+    it('is cancelled, and a main-frame load is remembered for the sheet as the sign-in, with a line that names no host', () => {
+      const rec = recorder()
+      const lines: string[] = []
+      const guard = createPendingGuard<object>(table(), rec.ownerOf, refusalsOf(), { log: (line) => { lines.push(line) }, holds: () => SIGN_IN })
+      guard.attach({})
+      expect(rec.registered[0]?.run(details('https://shop.anything/', 'mainFrame', 44), {})).toEqual({ cancel: true })
+      expect(loadRefusals.claims(44, 'https://shop.anything/')).toBe('sign-in')
+      expect(lines).toHaveLength(1)
+      expect(lines[0]).toContain('sign-in')
+      expect(lines[0]).not.toContain('shop.anything')
+    })
+
+    it('asks for no restart: only a pending name does', () => {
+      const rec = recorder()
+      const refusals = refusalsOf()
+      const guard = createPendingGuard<object>(table(), rec.ownerOf, refusals, { log: () => {}, holds: () => SIGN_IN })
+      guard.attach({})
+      rec.registered[0]?.run(details('https://shop.anything/', 'mainFrame', 45), {})
+      expect(refusals.claims(45, 'https://shop.anything/')).toBeUndefined()
+    })
   })
 })

@@ -372,6 +372,7 @@ button.rung-help {
 button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(--wink) 8%, transparent); }
 .level-because { margin: 0; font-size: 12px; }
 .level-capped { margin: 0; font-size: 12px; font-weight: 600; }
+.level-answered-by { margin: 0; font-size: 12px; }
 .dev-note {
   margin: 0;
   padding: 7px 10px;
@@ -526,6 +527,8 @@ button.rung-help:hover { color: var(--wink); background: color-mix(in srgb, var(
 .loaded-from .link-button, #loading-page .link-button { color: var(--wlink); }
 .load-from-open { flex: none; display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; text-decoration: none; }
 .icon-chevron-down { width: 14px; height: 14px; flex: none; }
+.served-rating { margin: 0; font-size: 12px; overflow-wrap: anywhere; }
+.served-mark { width: 14px; height: 14px; vertical-align: -2px; }
 .loaded-record { margin: 0; color: var(--wink-dim); font-size: 11px; overflow-wrap: anywhere; }
 .loaded-failed { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; overflow-wrap: anywhere; }
 .loaded-failed .icon-warning { flex: none; width: 14px; height: 14px; margin-top: 1px; }

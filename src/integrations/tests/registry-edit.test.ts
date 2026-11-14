@@ -49,6 +49,15 @@ describe('add', () => {
     expect(rowsOf(seeded(home), 'dashboard', 'dashboard')).toEqual(['Home:idle'])
   })
 
+  it('starts a row idle that is asked to, though none is active, so a scheme an app takes stays with the app until the person says otherwise', () => {
+    const net: Integration = { type: 'protocol', id: 'net', name: 'Net', schemes: ['tg', 'free'], entry: 'p.html' }
+    const entries = seeded(installed(net, 'tg', { idle: true }), installed(net, 'free'))
+    expect(rowsOf(entries, 'protocol', 'tg')).toEqual(['Net:idle'])
+    expect(activeFor(entries, 'protocol', 'tg')).toBeUndefined()
+    expect(rowsOf(entries, 'protocol', 'free')).toEqual(['Net:on'])
+    expect(rowsOf(accepted(replaceActive(entries, { id: installedId('net'), key: 'tg' })), 'protocol', 'tg')).toEqual(['Net:on'])
+  })
+
   it('turns an additive row on, and makes the first address list of a code the default of that code', () => {
     const entries = seeded(
       installed(addressListDeclaration('first', ['BTC_0_1', 'ETH_0_1']), 'BTC_0_1'),

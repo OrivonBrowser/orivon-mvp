@@ -72,7 +72,8 @@ function trustedRoots (): string[] | undefined {
   return systemRoots
 }
 
-async function dialProxy (proxy: ProxyEntry, signal: AbortSignal, options: UpstreamOptions): Promise<Socket> {
+/** A connection to `proxy`, an HTTP or HTTPS proxy, paused, with nothing said on it: a `CONNECT` is written to it, or a plain request as it is. */
+export async function dialProxy (proxy: ProxyEntry, signal: AbortSignal, options: UpstreamOptions = {}): Promise<Socket> {
   const timeoutMs = options.timeoutMs ?? UPSTREAM_TIMEOUT_MS
   if (proxy.scheme === 'https') {
     const ca = options.roots === undefined ? trustedRoots() : [...options.roots]

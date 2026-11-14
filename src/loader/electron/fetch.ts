@@ -8,10 +8,10 @@ import type { RequestHeaders } from '../fetch/budget.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
 import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
-import { servedByVerifier } from '../fetch/verifier-origin.js'
+import { answeredByVerifierNow } from '../fetch/verifier-origin.js'
 import { asOwnRead } from '../fetch/own-read.js'
 import { answerRouteChallenge } from '../../main/route/lookup-session.js'
-import { ownDirectSession, ownRequestsSettled, ownRouteFor, ownSiteSession } from '../../main/route/own-requests.js'
+import { fetchSigningInToNames, ownDirectSession, ownRequestsSettled, ownRouteFor, ownSiteSession } from '../../main/route/own-requests.js'
 import { relayLookup } from '../../main/route/name-relay/pinned-endpoint.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../../main/route/verifier-name-guard.js'
 import { createRequestFetch } from './request-fetch.js'
@@ -63,7 +63,7 @@ export const electronFetch: Fetch = async (url, pinnedAddresses, signal, headers
   // would break real installs for no security gain -- the property that
   // matters is "still public", not "still this exact address".
   const hostname = new URL(url).hostname
-  if (servedByVerifier(url)) return await netFetch(url, signal, headers)
+  if (answeredByVerifierNow(url)) return await netFetch(url, signal, headers)
   // Through the tunnel the far end resolves the name: a lookup here would show it to this computer's resolver, and its answer is not what gets dialled.
   if (ownRouteFor(new URL(url).origin) === 'tunnel' && classifyAddress(hostname) === 'unparseable') return await netFetch(url, signal, headers)
   if (classifyAddress(hostname) === 'unparseable') {
@@ -208,5 +208,5 @@ export async function fetchFromVerifier (url: string, init: { readonly method: s
   const headers = asOwnRead(url, init.headers)
   // `net.request`, which answers the front of the profile's tunnel itself: `net.fetch` cannot.
   if (profile !== undefined) return await createRequestFetch({ net, session: profile, answer: answerRouteChallenge })(url, { method: init.method, headers, signal: init.signal, redirect: 'error', cache: 'no-store' })
-  return await net.fetch(url, { method: init.method, headers, signal: init.signal, redirect: 'error', credentials: 'omit', cache: 'no-store', bypassCustomProtocolHandlers: true })
+  return await fetchSigningInToNames(async (target, options) => await net.fetch(target, { ...options, credentials: 'omit', bypassCustomProtocolHandlers: true }))(url, { method: init.method, headers, signal: init.signal, redirect: 'error', cache: 'no-store' })
 }

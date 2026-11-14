@@ -3,8 +3,8 @@
 // site opened is then cold for every other site, so no page can time a
 // `.eth` request to learn where the person has been (A256).
 
-import { CROSS_CHECK_HEADER, LOAD_FROM_HEADER } from '../../loader/fetch/content-root.js'
-import { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } from '../../protocols/verifier-host/protocol.js'
+import { CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, LOAD_FROM_HEADER, NAVIGATION_HEADER, OWN_READ_HEADER, PARTITION_HEADER, ROUTE_HEADER } from '../../loader/fetch/content-root.js'
+import { HOLD_UNCHECKED_HEADER, PROTOCOL_SCOPE_HEADER, SITE_DATA_HEADER } from '../../protocols/verifier-host/protocol.js'
 import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 
 /** A request as the shell sees it: its URL, its kind, and the URL of the top-level page it came from, if any. */
@@ -75,11 +75,22 @@ export function withRoute (headers: Readonly<Record<string, string>>, header: st
 
 /**
  * `headers` with the person's choice for the site the request names: the row it loads from, whether two sources are
- * compared, whether the site is held back from a source nothing can check, and whether it keeps data a plain http server's
- * files would read. A site with no choice has none of the headers, whatever the page put there.
+ * compared, whether the site is held back from a source nothing can check, whether it keeps data a plain http server's
+ * files would read, and the scope of a scheme a site serves for its own pages. A site with no choice has none of the headers, whatever the page put there.
  */
 export function withLoadChoice (headers: Readonly<Record<string, string>>, choice: LoadChoice): Record<string, string> {
   const choiceHeaders = withHeader(withHeader(headers, LOAD_FROM_HEADER, choice.from), CROSS_CHECK_HEADER, choice.crossCheck ? '1' : undefined)
   const held = withHeader(choiceHeaders, HOLD_UNCHECKED_HEADER, choice.holdUnchecked === undefined || choice.holdUnchecked.length === 0 ? undefined : choice.holdUnchecked.join(','))
-  return withHeader(held, SITE_DATA_HEADER, choice.holdsSiteData === true ? '1' : undefined)
+  return withHeader(withHeader(held, SITE_DATA_HEADER, choice.holdsSiteData === true ? '1' : undefined), PROTOCOL_SCOPE_HEADER, choice.scope)
+}
+
+/** Every request header the shell reads or sets for the verifier: a request to any other server carries none. */
+const VERIFIER_MARKS: readonly string[] = [PARTITION_HEADER, ROUTE_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, PROTOCOL_SCOPE_HEADER, OWN_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER]
+
+/**
+ * `headers` for a request to a server that is not the verifier's (a host the front answered with an address, or for the engine): none of the verifier's marks, the ones the
+ * page set and the ones the shell's loader did (the run's secrets among them), which would otherwise tell that server where the person has been and how the shell reads it.
+ */
+export function withoutVerifierMarks (headers: Readonly<Record<string, string>>): Record<string, string> {
+  return Object.fromEntries(Object.entries(headers).filter(([name]) => !VERIFIER_MARKS.includes(name.toLowerCase())))
 }

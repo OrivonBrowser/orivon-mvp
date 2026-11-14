@@ -1,6 +1,6 @@
 // What the verifier host asks of main in the middle of a request, other than a reply: the waits on a code it reads inside its own process,
 // which the call tracker records as the calls they stand for, the calls to the Ethereum nodes and to the installed name resolvers that only
-// main reaches, the calls to the sources that run as pages, which main answers through the standards, and the checkpoint a test network's
+// main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint a test network's
 // light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
 import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
@@ -13,13 +13,18 @@ import { createEthereumNodes } from './ethereum-nodes.js'
 import type { EthereumNodes } from './ethereum-nodes.js'
 import { createGatherAnswerer } from './gather-answerer.js'
 import type { GatherSourceFacts } from './gather-answerer.js'
+import { nameResolversMoved } from './name-outcome-asker.js'
 import { createNameResolvers } from './name-resolvers.js'
 import type { NameResolvers } from './name-resolvers.js'
 import { nameGroupsOf } from './name-router-feed.js'
 import type { NameRouterSource } from './name-router-feed.js'
+import { createProtocolAnswerer } from './protocol-answerer.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
 export type SourceOf = (row: string) => GatherSourceFacts | undefined
+
+/** The provider of the row a claim's handle stands for, while that row is the active, unrevoked protocol row of the scheme in this registry; until it is set, none is. */
+export type ProtocolProviderOf = (handle: string, scheme: string, scope: string | undefined) => string | undefined
 
 export interface HostAsksOptions {
   /** Reaches the running host with what main tells it unasked (the answer to a call to an Ethereum node, a change of the nodes it reads names through); says nothing when none runs. */
@@ -37,6 +42,8 @@ export interface HostAsks {
     codeCancel: (id: number) => void
     gatherCall: (message: Extract<FromHost, { type: 'gather-call' }>) => void
     gatherCancel: (id: number) => void
+    protocolCall: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
+    protocolCancel: (id: number) => void
     checkpointWanted: (message: Extract<FromHost, { type: 'checkpoint-wanted' }>) => void
   }
   /** The Ethereum nodes the host reads names through, in the person's order. */
@@ -50,6 +57,8 @@ export interface HostAsks {
   /** The registry of integrations the groups of name resolvers are read from, once it exists. */
   integrationsFrom: (source: () => NameRouterSource | undefined) => void
   sourcesFrom: (sourceOf: SourceOf) => void
+  /** Which provider answers for the row of a claimed scheme, read at each call. */
+  protocolRowsFrom: (providerOf: ProtocolProviderOf) => void
   /** A host starts: the mounts of an earlier one are read by no other. */
   hostStarting: () => void
   /** The host is gone or sleeps: what it waited on and mounted is forgotten. */
@@ -61,6 +70,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   const checkpoints = options.checkpoints ?? { fresh: async () => undefined }
   let standards: () => StandardsService | undefined = () => undefined
   let sourceOf: SourceOf = () => undefined
+  let protocolProviderOf: ProtocolProviderOf = () => undefined
   let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
   let integrations: () => NameRouterSource | undefined = () => undefined
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
@@ -77,7 +87,8 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     // The groups the name router holds, read from the same registry, so the host asks the rows in the order the router decided a path from.
     groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }) },
     entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
-    send: (resolvers) => { send({ type: 'name-resolvers', resolvers }) }
+    // A question the fronts ask after the host is told the list never joins a walk begun before it.
+    send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })
   const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
   let generation = 0
@@ -88,6 +99,14 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
       return await service.router.callInternal(principal, code, fn, args, options)
     },
     sourceOf: (row) => sourceOf(row)
+  })
+  const protocols = createProtocolAnswerer({
+    call: async (principal, code, fn, args, options) => {
+      const service = standards()
+      if (service === undefined) throw Object.assign(new Error('the standards have not started'), { code: 'unavailable' })
+      return await service.router.callInternal(principal, code, fn, args, options)
+    },
+    providerOf: (handle, scheme, scope) => protocolProviderOf(handle, scheme, scope)
   })
   return {
     ethereumNodes,
@@ -105,6 +124,14 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
         }).catch((error: unknown) => { console.error('[verifier] could not answer a source call:', error) })
       },
       gatherCancel: (id) => { gathers.cancel(id) },
+      protocolCall: (message) => {
+        const asked = generation
+        protocols.answer(message, asked, (line) => { if (asked === generation) reply(line) }).then((answer) => {
+          if (asked !== generation) return
+          reply(answer.ok ? { type: 'protocol-reply', id: message.id, ok: true, value: answer.value } : { type: 'protocol-reply', id: message.id, ok: false, code: answer.code })
+        }).catch((error: unknown) => { console.error('[verifier] could not answer a protocol call:', error) })
+      },
+      protocolCancel: (id) => { protocols.cancel(id) },
       checkpointWanted: (message) => {
         const asked = generation
         checkpoints.fresh(message.network).then((root) => {
@@ -116,14 +143,17 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     nodeStateFrom: (found) => { nodeState = found },
     integrationsFrom: (found) => { integrations = found },
     sourcesFrom: (found) => { sourceOf = found },
+    protocolRowsFrom: (found) => { protocolProviderOf = found },
     hostStarting () {
       generation++
       gathers.forget()
+      protocols.forget()
     },
     hostGone () {
       waits.clear()
       calls.hostGone()
       gathers.forget()
+      protocols.forget()
     }
   }
 }

@@ -5,8 +5,8 @@
 import { isOrivonErrorLike } from '../../broker/errors.js'
 import { isProviderCrash, isUnreadableAnswer } from '../standards/standard-router.js'
 
-/** What holds an address a site transaction waits for: the transaction of a site that is not told over, or a payment or a turn ahead of it. */
-export type AddressHolder = 'site' | 'other'
+/** What holds an address a site transaction waits for: the transaction of a site that is not told over, a series that signed its transactions and has not sent them all, or a payment or a turn ahead of it. */
+export type AddressHolder = 'site' | 'series' | 'other'
 
 /** One site transaction's place in the queue of an address. */
 export interface SiteNonceRequest {

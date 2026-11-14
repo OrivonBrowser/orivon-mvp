@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.js'
+import { CLAIMED_SCHEME_NOTE, defaultHealth, expectedKeys, headingFor, pageList } from '../page-rows.js'
 import type { ModuleFacts } from '../page-rows.js'
 import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
@@ -294,6 +294,19 @@ describe('pageList', () => {
     const own = seeded(builtIn('torrents', 'link-scheme', 'magnet'), askEachTimeRow('magnet'), installed({ type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }, 'magnet', OTHER_ORIGIN))
     const seedbox = own.map((entry) => entry.builtIn ? { ...entry, state: 'idle' as const } : { ...entry, state: 'on' as const })
     expect(pageList(seedbox, MODULES).groups.find((each) => each.key === 'magnet')).toMatchObject({ canGoBack: true, backWords: 'Back to built-in' })
+  })
+
+  it('says a link scheme opens in the browser while a protocol that is on serves it, and only then', () => {
+    const protocol: Integration = { type: 'protocol', id: 'fix', name: 'Fix Net', schemes: ['fixproto'], entry: 'p.html' }
+    const links = installed({ type: 'link-scheme', id: 'app', name: 'App', schemes: ['fixproto', 'otherproto'] }, 'fixproto', OTHER_ORIGIN)
+    const more = installed({ type: 'link-scheme', id: 'app', name: 'App', schemes: ['fixproto', 'otherproto'] }, 'otherproto', OTHER_ORIGIN)
+    const served = seeded(links, more, installed(protocol, 'fixproto'))
+    const noteOf = (entries: typeof served, key: string, turnedOff?: (entry: (typeof served)[number]) => string | undefined): string | undefined => pageList(entries, MODULES, defaultHealth, turnedOff).groups.find((group) => group.type === 'link-scheme' && group.key === key)?.note
+    expect(noteOf(served, 'fixproto')).toBe(CLAIMED_SCHEME_NOTE)
+    expect(noteOf(served, 'otherproto')).toBeUndefined()
+    expect(pageList(served, MODULES).groups.find((group) => group.type === 'protocol')?.note).toBeUndefined()
+    expect(noteOf(seeded(links, more), 'fixproto')).toBeUndefined()
+    expect(noteOf(served, 'fixproto', (entry) => entry.type === 'protocol' ? 'withdrawn' : undefined)).toBeUndefined()
   })
 
   it('marks the default of a key that keeps one', () => {

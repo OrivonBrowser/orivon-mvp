@@ -1,11 +1,11 @@
-// The files of the built-in agent as a read-only `LoaderStorage`, so the host session serves them through the loader's own path: the pin is
+// The files of a shipped integration as a read-only `LoaderStorage`, so the host session serves them through the loader's own path: the pin is
 // read back and the whole tree re-verified against it before a byte is served, exactly as for an installed integration. Nothing can
-// be written into it, and an origin other than the agent's has nothing in it.
+// be written into it, and an origin other than the integration's has nothing in it.
 import type { AssetStream, LoaderStorage, OpenedAsset } from '../../loader/cache/storage.js'
 import type { EmbeddedBundle } from './assemble.js'
 
 const CHUNK = 64 * 1024
-const READ_ONLY = 'the files of the built-in agent are read-only'
+const READ_ONLY = 'the files of a shipped integration are read-only'
 
 function streamOf (bytes: Uint8Array): AssetStream {
   return {

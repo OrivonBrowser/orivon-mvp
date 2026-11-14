@@ -213,77 +213,181 @@ describe('onChange', () => {
 describe('the decision of a host', () => {
   it('is none until recorded, and is read in any spelling of the host', () => {
     const { router } = rig(group('.orv', integration('a')))
-    expect(router.decisionOf('id.orv')).toBeUndefined()
-    router.record('ID.orv', 'content')
-    expect(router.decisionOf('id.orv.')).toBe('content')
-    router.record('id.orv', 'address')
-    expect(router.decisionOf('id.orv')).toBe('address')
-    router.record('other.orv', 'engine')
-    expect(router.decisionOf('other.orv')).toBe('engine')
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
+    router.record('ID.orv', 'content', undefined)
+    expect(router.decisionOf('id.orv.', undefined)).toBe('content')
+    router.record('id.orv', 'address', undefined)
+    expect(router.decisionOf('id.orv', undefined)).toBe('address')
+    router.record('other.orv', 'engine', undefined)
+    expect(router.decisionOf('other.orv', undefined)).toBe('engine')
   })
 
   it('expires after the time to live of the injected clock', () => {
     const { router, advance } = rig(group('.orv', integration('a')))
-    router.record('id.orv', 'content')
+    router.record('id.orv', 'content', undefined)
     advance(DECISION_TTL_MS - 1)
-    expect(router.decisionOf('id.orv')).toBe('content')
+    expect(router.decisionOf('id.orv', undefined)).toBe('content')
     advance(1)
-    expect(router.decisionOf('id.orv')).toBeUndefined()
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
     expect(router.snapshot().decisions).toBe(0)
   })
 
   it('is forgotten for a domain whose path changed, and for no other', () => {
     const { router } = rig(group('.orv', integration('a')), group('.sol', integration('b')))
-    router.record('id.orv', 'content')
-    router.record('x.sol', 'content')
+    router.record('id.orv', 'content', undefined)
+    router.record('x.sol', 'content', undefined)
     router.setGroups([group('.orv', engine(), integration('a')), group('.sol', integration('b'))])
-    expect(router.decisionOf('id.orv')).toBeUndefined()
-    expect(router.decisionOf('x.sol')).toBe('content')
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf('x.sol', undefined)).toBe('content')
   })
 
   it('is kept when a row changed state and the path did not', () => {
     const { router } = rig(group('.orv', integration('a'), engine()))
-    router.record('id.orv', 'content')
+    router.record('id.orv', 'content', undefined)
     router.setGroups([group('.orv', integration('a', 'off'), engine())])
-    expect(router.decisionOf('id.orv')).toBe('content')
+    expect(router.decisionOf('id.orv', undefined)).toBe('content')
+  })
+
+  it('is forgotten for a domain whose integration was revoked while another row stays above the engine, and for no other', () => {
+    const { router } = rig(group('.orv', integration('a'), integration('b'), engine()), group('.sol', integration('c'), engine()))
+    router.record('id.orv', 'address', undefined)
+    router.record('id.orv', 'content', 'nym')
+    router.record('x.sol', 'address', undefined)
+    router.setGroups([group('.orv', integration('a', 'revoked'), integration('b'), engine()), group('.sol', integration('c'), engine())])
+    expect(router.pathOf('id.orv')).toBe('integration')
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf('id.orv', 'nym')).toBeUndefined()
+    expect(router.decisionOf('x.sol', undefined)).toBe('address')
+  })
+
+  it('is forgotten for the names of every other name when an integration of that group was revoked', () => {
+    const { router } = rig(group('*', integration('a'), engine()), group('.com', integration('b'), engine()))
+    router.record('example.net', 'address', undefined)
+    router.record('example.com', 'address', undefined)
+    router.setGroups([group('*', integration('a', 'revoked'), engine()), group('.com', integration('b'), engine())])
+    expect(router.decisionOf('example.net', undefined)).toBeUndefined()
+    expect(router.decisionOf('example.com', undefined)).toBe('address')
+  })
+
+  it('is kept when a row that was revoked stays revoked, and when a row only stopped or went off', () => {
+    const { router } = rig(group('.orv', integration('a', 'revoked'), integration('b'), engine()))
+    router.record('id.orv', 'address', undefined)
+    router.setGroups([group('.orv', integration('a', 'revoked'), integration('b', 'off'), engine())])
+    expect(router.decisionOf('id.orv', undefined)).toBe('address')
+    router.setGroups([group('.orv', integration('a', 'revoked'), integration('b', 'stopped'), engine())])
+    expect(router.decisionOf('id.orv', undefined)).toBe('address')
   })
 
   it('is forgotten for a name that took the path of every other name when that path changed', () => {
     const { router } = rig(group('*', integration('a'), engine()))
-    router.record('example.net', 'address')
-    router.record('example.com', 'address')
+    router.record('example.net', 'address', undefined)
+    router.record('example.com', 'address', undefined)
     router.setGroups([group('*', engine(), integration('a')), group('.com', engine())])
-    expect(router.decisionOf('example.net')).toBeUndefined()
-    expect(router.decisionOf('example.com')).toBeUndefined()
+    expect(router.decisionOf('example.net', undefined)).toBeUndefined()
+    expect(router.decisionOf('example.com', undefined)).toBeUndefined()
   })
 
   it('is forgotten when the domain gained or lost its group', () => {
     const { router } = rig(group('.orv', integration('a')))
-    router.record('id.orv', 'content')
+    router.record('id.orv', 'content', undefined)
     router.setGroups([])
-    expect(router.decisionOf('id.orv')).toBeUndefined()
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
   })
 
   it('is bounded: the oldest give way', () => {
     const { router } = rig(group('.orv', integration('a')))
-    for (let index = 0; index < MAX_DECISIONS + 5; index++) router.record(`h${String(index)}.orv`, 'content')
+    for (let index = 0; index < MAX_DECISIONS + 5; index++) router.record(`h${String(index)}.orv`, 'content', undefined)
     expect(router.snapshot().decisions).toBe(MAX_DECISIONS)
-    expect(router.decisionOf('h0.orv')).toBeUndefined()
-    expect(router.decisionOf(`h${String(MAX_DECISIONS + 4)}.orv`)).toBe('content')
+    expect(router.decisionOf('h0.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf(`h${String(MAX_DECISIONS + 4)}.orv`, undefined)).toBe('content')
+  })
+
+  it('is kept for each route a front asked on, and read for that route alone: another front\'s answer for the same host never stands for it', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    router.record('id.orv', 'content', undefined)
+    router.record('id.orv', 'address', 'nym')
+    router.record('id.orv', 'engine', 'socks5')
+    expect(router.decisionOf('id.orv', undefined)).toBe('content')
+    expect(router.decisionOf('id.orv', 'nym')).toBe('address')
+    expect(router.decisionOf('id.orv', 'socks5')).toBe('engine')
+    expect(router.decisionOf('id.orv', 'integration')).toBeUndefined()
+    router.record('id.orv', 'content', 'nym')
+    expect(router.decisionOf('id.orv', 'nym')).toBe('content')
+    expect(router.decisionOf('id.orv', 'socks5')).toBe('engine')
+    expect(router.snapshot().decisions).toBe(3)
+  })
+
+  it('is forgotten on every route for a domain whose path changed', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    router.record('id.orv', 'content', undefined)
+    router.record('id.orv', 'content', 'nym')
+    router.setGroups([group('.orv', engine(), integration('a'))])
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf('id.orv', 'nym')).toBeUndefined()
   })
 
   it('records nothing for a host that is no host', () => {
     const { router } = rig(group('.orv', integration('a')))
-    router.record('', 'content')
-    router.record('...', 'content')
+    router.record('', 'content', undefined)
+    router.record('...', 'content', undefined)
     expect(router.snapshot().decisions).toBe(0)
+  })
+})
+
+describe('the rows that answered an address', () => {
+  it('are the integration rows that are on above the engine row of the host\'s own group, as they stood when the front decided', () => {
+    const { router } = rig(group('.com', integration('off-one', 'off'), integration('first'), integration('second'), engine(), integration('below')))
+    router.record('example.com', 'address', undefined)
+    expect(router.answeredBy('example.com', undefined)).toEqual(['first', 'second'])
+    expect(router.answeredBy('EXAMPLE.com.', undefined)).toEqual(['first', 'second'])
+  })
+
+  it('are read from the group of every other name for a domain with no group of its own, and from the domain\'s own group otherwise', () => {
+    const { router } = rig(group('*', integration('star'), engine()), group('.net', integration('net'), engine()))
+    router.record('a.example', 'address', undefined)
+    router.record('a.example.net', 'address', undefined)
+    expect(router.answeredBy('a.example', undefined)).toEqual(['star'])
+    expect(router.answeredBy('a.example.net', undefined)).toEqual(['net'])
+  })
+
+  it('stop at a row that ends the chain, since nothing below it is asked', () => {
+    const { router } = rig(group('*', integration('first'), integration('stopped', 'stopped'), integration('never'), engine()))
+    router.record('example.org', 'address', undefined)
+    expect(router.answeredBy('example.org', undefined)).toEqual(['first'])
+  })
+
+  it('stay what they were when the list changes afterwards, and are kept for the route that asked alone', () => {
+    const { router } = rig(group('*', integration('first'), engine()))
+    router.record('example.org', 'address', 'nym')
+    router.setGroups([group('*', integration('second'), integration('first'), engine())])
+    expect(router.answeredBy('example.org', 'nym')).toEqual(['first'])
+    expect(router.answeredBy('example.org', undefined)).toEqual([])
+  })
+
+  it('are none for a decision that was not an address, for a host never decided and after the decision expires', () => {
+    const { router, advance } = rig(group('*', integration('first'), engine()))
+    router.record('content.example', 'content', undefined)
+    router.record('engine.example', 'engine', undefined)
+    router.record('address.example', 'address', undefined)
+    expect(router.answeredBy('content.example', undefined)).toEqual([])
+    expect(router.answeredBy('engine.example', undefined)).toEqual([])
+    expect(router.answeredBy('unknown.example', undefined)).toEqual([])
+    advance(DECISION_TTL_MS)
+    expect(router.answeredBy('address.example', undefined)).toEqual([])
+  })
+
+  it('are a copy: changing what is read changes nothing the router holds', () => {
+    const { router } = rig(group('*', integration('first'), engine()))
+    router.record('example.org', 'address', undefined);
+    (router.answeredBy('example.org', undefined) as string[]).push('forged')
+    expect(router.answeredBy('example.org', undefined)).toEqual(['first'])
   })
 })
 
 describe('the snapshot', () => {
   it('holds the three sets and the count of decisions, and never a host', () => {
     const { router } = rig(group('.orv', integration('a')), group('.com', engine()), group('*', integration('x')))
-    router.record('secret-name.orv', 'content')
+    router.record('secret-name.orv', 'content', undefined)
     const snapshot = router.snapshot()
     expect(snapshot).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1 })
     expect(JSON.stringify(snapshot)).not.toContain('secret-name')
@@ -294,5 +398,41 @@ describe('the snapshot', () => {
     const snapshot = router.snapshot() as unknown as { integration: string[] }
     snapshot.integration.push('com')
     expect(router.integrationDomains()).toEqual(['orivon', 'orv'])
+  })
+})
+
+describe('the paths another process computed', () => {
+  it('replaces the table exactly as the groups they came from do, with orivon always on the integration path', () => {
+    const { router } = rig(group('.orv', integration('a')), group('.com', engine(), integration('b')), group('*', integration('c')))
+    const sent = { integration: router.integrationDomains(), engine: router.engineDomains(), other: router.otherPath() }
+    const mine = new NameRouter()
+    mine.setPaths({ integration: sent.integration.filter((domain) => domain !== 'orivon'), engine: sent.engine, other: sent.other })
+    expect(mine.integrationDomains()).toEqual(router.integrationDomains())
+    expect(mine.engineDomains()).toEqual(router.engineDomains())
+    expect(mine.otherPath()).toBe('integration')
+    for (const host of ['id.orv', 'example.com', 'a.b.net', 'bafy.ipfs.orivon', 'localhost', '10.0.0.1']) expect(mine.pathOf(host), host).toBe(router.pathOf(host))
+  })
+
+  it('replaces the whole table each time, and tells the listeners only of a change', () => {
+    const router = new NameRouter()
+    const heard = vi.fn()
+    router.onChange(heard)
+    router.setPaths({ integration: ['orv'], engine: [], other: 'engine' })
+    router.setPaths({ integration: ['orv'], engine: [], other: 'engine' })
+    expect(heard).toHaveBeenCalledTimes(1)
+    router.setPaths({ integration: [], engine: ['orv'], other: 'engine' })
+    expect(heard).toHaveBeenCalledTimes(2)
+    expect(router.pathOf('id.orv')).toBe('engine')
+    expect(router.integrationDomains()).toEqual(['orivon'])
+  })
+
+  it('forgets the decision of a host whose path changed, and keeps the others', () => {
+    const router = new NameRouter()
+    router.setPaths({ integration: ['orv', 'ox'], engine: [], other: 'engine' })
+    router.record('id.orv', 'address', undefined)
+    router.record('shop.ox', 'address', undefined)
+    router.setPaths({ integration: ['ox'], engine: ['orv'], other: 'engine' })
+    expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf('shop.ox', undefined)).toBe('address')
   })
 })

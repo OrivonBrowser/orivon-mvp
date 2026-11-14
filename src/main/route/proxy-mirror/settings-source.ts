@@ -1,8 +1,8 @@
 // Which of this computer's settings carry its proxy, picked as Chromium's `system` mode picks them, and what a read of them
 // comes to whichever they were. Pure: the platform and the environment are handed in.
 
-/** Where a computer keeps its proxy settings. A source with no reader is named all the same, so a report can say which one it was. */
-export type SettingsSourceName = 'gnome' | 'kde' | 'windows' | 'macos' | 'environment'
+/** Where a computer keeps its proxy settings, or `start` where the start names a proxy of its own, which Chromium lets outrank them. A source with no reader is named all the same, so a report can say which one it was. */
+export type SettingsSourceName = 'gnome' | 'kde' | 'windows' | 'macos' | 'environment' | 'start'
 
 /** What a read of the settings comes to, in words that hold no address, URL or exception. */
 export type SystemSettings =

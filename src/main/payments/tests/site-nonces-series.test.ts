@@ -357,3 +357,35 @@ describe('how long a site can take to sign', () => {
     }
   })
 })
+
+describe('what a transaction of the site is told it waits for', () => {
+  /** A transaction of the site for the next free nonce that waits, as the door asks, and gives up after a moment; what it was told it waits for, each once. */
+  async function toldWhileWaiting (w: World): Promise<unknown[]> {
+    const told: unknown[] = []
+    const request: SiteNonceRequest = { ...claimOf(ETH_ADDRESS_0), waiting: (on, by) => { if (on) told.push(by) }, signal: AbortSignal.timeout(60) }
+    await w.door.claim(request).then(() => undefined, () => undefined)
+    return [...new Set(told)]
+  }
+
+  it('is a series when a series that signed its transactions has not sent them all', async () => {
+    const w = await world(7)
+    const member = await w.door.claim(claimOf(ETH_ADDRESS_0, undefined, true))
+    member.signed(rawAt(member.nonce))
+    expect(await toldWhileWaiting(w)).toEqual(['series'])
+  })
+
+  it('is a series from the first member that holds a nonce and has not been signed yet', async () => {
+    const w = await world(7)
+    await w.door.claim(claimOf(ETH_ADDRESS_0, undefined, true))
+    expect(await toldWhileWaiting(w)).toEqual(['series'])
+  })
+
+  it('is another transaction of a site that is not told over when no series holds the address, and a payment or a turn when only that does', async () => {
+    const site = await world(7)
+    await site.door.claim(claimOf(ETH_ADDRESS_0))
+    expect(await toldWhileWaiting(site)).toEqual(['site'])
+    const payment = await world(7)
+    payment.inFlight(7)
+    expect(await toldWhileWaiting(payment)).toEqual(['other'])
+  })
+})

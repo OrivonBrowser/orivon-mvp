@@ -20,6 +20,11 @@ export interface OwnRequests {
   readonly tunnel: OwnFetch
   /** A request made in a session that follows the system's proxy, for an origin set to off. */
   readonly direct: OwnFetch
+  /**
+   * What reads a name the name front carries: `carries` says whether the router puts a URL's host on the integration path, and `signedIn` is a request in the
+   * default session that answers the name front's sign-in itself. Absent before routes run.
+   */
+  readonly names?: { readonly carries: (url: string) => boolean, readonly signedIn: OwnFetch }
   /** That session, for a caller that makes its own requests with `net.request`. */
   readonly directSession: () => object
   /**
@@ -145,6 +150,18 @@ async function refusingOnion (onion: boolean, send: () => Promise<Response>): Pr
 async function carryingOnion (onion: boolean, current: OwnRequests, origin: string | undefined, send: () => Promise<Response>): Promise<Response> {
   if (onion && current.carriesOnion?.(origin) !== true) throw new Error(ONION_NEEDS_TOR)
   return await send()
+}
+
+/**
+ * `plain`, except for a URL whose host the router puts on the integration path, which is asked for with a request that signs in to the name front. `net.fetch` and
+ * `Session.fetch` raise no `login` event for the application, so a default session whose script sends the name to the front would end `plain` at the front's 407,
+ * unless some page of that session had signed in to the front first and left its credentials in the session's cache.
+ */
+export function fetchSigningInToNames (plain: OwnFetch): OwnFetch {
+  return async (url, init) => {
+    const names = source?.names
+    return await (names?.carries(url) === true ? names.signedIn : plain)(url, init)
+  }
 }
 
 /**

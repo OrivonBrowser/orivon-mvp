@@ -16,7 +16,7 @@ function harness (clock: { now: number } = { now: 1_000_000 }, routedApp: (origi
   const served: Array<ServedParties | undefined> = []
   const holder: { router: ReturnType<typeof createStandardRouter> | undefined } = { router: undefined }
   const network = (code: string, answer: (fn: string) => unknown): CodeProvider => ({ id: `net-${code}`, name: code, where: 'test', codes: [code], call: async (moduleCode, fn, _args, context) => { asked.push({ code: moduleCode, fn }); served.push(holder.router?.partiesOf(context)); return answer(fn) } })
-  const eth = network('ETH_NET_0_1', (fn) => (fn === 'chainId' ? 1 : null))
+  const eth = network('ETH_NET_0_1', (fn) => (fn === 'chainId' ? 1 : fn === 'sendRawTransaction' ? `0x${'ab'.repeat(32)}` : null))
   const btc = network('BTC_NET_0_1', (fn) => {
     if (fn === 'getTransaction') return { raw: new Uint8Array([1, 2, 3]), height: null, confirmations: 0 }
     if (fn === 'estimateFees') return { fastest: 9, fast: 6, normal: 4, economy: 1 }
@@ -142,5 +142,56 @@ describe('the reads a Crypto makes while it prepares', () => {
     expect(await inside(async (context) => await codeOf(reads.transaction(context, { caller: SITE })('zz')))).toBe('unavailable')
     expect(await inside(async (context) => await codeOf(reads.eth(context, { caller: 'internal:wallet', onBehalfOf: SITE })('chainId', [])))).toBe('unavailable')
     expect(asked).toEqual([])
+  })
+})
+
+describe('the reads and the send of a series the person confirmed', () => {
+  it('are made after the call that asked has ended, as the wallet\'s own caller on the site\'s behalf and tab, the send through the full code', async () => {
+    const { reads, asked, served } = harness()
+    const net = reads.series({ caller: SITE, sender: 7 })
+    const signal = new AbortController().signal
+    await expect(net.read('chainId', [], signal)).resolves.toBe(1)
+    await expect(net.send(new Uint8Array([2, 0]), signal)).resolves.toBe(`0x${'ab'.repeat(32)}`)
+    expect(asked).toEqual([{ code: 'ETH_NET_0_1', fn: 'chainId' }, { code: 'ETH_NET_0_1', fn: 'sendRawTransaction' }])
+    expect(served[0]).toMatchObject({ caller: WALLET_PRINCIPAL, onBehalfOf: SITE, sender: 7 })
+    expect(served[1]).toMatchObject({ caller: WALLET_PRINCIPAL, onBehalfOf: SITE, sender: 7 })
+  })
+
+  it('read through the read-only code, so a read cannot send', async () => {
+    const { reads, asked } = harness()
+    const net = reads.series({ caller: SITE })
+    const signal = new AbortController().signal
+    expect(await codeOf(net.read('sendRawTransaction', [new Uint8Array([2])], signal))).toBe('invalid')
+    expect(asked).toEqual([])
+  })
+
+  it('are not counted in the site\'s reads of a call, which stay as many as they were', async () => {
+    const { reads, inside, clock } = harness()
+    const net = reads.series({ caller: SITE })
+    const signal = new AbortController().signal
+    for (let at = 0; at < READS_PER_SITE * 2; at += 1) {
+      if (at % 32 === 31) clock.now += 4_000
+      await net.read('chainId', [], signal)
+    }
+    const counted = await inside(async (context) => {
+      const codes: string[] = []
+      for (let at = 0; at < READS_PER_SITE + 1; at += 1) {
+        if (at % 32 === 31) clock.now += 4_000
+        codes.push(await codeOf(reads.eth(context, { caller: SITE })('chainId', [])))
+      }
+      return codes
+    })
+    expect(counted.filter((code) => code === 'resolved')).toHaveLength(READS_PER_SITE)
+  })
+
+  it('are refused with no provider asked for an app routed through a tunnel, and for an answer nobody waits for', async () => {
+    const { reads, asked } = harness(undefined, (origin) => origin === SITE)
+    expect(await codeOf(reads.series({ caller: SITE }).read('chainId', [], new AbortController().signal))).toBe('unavailable')
+    const open = harness()
+    const stopped = new AbortController()
+    stopped.abort()
+    expect(await codeOf(open.reads.series({ caller: SITE }).send(new Uint8Array([2]), stopped.signal))).toBe('closed')
+    expect(asked).toEqual([])
+    expect(open.asked).toEqual([])
   })
 })

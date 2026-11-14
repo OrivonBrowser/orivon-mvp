@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { isOrivonAddress, loadErrorProblem, mayBeOrivonsFailure } from '../load-error-report.js'
 import { isTunnelRefusal, isWorded, loadErrorText } from '../load-error-text.js'
 import type { LoadRefusal } from '../../route/load-refusals.js'
@@ -47,7 +48,7 @@ describe('which load failures may be Orivon\'s', () => {
   })
 
   it('stays out of a name Orivon refused to open because of the system\'s proxy or the scheme, which the sheet explains as a setting', () => {
-    for (const refusal of ['would-see', 'unsure', 'plain'] as const) {
+    for (const refusal of ['would-see', 'unsure', 'plain', 'sign-in'] as const) {
       expect(fails(-20, 'https://vitalik.eth/', refusal), refusal).toBe(false)
       expect(fails(-999, 'https://vitalik.eth/', refusal), refusal).toBe(false)
     }
@@ -85,5 +86,18 @@ describe('the failure noted for a load error', () => {
   it('names no site in the summary: the words are the table\'s, never the address', () => {
     const { summary } = loadErrorProblem(loadErrorText(-999), { code: -999, name: 'ERR_UNEXPECTED', url: 'https://secret-site.example/' })
     expect(summary).toBe('This page couldn\'t be loaded: Something went wrong while loading it. Trying again may help.')
+  })
+})
+
+describe('an address Orivon resolves itself, read from the table when the load fails', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('is a name of a top-level domain a resolver put on the integration path, and no other once the engine takes it', () => {
+    expect(isOrivonAddress('https://shop.ox/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(isOrivonAddress('https://shop.ox/a')).toBe(true)
+    expect(fails(-105, 'https://shop.ox/')).toBe(true)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(isOrivonAddress('https://shop.ox/')).toBe(false)
   })
 })

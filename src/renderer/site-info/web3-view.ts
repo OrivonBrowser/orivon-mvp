@@ -2,10 +2,11 @@ import type { SiteTrust } from '../../main/browsing/site-trust.js'
 import type { DdocVerdict } from '../../trust/ddoc.js'
 import { evaluationListsNames } from '../../trust/score-provider.js'
 import type { ProviderVerdict, ScorePart } from '../../trust/score-provider.js'
-import { isScoreLevel, sourceCapNote } from '../../trust/website-level.js'
+import { answeredByNote, isScoreLevel, sourceCapNote } from '../../trust/website-level.js'
 import type { AssessableKind } from '../../trust/website-level.js'
 import type { MixProvider } from '../../trust/score-mix.js'
 import { paintShield, web3Shield } from '../web3-shield.js'
+import { renderServedBy } from './served-by.js'
 import { providerMarks } from './marks-view.js'
 import { backIcon } from './icons.js'
 import { homeElsewhereNote } from '../../trust/domain-binding.js'
@@ -38,7 +39,8 @@ const ASSESSABLE_LABELS: Readonly<Record<AssessableKind, string>> = {
   arw: 'Arweave transaction',
   btmh: 'Torrent multihash',
   btih: 'Torrent info-hash (SHA-1, an older hash)',
-  ethfs: 'EthFS file'
+  ethfs: 'EthFS file',
+  address: 'Address'
 }
 
 /** The level meanings, summarised from the scale in the root README.md. */
@@ -198,13 +200,16 @@ function levelSection (trust: SiteTrust, onHelp: OnHelp): HTMLElement[] {
   const summary = judged?.evaluation.summary
   const heading = paragraph('section-heading', `Website level ${String(displayed)}`)
   const marks = providerMarks(trust)
+  const servedBy = renderServedBy(trust)
   return [
     ...(marks === undefined ? [heading] : [headingWith(heading, marks)]),
     list,
     ...(trust.ddoc.status !== 'local-dev'
       ? [paragraph('level-because', becauseText)]
       : overridden || judged !== undefined ? [localDevNote(), paragraph('level-because', `Observed by this browser: Level ${String(level)}.`)] : [localDevNote()]),
+    ...(servedBy === undefined ? [] : [servedBy]),
     paragraph('disclaimer', disclaimer),
+    ...(trust.answeredBy !== undefined && trust.answeredBy.length > 0 ? [paragraph('level-answered-by', answeredByNote(trust.answeredBy, trust.connection === 'secure'))] : []),
     ...(trust.cappedBySource && trust.sourceCap !== undefined ? [paragraph('level-capped', sourceCapNote(trust.sourceCap))] : []),
     ...(summary === undefined ? [] : [paragraph('judged-summary', summary)]),
     paragraph('assessable', `A provider would assess: ${assessed}`)

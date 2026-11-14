@@ -9,8 +9,7 @@
 // recorder, so the system's app is chosen and observed everywhere.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-link-scheme-picker.test.ts
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { delimiter, join } from 'node:path'
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -19,8 +18,9 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, profileDirOf } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
-import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, findViewShowing, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 import { openWeb3site } from '../support/web3sites-support.js'
+import { backToSite, linksOf, OPENERS_ON_PATH, openedBySystem, stubOpenExternal, stubOpeners } from './link-scheme-support.js'
 
 const HTML = 'text/html; charset=utf-8'
 const JS = 'text/javascript'
@@ -48,23 +48,8 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** Whether a link launched through Chromium's opener can be observed: only Linux runs a program found on PATH. */
-const OPENERS_ON_PATH = process.platform !== 'win32' && process.platform !== 'darwin'
-
-/** `xdg-open` and its siblings on PATH, recording what they are given and launching nothing. */
-function stubOpeners (): { dir: string, launched: () => string } {
-  const dir = mkdtempSync(join(tmpdir(), 'orivon-e2e-openers-'))
-  scratch.push(dir)
-  const log = join(dir, 'launched.log')
-  for (const name of ['xdg-open', 'gio', 'gnome-open', 'kde-open', 'kde-open5', 'exo-open', 'gvfs-open']) {
-    writeFileSync(join(dir, name), `#!/bin/sh\nprintf '%s\\n' "$*" >> '${log}'\nexit 0\n`)
-    chmodSync(join(dir, name), 0o755)
-  }
-  return { dir, launched: () => { try { return readFileSync(log, 'utf8') } catch { return '' } } }
-}
-
 async function launchWith (protocols: ReadonlyArray<{ server: AppServer, name: string, scheme: string }>, seed?: (dir: string) => void): Promise<{ app: ElectronApplication, chrome: Page, launched: () => string }> {
-  const openers = stubOpeners()
+  const openers = stubOpeners(scratch)
   const { app, chrome } = await launchShell({ ...(OPENERS_ON_PATH ? { env: { PATH: `${openers.dir}${delimiter}${process.env['PATH'] ?? ''}` } } : {}), ...(seed === undefined ? {} : { seedProfile: seed }) })
   await stubNativeDialogs(app)
   for (const { server, name, scheme } of protocols) {
@@ -73,24 +58,8 @@ async function launchWith (protocols: ReadonlyArray<{ server: AppServer, name: s
   return { app, chrome, launched: openers.launched }
 }
 
-/** Replaces `shell.openExternal`, the call a page's own `window.open` of a link ends in, with a recorder that launches nothing. */
-async function stubOpenExternal (app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ shell }) => {
-    const g = globalThis as unknown as { __opened: string[] }
-    g.__opened = []
-    shell.openExternal = (async (url: string) => { g.__opened.push(url) }) as typeof shell.openExternal
-  })
-}
-const openedBySystem = async (app: ElectronApplication): Promise<string[]> => await app.evaluate(() => (globalThis as unknown as { __opened: string[] }).__opened)
-
-const linksOf = async (view: Page): Promise<string[]> => await evaluateRetrying(view, () => (window as unknown as { __links?: string[] }).__links ?? [])
 const viewOf = (app: ElectronApplication, chrome: Page, server: AppServer): Page | undefined => findViewShowing(app, chrome, `${server.origin}/`)
 const hostOf = (server: AppServer): string => new URL(server.origin).host
-
-async function backToSite (chrome: Page, siteView: Page, siteTab: string | undefined): Promise<void> {
-  await chrome.click(`.tab[data-id="${String(siteTab)}"]`)
-  await waitFor(async () => (await evaluateRetrying(siteView, () => document.visibilityState)) === 'visible')
-}
 
 it('[app:scheme-link-three-handlers-pick-one] [app:scheme-link-always-skips-the-question] a link three apps can take is a list with the system\'s app selected; Always makes the app picked the default; Settings takes it back', async () => {
   const { app, chrome, launched } = await launchWith(wallets.map((server, index) => ({ server, name: NAMES[index] ?? '', scheme: 'nostr' })))

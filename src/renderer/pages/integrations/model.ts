@@ -237,7 +237,8 @@ const TYPE_NOUN: Readonly<Record<IntegrationType, string>> = {
   dashboard: 'Dashboard',
   search: 'Search engine',
   'link-scheme': 'Link scheme',
-  'ai-agent': 'AI agent'
+  'ai-agent': 'AI agent',
+  protocol: 'Protocol'
 }
 
 export const typeNoun = (type: IntegrationType): string => TYPE_NOUN[type]

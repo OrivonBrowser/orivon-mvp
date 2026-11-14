@@ -2,9 +2,9 @@
 // that writes only the values or only the connection blob), Orivon copies the proxy into its sessions with the names the verifier serves
 // left out: a .eth name opens and the proxy is never asked about it, an ordinary site is still served through the proxy, the system's
 // own exceptions still apply, and a proxy that is moved, turned off or turned on again is followed without a restart. Where the
-// settings cannot be read or carried, the guard refuses a name as before and the report says why; where no reader exists yet (a Linux
-// computer with neither GNOME's nor KDE's settings) nothing is read, copied or changed. The proxy is a forward proxy on loopback that
-// logs every `CONNECT` and every plain-HTTP request. The macOS cases change the runner's own network settings with `networksetup`, so
+// settings cannot be read or carried, the bridge carries them (a .eth name opens through it, with the proxy never asked about it) and the report says why; a Linux computer with neither
+// GNOME's nor KDE's settings and no proxy variable has no proxy, composed over DIRECT like any other. The proxy is a forward proxy on
+// loopback that logs every `CONNECT` and every plain-HTTP request. The macOS cases change the runner's own network settings with `networksetup`, so
 // they run only on GitHub's runner (`node scripts/ci/cross-os.mjs --systems macos --specs test/web3/e2e-eth-system-proxy-mirror.test.ts`).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-mirror.test.ts
@@ -17,7 +17,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { gnomeProxy, kdeProxy, launchShellOn, macosProxy, ORDINARY, UNSURE_SHEET, CANCELLED, refusalLines, report, reportedMirror, resolved, startLoggingProxy, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsAutoDetect, windowsManualProxy } from './system-proxy-support.js'
+import { gnomeProxy, kdeProxy, launchShellOn, macosProxy, ORDINARY, refusalLines, report, reportedMirror, resolved, startLoggingProxy, tunnelsOpened, verifierNames, visitReporting, waitForAnswer, windowsAutoDetect, windowsManualProxy, exactly, nameFrontAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, MacosProxy, Running, WindowsProxyForm } from './system-proxy-support.js'
 import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
@@ -80,10 +80,10 @@ const COMPUTERS: ReadonlyArray<{ readonly name: string, readonly source: string,
   { name: 'Windows settings, with detection on beside the proxy,', source: 'windows', applies: WINDOWS, set: (port) => windowsProxy('both', port, true) }
 ]
 
-/** Waits until the sessions carry a copy of the proxy at `port`: the proxy answers for an ordinary name and the verifier for a .eth name. Chromium follows a proxy turned on by itself before that, and the guard refuses a name meanwhile. */
+/** Waits until the sessions carry a copy of the proxy at `port`: the proxy answers for an ordinary name and the name front for a .eth name. Chromium follows a proxy turned on by itself before that, and the guard refuses a name meanwhile. */
 async function waitForCopy (app: ElectronApplication, port: number): Promise<void> {
   await waitForAnswer(app, 'https://ordinary.test/', new RegExp(`^PROXY 127\\.0\\.0\\.1:${String(port)}$`))
-  await waitForAnswer(app, 'https://fixture.eth/', /^DIRECT$/)
+  await waitForAnswer(app, 'https://fixture.eth/', exactly(await nameFrontAnswer(app)))
 }
 
 /** Waits until every session kind answers `url` as `expected` says. A partition is made the first time it is named and its proxy is set a moment later (the guard waits for that), so the facts about the profiles are read once each has taken the copy. */
@@ -95,6 +95,9 @@ async function waitForEverySession (app: ElectronApplication, url: string, expec
 
 /** Has `proxy` answer for the ordinary address with a page of this title, so a visit shows which proxy served it. */
 const serveOrdinary = (proxy: LoggingProxy, title: string): void => { proxy.serve('ordinary.test:8080', title) }
+
+/** What the composed script answers for a name the name front carries, in the launch the describe block under way started. */
+let front = ''
 
 for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer whose ${computer.name} carry a manual proxy`, () => {
   let first: LoggingProxy
@@ -112,7 +115,8 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     desktop = computer.set(first.port)
     running = await launchShell(desktop.env)
     const { app, chrome } = running
-    await waitForEverySession(app, 'https://fixture.eth/', /^DIRECT$/)
+    front = await nameFrontAnswer(app)
+    await waitForEverySession(app, 'https://fixture.eth/', exactly(front))
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the first proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     const fromMain = await app.evaluate(async ({ net }) => { try { const response = await net.fetch('https://fixture.eth/'); return `status ${String(response.status)}` } catch (error) { return String(error) } })
@@ -155,20 +159,20 @@ for (const computer of COMPUTERS) describe.skipIf(!computer.applies)(`a computer
     expect(tunnelsOpened(first.seen)).toEqual([])
   })
 
-  it('answers DIRECT for a name the verifier serves in every session kind, and the proxy for an ordinary one', () => {
+  it('answers the name front for a name the verifier serves in every session kind, and the proxy for an ordinary one', () => {
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(front)
       expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(`PROXY 127.0.0.1:${String(first.port)}`)
     }
   })
 
-  it('answers DIRECT for the root-dot spelling of a name, which the resolver then refuses: nothing is resolved outside and the proxy is never asked', () => {
-    for (const kind of Object.keys(facts.rootDot)) expect(facts.rootDot[kind], `${kind} session, .eth with the root dot`).toBe('DIRECT')
-    expect(facts.rootDotFetch).toContain('ERR_NAME_NOT_RESOLVED')
+  it('answers the name front for the root-dot spelling of a name, which the front refuses: nothing is resolved outside and the computer\'s proxy is never asked', () => {
+    for (const kind of Object.keys(facts.rootDot)) expect(facts.rootDot[kind], `${kind} session, .eth with the root dot`).toBe(front)
+    expect(facts.rootDotFetch).toContain('ERR_TUNNEL_CONNECTION_FAILED')
     expect(facts.rootDotRefusals.filter((line) => line.includes('would have carried it'))).toEqual([])
     expect(facts.rootDotLog.requests, 'the net log saw the request').toBeGreaterThan(0)
     expect(facts.rootDotLog.lookups, 'host-resolution events for the name').toEqual([])
-    expect(facts.rootDotLog.tunnelled, 'a proxy asked to tunnel to the name').toEqual([])
+    expect(facts.rootDotLog.tunnelled.length, 'a tunnel was asked for the name: the front, which refuses it, since the computer\'s proxy hears nothing below').toBeGreaterThan(0)
     expect(verifierNames(first.seen)).toEqual([])
   })
 
@@ -247,15 +251,17 @@ describe.skipIf(!LINUX)('a computer whose GNOME settings carry a manual proxy th
     await proxy.close()
   })
 
-  it('refuses a .eth name without asking the session, saying Orivon could not tell, and the proxy is never asked', () => {
-    expect(facts.eth).toMatchObject({ result: 'error', error: CANCELLED, sheet: UNSURE_SHEET })
+  it('opens a .eth name through the bridge, which every session answers for it, and the proxy is never asked', () => {
+    expect(facts.eth, JSON.stringify(facts.eth)).toMatchObject({ result: 'page' })
     expect(verifierNames(proxy.seen)).toEqual([])
-    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY /)
+    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
+    expect(new Set(Object.values(facts.sessions)).size).toBe(1)
+    expect(Object.values(facts.sessions)[0]).not.toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
   })
 
-  it('tells the report that the sessions follow the system\'s own settings, and why', () => {
-    expect(reported.fact).toEqual({ source: 'gnome', mode: 'unreadable', state: 'system', reason: 'unreadable' })
-    expect(reported.lines).toEqual(['[route] system proxy: left to the system (gnome, unreadable, unreadable)'])
+  it('tells the report that the bridge carries the settings, and why', () => {
+    expect(reported.fact).toEqual({ source: 'gnome', mode: 'unreadable', state: 'bridged', reason: 'unreadable' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (gnome, unreadable, unreadable)'])
   })
 })
 
@@ -265,16 +271,16 @@ describe.skipIf(!WINDOWS)('a computer whose Windows settings only detect the pro
   beforeAll(() => { restore = windowsAutoDetect() })
   afterAll(() => { restore() })
 
-  it('copies nothing, opens a .eth name while detection finds no script, and the report says the settings only detect and what Chromium answered', async () => {
+  it('composes the script for a detection that finds none, opens a .eth name, and the report says the settings only detect and what Chromium answered', async () => {
     const { app, chrome } = await launchShell({})
     try {
       const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture', 60_000)
       const reported = await reportedMirror(app, chrome)
       report('windows, detection only', { eth, mirror: reported.fact, lines: reported.lines })
       expect(eth.result, JSON.stringify(eth)).toBe('page')
-      expect(reported.fact).toMatchObject({ source: 'windows', mode: 'detect', state: 'system', reason: 'detect' })
+      expect(reported.fact).toMatchObject({ source: 'windows', mode: 'detect', state: 'mirrored', reason: 'copied' })
       expect(['direct', 'unsure'], 'never the answer of a search that found something').toContain(reported.fact?.probe)
-      expect(reported.lines).toEqual(['[route] system proxy: left to the system (windows, detect, detect)'])
+      expect(reported.lines.at(-1)).toBe('[route] system proxy: copied (windows, detect, copied)')
     } finally {
       await closeElectronApp(app)
     }
@@ -282,7 +288,9 @@ describe.skipIf(!WINDOWS)('a computer whose Windows settings only detect the pro
 })
 
 /** What KDE's exceptions cover: a bare name, which Chromium reads as a suffix, and a dotted one. */
-const KDE_EXCEPTIONS = ['localhost', '127.0.0.0/8', '::1', 'lan.test', '.corp.test']
+const KDE_EXCEPTIONS = ['localhost', '127.0.0.0/8', 'lan.test', '.corp.test']
+/** The same with a bare IPv6 address, which Chromium's reader makes a suffix rule of (`*::1`) and the composed script cannot say exactly. */
+const KDE_EXCEPTIONS_THE_COMPOSER_REFUSES = [...KDE_EXCEPTIONS, '::1']
 
 describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', () => {
   let first: LoggingProxy
@@ -300,7 +308,8 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', ()
     desktop = kdeProxy(mkdtempSync(join(scratch, 'kde-home-')), first.port, KDE_EXCEPTIONS)
     running = await launchShell(desktop.env)
     const { app, chrome } = running
-    await waitForEverySession(app, 'https://fixture.eth/', /^DIRECT$/)
+    front = await nameFrontAnswer(app)
+    await waitForEverySession(app, 'https://fixture.eth/', exactly(front))
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the first proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     const fromMain = await app.evaluate(async ({ net }) => { try { const response = await net.fetch('https://fixture.eth/'); return `status ${String(response.status)}` } catch (error) { return String(error) } })
@@ -332,9 +341,10 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', ()
     expect(tunnelsOpened(first.seen)).toEqual([])
   })
 
-  it('answers DIRECT for a name the verifier serves in every session kind, and the proxy for an ordinary one', () => {
+  it('answers the name front for a name the verifier serves in every session kind, and the proxy for an ordinary one', () => {
+    expect(reported.detail).toMatchObject({ config: 'composed' })
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(front)
       expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(`PROXY 127.0.0.1:${String(first.port)}`)
     }
   })
@@ -413,20 +423,63 @@ describe.skipIf(!LINUX)('a computer whose KDE settings reverse the exceptions, w
     await proxy.close()
   })
 
-  it('refuses a .eth name without asking the session, saying Orivon could not tell, and the proxy is never asked', () => {
-    expect(facts.eth).toMatchObject({ result: 'error', error: CANCELLED, sheet: UNSURE_SHEET })
+  it('opens a .eth name through the bridge, which every session answers for it, and the proxy is never asked', () => {
+    expect(facts.eth, JSON.stringify(facts.eth)).toMatchObject({ result: 'page' })
     expect(verifierNames(proxy.seen)).toEqual([])
-    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY /)
+    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
+    expect(new Set(Object.values(facts.sessions)).size).toBe(1)
+    expect(Object.values(facts.sessions)[0]).not.toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
   })
 
-  it('tells the report that the sessions follow the system\'s own settings, and why', () => {
-    expect(reported.fact).toEqual({ source: 'kde', mode: 'unsupported', state: 'system', reason: 'unsupported' })
-    expect(reported.lines).toEqual(['[route] system proxy: left to the system (kde, unsupported, unsupported)'])
+  it('tells the report that the bridge carries the settings, and why', () => {
+    expect(reported.fact).toEqual({ source: 'kde', mode: 'unsupported', state: 'bridged', reason: 'unsupported' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (kde, unsupported, unsupported)'])
+  })
+})
+
+describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy with an exception the composed script cannot say', () => {
+  let proxy: LoggingProxy
+  let running: Running
+  let facts: { ordinary: Awaited<ReturnType<typeof visitReporting>>, eth: Awaited<ReturnType<typeof visitReporting>>, sessions: Record<string, string> }
+  let reported: Awaited<ReturnType<typeof reportedMirror>>
+
+  beforeAll(async () => {
+    proxy = await startLoggingProxy()
+    serveOrdinary(proxy, 'ordinary via the proxy')
+    running = await launchShell(kdeProxy(mkdtempSync(join(scratch, 'kde-home-')), proxy.port, KDE_EXCEPTIONS_THE_COMPOSER_REFUSES).env)
+    const { app, chrome } = running
+    const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
+    const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the proxy')
+    facts = { ordinary, eth, sessions: await resolved(app, 'https://fixture.eth/') }
+    reported = await reportedMirror(app, chrome)
+    report('KDE manual proxy the composer refuses', { ...facts, mirror: reported.fact, lines: reported.lines, seen: proxy.seen.filter((line) => !line.includes('gvt1.com')) })
+  }, SETUP_TIMEOUT_MS)
+
+  afterAll(async () => {
+    await closeElectronApp(running.app)
+    await proxy.close()
+  })
+
+  it('carries the setting by the bridge, which opens a .eth name without asking the proxy and serves an ordinary site through it by name, plain http as a GET', () => {
+    expect(facts.eth, JSON.stringify(facts.eth)).toMatchObject({ result: 'page' })
+    expect(facts.ordinary.result).toBe('page')
+    expect(proxy.seen).toContain(`GET ${ORDINARY}`)
+    expect(verifierNames(proxy.seen)).toEqual([])
+    for (const kind of Object.keys(facts.sessions)) expect(facts.sessions[kind], `${kind} session, .eth`).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
+    expect(new Set(Object.values(facts.sessions)).size).toBe(1)
+    expect(Object.values(facts.sessions)[0]).not.toBe(`PROXY 127.0.0.1:${String(proxy.port)}`)
+  })
+
+  it('tells the report that the bridge carries the settings, and why, without the proxy\'s address or an exception', () => {
+    expect(reported.fact).toEqual({ source: 'kde', mode: 'manual', state: 'bridged', reason: 'unsupported' })
+    expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (kde, manual, unsupported)'])
+    expect(reported.text).not.toContain(String(proxy.port))
+    expect(reported.text).not.toContain('lan.test')
   })
 })
 
 describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry no proxy', () => {
-  it('reads and copies nothing, loads a .eth name, and the report says there is no proxy', async () => {
+  it('composes the script for no proxy, loads a .eth name, and the report says there is no proxy', async () => {
     const mac = macosProxy()
     try {
       await mac.off()
@@ -436,8 +489,8 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry no proxy', ()
         const reported = await reportedMirror(app, chrome)
         report('no proxy in macOS', { eth, mirror: reported.fact, lines: reported.lines })
         expect(eth.result, JSON.stringify(eth)).toBe('page')
-        expect(reported.fact).toEqual({ source: 'macos', mode: 'none', state: 'system', reason: 'no-proxy' })
-        expect(reported.lines).toEqual(['[route] system proxy: left to the system (macos, none, no-proxy)'])
+        expect(reported.fact).toEqual({ source: 'macos', mode: 'none', state: 'mirrored', reason: 'copied' })
+        expect(reported.lines).toEqual(['[route] system proxy: copied (macos, none, copied)'])
         for (const [kind, answer] of Object.entries(await resolved(app, 'https://example.com/'))) expect(answer, `${kind} session`).toBe('DIRECT')
       } finally {
         await closeElectronApp(app)
@@ -465,7 +518,8 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry a manual prox
     await mac.manual(first.port, MACOS_EXCEPTIONS)
     running = await launchShell({})
     const { app, chrome } = running
-    await waitForEverySession(app, 'https://fixture.eth/', /^DIRECT$/)
+    front = await nameFrontAnswer(app)
+    await waitForEverySession(app, 'https://fixture.eth/', exactly(front))
     const ordinary = await visitReporting(app, chrome, ORDINARY, 'ordinary via the first proxy')
     const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
     const fromMain = await app.evaluate(async ({ net }) => { try { const response = await net.fetch('https://fixture.eth/'); return `status ${String(response.status)}` } catch (error) { return String(error) } })
@@ -510,20 +564,20 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry a manual prox
     expect(verifierNames(first.seen)).toEqual([])
   })
 
-  it('answers DIRECT for a name the verifier serves in every session kind, and the proxy for an ordinary one', () => {
+  it('answers the name front for a name the verifier serves in every session kind, and the proxy for an ordinary one', () => {
     for (const kind of Object.keys(facts.eth2)) {
-      expect(facts.eth2[kind], `${kind} session, .eth`).toBe('DIRECT')
+      expect(facts.eth2[kind], `${kind} session, .eth`).toBe(front)
       expect(facts.ordinarySessions[kind], `${kind} session, ordinary`).toBe(`PROXY 127.0.0.1:${String(first.port)}`)
     }
   })
 
-  it('answers DIRECT for the root-dot spelling of a name, which the resolver then refuses: nothing is resolved outside and the proxy is never asked', () => {
-    for (const kind of Object.keys(facts.rootDot)) expect(facts.rootDot[kind], `${kind} session, .eth with the root dot`).toBe('DIRECT')
-    expect(facts.rootDotFetch).toContain('ERR_NAME_NOT_RESOLVED')
+  it('answers the name front for the root-dot spelling of a name, which the front refuses: nothing is resolved outside and the computer\'s proxy is never asked', () => {
+    for (const kind of Object.keys(facts.rootDot)) expect(facts.rootDot[kind], `${kind} session, .eth with the root dot`).toBe(front)
+    expect(facts.rootDotFetch).toContain('ERR_TUNNEL_CONNECTION_FAILED')
     expect(facts.rootDotRefusals.filter((line) => line.includes('would have carried it'))).toEqual([])
     expect(facts.rootDotLog.requests, 'the net log saw the request').toBeGreaterThan(0)
     expect(facts.rootDotLog.lookups, 'host-resolution events for the name').toEqual([])
-    expect(facts.rootDotLog.tunnelled, 'a proxy asked to tunnel to the name').toEqual([])
+    expect(facts.rootDotLog.tunnelled.length, 'a tunnel was asked for the name: the front, which refuses it, since the computer\'s proxy hears nothing below').toBeGreaterThan(0)
     expect(verifierNames(first.seen)).toEqual([])
   })
 
@@ -592,7 +646,7 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry a manual prox
   it('follows a SOCKS proxy as the SOCKS5 server macOS makes it, and still opens a .eth name', async () => {
     await mac.socks(second.port)
     const answer = await waitForAnswer(running.app, 'https://ordinary.test/', new RegExp(`^SOCKS5 127\\.0\\.0\\.1:${String(second.port)}$`))
-    await waitForAnswer(running.app, 'https://fixture.eth/', /^DIRECT$/)
+    await waitForAnswer(running.app, 'https://fixture.eth/', exactly(front))
     for (const [kind, one] of Object.entries(await resolved(running.app, 'https://ordinary.test/'))) expect(one, `${kind} session, ordinary`).toBe(answer)
     const eth = await visitReporting(running.app, running.chrome, 'https://fixture.eth/', 'verified fixture')
     expect(eth.result, JSON.stringify(eth)).toBe('page')
@@ -600,16 +654,16 @@ describe.skipIf(!ON_RUNNER)('a computer whose macOS settings carry a manual prox
   }, SETUP_TIMEOUT_MS)
 })
 
-describe.skipIf(!LINUX)('a computer whose proxy settings Orivon cannot read yet', () => {
-  it('reads, copies and changes nothing, loads a .eth name, and the report says so', async () => {
+describe.skipIf(!LINUX)('a computer with no desktop setting and no proxy variable', () => {
+  it('has no proxy: the script is composed over DIRECT, a .eth name loads, and the report says so', async () => {
     const { app, chrome } = await launchShell({})
     try {
       const eth = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
       const reported = await reportedMirror(app, chrome)
-      report('no reader', { eth, mirror: reported.fact, lines: reported.lines })
+      report('no proxy variable', { eth, mirror: reported.fact, lines: reported.lines })
       expect(eth.result, JSON.stringify(eth)).toBe('page')
-      expect(reported.fact).toEqual({ source: 'environment', mode: 'unknown', state: 'system', reason: 'no-reader' })
-      expect(reported.lines).toEqual([])
+      expect(reported.fact).toEqual({ source: 'environment', mode: 'none', state: 'mirrored', reason: 'copied' })
+      expect(reported.lines).toEqual(['[route] system proxy: copied (environment, none, copied)'])
       for (const [kind, answer] of Object.entries(await resolved(app, 'https://example.com/'))) expect(answer, `${kind} session`).toBe('DIRECT')
     } finally {
       await closeElectronApp(app)

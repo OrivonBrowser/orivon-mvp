@@ -109,7 +109,7 @@ erased from the index at once.
 for that run and Settings says why; the file is neither deleted nor replaced, so nothing a person could recover is
 destroyed by a bad start.
 
-**What is a visit.** A top-level navigation that committed, of an `http`, `https`, `ipfs` or `ipns` address, in a
+**What is a visit.** A top-level navigation that committed, of an `http`, `https`, `ipfs` or `ipns` address or of an address in a scheme an integration claims, in a
 tab that is not the new-tab page or one of the shell's own, and whose response was not an error. A `.eth` name
 and an `ipfs://` page are kept under the address the person sees, not the address that serves them.
 

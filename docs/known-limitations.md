@@ -18,11 +18,10 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   an app that is not routed gets no `orivon.net` sockets and no name lookups, rather than going
   around it. [`architecture/egress.md`](architecture/egress.md) lists every path to the network
   and how each takes the tunnel.
-- **Behind a proxy that a script Orivon cannot copy gives, or that automatic detection finds, `.eth` names and other Web3
-  addresses do not open, even when the script would have let them through.** A name the verifier serves is answered on this
-  computer, and a proxy that carried it would learn the name and could answer it with a page of its own. On Linux with a proxy set
-  only by environment variables (`http_proxy` and the like) Orivon keeps these names out of it and they open. A
-  tunnel keeps them out too. Behind a manual proxy in GNOME's settings (and in the desktops that share them: Unity,
+- **Behind a proxy Orivon copies, `.eth` names and other Web3 addresses open and ordinary sites still go through the proxy; behind
+  any other setting a bridge on this computer carries every connection.** A name the verifier serves is answered on this
+  computer, and a proxy that carried it would learn the name and could answer it with a page of its own. A tunnel keeps them out
+  too. Behind a manual proxy in GNOME's settings (and in the desktops that share them: Unity,
   Cinnamon, Pantheon, Deepin, UKUI, COSMIC), in KDE's (read from the `kioslaverc` Chromium reads), in Windows' or in macOS's, Orivon copies the proxy's
   servers and exceptions into the sessions that follow the system, with the names it serves added to the exceptions, so they open and ordinary sites still go through the
   proxy. The copy is made only when a session of Orivon's own, set to it, answers as Chromium does for the same
@@ -30,22 +29,11 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   within thirty. Behind a proxy script the settings name (GNOME's, KDE's, Windows' or macOS's) or that `auto_proxy` names in the
   environment (on a desktop Chromium reads no proxy settings of its own for), Orivon fetches the script, wraps it
   so that the names it serves always go direct while every other name gets the script's own answer, and gives the sessions the
-  wrapped copy under the same check. Chromium also reads `auto_proxy` when GNOME's or KDE's own settings give it no proxy to use
-  (GNOME's manual mode with no server, KDE with no `kioslaverc` or no proxy type); a script there is left to the system, as the next paragraph says. Wherever the settings cannot be read or copied exactly, or the check disagrees, the sessions follow
-  the system and the next paragraph applies; KDE's reversed exceptions are one such case, and so are a script that cannot
-  be fetched (not at an `http:` or `https:` address, over a megabyte, not answering) and one that answers differently at every
-  question, by the clock or at random. A name written with a dot at the end (`name.eth.`) is not found behind a copied proxy or script,
-  and is refused behind any other. Where a script left to the system, automatic detection that finds one, or settings Orivon could not read or carry
-  give the proxy, a session that follows the system cannot be told to leave a name out, and asking it which proxy it would use
-  would run the system's script with the name, which the script could resolve or send anywhere. So Orivon does not ask: the request
-  is refused before it is sent, and the tab says Orivon could not tell. That holds when the script would have answered
-  "none" for the name, and for Orivon's own questions about a name too: an app that is not routed gets no lookup of and no connection to
-  a name the verifier serves. Ordinary sites still go through the proxy. To open the names there, turn
-  the system proxy off, give it a manual setting that lists `*.eth` and the other suffixes Orivon serves among its exceptions (the
-  hosts that bypass it), or turn a tunnel on. Windows has "Automatically detect settings" ticked in a new installation, and the names open there while
+  wrapped copy under the same check. A name written with a dot at the end (`name.eth.`) is not found behind a copied proxy or script,
+  and is refused behind the bridge. Windows has "Automatically detect settings" ticked in a new installation, and the names open there while
   detection finds no script: Orivon asks Chromium which proxy it would use for two ordinary addresses, and detection counts as finding
-  none while both answers are DIRECT, taken after the settings were last read and no more than ten seconds ago. A missing, late or
-  other answer means detection may have found a script, and the names are refused as above. What that leaves open: a hostile network
+  none while both answers are DIRECT, taken after the settings were last read and no more than ten seconds ago. Another answer means
+  detection found a script, and the bridge carries the sessions; a missing or late one is waited for. What that leaves open: a hostile network
   that serves a detection script answering DIRECT for every address is never noticed, and the script sees the names; each session runs
   its own detection, so between two samples a session may already have found a script the probe has not seen. A name asked for over plain `http:` is refused whatever the proxy is,
   except the developer names of a run that serves them. The settings are read every thirty seconds, and at once when Chromium's
@@ -53,6 +41,34 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   and the script then runs with the name. A copy follows the system by polling, not as it
   happens: for about two seconds after a proxy is turned on, ordinary traffic keeps the old setting, and the names are
   refused meanwhile.
+
+  Where the settings cannot be read or copied exactly, or the check disagrees, the sessions are pointed at the bridge: a listener on
+  this computer that answers only to a secret of its own. That is a script that cannot be fetched (not at an `http:` or `https:`
+  address, over a megabyte, not answering) and one that answers differently at every question, by the clock or at random; KDE's
+  reversed exceptions; settings Orivon cannot read; a proxy set only by environment variables on Linux, which includes GNOME's or KDE's settings giving no
+  proxy while the environment names one; and automatic detection that found a script. The bridge opens a name the verifier serves through the name chain and never asks your proxy about it, and it refuses every other name the
+  verifier serves or is to serve: a namespace that opens only after a restart, and one the person's order sends to the engine, which
+  Chromium cannot look up in this run. Any other site goes the way the computer's own setting gives for that address: Orivon asks
+  the system which proxy it uses for the site's address, then goes straight to an address Chromium's resolver gave, or through that proxy,
+  handed the name as Chromium would hand it. A straight connection is made only to a public address, except to a site the computer treats
+  as local: a name of one label, an address typed in full, or a site the system sends outside its proxy while it uses one for ordinary
+  sites. What the bridge costs: no HTTP/3 (QUIC) to any site, because a proxy carries TCP only; Chromium opens at most 32
+  connections at once through one proxy, so a page that opens very many at the same time waits where it would not have; and Orivon's
+  main process carries the bytes of every site, so a large download uses more of its memory and processor than Chromium's own
+  connection would. The bridge looks up nothing by name for a site that goes through a proxy; a site sent straight is looked up as the
+  computer's own setting says, by Chromium's resolver.
+
+  **A proxy that asks the bridge for a sign-in cannot be used with it.** Orivon passes no sign-in on and has none of its own: when the
+  proxy answers a connection with 407, every session goes back to the system's own setting at once, so ordinary sites work with
+  Chromium's own sign-in, and a name the verifier serves cannot open there: the tab says this network's proxy needs a sign-in Orivon
+  cannot pass on. To open the names, give the proxy a manual setting that lists `*.eth` and the other suffixes Orivon serves among
+  its exceptions (the hosts that bypass it), or turn a tunnel on. The bridge is not tried again for that setting for the rest of the run,
+  and is tried when the setting changes.
+
+  **A name that a name resolver answers with an address is still named to the computer's proxy.** The address is reached over the computer's own
+  network path like any site's, so through a proxy the proxy sees the address it is asked to connect to and, in the TLS server name or the plain
+  http `Host` header, the name; it never resolves the name. A proxy that inspects or logs either learns the name on every visit, behind the bridge and
+  behind a copy of the setting alike. A tunnel keeps it out.
 - **Behind a proxy, the proxy looks up the names you open, unless you turn on "Look up site addresses in Orivon, not in your
   proxy" (Settings > Privacy and network, off by default).** The proxy then learns each site's name when a secure connection starts,
   and finds the address with its own DNS. With the setting on, Orivon looks the name up itself over HTTPS with your Secure DNS

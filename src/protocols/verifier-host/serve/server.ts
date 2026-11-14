@@ -10,12 +10,15 @@ import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
 import { rowNameOf } from '../../resolution/load-order.js'
-import { openFile, openStep } from '../../resolution/progress.js'
+import type { InstalledRows } from '../../resolution/load-order.js'
+import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
 import { bytesText } from '../../resolution/progress-words.js'
 import { IDENTITY_TEXT, RecordsNotLoaded, ResolutionError, SourceHeld, rootId } from '../../resolution/records.js'
 import type { GatheredFile, GatherRange } from '../../resolution/providers.js'
 import { MAX_ADDRESS_NAME } from '../../address.js'
+import { integrationLabel } from '../../scheme-claims.js'
+import type { SchemeClaim } from '../../scheme-claims.js'
 import type { ProtocolAddresses } from '../../address.js'
 import type { ProtocolRegistry } from '../../registry.js'
 import { contentTypeFor } from '../../../loader/serve/content-type.js'
@@ -24,6 +27,11 @@ import { CONTENT_ROOT_HEADER, FAILURE_HEADER, HELD_FAILURE, LOADED_UNDER_HEADER,
 import { namedPartition } from '../../../loader/fetch/own-site-request.js'
 import type { RunCertificate } from './certificate.js'
 import { ERROR_PAGE_CSP, renderErrorPage } from './error-pages.js'
+import { NoIntegrationNow, OpensOnlyFrom } from '../scheme-answerer.js'
+import { renderOpensOnlyFrom } from './opens-only-page.js'
+import { originOfAddress } from './scheme-endpoint.js'
+import type { CanonicalOf } from './scheme-endpoint.js'
+import { entityTagOf, notModifiedHeaders, withAnswerHeaders } from './answer-headers.js'
 import type { ErrorPage, SourceOffer } from './error-pages.js'
 import { CONSENT_PATH, SourceConsent } from '../gateway-consent.js'
 import { inLoad } from '../tunnel-latch.js'
@@ -32,9 +40,10 @@ import { isPageFile } from './page-files.js'
 import { BufferBudget, MAX_BUFFERED_BYTES } from './buffer-budget.js'
 import { expectedLeafOf } from './leaf-check.js'
 import type { ServedSites } from './sites.js'
-import { NO_CHOICE, loadChoiceOf } from './load-choice-of.js'
+import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
+import { decidedForATunnelOnly } from './tunnel-decided.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
@@ -77,7 +86,7 @@ const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
 
 function hostOf (req: IncomingMessage, addresses: ProtocolAddresses): string | undefined {
   const host = HOST.exec(req.headers.host?.toLowerCase() ?? '')?.[1]
-  if (host === undefined || !addresses.routesToVerifier(host)) return undefined
+  if (host === undefined || !addresses.onIntegrationPath(host)) return undefined
   // The name the TLS handshake was for must be the name the request is for.
   const servername = (req.socket as TLSSocket).servername
   if (typeof servername === 'string' && servername.toLowerCase() !== host) return undefined
@@ -130,18 +139,31 @@ function pathOf (target: string | undefined, host: string): URL | undefined {
   }
 }
 
+/** Who the page step names: the integration behind a claimed scheme, from the site that offered it; else the row that served the page; else the browser. */
+function pageFetcher (claim: SchemeClaim | undefined, source: string | undefined, installed: InstalledRows): string {
+  if (claim !== undefined) return integrationLabel(claim.by, MAX_STEP_BY)
+  return source === undefined ? 'Orivon' : rowNameOf(source, installed)
+}
+
 /**
  * `servedRoot` is set only for a failure reached after the name resolved to a root: a 404 that
  * carries it says that root has no such path, where one without it may say the name has no content.
  */
-function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer): void {
+function sendError (res: ServerResponse, shown: string, error: unknown, servedRoot?: string, offer?: SourceOffer, integration?: SchemeClaim['by']): void {
+  if (error instanceof OpensOnlyFrom) {
+    const { status, html } = renderOpensOnlyFrom(error.scheme, error.site, shown)
+    res.writeHead(status, { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`, 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }).end(html)
+    return
+  }
   const failure = error instanceof ResolutionError ? error.failure : 'unavailable'
   const said = error instanceof ResolutionError ? error.said : undefined
-  const detail = said ?? (error instanceof Error ? error.message : String(error))
+  // What a row of a claimed scheme worded is shown as the integration's own, under its name and site: never as the browser's, which is the lead and the detail.
+  const says = integration !== undefined && said !== undefined ? { name: integration.name, ...(integration.site === undefined ? {} : { site: integration.site }), said } : undefined
+  const detail = says !== undefined && error instanceof Error ? error.message : said ?? (error instanceof Error ? error.message : String(error))
   // The page speaks to the person; what the registry itself said goes to the log, which orivon://report carries.
-  if (said !== undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
-  const page: ErrorPage = error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
-  const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [])
+  if (said !== undefined && says === undefined && error instanceof Error) console.error(`[verifier] ${shown}: ${error.message}`)
+  const page: ErrorPage = error instanceof NoIntegrationNow ? 'no-integration' : error instanceof SourceHeld ? (error.node === undefined ? 'held' : error.resolver === true ? 'held-resolver' : 'held-node') : failure
+  const { status, html } = renderErrorPage(page, shown, detail, offer, error instanceof RecordsNotLoaded ? error.records : [], says)
   const headers: Record<string, string> = {
     'content-type': 'text/html; charset=utf-8',
     'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
@@ -155,6 +177,22 @@ function sendError (res: ServerResponse, shown: string, error: unknown, servedRo
   if (page === 'held' || page === 'held-node' || page === 'held-resolver') headers[FAILURE_HEADER] = HELD_FAILURE
   if (servedRoot !== undefined) headers[CONTENT_ROOT_HEADER] = servedRoot
   res.writeHead(status, headers).end(html)
+}
+
+/**
+ * The page for an address in a scheme no descriptor serves and no integration is on for. No script runs on it, and what it names is the address as written,
+ * cut at the longest name an address may hold.
+ */
+function sendNoIntegration (res: ServerResponse, { scheme, name }: NonNullable<ReturnType<ProtocolAddresses['integrationHost']>>, url: URL): void {
+  const written = name ?? /^\/([^/]*)/.exec(url.pathname)?.[1] ?? ''
+  const shown = `${scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
+  const { status, html } = renderErrorPage('no-integration', shown, `No integration serves ${scheme}:// addresses.`)
+  res.writeHead(status, {
+    'content-type': 'text/html; charset=utf-8',
+    'content-security-policy': `${ERROR_PAGE_CSP}; ${PUBLIC_ADDRESS_CSP}; ${FRAME_ANCESTORS_SELF_CSP}`,
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff'
+  }).end(html)
 }
 
 function redirectTo (res: ServerResponse, origin: string, path: string, search: string): void {
@@ -201,9 +239,27 @@ function redirectToCanonical (registry: ProtocolRegistry, scheme: string, url: U
   }
 }
 
-async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+/** `https://<scheme>.orivon/<name>/<path>` of a scheme an integration claims: redirected to the origin of the spelling its row gives the name, which is asked first. */
+async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: SchemeClaim, canonical: CanonicalOf, url: URL, res: ServerResponse, left: AbortSignal, scope: string | undefined, partition: string | undefined): Promise<void> {
+  const [, written = '', path = '/'] = /^\/([^/]*)(\/.*)?$/.exec(url.pathname) ?? []
+  const shown = `${claim.scheme}://${written.slice(0, MAX_ADDRESS_NAME)}`
+  try {
+    redirectTo(res, await originOfAddress(registry.addresses, claim, written, canonical, left, scope, partition), path, url.search)
+  } catch (error) {
+    if (!left.aborted) sendError(res, shown, error, undefined, undefined, claim.by)
+  }
+}
+
+async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   const host = hostOf(req, registry.addresses)
-  if (host === undefined || (registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
+  // Before anything else of the host is read: a host only a tunnel's front decided, reached with no tunnel mark, is not that profile's request (`tunnel-decided.ts`). A host the launch maps
+  // is reached with no front at all, which leaves no decision to compare.
+  if (host !== undefined && routeOf(req) === 'direct' && !registry.addresses.routesToVerifier(host) && decidedForATunnelOnly(host)) {
+    res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('this name was opened through a tunnel, and this request carries none')
+    return
+  }
+  const integration = host === undefined ? undefined : registry.addresses.integrationHost(host)
+  if (host === undefined || (integration === undefined && registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
     return
   }
@@ -226,6 +282,17 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   const url = pathOf(req.url, host)
   if (url === undefined) {
     res.writeHead(400, { 'content-type': 'text/plain' }).end('not a path this server serves')
+    return
+  }
+  // A scheme no integration is on for has a page of its own. One that has a row is served through it: its endpoint is redirected once the row has spelled the name, and its hosts are mounted below as any host is.
+  if (integration !== undefined && (integration.claim === undefined || canonical === undefined)) {
+    sendNoIntegration(res, integration, url)
+    return
+  }
+  if (integration?.claim !== undefined && integration.name === undefined && canonical !== undefined) {
+    const stop = new AbortController()
+    res.once('close', () => { stop.abort(new Error('the client went away')) })
+    await redirectToClaimedAddress(registry, integration.claim, canonical, url, res, stop.signal, loadChoiceOf(req).scope, partitionOf(req, host))
     return
   }
   const scheme = registry.addresses.schemeEndpoint(host)
@@ -262,8 +329,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
   /** The document is answered by a redirect to its folder's slash form: the request that follows it reads the file and ends the load. */
   let redirected = false
   const partition = partitionOf(req, host)
-  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one.
-  const choice = partition === `https://${host}` ? loadChoiceOf(req) : NO_CHOICE
+  // The choice made for this site holds in its own partition only: another site's page that embeds it would otherwise load it through a source the person never agreed to there, and learn from the result that they chose one. The scope of a tab is the exception: the shell stamps it on every request of that tab to a host of its scheme.
+  const choice = partition === `https://${host}` ? loadChoiceOf(req) : scopeOnly(loadChoiceOf(req))
   try {
     if (isPageFile(req, host, partition)) counted = openFile(sites.documentLoad?.(host, partition, route), url.pathname)
     // One install reads one root: a request naming another means the name moved on mid-load, so it reads where the name points now,
@@ -286,13 +353,16 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // On every answer that serves a file, so the shell can tell how the document it shows was served after the site's mount has been made again, and learn
     // when a file of that document came from a mount nothing checked.
     const loadedUnder: Record<string, string> = { [LOADED_UNDER_HEADER]: loadedUnderOf(site) }
-    // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one.
+    // A worker outlives the load that registered it and answers later loads, checked ones included: only bytes a check covered may become one. No page an integration serves for a scheme registers one: it would outlive the mount it was read under.
     const checks = site.servedFrom?.checks
-    if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (checks === 'unchecked' || checks === 'unprotected')) {
-      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('a page Orivon could not check cannot install a service worker')
+    if (req.headers[SERVICE_WORKER_HEADER] === 'script' && (integration !== undefined || checks === 'unchecked' || checks === 'unprotected')) {
+      res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(integration !== undefined ? 'a page an integration serves cannot install a service worker' : 'a page Orivon could not check cannot install a service worker')
       return
     }
-    const etag = root === undefined ? undefined : `"${root}"`
+    // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
+    const claim = integration?.claim
+    if (claim !== undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
+    const etag = root === undefined ? undefined : entityTagOf(root, claim?.by.row)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return
@@ -302,17 +372,17 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
     const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
     if (unchanged && !forComparison) {
-      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP, ...loadedUnder }).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
       return
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
     const plan: ReadPlan = { route: paceOf(route, routes), left: left.signal, retries: isNavigation(req) || typeof expected === 'string' ? 0 : FILE_RETRIES }
-    page = openStep(loading, { stage: 'page', by: site.servedFrom?.source === undefined ? 'Orivon' : rowNameOf(site.servedFrom.source, registry.installedRows()), label: url.pathname === '/' ? 'Fetching the page' : `Fetching ${url.pathname}` })
+    page = openStep(loading, { stage: 'page', by: pageFetcher(integration?.claim, site.servedFrom?.source, registry.installedRows()), label: url.pathname === '/' ? 'Fetching the page' : `Fetching ${url.pathname}` })
     // The gatherer that reads the document says what it is doing on the page's step, and the bytes this server has sent are only said while it has said nothing.
     let gathererSpoke = false
     const gathererReport: StepReport | undefined = page === undefined ? undefined : (detail, fraction) => { gathererSpoke = true; page?.report(detail, fraction) }
     // The document's own read is the load's request: it is what a tunnel that has answered nothing yet is waited on for, when the mount sent none.
-    const open = async (range: GatherRange | undefined): Promise<GatheredFile> => await inLoad(loading, async () => await site.open(url.pathname, range, left.signal, gathererReport))
+    const open = async (range: GatherRange | undefined): Promise<GatheredFile> => await inLoad(loading, async () => await site.open(url.pathname, range, left.signal, gathererReport, url.search.slice(1)))
     file = await readWithRetries(async () => await open(undefined), plan.route, plan.left, plan.retries)
     // A directory is served at its slash form, whether as its index.html or as a listing of its entries.
     if (!url.pathname.endsWith('/') && ((file.servedPath.length > 1 && file.servedPath.endsWith('/')) || (file.servedPath.endsWith('/index.html') && !url.pathname.endsWith('/index.html')))) {
@@ -327,21 +397,24 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
       crossCheck?.passOver(url.pathname)
       await release(file)
-      res.writeHead(304, { etag, 'cache-control': 'no-cache', 'content-security-policy': SERVED_CONTENT_CSP, ...loadedUnder }).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
       return
     }
+    // A protocol's page may answer with a status of its own (a 404 page, a redirect): it is served whole, as the answer to this request alone, with no range and nothing to revalidate.
+    const answered = file.status ?? 200
+    const plain = answered === 200
     const common: Record<string, string> = {
       'content-type': file.contentType ?? contentTypeFor(file.servedPath),
       'x-content-type-options': 'nosniff',
       // A listing is made whole each time it is asked for, so two reads of it need not agree and no range of it is honoured.
-      ...(file.listing === true ? {} : { 'accept-ranges': 'bytes' }),
+      ...(file.listing === true || !plain ? {} : { 'accept-ranges': 'bytes' }),
       // Revalidated every time: a name can point elsewhere tomorrow, and the root CID says whether it has.
-      'cache-control': etag === undefined ? 'no-store' : 'no-cache',
+      'cache-control': etag === undefined || !plain ? 'no-store' : 'no-cache',
       'content-security-policy': file.listing === true ? `${ERROR_PAGE_CSP}; ${SERVED_CONTENT_CSP}` : SERVED_CONTENT_CSP,
-      ...(etag === undefined ? {} : { etag }),
+      ...(etag === undefined || !plain ? {} : { etag }),
       ...loadedUnder
     }
-    const range = file.listing === true ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
+    const range = file.listing === true || !plain ? { kind: 'none' as const } : parseRange(req.headers.range ?? null, file.size)
     if (range.kind === 'unsatisfiable') {
       await release(file)
       res.writeHead(416, { ...common, 'content-range': `bytes */${String(file.size)}` }).end()
@@ -354,9 +427,16 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     }
     const reopen = async (): Promise<GatheredFile> => await open(reopenRange)
     const length = range.kind === 'satisfiable' ? range.range.end - range.range.start + 1 : file.size
-    const headers: Record<string, string> = { ...common, 'content-length': String(length) }
+    // The answer's own headers go under the core's, which it cannot replace; a 204 has no length to say.
+    const headers = withAnswerHeaders({ ...common, ...(answered === 204 ? {} : { 'content-length': String(length) }) }, file)
     if (range.kind === 'satisfiable') headers['content-range'] = `bytes ${String(range.range.start)}-${String(range.range.end)}/${String(file.size)}`
-    const status = range.kind === 'satisfiable' ? 206 : 200
+    const status = range.kind === 'satisfiable' ? 206 : answered
+    // A redirect a protocol's page answers with is followed by the browser at once, as the folder's slash form is: the load stays open for the request that follows.
+    if (answered >= 300 && answered < 400 && loading !== undefined) {
+      redirected = true
+      page?.skipped('Redirected')
+      endUnlessFollowed(loading)
+    }
     if (expectedLeaf !== undefined) {
       failed = !await sendChecked(res, host, req.url ?? url.pathname, expectedLeaf, status, headers, file, reopen, range.kind === 'satisfiable' ? range.range : undefined, req.method === 'HEAD', budget, partition, bufferedResponseDeadlineMs, plan)
       return
@@ -381,7 +461,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'))
+      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
     }
   } finally {
     if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode))
@@ -393,13 +473,12 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
 }
 
 /** `bufferedResponseDeadlineMs` defaults to `BUFFERED_RESPONSE_DEADLINE_MS`; a test shortens it rather than waiting the real deadline out. */
-export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay): Server {
-  // One budget for every request this server ever handles, not one per
+export function createVerifierServer (registry: ProtocolRegistry, sites: ServedSites, certificate: RunCertificate, bufferedResponseDeadlineMs: number = BUFFERED_RESPONSE_DEADLINE_MS, routes: ServeRoutes = { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE }, consent: SourceConsent = new SourceConsent(), onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void = () => {}, shell?: ShellRelay, canonical?: CanonicalOf, budget: BufferBudget = new BufferBudget()): Server {
+  // `budget` is one for every request this server ever handles, not one per
   // request: it is what lets it track every partition's own share, and their combined total.
-  const budget = new BufferBudget()
   return createServer({ key: certificate.keyPem, cert: certificate.certPem }, (req, res) => {
     // A rejection left unobserved would end the host process, and with it every protocol's page.
-    handle(registry, sites, routes, consent, onHeld, shell, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
+    handle(registry, sites, routes, consent, onHeld, shell, canonical, req, res, budget, bufferedResponseDeadlineMs).catch((error: unknown) => {
       console.error('[verifier] request failed:', error)
       if (res.headersSent) res.destroy()
       else res.writeHead(500, { 'content-type': 'text/plain' }).end('the verifier failed on this request')

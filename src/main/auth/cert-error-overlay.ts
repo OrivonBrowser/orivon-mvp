@@ -12,11 +12,11 @@ export interface CertErrorView {
   readonly text: string
 }
 
-function asPayload (payload: unknown): { host: string, code: number } | undefined {
+function asPayload (payload: unknown): { host: string, code: number, kept: boolean } | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
-  const { host, code } = payload as { host?: unknown, code?: unknown }
+  const { host, code, kept } = payload as { host?: unknown, code?: unknown, kept?: unknown }
   if (typeof host !== 'string' || host === '' || host.length > MAX_HOST || typeof code !== 'number' || !isCertError(code)) return undefined
-  return { host, code }
+  return { host, code, kept: kept === true }
 }
 
 export const certErrorOverlay: OverlayDef = {
@@ -36,7 +36,7 @@ export const certErrorOverlay: OverlayDef = {
       show: (payload): CertErrorView | undefined => {
         const asked = asPayload(payload)
         tabId = asked === undefined ? null : window.tabs.getState().activeTabId
-        return asked === undefined ? undefined : { host: asked.host, text: certErrorText(asked.code) }
+        return asked === undefined ? undefined : { host: asked.host, text: certErrorText(asked.code, asked.kept) }
       },
       request: (command) => {
         if (typeof command !== 'object' || command === null || (command as { type?: unknown }).type !== 'back' || Object.keys(command).length !== 1) return undefined

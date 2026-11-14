@@ -61,7 +61,7 @@ import type { StandardsService } from './standards-service.js'
 export interface InstallStandardsInputs {
   readonly websiteScore: PageScoreLookup
   /** The Web3 Score providers' side of an installed provider's connection level. */
-  readonly connectionScores: Pick<MixedScoreClient, 'connectionFor' | 'connectionKnown'>
+  readonly connectionScores: Pick<MixedScoreClient, 'connectionFor' | 'connectionKnown'> & Partial<Pick<MixedScoreClient, 'connectionPending'>>
   readonly verifier: BuiltinVerifier
   /** How the nodes of the main process reach the network; without it they do not answer. */
   readonly nodes?: NodeSources
@@ -118,6 +118,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
     noteNameLookup: nameLookups.note,
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
+    isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
     ...(previews !== undefined && { previews }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)
@@ -223,6 +224,7 @@ function connectionSourceOf (ctx: SubsystemContext, scores: InstallStandardsInpu
     known: (id) => {
       const known = scores.connectionKnown(id)
       return known !== undefined && isConnectionLevel(known.level) ? { level: known.level, by: known.by } : undefined
-    }
+    },
+    pending: (id) => scores.connectionPending?.(id) === true
   }
 }

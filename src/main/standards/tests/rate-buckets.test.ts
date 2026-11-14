@@ -30,6 +30,12 @@ describe('the rate buckets', () => {
     const buckets = createRateBuckets(() => 0)
     expect(spend(buckets, 'internal:browser:eth', 'ETH_NET_0_1', true, 1000)).toBe(BUCKET_CAPACITY)
     expect(spend(buckets, 'internal:browser:data', 'DATA_GATHERING_0_1', true, 2000)).toBe(1024)
+    expect(spend(buckets, 'internal:verifier', 'PROTOCOL_0_1', true, 2000)).toBe(1024)
+  })
+
+  it('keep the default for a page that asks the code of an address scheme, which only the browser may ask', () => {
+    const buckets = createRateBuckets(() => 0)
+    expect(spend(buckets, 'site', 'PROTOCOL_0_1', false, 2000)).toBe(BUCKET_CAPACITY)
   })
 
   it('refill an allowance at the default rate, which is the only one any code has', () => {

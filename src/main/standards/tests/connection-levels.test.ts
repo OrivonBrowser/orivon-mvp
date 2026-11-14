@@ -205,3 +205,59 @@ describe('a provider that shows the level of the one answering beside it', () =>
     expect(levels.levelOf('prices')).toBe('not rated')
   })
 })
+
+describe('whether the rating of an installed provider is still being asked for', () => {
+  const PINNED = 'sha256:' + 'ab'.repeat(32)
+  const ATTILA: ConnectionRating = { level: 1, by: 'Attila' }
+
+  /** A source whose first provider has `answered` or not yet, and rated `PINNED` at `rating` once it did. */
+  function asking (state: { answered: boolean, rating?: ConnectionRating }) {
+    const levels = createConnectionLevels()
+    levels.attach({
+      contentIdOf: (providerId) => providerId === 'node' || providerId === 'mine' ? PINNED : undefined,
+      ask: async () => {},
+      known: () => state.rating,
+      pending: () => !state.answered
+    })
+    return levels
+  }
+
+  it('is pending while the first provider has yet to answer and nothing is settled, and not once it did, with a rating or with none', () => {
+    const state: { answered: boolean, rating?: ConnectionRating } = { answered: false }
+    const levels = asking(state)
+    expect(levels.pending('node')).toBe(true)
+    state.answered = true
+    expect(levels.pending('node')).toBe(false)
+    state.answered = false
+    state.rating = ATTILA
+    expect(levels.pending('node')).toBe(false)
+  })
+
+  it('is never pending for a provider Orivon curated, one with no pinned content, one it knows nothing of, or with no source', () => {
+    const levels = asking({ answered: false })
+    levels.rate('helios', { level: 2, by: 'Orivon' })
+    expect(levels.pending('helios')).toBe(false)
+    expect(levels.pending('unknown')).toBe(false)
+    expect(levels.pending('constructor')).toBe(false)
+    expect(createConnectionLevels().pending('node')).toBe(false)
+  })
+
+  it('is never pending for a source that cannot tell', () => {
+    const levels = createConnectionLevels()
+    levels.attach({ contentIdOf: () => PINNED, ask: async () => {}, known: () => undefined })
+    expect(levels.pending('node')).toBe(false)
+  })
+
+  it('follows the provider it follows: pending while that one is, and not while it has a level of its own or follows nothing', () => {
+    const state: { answered: boolean, rating?: ConnectionRating } = { answered: false }
+    const levels = asking(state)
+    let answering: string | undefined = 'mine'
+    levels.follow('prices', () => answering)
+    expect(levels.pending('prices')).toBe(true)
+    answering = undefined
+    expect(levels.pending('prices')).toBe(false)
+    answering = 'mine'
+    levels.rate('prices', { level: 3, by: 'Orivon' })
+    expect(levels.pending('prices')).toBe(false)
+  })
+})

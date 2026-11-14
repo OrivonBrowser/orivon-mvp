@@ -42,8 +42,12 @@ export const gapEntryId = (recordType: string): string => `builtin:no-source-${r
 /** The record types a server is trusted for: a row of one stands after every source whose bytes are checked. */
 const SERVER_TRUSTED: readonly string[] = ['https', 'http']
 
+/** Whether a load can take a record type from a source: a built-in row gathers it, or a page an integration brings can. A type that is none of these (a contract named by `web3`) has no place in the load order. */
+export const loadsFromSource = (recordType: string): boolean =>
+  BUILTIN_ROWS.some((row) => row.type === recordType) || (PAGE_SOURCE_RECORD_TYPES as readonly string[]).includes(recordType)
+
 /**
- * A stand-in row for each record type no built-in source gathers (Arweave, Torrent), in the order the build lists the types.
+ * A stand-in row for each record type no built-in source gathers but one an integration brings could (Arweave, Torrent), in the order the build lists the types.
  * On a new profile each stands right before the first row a server is trusted for, so a source of its type that is checked
  * is tried before HTTPS and HTTP; a profile that kept an order before it gains them after its rows (`withBuiltIns`).
  * It is moved like a source; the row is not one, so the order the walk follows never has it. A source of its type
@@ -53,7 +57,7 @@ export const loadingGapsSource = (): readonly NewBuiltIn[] => {
   const gathered = new Set<string>(BUILTIN_ROWS.map((row) => row.type))
   const firstServer = BUILTIN_ROWS.findIndex((row) => SERVER_TRUSTED.includes(row.type))
   return RECORD_TYPE_DEFINITIONS
-    .filter((definition) => !gathered.has(definition.recordType))
+    .filter((definition) => !gathered.has(definition.recordType) && loadsFromSource(definition.recordType))
     .map((definition, index) => ({
       builtIn: true,
       id: gapEntryId(definition.recordType),

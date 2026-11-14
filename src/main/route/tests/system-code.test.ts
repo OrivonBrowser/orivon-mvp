@@ -45,6 +45,19 @@ describe('whether the system\'s settings may run code on a name', () => {
     expect(settingsMayRunCode(status({ source: 'environment', mode: 'unknown', reason: 'no-reader' }), {}), 'no auto_proxy, so no reader').toBe(false)
   })
 
+  it('does not for the environment\'s manual variables, which run no code and which no_proxy keeps the names out of, but does for settings a desktop could not give', () => {
+    expect(settingsMayRunCode(status({ source: 'environment', mode: 'unsupported', reason: 'unsupported' }), { http_proxy: 'http://proxy.test:3128' })).toBe(false)
+    for (const source of ['gnome', 'kde', 'windows', 'macos'] as const) expect(settingsMayRunCode(status({ source, mode: 'unsupported', reason: 'unsupported' }), {}), source).toBe(true)
+  })
+
+  it('reads the proxy the start names as the mirror reads a computer\'s: none runs nothing, a script and a search for one run code', () => {
+    const start = (facts: Partial<MirrorStatus>): MirrorStatus => status({ source: 'start', ...facts })
+    expect(settingsMayRunCode(start({}), { auto_proxy: 'http://wpad/x.pac' }), 'no proxy: the environment is not read at all').toBe(false)
+    expect(settingsMayRunCode(start({ mode: 'script', reason: 'unfetched' }), {})).toBe(true)
+    expect(settingsMayRunCode(start({ mode: 'detect', reason: 'detect', probe: 'direct' }), {})).toBe(false)
+    expect(settingsMayRunCode(start({ mode: 'detect', reason: 'detect', probe: 'not-direct' }), {})).toBe(true)
+  })
+
   it('does when the mirror could not tell: settings it cannot carry or read, and a first read not made yet', () => {
     expect(settingsMayRunCode(status({ mode: 'unsupported', reason: 'unsupported' }), {})).toBe(true)
     expect(settingsMayRunCode(status({ mode: 'unreadable', reason: 'unreadable' }), {})).toBe(true)

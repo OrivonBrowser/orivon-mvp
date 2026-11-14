@@ -14,9 +14,11 @@ import type { NameRouter } from '../../../protocols/name-router.js'
 import type { RoutePace } from '../../../protocols/route-pace.js'
 import { dialledAddresses, urlAboutAddress } from '../front-addresses.js'
 import { heldHost } from '../pending-namespace-guard.js'
-import { ROUTED_NAME_NOT_CARRIED } from '../front.js'
-import type { FrontTarget } from '../front.js'
+import { forwardedStream, ROUTED_NAME_NOT_CARRIED } from '../front.js'
+import type { ForwardJudge, FrontTarget } from '../front.js'
+import type { AskLimit } from '../ask-limit.js'
 import type { FrontCounts } from '../integration-counts.js'
+import { NAME_NO_PUBLIC_ADDRESS } from '../integration-opener.js'
 import type { IntegrationOpen } from '../integration-opener.js'
 import { keepResolverOrder, MAX_ADDRESSES, orderForProxy } from './addresses.js'
 import { onAnonymityPort, parseProxyAnswer, stricterAnswer } from './proxy-answer.js'
@@ -25,7 +27,7 @@ import { LookupRefusal } from './proxied-lookup.js'
 import type { LookupAbout, LookupAnswer, NameLookup, ProxyEntry } from './proxied-lookup.js'
 import { RelayRefusal } from './relay-failures.js'
 import type { RelayFailures } from './relay-failures.js'
-import { abandoned, connectDirect, connectThroughProxy, connectThroughProxyByName, UpstreamFailure } from './upstream.js'
+import { abandoned, connectDirect, connectThroughProxy, connectThroughProxyByName, dialProxy, UpstreamFailure } from './upstream.js'
 import type { UpstreamOptions } from './upstream.js'
 
 /** How many connections the relay carries at once, the opening ones included. */
@@ -34,11 +36,15 @@ export const RELAY_MAX_OPEN = 512
 /** The addresses this computer gives `host`, for a connection the system sends outside any proxy. A rejection counts as no address. */
 export type DirectLookup = (host: string, signal: AbortSignal) => Promise<readonly string[]>
 
-/** What the relay needs to carry a host on the integration path as its own front: the opener, the counts and pace of this front, and the table that says which host is on the path. */
+/** The addresses of `found`, which this computer's resolver gave `target`'s host, that a connection the system sends outside any proxy may be made to, in the order given. */
+export type DirectAddresses = (target: FrontTarget, found: readonly string[]) => Promise<readonly string[]>
+
+/** What the relay needs to carry a host on the integration path as its own front: the opener, the counts and pace of this front, the places it has for connections waiting on the chain, and the table that says which host is on the path. The relay is on no tunnel profile: the chain is asked on the host's own road. */
 export interface RelayIntegration {
   readonly open: IntegrationOpen
   readonly counts: FrontCounts
   readonly pace: RoutePace
+  readonly asks: AskLimit
   /** How long the relay's client waits for a connection before it gives up itself (`IntegrationRoute.clientWaitMs`). */
   readonly clientWaitMs?: number
   readonly router?: Pick<NameRouter, 'pathOf'>
@@ -54,15 +60,29 @@ export interface RelayOpenerDeps {
   /** Forgets what the lookup knows of `host` through `via`, for a connection whose every address failed. */
   readonly drop: (host: string, via: ProxyEntry) => void
   readonly lookupDirect: DirectLookup
+  /** Which of those addresses a connection the system sends direct may be made to, for a host that is neither an address the chain gave nor one sent to the engine (whose addresses are always judged by `dialledAddresses`). Every address when left out, as Chromium's own connection would. */
+  readonly directAddresses?: DirectAddresses
   readonly failures: RelayFailures
   readonly maxOpen?: number
   /** Where a host on the integration path goes. Left out, such a host is refused as a name the verifier serves is. */
   readonly integration?: RelayIntegration
   /** Hands a name to the proxy as a name instead of looking it up, for a host the person's order sent to the engine. `lookup` and `drop` are never called then. */
   readonly byName?: boolean
+  /**
+   * The carrier is for ordinary hosts, whose connections are Chromium's own, and takes the two roads Chromium takes that a name's connection never does: a SOCKS4 proxy,
+   * which has no name to be given, is handed an address from `lookupDirect`; and a `DIRECT` the system's answer names after its proxies is taken when none of them can be
+   * reached. Needs `byName`.
+   */
+  readonly ordinaryRoads?: boolean
   readonly upstream?: UpstreamOptions
   /** Called once for each connection made, with the address it was made to and the road: the proxy's word (`PROXY`, `HTTPS`, `SOCKS5`, `SOCKS`) or `DIRECT`. */
   readonly connected?: (target: FrontTarget, address: string, road: string) => void
+}
+
+/** What a road that never looks a name up is given for `lookup` and `drop`: an address is handed to it or the name goes to a proxy as a name, so a lookup asked for is a bug that fails closed. */
+export const NO_LOOKUP: Pick<RelayOpenerDeps, 'lookup' | 'drop'> = {
+  lookup: async () => { throw new LookupRefusal('refused') },
+  drop: () => {}
 }
 
 /** The proxy's own word for a road, as the system writes it: all a report of a connection may say of the proxy. */
@@ -75,7 +95,7 @@ const BUSY = 'Orivon is already carrying as many connections through your proxy 
  * written on the request line (`0x7f.1` is 127.0.0.1 and `Shop.Example` is shop.example), so every decision, the lookup and the
  * failure memory included, is made on one spelling. Undefined for a URL that has no host.
  */
-function asChromiumReads (target: FrontTarget): FrontTarget | undefined {
+export function asChromiumReads (target: FrontTarget): FrontTarget | undefined {
   try {
     const { hostname } = new URL(target.url)
     return hostname === '' ? undefined : { ...target, host: hostname.startsWith('[') ? hostname.slice(1, -1) : hostname }
@@ -114,6 +134,12 @@ async function addressesOf (round: Promise<readonly string[]>, signal: AbortSign
 export interface CarryOptions {
   readonly pinned?: readonly string[]
   readonly engine?: boolean
+  /**
+   * With a carrier that gives the proxy names (`byName`): a plain http request (`FrontTarget.plain`) whose road is an HTTP or HTTPS proxy is not tunnelled
+   * with `CONNECT host:80`, which a proxy that filters or caches plain http refuses and Chromium never sends. The stream is a connection to the proxy, marked
+   * as one the request is written to as it is (`forwardedStream`), and `forwarded` judges the status of the proxy's answer.
+   */
+  readonly forwarded?: ForwardJudge
 }
 
 export type RelayCarrier = (target: FrontTarget, options?: CarryOptions) => Promise<Socket>
@@ -153,12 +179,31 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
     }
   }
 
+  /** A plain http request goes to an HTTP or HTTPS proxy as it is, so the stream is the connection to the proxy and nothing has been said on it. */
+  async function toProxy (target: FrontTarget, entry: ProxyEntry, judge: ForwardJudge): Promise<Socket> {
+    try {
+      return forwardedStream(await dialProxy(entry, target.signal, deps.upstream), judge)
+    } catch (error) {
+      if (target.signal.aborted) throw abandoned()
+      throw error instanceof UpstreamFailure && error.effect !== 'proxy' ? new RelayRefusal('unreachable') : new ProxyDown()
+    }
+  }
+
+  /** What Chromium's own resolver gives `host`: a lookup that fails is no address. */
+  async function resolvedHere (host: string, signal: AbortSignal): Promise<readonly string[]> {
+    return await untilAbandoned((async () => await deps.lookupDirect(host, signal))().catch(() => []), signal)
+  }
+
   async function throughProxy (target: FrontTarget, entry: ProxyEntry, options: CarryOptions): Promise<Socket> {
     const { host, port, signal } = target
     const named = isIP(host) === 0
-    if (named && deps.byName === true && options.pinned === undefined) return await byName(target, entry)
-    const looked = named && options.pinned === undefined
-    const found: LookupAnswer = options.pinned !== undefined ? { addresses: options.pinned } : named ? await lookUp(host, entry, signal, { engine: options.engine === true }) : { addresses: [host] }
+    const given = deps.byName === true && options.pinned === undefined
+    if (given && target.plain === true && options.forwarded !== undefined && (entry.scheme === 'http' || entry.scheme === 'https')) return await toProxy(target, entry, options.forwarded)
+    // SOCKS4 has no name to give: Chromium looks it up itself and sends the proxy an address.
+    const here = named && given && deps.ordinaryRoads === true && entry.scheme === 'socks4'
+    if (named && given && !here) return await byName(target, entry)
+    const looked = named && options.pinned === undefined && !here
+    const found: LookupAnswer = options.pinned !== undefined ? { addresses: options.pinned } : here ? { addresses: await resolvedHere(host, signal) } : named ? await lookUp(host, entry, signal, { engine: options.engine === true }) : { addresses: [host] }
     const rounds = [Promise.resolve(found.addresses), ...(found.more === undefined ? [] : [found.more])]
     let tried = 0
     let inside = 0
@@ -195,11 +240,23 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
     throw new RelayRefusal(unsupported > 0 ? 'unreachable' : 'not-found')
   }
 
+  /** What `rule` keeps of `found`; a rule that fails keeps nothing. */
+  async function judgedBy (rule: DirectAddresses | undefined, target: FrontTarget, found: readonly string[], signal: AbortSignal): Promise<readonly string[]> {
+    try {
+      return rule === undefined ? found : await untilAbandoned((async () => await rule(target, found))(), signal)
+    } catch {
+      if (signal.aborted) throw abandoned()
+      return []
+    }
+  }
+
   async function openDirect (target: FrontTarget, options: CarryOptions): Promise<Socket> {
     const { host, port, signal } = target
-    const found = options.pinned !== undefined ? [...options.pinned] : isIP(host) !== 0 ? [host] : await untilAbandoned((async () => await deps.lookupDirect(host, signal))().catch(() => []), signal)
-    const addresses = keepResolverOrder(options.engine === true ? dialledAddresses(found) : found)
-    if (addresses.length === 0) throw new RelayRefusal('not-found')
+    const found = options.pinned !== undefined ? [...options.pinned] : isIP(host) !== 0 ? [host] : await resolvedHere(host, signal)
+    const judged = options.pinned === undefined && options.engine !== true && deps.directAddresses !== undefined
+    const addresses = keepResolverOrder(options.engine === true ? dialledAddresses(found) : judged ? await judgedBy(deps.directAddresses, target, found, signal) : found)
+    // An address the rule left out is no address of the name the person can use: say so, not that the name was not found.
+    if (addresses.length === 0) throw judged && found.length > 0 ? new RelayRefusal('inside', 403, NAME_NO_PUBLIC_ADDRESS) : new RelayRefusal('not-found')
     for (const address of addresses) {
       let socket: Socket
       try {
@@ -247,6 +304,8 @@ function roadOf (deps: RelayOpenerDeps): (target: FrontTarget, options: CarryOpt
             if (!(error instanceof ProxyDown)) throw error
           }
         }
+        // Chromium goes on to the `DIRECT` at the end of a list once none of its proxies can be reached.
+        if (answer.thenDirect === true && deps.byName === true && deps.ordinaryRoads === true && options.pinned === undefined) return await openDirect(target, options)
         throw new RelayRefusal('unreachable')
     }
   }
@@ -302,6 +361,8 @@ export function createRelayOpener (deps: RelayOpenerDeps): (target: FrontTarget)
       return await integration.open(target, {
         counts: integration.counts,
         pace: integration.pace,
+        tunnel: undefined,
+        asks: integration.asks,
         ...(integration.clientWaitMs === undefined ? {} : { clientWaitMs: integration.clientWaitMs }),
         dialAddress: async (dialled, address) => await carry(dialled, { pinned: [address] }),
         dialEngine: async (dialled) => await carry(dialled, { engine: true })

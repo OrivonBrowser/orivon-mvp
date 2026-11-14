@@ -5,10 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 import { webRequestOwnerFor } from '../../sessions/web-request-owner.js'
 import { markOwnProxy } from '../own-proxy.js'
+import { primingGate } from '../priming-gate.js'
 import { trackProxySet } from '../proxy-answers.js'
 import { holdNewSession, holdUntilSessionSet } from '../session-hold.js'
 
-type Listener = (details: { url: string, resourceType: string }, callback: (response: { cancel?: boolean }) => void) => void
+type Listener = (details: { url: string, resourceType: string, webContentsId?: number }, callback: (response: { cancel?: boolean }) => void) => void
 
 function fakeSession () {
   const onBeforeRequest = vi.fn()
@@ -17,11 +18,11 @@ function fakeSession () {
   const listener = (): Listener | null => (onBeforeRequest.mock.calls.at(-1)?.at(-1) ?? null) as Listener | null
   const filter = (): unknown => onBeforeRequest.mock.calls.at(-1)?.[0]
   /** Sends a request through whatever listener Electron holds: the answer, or undefined while it waits. */
-  const send = (url = 'https://host.example/'): { readonly answer: () => { cancel?: boolean } | undefined } => {
+  const send = (url = 'https://host.example/', webContentsId?: number): { readonly answer: () => { cancel?: boolean } | undefined } => {
     let answer: { cancel?: boolean } | undefined
     const held = listener()
     if (held === null) answer = {}
-    else held({ url, resourceType: 'mainFrame' }, (response) => { answer = response })
+    else held({ url, resourceType: 'mainFrame', ...(webContentsId === undefined ? {} : { webContentsId }) }, (response) => { answer = response })
     return { answer: () => answer }
   }
   return { session, onBeforeRequest, listener, filter, send }
@@ -114,6 +115,34 @@ describe('a session that was just made', () => {
     await trackProxySet(one.session, async () => {}, undefined, { mode: 'system' })
     await flush()
     expect(request.answer()).toEqual({})
+  })
+})
+
+describe('a session whose first setting is the bridge', () => {
+  it('lets a request of main\'s own go on only once the bridge\'s sign-in has been given to the session too, and a page\'s as soon as the setting is applied', async () => {
+    const { session, send } = fakeSession()
+    holdNewSession(session)
+    const leave = primingGate.enter(session)
+    const own = send()
+    const page = send('https://host.example/', 7)
+    await trackProxySet(session, async () => {}, undefined, { mode: 'fixed_servers' })
+    await flush()
+    expect(page.answer(), 'a page signs in to the bridge itself').toEqual({})
+    expect(own.answer(), 'main\'s own request has no sign-in yet').toBeUndefined()
+    leave()
+    await flush()
+    expect(own.answer()).toEqual({})
+  })
+
+  it('never makes the priming request itself wait', async () => {
+    const { session, send } = fakeSession()
+    holdNewSession(session)
+    const leave = primingGate.enter(session)
+    await trackProxySet(session, async () => {}, undefined, { mode: 'fixed_servers' })
+    const priming = send('http://priming.bridge.orivon.invalid/')
+    await flush()
+    expect(priming.answer()).toBeDefined()
+    leave()
   })
 })
 
