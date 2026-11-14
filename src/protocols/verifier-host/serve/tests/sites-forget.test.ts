@@ -42,3 +42,36 @@ describe('Sites: forgetting a name', () => {
     expect(mounted).toHaveLength(1)
   })
 })
+
+describe('Sites: forgetting what an integration read for the Web3 row', () => {
+  const READER = 'p0123456789ab'
+  const OTHER = 'pbbbbbbbbbbbb'
+  const readThrough = (id: string): MountedSite => ({ ...site, servedFrom: { via: { id, name: 'Reader' } } })
+
+  function names (through: Record<string, string | undefined>) {
+    const mounted: string[] = []
+    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async (name) => { mounted.push(name); return [record] } }
+    const gatherer: DataGatherer = { id: 'stub', supports: () => true, mount: async () => site }
+    const reading: DataGatherer = { id: 'stub', supports: () => true, mount: async (name) => { const id = through[name]; return id === undefined ? site : readThrough(id) } }
+    const sites = new Sites(new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [{ row: 'ipfs-node', gatherer: Object.keys(through).length === 0 ? gatherer : reading }] })]))
+    return { sites, mounted }
+  }
+
+  it('drops the mounts read through the rows named, in every partition, whatever the name, and keeps every other', async () => {
+    const { sites, mounted } = names({ 'a.eth': READER, 'b.eth': OTHER, 'c.eth': undefined })
+    for (const name of ['a.eth', 'b.eth', 'c.eth']) await sites.get(name, 'https://one.example')
+    await sites.get('a.eth', 'https://two.example')
+    expect(mounted).toHaveLength(4)
+    expect(sites.forgetServedVia(new Set([READER]))).toBe(2)
+    for (const name of ['a.eth', 'b.eth', 'c.eth']) await sites.get(name, 'https://one.example')
+    await sites.get('a.eth', 'https://two.example')
+    expect(mounted, 'only the mounts read through the reader are proved again').toHaveLength(6)
+  })
+
+  it('has nothing to drop when no mount was read through an integration of the set, or the set is empty', async () => {
+    const { sites } = names({ 'a.eth': READER })
+    await sites.get('a.eth', 'https://one.example')
+    expect(sites.forgetServedVia(new Set([OTHER]))).toBe(0)
+    expect(sites.forgetServedVia(new Set())).toBe(0)
+  })
+})

@@ -15,7 +15,7 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { placementOf } from '../browsing/site-home.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { shownAt } from '../browsing/shown-name.js'
-import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, sourceCapOfAll, unheldAnswerCap, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOfAll, unheldAnswerCap, withProviderVerdict } from '../browsing/site-trust.js'
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
@@ -167,10 +167,16 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
       const unproven = answerers.length === 0 ? trustSources.unprovenAnswerFor?.(origin, webContentsId) : undefined
       const unheld = unproven === 'address' || (unproven === 'undecided' && name?.content === undefined)
+      // The integration a row asked for the page's bytes limits the page beside whatever limits the row, and the lowest limit wins. A row that read through an integration
+      // is always one of them, beside an integration's address answer; any other row is, unless an address answer says what the page rests on.
+      const loadedFrom = name?.loadedFrom
+      const bytesFrom = loadedFrom?.via
+      const loadRow = loadedFrom !== undefined && (answerers.length === 0 || bytesFrom !== undefined) ? [loadedFrom] : []
+      const capping = [...answerers, ...loadRow, ...(bytesFrom === undefined ? [] : [bytesFrom])]
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),
-        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : unheld ? unheldAnswerCap() : sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+        unheld ? unheldAnswerCap() : sourceCapOfAll(capping, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
       ])
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined

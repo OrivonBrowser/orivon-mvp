@@ -85,8 +85,8 @@ describe('identifiers a source may report', () => {
 
   it('web3 reports the contract and the block a page was read at, under the chain of ERC-3770, and only on Ethereum', () => {
     const address = 'ab'.repeat(20)
-    expect(forms('web3', `eip155:1:${address}@19000000`)?.fixedByRecord).toBe(false)
-    for (const refused of [`eip155:10:${address}@1`, `eip155:1:0x${address}@1`, `eip155:1:${address.toUpperCase()}@1`, `eip155:1:${address}`, `eip155:1:${address}@`, `eip155:1:${address.slice(1)}@1`, `eip155:1:${address}@${'1'.repeat(17)}`, `ethfs:${address}`, `1:${address}@1`]) {
+    expect(forms('web3', `eip155:1:0x${address}@19000000`)?.fixedByRecord).toBe(false)
+    for (const refused of [`eip155:10:0x${address}@1`, `eip155:5:0x${address}@1`, `eip155:333:0x${address}@1`, `eip155:1:${address}@1`, `eip155:1:0x${address.toUpperCase()}@1`, `eip155:1:0x${address}`, `eip155:1:0x${address}@`, `eip155:1:0x${address.slice(1)}@1`, `eip155:1:0x${address}@${'1'.repeat(17)}`, `ethfs:${address}`, `1:0x${address}@1`]) {
       expect(forms('web3', refused), refused).toBeNull()
     }
   })

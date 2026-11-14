@@ -203,11 +203,11 @@ describe('isFromHost gather-call', () => {
 describe('isHostReplyValue, for where a site was served from', () => {
   const provenance = { host: 'a.eth', resolver: 'ens', root: { kind: 'ipfs', cid: 'bafy' }, pointers: [], ddoc: { status: 'met', refusals: [] }, mountedAt: 1 }
 
-  it.each([undefined, {}, { source: 'ipfs-node' }, { source: 'ipfs-gateways', reason: 'a proxy is configured' }])('accepts %j', (servedFrom) => {
+  it.each([undefined, {}, { source: 'ipfs-node' }, { source: 'ipfs-gateways', reason: 'a proxy is configured' }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum' } }, { source: 'web3', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: `0x${'a'.repeat(40)}:eth` } }])('accepts %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, ...(servedFrom === undefined ? {} : { servedFrom }) })).toBe(true)
   })
 
-  it.each([{ source: 5 }, { source: 'ipfs-node', reason: 5 }, 'node', null])('refuses %j', (servedFrom) => {
+  it.each([{ source: 5 }, { source: 'ipfs-node', reason: 5 }, 'node', null, { via: 'p0123456789ab' }, { via: { id: 'p0123456789ab' } }, { via: { id: 5, name: 'x' } }, { via: { id: 'p0123456789ab', name: 'a\u202eb' } }, { via: { id: 'p0123456789ab', name: 'x'.repeat(121) } }, { via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: 5 } }, { via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: 'x'.repeat(81) } }, { via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: '' } }])('refuses %j', (servedFrom) => {
     expect(isHostReplyValue('mount', { ...provenance, servedFrom })).toBe(false)
   })
 })
