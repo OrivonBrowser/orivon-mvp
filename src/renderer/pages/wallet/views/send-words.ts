@@ -11,6 +11,7 @@ export const TYPED_CARD_WORDS = 'An address you typed. Check every character bef
 export const LOOKING_UP_WORDS = 'Looking up...'
 const STOPPED_WORDS = 'The send did not finish. Look at Activity before you try again.'
 const EXPIRED_WORDS = 'This name was looked up too long ago: look it up again.'
+const UNKNOWN_WORDS = 'Orivon could not read how the payment ended, so it may have been sent. Check Payments in progress, under the wallet button in the toolbar, before you send again.'
 
 /** What main keeps of an answer and tells the page; `kind` is who answered (`orivon`, `installed`, `unknown`) or `typed` for an address nobody answered. */
 export interface AnswerFace {
@@ -115,6 +116,7 @@ export function sendStatusWords (status: StatusFace, name: string | null): strin
     case 'changed': return `The account ${shown} is paid to changed after you looked it up. Nothing was sent. Look the name up again before you send.`
     case 'unread': return `Orivon could not ask about ${shown} again, so nothing was sent. Try again when its name resolver answers.`
     case 'expired': return EXPIRED_WORDS
+    case 'unknown': return UNKNOWN_WORDS
     default: return STOPPED_WORDS
   }
 }

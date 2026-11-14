@@ -205,7 +205,7 @@ async function tick (): Promise<void> {
     return
   }
   form.running = null
-  if (status.status === 'paid') {
+  if (status.status === 'paid' || status.status === 'unknown') {
     form.answer = null
     form.asked = null
     form.looked = false

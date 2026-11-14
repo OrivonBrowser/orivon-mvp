@@ -163,6 +163,15 @@ describe('the words of a send that went on', () => {
     expect(sendStatusWords({ status: 'failed' }, null)).toBe('The send did not finish. Look at Activity before you try again.')
   })
 
+  it('says a payment whose end could not be read may have been sent, never that it failed, and where to look before sending again', () => {
+    const words = sendStatusWords({ status: 'unknown' }, 'alice.eth')
+    expect(words).toBe('Orivon could not read how the payment ended, so it may have been sent. Check Payments in progress, under the wallet button in the toolbar, before you send again.')
+    expect(words).toContain('could not read')
+    expect(words).not.toMatch(/fail|did not finish|nothing was sent/i)
+    expect(words).toContain('before you send again')
+    expect(sendStatusWords({ status: 'unknown' }, null)).toBe(words)
+  })
+
   it('says a name that changed, or could not be asked again, stopped the send with nothing sent', () => {
     expect(sendStatusWords({ status: 'changed' }, 'alice.eth')).toBe('The account alice.eth is paid to changed after you looked it up. Nothing was sent. Look the name up again before you send.')
     expect(sendStatusWords({ status: 'unread' }, 'alice.eth')).toBe('Orivon could not ask about alice.eth again, so nothing was sent. Try again when its name resolver answers.')
