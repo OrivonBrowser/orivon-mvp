@@ -1,21 +1,22 @@
 // Visual QA of orivon://wallet/send, the wallet page's Send view: the empty form, a name of an installed name resolver answered with its card, a name of Orivon's own ENS answered with its card,
-// a name that has no account, a typed address with a wrong checksum, the notice a private window draws in place of the form, and the payment sheet Continue opens on the same tab. Each in light
-// and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). No state shows an answer that is
+// a name that has no account, a typed address with a wrong checksum, the notice a private window draws in place of the form, the payment sheet Continue opens on the same tab, the signature sheet of
+// a send by name, the sheet that says the name's answer changed before the key was used, and the form once the send went out. Each in light and in dark, audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). No state shows an answer that is
 // proven: no run of this suite has a block to prove, so the words of a proven card are proven by the unit test of the view's words alone.
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
 //      ORIVON_QA_UPDATE_BASELINES=1 re-records after an intended change.
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { runPhase, APP_CLOSE_RACE_MS, closeElectronApp } from '../support/e2e-helpers.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
-import { findChrome } from '../support/smoke-helpers.mjs'
+import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { WRONG_CHECKSUM, lookUp, openWallet, startSendRig, textOf } from '../support/wallet-send-support.js'
+import { CHANGED_TABLE, PAY_TABLE, resolverSeam, startMiningFixture, toSignature } from '../support/wallet-send-pays-support.js'
 import { seedAccountRow } from '../support/wallet-types-support.js'
 import { settledSheet } from '../integrations/pay-sheet-support.js'
 
@@ -106,6 +107,68 @@ it('orivon://wallet/send draws the empty form, an installed resolver\'s answer, 
     await sending.close()
   }
 }, QA_TEST_TIMEOUT_MS * 8)
+
+it('orivon://wallet/send draws the signature sheet of a send by name, the sheet that says the name\'s answer changed, and the form once the send went out', async () => {
+  const chain = await startMiningFixture()
+  const sending = await startSendRig(chain.url, PAY_TABLE)
+  try {
+    for (const scheme of SCHEMES) {
+      // A fresh profile for each scheme: a send that reached the chain stays under way in the profile, and would hold the next launch's address.
+      const app = await sending.launch(await sending.install(), scheme)
+      try {
+        await runPhase(`visual states of a send by name (${scheme})`, async (check) => {
+          const wallet = await openWallet(app, findChrome(app))
+          await wallet.waitForSelector('#send-to')
+
+          const first = await toSignature(app, wallet, 'shop.fixturens')
+          const labels = (await readConfirm(first.signing)).shellRows.map((row) => row.split(':')[0])
+          check('the signature sheet names the wallet as the one that asks and the name, the account, who answered and the proof', (await textOf(first.signing, '.cs-asker')).includes('Your wallet') && ['Paid to', 'Account', 'Answered by', 'Proof'].every((label) => labels.includes(label)))
+          await state(check, app, `wallet-send-signature-sheet-${scheme}`, {
+            expected: `The wallet page at /send is dimmed under a translucent wash that stops at the address bar and the tab strip, with one signature sheet centred on it. Header: "Your wallet" as the one that asks, with "Operation not rated" at the right, and the line "asks you to sign a transaction". Under it one card with a red edge (pink in dark): "Send 0.01 ETH to 0x5aAe...eAed" with a red "High risk" pill at the right, and under it an amber pill "Name answer not proven". The facts sit in a grey label column: "Network" Ethereum (1), "To" 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed in full, "Amount" 0.01 ETH, "Fee" up to 0.0000394 ETH, "Paid to" shop.fixturens, "Account" the same account in full, "Answered by" Fixture names (the kind of answerer may follow the name) and "Proof" "Not proven: the answer is the word of whoever answered". Under the facts a dashed box "From the request" holds "Nonce" 5, and under the card "Details" lists "Asked by" Your wallet and "Through" ETH_0_1. At the foot the grey line "Only Reject and Sign here answer", "Reject" and the accent-coloured "Sign (press twice)". Under the wash the page shows its own words "Sending. This can take a moment." partly hidden by the sheet. Nothing overlaps, no row is cut off, the sheet has no scrollbar.`,
+            action: 'Looked up shop.fixturens (an installed name resolver), pressed Continue with 0.01 ETH, pressed Pay, and waited out the signature sheet\'s guard.',
+            audit: { pages: [first.signing], verticalScroll: 'forbid' }
+          })
+          await pressReject(first.signing)
+          expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
+
+          await wallet.goto('orivon://wallet/send')
+          await wallet.waitForSelector('#send-to')
+          const changed = await toSignature(app, wallet, 'swap.fixturens')
+          await resolverSeam(app, 'setFixtureAccounts', CHANGED_TABLE)
+          await pressConfirm(changed.signing)
+          await changed.signing.waitForSelector('.cs-failure', { timeout: 60_000 })
+          check('the sheet says why nothing was signed', (await textOf(changed.signing, '.cs-failure')).includes('changed after the person looked it up'))
+          await state(check, app, `wallet-send-changed-${scheme}`, {
+            expected: `The wallet page at /send is dimmed under a translucent wash that stops at the address bar and the tab strip, with one signature sheet centred on it. Header: "Your wallet" as the one that asks, with "Operation not rated" at the right, and the line "asks you to sign a transaction". Under it one card with a red edge (pink in dark): "Send 0.01 ETH to 0x7099...79C8" with the red "High risk" pill and the amber pill "Name answer not proven". The facts are the same rows as the sheet before it: "To" 0x70997970C51812dc3A010C7d01b50e0d17dc79C8 in full, "Paid to" swap.fixturens, "Account" the same account (the one the person was shown, not the new answer), "Answered by" Fixture names and "Proof" "Not proven: the answer is the word of whoever answered". Where "Reject" and "Sign (press twice)" were, one bold red sentence in two lines reads "Your account could not sign: The account a name is paid to changed after the person looked it up, so the send was stopped and nothing was sent." with the accent-coloured "Close" button at its right. Nothing overlaps, no row is cut off, the sheet has no scrollbar.`,
+            action: 'Looked up swap.fixturens, pressed Continue and Pay, let the name resolver answer another account, and pressed Confirm on the signature sheet.',
+            audit: { pages: [changed.signing], verticalScroll: 'forbid' }
+          })
+          await changed.signing.locator('.cs-close').click()
+          expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
+
+          await wallet.goto('orivon://wallet/send')
+          await wallet.waitForSelector('#send-to')
+          const sent = await toSignature(app, wallet, 'shop.fixturens')
+          const before = chain.sends.length
+          await pressConfirm(sent.signing)
+          expect(await waitFor(() => chain.sends.length === before + 1, 30_000)).toBe(true)
+          expect(await waitFor(async () => (await textOf(wallet, '.send-status')).startsWith('Sending.'), 15_000)).toBe(true)
+          expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
+          await wallet.mouse.move(1270, 20)
+          await state(check, app, `wallet-send-sent-${scheme}`, {
+            expected: 'orivon://wallet at /send with the sidebar line "Send" selected and no sheet over it. The form shows "From" Main account and its address, the "Asset" drop-down "ETH · Ethereum", "0.01" in the "Amount" box with "ETH" after it, and "shop.fixturens" in the "To" box. Under "To" stands the framed card of the answer: "Name" shop.fixturens in bold, "Account" 0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed in full with a small "Copy" button, "Answered by" Fixture names (a name resolver you installed), and the orange-brown (light) or orange (dark) sentence "Not proven. Fixture names, a name resolver you installed, answered, and Orivon cannot check its answer." The "Continue" button under the card is dimmed, and under it the line "Sending. This can take a moment." is drawn in the page\'s text colour, above the grey note "Orivon looks the name up again right before you sign, and stops the send if the answer changed." Nothing overlaps or is cut.',
+            action: 'Pressed Confirm on the signature sheet of a send to shop.fixturens and waited for the form to say the send is under way.'
+          })
+        })
+      } finally {
+        await closeElectronApp(app, APP_CLOSE_RACE_MS)
+      }
+    }
+  } finally {
+    await sending.close()
+    await chain.close()
+  }
+}, QA_TEST_TIMEOUT_MS * 10)
 
 for (const scheme of SCHEMES) {
   it(`orivon://wallet/send draws one notice in a private window (${scheme})`, async () => {
