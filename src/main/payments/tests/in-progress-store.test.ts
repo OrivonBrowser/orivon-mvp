@@ -88,6 +88,15 @@ describe('the file of payments in progress', () => {
     expect(readFile(fileText([waived]), KNOWN).payments).toEqual([waived])
   })
 
+  it('reads back a payment of the wallet page\'s own send: its payer and its held leg\'s payer are the wallet page\'s origin', () => {
+    const file = JSON.parse(fileText([broadcast]))
+    file.payments[0].payer = 'orivon://wallet'
+    file.payments[0].legs[0].held.payer = 'orivon://wallet'
+    const read = readFile(JSON.stringify(file), KNOWN)
+    expect(read.payments).toHaveLength(1)
+    expect(read.payments[0]?.payer).toBe('orivon://wallet')
+  })
+
   it('refuses a leg that names an executor this build does not have', () => {
     const read = readFile(fileText([broadcast]), new Set(['other']))
     expect(read.payments).toEqual([])
@@ -97,6 +106,8 @@ describe('the file of payments in progress', () => {
   it.each([
     ['an id that is not 16 hex digits', (p: Record<string, any>) => { p.id = 'A1B2C3D4E5F60718' }],
     ['a payer that is not a site', (p: Record<string, any>) => { p.payer = 'internal:payments' }],
+    ['a payer that is a page of the browser other than the wallet\'s', (p: Record<string, any>) => { p.payer = 'orivon://settings' }],
+    ['a held leg whose payer is a page of the browser other than the wallet\'s', (p: Record<string, any>) => { p.legs[0].held.payer = 'orivon://settings' }],
     ['an amount with a sign', (p: Record<string, any>) => { p.amount = '-25.00' }],
     ['no legs', (p: Record<string, any>) => { p.legs = [] }],
     ['four legs', (p: Record<string, any>) => { p.legs = [p.legs[0], p.legs[0], p.legs[0], p.legs[0]] }],

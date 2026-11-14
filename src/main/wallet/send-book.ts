@@ -14,10 +14,10 @@ import { ETH_PAYLOAD_TAGS } from '../../wallet/sign-payloads/eth.js'
 import { toChecksumAddress } from '../../wallet/sign-payloads/eth-address.js'
 import { parseUnsignedTransaction } from '../../wallet/sign-payloads/eth-transaction.js'
 import type { ConfirmRow } from '../shell/confirm-sheet/confirm-spec.js'
+import { OWN_SEND_ORIGIN } from './own-send-origin.js'
 import type { Recheck } from './sign-flow.js'
 
-/** The origin the payments name as the one they pay for when the person's own send is the payment: not a site, and not a principal anyone else can be. */
-export const OWN_SEND_ORIGIN = 'orivon://wallet'
+export { OWN_SEND_ORIGIN }
 
 const ETH = 'ETH_0_1'
 const BTC = 'BTC_0_1'

@@ -1,10 +1,6 @@
 // A page's `orivon.pay`, from the control channel to the sheet and back to what the page may read. The transport has checked the shape of the
 // message and asked the person for the site's right to ask; this decides the rest from the sending tab and never from the payload.
 //
-// One payment is not a site's: a send the person made in the wallet page (`own`), which only main begins (`beginInternal`). Its tab must show the wallet page, read by this gate
-// (`showsWallet`) and never from what the caller says, and its origin is the wallet page's (`OWN_SEND_ORIGIN`) alone; it is never marked unprotected and the trust of the page is
-// never read, since the page is the browser's own. Every other step is the same.
-//
 // The gate every payment passes, from a page or from main (`beginInternal`), in this order. The one thing read before it is the person's input,
 // which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the person is asked or
 // the trust is read. A call that ends with no sheet shown, unless the person turned it down, gives the click back, so a page that falls back to

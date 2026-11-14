@@ -132,7 +132,7 @@ export function createSendBegin (host: SendBeginHost): {
         live.active = false
         letGo()
         forgetOldEnded()
-      })
+      }).catch((error: unknown) => { console.error('[wallet] a send could not be let go of when its payment ended:', error) })
       return { sendId: began.id }
     },
     async status (owner, sendId) {

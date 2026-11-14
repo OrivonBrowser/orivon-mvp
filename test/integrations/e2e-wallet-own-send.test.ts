@@ -6,7 +6,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-wallet-own-send.test.ts
 import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import { confirmGone, readConfirm, pressReject, waitConfirm } from '../support/confirm-support.js'
+import { confirmGone, pressConfirm, pressReject, readConfirm, waitConfirm } from '../support/confirm-support.js'
 import { startEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
@@ -25,6 +25,9 @@ afterAll(async () => {
   await rpc.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
+
+/** The test build counts a receipt as provable though the light client is off, which a direct transfer needs to be offered. */
+const ownSendEnv = (): Record<string, string> => ({ ...paymentsEnv(rpc.url), ORIVON_TEST_PAYMENTS_RECEIPTS: 'provable' })
 
 type Orivon = { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }
 const ask = async (page: Page, command: Record<string, unknown>): Promise<Record<string, unknown>> =>
@@ -46,7 +49,7 @@ async function begin (wallet: Page, id: string, amount = '0.01'): Promise<Record
 }
 
 it('asks a send on the wallet page as the wallet, by direct transfer, and Cancel ends it denied and lets the account go', async () => {
-  const { app, chrome } = await launchShell({ env: paymentsEnv(rpc.url) })
+  const { app, chrome } = await launchShell({ env: ownSendEnv() })
   try {
     await stubNativeDialogs(app)
     const wallet = await openWallet(app, chrome)
@@ -94,7 +97,7 @@ it('asks a send on the wallet page as the wallet, by direct transfer, and Cancel
 }, QA_TEST_TIMEOUT_MS * 2)
 
 it('takes the sheet down and releases the send when the tab leaves the wallet page', async () => {
-  const { app, chrome } = await launchShell({ env: paymentsEnv(rpc.url) })
+  const { app, chrome } = await launchShell({ env: ownSendEnv() })
   try {
     await stubNativeDialogs(app)
     const wallet = await openWallet(app, chrome)
@@ -115,3 +118,32 @@ it('takes the sheet down and releases the send when the tab leaves the wallet pa
     await closeElectron(app)
   }
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('signs only the send the wallet holds: the signature sheet of a confirmed send shows the account in full, and rejecting it ends the send and lets the account go', async () => {
+  const { app, chrome } = await launchShell({ env: ownSendEnv() })
+  try {
+    await stubNativeDialogs(app)
+    const wallet = await openWallet(app, chrome)
+    const id = (await ask(wallet, { type: 'send.lookup', text: ETH_TO, asset: 'ETH' }))['id'] as string
+    const { sendId } = await begin(wallet, id) as { sendId: string }
+    const sheet = await waitConfirm(app)
+    await settledSheet(sheet)
+    await pressConfirm(sheet)
+    expect(await waitFor(async () => (await ask(wallet, { type: 'send.status', sendId }))['status'] === 'paying', 15_000)).toBe(true)
+
+    // Pay signs nothing: the signature is asked in a sheet of its own, from the send the wallet holds.
+    const signing = await waitConfirm(app, true, 60_000)
+    const said = await readConfirm(signing)
+    expect(said.asker).toContain('Your wallet')
+    expect([...said.shellRows, ...said.payloadRows].join('\n')).toContain(ETH_TO)
+    await pressReject(signing)
+    expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
+    expect(await waitFor(async () => ['failed', 'denied'].includes((await ask(wallet, { type: 'send.status', sendId }))['status'] as string), 30_000)).toBe(true)
+
+    // The send ended, so the account is let go: the same lookup pays again.
+    expect(await begin(wallet, id)).toEqual({ sendId: expect.any(String) })
+    await pressReject(await waitConfirm(app))
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS * 3)
