@@ -94,6 +94,9 @@ describe('every reader of the browser is held', () => {
   })
 })
 
+/** A walk of the source tree reads thousands of files: seconds on a loaded machine, past vitest's default 5 s. */
+const SCAN_MS = 30_000
+
 /** The files of the wallet that decode or write a call, without their tests. */
 function walletSources (directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -126,7 +129,7 @@ describe('a reader added later cannot be shadowed', () => {
     expect(written.size).toBeGreaterThanOrEqual(25)
     const missing = [...written].filter(([selector]) => !CLAIMED_SELECTORS.has(selector)).map(([selector, where]) => `${selector} ${where}`)
     expect(missing, 'a function a wallet reader matches or the wallet writes is not in CLAIMED_SIGNATURES, so a declaration could claim it').toEqual([])
-  })
+  }, SCAN_MS)
 })
 
 const SENTINELS = ['0x0000000000000000000000000000000000000001', '0x0000000000000000000000000000000000000002']
@@ -186,5 +189,5 @@ describe('the contracts the browser pins', () => {
     }
     expect(literals).toBeGreaterThan(20)
     expect(missing, 'an address the source pins is not in PINNED_CONTRACTS (src/wallet/eth/claimed-selectors.ts), so a declaration could claim it').toEqual([])
-  })
+  }, SCAN_MS)
 })
