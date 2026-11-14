@@ -6,19 +6,20 @@
 // or a 'reply's `value` as the `SiteProvenance`/`LightClientState` its
 // request's kind promises -- merely because `protocol.ts` says it is one.
 
-import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_POINTER_URL, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
+import { BLOCK_ROOT_PATTERN, isHeaderPairs, ETH_HANDLE_PATTERN, ETH_READONLY_CODE, ETH_TEST_NETWORKS, FETCH_PARTY, LISTED_RECORD_TYPES, MAX_ANSWERED_BY, MAX_CODE_CALL_ARGS, MAX_CODE_CALL_MS, MAX_CODE_READ_BYTES, MAX_CONTENT_TYPE, MAX_CROSS_CHECK_DIFFERED, MAX_CROSS_CHECK_PATH, MAX_CROSS_CHECKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, MAX_GATHER_MS, MAX_GATHER_PARTITION, MAX_GATHER_PATH, MAX_GATHER_READ_BYTES, MAX_GATHER_VALUE, MAX_HELD_SERVER, MAX_IPNS_KEY, MAX_LOAD_ROWS, MAX_MOUNT_ID, MAX_NAME_PROTOCOL, MAX_NAME_RECORD_VALUE, MAX_NAME_RECORDS, MAX_NAMES_CALL_MS, MAX_ON_BEHALF_OF, MAX_PINS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME, NAME_HANDLE_PATTERN, PAGE_SOURCE_RECORD_TYPES, NAMES_CODE, NAMES_RESOLVE_FN } from '../../protocols/verifier-host/protocol.js'
 import { BUNDLE_HASH_PATTERN } from '../../broker/policy/pin.js'
 import type { CrossCheckReport, EthRpcReply, EthTestNetwork, FromHost, HostReplies, HostRequest, LightClientState, SiteProvenance } from '../../protocols/verifier-host/protocol.js'
 import { DNSLINK_VALUE_TEXT, HELIOS, IDENTITY_TEXT, MAX_NODE_NAME, MAX_RECORD_KEY, RECORD_TYPES, isBuiltinSourceName } from '../../protocols/resolution/records.js'
 import { MAX_DNSLINK_VALUES } from '../../protocols/ipfs/dnslink.js'
 import { MAX_FOLDER_ENTRIES, MAX_FOLDER_NAME } from '../../protocols/resolution/folder.js'
-import type { AnsweredBy, ContentIdentity, ContentPointer, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
+import type { AnsweredBy, ContentIdentity, ContentRoot, NameRecord, PointerStep, Provenance, RecordType, ResolutionFailure, SourceChecks, SourceFailure } from '../../protocols/resolution/records.js'
 import type { DdocReport, Refusal, ServedFrom } from '../../protocols/resolution/providers.js'
 import { MAX_FAILURE_MESSAGE } from '../../protocols/local-node/protocol.js'
 import type { FromNode } from '../../protocols/local-node/protocol.js'
 import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { BUILTIN_ROW_IDS, isRowId } from '../../protocols/resolution/load-order.js'
+import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
@@ -31,30 +32,6 @@ const FAILURES: ReadonlySet<unknown> = new Set<ResolutionFailure>(['invalid-name
 
 function isRecordType (value: unknown): value is RecordType {
   return RECORD_TYPE_SET.has(value)
-}
-
-/** A URL a person may be shown or sent to: it parses, and its scheme is http or https. */
-function isWebUrl (value: unknown): value is string {
-  return isShortString(value, MAX_POINTER_URL) && URL.canParse(value) && ['https:', 'http:'].includes(new URL(value).protocol)
-}
-
-function isContentPointer (value: unknown): value is ContentPointer {
-  if (!isRecord(value)) return false
-  switch (value.kind) {
-    case 'url': return (value['scheme'] === 'https' || value['scheme'] === 'http') && isWebUrl(value['url']) && new URL(value['url']).protocol === `${value['scheme']}:`
-    case 'arweave': return typeof value['id'] === 'string' && /^[A-Za-z0-9_-]{43}$/.test(value['id'])
-    case 'magnet': return typeof value['infohash'] === 'string' && ((value['version'] === 1 && /^[0-9a-f]{40}$/.test(value['infohash'])) || (value['version'] === 2 && /^[0-9a-f]{64}$/.test(value['infohash'])))
-    case 'ethfs': return typeof value['pointer'] === 'string' && /^0x[0-9a-f]{40}$/.test(value['pointer'])
-    case 'web3': return typeof value['address'] === 'string' && /^0x[0-9a-f]{40}$/.test(value['address']) && typeof value['chain'] === 'string' && /^[a-z0-9-]{1,32}$/.test(value['chain'])
-    case 'ddoc-root': return typeof value['bundleHash'] === 'string' && BUNDLE_HASH_PATTERN.test(value['bundleHash'])
-    case 'link': return isWebUrl(value['url'])
-    case 'ipfs': return typeof value['cid'] === 'string'
-    case 'swarm': return typeof value['cid'] === 'string'
-    case 'ipns-key': return typeof value['key'] === 'string'
-    case 'dnslink': return typeof value['domain'] === 'string' && (value['target'] === undefined || (typeof value['target'] === 'string' && DNSLINK_VALUE_TEXT.test(value['target'])))
-    case 'unsupported': return typeof value['protocol'] === 'string'
-    default: return false
-  }
 }
 
 /** Control and format characters (bidi overrides, zero-width joiners): text the person is shown carries none. */

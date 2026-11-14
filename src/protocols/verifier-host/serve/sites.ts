@@ -11,7 +11,7 @@ import { DEFAULT_LOAD_ORDER } from '../../resolution/load-order.js'
 import type { LoadRow } from '../../resolution/load-order.js'
 import type { ProtocolRegistry, ResolvedName, WalkedSite } from '../../registry.js'
 import { Slots } from '../../resolution/slots.js'
-import type { FetchRoute, LoadChoice } from '../protocol.js'
+import type { LoadChoice } from '../protocol.js'
 import { choiceKey, NO_CHOICE } from './load-choice-of.js'
 import { CrossCheck, secondCandidateOf } from './cross-check.js'
 import { loadableTypes, servedAs } from './site-facts.js'
@@ -23,8 +23,10 @@ import { forgetHost, forgetHostsWhere } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import type { SchemeMounter } from './scheme-mount.js'
+import type { SiteLane } from './site-source.js'
 
 export type { ProgressPost, TunnelOfTable }
+export type { FixedSites, ServedSites, SiteLane, SiteSource } from './site-source.js'
 
 /** How long a proven name stays fresh -- served with no re-check at all. */
 export const SITE_TTL_MS = 2 * 60_000
@@ -482,26 +484,4 @@ export class Sites {
     }
   }
 
-}
-
-/** The lane a mount serves when the person asked to open the page it is for; a mount for anything else has none. */
-export type SiteLane = 'page'
-
-/** What the server asks to mount a site: by the route its fetches take. */
-export interface SiteSource {
-  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice, lane?: SiteLane) => Promise<SiteRecord>
-  /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
-  held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
-}
-
-/** What a page's fetch of a record reads: the records it names, mounted in the partition of the code that asked. */
-export interface FixedSites {
-  getRecords: (label: string, load: FixedLoad, partition: string, route?: FetchRoute) => Promise<SiteRecord>
-}
-
-/** What the server reads: also `latest`, for a request that names the root it reads (an install's), which asks where the name points now. */
-export interface ServedSites extends SiteSource {
-  latest: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, choice?: LoadChoice, lane?: SiteLane) => Promise<SiteRecord>
-  /** The load the files a page asks for after its document are counted on (`Sites.documentLoad`); a table that counts none leaves it out. */
-  documentLoad?: (host: string, partition: string, route?: FetchRoute) => LoadProgress | undefined
 }
