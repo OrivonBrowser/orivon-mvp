@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
@@ -130,11 +131,19 @@ describe('readCapped', () => {
 })
 
 describe('fetchGrantManifest', () => {
-  it('marks a read of a host the verifier serves as the shell\'s own, so the handler of an app at that name is never asked for it', async () => {
+  it('marks a read of a host the verifier serves and a front decided as the shell\'s own, so the handler of an app at that name is never asked for it', async () => {
     fetched.calls.length = 0
+    NAME_ROUTER.record('kept.eth', 'content', undefined)
     await fetchGrantManifest('https://kept.eth/orivon.json')
     expect(fetched.calls).toHaveLength(1)
     expect(Object.keys(fetched.calls[0]?.headers ?? {})).toContain(OWN_READ_HEADER)
+  })
+
+  it('sends no mark to a host nobody has decided yet: a third party may still answer it', async () => {
+    fetched.calls.length = 0
+    await fetchGrantManifest('https://fresh.eth/orivon.json')
+    expect(fetched.calls).toHaveLength(1)
+    expect(Object.keys(fetched.calls[0]?.headers ?? {})).not.toContain(OWN_READ_HEADER)
   })
 
   it('sends the mark to no other host: the secret reaches only the verifier', async () => {

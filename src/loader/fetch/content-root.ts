@@ -75,12 +75,6 @@ export const OWN_READ_HEADER = 'x-orivon-own-read'
 export const SHELL_ANSWERED_HEADER = 'x-orivon-shell-answered'
 
 /**
- * Set to `tunnel` on every request a website session of the tunnel profile makes to the verifier, and stripped from
- * every other: the verifier then reads and proves the name through the tunnel and nowhere else.
- */
-export const ROUTE_HEADER = 'x-orivon-route'
-
-/**
  * Set to the row the person chose for the site a request names (the origin of its own URL, whichever page it came from), and
  * stripped from every request that has none: a page cannot choose its own source, only the shell's stamp does.
  */

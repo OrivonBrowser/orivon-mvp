@@ -270,8 +270,9 @@ describe('netFetch, for a name the verifier serves', () => {
     expect(resolveProxyMock).not.toHaveBeenCalled()
   })
 
-  it('carries the mark of the shell\'s own reads, with the headers it was given, and sends the mark to no other host', async () => {
+  it('carries the mark of the shell\'s own reads, with the headers it was given, once a front decided the name, and sends the mark to no other host', async () => {
     resolveProxyMock.mockResolvedValue(FRONT)
+    NAME_ROUTER.record('ok.eth', 'content', undefined)
     const sent = fakeRequest([])
     requestMock.mockReturnValue(sent as never)
     await netFetch('https://ok.eth/a.js', new AbortController().signal, { 'x-orivon-content-root': 'bafy' })
@@ -283,6 +284,15 @@ describe('netFetch, for a name the verifier serves', () => {
     await netFetch('https://example.com/a.js', new AbortController().signal, { accept: '*/*' })
     expect(other.setHeader).toHaveBeenCalledTimes(1)
     expect(other.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
+  })
+
+  it('sends no mark of the shell\'s own reads to a name no front has decided yet, which a third party may still answer', async () => {
+    resolveProxyMock.mockResolvedValue(FRONT)
+    const sent = fakeRequest([])
+    requestMock.mockReturnValue(sent as never)
+    await netFetch('https://undecided.eth/a.js', new AbortController().signal, { 'x-orivon-content-root': 'bafy' })
+    expect(sent.setHeader).toHaveBeenCalledWith('x-orivon-content-root', 'bafy')
+    expect(sent.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
   })
 })
 
@@ -309,8 +319,17 @@ describe('fetchFromVerifier, for a name the verifier serves', () => {
   it('carries the mark of the shell\'s own reads beside the headers it was given, so the verifier\'s server never hands it back to this handler', async () => {
     resolveProxyMock.mockResolvedValue(FRONT)
     fetchMock.mockResolvedValue(new Response('ok'))
+    NAME_ROUTER.record('app.eth', 'content', undefined)
     await fetchFromVerifier('https://app.eth/index.html', { ...init(), headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ headers: { 'x-orivon-expect-leaf': 'sha256:abc', [OWN_READ_HEADER]: ownReadToken() } })
+  })
+
+  it('carries no such mark to a name no front has decided yet', async () => {
+    resolveProxyMock.mockResolvedValue(FRONT)
+    fetchMock.mockResolvedValue(new Response('ok'))
+    await fetchFromVerifier('https://fresh.eth/index.html', { ...init(), headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })
+    expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toHaveProperty(OWN_READ_HEADER)
   })
 
   describe('for an app whose tunnel entry gives it a profile', () => {
@@ -322,6 +341,7 @@ describe('fetchFromVerifier, for a name the verifier serves', () => {
 
     it('reads in that profile\'s session, which carries the route of its tunnel to the verifier, and never in the default one', async () => {
       through(async (origin) => origin === 'https://tunnelled.eth' ? profile : undefined)
+      NAME_ROUTER.record('tunnelled.eth', 'content', 'nym')
       const sent = fakeRequest([])
       requestMock.mockReturnValue(sent as never)
       const response = await fetchFromVerifier('https://tunnelled.eth/app.js', { ...init(), headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })

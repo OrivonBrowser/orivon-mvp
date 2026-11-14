@@ -333,6 +333,21 @@ export class NameRouter {
   }
 
   /**
+   * Whether a front, on any route, decided `host` as content and that decision stands. A host nobody decided, one decided an address or for the engine, and one whose decision expired
+   * are not: the verifier is known to be what answered it, as far as any front has said.
+   */
+  decidedAsContent (host: string): boolean {
+    const spelling = spell(host)
+    if (spelling.kind !== 'name' && spelling.kind !== 'single') return false
+    const now = this.#now()
+    for (const held of this.#decisions.values()) {
+      if (held.decision !== 'content' || now - held.at >= DECISION_TTL_MS) continue
+      if (held.spelling.kind !== 'literal' && held.spelling.kind !== 'none' && held.spelling.key === spelling.key) return true
+    }
+    return false
+  }
+
+  /**
    * `decisionOf`, and the decision stands for another `DECISION_TTL_MS` when it is read: the decision of a host that requests keep reading does not expire under them, so a connection kept
    * open for a page that goes on making requests keeps what it was decided. A decision nothing reads expires as it does.
    */

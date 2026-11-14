@@ -148,6 +148,11 @@ export interface ShellServes {
 
 export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly port: number
+  /**
+   * The loopback port of each tunnel's listener, beside `port`, which is the host's own road's. A front on a tunnel splices a connection to the listener of its own tunnel, so the route
+   * of a request is the one its connection arrived on. A tunnel with no port here has no listener. 0 is a port the system chooses, which a test asks the running host for.
+   */
+  readonly routePorts?: Readonly<Partial<Record<TunnelRoute, number>>>
   /** Undefined when the light client does not run: every `.eth` name then fails closed. */
   readonly lightClient: LightClientConfig | undefined
   /** Why it does not run, in words for the error page. */

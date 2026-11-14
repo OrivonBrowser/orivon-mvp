@@ -4,20 +4,20 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
-import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.js'
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { documentLoads } from './document-loads-store.js'
 import { noteDocumentAnswer } from './document-loads.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition, withRoute } from './partition.js'
+import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition } from './partition.js'
 import type { DecisionGate } from './decision-gate.js'
 import { answerOnSession, decisionOnSession } from './session-decision.js'
 import type { AskRouteOf } from './session-decision.js'
@@ -75,9 +75,8 @@ export function verifiedHostFilter (): WebRequestFilter {
  * `onBeforeSendHeaders` handlers there, so nothing that runs before it --
  * including a future extension rule -- can set or remove this header.
  * The navigation mark is kept only when it carries the run's secret, which the shell's own loader alone knows, and then reads `1`.
- * The same handler marks every request of a tunnel profile's session with that tunnel, whatever frame it
- * came from or whether it has one, and strips the mark from every other session's: the verifier fetches for it only
- * through that tunnel.
+ * No mark says which route a request travels, tunnel profile or not: the verifier reads it from the listener the request's connection arrived on, since this handler runs before the
+ * connection exists and a request to a host nobody has decided yet would carry none.
  * The person's choice of where a site loads from is stamped by the origin of the request's own URL, and only on a request of
  * that site's own page or one no page started (a worker's, the loader's own fetch of the site): the verifier honours a choice in the
  * site's own partition alone, so a frame of another site's page follows the person's order.
@@ -87,7 +86,7 @@ export function verifiedHostFilter (): WebRequestFilter {
  * HTTP cache, read and write: the session's cache may hold bytes from before the site was served that the shell's check never
  * saw (see README.md's Design notes).
  */
-export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>, askRouteOf: AskRouteOf<Session>): void {
+export function installPartitionStamp (target: Session, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>, askRouteOf: AskRouteOf<Session>): void {
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     const host = new URL(details.url).hostname
     // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
@@ -102,7 +101,7 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    const stamped = withNavigation(withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel), NAVIGATION_HEADER, NAVIGATION_SECRET)
+    const stamped = withNavigation(withPartition(current.requestHeaders, PARTITION_HEADER, partition), NAVIGATION_HEADER, NAVIGATION_SECRET)
     const origin = originOf(details.url)
     const own = origin !== undefined && (partition === undefined || partition === origin)
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }

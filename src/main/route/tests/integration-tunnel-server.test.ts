@@ -5,7 +5,7 @@ import { SocksClient } from 'socks'
 import { ownLoopbackPortCheck } from '../../../broker/transport/own-loopback-ports.js'
 import { createSocks5Provider } from '../../../broker/route/socks5.js'
 import type { TcpStream } from '../../../protocols/nym-tunnel/instances.js'
-import { heldNodePorts, loopbackPort } from '../../verifier/loopback-port.js'
+import { heldNodePorts, verifierPorts } from '../../verifier/loopback-port.js'
 import { INTEGRATION_DIAL_BUDGET_MS, INTEGRATION_TUNNEL_TARGET, createIntegrationTunnelProvider, createIntegrationTunnels, isIntegrationTunnelTarget, isolationToken, startIntegrationTunnelServer } from '../integration-tunnel-server.js'
 import type { IntegrationTunnelServer, OpenThrough } from '../integration-tunnel-server.js'
 
@@ -283,7 +283,7 @@ describe('the servers of the tunnel integrations that carry something', () => {
 })
 
 describe('the port a tunnel integration\'s server listens on', () => {
-  const ownPort = ownLoopbackPortCheck({ verifier: loopbackPort, nodes: heldNodePorts, routeFront: () => false })
+  const ownPort = ownLoopbackPortCheck({ verifier: verifierPorts, nodes: heldNodePorts, routeFront: () => false })
 
   it('is one the browser holds as its own, so no app\'s loopback grant and no page is let near it', async () => {
     const tunnels = createIntegrationTunnels({

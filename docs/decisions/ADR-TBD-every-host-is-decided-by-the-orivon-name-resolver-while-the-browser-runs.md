@@ -37,7 +37,7 @@ Each route has its own front, because a front cannot tell which session a connec
 
 Each front carries an integration-path host as the integration answers:
 
-- content is spliced to the verifier's own listener;
+- content is spliced to the verifier's listener of the front's route (one for the own road, one for each tunnel), which is how the verifier knows a request's route;
 - an address is dialled through that route, after the same public-address checks as a DNS answer;
 - a name that falls through to the engine is dialled by name through that route.
 

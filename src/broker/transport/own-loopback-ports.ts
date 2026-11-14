@@ -4,8 +4,8 @@
 // browser runs; the Nym SOCKS port and the SOCKS port of a tunnel integration are held node ports.
 
 export interface OwnLoopbackSources {
-  /** The .eth verifier's port. */
-  readonly verifier: () => number
+  /** The ports the .eth verifier listens on: its own road's and one for each tunnel. */
+  readonly verifier: () => ReadonlySet<number>
   /** The ports local nodes hold. */
   readonly nodes: () => ReadonlySet<number>
   /** Whether a route front (an app's, a website's or a temporary tab's) listens on `port`. */
@@ -13,5 +13,5 @@ export interface OwnLoopbackSources {
 }
 
 export function ownLoopbackPortCheck (sources: OwnLoopbackSources): (port: number) => boolean {
-  return (port) => port === sources.verifier() || sources.nodes().has(port) || sources.routeFront(port)
+  return (port) => sources.verifier().has(port) || sources.nodes().has(port) || sources.routeFront(port)
 }

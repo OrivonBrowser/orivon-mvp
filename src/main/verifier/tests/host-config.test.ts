@@ -3,6 +3,7 @@ import type { CheckpointRenewal } from '../checkpoint-renewal.js'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import { buildHostConfig, effectiveLoadOrder, ipfsNodeRowUsed } from '../host-config.js'
 import { swarmEndpoints } from '../node-endpoints.js'
+import { loopbackPort, routePort } from '../loopback-port.js'
 import type { HostConfigInputs } from '../host-config.js'
 import { EthServersSource } from '../eth-servers-source.js'
 import { effectiveEthServers } from '../eth-servers.js'
@@ -106,6 +107,13 @@ describe('buildHostConfig', () => {
     vi.mocked(ethTestSeam).mockReturnValue(seam())
     await buildHostConfig(inputs('node'))
     expect(recordHttpDirectFor, 'a test build asks with its seam').toHaveBeenLastCalledWith(true)
+  })
+
+  it('hands the host a port to listen on for each tunnel, beside the own road\'s, which the fronts of that tunnel splice their connections to', async () => {
+    const config = await buildHostConfig(inputs('node'))
+    expect(config.port).toBe(loopbackPort())
+    expect(config.routePorts).toEqual({ nym: routePort('nym'), socks5: routePort('socks5'), integration: routePort('integration') })
+    expect(new Set([config.port, ...Object.values(config.routePorts ?? {})]).size).toBe(4)
   })
 
   it('hands the host the scheme each name was last found under, so its own pages spell a name as the address bar does', async () => {

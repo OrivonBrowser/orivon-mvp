@@ -401,20 +401,34 @@ describe('mayCarryOwnRead', () => {
     return { mine: new ProtocolAddresses(BUILTIN_PROTOCOLS, router), router }
   }
 
-  it('is true for a name of the verifier nobody decided, and for one decided content on any route', () => {
+  it('is true for a name of the verifier a front decided content on any route, since the read reaches the verifier', () => {
     const { mine, router } = live([integrationGroup('.fixturens')])
+    router.record('site.fixturens', 'content', undefined)
     expect(mine.mayCarryOwnRead('site.fixturens')).toBe(true)
-    router.record('site.fixturens', 'content', 'nym')
-    expect(mine.mayCarryOwnRead('site.fixturens')).toBe(true)
+    router.record('tunnelled.fixturens', 'content', 'nym')
+    expect(mine.mayCarryOwnRead('tunnelled.fixturens')).toBe(true)
+  })
+
+  it('is false for a name nobody has decided yet: a third party may still answer it with an address, and would be sent the secret', () => {
+    const { mine } = live([integrationGroup('.fixturens')])
+    expect(mine.mayCarryOwnRead('site.fixturens')).toBe(false)
+  })
+
+  it('is true for an address under the suffix with no decision, which the chain answers with nothing but the verifier', () => {
+    const { mine } = live([integrationGroup('.fixturens')])
+    expect(mine.mayCarryOwnRead(`${CID}.ipfs.orivon`)).toBe(true)
+    expect(mine.mayCarryOwnRead('ipfs.orivon')).toBe(true)
   })
 
   it('is false for a name a front on any route answered with an address or for the engine, since the read may reach that third party', () => {
     const { mine, router } = live([integrationGroup('.fixturens')])
     router.record('shop.fixturens', 'address', 'nym')
     router.record('plain.fixturens', 'engine', undefined)
+    router.record('mixed.fixturens', 'content', undefined)
+    router.record('mixed.fixturens', 'address', 'socks5')
     expect(mine.mayCarryOwnRead('shop.fixturens')).toBe(false)
     expect(mine.mayCarryOwnRead('plain.fixturens')).toBe(false)
-    expect(mine.mayCarryOwnRead('site.fixturens')).toBe(true)
+    expect(mine.mayCarryOwnRead('mixed.fixturens')).toBe(false)
   })
 
   it('is false for a host outside the verifier\'s names: an ordinary site, whatever group of its domain is above the engine', () => {

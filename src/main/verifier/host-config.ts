@@ -16,7 +16,7 @@ import type { InstalledSources } from './installed-sources.js'
 import { ipfsNodeEndpoint } from './ipfs-node-subsystem.js'
 import { lightClientConfig } from './light-client-config.js'
 import type { ListeningGate } from './listening-gate.js'
-import { loopbackPort } from './loopback-port.js'
+import { loopbackPort, routePort } from './loopback-port.js'
 import { swarmEndpoints } from './node-endpoints.js'
 import { ethereumOutsideTunnel, integrationsMayServeTunnelSites, nodesMayServeTunnelSites, nodesRunThroughTunnel } from './node-route.js'
 import { swarmSwitchedOff } from './swarm-node-subsystem.js'
@@ -113,6 +113,7 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const protocolSchemes = inputs.protocolSchemes()
   return {
     port: loopbackPort(),
+    routePorts: { nym: routePort('nym'), socks5: routePort('socks5'), integration: routePort('integration') },
     nameResolvers,
     namePaths,
     protocolSchemes,
