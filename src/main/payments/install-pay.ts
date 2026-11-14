@@ -10,6 +10,9 @@ import { publishPayHost } from '../registry-pay.js'
 import type { ShellServices } from '../shell/shell-services.js'
 import { sitePopups } from '../site-settings/site-popups.js'
 import type { ShellPlaces } from '../wallet/shell-places.js'
+import { provideOwnSends } from '../wallet/send-door.js'
+import { showsWalletPage } from '../wallet/shows-wallet-page.js'
+import { createOwnSends } from './own-send.js'
 import { createPayRequests } from './pay-request.js'
 import type { PayRequests } from './pay-request.js'
 import type { PaymentSheet } from './pay-sheet.js'
@@ -19,6 +22,7 @@ const NOTICE_TITLE = 'Payment'
 export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'windows'>, tell: ShellPlaces['tell'], sheet?: PaymentSheet): PayRequests {
   const requests = createPayRequests({
     isTab: (sender) => shell.windows.findTab(sender as WebContents) !== null,
+    showsWallet: (tab) => showsWalletPage((tab as WebContents)),
     personInput: (tab) => sitePopups.personInput(tab as WebContents),
     spendInput: (tab) => sitePopups.spendInput(tab as WebContents),
     // `did-navigate` is a main frame's commit of another document (a reload too) and is not sent for a hash change or `pushState`.
@@ -44,5 +48,7 @@ export function installPay (ctx: SubsystemContext, shell: Pick<ShellServices, 'w
     randomId: () => `pay_${randomBytes(16).toString('hex')}`
   })
   publishPayHost(ctx, requests)
+  // The wallet page's send form starts its payments through this door, in a normal window only: a private window's wallet page asks for none.
+  if (!ctx.privateSession) provideOwnSends(createOwnSends({ requests, now: Date.now, stillOn: (tab) => showsWalletPage(tab as WebContents) }))
   return requests
 }

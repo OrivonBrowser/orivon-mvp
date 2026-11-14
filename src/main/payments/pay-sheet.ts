@@ -3,6 +3,7 @@
 
 import type { PaymentReceipt } from '../../contracts/index.js'
 import type { PaymentAsk } from '../../payments/types.js'
+import type { OwnSendFacts } from '../wallet/send-door.js'
 import type { PayOffer } from './pay-offer.js'
 
 export interface PaymentSheetInput {
@@ -16,6 +17,8 @@ export interface PaymentSheetInput {
   readonly ask: PaymentAsk
   /** The page's files came from a server over plain HTTP with nothing checking them (or that could not be told): the sheet says so, and the person decides. */
   readonly unprotected: boolean
+  /** Set only for a send the person made in the wallet page, by main: the sheet names the wallet as the asker, shows these rows and plans over the direct transfer alone. */
+  readonly own?: OwnSendFacts
   /** Aborts when the sheet must go away unconfirmed, such as when the site's permission is taken back. */
   readonly signal: AbortSignal
 }

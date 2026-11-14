@@ -1,11 +1,15 @@
 // A page's `orivon.pay`, from the control channel to the sheet and back to what the page may read. The transport has checked the shape of the
 // message and asked the person for the site's right to ask; this decides the rest from the sending tab and never from the payload.
 //
+// One payment is not a site's: a send the person made in the wallet page (`own`), which only main begins (`beginInternal`). Its tab must show the wallet page, read by this gate
+// (`showsWallet`) and never from what the caller says, and its origin is the wallet page's (`OWN_SEND_ORIGIN`) alone; it is never marked unprotected and the trust of the page is
+// never read, since the page is the browser's own. Every other step is the same.
+//
 // The gate every payment passes, from a page or from main (`beginInternal`), in this order. The one thing read before it is the person's input,
 // which is read and spent the moment the call arrives (step 4), so nothing else, a pop-up say, can take the click while the person is asked or
 // the trust is read. A call that ends with no sheet shown, unless the person turned it down, gives the click back, so a page that falls back to
 // opening a window on it may:
-//   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine), else `unavailable` (an app's hidden
+//   1. the sender is a normal tab showing a secure page (https, a file of this computer, or this machine; for an own send, the wallet page), else `unavailable` (an app's hidden
 //      child host runs in the app's own session and origin, belongs to no tab, and is never shown a sheet nor lent a tab's click; a plain-http
 //      page's script can be written by anyone on the network, and so can its address's);
 //   2. the request is read (`pay-offer.ts`), else `invalid`;
@@ -28,6 +32,8 @@ import type { PayBegin, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from
 import type { PaymentReceipt } from '../../contracts/index.js'
 import type { PaymentAsk } from '../../payments/types.js'
 import { PRIVATE_WORDS } from '../wallet/bitcoin-link-plan.js'
+import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
+import type { OwnSendFacts } from '../wallet/send-door.js'
 import { readOffer } from './pay-offer.js'
 import type { PayOffer } from './pay-offer.js'
 import { createPayRecords, isTerminal, PAY_STATUS_POLL_MS } from './pay-records.js'
@@ -49,6 +55,8 @@ export interface PayRequestDeps {
    * question, never remembered.
    */
   readonly servedUnprotected: (tab: object, origin: string) => Promise<boolean>
+  /** Whether the top frame of `tab` shows the wallet page, from the address main committed to it. Absent, no tab does and no own send passes. */
+  readonly showsWallet?: ((tab: object) => boolean) | undefined
   /**
    * Tells `onChange` when `tab` commits a document other than the one it shows now: a main-frame navigation that crosses documents (a reload
    * is one), or the tab's contents going. A hash change or a `pushState` keeps the document and is not told. Returns what stops the watch.
@@ -75,6 +83,8 @@ export interface InternalBegin {
   readonly stillOn?: () => boolean
   readonly grant: () => Promise<PayGrant>
   readonly abandoned: AbortSignal
+  /** Set by main alone, for the wallet page's own send: the gate lets it in only from a tab that shows the wallet page, under that page's origin. */
+  readonly own?: OwnSendFacts
 }
 
 export interface PayRequests extends PayHost {
@@ -106,15 +116,15 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
   const onScreen = new WeakSet<object>()
 
   /** Shows the sheet, or the notice that stands in for it, and says how it ended. */
-  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, signal: AbortSignal): Promise<PaymentSheetResult> {
+  async function show (origin: string, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, signal: AbortSignal, own: OwnSendFacts | undefined): Promise<PaymentSheetResult> {
     if (deps.privateSession || deps.sheet === undefined) {
       await deps.notify(tab, origin, deps.privateSession ? PRIVATE_WORDS : NO_SHEET_WORDS)
       return { kind: 'closed' }
     }
-    return await deps.sheet.show({ origin, tab, offer, ask, unprotected, signal })
+    return await deps.sheet.show({ origin, tab, offer, ask, unprotected, signal, ...(own === undefined ? {} : { own }) })
   }
 
-  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, grant: PayGrant, watch: DocumentWatch): Promise<void> {
+  async function run (record: PayRecord, tab: object, offer: PayOffer, ask: PaymentAsk, unprotected: boolean, grant: PayGrant, watch: DocumentWatch, own: OwnSendFacts | undefined): Promise<void> {
     const sheetEnds = new AbortController()
     const withdraw = (): void => { sheetEnds.abort() }
     grant.signal.addEventListener('abort', withdraw, { once: true })
@@ -123,7 +133,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     // The tab may have committed another document since the call was answered: nothing is drawn for a page that is gone.
     if (!watch.left.aborted) {
       try {
-        result = await show(record.origin, tab, offer, ask, unprotected, sheetEnds.signal)
+        result = await show(record.origin, tab, offer, ask, unprotected, sheetEnds.signal, own)
       } catch (error) {
         log(`[pay] the sheet for ${record.origin} failed: ${error instanceof Error ? error.message : String(error)}`)
       }
@@ -165,11 +175,12 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       if (!call.fresh) throw fail('denied', 'orivon.pay needs a click or key press in the page')
       // Before the first wait: a script can reload the tab and ask at once, and the document that commits then is not the one that asked, whatever the trust reads say.
       stopWatching = deps.watchDocument(tab, () => { left.abort() })
-      const arrival = unprotected(tab, origin)
+      // The wallet page is the browser's own: what served it is never asked, and an own send is never marked.
+      const arrival = call.own === undefined ? unprotected(tab, origin) : Promise.resolve(false)
       grant = await call.grant()
       if (gone(call, watch)) throw fail('closed', 'the page that asked has left')
       // The question can take as long as the person likes, and the tab may have loaded the same name from another source meanwhile. Either page unprotected marks the sheet.
-      const answered = await unprotected(tab, origin)
+      const answered = call.own === undefined && await unprotected(tab, origin)
       marked = answered || await arrival
       // The read takes a round trip to the verifier, in which the page can have gone.
       if (gone(call, watch)) throw fail('closed', 'the page that asked has left')
@@ -185,7 +196,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     const held = grant
     // The sheet opens after the page has its answer, so a page whose call ended meanwhile never leaves a sheet it cannot hear about.
     setImmediate(() => {
-      run(record, tab, call.offer, call.ask, marked, held, watch).catch((error: unknown) => {
+      run(record, tab, call.offer, call.ask, marked, held, watch, call.own).catch((error: unknown) => {
         log(`[pay] the payment for ${origin} could not be carried on: ${error instanceof Error ? error.message : String(error)}`)
         records.move(record, 'failed')
       })
@@ -203,9 +214,10 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
     }
   }
 
-  function tabOf (sender: unknown, origin: string): Arrived {
+  function tabOf (sender: unknown, origin: string, own?: OwnSendFacts): Arrived {
     if (typeof sender !== 'object' || sender === null || !deps.isTab(sender)) throw fail('unavailable', 'payments are asked for from a page in a tab')
-    if (!isSecurePageOrigin(origin)) throw fail('unavailable', 'payments are asked for from a secure page')
+    // An own send is the wallet page's alone, from a tab that shows it; a payment of any other origin takes the secure-page test whatever main says of it.
+    if (own === undefined ? !isSecurePageOrigin(origin) : origin !== OWN_SEND_ORIGIN || deps.showsWallet?.(sender) !== true) throw fail('unavailable', 'payments are asked for from a secure page')
     // Read and spent in one step, before the first wait: a pop-up's own read of the input during the question or the trust read finds it spent.
     const fresh = deps.personInput(sender)
     const giveBack = fresh ? deps.spendInput(sender) : NOTHING
@@ -224,7 +236,7 @@ export function createPayRequests (deps: PayRequestDeps): PayRequests {
       return await start({ origin: call.origin, sender: call.sender, ...arrived, offer: read.offer, ask: read.ask, stillOn: call.stillOn, grant: call.grant, abandoned: call.abandoned })
     },
     async beginInternal (call) {
-      return await start({ ...call, ...tabOf(call.sender, call.origin) })
+      return await start({ ...call, ...tabOf(call.sender, call.origin, call.own) })
     },
     async status (call: PayStatusCall) {
       const record = records.read(call.origin, call.id)

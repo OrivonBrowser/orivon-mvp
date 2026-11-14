@@ -27,6 +27,7 @@ import { earlierPayments } from './earlier-payments.js'
 import type { EarlierPayments } from './earlier-payments.js'
 import type { PendingPayment } from './pending-payments.js'
 import { specOf } from './ask-payment-spec.js'
+import { ownSendServices } from './own-send-sheet.js'
 import { planRoutes, rankPlanned, sameSheet } from './payment-plan.js'
 import type { PlanServices } from './payment-plan.js'
 import { feeShortWords, payingAddressWords, priceWords, routeView, ruleLine, stepWords, UNPRICED_LOG, unpricedWords, waivedWords } from './payment-routes.js'
@@ -412,7 +413,8 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
 
   return {
     async show (input) {
-      const services = deps.plan()
+      const planned = deps.plan()
+      const services = planned === undefined ? undefined : ownSendServices(planned, input.own)
       const target = deps.shell.findTab(input.tab)
       if (services === undefined || target === null) return CLOSED
       const { origin, offer, signal } = input
@@ -445,7 +447,7 @@ export function createPaymentSheet (deps: AskPaymentDeps): PaymentSheet {
           // reply this sheet would be, in between, and nothing is drawn for it.
           if (signal.aborted || hold.navigated() || !deps.shell.stillOn(input.tab, origin)) return CLOSED
           const control = createControl(deps, services, input, session, ids, account, bitcoinFrom)
-          const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, input.unprotected, control.frame()), { signal, payment: control })
+          const next = deps.shell.open(target.window, target.tabId, specOf(origin, site, offer, input.unprotected, control.frame(), input.own), { signal, payment: control })
           // The new sheet is asked before the old one is closed, so the page behind them is never left without one.
           confirmation?.finish()
           confirmation = next

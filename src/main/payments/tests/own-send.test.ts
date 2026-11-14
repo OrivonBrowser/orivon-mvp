@@ -1,0 +1,132 @@
+// The door the wallet page's send form starts a payment through: the offer is read as a page's would be, and the gate is handed an own begin.
+import { describe, expect, it, vi } from 'vitest'
+import { sendAssets } from '../../wallet/send-assets.js'
+import { OWN_SEND_ORIGIN } from '../../wallet/send-book.js'
+import type { OwnSendCall } from '../../wallet/send-door.js'
+import { createOwnSends } from '../own-send.js'
+import type { InternalBegin, PayRequests } from '../pay-request.js'
+
+const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
+const BTC_TO = 'bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq'
+const assets = sendAssets(true)
+const asset = (id: string) => assets.find((candidate) => candidate.id === id) ?? (() => { throw new Error(id) })()
+const FACTS = { rows: [{ label: 'Account', value: TO }], cautions: [] }
+
+function setup (over: { begin?: (call: InternalBegin) => Promise<{ id: string }>, statuses?: Array<{ status: string, receipt?: { accepted: number, txid?: string } }> } = {}) {
+  const tab = { name: 'wallet tab' }
+  const begun: InternalBegin[] = []
+  const statusCalls: Array<{ origin: string, id: string, since?: string }> = []
+  const queue = [...(over.statuses ?? [{ status: 'paid', receipt: { accepted: 0, txid: '0xabc' } }])]
+  const requests = {
+    beginInternal: vi.fn(over.begin ?? (async (call: InternalBegin) => { begun.push(call); return await Promise.resolve({ id: 'pay_1' }) })),
+    status: vi.fn(async (call: { origin: string, id: string, since?: string }) => {
+      statusCalls.push(call)
+      const next = queue.length > 1 ? queue.shift() : queue[0]
+      return await Promise.resolve(next ?? { status: 'denied' })
+    })
+  } as unknown as Pick<PayRequests, 'beginInternal' | 'status'>
+  const showing = { on: true }
+  const door = createOwnSends({ requests, now: () => 1_800_000_000_000, stillOn: () => showing.on, log: () => {} })
+  const call = (over: Partial<OwnSendCall> = {}): OwnSendCall => ({ tab, asset: asset('ETH'), amount: '0.5', account: TO, facts: FACTS, ends: new AbortController().signal, ...over })
+  return { tab, door, begun, requests, statusCalls, showing, call }
+}
+
+describe('begin', () => {
+  it('reads the send as an offer and hands the gate an own begin: the wallet page as origin, the facts, a right that ends with the send, a stillOn the tab shows the wallet', async () => {
+    const w = setup()
+    const ends = new AbortController()
+    const began = await w.door.begin(w.call({ ends: ends.signal }))
+    expect(began).toMatchObject({ ok: true, id: 'pay_1' })
+    const [call] = w.begun
+    expect(call).toMatchObject({ origin: OWN_SEND_ORIGIN, sender: w.tab, own: FACTS })
+    expect(call?.offer.amount).toMatchObject({ value: '0.5', unit: 'ETH' })
+    expect(call?.offer.accepts).toMatchObject([{ asset: { code: 'ETH_0_1', asset: 'ETH' }, to: TO }])
+    const grant = await call?.grant()
+    expect(grant?.signal.aborted).toBe(false)
+    ends.abort()
+    expect(grant?.signal.aborted).toBe(true)
+    expect(call?.stillOn?.()).toBe(true)
+    w.showing.on = false
+    expect(call?.stillOn?.()).toBe(false)
+  })
+
+  it('reads a token and a test network by the same request a page would write', async () => {
+    const w = setup()
+    await w.door.begin(w.call({ asset: asset('USDC'), amount: '12.5' }))
+    expect(w.begun[0]?.offer.accepts[0]?.asset).toEqual({ code: 'ETH_0_1', asset: 'USDC' })
+  })
+
+  it('reads Bitcoin as the one coin, with no asset and no chain', async () => {
+    const w = setup()
+    await w.door.begin(w.call({ asset: asset('BTC'), amount: '0.001', account: BTC_TO }))
+    expect(w.begun[0]?.offer.accepts[0]?.asset).toEqual({ code: 'BTC_0_1', asset: 'BTC' })
+  })
+
+  it('ends an amount readOffer refuses `invalid` and shows no sheet', async () => {
+    const w = setup()
+    for (const amount of ['0', '-1', '1e3', '0.0000000000000000001', '']) expect(await w.door.begin(w.call({ amount }))).toEqual({ ok: false, reason: 'invalid' })
+    expect(w.requests.beginInternal).not.toHaveBeenCalled()
+  })
+
+  it('ends an account that is no address of the coin `invalid`', async () => {
+    const w = setup()
+    expect(await w.door.begin(w.call({ account: 'alice.example' }))).toEqual({ ok: false, reason: 'invalid' })
+    expect(w.requests.beginInternal).not.toHaveBeenCalled()
+  })
+
+  it('names the gate\'s refusals in the form\'s words: a payment on screen is busy, a click not seen is denied, anything else unavailable', async () => {
+    const refuse = (code: string) => setup({ begin: async () => await Promise.reject(Object.assign(new Error('x'), { code })) })
+    expect(await refuse('limit').door.begin(refuse('limit').call())).toEqual({ ok: false, reason: 'busy' })
+    expect(await refuse('denied').door.begin(refuse('denied').call())).toEqual({ ok: false, reason: 'denied' })
+    expect(await refuse('closed').door.begin(refuse('closed').call())).toEqual({ ok: false, reason: 'denied' })
+    expect(await refuse('unavailable').door.begin(refuse('unavailable').call())).toEqual({ ok: false, reason: 'unavailable' })
+  })
+
+  it('begins nothing for a send whose end was already called, and the gate\'s grant refuses one that ends before it is asked', async () => {
+    const w = setup()
+    const ends = new AbortController()
+    ends.abort()
+    expect(await w.door.begin(w.call({ ends: ends.signal }))).toEqual({ ok: false, reason: 'denied' })
+    expect(w.requests.beginInternal).not.toHaveBeenCalled()
+  })
+})
+
+describe('the end of a send', () => {
+  it('settles `ended` with the transaction once the gate\'s record is paid, reading the record from the wallet page\'s own origin', async () => {
+    const w = setup({ statuses: [{ status: 'asking' }, { status: 'paying' }, { status: 'paid', receipt: { accepted: 0, txid: '0xabc' } }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error('refused')
+    expect(await began.ended).toEqual({ status: 'paid', txid: '0xabc' })
+    expect(w.statusCalls.map((call) => call.origin)).toEqual([OWN_SEND_ORIGIN, OWN_SEND_ORIGIN, OWN_SEND_ORIGIN])
+    expect(w.statusCalls.map((call) => call.since)).toEqual([undefined, 'asking', 'paying'])
+  })
+
+  it('settles `ended` denied when the gate\'s record was denied, and failed when it failed', async () => {
+    for (const status of ['denied', 'failed']) {
+      const w = setup({ statuses: [{ status }] })
+      const began = await w.door.begin(w.call())
+      if (!began.ok) throw new Error('refused')
+      expect(await began.ended).toEqual({ status })
+    }
+  })
+
+  it('never reads a paid record with no transaction as a payment', async () => {
+    const w = setup({ statuses: [{ status: 'paid', receipt: { accepted: 0 } }] })
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error('refused')
+    expect(await began.ended).toEqual({ status: 'failed' })
+  })
+
+  it('settles `ended` failed, never rejected and never paid, when the record cannot be read', async () => {
+    const w = setup()
+    ;(w.requests.status as unknown as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('boom'))
+    const began = await w.door.begin(w.call())
+    if (!began.ok) throw new Error('refused')
+    expect(await began.ended).toEqual({ status: 'failed' })
+  })
+
+  it('answers status for an id nobody issued as the gate does: denied', async () => {
+    const w = setup({ statuses: [{ status: 'denied' }] })
+    expect(await w.door.status('pay_unknown')).toEqual({ status: 'denied' })
+  })
+})
