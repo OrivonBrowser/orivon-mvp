@@ -6,13 +6,17 @@
 // when records.js sets `fixtureHold`, until the spec calls `window.releaseSlow()` with the host seam's `call`. With `fixtureSerial` the resolver answers one
 // call at a time, in the order the calls arrived. The names asked, in the order they arrived, and the keys of the context each call was handed are kept,
 // for a spec to read with the same seam. NAMES_PAY_0_1 defines payTo: the account a name is paid to on a coin comes from `fixtureAccounts` (name -> { coin type -> text }),
-// null for a name or a coin the table lacks, and the text is written as the table has it, whatever form that is. The (name, coin type) pairs it was asked are kept.
+// null for a name or a coin the table lacks, and the text is written as the table has it, whatever form that is. The (name, coin type) pairs it was asked are kept, and so are
+// the keys of the context of each payTo call. A spec replaces the table while the page runs with `window.setFixtureAccounts(next)`; a payTo of a `slow-` name waits as a
+// `resolve` of one does, and `window.holdSlow()` closes the gate again after a `releaseSlow()`, so one call can be let through and the next held.
 const NAME = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/
 
 const table = window.fixtureRecords ?? {}
 const codes = window.fixtureCodes ?? ['NAMES_0_1']
 const claim = window.fixtureClaim ?? { by: 'Fixture names', proven: false }
-const accounts = window.fixtureAccounts ?? {}
+let accounts = window.fixtureAccounts ?? {}
+/** Replaces the accounts table, whole: what `payTo` answers from the next call on. */
+window.setFixtureAccounts = (next) => { accounts = next ?? {}; return true }
 const ADDRESS = /^(ipfs:\/\/[a-z2-7]{40,}|ipns:\/\/[a-z0-9]{30,}|bzz:\/\/[0-9a-f]{64})$/
 /** What the resolver was asked, for a spec to read with the host seam's `call`. */
 const asked = []
@@ -26,8 +30,16 @@ window.askedPayments = () => payments
 const delayMs = window.fixtureDelayMs ?? 0
 /** Open from the start unless a spec holds the slow names. */
 let release = () => {}
-const gate = window.fixtureHold === true ? new Promise((open) => { release = open }) : Promise.resolve()
+let held = false
+let gate = Promise.resolve()
+const hold = () => {
+  held = true
+  gate = new Promise((open) => { release = () => { held = false; open() } })
+}
+if (window.fixtureHold === true) hold()
 window.releaseSlow = () => { release(); return true }
+/** Closes the gate of the slow names again once it is open: a call that arrives from now on waits for the next `releaseSlow`. */
+window.holdSlow = () => { if (!held) hold(); return true }
 /** The end of the call that is being answered, for a resolver that answers one at a time. */
 let turn = Promise.resolve()
 
@@ -46,11 +58,15 @@ const resolve = async (context, name) => {
   return await mine
 }
 
+/** A name that starts with `slow-` waits for its delay and the gate; any other name does not wait. */
+const waitIfSlow = async (lowered) => {
+  if (!lowered.startsWith('slow-')) return
+  if (delayMs > 0) await new Promise((resolve) => { setTimeout(resolve, delayMs) })
+  await gate
+}
+
 const answer = async (lowered) => {
-  if (lowered.startsWith('slow-')) {
-    if (delayMs > 0) await new Promise((resolve) => { setTimeout(resolve, delayMs) })
-    await gate
-  }
+  await waitIfSlow(lowered)
   const found = table[lowered]
   return {
     ownerDefault: found?.ownerDefault ?? null,
@@ -64,12 +80,14 @@ const setRecord = (_context, name, recordType, value) => {
   throw refuse('unavailable', 'this resolver changes no name')
 }
 
-const payTo = async (_context, name, coinType) => {
+const payTo = async (context, name, coinType) => {
   if (!isName(name) || !Number.isInteger(coinType)) throw refuse('invalid', 'not a name or a coin')
   const lowered = name.toLowerCase()
   payments.push({ name: lowered, coinType })
-  const held = Object.hasOwn(accounts, lowered) && Object.hasOwn(accounts[lowered], String(coinType)) ? accounts[lowered][String(coinType)] : null
-  return { recipient: held, provenance: { ...claim } }
+  contexts.push({ name: lowered, keys: Object.keys(context).sort() })
+  await waitIfSlow(lowered)
+  const account = Object.hasOwn(accounts, lowered) && Object.hasOwn(accounts[lowered], String(coinType)) ? accounts[lowered][String(coinType)] : null
+  return { recipient: account, provenance: { ...claim } }
 }
 
 const functionsOf = (code) => code === 'NAMES_0_2' ? { resolve, setRecord } : code === 'NAMES_PAY_0_1' ? { payTo } : { resolve }
