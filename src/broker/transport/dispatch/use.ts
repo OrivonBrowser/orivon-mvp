@@ -33,15 +33,15 @@ export async function dispatchUse (
   switch (method) {
     case 'use.request': {
       if (!isUseRequestParams(payload)) throw fail('invalid', 'use.request requires { codes: string[], groups?: string[] }')
-      return await request(broker, origin, payload, ctx, event.senderFrame, caller, abandoned)
+      return await logged(origin, method, payload.codes.map(named).join(','), [abandoned, cancelled], async () => await request(broker, origin, payload, ctx, event.senderFrame, caller, abandoned))
     }
     case 'use.call': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.call requires { code: string, fn: string, args: unknown[] }')
-      return await call(broker, origin, payload, ctx, abandoned, cancelled, caller, event.sender.id)
+      return await logged(origin, method, askedOf(payload), [abandoned, cancelled], async () => await call(broker, origin, payload, ctx, abandoned, cancelled, caller, event.sender.id))
     }
     case 'use.stream': {
       if (!isUseCallParams(payload)) throw fail('invalid', 'use.stream requires { code: string, fn: string, args: unknown[] }')
-      return await openStream(broker, origin, requestId, payload, ctx, abandoned, cancelled, caller, event.senderFrame, event.sender.id)
+      return await logged(origin, method, askedOf(payload), [abandoned, cancelled], async () => await openStream(broker, origin, requestId, payload, ctx, abandoned, cancelled, caller, event.senderFrame, event.sender.id))
     }
     case 'use.next': {
       if (!isUseNextParams(payload)) throw fail('invalid', 'use.next requires { requestId: string }')
@@ -58,6 +58,31 @@ export async function dispatchUse (
       const unrouted: never = method
       throw fail('internal', `unrouted use control method: ${unrouted as string}`)
     }
+  }
+}
+
+/** The most of a code or a function name, and of an error's message, that a log line carries. */
+const LOGGED_NAME = 64
+const LOGGED_MESSAGE = 300
+const clipped = (text: string, most: number): string => text.length > most ? `${text.slice(0, most)}...` : text
+const named = (text: string): string => clipped(text, LOGGED_NAME)
+const askedOf = (params: UseCallParams): string => `${named(params.code)}.${named(params.fn)}`
+
+/**
+ * Runs one `use.request`, `use.call` or `use.stream` of a page. When it fails, main's log gets one line naming the origin, the method, what was asked
+ * and the error, so a report of a call that failed can say which one and why; nothing the page passed beyond the names, and no result. A failure of a
+ * request the page withdrew or ran out of time on (`ends`) is not written, and the error goes on unchanged.
+ */
+async function logged<T> (origin: string, method: UseControlMethod, asked: string, ends: ReadonlyArray<AbortSignal | undefined>, work: () => Promise<T>): Promise<T> {
+  try {
+    return await work()
+  } catch (error) {
+    if (!ends.some((signal) => signal?.aborted === true)) {
+      const code = isOrivonErrorLike(error) ? error.code : 'internal'
+      const message = error instanceof Error ? error.message.replace(/[\p{Cc}\s]+/gu, ' ') : 'not an error'
+      console.error(`[use] ${origin} ${method} ${asked} failed: ${code}: ${clipped(message, LOGGED_MESSAGE)}`)
+    }
+    throw error
   }
 }
 

@@ -184,7 +184,7 @@ content are not covered.
 
 **An address in a log line is cut to its scheme and the kind of its site, in the report only.** Electron, Node and Orivon's own code print
 addresses through the console: a failed or refused load is `electron: Failed to load URL: <the page's whole address> with error: ERR_...`, which
-Node writes with `console.error`, and the loader, the first visit and the verifier name the origin of a site or an app. They reach the ring, and
+Node writes with `console.error`, and the loader, the first visit, the verifier and a failed `use` call (`[use] <origin> use.call <code>.<fn> failed: <error code>: <message>`, never an argument) name the origin of a site or an app. They reach the ring, and
 the log box is ticked when the form opens while the page address is not, so a line is not allowed to say which page the person was on.
 [`address-redact.ts`](address-redact.ts) turns every `scheme://` address in a log line into the scheme, a `••••` for the site's name with the last
 label of a domain name kept (`https://••••.org/••••`, `http://••••.onion/••••`, `ipfs://••••`, `file:///••••`) and `/••••` when anything follows the site:
