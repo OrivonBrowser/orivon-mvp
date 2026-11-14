@@ -23,7 +23,7 @@ export interface ConnectedReport {
 }
 
 export interface PinnedEndpoint {
-  /** What the caller's session takes: every scheme to this endpoint, the names the verifier serves bypassed. */
+  /** What the caller's session takes: every scheme to this endpoint, and no exception: nothing is sent past it. */
   readonly config: SystemProxyConfig
   /** What a proxy challenge from this endpoint's own port is answered with, and undefined for a challenge from anywhere else. */
   readonly credentials: RouteChallengeSource

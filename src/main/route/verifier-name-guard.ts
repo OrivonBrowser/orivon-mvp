@@ -81,7 +81,7 @@ export function setRelayAnswer (answer: (() => string | undefined) | undefined):
   relayAnswer = answer
 }
 
-/** Called once at start by whoever runs the bridge: `answer` is what a session's proxy question gives while the session is set to the bridge, Orivon's own listener, which hands a name on the integration path to the name chain and refuses every other name the verifier serves. Undefined while there is no bridge. */
+/** Called once at start by whoever runs the bridge: `answer` is what a session's proxy question gives while the session is set to the bridge, Orivon's own listener, which hands a name on the integration path to the name chain. Undefined while there is no bridge. */
 export function setBridgeAnswer (answer: (() => string | undefined) | undefined): void {
   bridgeAnswer = answer
 }
@@ -122,7 +122,7 @@ export interface VerifierNameGuard {
   readonly settled?: () => Promise<void>
   /** Moves whenever the session's proxy begins or ends being set; an answer asked across a move is asked again. */
   readonly epoch?: () => number
-  /** The hosts that may be asked for over plain `http:` or `ws:`: this run's developer names when left out. */
+  /** The hosts that may be asked for over plain `http:` or `ws:`, and may be answered `DIRECT`, a lookup on this computer that a developer name's resolver rule carries: this run's developer names when left out. */
   readonly allowsPlain?: (host: string) => boolean
   readonly note?: (url: string, refusal: NameRefusal) => void
 }
@@ -151,7 +151,7 @@ async function refusalFor (guard: VerifierNameGuard, url: string): Promise<NameR
     if (guard.signedIn?.(url) === true) return SIGN_IN
     if (guard.runsSystemCode?.() === true) return UNASKED
     const answer = await guard.ask(url)
-    if (guard.epoch?.() === epoch) return refusalOfAnswer(answer, hostOf(url))
+    if (guard.epoch?.() === epoch) return refusalOfAnswer(answer, hostOf(url), guard.allowsPlain)
   }
   return { kind: 'unsure' }
 }

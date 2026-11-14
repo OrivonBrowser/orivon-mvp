@@ -37,13 +37,15 @@ export function targetsVerifiedHost (url: string): boolean {
 }
 
 /**
- * Only a request whose host the verifier serves (`ProtocolAddresses.servedByVerifier`): the shell serves an app at no other host (`shell-serves.ts`), so these are the only responses whose mark of the
- * shell's answer means anything, and a server the chain answered with an address could write that mark itself.
+ * Only a request whose host is a name of the verifier that no front answered with an address or for the engine (`ProtocolAddresses.namesOfTheVerifier` and `servedByVerifier`): the shell serves
+ * an app at no other host (`shell-serves.ts`), so these are the only responses whose mark of the shell's answer means anything, and a server the chain answered with an address could write that
+ * mark itself. An ordinary domain a resolver was put above the engine for is no such name.
  */
 export function targetsShellServedHost (url: string): boolean {
   if (!url.startsWith('https://')) return false
   try {
-    return BUILTIN_ADDRESSES.servedByVerifier(new URL(url).hostname)
+    const { hostname } = new URL(url)
+    return BUILTIN_ADDRESSES.namesOfTheVerifier(hostname) && BUILTIN_ADDRESSES.servedByVerifier(hostname)
   } catch {
     return false
   }

@@ -56,7 +56,7 @@ import { kindOfProfile, profilePartition, profilePartitionFor } from './site-par
 import { tabChoiceOfContents, tabKindShowing } from './tab-tunnel.js'
 import type { SiteSession } from './site-sessions.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { devEthNames } from '../dev/eth-resolver.js'
+import { devEthNames, isDevEthName } from '../dev/eth-resolver.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { createNameFeed } from './proxy-mirror/name-feed.js'
 import { frontAnswerOf } from './proxy-mirror/name-test.js'
@@ -199,9 +199,9 @@ export const routeSubsystem: Subsystem = {
     // Every session guards its own main frame: a website that belongs in another session, or a routed one in a session that is not tunnelled, is never loaded there.
     let isTemporary: (target: object) => boolean = () => false
     const guarded = new WeakSet<Session>()
-    // A session that follows the computer holds a name on the integration path that its script does not send to the name front, before any lookup; a name under a namespace claimed since launch is held for a restart in every session.
+    // A session that follows the computer holds a name on the integration path that its script does not send to the name front, before any lookup.
     const signInHold = createSignInHold({ status: () => proxyMirror?.status() ?? { reason: 'starting' }, pathOf: (host) => NAME_ROUTER.pathOf(host) })
-    const holdGuard = createNameHoldGuard<Session>(createNameFence({ pathOf: (host) => NAME_ROUTER.pathOf(host), tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config), isBridge: (config) => proxyMirror?.isBridge(config) === true, isRelay: (config) => nameRelay?.carries(config) === true, signedIn: signInHold.standing }), webRequestOwnerFor)
+    const holdGuard = createNameHoldGuard<Session>(createNameFence({ pathOf: (host) => NAME_ROUTER.pathOf(host), developerHost: isDevEthName, tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config), isBridge: (config) => proxyMirror?.isBridge(config) === true, isRelay: (config) => nameRelay?.carries(config) === true, signedIn: signInHold.standing }), webRequestOwnerFor)
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
       guarded.add(target)
@@ -260,7 +260,7 @@ export const routeSubsystem: Subsystem = {
     setMirrorStatusSource(() => ({ ...proxyMirror?.status() as MirrorStatus, sessions: routes.controller.sessionKinds(), bridge: integrationFronts.bridgeReading() }))
     // A name the front carries is the front's own listener, not a proxy that would see it; the guard for names the verifier serves accepts exactly that answer.
     setNameFrontAnswer(() => { const port = integrationFronts.nameFront()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
-    // The same for a session set to the bridge, which hands a name on the integration path to the name chain and refuses every other name the verifier serves.
+    // The same for a session set to the bridge, which hands a name on the integration path to the name chain.
     setBridgeAnswer(() => { const port = integrationFronts.bridge()?.port; return port === undefined ? undefined : frontAnswerOf(port) })
     // And for a session set to the name relay's listener, which opens a host on the integration path through the same opener.
     setRelayAnswer(() => { const port = nameRelay?.port(); return port === undefined ? undefined : frontAnswerOf(port) })

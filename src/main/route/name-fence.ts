@@ -15,6 +15,8 @@ export interface NameFenceDeps {
   readonly pathOf: (host: string) => NamePath
   /** How the controller describes a session: undefined for one that follows the system, else the tunnel it is on (`RouteController.tunnelOf`). */
   readonly tunnelOf: (target: object) => unknown
+  /** Whether `host` is a developer name, which the launch rules map to loopback and the session's script answers `DIRECT`: the verifier-name guard carries it, so no hold is placed on it here. */
+  readonly developerHost?: (host: string) => boolean
   /** The routing a config was composed under when it is a script of Orivon's own and that very object; undefined for any other config. */
   readonly routingOf: (config: SystemProxyConfig) => NameRouting | undefined
   /** Whether a config points a session at the name relay's listener, which opens a host on the integration path through the integration opener as the name front does. */
@@ -28,7 +30,7 @@ export interface NameFenceDeps {
 /**
  * The hold on a request for `host` in `target`, or undefined when the session carries it or it is none this fence holds.
  * A session that follows the computer, or may (its proxy is being set, or a set ran past the wait for it), holds a name on the
- * integration path unless the script it was last set to sends the name to the name front, or it was last set to
+ * integration path, a developer name aside, unless the script it was last set to sends the name to the name front, or it was last set to
  * the bridge or the name relay. A session on a tunnel is carried by its front for the rest.
  */
 export function createNameFence (deps: NameFenceDeps): (target: object, host: string) => Hold | undefined {
@@ -44,7 +46,7 @@ export function createNameFence (deps: NameFenceDeps): (target: object, host: st
   return (target, host) => {
     const changing = proxySetInFlight(target) || proxySetOverran(target)
     if (!changing && deps.tunnelOf(target) !== undefined) return undefined
-    if (deps.pathOf(host) !== 'integration') return undefined
+    if (deps.pathOf(host) !== 'integration' || deps.developerHost?.(host) === true) return undefined
     const config = changing ? undefined : lastProxyConfig<SystemProxyConfig>(target)
     if (config !== undefined && (deps.isBridge?.(config) === true || deps.isRelay?.(config) === true)) return undefined
     const routing = config === undefined ? undefined : deps.routingOf(config)
