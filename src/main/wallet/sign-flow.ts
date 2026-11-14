@@ -19,7 +19,7 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
 import { rateOperationFully } from './operation-rating.js'
@@ -46,6 +46,9 @@ export interface SignFlowDeps {
   readonly now: () => number
 }
 
+/** The last question a send asks before its key is used: the words the sheet shows when the call must stop, or nothing when it may go on. */
+export type Recheck = (signal: AbortSignal) => Promise<string | undefined>
+
 export interface Common {
   readonly session: Session
   readonly context: ProviderContext
@@ -68,6 +71,10 @@ export interface SignJob extends Common {
   readonly rows?: readonly ConfirmRow[]
   /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
   readonly notes?: readonly ConfirmRow[]
+  /** Cautions the shell adds, drawn as caution chips after any danger chip: what only the shell knows and the bytes do not say. */
+  readonly cautions?: readonly string[]
+  /** Asked after the person's last Confirm and the key check, and before the key is used; words from it stop the call, `denied`. */
+  readonly recheck?: Recheck
 }
 
 export interface CipherJob extends Common {
@@ -106,6 +113,22 @@ export interface Work<T> {
   readonly entry: LogHeader | readonly LogHeader[]
   /** What the Account does once the person confirmed. */
   readonly act: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: AccountRefusal }>
+  /** Asked once after Confirm and the key check, before `act`. */
+  readonly recheck?: Recheck
+}
+
+const RECHECK_FAILED = 'Orivon could not check this send again, so nothing was sent. Try again.'
+
+/** What `recheck` says, a failure of the question itself being words as well; a call that ended meanwhile signs nothing. */
+async function askedAgain (recheck: Recheck, context: ProviderContext): Promise<string | undefined> {
+  let words: string | undefined
+  try {
+    words = await recheck(context.signal)
+  } catch {
+    words = RECHECK_FAILED
+  }
+  mustBeWanted(context)
+  return words
 }
 
 /** Asks, and acts on Confirm alone, as long as the call is still wanted at each step. */
@@ -139,6 +162,12 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
       throw fail('unavailable', 'no provider can answer this call now')
     }
     if (held !== 'same') throw fail('unavailable', 'no provider can answer this call now')
+    const words = work.recheck === undefined ? undefined : await askedAgain(work.recheck, context)
+    if (words !== undefined) {
+      record('failed')
+      await sheet.failed(words)
+      throw fail('denied', 'the send no longer holds what the person confirmed')
+    }
     // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.
     mustBeWanted(context)
     const result = await work.act()
@@ -188,13 +217,13 @@ export interface RequestReading {
 }
 
 /** Reads a prepared request from its own bytes: the decoder, the screening and the contract's score, each falling back as it must when it cannot answer. */
-export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'unreadable' | 'rows' | 'notes'>): Promise<RequestReading> {
+export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'unreadable' | 'rows' | 'notes' | 'cautions'>): Promise<RequestReading> {
   const { session, context, request } = job
   const outcome = await deps.decode(job.code, request.payload, job.btc, job.eth)
   mustBeWanted(context)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
   const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
-  const asRead = withNotes(withRows(read, job.rows ?? []), job.notes ?? [])
+  const asRead = withNotes(withRows(withCautions(read, job.cautions ?? []), job.rows ?? []), job.notes ?? [])
   const rating = await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = outcome.ok && screening.call !== undefined && screening.contract !== undefined
@@ -221,6 +250,7 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     spec,
     place,
     entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline },
+    ...(job.recheck === undefined ? {} : { recheck: job.recheck }),
     act: async () => {
       const result = await session.account.accountOperate(session.address.accountId, request, { serving: context })
       return result.ok ? { ok: true, value: result.signature } : result
