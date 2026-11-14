@@ -4,7 +4,7 @@
 // name, where Docker or /dev/uhid is missing; ORIVON_REQUIRE_SPECULOS=1 turns the skip into a failure.
 import { open } from 'node:fs/promises'
 import { afterEach, expect, it } from 'vitest'
-import { plugEmulatedNanoX, speculosAvailable } from '../speculos.ts'
+import { NANO_STOP_MS, plugEmulatedNanoX, speculosAvailable } from '../speculos.ts'
 import type { EmulatedNanoX } from '../speculos.ts'
 
 const availability = await speculosAvailable()
@@ -15,7 +15,7 @@ const name = (text: string): string => availability === true ? text : `skipped: 
 const plugged: EmulatedNanoX[] = []
 afterEach(async () => {
   for (const nano of plugged.splice(0)) await nano.stop().catch(() => {})
-})
+}, NANO_STOP_MS)
 
 const CHANNEL = 0x1234
 const TIMEOUT_MS = 10_000

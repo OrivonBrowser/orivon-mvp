@@ -5,8 +5,10 @@ import { isOrivonErrorLike } from '../../broker/errors.js'
 import type { CompatTools, CompatHandler, CompatWaiter } from '../../broker/transport/control-ctx.js'
 import type { CompatReply } from '../../broker/transport/compat-validation.js'
 import {
-  ProviderRpcError, errorOfOrivon, hexOfBytes, internalError, isAddress, permissionsOf, planRequest, readResult, sameAddress, unauthorized, userRejected
+  ProviderRpcError, duplicateCallsId, errorOfOrivon, hexOfBytes, internalError, isAddress, permissionsOf, planRequest, sameAddress, unauthorized, unknownCallsId, unsupportedMethod, userRejected
 } from '../../wallet/compat/eip1193.js'
+import { readResult } from '../../wallet/compat/eip1193-reads.js'
+import { callsIdOf, callsStatusOf, includedSteps, seriesIdOf } from '../../wallet/compat/eip5792.js'
 import type { EthereumPlan } from '../../wallet/compat/eip1193.js'
 import { pageLimitWords } from '../standards/page-words.js'
 import type { CompatEvents } from './compat-events.js'
@@ -22,8 +24,12 @@ const READS = 'ETH_NET_0_1_READONLY'
 const CONNECT: readonly Row[] = [[ACCOUNTS, 'addresses'], [READS, 'read']]
 const SIGN: readonly Row[] = [[ACCOUNTS, 'sign']]
 const SEND: readonly Row[] = [[ACCOUNTS, 'sign'], [NETWORK, 'broadcast']]
+/** What a batch of calls (`wallet_sendCalls`) asks at the call that sends it: the browser signs and sends the series itself, so no row of the network is asked. */
+const SERIES: readonly Row[] = [[ACCOUNTS, 'series']]
 /** Every row this shim asks for, so a revoke leaves nothing behind. */
-const ALL: readonly Row[] = [...CONNECT, ...SEND]
+const ALL: readonly Row[] = [...CONNECT, ...SEND, ...SERIES]
+/** Batches an origin may name with an id of its own at one time: more than the browser keeps records for, so a forgotten one is dropped and the list stays small. */
+const MAX_NAMED = 64
 /** What a connect asks, as the codes and groups of its one question: a notice in its place is answered and remembered as that question would be. */
 const CONNECT_CODES = [...new Set(CONNECT.map(([code]) => code))]
 const CONNECT_GROUPS = [...new Set(CONNECT.map(([, group]) => group))]
@@ -112,6 +118,9 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
   // A tab that asks to connect while its own connect is open joins it, and is answered when it is, so a page cannot read from the
   // timing or the count of its requests whether a notice or a question is on screen.
   const connecting = new Map<unknown, Map<string, Promise<readonly string[]>>>()
+  // The ids a site chose for its batches, by origin: each stands for the id the browser gave the series. A site is told only of what it asked for, and a series is read back through
+  // `seriesStatus`, which answers its owner alone, so an id of another origin names nothing here.
+  const named = new Map<string, Map<string, string>>()
 
   /** Asks for the rows not held yet, in one question, and refuses unless every one is held afterwards. */
   async function needs (tools: CompatTools, rows: readonly Row[]): Promise<void> {
@@ -198,6 +207,74 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
     return hash
   }
 
+  async function reading (tools: CompatTools, plan: Extract<EthereumPlan, { kind: 'read' }>): Promise<unknown> {
+    // Both rows the connect asked for, and neither asked again here: a read never starts a question.
+    if (!isConnected(tools) || !tools.holds(READS, 'read')) throw unauthorized()
+    try {
+      return readResult(plan.shape, await tools.call(READS, plan.fn, plan.args))
+    } catch (error) {
+      throw readFailure(error, plan)
+    }
+  }
+
+  /** The series an id of this origin names: one the site chose, or one the browser gave. A forgotten choice is dropped on the way. */
+  function seriesOfId (origin: string, id: string): string | undefined {
+    return named.get(origin)?.get(id) ?? seriesIdOf(id)
+  }
+
+  /** The record of the series an id names for the asking origin, or 5730: an id that names none, a site that holds no series group, a series another site owns or one forgotten. */
+  async function seriesRecord (origin: string, tools: CompatTools, id: string): Promise<unknown> {
+    const series = seriesOfId(origin, id)
+    if (series === undefined || !tools.holds(ACCOUNTS, 'series')) throw unknownCallsId()
+    let record: unknown
+    try {
+      record = await tools.call(ACCOUNTS, 'seriesStatus', [series])
+    } catch (error) {
+      if (isOrivonErrorLike(error) && (error.code === 'denied' || error.code === 'revoked')) throw unknownCallsId()
+      throw error
+    }
+    if (record === null || record === undefined) throw unknownCallsId()
+    return record
+  }
+
+  /** Whether the series an id names is still kept for this origin: a chosen id is free again once the browser forgot its series. */
+  async function inUse (origin: string, tools: CompatTools, id: string): Promise<boolean> {
+    try {
+      await seriesRecord(origin, tools, id)
+      return true
+    } catch (error) {
+      if (error instanceof ProviderRpcError && error.code === unknownCallsId().code) return false
+      throw error
+    }
+  }
+
+  async function sendCalls (plan: Extract<EthereumPlan, { kind: 'send-calls' }>, origin: string, tools: CompatTools): Promise<unknown> {
+    await addressFor(tools, plan.from)
+    if (plan.id !== undefined && tools.holds(ACCOUNTS, 'series') && await inUse(origin, tools, plan.id)) throw duplicateCallsId()
+    await needs(tools, SERIES)
+    const started = await tools.call(ACCOUNTS, 'sendSeries', [plan.series])
+    const series = typeof started === 'object' && started !== null ? (started as { id?: unknown }).id : undefined
+    if (typeof series !== 'string') throw internalError()
+    if (plan.id === undefined) return { id: callsIdOf(series) }
+    const mine = named.get(origin) ?? new Map<string, string>()
+    named.set(origin, mine)
+    mine.delete(plan.id)
+    mine.set(plan.id, series)
+    for (const old of mine.keys()) {
+      if (mine.size <= MAX_NAMED) break
+      mine.delete(old)
+    }
+    return { id: plan.id }
+  }
+
+  async function callsStatus (plan: Extract<EthereumPlan, { kind: 'calls-status' }>, origin: string, tools: CompatTools): Promise<unknown> {
+    const record = await seriesRecord(origin, tools, plan.id)
+    // A receipt is what the person's node says of a transaction the record names, read as the site's own `eth_getTransactionReceipt` would be.
+    const receipts: unknown[] = []
+    for (const { hash } of includedSteps(record)) receipts.push(await reading(tools, { kind: 'read', fn: 'getTransactionReceipt', args: [hash], shape: 'receipt' }))
+    return callsStatusOf(plan.id, record, receipts)
+  }
+
   async function carryOut (plan: EthereumPlan, origin: string, tools: CompatTools): Promise<unknown> {
     switch (plan.kind) {
       case 'value': return plan.value
@@ -208,15 +285,7 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
         if (tools.caller.id !== undefined && tools.caller.stillOn(origin)) deps.events?.told(tools.caller.id, origin, addresses)
         return plan.answer === 'accounts' ? [...addresses] : permissionsOf(origin, addresses)
       }
-      case 'read': {
-        // Both rows the connect asked for, and neither asked again here: a read never starts a question.
-        if (!isConnected(tools) || !tools.holds(READS, 'read')) throw unauthorized()
-        try {
-          return readResult(plan.shape, await tools.call(READS, plan.fn, plan.args))
-        } catch (error) {
-          throw readFailure(error, plan)
-        }
-      }
+      case 'read': return await reading(tools, plan)
       case 'revoke': {
         const took = ALL.map(([code, group]) => tools.revoke(code, group)).some(Boolean)
         // An origin that held nothing leaves no mark: a page with no grant cannot make the wallet write state.
@@ -244,6 +313,15 @@ export function createEthereumCompat (deps: EthereumCompatDeps): CompatHandler {
         }
         return await broadcast(tools, from, raw)
       }
+      case 'capabilities':
+        await addressFor(tools, plan.address)
+        return plan.result
+      case 'send-calls': return await sendCalls(plan, origin, tools)
+      case 'calls-status': return await callsStatus(plan, origin, tools)
+      case 'show-calls':
+        // The wallet has no place a page can open to show a batch: the batch is known, or 5730, and the method is named and refused.
+        await seriesRecord(origin, tools, plan.id)
+        throw unsupportedMethod()
     }
   }
 

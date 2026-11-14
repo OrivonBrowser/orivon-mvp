@@ -27,7 +27,8 @@ A new official standard, `NAMES_PAY_0_1`, of kind `name-resolution` and keyed by
   The zero EVM address reads as `null`. Any other value ends the call `invalid`. Only the letter case is corrected.
 - **Null.** `null` means the name holds no account for that coin, and nothing fills it: not another resolver, not another coin, not another chain.
 - **One answerer.** The first resolver of the name's namespace in the person's order answers. A failure ends the call, and no other
-  resolver is asked.
+  resolver is asked. A resolver that is revoked, passed over for failing, asking, stopped or without a provider running is still the
+  first: the call ends `unavailable` at it. Only a row the person turned off is skipped.
 - **Proof.** An installed resolver's answer is never proven and is credited to its row's name. Orivon's own `.eth` answer is proven
   when the light client read it at a block it verified.
 - **Who may provide it.** A name-resolution integration lists the code in `codes` beside a code that looks names up (`NAMES_0_1`,

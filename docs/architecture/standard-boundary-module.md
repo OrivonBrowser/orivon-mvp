@@ -308,6 +308,9 @@ rated" otherwise).
   refusal ends the call as it is, with one wording per code, so what a page reads never names a provider. A
   provider is told the module's code, so a profile reaches it as the module, and is handed only how deep the
   chain is, its deadline and a signal: never the site, whom the chain serves or the code the page asked for.
+  A function a standard says is answered by one provider alone (`NAMES_PAY_0_1.payTo`) goes to the first provider of its key and
+  no other: that provider's failure, timeout or an outcome that says not to ask it ends the call as `'unavailable'` or `'timeout'`,
+  and `orivon://report` counts the call that ended there. A row of the person's list that cannot answer, because it is revoked, passed over for failing, asking, stopped or without a provider, is that first provider all the same: a stand-in answers `'unavailable'` in its place, and only a row the person turned off is skipped.
 - **Keys.** For a keyed module the router reads the routing key of the call: the namespace of a name is its last
   label in lower case with a dot before it (`.eth`), a record type is itself. Only providers that declare that key are asked; a provider with
   no declared keys serves every key.
@@ -370,6 +373,8 @@ rated" otherwise).
   breaks the shape costs that integration a strike and is counted the same way, and the walk goes on to the next
   provider. `ETH_NET_0_1.call` must also set exactly one of `data`, `revert` and
   `offchainLookup`, and `GNOSIS_NET_0_1.call` exactly one of `data` and `revert`, which the type language cannot say.
+  A function may also have an argument the router refuses before any provider is asked, and an answer it rewrites: `NAMES_PAY_0_1.payTo` refuses a coin type
+  that is no coin a name can be paid on, and writes the account in its canonical text or refuses it `'invalid'` (`src/main/standards/call-rules.ts`).
 - **The status line.** Each routed call is listed by the call tracker from its start to its end, with whom it
   serves and the module's wait words. A wait the router does not see, such as the verifier host's, is recorded
   from outside and dropped on its own after the longest call a page may make.
@@ -491,7 +496,7 @@ answer when the name holds no account for the coin, and nothing fills it from an
 ## Built-in providers
 
 The browser ships five ordinary providers (the person orders them like any other): the chosen Web3 Score
-provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, the
+provider for `WEB3_SCORE_0_1`, the Ethereum light client for `ETH_NET_0_1`, the ENS resolver for `NAMES_0_1`, `NAMES_0_2` and `NAMES_PAY_0_1`, the
 IPFS node for `IPFS_0_1` and the Swarm node for `SWARM_0_1`. It also answers `CRYPTO_ACCESS_0_1` and the `fetch` group of `DATA_GATHERING_0_1` itself, with core
 providers no integration can stand in for, and `PASSWORD_0_1` over the vault Accounts, for the browser's own password code alone. Each ordinary one asks the verifier host, in the space of the caller that asked: an IPFS file a site
 adds is held in that site's own space, and a read of Ethereum from a website in a tunnel's profile leaves through

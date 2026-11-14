@@ -6,6 +6,7 @@ import { createStandardRegistry } from '../../../standards/registry.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { CANNOT_FIND_RESOLVER, CANNOT_JUDGE_RESOLVER, CANNOT_READ_OWNER, CANNOT_READ_RESOLVER, V2_RESOLVER_REFUSES_OWNER } from '../../../protocols/ens/manager-words.js'
 import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
+import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/ens/pay-to-words.js'
 import { pageUnavailableWords } from '../page-words.js'
 import { createStandardRouter } from '../standard-router.js'
 import type { CodeProvider } from '../standard-router.js'
@@ -34,8 +35,8 @@ async function told (...providers: CodeProvider[]): Promise<{ code: string, mess
 const ROUTER_WORDS = { code: 'unavailable', message: 'no provider can answer this call now' }
 
 describe('the words a page reads for a name that cannot be judged', () => {
-  it('are the six of the closed set, and nothing else', () => {
-    for (const words of [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED]) expect(pageUnavailableWords(fail('unavailable', words))).toBe(words)
+  it('are the seven of the closed set, and nothing else', () => {
+    for (const words of [CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT]) expect(pageUnavailableWords(fail('unavailable', words))).toBe(words)
     expect(pageUnavailableWords(fail('unavailable', `${CANNOT_JUDGE_RESOLVER} at 0xabc`))).toBeUndefined()
     expect(pageUnavailableWords(fail('unavailable', 'the server at https://rpc.example said no'))).toBeUndefined()
     expect(pageUnavailableWords('not an error')).toBeUndefined()
@@ -44,7 +45,7 @@ describe('the words a page reads for a name that cannot be judged', () => {
 })
 
 describe('what the router tells a page of an unavailable call', () => {
-  it.each([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED])('passes on the words %#, under the code unavailable', async (words) => {
+  it.each([CANNOT_JUDGE_RESOLVER, CANNOT_READ_RESOLVER, CANNOT_READ_OWNER, CANNOT_FIND_RESOLVER, V2_RESOLVER_REFUSES_OWNER, OFFCHAIN_NOT_FOLLOWED, RECORD_NOT_AN_ACCOUNT])('passes on the words %#, under the code unavailable', async (words) => {
     expect(await told(failing('p', fail('unavailable', words)))).toEqual({ code: 'unavailable', message: words })
   })
 
