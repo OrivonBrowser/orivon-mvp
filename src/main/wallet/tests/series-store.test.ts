@@ -9,6 +9,7 @@ import type { SendOutcome, SiteNonces } from '../site-nonces.js'
 
 const SIGNER = '0x9858effd232b4033e47d90003d41ec34ecaeda94'
 const SITE = 'https://shop.example\nhttps://shop.example'
+const SITE_ROOT = 'https://shop.example'
 const OTHER = 'https://other.example\nhttps://other.example'
 const HOUR = 60 * 60_000
 const coded = (code: string): Error => Object.assign(new Error(code), { code })
@@ -57,6 +58,7 @@ function rig (options: RigOptions = {}) {
   const read: SeriesRead = options.read ?? (async (fn) => fn === 'chainId' ? 1 : fn === 'blockNumber' ? 100 : fn === 'getTransactionCount' ? 0 : null)
   const start = (owner = SITE, count = 3, more: Partial<SeriesStart> = {}): SeriesProgress => store.start(owner, {
     chainId: 1,
+    site: owner.split('\n')[1] ?? owner,
     signer: SIGNER,
     nonces: Array.from({ length: count }, (_, at) => 7 + at),
     bytes: Array.from({ length: count }, (_, at) => Uint8Array.of(at + 1)),
@@ -417,5 +419,123 @@ describe('the receipt of a transaction, as the node answers it', () => {
     expect(await wire.receipt('0xab', new AbortController().signal)).toEqual({ status: 1, blockNumber: 3 })
     expect(asked).toEqual([['getTransactionReceipt', '0xab']])
     expect(await wire.send(Uint8Array.of(1), new AbortController().signal)).toBe('0x01')
+  })
+})
+
+describe('what the wallet popover reads of every series', () => {
+  it('lists each series with the site it works for, oldest first, however it stands, and nothing else of the site', async () => {
+    const held = holdingReceipts()
+    const { start, store, over } = rig({ wire: { receipt: held.receipt } })
+    const first = start(SITE, 2)
+    const second = start(OTHER, 1, { signer: '0x0000000000000000000000000000000000000002' })
+    await held.waiting()
+    expect(store.list().map((each) => [each.id, each.site, each.progress.state])).toEqual([[first.id, SITE_ROOT, 'sending'], [second.id, 'https://other.example', 'sending']])
+    expect(store.list()[0]?.progress.steps.map((step) => step.state)).toEqual(['sent', 'waiting'])
+    expect(store.stop(first.id)).toBe(true)
+    for (const release of held.releases) release()
+    await over(SITE, first.id)
+    expect(store.list().find((each) => each.id === first.id)).toMatchObject({ stoppedBy: 'the person', progress: { state: 'cancelled' } })
+    expect(Object.keys(store.list()[0] ?? {}).sort()).toEqual(['id', 'mineMinutes', 'progress', 'site', 'stoppedBy'])
+  })
+
+  it('says who stopped a series: the site, the person, or nobody', async () => {
+    const held = holdingReceipts()
+    const { start, store, over } = rig({ wire: { receipt: held.receipt } })
+    const bySite = start(SITE, 1)
+    await held.waiting()
+    store.cancel(SITE, bySite.id)
+    held.releases[0]?.()
+    await over(SITE, bySite.id)
+    const plain = rig()
+    const done = plain.start(SITE, 1)
+    await plain.over(SITE, done.id)
+    expect(store.list()[0]?.stoppedBy).toBe('the site')
+    expect(plain.store.list()[0]?.stoppedBy).toBeUndefined()
+  })
+
+  it('carries the wait for a block a step is given, in minutes, so that a row can say it', () => {
+    const { store, start } = rig({ sender: { mineTimeoutMs: 3 * 60_000 } })
+    start(SITE, 1)
+    expect(store.list()[0]?.mineMinutes).toBe(3)
+    expect(rig().store.list()).toEqual([])
+    store.stopAll()
+  })
+
+  it('forgets a series an hour after its end, in the list as in a status', async () => {
+    const { start, store, over, clock } = rig()
+    const { id } = start(SITE, 1)
+    await over(SITE, id)
+    expect(store.list()).toHaveLength(1)
+    clock.now += HOUR + 1
+    expect(store.list()).toEqual([])
+  })
+})
+
+describe('telling the wallet popover that a series moved', () => {
+  /** What a listener reads each time it is told: the states of the first series' steps. */
+  function watching (rigged: ReturnType<typeof rig>): { readonly seen: string[], readonly stop: () => void } {
+    const seen: string[] = []
+    const stop = rigged.store.onChange(() => { seen.push(`${rigged.store.list()[0]?.progress.state ?? 'none'}:${rigged.store.list()[0]?.progress.steps.map((step) => step.state).join(',') ?? ''}`) })
+    return { seen, stop }
+  }
+
+  it('is told when a series starts, when each of its steps is sent and mined, and when it ends, reading each time what is true then', async () => {
+    const held = holdingReceipts()
+    const rigged = rig({ wire: { receipt: held.receipt } })
+    const { seen } = watching(rigged)
+    const { id } = rigged.start(SITE, 2)
+    expect(seen).toEqual([])
+    await tick()
+    expect(seen).toContain('sending:waiting,waiting')
+    await held.waiting()
+    expect(seen).toContain('sending:sent,waiting')
+    held.releases[0]?.()
+    for (let turn = 0; turn < 100 && !seen.includes('sending:mined,sent'); turn += 1) await tick()
+    expect(seen).toContain('sending:mined,sent')
+    held.releases[1]?.()
+    await rigged.over(SITE, id)
+    await tick()
+    expect(seen.at(-1)).toBe('done:mined,mined')
+  })
+
+  it('is told once for the moves that one turn of the sender makes together, so that a failed step is read with its reason', async () => {
+    const rigged = rig({ wire: { receipt: async () => ({ ...mined(), status: 0 }) } })
+    const reasons: Array<string | null> = []
+    rigged.store.onChange(() => { reasons.push(rigged.store.list()[0]?.progress.steps.find((step) => step.state === 'failed')?.reason ?? null) })
+    await rigged.over(SITE, rigged.start(SITE, 2).id)
+    await tick()
+    expect(reasons.filter((reason) => reason !== null).every((reason) => reason === 'reverted')).toBe(true)
+    expect(reasons.at(-1)).toBe('reverted')
+  })
+
+  it('is told of a stop, which reads as stopping while a transaction is out, and again when what was out is over', async () => {
+    const held = holdingReceipts()
+    const rigged = rig({ wire: { receipt: held.receipt } })
+    const { seen } = watching(rigged)
+    const { id } = rigged.start(SITE, 3)
+    await held.waiting()
+    await tick()
+    seen.length = 0
+    rigged.store.stop(id)
+    await tick()
+    expect(seen).toEqual(['stopping:sent,skipped,skipped'])
+    held.releases[0]?.()
+    await rigged.over(SITE, id)
+    await tick()
+    expect(seen.at(-1)).toBe('cancelled:mined,skipped,skipped')
+  })
+
+  it('stops telling a listener that was removed, and goes on after a listener that throws', async () => {
+    const rigged = rig()
+    const { seen, stop } = watching(rigged)
+    rigged.store.onChange(() => { throw new Error('a listener that fails') })
+    const later: number[] = []
+    rigged.store.onChange(() => { later.push(1) })
+    stop()
+    const { id } = rigged.start(SITE, 1)
+    expect((await rigged.over(SITE, id)).state).toBe('done')
+    await tick()
+    expect(seen).toEqual([])
+    expect(later.length).toBeGreaterThan(0)
   })
 })

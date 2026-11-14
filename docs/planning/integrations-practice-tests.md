@@ -11313,3 +11313,97 @@ PT-OGP-3f-4  A series goes on when the site's last page closes under a this-time
   Evidence:  `cast nonce` after each block, the answers of seriesStatus, and the screenshot of Settings after the removal
   Status:    open
 ````
+### OGP-5a Other lookups of a name resolver never leave the page the person opens without room
+
+````
+PT-OGP-5a-1  A real page that names dozens of slow names of one resolver's namespace leaves the next name the person opens loading, on Windows and macOS
+  Added:     2026-11-13, OGP-5a, branch wip/int-OGP-5a
+  Check:     That while a page of a real site embeds sixty images and frames whose names a real installed name resolver answers slowly or not at all, a tab the person opens at another name of that namespace loads within the time the resolver itself takes to answer it, and is never answered with a refusal for too many lookups; and that the slow names are still looked up, a few at a time
+  Why here:  The end-to-end spec runs one fixture resolver on one machine, with a wait it sets itself. Only a real resolver behind a real connection shows whether the room the browser keeps is enough when the resolver's own pace and the network's are not the test's, and whether the loading screen of the page the person opened reads as one load of its own and not as a wait for the others
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and a real name resolver installed for a namespace such as `.orv` (the Name Resolution list in orivon://settings/integrations). A page, served from a name of that namespace or of `.eth`, whose HTML holds at least sixty `<img>` elements whose `src` are `https://<n>.<namespace>/x.png` for names that do not exist, so each lookup waits for the resolver's own answer
+  Steps:     1. Open the page and wait until its first images are asking. 2. In a new tab, type a name of the same namespace that the resolver knows and press Enter, timing it by a clock. 3. Read the loading screen of that tab while it loads. 4. Open orivon://report and read the last loads in the technical details
+  Expected:  Step 2: the name loads in about the time it takes with no other page open, not after the sixty names have each been answered. Step 3: the screen lists the name's own steps, and none says it waits for a free place. Step 4: no load lists a refusal for too many lookups, and the sixty lookups are listed as loads that ended with the resolver's answer, or with the time they were allowed
+  Failure:   A name that loads only after the page's names have been answered or have run out of time, a load that ends "too many calls" or "could not be verified within 45 s", a screen that waits for a place, a report that lists the page lane or any word that tells the resolver which lookup was the person's
+  Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the text of the last loads in the report
+  Status:    open
+````
+### OGP-5b A page-hosted integration gets the page the person opens before the other calls waiting for it
+
+````
+PT-OGP-5b-1  A real name resolver that answers one lookup at a time serves a name the person opens before the lookups a site made and still waits for, on Windows and macOS
+  Added:     2026-11-13, OGP-5b, branch wip/int-OGP-5b
+  Check:     That while a real name resolver that answers one lookup at a time is busy with the lookups of a site the person let use names, a tab the person opens at another name of the resolver's namespace is answered after at most the few lookups the resolver already holds, not after every lookup the site made; and that every lookup of the site is still answered in the end
+  Why here:  The end-to-end spec holds the resolver's answers itself and reads the order the calls arrived in. Only a real resolver behind a real connection shows how long the wait for the few calls it holds is when its own pace is not the test's, and whether the loading screen of the opened name reads as one load of its own
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, and a real name resolver installed for a namespace such as `.orv` (the Name Resolution list in orivon://settings/integrations). A Web3site the person lets use names (NAMES_0_1) whose page, on a button, looks up forty names of that namespace that do not exist and shows how many were answered
+  Steps:     1. Open the site, press Allow on this site when it asks to look up names, and press the button. 2. At once, in a new tab, type a name of the same namespace that the resolver knows and press Enter, timing it by a clock. 3. Read the loading screen of that tab. 4. Go back to the site's tab and wait until it shows how many lookups were answered
+  Expected:  Step 2: the name loads after the resolver has answered the few lookups it already held, within a small multiple of the time it needs for one, and not after all forty. Step 3: the screen lists the name's own steps and none says it waits for a place. Step 4: all forty lookups are answered, the last ones after the name has loaded
+  Failure:   A name that loads only after the forty lookups have been answered, a lookup of the site that is never answered or ends "too many calls", a screen that waits for a place, a word anywhere that tells the resolver which lookup was the person's
+  Evidence:  The clock reading of step 2, a screenshot of the loading screen of step 3 and the count of step 4
+  Status:    open
+````
+### OGP-2d An integration's declared contracts are checked at install: a forged one refuses the install, and the question says what it reads
+
+````
+PT-OGP-2d-1  A resolver that declares a real contract is added after the browser's own Ethereum node bore its code out, and one wrong digit in the code hash refuses the install, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a name resolver whose declaration lists a deployed Ethereum contract (its address, the hash of the code the address holds and the functions it names) installs after one question that says it reads calls to that contract, and that the same declaration with a single digit of the code hash changed refuses the whole install in words that say the code is not the code it names
+  Why here:  The specs answer from a fixture node whose answers are never proven, so they show the contracts installed unchecked and never a match against a chain. Only the browser's own light client on a real connection shows that the code of a real address is read, hashed and compared, and that a read it could not prove is never taken as a match
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable, with the Ethereum network on its built-in light client. A site that offers a name resolver for an ending of its own whose declaration lists one deployed contract of Ethereum mainnet: its address, `codeHash` the keccak-256 of the code a block explorer shows for it, and two functions whose signatures are in that code. A second copy of the site whose only difference is one digit of `codeHash`
+  Steps:     1. Open the first site and read the install question before pressing Add to browser. 2. Press Add to browser, then open the integration in orivon://settings/integrations and read its page. 3. Remove the integration. 4. Open the second site and read what the browser says
+  Expected:  Step 1: a row that reads "Reads calls to 1 contract on Ethereum for <ending> names, once your Web3 Score providers check it", marked Required and low risk. Step 2: the integration is added and its page lists the same row. Step 4: no question and nothing added, and a message that the resolver was not added, naming the contract by its shortened address and saying its code is not the code it names
+  Failure:   A question without the row; an install of the second site; a message that names no contract or no reason; an install of the first site that refuses; a refusal that arrives only after the light client has taken longer than a minute
+  Evidence:  A screenshot of the question, of the integration's page and of the message, with the lines of the log that name the reads, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-2  A resolver whose contracts cannot be read is added unchecked with the same question, and the browser says so once in its log, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That when the browser's own Ethereum node cannot answer in time (its connection blocked), a resolver that declares an honest contract is still added, with the same question as when the node answers, and that the log says in one line that the contracts were installed unchecked
+  Why here:  The spec's node is a stub that fails at once. Only a real node whose peers are blocked by the system's firewall shows how long the install waits before it goes on, and that nothing of what was unread counts as a match or as a refusal
+  Setup:     The first site of PT-OGP-2d-1 and a system firewall rule that blocks the browser's Ethereum light client traffic (or the computer's internet with the site already fetched from a kept copy)
+  Steps:     1. Open the site and note the time. 2. Read the install question and press Add to browser. 3. Note the time the integration was added and read the log lines of the install
+  Expected:  Step 2: the question has the row for the contracts, as in PT-OGP-2d-1. Step 3: the integration is added within about twelve seconds of pressing the button, and the log holds one line that says one of one declared contracts was installed unchecked, since the node gave no proven answer
+  Failure:   A refusal for code that was never read; no line in the log; more than one line; an install that waits longer than a minute; the install question changing its words because the node was out
+  Evidence:  The two clock readings, a screenshot of the question and the log lines, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2d-3  A new version that adds a contract the node does not bear out refuses the update and leaves the old version, in words about an update, on Windows and macOS
+  Added:     2026-11-13, OGP-2d, branch wip/int-OGP-2d
+  Check:     That a site whose resolver is added serves a new version that serves another ending and declares a second contract whose code hash is not the code at its address, and that the update is refused with a message that says the integration was not updated, and that the first version keeps answering its ending
+  Why here:  The update's question and its refusal are drawn in one window size on Linux, with a fixture node. Only a real window shows that the refusal reads whole where the update question would have been, and only a real node shows that the old version is untouched by a check that reads and never writes
+  Setup:     PT-OGP-2d-1 passed for the first site; the same site then publishes a version that adds a second ending and a second deployed contract of Ethereum mainnet with a wrong `codeHash`
+  Steps:     1. Open the site again, or press Check for updates on the integration's page. 2. Read the message. 3. Open the integration's page and read its endings. 4. Look up a name of the first ending
+  Expected:  Step 2: a message that says the resolver was not updated, so nothing of the site was, naming the second contract by its shortened address and saying its code is not the code it names. Step 3: the first ending only. Step 4: the name is answered as before
+  Failure:   An update question for a version the check refuses; a message that says "not added" for an update; a second ending listed on the page; the first ending no longer answering
+  Evidence:  A screenshot of the message and of the integration's page, and the answer of step 4, on each system
+  Status:    open
+````
+
+### OGP-3h The wallet popover shows a series being sent, with Stop, and how it ended
+
+````
+PT-OGP-3h-1  A series on a real node is listed at its step in the wallet popover, Stop ends it with the next transaction never sent, and the rows read whole, on Windows and macOS
+  Added:     2026-11-13, OGP-3h, branch wip/int-OGP-3h
+  Check:     That the page "Transactions in a row" of the wallet popover lists a series a site asked for at the step it is at while a real node holds its transaction, that Stop reads "stopping" until the transaction is mined and then "Stopped by you", that the node never receives the next transaction, and that every row's words and the Stop button fit the popover in the fonts of each system
+  Why here:  The specs run the popover on Linux in one window size against a chain on loopback that mines when told; only a real window shows how the rows wrap and where the Stop button sits at the fonts and sizes of Windows and macOS, and only a real node shows that a stop made while a transaction waits for a block leaves the node with that transaction alone
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, with an anvil devnet (no automatic mining) funded for the Account's address first in the Ethereum order. A localhost site that asks for the `series` group of ETH_0_1 and calls sendSeries with three transfers, one of them with a label of eighty characters
+  Steps:     1. Open the site, allow the `series` group, call sendSeries and press Send all. 2. Open the wallet popover from the toolbar and press the line "Sending transactions in a row (1)". 3. Read the row, then mine one block with `cast rpc evm_mine`, and read it again. 4. Press Stop, read the row, mine one more block and read it again. 5. Read `cast nonce <address>` and the node's log of the transactions it received
+  Expected:  Step 2: one row with the site's address, "Sending step 1 of 3." and, once the first transaction is out, "It is sent and waiting to be in a block.", and a Stop button. Step 3: the row reads "Sending step 2 of 3." without being asked again. Step 4: the row reads "Stopping: step 2 of 3 is already out, so it is waited for. Nothing after it will be sent." with no Stop button, then "Stopped by you after step 2 of 3." with "The rest were not sent." and the fees paid. Step 5: the node's count is 2 and it received two transactions of the series and no other; the site's label appears nowhere in the popover; no line is cut at the popover's edge and the Stop button is in view
+  Failure:   A row that keeps its step after a block (the popover is not told when a step moves); a third transaction in the node (a stop that was not read before the send); a Stop button that stays after the stop; any word of the site's label in a row (the row is drawn from the site's words instead of the browser's)
+  Evidence:  A screenshot of the popover at each of steps 2, 3 and 4 on both systems and the node's log
+  Status:    open
+
+PT-OGP-3h-2  The page of series with twenty rows scrolls inside the popover and still reaches Stop on the first one, on Windows and macOS
+  Added:     2026-11-13, OGP-3h, branch wip/int-OGP-3h
+  Check:     That when more series are kept than the popover can show at once, the page scrolls inside the popover, the one still being sent is the first row whatever came after it, and the note about older series that are not shown reads whole at the end
+  Why here:  The unit tests count rows and the visual specs draw three; only a real window at the fonts of Windows and macOS shows whether a page of twenty rows is cut at the window's bottom edge, whether the popover grows past the window or scrolls, and whether the note under the last row is reached
+  Setup:     The setup of PT-OGP-3h-1, and a site that calls sendSeries with one transfer twenty-two times, each after the one before is over, then once more with three transfers held out of every block by the node
+  Steps:     1. Run the twenty-two short series to their end, then the held one. 2. Open the wallet popover and press the line that leads to the series. 3. Read the first row, then scroll the popover to its end and read the last row and the note under it. 4. Scroll back and press Stop on the first row
+  Expected:  Step 3: the first row is the one being sent, with Stop; twenty rows are drawn and the note says that three older series are not shown; the popover is no taller than the window and scrolls. Step 4: the first row starts with "Stopping:" and the rows under it do not move
+  Failure:   A popover taller than the window with its last rows out of reach; a Stop button on a row that is over; the held series placed among the finished ones
+  Evidence:  A screenshot at the top and at the end of the popover on both systems
+  Status:    open
+````
