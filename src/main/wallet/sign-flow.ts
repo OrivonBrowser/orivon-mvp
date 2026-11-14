@@ -142,12 +142,9 @@ const ENDED = Symbol('the call ended')
  */
 async function askedAgain (deps: Pick<SignFlowDeps, 'say'>, recheck: Recheck, context: ProviderContext): Promise<string | undefined> {
   const { signal } = context
-  let stop = (): void => {}
   const ended = new Promise<typeof ENDED>((resolve) => {
-    if (signal.aborted) { resolve(ENDED); return }
-    const onAbort = (): void => { resolve(ENDED) }
-    signal.addEventListener('abort', onAbort, { once: true })
-    stop = () => { signal.removeEventListener('abort', onAbort) }
+    if (signal.aborted) resolve(ENDED)
+    else signal.addEventListener('abort', () => { resolve(ENDED) }, { once: true })
   })
   let words: string | undefined
   try {
@@ -156,8 +153,6 @@ async function askedAgain (deps: Pick<SignFlowDeps, 'say'>, recheck: Recheck, co
   } catch {
     saying(deps)(RECHECK_THREW)
     words = RECHECK_FAILED
-  } finally {
-    stop()
   }
   mustBeWanted(context)
   return words
