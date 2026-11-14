@@ -48,6 +48,22 @@ describe('the loading-screen overlay', () => {
     expect(close).not.toHaveBeenCalled()
   })
 
+  it('words the load of a scheme an integration serves under its name, with its own words or a plain Loading', () => {
+    const { handler } = rig()
+    BUILTIN_ADDRESSES.claimSchemes([
+      { scheme: 'mynet', followsNames: false, loadingScreen: { title: 'Reading a contract', detail: 'Asking the chain' }, by: { row: 'pmynet', name: 'My network' } },
+      { scheme: 'bare', followsNames: false, by: { row: 'pbare', name: 'Bare' } }
+    ])
+    try {
+      expect(handler.show?.({ url: 'https://hello.mynet.orivon/page' })).toEqual({ title: 'Reading a contract', detail: 'Asking the chain', address: 'mynet://hello/page', busy: true, by: 'My network' })
+      expect(handler.show?.({ url: 'https://mynet.orivon/Hello/page' })).toMatchObject({ address: 'mynet://Hello/page', by: 'My network' })
+      expect(handler.show?.({ url: 'https://hello.bare.orivon/' })).toEqual({ title: 'Loading', detail: '', address: 'bare://hello/', busy: true, by: 'Bare' })
+      expect(handler.show?.({ url: `https://${CID}.ipfs.orivon/` })).not.toHaveProperty('by')
+    } finally {
+      BUILTIN_ADDRESSES.claimSchemes([])
+    }
+  })
+
   it('cuts a long address', () => {
     const { handler } = rig()
     const view = handler.show?.({ url: `https://${CID}.ipfs.orivon/${'x'.repeat(1000)}` }) as { address: string }

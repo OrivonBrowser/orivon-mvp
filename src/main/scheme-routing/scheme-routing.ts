@@ -43,6 +43,7 @@ export interface SchemeHost {
   nextUrl: (origin: string, abandoned: AbortSignal, contents: unknown) => Promise<string | null>
   requestHandler: (origin: string, scheme: string, caller: { readonly contents?: (() => unknown) | undefined }) => Promise<boolean>
   isHandler: (origin: string, scheme: string) => Promise<boolean>
+  declares: (origin: string, scheme?: string) => boolean
 }
 
 /** What the person is told when the app they picked for a kind of link could not be kept as the one for it. */
@@ -102,6 +103,7 @@ export function createSchemeRouting<W> (deps: SchemeRoutingDeps<W>): { routing: 
       }
     },
     isHandler: async (origin, scheme) => choices.get(scheme) === origin && await apps.appAt(origin, scheme) !== undefined,
+    declares: (origin, scheme) => apps.declares(origin, scheme),
     requestHandler: async (origin, scheme, caller) => {
       const app = await apps.appAt(origin, scheme)
       if (app === undefined || !isHandableScheme(scheme)) return false

@@ -5,7 +5,7 @@ import type { RegistryEdit, RegistryReplacement } from '../../../integrations/re
 import { entriesOf } from '../../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { askEachTimeId, askEachTimeRow } from '../builtins/link-schemes.js'
-import { chooseHandler, choicesSignature, chosenOrigin, declaredHandlers, forgetHandler, isChoiceRow, schemesChosenFor } from '../link-scheme-rows.js'
+import { chooseHandler, choicesSignature, chosenOrigin, declaredHandlers, declaresLinkScheme, forgetHandler, isChoiceRow, schemesChosenFor } from '../link-scheme-rows.js'
 import { installed, seeded } from './support.js'
 
 const APP = 'https://torrent.example'
@@ -120,5 +120,21 @@ describe('reading the rows', () => {
     expect(declaredHandlers(rows, 'magnet')).toEqual([{ origin: APP, name: 'Torrent' }])
     expect(declaredHandlers(choose(seeded(MAGNET_ASK), 'magnet', OTHER), 'magnet')).toEqual([])
     expect(declaredHandlers(accepted(setState(rows, { id: `${APP}#torrent`, key: 'magnet' }, 'off')), 'magnet')).toEqual([])
+  })
+
+  it('leaves out a handler Orivon revoked', () => {
+    const rows = seeded(MAGNET_ASK, installed(TORRENT, 'magnet', APP))
+    expect(declaredHandlers(rows, 'magnet', () => 'withdrawn')).toEqual([])
+    expect(declaredHandlers(rows, 'magnet', (entry) => entry.origin === OTHER ? 'withdrawn' : undefined)).toEqual([{ origin: APP, name: 'Torrent' }])
+  })
+
+  it('says whether the site holds an installed row for a scheme, or for any, under the same rules', () => {
+    const rows = seeded(MAGNET_ASK, installed(TORRENT, 'magnet', APP))
+    expect([declaresLinkScheme(rows, APP, 'magnet'), declaresLinkScheme(rows, APP, 'bitcoin'), declaresLinkScheme(rows, APP, undefined), declaresLinkScheme(rows, OTHER, 'magnet'), declaresLinkScheme(rows, OTHER, undefined)]).toEqual([true, false, true, false, false])
+    expect(declaresLinkScheme(rows, APP, 'magnet', () => 'withdrawn')).toBe(false)
+    expect(declaresLinkScheme(rows, APP, undefined, () => 'withdrawn')).toBe(false)
+    const off = accepted(setState(rows, { id: `${APP}#torrent`, key: 'magnet' }, 'off'))
+    expect([declaresLinkScheme(off, APP, 'magnet'), declaresLinkScheme(off, APP, undefined)]).toEqual([false, false])
+    expect(declaresLinkScheme(choose(seeded(MAGNET_ASK), 'magnet', OTHER), OTHER, 'magnet')).toBe(false)
   })
 })

@@ -75,6 +75,7 @@ describe('buildHostConfig', () => {
     routesOf: () => undefined,
     namespaces: () => ['.fixturens'],
     nameResolvers: () => [],
+    protocolSchemes: () => [],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
     ethServers: new EthServersSource(),
     store: () => store,
@@ -122,6 +123,18 @@ describe('buildHostConfig', () => {
     expect((await buildHostConfig({ ...inputs('node'), nameResolvers })).nameResolvers).toEqual(list)
     expect(nameResolvers).toHaveBeenCalledTimes(1)
     expect((await buildHostConfig(inputs('node'))).nameResolvers).toEqual([])
+  })
+
+  it('hands the host the address schemes integrations claim, read last with the other lists, and none when none is claimed', async () => {
+    const claim = { scheme: 'mynet', followsNames: false, by: { row: 'pabc', name: 'My network' } }
+    const protocolSchemes = vi.fn(() => [claim])
+    expect((await buildHostConfig({ ...inputs('node'), protocolSchemes })).protocolSchemes).toEqual([claim])
+    expect(protocolSchemes).toHaveBeenCalledTimes(1)
+    expect((await buildHostConfig(inputs('node'))).protocolSchemes).toEqual([])
+  })
+
+  it('gives the host the profile\'s salt for the keys of the spaces the row of a scheme is asked in, whether or not any scheme is claimed', async () => {
+    expect((await buildHostConfig(inputs('node'))).protocolPartitionSalt).toBe('salt')
   })
 
   it('starts the light client on the servers the person named, and remembers them for the next change', async () => {

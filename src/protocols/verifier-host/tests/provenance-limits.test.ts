@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_LOAD_ROWS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE } from '../protocol.js'
-import { clampRows, clampServedFrom, sourceOf } from '../provenance-limits.js'
+import { MAX_LOAD_ROWS, MAX_SOURCE_FAILURES, MAX_SOURCE_ID, MAX_SOURCE_MESSAGE, MAX_SOURCE_NAME } from '../protocol.js'
+import { clampRows, clampServedFrom, schemeSourceOf, sourceOf } from '../provenance-limits.js'
 import type { SourceFailure } from '../../resolution/records.js'
 
 const failure = (overrides: Partial<SourceFailure> = {}): SourceFailure =>
@@ -41,5 +41,18 @@ describe('sourceOf', () => {
   it('drops characters a page cannot show from an installed name, so the reply stays valid', () => {
     const installed = { 'https://m.example#a': { type: 'ipfs', name: 'Mirror\u00AD\u061C' } } as never
     expect(sourceOf('https://m.example#a', installed).name).toBe('IPFS Mirror')
+  })
+})
+
+describe('schemeSourceOf', () => {
+  it('names the row by its handle and the integration by its name, from its site when a site offered it', () => {
+    expect(schemeSourceOf({ row: 'p0123456789ab', name: 'Fixture Protocol' })).toEqual({ id: 'p0123456789ab', name: 'Fixture Protocol' })
+    expect(schemeSourceOf({ row: 'p0123456789ab', name: 'Orivon', site: 'evil.example' })).toEqual({ id: 'p0123456789ab', name: 'Orivon from evil.example' })
+  })
+
+  it('holds within the longest name main takes, with the site whole', () => {
+    const { name } = schemeSourceOf({ row: 'p0123456789ab', name: 'n'.repeat(64), site: 's'.repeat(100) })
+    expect(name.length).toBeLessThanOrEqual(MAX_SOURCE_NAME)
+    expect(name.endsWith(` from ${'s'.repeat(100)}`)).toBe(true)
   })
 })

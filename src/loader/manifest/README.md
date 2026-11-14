@@ -4,14 +4,15 @@
 `capabilities.ts` (validates the `capabilities` sub-tree), `domain.ts` (the `domain` host grammar), `support.ts` (`support.issues`, one https URL),
 `embed.ts` (`capabilities.web.embed`) and `media.ts` (`capabilities.media`), the last two split out of it under
 Rule 2. The three integration fields are `integrations.ts` (the common members, the Account type and
-`declarationHashOf`), `integration-types.ts` (the other fifteen types), `integration-values.ts` (the value checks they
+`declarationHashOf`), `integration-types.ts` (the other seventeen types), `integration-values.ts` (the value checks they
 share), `name-call-contracts.ts` (the `contracts` a name resolver declares), `standards.ts` and `widgets.ts`. `capabilities.clipboard` is still refused: it has no app door.
 
 **What it depends on.** [`../../contracts/`](../../contracts/),
 [`../ddoc-declaration.ts`](../ddoc-declaration.ts) (the DDOC path constant `manifest.ts` reads),
 [`../../standards/record-types/`](../../standards/record-types/) (the record types a `data-gathering` entry may list) and
 [`../../standards/canonical-json.ts`](../../standards/canonical-json.ts) (the text a declaration is hashed as) and
-[`../../libraries/library-ref.ts`](../../libraries/library-ref.ts) (the library id grammar).
+[`../../libraries/library-ref.ts`](../../libraries/library-ref.ts) (the library id grammar) and
+[`../../protocols/protocol.ts`](../../protocols/protocol.ts) (the scheme grammar and the loading-screen limits a `protocol` entry is read by).
 
 **What it must never import.** [`../../shim/`](../../shim/), as the parent README says.
 

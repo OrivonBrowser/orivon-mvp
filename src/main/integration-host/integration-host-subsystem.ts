@@ -12,7 +12,7 @@ import { realPortPair } from '../../broker/transport/ipc-subsystem.js'
 import { nodeLoaderStorageIn } from '../../loader/cache/node-storage.js'
 import { INTEGRATION_HOST_NET_CHANNEL, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../channels.js'
 import { bundlesRoot } from '../integrations/bundle-folder.js'
-import { holdsEgress } from '../integrations/egress-grant.js'
+import { egressReachKey, holdsEgress, reachEndsHost } from '../integrations/egress-grant.js'
 import { holdsHid } from '../integrations/hid-grant.js'
 import { publishIntegrationHost } from '../registry.js'
 import { createIntegrationTunnels } from '../route/integration-tunnel-server.js'
@@ -38,6 +38,7 @@ import type { IntegrationLifetime, LifetimeManager } from './lifetime-manager.js
 import { testIdleMs } from '../dev/dev-integration-lifetime.js'
 import type { FunctionsOf } from './installed-host-spec.js'
 import { builtinAgentSpec, builtinHostSource } from '../builtin-agent/host-spec.js'
+import { builtinWeb3Spec } from '../builtin-web3/host-spec.js'
 import { answerEgressAsks } from './component-egress.js'
 import { createHostNet } from './net-bridge.js'
 import type { HostNetDeps } from './net-bridge.js'
@@ -101,17 +102,20 @@ export function createIntegrationHostSubsystem (): Subsystem {
         lookup: async (...args) => await liveNet().lookup(...args)
       }
       const limiter = createControlLimiter(() => Date.now())
-      /** Whether each live host was started with the network, so a grant switched on later ends a host that started without it. */
-      const netAtFork = new Map<Principal, boolean>()
+      /** The reach each live host was started under, so a change of what the person holds ends a host whose `net` was fixed at its start. */
+      const reachAtFork = new Map<Principal, string>()
       /** Whether each live host was started with Background execution, so switching it off or on later changes a host that is already up. */
       const backgroundAtFork = new Map<Principal, boolean>()
-      // A socket that is open is not asked again: when a change takes an integration's network grant away, its sockets end.
+      // A socket that is open is not asked again: when a change takes an integration's network away, or moves the servers it reaches, its sockets end.
       const revokeUnheld = (): void => {
-        ctx.broker?.revokeIntegrations((principal) => !holdsEgress(integrations, principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
-        // The next start forks the host with the network it now holds.
+        const moved = new Set<string>()
         for (const principal of pool?.live() ?? []) {
-          if (netAtFork.get(principal) === false && holdsEgress(integrations, principal)) pool?.end(principal).catch((error: unknown) => { console.warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
+          const atFork = reachAtFork.get(principal)
+          if (atFork !== undefined && reachEndsHost(atFork, egressReachKey(integrations, principal))) moved.add(principal)
         }
+        ctx.broker?.revokeIntegrations((principal) => moved.has(principal) || !holdsEgress(integrations, principal)).catch((error: unknown) => { console.warn(`[integration-host] ending the sockets of an integration failed: ${String(error)}`) })
+        // The next start forks the host with the network it now holds.
+        for (const principal of moved) pool?.end(principal as Principal).catch((error: unknown) => { console.warn(`[integration-host] restarting a host for its network failed: ${String(error)}`) })
       }
       integrations.onChange(revokeUnheld)
       integrations.grants.onChange(revokeUnheld)
@@ -126,7 +130,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
         busy: (principal) => carriesConnections(principal) || panelOpen(principal),
         fork: (spec) => {
           let hostContents: WebContents | undefined
-          netAtFork.set(spec.principal, spec.egress)
+          reachAtFork.set(spec.principal, spec.reach ?? (spec.egress ? 'type' : 'none'))
           backgroundAtFork.set(spec.principal, spec.background)
           const adapter = createHostProcess({
             open: async () => {
@@ -158,7 +162,7 @@ export function createIntegrationHostSubsystem (): Subsystem {
               views.add(host.view)
               host.webContents.once('destroyed', () => {
                 views.delete(host.view)
-                netAtFork.delete(spec.principal)
+                reachAtFork.delete(spec.principal)
                 backgroundAtFork.delete(spec.principal)
               })
               return openedHostOf(host)
@@ -210,7 +214,9 @@ export function createIntegrationHostSubsystem (): Subsystem {
       const { specOf, lifetimeSpecOf } = heldSpecs({
         hold: removal,
         testing,
-        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn()) ?? builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, (message) => { console.warn(message) }),
+        installed: (principal) => installedHostSpec(integrations, bundles, principal, (code) => functionsOf(code), agentsOn()) ??
+          builtinAgentSpec(integrations, principal, agentsOn(), builtinHostSource, (message) => { console.warn(message) }) ??
+          builtinWeb3Spec(integrations, principal, (code) => functionsOf(code), undefined, (message) => { console.warn(message) }),
         onTheFly: (principal) => onTheFlySpec(principal)
       })
       const installedPrincipals = (): Principal[] => [...new Set(integrations.entries().flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))]

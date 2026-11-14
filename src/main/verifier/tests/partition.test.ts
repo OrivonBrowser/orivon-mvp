@@ -19,6 +19,17 @@ describe('requestPartition', () => {
   })
 })
 
+describe('withLoadChoice, for a tab in the scope of a scheme a site serves for itself', () => {
+  it('stamps the scope token, in the lower case the verifier reads, replacing whatever the page sent', () => {
+    expect(withLoadChoice({ Accept: '*/*', 'X-Orivon-Protocol-Scope': 'guess' }, { crossCheck: false, scope: 'tokentokentokentokento' })).toEqual({ Accept: '*/*', 'x-orivon-protocol-scope': 'tokentokentokentokento' })
+  })
+
+  it('strips a token a page set when the request is in no scope, so no page can put itself in one', () => {
+    expect(withLoadChoice({ Accept: '*/*', 'x-orivon-protocol-scope': 'tokentokentokentokento' }, { crossCheck: false })).toEqual({ Accept: '*/*' })
+    expect(withLoadChoice({ 'X-ORIVON-PROTOCOL-SCOPE': 'x' }, { from: 'https', crossCheck: true })).toEqual({ 'x-orivon-load-from': 'https', 'x-orivon-cross-check': '1' })
+  })
+})
+
 describe('originOf', () => {
   it('is the origin of an address, and undefined for one with none', () => {
     expect(originOf('https://app.ipfs.orivon/a/b.js?x=1')).toBe('https://app.ipfs.orivon')

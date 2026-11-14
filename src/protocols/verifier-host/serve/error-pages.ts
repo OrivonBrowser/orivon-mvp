@@ -9,13 +9,16 @@ import type { RowWords } from '../../resolution/load-order.js'
 import { shortDnslinkValue } from '../../resolution/pointer-text.js'
 import { recordTypeOf } from '../../resolution/walk.js'
 
-/** `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because an Ethereum node or an installed name resolver that does not prove its answers said where the name points. */
-export type ErrorPage = ResolutionFailure | 'held' | 'held-node' | 'held-resolver'
+/**
+ * `held`: the site is held back from a source Orivon cannot check until the person has answered a question about it. `held-node` and `held-resolver`: the same, because an Ethereum node or an installed name resolver that does not prove its answers said where the name points.
+ * `no-integration`: the address is written in a scheme that no integration serves now, or that one claims and does not answer.
+ */
+export type ErrorPage = ResolutionFailure | 'held' | 'held-node' | 'held-resolver' | 'no-integration'
 
 export const ERROR_PAGE_CSP = "default-src 'none'; style-src 'unsafe-inline'"
 
 /** The failures a later attempt may pass: the page offers to make one. */
-const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver'])
+const MAY_PASS: ReadonlySet<ErrorPage> = new Set<ErrorPage>(['not-synced', 'unavailable', 'held', 'held-node', 'held-resolver', 'no-integration'])
 
 const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: string }>> = {
   'not-synced': {
@@ -58,6 +61,11 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
     title: 'Orivon is asking before this site loads',
     lead: "A name resolver you installed said where this name points, and it does not prove its answers, so Orivon cannot tell that the content is the one the name's owner chose. The site holds permissions it was given while its files were checked, so Orivon asks first. Answer the question above, or Try again to be asked again; you can also turn the name resolver off in Integrations."
   },
+  'no-integration': {
+    status: 404,
+    title: 'No integration serves this address',
+    lead: 'No integration that is on serves addresses written this way, so nothing was looked up. Turn one on in Settings, under Integrations, Protocols, then try again.'
+  },
   unsupported: {
     status: 501,
     title: 'This kind of site is not supported',
@@ -65,7 +73,7 @@ const PAGES: Readonly<Record<ErrorPage, { status: number, title: string, lead: s
   }
 }
 
-function escapeHtml (text: string): string {
+export function escapeHtml (text: string): string {
   return text.replace(/[&<>"']/g, (c) => `&#${String(c.charCodeAt(0))};`)
 }
 
@@ -125,7 +133,18 @@ function unsupportedLead (records: readonly NameRecord[]): string | undefined {
   return undefined
 }
 
-export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = []): { status: number, html: string } {
+/**
+ * What the integration that serves the address said of why it failed: shown as an integration's words under its name and the site it came from, and
+ * never as the browser's. An integration may give itself any name, so the line says what it is before it says the name.
+ */
+export interface IntegrationSays {
+  readonly name: string
+  /** The site that offered it; absent for one the browser carries. */
+  readonly site?: string
+  readonly said: string
+}
+
+export function renderErrorPage (page: ErrorPage, shown: string, detail: string, offer?: SourceOffer, records: readonly NameRecord[] = [], says?: IntegrationSays): { status: number, html: string } {
   const { status, title } = PAGES[page]
   const lead = page === 'unsupported' ? unsupportedLead(records) ?? PAGES[page].lead : PAGES[page].lead
   // No script runs here: a link to this very address is a navigation, which the verifier answers with a new attempt.
@@ -134,10 +153,13 @@ export function renderErrorPage (page: ErrorPage, shown: string, detail: string,
   const website = page === 'not-found' ? listedWebsite(records) : undefined
   // The host never follows it: the person does, and nothing is sent with it.
   const listed = website === undefined ? '' : `<p>Its owner lists a website: <a href="${escapeHtml(website)}" rel="noreferrer">${escapeHtml(website)}</a></p>`
+  // Its name, its site and its words are text the integration chose, so each is escaped and none can be taken for the browser's own lead.
+  const from = says?.site === undefined ? '' : ` from <strong>${escapeHtml(says.site)}</strong>`
+  const said = says === undefined ? '' : `<p class="says">The integration <strong>${escapeHtml(says.name)}</strong>${from} says: <q>${escapeHtml(says.said)}</q></p>`
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark"><title>${escapeHtml(title)}</title>
-<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
-<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${listed}${sources}${retry}</body></html>
+<style>body{font:15px/1.5 system-ui,sans-serif;max-width:40rem;margin:4rem auto;padding:0 1rem;overflow-wrap:anywhere}code{word-break:break-all}.detail{opacity:.7;font-size:13px}.says q{font-style:normal}.retry{display:inline-block;padding:.4rem 1rem;border:1px solid currentColor;border-radius:6px;color:inherit;text-decoration:none}</style></head>
+<body><h1>${escapeHtml(title)}</h1><p>${escapeHtml(lead)}</p><p><code>${escapeHtml(shown)}</code></p><p class="detail">${escapeHtml(detail)}</p>${said}${listed}${sources}${retry}</body></html>
 `
   return { status, html }
 }
