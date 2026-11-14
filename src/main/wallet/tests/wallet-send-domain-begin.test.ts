@@ -7,7 +7,7 @@ import { createSendBook, OWN_SEND_ORIGIN } from '../send-book.js'
 import type { SendBook, SendEntry } from '../send-book.js'
 import { LOOKUP_EXPIRED_WORDS } from '../send-begin.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../send-door.js'
-import { createSendLookups, RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HELD_MS } from '../send-lookups.js'
+import { createSendLookups, RECHECK_CHANGED_WORDS, RECHECK_UNREAD_WORDS, SEND_HELD_LIMIT, SEND_HELD_MS } from '../send-lookups.js'
 import { createSendStats } from '../send-stats.js'
 import { walletDomain } from '../wallet-domain.js'
 import type { WalletHost } from '../wallet-domain.js'
@@ -278,6 +278,26 @@ describe('the hold lives no longer than its lookup', () => {
     r.clock.now += SEND_HELD_MS
     await vi.advanceTimersByTimeAsync(SEND_HELD_MS)
     expect(holds(r, entry)).toBe(false)
+  })
+})
+
+describe('the lookup a send was made from', () => {
+  it('is never pushed out by newer lookups of the page: the name is still read again right before the key is used', async () => {
+    const r = rig()
+    await begin(r)
+    const entry = r.held[0] as Extract<SendEntry, { kind: 'name' }>
+    for (let at = 0; at < SEND_HELD_LIMIT + 3; at += 1) await r.lookup(`n${String(at)}.fixturens`)
+    expect(await entry.recheck(never)).toBeUndefined()
+  })
+
+  it('is let go when the send ends, and the newer lookups of the page then push it out as any other', async () => {
+    const r = rig()
+    const id = await r.lookup()
+    await begin(r, {}, id)
+    r.ending.resolve({ status: 'denied' })
+    await vi.advanceTimersByTimeAsync(0)
+    for (let at = 0; at < SEND_HELD_LIMIT; at += 1) await r.lookup(`n${String(at)}.fixturens`)
+    expect(r.lookups.held(r.page.contents, id)).toBeUndefined()
   })
 })
 

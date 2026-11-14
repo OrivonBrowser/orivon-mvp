@@ -24,7 +24,7 @@ const MAX_AMOUNT = 80
 export interface SendBeginHost {
   readonly book: () => SendBook | undefined
   readonly door: () => OwnSends | undefined
-  readonly lookups: Pick<SendLookups, 'held' | 'recheck'>
+  readonly lookups: Pick<SendLookups, 'held' | 'recheck' | 'pin'>
   readonly now: () => number
   readonly log?: (line: string) => void
 }
@@ -81,6 +81,9 @@ export function createSendBegin (host: SendBeginHost): {
       if ([...sends.values()].filter((live) => live.owner === owner && live.active).length >= SEND_LIVE_LIMIT) return { refused: 'busy' }
       const left = held.expires - host.now()
       if (left <= 0) return { refused: 'stale' }
+      // The lookup is held for the send's life: the recheck before the key is used reads it, and newer lookups of the page cannot push it out.
+      const unpin = host.lookups.pin(held.id)
+      if (unpin === undefined) return { refused: 'stale' }
 
       const facts = sendFacts(held, account)
       const live: Live = { owner, ends: new AbortController(), active: true, stop: () => {} }
@@ -88,6 +91,7 @@ export function createSendBegin (host: SendBeginHost): {
       let timer: ReturnType<typeof setTimeout> | undefined
       const letGo = (): void => {
         clearTimeout(timer)
+        unpin()
         if (hold?.ok === true) hold.release()
       }
       /** Ends what the send held and takes down a sheet still asking, whatever way it ended. */
@@ -114,7 +118,10 @@ export function createSendBegin (host: SendBeginHost): {
             }
           }
       hold = book.hold(entry)
-      if (!hold.ok) return { refused: 'busy' }
+      if (!hold.ok) {
+        unpin()
+        return { refused: 'busy' }
+      }
       timer = setTimeout(() => {
         live.stopped ??= 'expired'
         log('[wallet] send: the lookup ran out, so the send was let go')

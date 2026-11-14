@@ -21,7 +21,7 @@ export interface SendHost {
   readonly testNetworks: () => boolean
   /** The line the payments pay `code` from, read without taking an index; undefined when no Account can pay in that coin. */
   readonly from: (code: string) => Promise<FromLine | undefined>
-  readonly lookups: Pick<SendLookups, 'lookup' | 'drop' | 'held' | 'recheck'>
+  readonly lookups: Pick<SendLookups, 'lookup' | 'drop' | 'held' | 'recheck' | 'pin'>
   /** The book a send is held in while it is paid, and the payments' door that pays it; undefined before they exist, and a send is then refused `unavailable`. */
   readonly book: () => SendBook | undefined
   readonly door: () => OwnSends | undefined
