@@ -310,7 +310,7 @@ describe('liveNameEvidence, which source loaded the page and what that proves', 
 
   it("names Orivon's IPFS node and what it proves", () => {
     const { loadedFrom } = liveNameEvidence(ipfs({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified', failed: [] } }), NOW)
-    expect(loadedFrom).toEqual({ row: 'ipfs-node', builtIn: true, name: ROW_WORDS['ipfs-node'].name, text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
+    expect(loadedFrom).toEqual({ row: 'ipfs-node', name: ROW_WORDS['ipfs-node'].name, text: `${ROW_WORDS['ipfs-node'].name} · verified`, tone: 'ok', record: 'Site Owner Default record', failed: [], faulty: [] })
   })
 
   it('says the person chose the gateways, why, and what failed first', () => {

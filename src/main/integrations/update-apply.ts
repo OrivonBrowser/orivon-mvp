@@ -8,7 +8,8 @@ import type { BrokerUseMethods } from '../../broker/use-contracts.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import type { GrantedUse, IntegrationGrant, IntegrationGrantItem } from '../../integrations/grant-record.js'
 import type { Integration } from '../../contracts/index.js'
-import { HID_GRANT_ID } from '../../standards/risk-table.js'
+import { NET_GRANT_PREFIX, netGrantId } from '../../standards/net-need.js'
+import { HID_GRANT_ID, netServerRow } from '../../standards/risk-table.js'
 import { updateDeclaration } from '../../integrations/registry-edit.js'
 import type { RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, keysOf, scopeOfKey } from '../../integrations/registry-model.js'
@@ -24,6 +25,8 @@ import { movesKeptBundle } from './kept-bundle.js'
 import { checkAll } from './item-run-checks.js'
 import type { CheckDeps, Checked } from './item-run-checks.js'
 import { plannedUses } from './planned-uses.js'
+import { heldSchemes, readSystemApps } from './scheme-holder.js'
+import type { SystemApp } from './scheme-holder.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { bundleUnavailable, fileMissing, inUpdate, keptOtherBundle, moduleInvalid } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
@@ -42,6 +45,8 @@ export interface ApplyDeps extends CheckDeps {
   readonly hosts: { readonly sleep: (principal: Principal) => Promise<void>, readonly end: (principal: Principal) => Promise<void> }
   /** Starts again the hosts that run in the background. Never rejects. */
   readonly relaunch: () => Promise<void>
+  /** The program the system hands a scheme's links to; a protocol row an update adds for a scheme it names, or one the person has the browser ask about each time, starts idle, as an install's does. */
+  readonly systemApp?: SystemApp
 }
 
 export type ApplyResult =
@@ -65,6 +70,27 @@ export function withoutDroppedHid (grants: readonly IntegrationGrantItem[], decl
   return filters.length > 0 ? grants : grants.filter((grant) => grant.id !== HID_GRANT_ID)
 }
 
+/**
+ * A protocol's net grants after an update: the grant of a server the declaration no longer names is dropped, each that remains takes the
+ * declaration's word on whether it is optional, a required one on, and a server the declaration names that the record holds no grant for (the list of a
+ * protocol that named none before) is added as the install question draws it, a required one on and an optional one off. A switch the person turned is
+ * kept, since an optional need still is one. The one merge for an installed copy and for the browser's own row, whose update is a new build.
+ */
+export function netGrantsAfter (grants: readonly IntegrationGrantItem[], declaration: Integration): readonly IntegrationGrantItem[] {
+  const needs = declaration.type === 'protocol' ? declaration.net ?? [] : []
+  const kept = grants.flatMap((grant) => {
+    if (!grant.id.startsWith(NET_GRANT_PREFIX)) return [grant]
+    const need = needs.find((each) => netGrantId(each.server) === grant.id)
+    if (need === undefined) return []
+    const optional = need.optional === true
+    return [{ ...grant, optional, on: optional ? grant.on : true }]
+  })
+  const added = needs
+    .filter((need) => !grants.some((grant) => grant.id === netGrantId(need.server)))
+    .map((need) => ({ id: netGrantId(need.server), risk: netServerRow(need.server).risk, optional: need.optional === true, on: need.optional !== true }))
+  return [...kept, ...added]
+}
+
 /** The record of what the person accepted, after the update: what they said yes to now added to what they had, or, for another type, replacing it. */
 function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswer | undefined, bundleHash: string | undefined, at: number, report: ConformanceReport | undefined, pins: Readonly<Record<string, string>> | undefined): IntegrationGrant {
   const withBundle = bundleHash === undefined ? held : { ...held, bundleHash }
@@ -78,7 +104,7 @@ function recordAfter (held: IntegrationGrant, item: UpdateItem, given: ItemAnswe
     type: next.declaration.type,
     scope: next.declaration.type === 'tunnel' ? scopeOfKey(next.entries[0]?.key ?? BROWSER_SCOPE) : BROWSER_SCOPE,
     declarationHash: next.declarationHash,
-    grants: typeChanged ? given?.grants ?? [] : withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration),
+    grants: typeChanged ? given?.grants ?? [] : netGrantsAfter(withoutDroppedHid(mergedGrants(held.grants, given?.grants ?? []), next.declaration), next.declaration),
     uses: typeChanged ? given?.uses ?? [] : mergedUses(held.uses, given?.uses ?? []),
     providerOverrides: typeChanged ? {} : held.providerOverrides,
     ...(report === undefined ? {} : { conformance: { ...report, at } }),
@@ -230,6 +256,11 @@ async function write (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<
 async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, pin: UpdatePin | undefined, checked: Checked, retired: readonly string[], keepBefore: (records: readonly IntegrationGrant[]) => void): Promise<ApplyResult> {
   const { origin, items } = update
   const installer = { official: false, host: origin }
+  // Read before anything is changed: the system may take a moment to say, and the registry's change must not wait for it.
+  const apps = await readSystemApps(deps.systemApp, items.flatMap((item) => {
+    const declaration = item.next?.declaration
+    return declaration?.type === 'protocol' ? declaration.schemes : []
+  }))
   // The codes whose grants go once the update is saved: a standard that is gone, and one whose groups changed meaning.
   const forgotten = new Set(retired)
   for (const code of retired) deps.registry.uninstall(code, installer)
@@ -273,7 +304,8 @@ async function commit (deps: ApplyDeps, update: UpdatePlan, answers: ReadonlyMap
         }
         if (!edit.ok) break
       }
-      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at })
+      const idleKeys = declaration.type === 'protocol' ? heldSchemes(edit.entries, declaration.schemes, apps) : []
+      edit = updateDeclaration(edit.entries, item.id, { origin, declaration, declarationHash, installedAt: at, idleKeys })
     }
     return edit
   })

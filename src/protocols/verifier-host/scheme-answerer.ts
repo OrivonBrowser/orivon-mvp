@@ -1,0 +1,196 @@
+// The one way the host serves an address scheme an integration claims: it asks the row, through main, and checks what comes back. There is no
+// answerer in the host and no row it takes a shortcut to: a row the browser ships and one a site offered are asked alike (`protocol-asker.ts`).
+// A refusal or a problem the row words is carried on the error as the row's own words, which the error pages show as the integration's.
+
+import { randomBytes } from 'node:crypto'
+import { CHECK_WORDS } from '../resolution/load-order.js'
+import { MAX_STEP_BY, openStep } from '../resolution/progress.js'
+import type { LoadProgress, StepReport } from '../resolution/progress.js'
+import { ResolutionError } from '../resolution/records.js'
+import type { MountedSite } from '../resolution/providers.js'
+import { integrationLabel } from '../scheme-claims.js'
+import type { SchemeClaim } from '../scheme-claims.js'
+import { CallTurns, RowBusy } from './call-turns.js'
+import { ProtocolCallFailed } from './protocol-asker.js'
+import type { ProtocolAsker } from './protocol-asker.js'
+import { partitionOnRoute, partitionStoreKey } from './partition-key.js'
+import { PROTOCOL_CANONICAL_NAME, PROTOCOL_WRITTEN_NAME, clipMessage } from './protocol.js'
+import type { FetchRoute, ProtocolCall } from './protocol.js'
+import { canonicalOf, mountOf } from './serve/protocol-answer.js'
+import type { MountAnswer } from './serve/protocol-answer.js'
+import { createProtocolSite } from './serve/protocol-site.js'
+import type { ProtocolRead, SiteBudget } from './serve/protocol-site.js'
+import { BufferBudget } from './serve/buffer-budget.js'
+
+const CANONICAL_DEADLINE_MS = 5_000
+const MOUNT_DEADLINE_MS = 30_000
+const READ_DEADLINE_MS = 30_000
+
+/** The scheme has no row that answers it in this window now, or had none by the time the call reached main: the page says no integration is on for it. */
+export class NoIntegrationNow extends ResolutionError {
+  constructor (readonly scheme: string) {
+    super('unavailable', `no integration is on for ${scheme}:// addresses`)
+  }
+}
+
+/** The scheme is served for the pages of one site and this load is in no scope of it, or main no longer knows the scope: the page says where the scheme opens from. */
+export class OpensOnlyFrom extends ResolutionError {
+  constructor (readonly scheme: string, readonly site: string) {
+    super('unavailable', `${scheme}:// addresses open only from ${site}`)
+  }
+}
+
+/** What the browser's words call the integration behind `claim`: from its site when one offered it. A step is named in the room a step has. */
+const nameOf = (claim: SchemeClaim): string => integrationLabel(claim.by)
+const stepNameOf = (claim: SchemeClaim): string => integrationLabel(claim.by, MAX_STEP_BY)
+
+const unavailable = (message: string, said?: string): ResolutionError => new ResolutionError('unavailable', clipMessage(message), false, said)
+const fault = (message: string): ResolutionError => new ResolutionError('unverifiable', clipMessage(message), true)
+
+export interface SchemeAnswererDeps {
+  readonly asker: ProtocolAsker
+  /** The claim of `scheme` now, with the handle of the row that answers it. */
+  readonly claimOf: (scheme: string) => SchemeClaim | undefined
+  /** The profile's salt, with which the key of a profile space is made. Absent: one for this run, so no key outlives it. */
+  readonly salt?: string
+  /** An address of a scheme the browser serves as the URL it is served at (`ProtocolAddresses.servedUrl`). */
+  readonly served: (address: string) => string | undefined
+  /** What the bytes of an answer held whole, and of the chunks kept for the next request, are charged to: the server's, so the one limit on what a partition holds covers them. */
+  readonly budget?: SiteBudget
+}
+
+export interface SchemeAnswerer {
+  /**
+   * The one spelling the row gives `written`, as the host label of its origin will be made from. `partition` is the page the request was stamped for: the call
+   * is counted in that profile space, so a page that asks for many spellings fills its own queue and no other page's; the row is told a key that is new each time.
+   * Without one the call is counted in the space shared by every request no page was stamped on. Throws a `ResolutionError`: `invalid-name` carrying the row's refusal.
+   */
+  canonical: (scheme: string, written: string, signal?: AbortSignal, scope?: string, partition?: string) => Promise<string>
+  /**
+   * What the row reads for the address `name`, which is a label host's name, as a site: the name is first held to the row's own spelling of it, so one
+   * site has one origin. `progress` lists the two steps on the loading screen, under the integration's name. `scope` is the token the shell stamped on the load, for a scheme
+   * a site serves for its own pages. `route` is how the site's profile reaches the network (absent: directly): the row is told another key for the same
+   * profile space on each route, so it cannot tell that a site read through a tunnel is the one it saw read directly. Throws a `ResolutionError`.
+   */
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string, route?: FetchRoute) => Promise<MountedSite>
+}
+
+/** Whom a call is for, in the one spelling a metering key and a progress line may carry. */
+const loadOf = (scheme: string, name: string): string => `load of ${scheme}://${name.toLowerCase().replace(/[^a-z0-9.-]/g, '-').slice(0, 253) || 'site'}`
+
+/** What a call is made for: the profile space whose share it is counted in, the key the row is told of that space, and the scope the shell stamped on the load. */
+interface Load {
+  readonly space: string
+  readonly key: string
+  readonly scope: string | undefined
+}
+
+/** The share of every load that has no profile space, and the one of the spellings asked for a request no page was stamped on. */
+const NO_SPACE = ''
+const SPELLINGS = '\nspellings'
+/** Whether the profile space is one that many pages share, so that its calls are not "for this page". */
+const sharedSpace = (space: string): boolean => space === NO_SPACE || space === SPELLINGS
+
+export function createSchemeAnswerer ({ asker, claimOf, salt: given, served, budget: shared }: SchemeAnswererDeps): SchemeAnswerer {
+  const salt = given ?? randomBytes(32).toString('hex')
+  const budget = shared ?? new BufferBudget()
+  const turns = new CallTurns()
+
+  const ask = async (claim: SchemeClaim, call: ProtocolCall, load: Load, party: string, deadlineMs: number, signal: AbortSignal | undefined, report?: StepReport): Promise<unknown> => {
+    // A scheme held for one site's pages has no row for a load the shell did not put in a scope of it: nothing is asked.
+    if (claim.onlyFrom !== undefined && load.scope === undefined) throw new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
+    // The deadline runs from now, not from the turn: a call that waits it out in the queue is never asked, and one that is asked is given what is left.
+    const asked = Date.now()
+    const expired = new AbortController()
+    const timer = setTimeout(() => { expired.abort() }, deadlineMs)
+    timer.unref()
+    // A call that finds its turn free starts inside `run`, before `queued` is set, and has waited for nothing.
+    let queued = false
+    try {
+      const turn = turns.run(claim.by.row, load.space, async () => {
+        expired.signal.throwIfAborted()
+        const left = queued ? deadlineMs - (Date.now() - asked) : deadlineMs
+        return await asker.ask({ row: claim.by.row, scheme: claim.scheme, call, onBehalfOf: party, partition: load.key, deadlineMs: Math.max(1, left), ...(load.scope === undefined ? {} : { scope: load.scope }), ...(report === undefined ? {} : { report }) }, signal)
+      }, signal === undefined ? expired.signal : AbortSignal.any([signal, expired.signal]))
+      queued = true
+      return await turn
+    } catch (error) {
+      if (error instanceof ProtocolCallFailed) {
+        switch (error.code) {
+          case 'denied': throw claim.onlyFrom === undefined ? new NoIntegrationNow(claim.scheme) : new OpensOnlyFrom(claim.scheme, claim.onlyFrom)
+          case 'invalid': throw fault(`${nameOf(claim)} answered a call in a way the browser refuses`)
+          case 'timeout': throw unavailable(`${nameOf(claim)} did not answer in time`)
+          default: throw unavailable(`${nameOf(claim)} could not answer (${error.code})`)
+        }
+      }
+      if (error instanceof RowBusy) throw unavailable(`${nameOf(claim)} is answering as many calls ${sharedSpace(load.space) ? '' : 'for this page '}as it can`)
+      if (expired.signal.aborted && signal?.aborted !== true) throw unavailable(`${nameOf(claim)} did not answer in time`)
+      throw error
+    } finally {
+      clearTimeout(timer)
+    }
+  }
+
+  const canonicalFor = async (claim: SchemeClaim, written: string, load: Load, signal: AbortSignal | undefined): Promise<string> => {
+    // Main refuses a call whose name is not in the shape a row is asked about, and a host that sent one would be taken for broken: an address like that is no address.
+    if (!PROTOCOL_WRITTEN_NAME.test(written)) throw new ResolutionError('invalid-name', clipMessage(`${claim.scheme}://${written.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
+    const answer = canonicalOf(await ask(claim, { fn: 'canonical', name: written }, load, loadOf(claim.scheme, written), CANONICAL_DEADLINE_MS, signal))
+    if ('refusal' in answer) throw new ResolutionError('invalid-name', clipMessage(`${nameOf(claim)} refused ${claim.scheme}://${written.slice(0, 80)}`), false, answer.refusal)
+    return answer.name
+  }
+
+  const problemOf = (claim: SchemeClaim, answer: Extract<MountAnswer, { problem: unknown }>, name: string): ResolutionError => {
+    const where = `${claim.scheme}://${name}`
+    switch (answer.problem) {
+      case 'not-found': return new ResolutionError('not-found', clipMessage(`${nameOf(claim)} has nothing at ${where}`), false, answer.detail)
+      case 'unavailable': return unavailable(`${nameOf(claim)} cannot load ${where} right now`, answer.detail)
+      case 'unsupported': return new ResolutionError('unsupported', clipMessage(`${nameOf(claim)} does not load ${where}`), false, answer.detail)
+      case 'refused': return new ResolutionError('unsupported', clipMessage(`${nameOf(claim)} refused to load ${where}`), false, answer.detail)
+    }
+  }
+
+  return {
+    async canonical (scheme, written, signal, scope, partition) {
+      const claim = claimOf(scheme)
+      if (claim === undefined) throw new NoIntegrationNow(scheme)
+      // A name that is asked only to find its spelling keeps nothing: it is counted in its page's space, and told a key no other call has.
+      return await canonicalFor(claim, written, { space: partition === undefined ? SPELLINGS : partitionStoreKey(salt, partition), key: randomBytes(32).toString('base64url'), scope }, signal)
+    },
+    async mount (scheme, name, partition, signal, progress, scope, route = 'direct') {
+      const claim = claimOf(scheme)
+      if (claim === undefined) throw new NoIntegrationNow(scheme)
+      // A load with no profile space keeps nothing: a key that is new every time lets the row file nothing under one it has seen.
+      const key = partition === undefined ? randomBytes(32).toString('base64url') : partitionStoreKey(salt, partitionOnRoute(route, partition))
+      const load: Load = { space: partition === undefined ? NO_SPACE : key, key, scope }
+      if (!PROTOCOL_CANONICAL_NAME.test(name)) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name.slice(0, 80)} is not an address ${nameOf(claim)} can be asked about`))
+      const party = loadOf(scheme, name)
+      const checking = openStep(progress, { stage: 'name', by: stepNameOf(claim), label: 'Checking the address' })
+      try {
+        const canonical = await canonicalFor(claim, name, load, signal)
+        if (canonical !== name) throw new ResolutionError('invalid-name', clipMessage(`${scheme}://${name} is not the spelling ${nameOf(claim)} gives this address, which is ${scheme}://${canonical}`))
+        checking?.done(name)
+      } catch (error) {
+        checking?.failed(error instanceof Error ? error.message : 'could not be checked')
+        throw error
+      }
+      const loading = openStep(progress, { stage: 'content', by: stepNameOf(claim), label: 'Loading the content' })
+      try {
+        const answer = mountOf(await ask(claim, { fn: 'mount', name, partition: key }, load, party, MOUNT_DEADLINE_MS, signal, loading?.report))
+        if ('problem' in answer) throw problemOf(claim, answer, name)
+        const site = createProtocolSite(answer, {
+          row: claim.by.row,
+          served,
+          budget,
+          partition,
+          ...(signal === undefined ? {} : { signal }),
+          read: async (call: ProtocolRead, readSignal, readReport) => await ask(claim, { fn: 'read', mountId: answer.mountId, ...call }, load, party, READ_DEADLINE_MS, readSignal, readReport)
+        })
+        loading?.done(CHECK_WORDS.unchecked.words)
+        return site
+      } catch (error) {
+        loading?.failed(error instanceof Error ? error.message : 'could not be loaded')
+        throw error
+      }
+    }
+  }
+}

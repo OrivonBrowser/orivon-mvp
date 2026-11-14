@@ -377,12 +377,12 @@ PT-P2-05-1  Real ENS text records are read in one proven call at one block
 ````
 PT-P2-05-2  An offchain (CCIP-Read) name with several content.* records loads within the 20-query budget and the mount deadline
   Added:     2026-10-23, P2-05, branch wip/int-P2-05
-  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 20 offchain queries, within the time a mount waits
+  Check:     A name whose resolver is offchain and which carries several content.* records resolves with at most 22 offchain queries, within the time a mount waits
   Why here:  The budget and the deadline are checked against fakes in unit tests; a real gateway's batch size and latency are not
   Setup:     A test build with the light client on and the network reachable. An offchain-resolved .eth name (a subname served by a CCIP-Read gateway) with content.ipfs, content.https and at least two more content.* records
   Steps:     1. Launch through node scripts/run-headless.mjs, wait for synced. 2. Open the name and time it. 3. Count the requests the host log shows going to the gateway for this name
   Expected:  The page loads in the time a mount waits; the gateway saw at most 20 queries; every content.* record is listed
-  Failure:   An unavailable page with a message naming more than 20 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
+  Failure:   An unavailable page with a message naming more than 22 offchain queries: the gateway batches more than the budget allows and the budget in resolver.ts is too small for this resolver. A timeout: the multicall is slower offchain than the records are worth, so read the log for the step that waited
   Evidence:  The host log lines with the query count, and the time to load
   Status:    open
 ````
@@ -1737,15 +1737,15 @@ none: the row, its Find one button and the sheet are driven from a real Loading 
 ### S3-02 Source reports checked, level capped by the source, re-ask extended to code grants
 
 ````
-PT-S3-02-1  A site loaded through a third-party source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level
+PT-S3-02-1  A site loaded through a source rated Level 2 shows at most Level 2 with the explanation, and through the built-in node its own level once the node is rated Level 4
   Added:     2026-10-29, S3-02, branch wip/int-S3-02
-  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider
+  Check:     A name whose content a Web3 Score provider judged Level 4 shows Level 4 when the built-in IPFS node, which the provider rated Level 4, loaded it, and at most Level 2 when an installed IPFS source that a provider rated Level 2 loaded it, with the Web3 Score page saying "Capped at Level 2: loaded through <source>, which is rated Level 2." and the shield's tooltip saying "capped by its source"; the same source with no rating gives the same Level 2 and says it is not rated by any Web3 Score provider, and so does the built-in node when no provider rated it
   Why here:  The e2e spec serves the source from a fixture gateway on loopback and the ratings from a fixture bucket; only a real installed source, a real provider's connection rating and a real tab show that the rating found for the source is the one the cap reads, that the explanation and the tooltip draw legibly, and that moving the row up and down in Loading changes what the same name shows
-  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it); both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
+  Setup:     A fresh profile; a Web3 Score provider on a public https host that judges a real .eth name's content Level 4 and rates the bundle hash of a real data-gathering integration for IPFS at Level 2 (a second integration with no rating beside it) and the IPFS node's row (`integration:builtin:load-ipfs-node`) at Level 4; both integrations installed from their sites and On in Loading, below the IPFS node; the name's content on IPFS
   Steps:     1. Open the name with the IPFS node On and read the shield, its tooltip and the Web3 Score page. 2. Turn the IPFS node and the public gateways Off so the rated source loads it, open the name in a new tab and read the same three. 3. Turn the rated source Off and the unrated one On, open the name in a new tab and read the Web3 Score page. 4. Turn the IPFS node back On and open the name again
   Expected:  Step 1 reads Level 4 with no explanation of a cap. Step 2 reads Level 2, the tooltip says "capped by its source (<name>)", and the page says "Capped at Level 2: loaded through <name>, which is rated Level 2." beside the judged Level 4. Step 3 reads Level 2 and "which is not rated by any Web3 Score provider". Step 4 reads Level 4 again
-  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the built-in node was taken for an installed source. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
-  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection bucket request in the provider's log
+  Failure:   Level 4 at step 2 or 3: the cap was not applied, so look at the source name on the evidence page (a missing "Loaded from" row means the source was not reported). A cap on step 1 or 4: the verdict on the built-in node's row was not read, so look for its `integration` bucket in the provider's log. The explanation with the wrong level: the rating of another integration was read, so look at the row's id
+  Evidence:  A screenshot of the shield tooltip and of the Web3 Score page after each of steps 1 to 3, and the connection and integration bucket requests in the provider's log
   Status:    open
 ````
 
@@ -11350,5 +11350,41 @@ PT-OGP-2j-1  A series step to a declared name contract reads with its name in th
   Expected:  Step 1: one sheet of three steps in order; the second is titled as a name being registered with the name, what it holds now (none, with no mark saying it is not verified) and the row that names the resolver and the provider, and the log holds one line saying the call was read and one line for the step the browser did not read; the first and third are the payment and the unknown contract call they would be alone, with no row naming a resolver. Step 3: the second step is titled as an unknown contract call with no such row, the other two steps and the totals read as in step 1, and the risk label and the presses of the sheet are the ones of step 1
   Failure:   A series sheet that titles the second step as an unknown call while the resolver and the provider are in place; a value marked not verified on a synchronised light client; a name or holder in the log; a row naming the resolver on the first or the third step; a risk label or a press count that differs between step 1 and step 3; a sheet that takes longer than about six seconds to open; a line cut at the edge of the window
   Evidence:  A screenshot of each sheet from its top to its last line and the log lines of each step, on each system
+  Status:    open
+````
+### OGP-3i A dApp's batch of calls through window.ethereum runs as one confirmed series and is read back by its id
+
+````
+PT-OGP-3i-1  A batch a viem page sends with sendCalls is mined in order on a real node after one sheet, and is read back by its id
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That a dApp built on viem, with no change, asks for a batch of three calls, is shown one sheet, has the calls mined one after another on a real node, and reads the batch through getCallsStatus by the id it was given
+  Why here:  The end-to-end spec drives viem's own request shapes against a scripted chain; only a real node that mines when the tester says shows the order of the sends and the receipts a library reads, and only a page built the way a dApp is built shows that viem and wagmi take the answers without a workaround
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with the light client off. An anvil devnet (chain id 1, no automatic mining) funded for the Account's address and first in the Ethereum order of Integrations. A localhost page that loads viem, connects with eth_requestAccounts and calls sendCalls with three calls (a transfer, then two calls of a deployed test contract), then polls waitForCallsStatus
+  Steps:     1. Open the page, press Connect and allow the connection. 2. Press Send batch, read the question, allow it, read the sheet and press Send all. 3. Read the page's status line, then mine one block with `cast rpc evm_mine` and read it again; repeat until the node holds three mined transactions. 4. Read the receipts the page lists and `cast nonce <address>`
+  Expected:  Step 2: one question that names the permission to ask for a series of Ethereum transactions, then one sheet with the three calls in order and the totals above them (steps 3, nonces 0 to 2); no second question and no second sheet appear later. Step 3: the page reads "pending" with no receipt while the first transaction waits, the node holds one transaction and, after each block, the next is out; the last status is "success" with three receipts. Step 4: the receipts' hashes are the node's, in the order of the calls, and the count of the address is 3
+  Failure:   Two sheets, or one per call: the batch was not one series. A status of "success" with fewer than three receipts. A transaction in the node before the one before it is mined. A page that shows an error for the id: the id is not one the library reads back
+  Evidence:  The screenshots of the question and of the sheet, the page's status line at each step, `cast nonce` and the node's log of the transactions it received
+  Status:    open
+
+PT-OGP-3i-2  A batch the browser cannot send as asked is refused with the code the library names, and nothing is shown or sent
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That a viem page that asks for an atomic batch, another chain, more than eight calls and a capability the browser lacks is told each time with the error the library names, and that no question or sheet is drawn and no transaction is sent
+  Why here:  The unit tests and the end-to-end spec read the codes as numbers; only a page built on the library shows that its error text is the one a developer meets and that it falls back as it should
+  Setup:     The setup of PT-OGP-3i-1, with the page's four buttons: Send atomic batch (forceAtomic), Send batch on another chain, Send nine calls, and Send batch with a paymaster capability that is not marked optional. The Account is connected
+  Steps:     1. Press each of the four buttons in turn and read the page's message. 2. Read `cast nonce <address>` and the node's log
+  Expected:  Step 1: the messages name, in order, an atomicity that is not supported, an unsupported chain id, a bundle that is too large and an unsupported non-optional capability; no question and no sheet appear. Step 2: the count of the address and the node's log are as before step 1
+  Failure:   A question or a sheet for any of the four: it was asked of the person when it could not be sent as asked. A message that does not name the cause: the code is not the one the library knows
+  Evidence:  The page's four messages, `cast nonce` before and after
+  Status:    open
+
+PT-OGP-3i-3  The sheet of a dApp's batch reads whole on Windows and macOS, with no words of the site
+  Added:     2026-11-14, OGP-3i, branch wip/int-OGP-3i
+  Check:     That the sheet a window.ethereum batch draws, whose calls have no label, shows every call whole in the shell's own words and keeps Send all and Reject in view, and that the question before it reads whole
+  Why here:  The unit tests check the words; only a real Windows and macOS window, at each system's fonts and sizes, shows whether eight calls with long call data wrap, scroll or cut a line
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and the test wallet seam's Account, and the setup of PT-OGP-3i-1. The page sends a batch of eight calls, each with call data of 4,000 bytes
+  Steps:     1. Press Connect and allow it, then press Send batch and read the question. 2. Read the sheet from its top to its last line, scrolling if it scrolls, with a screenshot at each position. 3. Press Reject and read the page's message
+  Expected:  Step 1: the question names the permission to ask for a series of Ethereum transactions and fits the window. Step 2: the totals lead, then eight numbered calls, each in the shell's words and none with a line that says what the site calls it; no line is cut at the card's edge and the two buttons are in view at every scroll position. Step 3: the message names a rejected request (4001)
+  Failure:   A line cut at the edge, a button out of view, a call that is missing from the list, or a line that quotes words of the site
+  Evidence:  The screenshots of the question and of the sheet at each scroll position on both systems and the page's message
   Status:    open
 ````

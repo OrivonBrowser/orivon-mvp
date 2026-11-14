@@ -16,7 +16,7 @@ import { dialogCallerFor } from '../install/dialog-caller.js'
 import { askCaller } from '../consent/ask-caller.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
 import { dashboardCommands } from '../dashboard/dashboard-commands.js'
-import { createAgentReplace } from '../integrations/agent-replace.js'
+import { replaceUsesFor } from '../integrations/replace-uses-wiring.js'
 import { isTurnedOff, turnedOffReason } from '../integrations/turned-off.js'
 import { integrationsDomain } from '../integrations/integrations-domain.js'
 import { integrationMarkFacts } from '../integrations/integration-marks.js'
@@ -155,7 +155,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
     throw new Error('startInternalPages requires ctx.integrations -- check integrationsSubsystem\'s position in subsystems.ts')
   }
   const integrations = ctx.integrations
-  const agentReplace = createAgentReplace({ service: integrations, turnedOff: (entry) => isTurnedOff(integrations, entry) })
+  const replaceUses = replaceUsesFor(ctx, integrations)
   const health = ctx.integrationHealth
   const integrationsChanged = (): void => { services.internalPages.publish('integrations.changed', undefined, ['settings']) }
   // What the Web3 Score providers say of each integration: a report reads it, a row wears its mark, and an answer or a set of marks that changes a mark redraws the page.
@@ -313,7 +313,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
         if (replace === undefined) return { ok: false, reason: 'unavailable' }
         return await replace.use(ref, async (spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec))
       },
-      useAgent: async (ref, caller) => await agentReplace.use(ref, async (spec) => await askCaller(dialogCallerFor(caller.contents, (sender) => ctx.windowForSender?.(sender as never)), spec)),
+      ...replaceUses,
       findOne: (code) => { ctx.catalogue?.findOne(code).catch((error: unknown) => { console.error('[integrations] could not open the sheet that finds a provider:', error) }) },
       // The sheet opens in the tab of the Integrations page that asked; the catalogues are published after the pages start, so they are read at the press.
       findSource: (recordType, caller) => { ctx.catalogue?.findSource(recordType, dialogCallerFor(caller.contents)).catch((error: unknown) => { console.error('[integrations] the sheet that finds a source failed:', error) }) },

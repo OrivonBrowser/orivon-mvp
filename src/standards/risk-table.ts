@@ -11,6 +11,7 @@ import { MAX_PATTERNS } from '../broker/policy/connect-preflight.js'
 import { LOCALHOST, hostSpecKind, parsePattern, parsePortSpec } from '../broker/policy/connect-patterns.js'
 import { effectiveRisk } from './floors.js'
 import type { Section } from './floors.js'
+import type { ProtocolReach } from './net-need.js'
 
 /** The risk from which a grant is broad: it reaches what a person keeps, is or runs, or reaches without a limit. */
 export const BROAD_RISK = 8
@@ -188,7 +189,9 @@ const TYPE_ROWS: Readonly<Record<IntegrationType, IntegrationGrantRow>> = {
   dashboard: { risk: 10, words: 'Replaces your new tab page' },
   search: { risk: 4, words: 'Receives what you type in the address bar' },
   'link-scheme': { risk: 4, words: 'Opens the links of the schemes it lists' },
-  'ai-agent': { risk: 7, words: 'Acts for you through the standards you let it use' }
+  'ai-agent': { risk: 7, words: 'Acts for you through the standards you let it use' },
+  // Provisional wording. Above a data source (5): its bytes are the page itself, and Orivon checks their shape and never their truth.
+  protocol: { risk: 6, words: 'Serves the pages of the address schemes it lists, with no check by Orivon of what it sends' }
 }
 
 const LISTED_EXTENSION_ROW: IntegrationGrantRow = { risk: 5, words: 'Reads and changes the sites it lists' }
@@ -213,9 +216,40 @@ export function nameResolutionRow (codes: readonly string[] | undefined): Integr
 
 const MAX_ROUTES_NAMED = 4
 
+/**
+ * The most address schemes one protocol declaration may list: the install question names every one of them, as `scheme://` and at
+ * most 31 characters each, so eight fill about four lines of it, and each scheme an app or another integration already holds is asked about
+ * alone as well, so a longer list would be a long run of questions. AI-chosen: a protocol serves one to three, until one needs more.
+ */
+export const MAX_PROTOCOL_SCHEMES = 8
+
 /** The grant of a payment integration, which names the routes it offers (`swap ETH to USDC`) because those are what it will be asked to quote and carry out. */
 export function paymentRoutesRow (routes: readonly string[]): IntegrationGrantRow {
   const named = routes.slice(0, MAX_ROUTES_NAMED)
   const more = routes.length > MAX_ROUTES_NAMED ? ` and ${String(routes.length - MAX_ROUTES_NAMED)} more` : ''
   return { risk: TYPE_ROWS.payment.risk, words: named.length === 0 ? TYPE_ROWS.payment.words : `Offers payment routes: ${named.join(', ')}${more}` }
+}
+
+/**
+ * The grant of one server a protocol integration declares in `net`: a named server it sends the names and paths of the addresses opened through it to,
+ * which is why it sits below the type's own row. Provisional until a real protocol declares one it needs.
+ */
+export function netServerRow (server: string): IntegrationGrantRow {
+  return { risk: 5, words: `Connects to ${server}` }
+}
+
+/** What the row of a protocol says about the servers it reaches, after what it serves: the install question and Settings both close the row with it. */
+const PROTOCOL_REACH_WORDS: Readonly<Record<ProtocolReach, string>> = {
+  any: 'and connects to any public server on the internet',
+  named: 'and connects only to the servers named below',
+  none: 'and connects to no server'
+}
+
+/** The grant of a protocol integration, which names every scheme it serves (`web3://`): the person decides which addresses it answers for, so none is left to a count. Provisional wording. */
+export function protocolSchemesRow (schemes: readonly string[], reach: ProtocolReach = 'any'): IntegrationGrantRow {
+  const named = schemes.map((scheme) => `${scheme}://`)
+  const last = named.pop()
+  const list = last === undefined ? '' : named.length > 0 ? `${named.join(', ')} and ${last}` : last
+  const serves = list === '' ? TYPE_ROWS.protocol.words : `Serves the pages of ${list} addresses in your browser, with no check by Orivon of what it sends`
+  return { risk: TYPE_ROWS.protocol.risk, words: `${serves}, ${PROTOCOL_REACH_WORDS[reach]}` }
 }

@@ -13,6 +13,7 @@ import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { siteGrants } from './install-seam-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, questionGone, stubNativeDialogs } from '../support/question-support.js'
@@ -103,7 +104,7 @@ it('[app:integration-update-routed-pause] the look for a new version pauses for 
         return await seam.install(url as string, ['probe'])
       }, `${TUNNEL_ORIGIN}/`)
       check(`and the tunnel integration (${JSON.stringify(tunnelled)})`, tunnelled.outcome === 'installed')
-      const recorded = readStoredGrants(userData)
+      const recorded = [...siteGrants(userData, PLAIN_ORIGIN), ...siteGrants(userData, TUNNEL_ORIGIN)]
       check('both name ALICE as their publisher', recorded.length === 2 && recorded.every((record) => record.publisher?.kind === 'ens' && record.publisher.owner === ALICE))
       await closeElectron(app, { keepProfile: true })
       app = undefined

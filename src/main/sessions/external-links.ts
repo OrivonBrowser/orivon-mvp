@@ -34,7 +34,7 @@ export interface ExternalLinkQuestion {
  * into code execution. Most cannot reach `openExternal` at all; this does
  * not rely on that.
  */
-const NEVER_EXTERNAL: ReadonlySet<string> = new Set([
+export const NEVER_EXTERNAL: ReadonlySet<string> = new Set([
   'about', 'blob', 'chrome', 'chrome-extension', 'chrome-search', 'chrome-untrusted', 'data',
   'devtools', 'file', 'filesystem', 'http', 'https', 'javascript', 'view-source', 'ws', 'wss',
   'afp', 'disk', 'disks', 'hcp', 'ie.http', 'livescript', 'mhtml', 'mk', 'ms-help', 'msdaipp',
@@ -171,6 +171,11 @@ export interface ExternalLinkDeps<W> {
   confirm: (window: W, question: ExternalLinkQuestion, tab: PromptingTab) => Promise<boolean>
   /** Absent in a test, and before the shell exists: every link then goes to the OS question alone. */
   routing?: () => LinkRouting<W> | undefined
+  /**
+   * A link to a scheme nothing serves, when the page's own site offers an integration that serves it for the pages the site opens: true once the offer took
+   * the link, whatever the person answered, and then neither an app nor the OS is asked. False for a site that offers none.
+   */
+  offered?: () => ((scheme: string, url: string, from: BuiltInLinkSource) => Promise<boolean>) | undefined
 }
 
 /** The `openExternal` request handler's decision: true launches the URL in the OS's app. A link the person sent to an app answers false: the OS is not asked, and the app's page gets it. */
@@ -196,6 +201,7 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
       const question = { scheme, url, origin }
       const routing = deps.routing?.()
       if (routing?.builtIn?.(scheme, url, { tab, origin }) === true) return false
+      if (await deps.offered?.()?.(scheme, url, { tab, origin }) === true) return false
       // Past the built-in, the link goes to a program or an app, which draw nothing the person's sheet does.
       if (askableScheme(url) === null) return false
       const apps = routing === undefined || url.length > MAX_ROUTED_URL_LENGTH ? [] : await routing.appsFor(scheme)

@@ -13,7 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { blockedItem, blockedWords } from '../../src/main/integrations/blocked-lists.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, openPlace, redraw, scrollSidebarTo, seedInstalled, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, MINE, SITE, describeBuiltIns, installedRow, openIntegrations, openPlace, redraw, scrollSidebarTo, seedInstalled, turnOff, waitDisarmed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
@@ -137,6 +137,9 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://settings/integrations/health is open with the Settings line "Integrations" highlighted and a small orange dot at its right end, and the link "Integrations" over the title "Health". The first card, framed and full width, names "https://kept.example" with the small grey words "Records this version cannot read" beside it, and under the name its amber dot and sentence as before. Under that sentence, in smaller grey text wrapped whole inside the card, "Press again to set it aside. A copy of grants.json is kept first. It ends what the integrations it held were given (their grants, their use of an Account and the choice to run them for the site), and a newer version of Orivon will no longer find it in grants.json." and under it the small red-filled button "Press again to set aside". Cards for built-in integrations that need setup follow. Nothing overlaps or is cut.',
           action: 'Started with a grants.json that holds a record this version cannot read, opened orivon://settings/integrations/health and pressed Set aside, keeping a copy once.'
         })
+        // The capture may have taken longer than the first press stays armed: the two presses are made again, one after the other.
+        await waitDisarmed(card.locator('.btn.armed'))
+        await card.locator('.btn').click()
         await card.locator('.btn.armed').click()
         await page.locator('.health-done').waitFor()
         check('the copy is listed under the cards', await waitFor(async () => await page.locator('.health-copies-list li').count() === 1))
@@ -232,6 +235,9 @@ for (const scheme of SCHEMES) {
           expected: 'orivon://settings/integrations/health is open with the Settings line "Integrations" highlighted and a small orange dot at its right end, and the link "Integrations" over the title "Health". The first card, framed and full width, is titled "Records that name no site" with the small grey words "Records this version cannot read" beside it, and under the title its amber dot and sentence as before. Under that sentence, in smaller grey text wrapped whole inside the card, "Press again to set them aside. A copy of each of grants.json and installed.json is kept first. It ends what the integrations they held were given at every site (their grants, their use of an Account and the choice to run them for a site), so each site asks again, and a newer version of Orivon will no longer find them in grants.json or installed.json." and under it the small red-filled button "Press again to set aside" with white words. The words are whole and nothing overlaps or is cut.',
           action: 'Started with a record and a row that name no site, opened orivon://settings/integrations/health and pressed Set aside, keeping a copy once.'
         })
+        // The capture may have taken longer than the first press stays armed: the two presses are made again, one after the other.
+        await waitDisarmed(card.locator('.btn.armed'))
+        await card.locator('.btn').click()
         await card.locator('.btn.armed').click()
         await page.locator('.health-done').waitFor()
         check('both copies are listed under the cards', await waitFor(async () => await page.locator('.health-copies-list li').count() === 2) && await page.locator('.kept-card').count() === 0)

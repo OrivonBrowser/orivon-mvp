@@ -1,0 +1,169 @@
+// The address schemes protocol integrations claim, kept in the address table while the browser runs, and the claims the verifier host is
+// told. A scheme is claimed while a protocol row of it is on and not revoked in a registry this process runs; with none on, it is unknown to
+// the browser again. Chromium never sees a scheme (every address is served under one suffix routed at launch), so a scheme needs no restart.
+
+import { createHash } from 'node:crypto'
+import { claimedSchemes } from '../../integrations/claimed-schemes.js'
+import type { ClaimedScheme } from '../../integrations/claimed-schemes.js'
+import type { ProtocolScopes } from '../../integrations/protocol-scopes.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { integrationPrincipal } from '../../broker/policy/principal.js'
+import type { ProtocolAddresses } from '../../protocols/address.js'
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import type { SchemeClaim } from '../../protocols/scheme-claims.js'
+import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
+import { integrationIdOf } from '../../trust/integration-subject.js'
+import { identityOfEntry } from '../integrations/integration-verdicts.js'
+import { claimNamespacesFrom } from './namespace-claims.js'
+import type { ClaimSource } from './namespace-claims.js'
+import { protocolScopes } from './protocol-scopes-store.js'
+
+/** The scopes a claim reads: the live scopes' claims, and when they change. */
+export type ScopeClaims = Pick<ProtocolScopes, 'claims' | 'onChange'>
+
+/** The row of the registry a handle stands for, and the scheme it was made for. */
+export interface SchemeRoute {
+  readonly row: string
+  readonly scheme: string
+}
+
+export interface SchemeClaimFollowing {
+  /** Stops following the registries. */
+  readonly stop: () => void
+  /** The row and scheme behind a handle of the claims last made; undefined for any other. */
+  readonly rowOf: (handle: string) => SchemeRoute | undefined
+}
+
+/**
+ * A handle for a row, the scheme it serves, the code it runs and the reach it holds, which the host hands back to name it: lower case letters and digits, and
+ * nothing of the row's id. The code is what a provider judges the row by (`identityOfEntry`), so a version of a row that runs other files is another handle: what
+ * the older version served, and a tag it gave, name nothing once it is replaced. A row nothing pins has no code to name. A row that reaches something is named with
+ * that reach too, so a change of it is another handle; a row that reaches nothing keeps the handle it always had.
+ */
+const handleOf = (row: string, scheme: string, code: string | undefined, reach = 'none'): string => {
+  const named = `${row}\n${scheme}\n${code ?? ''}`
+  return `p${createHash('sha256').update(reach === 'none' ? named : `${named}\n${reach}`).digest('hex').slice(0, 12)}`
+}
+
+/** The handle of the claim `found` is, in the registry `source` reads. */
+function handleFor (source: ClaimSource, entries: readonly IntegrationEntry[], found: Pick<ClaimedScheme, 'row' | 'scheme'>): string {
+  const entry = entries.find((each) => each.id === found.row && each.key === found.scheme)
+  if (entry === undefined) return handleOf(found.row, found.scheme, undefined)
+  const identity = identityOfEntry(entry, (principal) => source.grants?.get(principal))
+  return handleOf(found.row, found.scheme, identity === undefined ? undefined : integrationIdOf(identity), source.reachOf?.(entry) ?? 'none')
+}
+
+/**
+ * Claims, now and at every change of any of the registries, the schemes their protocol rows serve: the union of them all, the first
+ * registry settling a scheme that two claim, and a scheme a live scope serves only while no registry claims it: an integration the person added
+ * answers for the whole browser. Says in the log what the address table left out. Returns how to stop following.
+ */
+export function followSchemeClaims (sources: readonly ClaimSource[], addresses: Pick<ProtocolAddresses, 'claimSchemes'>, log: (message: string) => void, scopes?: ScopeClaims): SchemeClaimFollowing {
+  let routes = new Map<string, SchemeRoute>()
+  const claim = (): void => {
+    const next = new Map<string, SchemeRoute>()
+    const claims: SchemeClaim[] = []
+    const seen = new Set<string>()
+    for (const source of sources) {
+      const entries = source.entries()
+      for (const found of claimedSchemes(entries, source.revocationOf)) {
+        if (seen.has(found.scheme)) continue
+        seen.add(found.scheme)
+        const handle = handleFor(source, entries, found)
+        next.set(handle, { row: found.row, scheme: found.scheme })
+        claims.push({ scheme: found.scheme, followsNames: found.followsNames, ...(found.loadingScreen === undefined ? {} : { loadingScreen: found.loadingScreen }), by: { row: handle, name: found.name, ...(found.site === undefined ? {} : { site: found.site }) } })
+      }
+    }
+    for (const scoped of scopes?.claims() ?? []) {
+      if (seen.has(scoped.scheme)) continue
+      seen.add(scoped.scheme)
+      claims.push(scoped)
+    }
+    routes = next
+    addresses.claimSchemes(claims, (why) => { log(`[integrations] a claimed address scheme was left out: ${why}`) })
+  }
+  claim()
+  const stops = [...sources.flatMap((source) => [source.onChange(claim), ...(source.grants === undefined ? [] : [source.grants.onChange(claim)])]), ...(scopes === undefined ? [] : [scopes.onChange(claim)])]
+  return { stop: () => { for (const stop of stops) stop() }, rowOf: (handle) => routes.get(handle) }
+}
+
+/** Claims the schemes of the registries of integrations in the browser's address table, now and at every change. */
+export function claimSchemesFrom (sources: readonly ClaimSource[]): SchemeClaimFollowing {
+  return followSchemeClaims(sources, BUILTIN_ADDRESSES, (message) => { console.warn(message) }, protocolScopes)
+}
+
+/**
+ * The registry of integrations exists: what it brings the address table is claimed now and at every change, namespaces by its name
+ * resolvers and schemes by its protocols. The one call `index.ts` makes. A private session is a process of its own with one registry,
+ * which is every registry it runs.
+ */
+export function claimAddressesFrom (source: ClaimSource): void {
+  claimNamespacesFrom(source)
+  claimSchemesFrom([source])
+}
+
+/**
+ * The first registry that claims `scheme`: whether one does, and its row when `handle` stands for it. A handle of any other row of the scheme is
+ * not answered by a second registry: the first settles the scheme, the way the address table's claim did.
+ */
+function registryRowOf (sources: readonly ClaimSource[], handle: string, scheme: string): { readonly claimed: boolean, readonly entry?: IntegrationEntry | undefined } {
+  for (const source of sources) {
+    const entries = source.entries()
+    const claim = claimedSchemes(entries, source.revocationOf).find((found) => found.scheme === scheme)
+    if (claim === undefined) continue
+    return { claimed: true, ...(handleFor(source, entries, claim) === handle ? { entry: entries.find((entry) => entry.id === claim.row && entry.key === scheme) } : {}) }
+  }
+  return { claimed: false }
+}
+
+/**
+ * The row of the registries `handle` stands for, read now: it must still be the active, unrevoked row of `scheme`, in the first registry that
+ * claims it (the one whose claim the table kept). Undefined for any other handle, so a call for a row that was switched off, replaced or
+ * revoked since the host last heard is refused whatever the host believes.
+ */
+export function protocolEntryOf (sources: readonly ClaimSource[], handle: string, scheme: string): IntegrationEntry | undefined {
+  return registryRowOf(sources, handle, scheme).entry
+}
+
+/**
+ * The provider that answers for the row `handle` stands for (`protocolEntryOf`). With no registry claiming the scheme, the live scope `scope` names
+ * answers when `handle` is its own: the integration its site offered, and no other.
+ */
+export function protocolProviderOf (sources: readonly ClaimSource[], handle: string, scheme: string, scope?: string, scopes: Pick<ProtocolScopes, 'principalOf'> = protocolScopes): string | undefined {
+  const found = registryRowOf(sources, handle, scheme)
+  if (found.claimed) return found.entry?.principal
+  const served = scopes.principalOf(handle, scheme, scope)
+  return served === undefined ? undefined : integrationPrincipal(served.origin, served.declarationId) ?? undefined
+}
+
+export interface SchemeClaimFeedDeps {
+  /** The schemes the address table claims now. */
+  readonly claims: () => readonly SchemeClaim[]
+  /** Tells the running host; says nothing when none runs, whose next start is given the claims in its config. */
+  readonly send: (message: ProtocolSchemesMessage) => void
+}
+
+export interface SchemeClaimFeed {
+  /** The claims a host started now is given. */
+  readonly entries: () => readonly SchemeClaim[]
+  /** The table's claims may have changed: the host is told when they are not the ones it holds. */
+  readonly changed: () => void
+}
+
+export function createSchemeClaimFeed (deps: SchemeClaimFeedDeps): SchemeClaimFeed {
+  let handed = '[]'
+  return {
+    entries () {
+      const claims = deps.claims()
+      handed = JSON.stringify(claims)
+      return claims
+    },
+    changed () {
+      const claims = deps.claims()
+      const text = JSON.stringify(claims)
+      if (text === handed) return
+      handed = text
+      deps.send({ type: 'protocol-schemes', schemes: claims })
+    }
+  }
+}

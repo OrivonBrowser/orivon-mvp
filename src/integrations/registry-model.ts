@@ -28,7 +28,8 @@ export const GROUP_BY_TYPE: Readonly<Record<IntegrationType, GroupKind>> = {
   dashboard: 'exclusive',
   search: 'additive',
   'link-scheme': 'exclusive',
-  'ai-agent': 'exclusive'
+  'ai-agent': 'exclusive',
+  protocol: 'exclusive'
 }
 
 /** The key of a `dashboard` row that is a widget a site offers, not a dashboard: `widget:<id>`. Its group is additive, so adding one never changes which dashboard a new tab opens. */
@@ -70,7 +71,8 @@ export const KEY_KIND_BY_TYPE: Readonly<Record<IntegrationType, EntryKeyKind>> =
   dashboard: 'type',
   search: 'type',
   'link-scheme': 'scheme',
-  'ai-agent': 'type'
+  'ai-agent': 'type',
+  protocol: 'scheme'
 }
 
 /**
@@ -126,8 +128,10 @@ export interface IntegrationEntry {
    * gathers yet. It is never on, a source of the same key lands right after it, and it stays in the list for good.
    */
   readonly placeholder?: true
-  /** SHA-256 of the pinned declaration; an installed row only. */
+  /** SHA-256 of the pinned declaration; an installed row, or a built-in that runs a bundle the browser ships. */
   readonly declarationHash?: string
+  /** The hash the browser's build pinned the files of a built-in that runs a bundle of its own under; an installed row's bundle is in its grant record (`IntegrationGrant.bundleHash`). */
+  readonly bundleHash?: string
   /** The site and the file's SHA-256 of an extension a Web3site carries, which the revocation list names it by; an extension row only. */
   readonly carrier?: { readonly origin: string, readonly hash: string }
   readonly declaration?: Integration
@@ -233,7 +237,7 @@ export function keysOf (declaration: Integration): readonly string[] {
     case 'crypto': case 'address-list': case 'network-node': return declaration.codes
     case 'name-resolution': return declaration.namespaces
     case 'data-gathering': return declaration.records
-    case 'link-scheme': return declaration.schemes
+    case 'link-scheme': case 'protocol': return declaration.schemes
     case 'tunnel': return [BROWSER_SCOPE]
     default: return [declaration.type]
   }

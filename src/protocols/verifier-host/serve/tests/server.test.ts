@@ -556,9 +556,9 @@ describe('the loopback server, for an address scheme', () => {
     expect(reply.headers.location).toBeUndefined()
   })
 
-  it('refuses a host under the address suffix that no protocol serves', async () => {
-    expect((await get('/', { host: `${ROOT}.nope.orivon` })).status).toBe(421)
+  it('refuses a host that is no address and answers a scheme nothing serves with its own page (server-no-integration)', async () => {
     expect((await get('/', { host: 'example.com' })).status).toBe(421)
+    expect((await get('/', { host: `${ROOT}.nope.orivon` })).status).toBe(404)
   })
 
   it('sends a top-level-domain name written under an address scheme straight to its own origin', async () => {

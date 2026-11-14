@@ -8,8 +8,8 @@ import { MANIFEST_PATH } from '../../../broker/policy/canonical-path.js'
 import { resolveVerifiedBundle } from '../../../loader/serve/serve.js'
 import { HOST_SANDBOX, createHostHandler, sealVerdict } from '../../integration-host/host-handler.js'
 import { assembleBundle } from '../assemble.js'
-import type { EmbeddedBundle } from '../assemble.js'
-import { embeddedStorage } from '../bundle-storage.js'
+import type { EmbeddedBundle } from '../../shipped-bundle/assemble.js'
+import { embeddedStorage } from '../../shipped-bundle/storage.js'
 
 const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
 const text = (bundle: EmbeddedBundle, path: string, replacement: string): EmbeddedBundle => ({ ...bundle, files: { ...bundle.files, [path]: replacement } })

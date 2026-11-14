@@ -72,7 +72,8 @@ const SAMPLES: ReadonlyArray<readonly [Section, string, string, readonly unknown
   ['name-resolution', 'NAMES_0_1', 'resolve', ['a.eth'], 'free'],
   ['data-gathering', 'DATA_GATHERING_0_1', 'mount', ['a', 'b', 'c'], 'free'],
   ['score', 'WEB3_SCORE_0_1', 'websiteScore', ['a.eth'], 'free'],
-  ['integration-list', 'INTEGRATION_LIST_0_1', 'list', [], 'free']
+  ['integration-list', 'INTEGRATION_LIST_0_1', 'list', [], 'free'],
+  ['protocol', 'PROTOCOL_0_1', 'canonical', ['web3', 'a'], 'gate']
 ]
 
 const IPFS_STEP = { code: 'IPFS_0_1', fn: 'add', why: 'Keep the note' }
