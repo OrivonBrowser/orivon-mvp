@@ -49,6 +49,20 @@ describe('a host on the integration path through a tunnel', () => {
     expect(counts.reading()).toMatchObject({ engine: 1 })
   })
 
+  it('hands a name the tunnel\'s far side found no stream for to the verifier, which words it, and never answers a tunnel error', async () => {
+    const provider: RouteProvider = { connect: async () => { throw new Error('Socks5 proxy rejected connection: host unreachable') } }
+    const { open, counts } = rig({ kind: 'engine' }, () => provider)
+    await expect(open(target('nobody.orv'))).rejects.toMatchObject({ status: 403 })
+    expect(counts.reading()).toMatchObject({ lastRefusal: 'no-listener' })
+  })
+
+  it('answers a tunnel that could not be reached as a failure of the tunnel, not as a name nobody has', async () => {
+    const provider: RouteProvider = { connect: async () => { throw new Error('the proxy did not answer') } }
+    const { open, counts } = rig({ kind: 'engine' }, () => provider)
+    await expect(open(target('nobody.orv'))).rejects.toMatchObject({ status: 502 })
+    expect(counts.reading()).toMatchObject({ lastRefusal: 'dial-failed' })
+  })
+
   it('reads the tunnel at each connection, so a tunnel that moved applies to the next', async () => {
     const first: string[] = []
     const second: string[] = []
