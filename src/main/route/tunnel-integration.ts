@@ -1,10 +1,13 @@
 // What a tunnel front does with a host on the integration path: the integration opener, over the tunnel the front's origin goes through.
 // An address the name chain gave is dialled through the tunnel by address, and a name the person's order sent to the engine is handed to
-// the tunnel as a name, which resolves it on its far side (ADR-0084), so nothing here looks a name up on this computer. Electron-free.
+// the tunnel as a name, which resolves it on its far side (ADR-0084), so nothing here looks a name up on this computer; a far side that finds no such name
+// ends the name in the verifier's "Nothing here", never in a tunnel error. Electron-free.
 
 import type { Socket } from 'node:net'
+import { routeAnswered } from '../../broker/route/socks5.js'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import { createAskLimit } from './ask-limit.js'
+import { RelayRefusal } from './name-relay/relay-failures.js'
 import { FrontRefusal } from './front.js'
 import type { FrontTarget } from './front.js'
 import type { FrontCounts } from './integration-counts.js'
@@ -40,7 +43,14 @@ export function createTunnelIntegration (shared: IntegrationShared, counts: Fron
       asks,
       clientWaitMs: CHROMIUM_CONNECT_WAIT_MS,
       dialAddress: async (dialled, address) => await through(address, dialled),
-      dialEngine: async (dialled) => await through(dialled.host, dialled)
+      // The tunnel's far side answered that it carries no stream to the name: the name has no address there, so the verifier words it ("Nothing here"), as it does with the engine off.
+      dialEngine: async (dialled) => {
+        try {
+          return await through(dialled.host, dialled)
+        } catch (error) {
+          throw routeAnswered(error) ? new RelayRefusal('not-found') : error
+        }
+      }
     })
   }
 }
