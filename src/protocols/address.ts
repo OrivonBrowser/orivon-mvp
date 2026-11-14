@@ -76,7 +76,7 @@ export class ProtocolAddresses {
   private learnedScheme: (name: string) => string | undefined = () => undefined
 
   /** The table that says which path a host takes, and what the front decided for it: the browser's name router unless a test brings its own. */
-  constructor (protocols: readonly ProtocolDescriptor[], private readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf' | 'answeredByAThirdParty'> = NAME_ROUTER) {
+  constructor (protocols: readonly ProtocolDescriptor[], private readonly router: Pick<NameRouter, 'pathOf' | 'decisionOf' | 'answeredByAThirdParty' | 'decidedAsContent'> = NAME_ROUTER) {
     this.schemes = new Set(protocols.flatMap((p) => p.schemes))
     this.namelessSchemes = new Set(protocols.filter((p) => p.followsNames === false).flatMap((p) => p.schemes))
     this.topLevelDomains = new Set(protocols.flatMap((p) => p.topLevelDomains))
@@ -165,11 +165,13 @@ export class ProtocolAddresses {
   }
 
   /**
-   * Whether the shell's own read of `host` may carry the run's own-read secret: a name of the verifier that no front, on any route, has answered with an address or for the engine.
-   * The read is made by the shell with no page's session, so no one route's decision speaks for it; a host nobody has decided yet is the verifier's, as `servedByVerifier` reads it.
+   * Whether the shell's own read of `host` may carry the run's own-read secret: a name of the verifier that a front, on some route, has decided `content` and that none has answered with an address
+   * or for the engine, or an address under the suffix, which the chain answers with nothing but the verifier. The read is made by the shell with no page's session, so no one route's decision speaks
+   * for it; a host nobody has decided yet carries none, since a third party may yet answer it and would be sent the secret.
    */
   mayCarryOwnRead (host: string): boolean {
-    return this.namesOfTheVerifier(host) && !this.router.answeredByAThirdParty(host)
+    if (!this.namesOfTheVerifier(host) || this.router.answeredByAThirdParty(host)) return false
+    return this.router.decidedAsContent(host) || hostLabels(host).at(-1) === ADDRESS_SUFFIX
   }
 
   /** `vitalik.eth` is `.eth`'s `vitalik.eth`; `<label>.ipfs.orivon` is `ipfs:`'s name for that label. */
