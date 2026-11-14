@@ -92,7 +92,7 @@ global `FindProxyForURL`; the wrapper defines it as an accessor that cannot be r
 `this.` or `globalThis.`, in strict mode, through `eval` or `new Function`, inside `with`) hands the setter its function, which is the one
 wrapped. The routed check compares characters by index against both spellings of every routed suffix and calls nothing on the host or on a
 prototype, so a text that replaces `String.prototype` or `Array.prototype` methods changes nothing; it drops every trailing dot of the host
-(Chromium hands a script the host with the root dots kept, in lower case), reads a suffix followed by an empty label (`name.eth..x.`) as routed too (the
+(Chromium hands a script the host with the root dots kept, in lower case), reads the full stops of other scripts (U+3002, U+FF0E, U+FF61) as dots, as the router does (`OTHER_STOP_CHARACTERS`, written into the text as escapes, so that it stays ASCII; Chromium's URL parser maps them to a dot before any script is asked, so this closes a spelling no page reaches, and a test holds the router, the script, the fence and the check equal on every code unit between two labels), reads a suffix followed by an empty label (`name.eth..x.`) as routed too (the
 resolver rules refuse that spelling and `namesServedHost` reads it as the verifier's, and the guard puts such a name to the session, so a wrapper that
 left it to the text would run the system's script with it) and treats a host that is not a string as routed. A text that does not
 compile, throws while it loads, defines no function, throws when asked or answers with anything but a string of ASCII answers `DIRECT`,

@@ -53,7 +53,12 @@ export const DECISION_TTL_MS = 10 * 60 * 1000
 /** The most decisions held: a page can name any number of hosts, so the oldest give way. */
 export const MAX_DECISIONS = 4096
 
-const OTHER_STOPS = /[。．｡]/g
+/** The full stops of other scripts (U+3002, U+FF0E, U+FF61), which a browser's URL parser reads as a dot: every reader of a host folds them, so one spelling is never two hosts. */
+export const OTHER_STOP_CHARACTERS: readonly string[] = ['\u3002', '\uff0e', '\uff61']
+const OTHER_STOPS = new RegExp(`[${OTHER_STOP_CHARACTERS.join('')}]`, 'g')
+
+/** `host` with the full stops of other scripts as dots. */
+export const foldStops = (host: string): string => host.replace(OTHER_STOPS, '.')
 const NUMERIC_LAST_LABEL = /^(?:\d+|0x[0-9a-f]*)$/
 
 interface Sets {
@@ -83,7 +88,7 @@ interface Held {
  * no real name has.
  */
 function spell (host: string): Spelling {
-  let text = host.toLowerCase().replace(OTHER_STOPS, '.')
+  let text = foldStops(host.toLowerCase())
   if (text.startsWith('[')) return { kind: 'literal' }
   const colons = text.split(':').length - 1
   if (colons >= 2) return { kind: 'literal' }
