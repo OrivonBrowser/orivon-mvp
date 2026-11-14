@@ -44,8 +44,8 @@ export interface MirrorStatus {
   readonly probe?: MirrorProbe
   /** What the sessions that follow the system are set to now. */
   readonly config?: MirrorConfigKind
-  /** Where `config` is `composed`: what the computer's own answer in the script was made from. */
-  readonly composedFrom?: 'direct' | 'manual' | 'script'
+  /** Where `config` is `composed`: what the computer's own answer in the script was made from; `discovered` is a script the computer found by itself (`discovered-script.ts`), where the settings only say to look for one. */
+  readonly composedFrom?: 'direct' | 'manual' | 'script' | 'discovered'
   /** How the last candidate of the composer was checked, so that a report says why a setting stayed on the older copy. */
   readonly check?: MirrorCheck
   /** Where `config` is `composed`: the size of the script in bytes, never its text, which may hold a proxy's password. */
@@ -54,6 +54,16 @@ export interface MirrorStatus {
   readonly sessions?: Readonly<Record<FollowKind, number>>
   /** What the bridge has carried and refused, in counts and fixed words; added by the route subsystem, which holds the bridge. */
   readonly bridge?: BridgeReading
+}
+
+/** Why a setting the mirror neither copies nor composes is left to the system, by what its read came to. */
+export const STAY_REASON: Readonly<Record<Exclude<SystemSettings['kind'], 'manual' | 'script'>, MirrorReason>> = {
+  none: 'no-proxy', detect: 'detect', unsupported: 'unsupported', unreadable: 'unreadable'
+}
+
+/** The log line for a status: what the mirror did with the settings, in words that stay the same however the sessions are set. */
+export function statusWords (status: MirrorStatus): string {
+  return `[route] system proxy: ${status.state === 'mirrored' ? 'copied' : status.state === 'bridged' ? 'carried by the bridge' : 'left to the system'} (${status.source}, ${status.mode}, ${status.reason})`
 }
 
 const NOT_STARTED: MirrorStatus = { source: 'none', mode: 'unknown', state: 'system', reason: 'starting' }
