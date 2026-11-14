@@ -155,10 +155,12 @@ either way.
 
 **The script is fetched by a session of Orivon's own, direct, and only from the address the system names.** `orivon-pac-fetch` lives in memory, is
 set to `{ mode: 'direct' }` before its first request and is marked as one that sets a proxy of its own, so the fetch goes through no proxy
-(the script's own, a tunnel or the mirrored one). It sends no cookies or credentials, caches nothing, takes only `http:` and `https:` (also after
-a redirect) and an answer with status 200, and stops at a megabyte (one byte more fails, as in Chromium) and at 30 seconds. The text is decoded by the
+(the script's own, a tunnel or the mirrored one). It sends no cookies or credentials, caches nothing, takes only `http:` and `https:` and an answer with status 200, follows no redirect, and stops at a megabyte (one byte more fails, as in Chromium) and at 30 seconds.
+A redirect is refused where it is met, which Chromium does not do: a session's `fetch` cannot show where a redirect leads before it goes (the response's address is empty, measured on 152, and `redirect: 'manual'` ends the call without the target), and a second
+request to a host the network chose, an integration-path name among them, would be a lookup on the computer's DNS. Following one only to the same host would need a request that raises the redirect to be judged (`net.request` with its `redirect` event), which a script behind a
+redirect has not yet needed; the setting is then left to the bridge as any script that could not be fetched (`unfetched`) and Chromium reads the script by its own fetch, so nothing is lost but the copy. *Provisional*, until a computer is found whose script address redirects. The text is decoded by the
 charset the answer names, else by a byte-order mark, else as Latin-1 (what Chromium does); a failure is one word (`scheme`, `credentials`,
-`status`, `size`, `time`, `network`, `charset`) and carries neither the address nor the text.
+`status`, `size`, `time`, `network`, `charset`, `redirect`) and carries neither the address nor the text.
 
 **The script is fetched again when the copy could be out of date, and Chromium's own session is told to read it again when the text changed.** A fetch
 is due for a new address, once the text is half an hour old, when Chromium's answers changed and the last attempt is 20 seconds old, and once more
