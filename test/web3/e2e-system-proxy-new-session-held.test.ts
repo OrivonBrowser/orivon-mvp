@@ -69,7 +69,7 @@ afterAll(async () => {
  */
 async function requestInNewSession (partition: string, url: string, via: Via, setDelayMs: number, primingDelayMs = 0): Promise<number> {
   return await app.evaluate(async ({ session, WebContentsView }, call) => {
-    const sink = globalThis as { __orivonDevProxySetDelayMs?: number, __orivonDevBridgePrimingDelayMs?: number, __heldRequests?: Record<string, { startedAt: number, settled: { at: number, outcome: string } | undefined }> }
+    const sink = globalThis as { __orivonDevProxySetDelayMs?: number, __orivonDevBridgePrimingDelayMs?: number, __heldViews?: unknown[], __heldRequests?: Record<string, { startedAt: number, settled: { at: number, outcome: string } | undefined }> }
     sink.__heldRequests ??= {}
     sink.__orivonDevProxySetDelayMs = call.setDelayMs
     sink.__orivonDevBridgePrimingDelayMs = call.primingDelayMs
@@ -85,7 +85,11 @@ async function requestInNewSession (partition: string, url: string, via: Via, se
         (error: unknown) => { record.settled = { at: Date.now(), outcome: String(error) } })
       return record.startedAt
     }
-    const contents = new WebContentsView({ webPreferences: { session: target } }).webContents
+    const view = new WebContentsView({ webPreferences: { session: target } })
+    // Kept for the run: a view nothing refers to is collected, and its page is destroyed before it has loaded.
+    sink.__heldViews ??= []
+    sink.__heldViews.push(view)
+    const contents = view.webContents
     let status = 0
     contents.on('did-navigate', (_event, _url, code) => { status = code })
     contents.once('did-fail-load', (_event, _code, description) => { record.settled ??= { at: Date.now(), outcome: description } })
