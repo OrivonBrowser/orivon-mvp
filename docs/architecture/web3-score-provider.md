@@ -314,9 +314,11 @@ The address is the name in the integration's own spelling (what it answers when 
 identifier however a person typed it.
 
 A name whose chosen record is a contract (a `web3` record) is the page of that contract, read by the integration that serves `web3://` addresses and
-shown at the name's own address. A provider files it under the contract's address in lower case (`address:web3://0x00000000000000000000000000000000000a1101`), as
-for the page of that address, whichever name opened it. The page shows no more than the lowest rating of the two integrations it rests on: the integration
-that read the contract, and the Web3 Sites load row, which a provider rates as `integration:builtin:load-web3` as it rates every row of the load order.
+shown at the name's own address. A provider files it under exactly the identifier that integration's own page of the same contract has: the address in the
+spelling the integration gave it, with the chain in it whenever that spelling carries one (`address:web3://0x00000000000000000000000000000000000a1101`), whichever
+name opened it. A mount that does not say which contract it read, or reads another than the record names, is not filed and not served. The page shows no more than
+the lowest rating of the two integrations it rests on: the integration that read the contract, and the Web3 Sites load row, which a provider rates as
+`integration:builtin:load-web3` as it rates every row of the load order.
 
 ### Connection identifiers
 

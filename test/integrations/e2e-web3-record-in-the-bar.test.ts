@@ -1,9 +1,11 @@
 // A name whose chosen record is a contract (`web3`) opens in the address bar, at the name's own origin, through the web3:// integration the browser has on.
 // A name resolver installed from a site answers NAMES_0_2 with a `web3` record that names a contract of the local chain. What the walk checks:
 //   - typing https://x.<namespace>/ opens the contract's page at that address, with no redirect to a host of the web3:// scheme;
-//   - a name that holds a record of IPFS beside its `web3` record opens the one whose row stands higher in the person's order;
-//   - a record on a chain the integration does not read is a page that says so in the integration's words, and mounts nothing;
-//   - with the integration switched off, the same name is a page that says no integration serves web3:// addresses, and loads again once it is on;
+//   - a name that holds a record of IPFS beside its `web3` record opens the one whose row stands higher in the person's order, and by default that is the
+//     IPFS one: the public gateways check what they serve, and the Web3 row serves the integration's word, so it stands below them;
+//   - a record on a chain the integration does not read is a page that says so in the integration's words, said under the integration's name, and mounts nothing;
+//   - with the integration switched off, a name that opened before and a name that never did are both a page that says no integration serves web3:// addresses,
+//     and each loads again once it is on;
 //   - the page's level is the lowest of two limits: the one the integration that read the contract has, and the one the load row has. A provider
 //     rates the contract Level 4; each limit in turn is the unrated one and the page shows Level 2, naming it, and once both are rated it shows Level 4;
 //   - a page of a site that holds a broad grant is held before it loads, with the question naming the integration that reads the contract.
@@ -32,7 +34,8 @@ import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/
 import { builtinWeb3Bundle } from '../../scripts/builtin-web3-bundle.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
-import { shownPage } from './protocol-serving-support.js'
+import { readPage, shownPage } from './protocol-serving-support.js'
+import type { ShownPage } from './protocol-serving-support.js'
 import { FILES_KEPT_MS, HELD_BACK_MS, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
 import { request, shippedWeb3Id, WEB3_ROW_ID, WEB3_ROW_NAME, WEB3_SCHEME } from './web3-protocol-support.js'
@@ -82,6 +85,22 @@ interface Shown {
   readonly cap: string | null
   readonly label: string
 }
+
+/** The tab at `prefix` whose page text says `wanted`, once one does: a name opened again is shown by another tab, and the one that showed it first keeps what it showed. */
+async function viewSaying (app: ElectronApplication, chrome: Page, prefix: string, wanted: string, timeoutMs = 60_000): Promise<{ readonly view: Page, readonly page: ShownPage } | undefined> {
+  let found: { readonly view: Page, readonly page: ShownPage } | undefined
+  await waitFor(async () => {
+    for (const view of tabViews(app, chrome) as Page[]) {
+      if (!view.url().startsWith(prefix)) continue
+      const page = await readPage(view).catch(() => undefined)
+      if (page?.text.includes(wanted) === true) { found = { view, page }; return true }
+    }
+    return false
+  }, timeoutMs)
+  return found
+}
+
+const pageSaying = async (app: ElectronApplication, chrome: Page, prefix: string, wanted: string): Promise<ShownPage | undefined> => (await viewSaying(app, chrome, prefix, wanted))?.page
 
 /** Reads the shield and the Web3 Score page until the page text says `wanted`: the first read can come before the provider answered. */
 async function readUntil (app: ElectronApplication, level: string, wanted: string): Promise<Shown & { readonly text: string }> {
@@ -157,22 +176,22 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       check(`the name opens the contract's page at its own address (${JSON.stringify(served)})`, served?.title === 'manual' && served.text.includes('manual mode'))
       check('and no tab was sent to a host of the web3:// scheme', !web3Host())
 
-      // ---- 2. the person's order decides which record loads ----
-      // The harness reads IPFS through the gateways row, which stands below the Web3 row until the person moves it.
+      // ---- 2. a source that checks its bytes stands above the contract; the person's order can change that ----
+      // The harness has no IPFS node, so the gateways are the IPFS source it reads through, and they stand above the Web3 row by default.
       await go(BOTH)
-      const below = await shownPage(running, chrome, `https://${BOTH}/`, 60_000)
-      check(`with the gateways below the Web3 row, a name with a record of IPFS and a record of a contract opens the contract (${JSON.stringify(below)})`, below?.title === 'manual')
-      const arranged = await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'ipfs-gateways', mode: 'on' }, { id: 'web3', mode: 'on' }] })
-      check(`the gateways are moved above the Web3 row (${JSON.stringify(arranged)})`, JSON.stringify(arranged) === '{"ok":true}')
+      const checked = await shownPage(running, chrome, `https://${BOTH}/`, 60_000)
+      check(`with no node and the gateways on, a name with a record of IPFS and a record of a contract opens through the gateways, not the contract (${JSON.stringify(checked)})`, checked?.title === 'from ipfs')
+      const arranged = await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'web3', mode: 'on' }, { id: 'ipfs-gateways', mode: 'on' }] })
+      check(`the Web3 row is moved above the gateways (${JSON.stringify(arranged)})`, JSON.stringify(arranged) === '{"ok":true}')
       await go(ALSO)
       const above = await shownPage(running, chrome, `https://${ALSO}/`, 60_000)
-      check(`with them above it, a name with both records opens the IPFS one (${JSON.stringify(above)})`, above?.title === 'from ipfs')
-      await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'web3', mode: 'on' }, { id: 'ipfs-gateways', mode: 'on' }] })
+      check(`with it above them, a name with both records opens the contract (${JSON.stringify(above)})`, above?.title === 'manual')
+      await request(await openIntegrations(running, chrome), { type: 'arrangeLoading', rows: [{ id: 'ipfs-gateways', mode: 'on' }, { id: 'web3', mode: 'on' }] })
 
       // ---- 3. a chain the integration does not read ----
       await go(OTHER_CHAIN)
       const other = await shownPage(running, chrome, `https://${OTHER_CHAIN}/`, 60_000)
-      check(`a record on another chain is a page that says only Ethereum mainnet is read (${JSON.stringify(other)})`, other !== undefined && other.text.includes(ONLY_MAINNET))
+      check(`a record on another chain is a page that gives the integration's refusal under the integration's name (${JSON.stringify(other)})`, other !== undefined && other.text.includes(`${WEB3_ROW_NAME} says: `) && other.text.includes(ONLY_MAINNET))
 
       // ---- 4. the level: the lowest of the integration's limit and the load row's ----
       const visit = async (name: string): Promise<void> => {
@@ -215,12 +234,30 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       check(`with both rated Level 4 the page shows the Level 4 its contract was judged, with no cap (${JSON.stringify(bothRated)})`, bothRated.level === '4' && bothRated.heading === 'Website level 4' && bothRated.cap === null && !bothRated.label.includes('capped'))
 
       // ---- 5. the integration off ----
+      const opened = await viewSaying(running, chrome, `https://${SERVED}/`, 'manual mode')
       const switched = async (state: 'on' | 'off'): Promise<string> => JSON.stringify(await request(await openIntegrations(running, chrome), { type: 'setState', id: WEB3_ROW_ID, key: WEB3_SCHEME, state }))
       check('the integration is switched off', await switched('off') === '{"ok":true}')
+      // A file the page that is open asks for is not answered from what the integration mounted before: the integration's absence is what it meets.
+      const fileRead: { text?: string } = {}
+      const view = opened?.view
+      if (view !== undefined) {
+        await waitFor(async () => {
+          fileRead.text = await view.evaluate(async () => await (await fetch('/', { cache: 'no-store' })).text()).catch((error: unknown) => String(error))
+          return fileRead.text.includes(NO_SERVICE)
+        }, 15_000).catch(() => undefined)
+      }
+      check(`with it off, a file the open page asks for is answered in the words of there being no integration (${JSON.stringify(fileRead.text?.slice(0, 200))})`, fileRead.text?.includes(NO_SERVICE) === true)
       await go(SWITCHED)
-      const unavailable = await shownPage(running, chrome, `https://${SWITCHED}/`, 60_000)
-      check(`with it off, the name is a page that says no integration serves web3:// addresses (${JSON.stringify(unavailable)})`, unavailable !== undefined && unavailable.text.includes(NO_SERVICE))
+      const unavailable = await pageSaying(running, chrome, `https://${SWITCHED}/`, NO_SERVICE)
+      check(`with it off, a name that never opened is a page that says no integration serves web3:// addresses (${JSON.stringify(unavailable)})`, unavailable !== undefined)
+      // The name that opened above was mounted through the integration that is off now: it is not served from that mount.
+      await go(SERVED)
+      const forgotten = await pageSaying(running, chrome, `https://${SERVED}/`, NO_SERVICE)
+      check(`with it off, a name that opened before is the same page, not what the integration served earlier (${JSON.stringify(forgotten)})`, forgotten !== undefined && !forgotten.text.includes('manual mode'))
       check('the integration is switched on again', await switched('on') === '{"ok":true}')
+      await go(SWITCHED)
+      const loads = await pageSaying(running, chrome, `https://${SWITCHED}/`, 'manual mode')
+      check(`with it on again, the name that was unavailable opens (${JSON.stringify(loads)})`, loads?.title === 'manual')
 
       // ---- 6. a site with a broad grant is held ----
       await go(HELD)
