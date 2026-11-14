@@ -56,9 +56,9 @@ export type WalkStep =
 export const HELD_TRANSPORTS = ['https', 'http', 'node'] as const
 export type HeldTransport = typeof HELD_TRANSPORTS[number]
 
-/** The transport an unchecked `step` arrives over: the node or resolver that chose it when one did, else the web server's scheme; none for a row that is neither. */
+/** The transport an unchecked `step` arrives over: the node or resolver that chose it when one did, else the web server's scheme, `https` for the integration the `web3` row asks; none for a row that is none of these. */
 export const heldTransportOf = (step: Extract<WalkStep, { kind: 'try' }>): HeldTransport | undefined =>
-  step.checked ? undefined : step.unprovenBy !== undefined ? 'node' : step.row === 'https' || step.row === 'http' ? step.row : undefined
+  step.checked ? undefined : step.unprovenBy !== undefined ? 'node' : step.row === 'https' || step.row === 'http' ? step.row : step.row === 'web3' ? 'https' : undefined
 
 /** Whether a hold on the transports `held` stops the walk at `step`: nothing can check what its source serves, and it arrives over one of them. */
 export const isHeldStep = (step: Extract<WalkStep, { kind: 'try' }>, held: readonly HeldTransport[] = []): boolean => {
@@ -75,11 +75,11 @@ export const isDataStep = (step: Extract<WalkStep, { kind: 'try' }>, keepsData: 
 
 /**
  * Whether the files a row of record type `type` serves can be checked against what the name says. A web server's cannot unless the name
- * has a DDOC record. Nothing can when an Ethereum node or an installed name resolver, neither of which proves its answers, is what said where `record` points: it chose
- * the content, so its hash or its DDOC record proves nothing about the name.
+ * has a DDOC record, and a contract an integration reads (`web3`) never can: no hash of the page is in the record. Nothing can when an Ethereum node or an installed name
+ * resolver, neither of which proves its answers, is what said where `record` points: it chose the content, so its hash or its DDOC record proves nothing about the name.
  */
 export const isCheckedSource = (type: RecordType | undefined, hasDdoc: boolean, record?: NameRecord): boolean =>
-  (record === undefined || unprovenSourceOf(record.provenance) === undefined) && ((type !== 'https' && type !== 'http') || hasDdoc)
+  (record === undefined || unprovenSourceOf(record.provenance) === undefined) && type !== 'web3' && ((type !== 'https' && type !== 'http') || hasDdoc)
 
 /** The step that loads `record` through the row `row` of record type `type`, `hasDdoc` saying whether the name has a DDOC record. */
 export function tryStep (row: string, type: RecordType | undefined, record: NameRecord, hasDdoc: boolean): Extract<WalkStep, { kind: 'try' }> {

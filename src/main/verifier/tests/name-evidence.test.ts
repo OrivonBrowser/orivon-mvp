@@ -3,6 +3,7 @@ import { ROW_WORDS } from '../../../protocols/resolution/load-order.js'
 import type { SiteProvenance } from '../../../protocols/verifier-host/protocol.js'
 import type { RecordType, SourceFailure } from '../../../protocols/resolution/records.js'
 import { buildSiteTrust } from '../../browsing/site-trust.js'
+import { protocolNameEvidence } from '../protocol-evidence.js'
 import { chooseNameEvidence, liveNameEvidence, pinnedNameEvidence } from '../name-evidence.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -23,6 +24,65 @@ function provenance (overrides: Partial<SiteProvenance>): SiteProvenance {
 
 describe('liveNameEvidence, where the bytes came from', () => {
   const loadedFrom = (overrides: Partial<SiteProvenance>): string | undefined => liveNameEvidence(provenance(overrides), NOW).rows.find((row) => row.term === 'Loaded from')?.value
+
+  it('names the integration a row read the bytes through, beside the row, for the limit its rating puts on the page', () => {
+    const { loadedFrom: loaded } = liveNameEvidence(provenance({ servedFrom: { source: 'web3', record: 'web3', checks: 'unchecked', via: { id: 'p0123456789ab', name: 'web3:// on Ethereum' } } }), NOW)
+    expect(loaded).toMatchObject({ row: 'web3', name: ROW_WORDS.web3.name, tone: 'warn', via: { row: 'p0123456789ab', name: 'web3:// on Ethereum' } })
+    expect(liveNameEvidence(provenance({ servedFrom: { source: 'ipfs-node', record: 'ipfs', checks: 'verified' } }), NOW).loadedFrom).not.toHaveProperty('via')
+  })
+
+  describe('for a contract a name\'s web3 record names', () => {
+    const ADDRESS = '0x00000000000000000000000000000000000A1101'
+    const via = { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: ADDRESS.toLowerCase() }
+    const contract = (overrides: Partial<SiteProvenance> = {}): SiteProvenance => provenance({
+      host: 'x.example',
+      resolver: 'integration',
+      root: { identity: `eip155:1:${ADDRESS.toLowerCase()}@19000000` },
+      pointers: [{ step: 'contenthash', name: 'x.example', pointer: { kind: 'web3', address: ADDRESS, chain: 'eth' }, provenance: { via: 'integration', provider: 'Names', proven: false }, record: 'web3' }],
+      servedFrom: { source: 'web3', record: 'web3', checks: 'unchecked', via },
+      ...overrides
+    })
+
+    it('is known by the contract\'s address in the spelling the integration gave, and the integration that read it, with what it reported', () => {
+      expect(liveNameEvidence(contract(), NOW).content).toEqual({ source: 'live', address: `web3://${ADDRESS.toLowerCase()}`, integration: via.name, identity: `eip155:1:${ADDRESS.toLowerCase()}@19000000` })
+    })
+
+    it('is filed under the subject the integration\'s own page of the same contract has, so both origins share one judgment', () => {
+      const own = protocolNameEvidence(contract(), { scheme: 'web3', name: via.spelling, integration: via.name }, NOW, false)
+      expect(liveNameEvidence(contract(), NOW).content).toMatchObject({ address: (own.content as { address: string }).address })
+    })
+
+    it('carries the chain in the subject whenever the spelling the integration gave carries one, as its own page of the contract does', () => {
+      const spelled = { ...via, spelling: `${ADDRESS.toLowerCase()}:1` }
+      const evidence = liveNameEvidence(contract({ servedFrom: { source: 'web3', record: 'web3', checks: 'unchecked', via: spelled } }), NOW)
+      const own = protocolNameEvidence(contract(), { scheme: 'web3', name: spelled.spelling, integration: via.name }, NOW, false)
+      expect(evidence.content).toMatchObject({ address: `web3://${spelled.spelling}` })
+      expect(evidence.content).toMatchObject({ address: (own.content as { address: string }).address })
+    })
+
+    it('has no evidence when the mount reported no identity: no page of a contract is judged for a mount that did not say which contract it read', () => {
+      const { root: _root, ...bare } = contract()
+      expect(liveNameEvidence(bare, NOW).content).toBeUndefined()
+    })
+
+    it('has no evidence when the identity names another contract than the record does, whatever the mount says', () => {
+      expect(liveNameEvidence(contract({ root: { identity: `eip155:1:0x${'cd'.repeat(20)}@19000000` } }), NOW).content).toBeUndefined()
+    })
+
+    it('has no evidence when the identity is of another chain than Ethereum mainnet', () => {
+      expect(liveNameEvidence(contract({ root: { identity: `eip155:5:${ADDRESS.toLowerCase()}@19000000` } }), NOW).content).toBeUndefined()
+    })
+
+    it.each<[string | undefined, string]>([[undefined, 'no spelling'], [`0x${'cd'.repeat(20)}`, 'the spelling of another contract'], [`${ADDRESS.toLowerCase()}:es-m`, 'the spelling of another chain'], [`${ADDRESS.toLowerCase()}/index.html`, 'a path']])('has no evidence for a mount that carries %s (%s)', (spelling) => {
+      const named = { id: via.id, name: via.name, ...(spelling === undefined ? {} : { spelling }) }
+      expect(liveNameEvidence(contract({ servedFrom: { source: 'web3', record: 'web3', checks: 'unchecked', via: named } }), NOW).content).toBeUndefined()
+    })
+
+    it('has no evidence of a contract when no integration is named as the one that read it', () => {
+      const { servedFrom: _served, ...unnamed } = contract()
+      expect(liveNameEvidence(unnamed, NOW).content).toBeUndefined()
+    })
+  })
 
   it('gives no content evidence and no Content row for a source that vouches for no root', () => {
     const { root: _root, ...rootless } = provenance({})

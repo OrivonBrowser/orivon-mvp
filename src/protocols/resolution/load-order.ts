@@ -14,7 +14,7 @@ export interface LoadRow {
 }
 
 /** The rows every build has, in the order a new profile starts with. */
-export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', 'http'] as const
+export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http'] as const
 
 /** What a built-in row is: the type of record it loads, and the modes a person may give it. */
 export interface BuiltinRow {
@@ -29,9 +29,13 @@ export const BUILTIN_ROWS: readonly BuiltinRow[] = [
   { id: 'swarm-node', type: 'bzz', modes: ['on', 'ask', 'off'] },
   { id: 'ethfs', type: 'ethfs', modes: ['on', 'ask', 'off'] },
   { id: 'ipfs-gateways', type: 'ipfs', modes: ['on', 'ask', 'off'] },
+  { id: 'web3', type: 'web3', modes: ['on', 'ask', 'off'] },
   { id: 'https', type: 'https', modes: ['on', 'ask', 'off'] },
   { id: 'http', type: 'http', modes: ['on', 'ask', 'off'] }
 ]
+
+/** The address scheme whose protocol integration reads the records a row loads, for a row that loads by asking one: the `web3` row asks the integration that serves `web3://` addresses. */
+export const ROW_SCHEME = { web3: 'web3' } as const satisfies Readonly<Partial<Record<typeof BUILTIN_ROW_IDS[number], string>>>
 
 export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'owner', mode: 'on' },
@@ -39,6 +43,7 @@ export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'swarm-node', mode: 'on' },
   { id: 'ethfs', mode: 'on' },
   { id: 'ipfs-gateways', mode: 'ask' },
+  { id: 'web3', mode: 'on' },
   { id: 'https', mode: 'on' },
   { id: 'http', mode: 'off' }
 ]
@@ -80,7 +85,7 @@ export function parseLoadOrder (text: string): LoadRow[] | undefined {
 }
 
 /** The built-in rows a later build added: an order written before one existed holds no such row, and gains it. */
-const LATER_ROWS: readonly BuiltinRow['id'][] = ['ethfs']
+const LATER_ROWS: readonly BuiltinRow['id'][] = ['ethfs', 'web3']
 
 /** `rows` with each row of `LATER_ROWS` it lacks put right after the nearest row that comes before it in the recommended order, in the mode that order gives it. */
 function withLaterRows (rows: readonly LoadRow[]): LoadRow[] {
@@ -255,6 +260,7 @@ export const ROW_WORDS: Readonly<Record<typeof BUILTIN_ROW_IDS[number], RowWords
   'ipfs-node': rowWords('IPFS', "Orivon's IPFS node", 'verified', "Load from Orivon's IPFS node once"),
   'swarm-node': rowWords('Swarm', "Orivon's Swarm node", 'verified', "Load from Orivon's Swarm node once"),
   ethfs: rowWords('EthFS', 'Files on Ethereum', 'verified; the Ethereum node you use sees which file you open', 'Load from Ethereum once'),
+  web3: rowWords('Web3', 'Sites on Ethereum', 'not checked: the integration that serves web3:// addresses reads the contract, and the Ethereum node you use sees which contract you open', 'Load from the contract once'),
   'ipfs-gateways': rowWords('IPFS', 'Public gateways', 'verified; gateways see what you read', 'Load through public gateways once', 'you loaded this page through public gateways after your node could not serve it'),
   https: rowWords('HTTPS', "The site's server", 'server-trusted, or checked with a DDOC record', 'Load from its server once'),
   http: rowWords('HTTP', "The site's server", 'unprotected', 'Load from its server over HTTP once')
@@ -274,7 +280,7 @@ export interface InstalledRow {
 /** The rows installed integrations brought, by the row id the table spells (`<origin>#<declarationId>`). */
 export type InstalledRows = Readonly<Record<string, InstalledRow>>
 
-const BADGES: Readonly<Partial<Record<RecordType, string>>> = { ipfs: 'IPFS', bzz: 'Swarm', arw: 'Arweave', magnet: 'Torrent', ethfs: 'EthFS', https: 'HTTPS', http: 'HTTP' }
+const BADGES: Readonly<Partial<Record<RecordType, string>>> = { ipfs: 'IPFS', bzz: 'Swarm', arw: 'Arweave', magnet: 'Torrent', ethfs: 'EthFS', web3: 'Web3', https: 'HTTPS', http: 'HTTP' }
 
 /** The type of record row `id` loads: a built-in row's, or the installed row's; undefined for an id that is neither. */
 export function rowTypeOf (id: string, installed?: InstalledRows): RecordType | undefined {

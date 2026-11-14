@@ -31,7 +31,7 @@ const EMPTY = '.load-order .lo-empty'
 const SOURCES = '.load-order .lo-row'
 const PLACES = '.load-order .lo-list > li'
 const ARW = 'builtin:no-source-arw'
-const NEW_PROFILE = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:arw', 'gap:magnet', 'https', 'http']
+const NEW_PROFILE = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'gap:arw', 'gap:magnet', 'https', 'http']
 
 afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -103,8 +103,8 @@ it('draws a row for each record type nobody gathers, and its Find one lists what
     const page = await openIntegrations(app, findChrome(app), '/loading')
     await page.waitForSelector(EMPTY)
 
-    // The seven sources keep their rows; the two types nobody gathers stand before the two servers, as rows that are not sources.
-    expect(await page.locator(SOURCES).count()).toBe(7)
+    // The eight sources keep their rows; the two types nobody gathers stand before the two servers, as rows that are not sources.
+    expect(await page.locator(SOURCES).count()).toBe(8)
     expect(await placesOf(page)).toEqual(NEW_PROFILE)
     expect(await gaps(page)).toEqual(['arw', 'magnet'])
     expect(await page.locator(`${EMPTY}[data-record-type="arw"]`).textContent()).toBe('ArweaveNo source yetFind one')
@@ -165,7 +165,7 @@ it('draws no row for a record type a source gathers, and names that source\'s ty
   try {
     const page = await openIntegrations(app, chrome, '/loading')
     await page.waitForSelector(EMPTY)
-    expect(await page.locator(SOURCES).count()).toBe(8)
+    expect(await page.locator(SOURCES).count()).toBe(9)
     expect(await gaps(page)).toEqual(['magnet'])
     const installed = page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"]`)
     expect(await installed.locator('.lo-badge').textContent()).toBe('Arweave')
@@ -200,30 +200,30 @@ it('keeps the place of a record type nobody gathers where the person puts it, an
     // The pointer reaches only what is on screen: the whole table is brought up under the top of the page.
     await page.evaluate(() => { document.querySelector('.load-order')?.scrollIntoView({ block: 'start' }) })
 
-    // A drag by the grip puts the Arweave row above the public gateways, among the IPFS rows, and the registry keeps it there.
-    await dragAbove(page, ARW, 'ipfs-gateways')
+    // A drag by the grip puts the Arweave row above the Web3 row, after the public gateways, and the registry keeps it there.
+    await dragAbove(page, ARW, 'web3')
     expect(await waitFor(async () => await page.locator(`${PLACES}.drag-lifted`).count() === 1 && await page.locator('.lo-list .drop-line:not([hidden])').count() === 1)).toBe(true)
     await page.mouse.up()
-    const dragged = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'gap:arw', 'ipfs-gateways', 'gap:magnet', 'https', 'http']
-    expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above the gateways: ${(await placesOf(page)).join()}`).toBe(true)
+    const dragged = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:arw', 'web3', 'gap:magnet', 'https', 'http']
+    expect(await waitFor(async () => (await placesOf(page)).join() === dragged.join()), `the Arweave row went above the Web3 row: ${(await placesOf(page)).join()}`).toBe(true)
     expect(keptOrder(profileDirOf(app) as string)).toEqual(dragged)
-    expect(await page.locator(`${SOURCES}`).count()).toBe(7)
+    expect(await page.locator(`${SOURCES}`).count()).toBe(8)
 
     // Alt+Down on the Torrent row's grip moves it below HTTPS, and says so.
     await page.locator(`${EMPTY}[data-record-type="magnet"] .drag-grip`).focus()
     await page.keyboard.press('Alt+ArrowDown')
-    const nudged = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'gap:arw', 'ipfs-gateways', 'https', 'gap:magnet', 'http']
+    const nudged = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:arw', 'web3', 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === nudged.join()), `the Torrent row went below HTTPS: ${(await placesOf(page)).join()}`).toBe(true)
-    expect(await waitFor(async () => (await page.locator('.load-order > [role="status"]').textContent()) === 'Torrent moved to 8 of 9')).toBe(true)
+    expect(await waitFor(async () => (await page.locator('.load-order > [role="status"]').textContent()) === 'Torrent moved to 9 of 10')).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label') ?? '')).toBe('Move Torrent, no source yet')
 
     // The first source installed for Arweave lands where its row stood: the row is replaced by the source, with its mode control.
     await installRow(app, installedRow(arweave, 'arw'))
-    const installed = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'https://site.example#arweave-gateway', 'ipfs-gateways', 'https', 'gap:magnet', 'http']
+    const installed = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https://site.example#arweave-gateway', 'web3', 'https', 'gap:magnet', 'http']
     expect(await waitFor(async () => (await placesOf(page)).join() === installed.join()), `the Arweave source took the row's place: ${(await placesOf(page)).join()}`).toBe(true)
     expect(await page.locator(`${SOURCES}[data-id="https://site.example#arweave-gateway"] .segmented [aria-pressed="true"]`).textContent()).toBe('On')
     expect(await gaps(page)).toEqual(['magnet'])
-    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'gap:arw', 'ipfs-gateways', 'https', 'gap:magnet', 'http'])
+    expect(keptOrder(profileDirOf(app) as string)).toEqual(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'gap:arw', 'web3', 'https', 'gap:magnet', 'http'])
   } finally {
     await closeElectron(app)
   }

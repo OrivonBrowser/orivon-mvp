@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
-import { rowNameOf } from '../../resolution/load-order.js'
+import { ROW_SCHEME, rowNameOf } from '../../resolution/load-order.js'
 import type { InstalledRows } from '../../resolution/load-order.js'
 import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
@@ -362,7 +362,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
     const claim = integration?.claim
     if (claim !== undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
-    const etag = root === undefined ? undefined : entityTagOf(root, claim?.by.row)
+    // The Web3 row of a name's page reads it through an integration too: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be the one the scheme is claimed by.
+    const via = site.servedFrom?.via
+    if (via !== undefined && !registry.addresses.claimedSchemes().some((now) => now.scheme === ROW_SCHEME.web3 && now.by.row === via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
+    const servedBy = claim?.by.row ?? via?.id
+    const etag = root === undefined ? undefined : entityTagOf(root, servedBy)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return
@@ -372,7 +376,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
     const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
     if (unchanged && !forComparison) {
-      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, servedBy !== undefined, loadedUnder)).end()
       return
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
@@ -397,7 +401,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
       crossCheck?.passOver(url.pathname)
       await release(file)
-      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, servedBy !== undefined, loadedUnder)).end()
       return
     }
     // A protocol's page may answer with a status of its own (a 404 page, a redirect): it is served whole, as the answer to this request alone, with no range and nothing to revalidate.
