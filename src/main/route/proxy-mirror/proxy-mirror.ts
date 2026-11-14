@@ -26,6 +26,7 @@ import { createNameComposer } from './name-script.js'
 import type { ScriptBase } from './name-script.js'
 import { environmentSetsProxy } from './read-environment.js'
 import type { SystemSettings } from './settings-source.js'
+import { createSignInBlocks } from './sign-in-blocks.js'
 
 export type { MirrorPass, ProxyMirror, ProxyMirrorDeps } from './mirror-types.js'
 
@@ -73,9 +74,9 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** The bridge's config for the port it listens on, made once for each port: a session set to that very object is on the bridge, whatever port the bridge has since. */
   let bridge: { readonly key: string, readonly config: SystemProxyConfig } | undefined
   const bridges = new WeakSet<SystemProxyConfig>()
-  /** The computer's setting the bridge was last given (alone: not the routing, the bridge's port or Chromium's answers), and every setting a sign-in blocked this run: the bridge is tried again only for another. */
+  /** The computer's setting the bridge was last given (alone: not the routing, the bridge's port or Chromium's answers), and the settings a sign-in blocked it for: it is tried again for another, and for the same one once the block lapses. */
   let bridgedFor: string | undefined
-  const blocked = new Set<string>()
+  const blocks = createSignInBlocks()
   let status: MirrorStatus = { source: deps.source, mode: 'unknown', state: 'system', reason: deps.held === true ? 'held' : deps.read === undefined ? 'no-reader' : 'starting' }
   /** What the last pass looked at, so a pass that sees the same does nothing. */
   let lastInputs = ''
@@ -326,7 +327,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     const config = bridgeNow()
     if (outcome === 'kept' || config === undefined || outcome.config !== SYSTEM) return outcome
     if (!bridgeCarries({ reason: outcome.reason, source: deps.source, environment: deps.environment ?? {}, probe: probeNow() })) return outcome
-    if (blocked.has(key)) return { ...outcome, reason: 'sign-in' }
+    if (blocks.has(key)) return { ...outcome, reason: 'sign-in' }
     bridgedFor = key
     return { ...outcome, config, state: 'bridged', facts: { ...outcome.facts, config: 'bridge' } }
   }
@@ -334,7 +335,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
   /** The computer's proxy asked the bridge for a sign-in, which Orivon does not pass on: the sessions go back to the system's config at once, where Chromium can answer it, and the guards say why a name on the integration path is held. */
   function signIn (): void {
     if (appliedKind !== 'bridge' || stopped) return
-    if (bridgedFor !== undefined) blocked.add(bridgedFor)
+    if (bridgedFor !== undefined) blocks.add(bridgedFor)
     applied = SYSTEM
     appliedKind = 'system'
     appliedBase = undefined
@@ -379,7 +380,7 @@ export function createProxyMirror (deps: ProxyMirrorDeps): ProxyMirror {
     if (await discovery.follow(settings.kind, probeNow(), answers !== lastAnswers || status.reason === 'disagrees', deps.routing?.())) scriptVersion += 1
     const routing = routingKey()
     // A search for a script composes only while Chromium's answers say it finds none, so that answer is an input too.
-    const inputs = JSON.stringify([settings, scriptVersion, routing, settings.kind === 'detect' ? probeNow() : ''])
+    const inputs = JSON.stringify([settings, scriptVersion, routing, settings.kind === 'detect' ? probeNow() : '', blocks.lapsed()])
     const settled = status.reason !== 'starting' && status.reason !== 'unreadable' && status.reason !== 'disagrees'
     if (settled && inputs === lastInputs && answers === lastAnswers) {
       await retryApply()

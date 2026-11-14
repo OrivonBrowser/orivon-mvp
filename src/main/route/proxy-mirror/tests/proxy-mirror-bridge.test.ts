@@ -4,6 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SettingsSourceName, SystemSettings } from '../settings-source.js'
+import { SIGN_IN_RETRY_MS } from '../sign-in-blocks.js'
 import { BRIDGE, BRIDGE_PORT, MANUAL, PROXY, setup } from './proxy-mirror-bridge.test-helpers.js'
 
 beforeEach(() => { vi.useFakeTimers() })
@@ -250,7 +251,7 @@ describe('the computer\'s proxy asks for a sign-in', () => {
     mirror.stop()
   })
 
-  it('keeps the block for the run: a setting that was blocked, left for another and come back to is still blocked', async () => {
+  it('keeps the block while the retry interval runs: a setting that was blocked, left for another and come back to is still blocked', async () => {
     const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
     await mirror.start()
     mirror.signIn()
@@ -264,6 +265,57 @@ describe('the computer\'s proxy asks for a sign-in', () => {
     expect(mirror.config()).toEqual({ mode: 'system' })
     expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in', mode: 'unsupported' })
     expect(world.applied.filter((config) => config.mode === 'fixed_servers')).toHaveLength(1)
+    mirror.stop()
+  })
+
+  it('tries the bridge again for the same setting once the retry interval has passed, at the next pass', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    mirror.signIn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RETRY_MS - 31_000)
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
+    await vi.advanceTimersByTimeAsync(62_000)
+    expect(mirror.config()).toEqual(BRIDGE)
+    expect(mirror.status()).toMatchObject({ state: 'bridged', mode: 'unsupported' })
+    expect(world.applied.filter((config) => config.mode === 'fixed_servers')).toHaveLength(2)
+    mirror.stop()
+  })
+
+  it('blocks the setting again for a whole interval when the retry meets the sign-in once more, and never passes it on', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    mirror.signIn()
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RETRY_MS + 62_000)
+    expect(mirror.config()).toEqual(BRIDGE)
+    mirror.signIn()
+    await vi.advanceTimersByTimeAsync(0)
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RETRY_MS - 62_000)
+    expect(mirror.config()).toEqual({ mode: 'system' })
+    expect(mirror.status()).toMatchObject({ state: 'system', reason: 'sign-in' })
+    await vi.advanceTimersByTimeAsync(125_000)
+    expect(mirror.config()).toEqual(BRIDGE)
+    expect(world.applied.filter((config) => config.mode === 'fixed_servers')).toHaveLength(3)
+    mirror.stop()
+  })
+
+  it('does nothing at the end of an interval for a setting the computer has since left for another', async () => {
+    const { mirror, world } = setup({ kind: 'unsupported' }, { source: 'kde' })
+    await mirror.start()
+    mirror.signIn()
+    await vi.advanceTimersByTimeAsync(0)
+    world.settings = MANUAL
+    world.answer = PROXY
+    await vi.advanceTimersByTimeAsync(40_000)
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
+    const before = world.applied.length
+    await vi.advanceTimersByTimeAsync(SIGN_IN_RETRY_MS)
+    expect(mirror.status()).toMatchObject({ state: 'mirrored', config: 'composed' })
+    expect(world.applied).toHaveLength(before)
     mirror.stop()
   })
 

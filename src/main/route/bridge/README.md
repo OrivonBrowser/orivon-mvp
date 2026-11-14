@@ -70,9 +70,10 @@ What the bridge never does is ask the proxy, or the system's script, about a nam
 answers a bridged `CONNECT` with is turned into a refusal in a fixed word, the counts record a sign-in, and `onSignIn` tells the mirror, which
 puts every session back on `{ mode: 'system' }` at once, so ordinary sites get Chromium's own sign-in prompt. A name on the integration path is
 then held, in the hold guard and the verifier name guard, with the page that says this network's proxy needs a sign-in
-(`../sign-in-hold.ts`). The bridge stays off for that setting of the computer for the rest of the run: the proxy that asked once asks again, and a
-bridge tried each time a pass differs would send a name on the integration path through a proxy that cannot pass. A setting of the computer that is
-another one (its proxy or its script changed) is tried again, and the sheet over a bridged tab says so in the same words (`BRIDGE_SIGN_IN`).
+(`../sign-in-hold.ts`). The bridge stays off for that setting of the computer for ten minutes (`proxy-mirror/sign-in-blocks.ts`): the proxy that asked once asks again, and a
+bridge tried each time a pass differs would send a name on the integration path through a proxy that cannot pass. After that the next pass tries it once more, because a
+proxy that remembers its client after the person signed in through a tab's prompt then carries it, and one that asks again blocks the setting for another ten minutes. A
+setting of the computer that is another one (its proxy or its script changed) is tried at once, and the sheet over a bridged tab says so in the same words (`BRIDGE_SIGN_IN`).
 
 **A load that fails in a session on the bridge is explained by the bridge, not by a tunnel.** A `CONNECT` the bridge answers with a refusal loses its
 body in Chromium, and the load ends with the code for a tunnel or a proxy that did not connect, so the sheet's usual words ("the tunnel did not carry

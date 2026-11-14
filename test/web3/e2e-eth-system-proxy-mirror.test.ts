@@ -287,10 +287,10 @@ describe.skipIf(!WINDOWS)('a computer whose Windows settings only detect the pro
   }, SETUP_TIMEOUT_MS)
 })
 
-/** What KDE's exceptions cover: a bare name, which Chromium reads as a suffix, and a dotted one. */
-const KDE_EXCEPTIONS = ['localhost', '127.0.0.0/8', 'lan.test', '.corp.test']
-/** The same with a bare IPv6 address, which Chromium's reader makes a suffix rule of (`*::1`) and the composed script cannot say exactly. */
-const KDE_EXCEPTIONS_THE_COMPOSER_REFUSES = [...KDE_EXCEPTIONS, '::1']
+/** What KDE's exceptions cover: a bare name, which Chromium reads as a suffix, a dotted one, and the bare IPv6 loopback KDE writes by default, which Chromium's reader makes `*::1` of and matches no host with. */
+const KDE_EXCEPTIONS = ['localhost', '127.0.0.0/8', 'lan.test', '.corp.test', '::1']
+/** The same with an entry for a scheme no script is asked about, which the composed script cannot say, so the bridge carries the setting. */
+const KDE_EXCEPTIONS_THE_COMPOSER_REFUSES = [...KDE_EXCEPTIONS, 'gopher://lan.test']
 
 describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy', () => {
   let first: LoggingProxy
@@ -475,6 +475,7 @@ describe.skipIf(!LINUX)('a computer whose KDE settings carry a manual proxy with
     expect(reported.lines).toEqual(['[route] system proxy: carried by the bridge (kde, manual, unsupported)'])
     expect(reported.text).not.toContain(String(proxy.port))
     expect(reported.text).not.toContain('lan.test')
+    expect(reported.text).not.toContain('gopher')
   })
 })
 
