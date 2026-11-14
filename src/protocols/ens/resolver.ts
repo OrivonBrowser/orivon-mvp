@@ -169,11 +169,33 @@ export function pinnedTo (provider: Eip1193Provider, block: bigint, signal: Abor
 /** What every request of one resolution through one node carries: when to stop waiting, and when it ends. */
 type CallOptions = Pick<Eip1193Request, 'signal' | 'deadlineAt' | 'ccipRead' | 'onLookup'>
 
+/**
+ * What the Universal Resolver answers for `data`, a call on the resolver of `name`, with every request pinned to `block` (`pinnedTo`). The client follows no
+ * offchain lookup itself: the node does, when `call` tells it to.
+ */
+export function universalResolverCall (provider: Eip1193Provider, block: bigint, signal: AbortSignal, call: Omit<CallOptions, 'signal'>, universalResolver: Address, name: string): (data: Hex) => Promise<Hex> {
+  const client = createPublicClient({
+    // The provider is local; it retries its own upstream requests, and a
+    // retry here would only delay a revert viem cannot tell from a fault.
+    transport: custom(pinnedTo(provider, block, signal, call), { retryCount: 0 }),
+    ccipRead: false
+  })
+  return async (data) => {
+    const [result] = await client.readContract({
+      address: universalResolver,
+      abi: universalResolverAbi,
+      functionName: 'resolveWithGateways',
+      args: [toHex(packetToBytes(name)), data, [LOCAL_BATCH_GATEWAY]]
+    })
+    return result
+  }
+}
+
 /** The selector of `OffchainLookup(address,string[],bytes,bytes4,bytes)`. */
 const OFFCHAIN_LOOKUP = '0x556f1830'
 
 /** Whether a node's call reverted with an EIP-3668 lookup, which a node told not to follow one answers with the revert data. */
-function isOffchainLookup (error: unknown): boolean {
+export function isOffchainLookup (error: unknown): boolean {
   return causes(error).some((e) => {
     const data = (e as { data?: unknown } | null)?.data
     return typeof data === 'string' && data.toLowerCase().startsWith(OFFCHAIN_LOOKUP)
@@ -188,7 +210,7 @@ class OffchainNotFollowed extends ResolutionError {
 }
 
 /** The name and arguments of the contract error behind `error`; undefined for anything that was not one (a provider fault, a cancelled call, a failed offchain query). */
-function revertOf (error: unknown): { readonly name: string | undefined, readonly args: readonly unknown[] | undefined } | undefined {
+export function revertOf (error: unknown): { readonly name: string | undefined, readonly args: readonly unknown[] | undefined } | undefined {
   if (causes(error).some((e) => e instanceof ResolutionError) || !(error instanceof BaseError)) return undefined
   const revert = error.walk((e) => e instanceof ContractFunctionRevertedError)
   return revert instanceof ContractFunctionRevertedError ? { name: revert.data?.errorName, args: revert.data?.args } : undefined
@@ -333,23 +355,7 @@ export function createEnsResolver (options: EnsResolverOptions): NameResolver {
       say(gateway === undefined ? 'Following an offchain lookup' : `Following an offchain lookup at ${gateway}`)
       return () => { say(reading) }
     }
-    const resolverCall = (follow: boolean) => {
-      const client = createPublicClient({
-        // The provider is local; it retries its own upstream requests, and a
-        // retry here would only delay a revert viem cannot tell from a fault.
-        transport: custom(pinnedTo(entry.provider, block, signal, { deadlineAt, ...(mode !== undefined && { ccipRead: follow, ...(mode === 'whole-call' && { onLookup }) }) }), { retryCount: 0 }),
-        ccipRead: false
-      })
-      return async (data: Hex): Promise<Hex> => {
-        const [result] = await client.readContract({
-          address: universalResolver,
-          abi: universalResolverAbi,
-          functionName: 'resolveWithGateways',
-          args: [toHex(packetToBytes(name)), data, [LOCAL_BATCH_GATEWAY]]
-        })
-        return result
-      }
-    }
+    const resolverCall = (follow: boolean) => universalResolverCall(entry.provider, block, signal, { deadlineAt, ...(mode !== undefined && { ccipRead: follow, ...(mode === 'whole-call' && { onLookup }) }) }, universalResolver, name)
     /** A call told to follow nothing that came to a lookup: the resolution ends there when no lookup is followed, passes to the next node when this one follows none, and a node's lookup is noted otherwise. */
     const lookups = (call: (data: Hex) => Promise<Hex>) => async (data: Hex): Promise<Hex> => {
       try {

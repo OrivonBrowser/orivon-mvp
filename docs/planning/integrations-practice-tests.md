@@ -11327,3 +11327,29 @@ PT-OGP-6d-1  A send begun from the wallet page asks a payment sheet of the walle
   Evidence:  The printed answers of steps 2 to 7, a screenshot of the sheet of steps 2 and 5 on each system
   Status:    open
 ````
+### OGP-4e Orivon's ENS resolver answers which account a .eth name is paid to, proven when the light client read it
+
+````
+PT-OGP-4e-1  A site that asks which account a real .eth name is paid to is answered with the account in checksum case, proven by the light client at a block it names, on Windows and macOS
+  Added:     2026-11-14, OGP-4e, branch wip/int-OGP-4e
+  Check:     That a Web3site the person lets use the names payment code (NAMES_PAY_0_1) is answered by Orivon's own ENS resolver, with the light client on and nothing installed for `.eth`, with the account a real `.eth` name holds on Ethereum, written in mixed case that passes a checksum check, and a provenance that says it is proven and names a block; that a coin the name holds nothing for answers null; and that the report counts the lookups by how they ended without the name or the account
+  Why here:  The specs answer from a table the test build holds and never prove anything. Only a real name on the real chain, read through the light client, shows that the account the site is handed is the one the chain holds for that coin, and that the block named is one the light client verified
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, internet reachable and the Ethereum light client on. A Web3site whose page has two buttons that call `payTo` of NAMES_PAY_0_1 for a `.eth` name known to hold an Ethereum account, once with coin type 60 and once with a coin type the name holds nothing for (for instance 2147483748, Gnosis), and print the answer or the error code. A block explorer open on the same name
+  Steps:     1. Open the site and press the first button. 2. Read the question: the words, the line that names who answers and what it learns. Allow the site. 3. Compare the printed account with the name's address record on the block explorer, and the printed block with the light client's block in orivon://settings/integrations. 4. Press the second button. 5. Open orivon://report and read the technical details
+  Expected:  Step 2: one row, "Find which account names such as alice.eth are paid to", answered by Orivon's ENS resolver for .eth. Step 3: the same account as the explorer shows, in mixed case that passes a checksum check, `proven` true and a block the light client has verified. Step 4: null for the recipient, with the same source. Step 5: counts of two lookups answered and none failed, and no name or account
+  Failure:   An account that differs from the chain's record or is written in one case; `proven` true with no block, or for an answer a node that proves nothing gave; a recipient other than null for a coin the name holds nothing for; a report that names the name or an account
+  Evidence:  The printed answers of steps 3 and 4, the explorer's address record, the question's text and the report's counts, on each system
+  Status:    open
+````
+````
+PT-OGP-4e-2  When Orivon's ENS resolver cannot read a .eth name a site's payment lookup ends unavailable and a second resolver of .eth is asked only after ENS is switched off, on Windows and macOS
+  Added:     2026-11-14, OGP-4e, branch wip/int-OGP-4e
+  Check:     That with a real second resolver installed for `.eth` and every Ethereum source made unreachable, a site's `payTo` of a `.eth` name ends unavailable with no request to the second resolver's host, while `resolve` of the same name still goes on to the second; and that once the person switches Orivon's ENS resolver off the second answers the payment lookup
+  Why here:  The specs fail a fixture on purpose. Only a real system with its network cut shows that no retry, wait or fallback hands the decision on where money goes to the next resolver, and that the switch the person sees is what changes it
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile, and a real name resolver that lists NAMES_0_1 and NAMES_PAY_0_1 for `.eth` installed in orivon://settings/integrations (below Orivon's own ENS resolver, which stays first). A Web3site with one button for `payTo` and one for `resolve` of the same `.eth` name that prints the answer or the error code, allowed both codes. The computer's network disconnected from every Ethereum source, and the network monitor open on the second resolver's host
+  Steps:     1. Press the payment button and the lookup button. 2. Switch Orivon's ENS resolver off in orivon://settings/integrations and press the payment button. 3. Switch it on again and press the payment button
+  Expected:  Step 1: the payment button prints the error `unavailable` (or `timeout`), the monitor shows no request to the second resolver's host for it, and the lookup is answered by the second resolver. Step 2: the account the second resolver holds, credited to its row and not proven. Step 3: `unavailable` again
+  Failure:   A payment lookup that is answered by the second resolver while ENS is on; a request to its host for a payment lookup while ENS is on; an ENS row switched off that still decides
+  Evidence:  The printed answers of the three steps and the monitor's list for the second resolver's host, on each system
+  Status:    open
+````

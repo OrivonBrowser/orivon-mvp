@@ -5,7 +5,7 @@
 // setters that take the DNS-encoded name), the ENSv1 public resolver (judges by the ENSv1 owner), the ENSv2 public resolver (needs the name
 // wrapper to have seen the name) and the ENSv1 mirror.
 
-import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbi, toFunctionSelector, toHex } from 'viem'
+import { decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeFunctionResult, hexToBytes, parseAbi, toFunctionSelector, toHex } from 'viem'
 import type { Address, Hex } from 'viem'
 import { namehash } from 'viem/ens'
 import type { ChainCall, ChainRead, ChainReply } from '../manager.js'
@@ -29,7 +29,13 @@ export const BLOCK = 100
 
 const IDS = { erc165: '0x01ffc9a7', extended: '0x9061b923', setter: '0xc5d7badd', composite: '0xeea330f9', contenthash: '0xbc1c58d1' }
 
-export type ResolverSpec =
+/**
+ * What a resolver of any kind may hold beside its contenthash: the accounts of a name by coin type, as the ENSIP-9 bytes a resolver stores (`addrs`), and whether it lacks
+ * ENSIP-9's `addr(bytes32,uint256)` (`multiCoin: false`), which the Universal Resolver then refuses with `UnsupportedResolverProfile` and leaves `addr(bytes32)` for coin type 60.
+ */
+interface Accounts { addrs?: Record<string, Record<number, Hex>>, multiCoin?: false }
+
+export type ResolverSpec = (
   /** ENSv2's resolver: `roles` may set any record of any name on it (the root resource); `records` are the names with a record of their own, `fallback` the default record's contenthash. */
   | { readonly kind: 'permissioned', roles?: readonly Address[], records?: Record<string, Hex>, fallback?: Hex }
   /** ENSv1's public resolver: it lets the ENSv1 owner of a name change it, read from the ENSv1 registry. */
@@ -38,6 +44,7 @@ export type ResolverSpec =
   | { readonly kind: 'public-v2', hashes?: Record<string, Hex>, wrapped?: readonly string[] }
   /** The resolver of a reserved or unmigrated name: it answers as the ENSv1 registry's resolver of the name does. */
   | { readonly kind: 'mirror' }
+) & Accounts
 
 export interface V2Registry {
   owners?: Record<string, Address>
@@ -61,7 +68,7 @@ export interface World {
   interfere?: (call: { readonly to: string, readonly fn: string, readonly data: Hex, readonly from?: Address }) => 'revert' | 'lookup' | 'empty' | undefined
 }
 
-export type Answer = { readonly kind: 'data', readonly data: Hex } | { readonly kind: 'revert' } | { readonly kind: 'lookup' }
+export type Answer = { readonly kind: 'data', readonly data: Hex } | { readonly kind: 'revert', readonly data?: Hex } | { readonly kind: 'lookup' }
 
 const abi = parseAbi([
   'function requireResolver(bytes name) view returns ((bytes name, uint256 offset, bytes32 node, address resolver, bool extended) info)',
@@ -77,10 +84,15 @@ const abi = parseAbi([
   'function contenthash(bytes32 node) view returns (bytes)',
   'function text(bytes32 node, string key) view returns (string)',
   'function multicall(bytes[] data) view returns (bytes[] results)',
+  'function addr(bytes32 node) view returns (address)',
+  'function addr(bytes32 node, uint256 coinType) view returns (bytes)',
+  'error UnsupportedResolverProfile(bytes4 selector)',
   'function resolve(bytes name, bytes data) view returns (bytes)',
   'function getRecordId(bytes32 node) view returns (uint256)',
   'function REGISTRY_V1() view returns (address)'
 ])
+const addrAbi = parseAbi(['function addr(bytes32 node) view returns (address)'])
+const addrByCoinAbi = parseAbi(['function addr(bytes32 node, uint256 coinType) view returns (bytes)'])
 const compositeAbi = parseAbi(['function getResolver(bytes name) view returns (address, bool)'])
 const setNodeAbi = parseAbi(['function setContenthash(bytes32 node, bytes hash)'])
 const setNameAbi = parseAbi(['function setContenthash(bytes name, bytes hash)'])
@@ -161,11 +173,22 @@ const contenthashOf = (spec: ResolverSpec, name: string): Hex => {
   return '0x'
 }
 
-/** The answer of a resolver profile call (the contenthash, a text record, or several in a multicall) about `name`. */
-function profile (spec: ResolverSpec, name: string, call: Hex): Hex {
+/** The account `name` holds for a coin type, as the bytes ENSIP-9 stores; empty when it holds none. */
+const accountOf = (spec: ResolverSpec, name: string, coinType: number): Hex => spec.addrs?.[name]?.[coinType] ?? '0x'
+
+/** The answer of a resolver profile call (the contenthash, a text record, an account, or several in a multicall) about `name`; undefined for a profile the resolver does not support. */
+function profile (spec: ResolverSpec, name: string, call: Hex): Hex | undefined {
   const decoded = decodeFunctionData({ abi, data: call })
   if (decoded.functionName === 'multicall') {
-    return encodeFunctionResult({ abi, functionName: 'multicall', result: (decoded.args[0] as readonly Hex[]).map((inner) => profile(spec, name, inner)) })
+    return encodeFunctionResult({ abi, functionName: 'multicall', result: (decoded.args[0] as readonly Hex[]).map((inner) => profile(spec, name, inner) ?? '0x') })
+  }
+  if (decoded.functionName === 'addr') {
+    const [, coinType] = decoded.args
+    if (coinType !== undefined) {
+      return spec.multiCoin === false ? undefined : encodeFunctionResult({ abi: addrByCoinAbi, functionName: 'addr', result: accountOf(spec, name, Number(coinType)) })
+    }
+    const held = accountOf(spec, name, 60)
+    return encodeFunctionResult({ abi: addrAbi, functionName: 'addr', result: held === '0x' ? ZERO : toHex(hexToBytes(held)) })
   }
   if (decoded.functionName === 'contenthash') return encodeFunctionResult({ abi, functionName: 'contenthash', result: contenthashOf(spec, name) })
   return encodeFunctionResult({ abi, functionName: 'text', result: '' })
@@ -192,7 +215,7 @@ function resolverCall (world: World, spec: ResolverSpec, input: Hex, from: Addre
     }
     if (selector === toFunctionSelector('resolve(bytes,bytes)')) {
       const [dns, inner] = decodeFunctionData({ abi, data: input }).args as [Hex, Hex]
-      return data(encodeAbiParameters([{ type: 'bytes' }], [profile(spec, labelsOfDns(dns).join('.'), inner)]))
+      return data(encodeAbiParameters([{ type: 'bytes' }], [profile(spec, labelsOfDns(dns).join('.'), inner) ?? '0x']))
     }
     if (selector === toFunctionSelector('getRecordId(bytes32)')) {
       const [node] = decodeFunctionData({ abi, data: input }).args as [Hex]
@@ -256,7 +279,9 @@ export function answer (world: World, call: ChainCall): Answer {
     const leafSpec = world.resolvers?.[leaf]
     if (leafSpec === undefined) return REVERT
     world.served?.push(leaf)
-    return data(encodeFunctionResult({ abi, functionName: 'resolveWithGateways', result: [profile(leafSpec, labels.join('.'), args?.[1] as Hex), found.resolver] }))
+    const reply = profile(leafSpec, labels.join('.'), args?.[1] as Hex)
+    if (reply === undefined) return { kind: 'revert', data: encodeErrorResult({ abi, errorName: 'UnsupportedResolverProfile', args: [(args?.[1] as Hex).slice(0, 10) as Hex] }) }
+    return data(encodeFunctionResult({ abi, functionName: 'resolveWithGateways', result: [reply, found.resolver] }))
   }
   if (to === ROOT_REGISTRY.toLowerCase() || world.registries?.[to] !== undefined) {
     const registry = world.registries?.[to] ?? {}
@@ -295,7 +320,7 @@ export function chainNode (world: World): Eip1193Provider & { readonly calls: Ch
       calls.push({ to: tx.to, data: tx.data })
       const reply = answer(world, { to: tx.to, data: tx.data })
       if (reply.kind === 'data') return reply.data
-      throw Object.assign(new Error('execution reverted'), { code: 3, data: '0x' })
+      throw Object.assign(new Error('execution reverted'), { code: 3, data: reply.kind === 'revert' ? reply.data ?? '0x' : '0x' })
     }
   }
 }
