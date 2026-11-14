@@ -44,7 +44,7 @@ describe('sourceLevelOf for a row Orivon ships', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it.each(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'web3', 'ipfs-gateways', 'https', 'http'])('files the %s row under the id of its registry row', async (row) => {
+  it.each(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http'])('files the %s row under the id of its registry row', async (row) => {
     const { levelFor, integrationFor } = asked({ level: 4, by: 'Attila' })
     await levelFor(row, 10)
     expect(integrationFor).toHaveBeenCalledWith({ kind: 'builtin', rowId: `builtin:load-${row}` }, 10)

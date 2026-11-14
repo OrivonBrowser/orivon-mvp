@@ -96,7 +96,7 @@ it('moves a row by a pointer drag of its grip and saves the new order at once, t
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     expect(await page.locator(`${TABLE} .drop-line:not([hidden])`).count()).toBe(1)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'web3', 'ipfs-gateways', 'http']
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'http']
     expect(await waitFor(async () => (await idsOf(page)).join() === expected.join())).toBe(true)
     const moved = DEFAULT_LOAD_ORDER.map((row) => row.id === 'ipfs-node' ? { id: row.id, mode: 'ask' as const } : row)
     expect(await waitFor(async () => (await savedOrder(app)) === encodeLoadOrder(expected.map((id) => moved.find((row) => row.id === id) as typeof moved[number])))).toBe(true)
@@ -122,12 +122,12 @@ it('moves a row one place on Alt+Up and Alt+Down, keeps the keyboard on its grip
     const grip = page.locator(`${ROWS}[data-id="ipfs-gateways"] .drag-grip`)
     await grip.focus()
     await page.keyboard.press('Alt+ArrowUp')
-    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http']
+    const afterUp = ['owner', 'ipfs-node', 'swarm-node', 'ipfs-gateways', 'ethfs', 'web3', 'https', 'http']
     expect(await waitFor(async () => (await idsOf(page)).join() === afterUp.join())).toBe(true)
-    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on swarm-node:on ethfs:on ipfs-gateways:ask web3:on') === true)).toBe(true)
+    expect(await waitFor(async () => (await savedOrder(app))?.startsWith('owner:on ipfs-node:on swarm-node:on ipfs-gateways:ask ethfs:on web3:on') === true)).toBe(true)
     expect(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute('aria-label'))).toBe('Move IPFS Public gateways')
     // The count is of every place in the list: the eight sources and the two record types no source gathers yet.
-    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 5 of 10')
+    expect(await page.locator(`${TABLE} > [role="status"]`).textContent()).toBe('IPFS Public gateways moved to 4 of 10')
 
     await page.keyboard.press('Alt+ArrowDown')
     expect(await waitFor(async () => (await idsOf(page)).join() === DEFAULT_IDS.join())).toBe(true)
@@ -171,7 +171,7 @@ it('keeps a drag going when a settings push arrives, and draws the push once the
     expect(await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()).toBe('Verified. Runs on this computer')
     expect(await page.locator(`${ROWS}[data-id="https"]`).evaluate((row) => row.classList.contains('drag-lifted'))).toBe(true)
     await page.mouse.up()
-    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'web3', 'ipfs-gateways', 'http']
+    const expected = ['owner', 'ipfs-node', 'https', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'http']
     expect(await waitFor(async () => (await idsOf(page)).join() === expected.join())).toBe(true)
     expect(await waitFor(async () => (await page.locator(`${ROWS}[data-id="swarm-node"] .lo-note-text`).textContent()) === 'The Swarm node is switched off below, so this row loads nothing')).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -234,7 +234,7 @@ it('shows the order in Settings > Web3 as one line that follows the table, and l
     const settings = await openSettings(app, chrome, '/web3')
     await settings.waitForSelector('#row-web3-load-order')
     const line = settings.locator('#row-web3-load-order .value')
-    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then Web3 Sites on Ethereum, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    expect(await line.textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
     expect(await settings.locator('#row-web3-load-order .lo-row').count()).toBe(0)
 
     await settings.locator('#row-web3-load-order button', { hasText: 'Change in Integrations' }).click()

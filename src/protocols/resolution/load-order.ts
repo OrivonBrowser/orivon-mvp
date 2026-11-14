@@ -14,7 +14,7 @@ export interface LoadRow {
 }
 
 /** The rows every build has, in the order a new profile starts with. */
-export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'web3', 'ipfs-gateways', 'https', 'http'] as const
+export const BUILTIN_ROW_IDS = ['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http'] as const
 
 /** What a built-in row is: the type of record it loads, and the modes a person may give it. */
 export interface BuiltinRow {
@@ -28,8 +28,8 @@ export const BUILTIN_ROWS: readonly BuiltinRow[] = [
   { id: 'ipfs-node', type: 'ipfs', modes: ['on', 'ask', 'off'] },
   { id: 'swarm-node', type: 'bzz', modes: ['on', 'ask', 'off'] },
   { id: 'ethfs', type: 'ethfs', modes: ['on', 'ask', 'off'] },
-  { id: 'web3', type: 'web3', modes: ['on', 'ask', 'off'] },
   { id: 'ipfs-gateways', type: 'ipfs', modes: ['on', 'ask', 'off'] },
+  { id: 'web3', type: 'web3', modes: ['on', 'ask', 'off'] },
   { id: 'https', type: 'https', modes: ['on', 'ask', 'off'] },
   { id: 'http', type: 'http', modes: ['on', 'ask', 'off'] }
 ]
@@ -42,8 +42,8 @@ export const DEFAULT_LOAD_ORDER: readonly LoadRow[] = [
   { id: 'ipfs-node', mode: 'on' },
   { id: 'swarm-node', mode: 'on' },
   { id: 'ethfs', mode: 'on' },
-  { id: 'web3', mode: 'on' },
   { id: 'ipfs-gateways', mode: 'ask' },
+  { id: 'web3', mode: 'on' },
   { id: 'https', mode: 'on' },
   { id: 'http', mode: 'off' }
 ]

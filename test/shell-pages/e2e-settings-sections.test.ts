@@ -129,7 +129,7 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
   try {
     const page = await openSettings(app, chrome, '/web3')
     await page.waitForSelector('#row-web3-load-order .value')
-    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then Web3 Sites on Ethereum, then IPFS Public gateways (asks first), then HTTPS The site's server")
+    expect(await page.locator('#row-web3-load-order .value').textContent()).toBe("Site Owner Default, then Orivon's IPFS node, then Orivon's Swarm node, then EthFS Files on Ethereum, then IPFS Public gateways (asks first), then Web3 Sites on Ethereum, then HTTPS The site's server")
     expect(await page.locator('#row-web3-load-order button').textContent()).toBe('Change in Integrations')
     expect(await page.locator('#row-web3-ipfs-lookup input[type=checkbox]').isChecked()).toBe(true)
     expect(await page.locator('#row-web3-ipfs-lookup label, #row-web3-ipfs-lookup .label').first().textContent()).toContain('Use a lookup service to find IPFS sites faster')
@@ -138,7 +138,7 @@ it('summarises the load order, shows the node\'s state, and hides the lookup ser
 
     const loading = await openIntegrations(app, chrome, '/loading')
     const rows = await loading.locator('.load-order .lo-row').evaluateAll((all) => all.map((row) => `${(row as HTMLElement).dataset['id'] ?? ''}:${row.querySelector('.segmented [aria-pressed="true"]')?.textContent ?? ''}`))
-    expect(rows).toEqual(['owner:On', 'ipfs-node:On', 'swarm-node:On', 'ethfs:On', 'web3:On', 'ipfs-gateways:Ask', 'https:On', 'http:Off'])
+    expect(rows).toEqual(['owner:On', 'ipfs-node:On', 'swarm-node:On', 'ethfs:On', 'ipfs-gateways:Ask', 'web3:On', 'https:On', 'http:Off'])
     await loading.locator('.load-order .lo-row[data-id="ipfs-node"] .segmented button', { hasText: /^Off$/ }).click()
     expect(await waitFor(async () => (await savedLoadOrder(app))?.includes('ipfs-node:off') === true)).toBe(true)
     // The Web3 section is drawn again in the same tab, from what the table saved.
