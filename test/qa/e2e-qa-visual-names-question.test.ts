@@ -1,6 +1,6 @@
 // Visual QA of the questions that say who answers a name: the one a site is asked for NAMES_0_1 while a second name resolver is installed (each answerer on a
 // line of its own with the endings it serves, then the note that the ending of a name picks who answers it), the same with a resolver that serves many endings
-// in the smallest window the shell keeps, the one a site is asked for NAMES_PAY_0_1 (which account a name is paid to), and the install question of a name
+// in the smallest window the shell keeps, the one a site is asked for NAMES_PAY_0_1 (which account a name is paid to, with the note that only the first resolver of an ending answers it), and the install question of a name
 // resolver, which says that sites already allowed to look up names will reach it.
 // Each state is audited in light and in dark, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader
 // (npm run qa:report lists them).
@@ -71,7 +71,7 @@ function payQuestion (...answerers: AnswererLine[]): ReturnType<typeof codeGrant
     unasked: true,
     codes: [{ code: 'NAMES_PAY_0_1', known: true, declined: false, groups: [{ id: 'pay-to', words: group.words, risk: group.risk, section: group.section, alreadyGranted: false }] }]
   }
-  const facts: CodeFacts = { title: module.title, icon: 'code-network', learns: { 'pay-to': group.learns }, answeredBy: { 'pay-to': answerers[0] as AnswererLine }, answerers: { 'pay-to': answerers } }
+  const facts: CodeFacts = { title: module.title, icon: 'code-network', learns: { 'pay-to': group.learns }, answeredBy: { 'pay-to': answerers[0] as AnswererLine }, answerers: { 'pay-to': answerers }, firstAnswers: { 'pay-to': true } }
   return codeGrantQuestion(SITE, describeCodeGrant(SITE, payPlan, () => facts, NO_SOFTENING), NOT_RATED, [])
 }
 
@@ -177,11 +177,11 @@ for (const scheme of SCHEMES) {
         check('the heading names the code by its own title', said.title === 'bisq.eth wants to use your Names: payment accounts', said.title)
         check('one row, on, with the group\'s words, a Low chip and the code', said.choices.length === 1 && row?.on === true && row.tag === 'NAMES_PAY_0_1' && row.words === 'Find which account names such as alice.eth are paid to' && row.risk === 'Low', JSON.stringify(row))
         check('the first line names Alt names for .alt, the second Example names for .example', lines[0] === 'Answered by Alt names (a hidden page of alt.example) for .alt · Connection not rated' && lines[1] === 'Answered by Example names (a hidden program of names.example) for .example · Connection L1 · Attila', JSON.stringify(lines))
-        check('the third says that the ending of a name picks who answers it, the last what it learns', lines[2]?.startsWith("A name's ending picks who answers it") === true && lines[3] === 'What it learns: the names the site asks about and the coin it asks for', JSON.stringify(lines))
+        check('the third says that the ending of a name picks who answers it and that only the first resolver of an ending answers, even when it is down; the last says what it learns', lines[2] === "A name's ending picks who answers it, and only the first resolver of an ending answers, even when it is down." && lines[3] === 'What it learns: the names the site asks about and the coin it asks for', JSON.stringify(lines))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         checkState(check, await captureState(app, `names-pay-to-question-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its head is the bold origin "bisq.eth" and the heading reads "bisq.eth wants to use your Names: payment accounts", with the grey line "Switch off anything you do not want it to use." under it. One switch card, on, "Find which account names such as alice.eth are paid to" with a "Low" chip and the code "NAMES_PAY_0_1". Under its words, in dim text on separate lines: "Answered by Alt names (a hidden page of alt.example) for .alt · Connection not rated", "Answered by Example names (a hidden program of names.example) for .example · Connection L1 · Attila", "A name\'s ending picks who answers it, and a name system added later answers its own endings." and "What it learns: the names the site asks about and the coin it asks for". Each line wraps inside the card, nothing is cut, and the three buttons Not now, Only this time and Allow on this site are all in view.',
+          expected: 'A question panel floats under the address pill. Its head is the bold origin "bisq.eth" and the heading reads "bisq.eth wants to use your Names: payment accounts", with the grey line "Switch off anything you do not want it to use." under it. One switch card, on, "Find which account names such as alice.eth are paid to" with a "Low" chip and the code "NAMES_PAY_0_1". Under its words, in dim text on separate lines: "Answered by Alt names (a hidden page of alt.example) for .alt · Connection not rated", "Answered by Example names (a hidden program of names.example) for .example · Connection L1 · Attila", "A name\'s ending picks who answers it, and only the first resolver of an ending answers, even when it is down." and "What it learns: the names the site asks about and the coin it asks for". Each line wraps inside the card, nothing is cut, and the three buttons Not now, Only this time and Allow on this site are all in view.',
           action: 'Asked the panel the question a site is asked for NAMES_PAY_0_1 while two name resolvers that answer it are installed, through the test hook.',
           pointer: 'keep'
         }))
