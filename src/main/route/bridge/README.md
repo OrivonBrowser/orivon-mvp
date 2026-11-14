@@ -69,7 +69,7 @@ What the bridge never does is ask the proxy, or the system's script, about a nam
 **A proxy that asks for a sign-in ends the bridge for that setting.** Orivon has no sign-in of its own to pass on. The 407 the computer's proxy
 answers a bridged `CONNECT` with is turned into a refusal in a fixed word, the counts record a sign-in, and `onSignIn` tells the mirror, which
 puts every session back on `{ mode: 'system' }` at once, so ordinary sites get Chromium's own sign-in prompt. A name on the integration path is
-then held, in the pending guard and the verifier name guard, with the page that says this network's proxy needs a sign-in
+then held, in the hold guard and the verifier name guard, with the page that says this network's proxy needs a sign-in
 (`../sign-in-hold.ts`). The bridge stays off for that setting of the computer for the rest of the run: the proxy that asked once asks again, and a
 bridge tried each time a pass differs would send a name on the integration path through a proxy that cannot pass. A setting of the computer that is
 another one (its proxy or its script changed) is tried again, and the sheet over a bridged tab says so in the same words (`BRIDGE_SIGN_IN`).

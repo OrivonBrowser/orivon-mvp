@@ -164,27 +164,27 @@ passes the name on unresolved and a resolver that is asked for one learns which 
 
 ## Names the verifier serves, behind a proxy the system sets
 
-A name the verifier serves (`.eth`, any other top-level domain a protocol serves, and `.orivon`) is answered on this
-computer: the resolver rules send it to the verifier's loopback server. Those rules bind Chromium's own resolution
-only; a proxy is asked before the resolver is. The default session and a website's own session are given the suffixes as a
-bypass at their front when they are on a tunnel; an app's routed session, a temporary routed tab and the requests made with no
-session are given the root-dot spelling alone (below), and send the name itself to the front, which is the person's own
-tunnel and not the system's proxy. A session that follows the system's proxy cannot
-be given a bypass list (`{ mode: 'system' }` takes none), so the proxy would be asked to carry `CONNECT name.eth:443`, would
-learn the name, and could answer a plain `http://name.eth/` with a page of its own that loads under the `.eth` address (the
-HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse). Three things keep the names from it
+A name the verifier serves (`.eth`, any other top-level domain a protocol serves, a namespace an installed name resolver serves, and
+`.orivon`) is answered on this computer: a host the name router puts on the integration path reaches a front of Orivon's, which asks the
+name chain and opens the verifier's loopback server for content, with no lookup and no proxy asked. Chromium's resolver rules map nothing for
+it, and a proxy is asked before the resolver is, so the setting of each session is what keeps the name from it. A route's sessions (a
+tunnel's, an app's routed session, a temporary routed tab, the requests made with no session while the whole browser is on a tunnel) are set to the
+route's front with no bypass but this machine's, so the name reaches the front, which is the person's own tunnel's door and not the system's
+proxy. A session that follows the system's proxy cannot be given a bypass list (`{ mode: 'system' }` takes none), so the proxy would be asked to
+carry `CONNECT name.eth:443`, would learn the name, and could answer a plain `http://name.eth/` with a page of its own that loads under the `.eth`
+address (the HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse). What keeps the names from it
 ([T90](security-model.md)):
 
-- **A proxy of the environment (Linux, no desktop proxy setting).** Before Chromium starts, `src/main/verifier/no-proxy.ts`
-  appends `.suffix` for every routed suffix to `no_proxy` and `NO_PROXY`, after whatever the person wrote. Chromium then
-  resolves those names direct. A program Orivon starts inherits the variable, including one opened with `openExternal` or
-  `openPath`, and asks no proxy about these names either. `no_proxy` does not apply to a proxy found with a script (`auto_proxy`,
-  which Chromium reads before the manual variables and which wins over them): that script is copied, as the proxy-script item below says.
+- **A proxy of the environment (Linux, no desktop proxy setting).** A session cannot be given exceptions for the variables Chromium reads,
+  so every session is set to the bridge, a front with a secret of its own that hands a name on the integration path to the integration opener
+  and carries every other host as the computer's setting says (`src/main/route/bridge/`). Nothing is added to the environment, so a program
+  Orivon starts, including one opened with `openExternal` or `openPath`, inherits the person's variables as they were. A proxy found with a
+  script (`auto_proxy`, which Chromium reads before the manual variables and which wins over them) is copied, as the proxy-script item below says.
 - **A manual proxy in GNOME's settings (and the desktops that share them).** `src/main/route/proxy-mirror/` reads the settings
   (`gsettings list-recursively org.gnome.system.proxy`, run without a shell, three seconds at most, its output never logged) and
-  sets every session that would follow the system to the same servers and exceptions, plus `*.suffix` for every
-  routed suffix in both spellings (`*.eth` and `*.eth.`), so Chromium resolves those names direct, and the root-dot spelling
-  (`name.eth.`) fails there as not found, because the resolver rules refuse it. A copy reaches a session only after `orivon-system-check`, a session of the
+  sets every session that would follow the system to a script of Orivon's own, composed from the same servers and exceptions, that
+  answers the name front for every host the name router puts on the integration path, in any spelling, and what the system's own setting
+  would for every other host (`proxy-mirror/name-script.ts`; the root-dot spelling is refused by the front). A copy reaches a session only after `orivon-system-check`, a session of the
   mirror's own set to it, answers as `orivon-system-proxy` (Chromium's own answer, never leaving `{ mode: 'system' }`) does for
   two ordinary addresses and up to three the system's exceptions cover; a difference, read again at once, leaves every session
   on `{ mode: 'system' }`. Settings that name detection, cannot be carried exactly or cannot be read stay on it
@@ -206,7 +206,7 @@ HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse
 - **A proxy script in the system's settings.** GNOME's `autoconfig-url`, KDE's `Proxy Config Script`, Windows' `AutoConfigURL` (or the
   script of the connection blob), macOS's `ProxyAutoConfigURLString` and, on a desktop Chromium reads no proxy settings of its own for,
   the environment's `auto_proxy` (read once, as Chromium reads it) name one. `proxy-mirror/pac-fetch.ts` fetches its text from
-  that address alone, and `pac-wrapper.ts` makes of it a script of Orivon's own that answers `DIRECT` for every name the verifier serves
+  that address alone, and `pac-wrapper.ts` makes of it a script of Orivon's own that answers the name front for every host on the integration path
   (any case, any number of root dots) before the system's text runs, and runs that text where it can neither reach that check
   nor replace the function Chromium asks; a text that fails to compile or throws answers `DIRECT`, as Chromium's own session does. The wrapped script
   goes to `orivon-system-check` first and reaches the other sessions only after it answers as `orivon-system-proxy` does for the two ordinary
@@ -238,7 +238,7 @@ HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse
      sample taken after the settings were last read and no more than ten seconds ago; a missing, pending, older or other
      answer counts as code. The mirror publishes what a read found as soon as it comes in, and that the sessions are on the
      system's config before it moves them there, so no session is asked under a status that is behind;
-  4. asks `session.resolveProxy` for the origin and cancels the request unless the answer is exactly `DIRECT`. The answer is
+  4. asks `session.resolveProxy` for the origin and cancels the request unless the answer is exactly the name front's, the bridge's or the relay's, whichever the session is set to (`DIRECT` only for a developer name). The answer is
      never kept: only asks that overlap share one question, and an answer asked across a change of the session's proxy is
      asked again (three times at most);
   5. cancels the request when the session does not say within fifteen seconds, or when anything in the check throws. A held
@@ -252,8 +252,8 @@ HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse
   says so too, without the name.
 
   The question T20 asks about a name on the integration path (does a system proxy apply, for an unrouted app's `net.lookup` or
-  `tcp.connect`) is never put to a session: the name table decides which names those are, so a domain whose row was revoked is one
-  though the launch table holds nothing under it, and the question is refused without being asked (`system-proxy.ts`); a refused
+  `tcp.connect`) is never put to a session: the name table decides which names those are, so a domain whose row was revoked is one,
+  and the question is refused without being asked (`system-proxy.ts`); a refused
   question counts as a proxy, so the call is refused. A name the verifier serves that the table leaves to the engine goes to
   `orivon-system-mirror`, which holds the copy, and fails without asking where that session would run the script (`askHolderOfCopy`).
   What the fronts and an app's third-party reach dial for such a name is asked about as the address the name chain gave, which no
@@ -337,32 +337,30 @@ proxy, and asks the proxy to connect to the address ([T93](security-model.md), [
 
 ## The root-dot spelling of a name the verifier serves
 
-A name written with the DNS root dot (`vitalik.eth.`) is a host of its own to Chromium. The resolver rule `MAP *.eth` and a
-proxy's bypass rule `*.eth` do not match it, and the verifier does not serve it. Left alone, Chromium would look it up with
-its own resolver (DNS-over-HTTPS or the system's), or send it to a proxy, a tunnel's front or its far end (`CONNECT
-vitalik.eth.:443`), and the name would leave this computer ([T92](security-model.md)). Every way out refuses it, and each
-rule is generated from the same list of routed suffixes as the rules for the dotless name:
+A name written with the DNS root dot (`vitalik.eth.`) is a host of its own to Chromium, and no list can name every count of dots
+(`vitalik.eth..`, `vitalik.eth..x`). Left alone, Chromium would look it up with its own resolver (DNS-over-HTTPS or the system's), or send it to
+a proxy, a tunnel's front or its far end (`CONNECT vitalik.eth.:443`), and the name would leave this computer ([T92](security-model.md)).
+Nothing lists the spellings: the name router reads a host in every spelling (any number of trailing dots, an empty label, another script's full
+stop, another case), and a host with an empty label belongs to the integration path of any domain it holds, so every session that carries a name
+on the integration path carries these too, to a front, which refuses them before the name chain is asked or anything is dialled:
 
 | Way out | What it does with a root-dot name |
 |---|---|
-| Any name Chromium would resolve itself, from any session, process or code path | The `--host-resolver-rules` switch ends with `MAP *.suffix. ~NOTFOUND` and `MAP *.suffix..* ~NOTFOUND` for every routed suffix (`resolver-rules.ts`), after the rules already given, as for onion names; the second finds a host with more than one trailing dot, or with an empty label right after the suffix (`vitalik.eth..x`), which no valid name has. Neither matches the dotless spelling, which keeps `MAP *.suffix` to the verifier. This is the floor under the rows below |
-| A session pointed at a front, and the requests made with no session while the whole browser is on a tunnel | The bypass rules carry `*.suffix.` (`rootDotBypass`, and `sharedBypass` and a website's `bypass` in both spellings: `route-subsystem.ts`, `route-controller.ts`), so the name goes direct and fails as not found. An app's routed session, a temporary routed tab and the requests made with no session carry the root-dot spelling alone |
-| A front, asked for a root-dot name anyway | `front.ts` answers 403 and never asks the route, however many dots the host ends in or follow the suffix (`heldHost`, which reads the table's routed and claimed suffixes): no bypass list names more than one, and Chromium keeps `vitalik.eth..` as a host of its own, so a session that sends it to the front would otherwise hand it to the route's far end |
-| A session that follows the system | `namesVerifierHost` names the root-dot spelling too, so the guard above cancels the request while the session's proxy would carry it; a request the proxy answers `DIRECT` for meets the resolver clause, as every one does behind a proxy Orivon copies from the system's settings, whose exceptions carry `*.suffix.`, or whose wrapped script answers `DIRECT` for the name with any number of root dots |
-| The verifier host's CCIP-Read fetch | `url-fence.ts`, which `egress.ts` applies to every CCIP-Read address, refuses a root-dot name with any number of dots, or an empty label after the suffix (`onIntegrationPath`, which reads the name router and, while the launch maps names, the claimed set), with or without a proxy and through a tunnel, so neither the system's resolver nor the tunnel's far end is asked |
+| A session that follows the system | The composed script, the bridge or the name relay's listener sends the spelling to a front, and the front refuses it; `namesVerifierHost` names the spelling too, so the guard above cancels the request unless the session's setting sends it to a front |
+| A session pointed at a route's front, and the requests made with no session while the whole browser is on a tunnel | The front refuses it and never asks the route, however many dots the host ends in or follow the suffix: no bypass list names a spelling, so the session sends every one to the front and nothing reaches the route's far end |
+| A front, asked for a root-dot name | `integration-opener.ts` answers it first, for every front that carries a name (the name front, the bridge, the relay, a route's front): the words of a name no route carries, before the chain is asked or anything is dialled; an app's front and a temporary session's answer 403 |
+| The verifier host's CCIP-Read fetch | `url-fence.ts`, which `egress.ts` applies to every CCIP-Read address, refuses a root-dot name with any number of dots, or an empty label after the suffix (`onIntegrationPath`, which reads the name router), with or without a proxy and through a tunnel, so neither the system's resolver nor the tunnel's far end is asked |
 | A server address typed in Settings, a manifest's host | Refused: a trailing dot is not an address of a server on the internet, and a host with one is not a bare host name |
-| An app's `orivon.net` | The broker reads the root dot away and asks Chromium's resolver (`chromium-resolver.ts`), which the clause above covers |
-| Orivon's own requests (`request-fetch.ts`, `direct-fetch.ts`, `routed-fetch.ts`, `own-requests.ts`, the loader's reads, a tab icon, the Web3 Score provider) | They go through a session, so the bypass rules and the clause above apply; the ones that ask first whether a proxy would carry a name (`refuseWhenProxySees`) do so for the root-dot spelling too |
+| An app's `orivon.net` | The broker reads the root dot away; `chromium-resolver.ts` refuses a host on the integration path before Chromium's resolver is asked |
+| Orivon's own requests (`request-fetch.ts`, `direct-fetch.ts`, `routed-fetch.ts`, `own-requests.ts`, the loader's reads, a tab icon, the Web3 Score provider) | They go through a session, so its setting applies; the ones that ask first whether a proxy would carry a name (`refuseWhenProxySees`) do so for the root-dot spelling too |
 
-**Every namespace the launch maps is on these lists.** The suffixes are read from the address table each time a list is made, and
-the launch maps the namespaces of the installed name resolvers into it before the resolver rules are composed, so `name.sol.` is
-refused as `vitalik.eth.` is. A namespace a resolver claims in the run is not mapped until the next start, so no rule lists it;
-every spelling of its names is held instead: the guard on every session cancels the request, a front answers 403, the verifier
-host's fetches and the server addresses refuse it, and nothing is looked up for it; the sheet over the tab tells the person to
-restart.
+**Every namespace a resolver serves is covered the moment its row is on.** The router, not a list made at launch, says which hosts a front carries,
+so `name.sol.` is refused as `vitalik.eth.` is from the moment a resolver for `.sol` is added; once its row is removed the namespace is the
+engine's and its names, with or without a root dot, take Chromium's own way.
 
 [`e2e-eth-root-dot-names`](../../test/web3/e2e-eth-root-dot-names.test.ts) proves it from Chromium's own net log for `.eth`, and
-[`e2e-live-namespace-root-dot-names`](../../test/web3/e2e-live-namespace-root-dot-names.test.ts) for the namespaces the launch maps.
+[`e2e-live-namespace-root-dot-names`](../../test/web3/e2e-live-namespace-root-dot-names.test.ts) for a namespace a resolver installed while the
+browser runs serves.
 
 ## What the scan cannot see
 
