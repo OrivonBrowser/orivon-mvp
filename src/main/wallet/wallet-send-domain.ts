@@ -1,10 +1,14 @@
-// What the wallet page may ask for the send form: the assets and the lines it pays from, and a lookup of a recipient whose answer main keeps by an id. A request is data from a
+// What the wallet page may ask for the send form: the assets and the lines it pays from, a lookup of a recipient whose answer main keeps by an id, and the start and the progress of a
+// send made from such an answer. A request is data from a
 // document, so every field is checked, and the page is trusted with no account: it names a text and an asset, and an answer is what main read. Pure over the services it is
 // handed (`wallet-domain-runner.ts` builds them); `wallet-domain.ts` refuses every request in a private window before any of this runs.
 import type { InternalCaller } from '../pages/internal-ipc.js'
 import { sendAssets } from './send-assets.js'
 import type { SendAsset } from './send-assets.js'
+import { createSendBegin } from './send-begin.js'
 import type { HeldLookup, SendLookups } from './send-lookups.js'
+import type { SendBook } from './send-book.js'
+import type { OwnSends } from './send-door.js'
 
 /** The Account's label and the address a coin is paid from, as the wallet page shows them. */
 export interface FromLine {
@@ -17,7 +21,11 @@ export interface SendHost {
   readonly testNetworks: () => boolean
   /** The line the payments pay `code` from, read without taking an index; undefined when no Account can pay in that coin. */
   readonly from: (code: string) => Promise<FromLine | undefined>
-  readonly lookups: Pick<SendLookups, 'lookup' | 'drop'>
+  readonly lookups: Pick<SendLookups, 'lookup' | 'drop' | 'held' | 'recheck'>
+  /** The book a send is held in while it is paid, and the payments' door that pays it; undefined before they exist, and a send is then refused `unavailable`. */
+  readonly book: () => SendBook | undefined
+  readonly door: () => OwnSends | undefined
+  readonly now: () => number
   /** Calls `then` once when the page is gone, so that what main held for it goes with it. */
   readonly pageGone: (contents: InternalCaller['contents'], then: () => void) => void
 }
@@ -28,9 +36,12 @@ export interface SendRequest {
   readonly type?: unknown
   readonly text?: unknown
   readonly asset?: unknown
+  readonly id?: unknown
+  readonly amount?: unknown
+  readonly sendId?: unknown
 }
 
-export const SEND_REQUESTS: ReadonlySet<string> = new Set(['send.context', 'send.lookup'])
+export const SEND_REQUESTS: ReadonlySet<string> = new Set(['send.context', 'send.lookup', 'send.begin', 'send.status'])
 
 /** The coins whose payment line the form shows: the two a direct transfer pays from. */
 const FROM_CODES = ['ETH_0_1', 'BTC_0_1'] as const
@@ -51,12 +62,13 @@ function answerRow (held: HeldLookup): Record<string, unknown> {
 
 export function sendRequests (host: SendHost): (request: SendRequest, caller: InternalCaller) => Promise<unknown> {
   const hooked = new WeakSet<object>()
+  const sends = createSendBegin(host)
 
   /** The page's own holds are forgotten with it, hooked at its first request. */
   function watch (caller: InternalCaller): void {
     if (hooked.has(caller.contents)) return
     hooked.add(caller.contents)
-    host.pageGone(caller.contents, () => { host.lookups.drop(caller.contents) })
+    host.pageGone(caller.contents, () => { host.lookups.drop(caller.contents); sends.gone(caller.contents) })
   }
 
   async function context (): Promise<unknown> {
@@ -75,11 +87,22 @@ export function sendRequests (host: SendHost): (request: SendRequest, caller: In
     return 'refused' in outcome ? { refused: outcome.refused } : answerRow(outcome.held)
   }
 
+  /** Starts the send of an amount to what lookup `id` holds. Refused `stale` for a lookup that is unknown, expired, another page's or another coin's. */
+  async function begin (request: SendRequest, caller: InternalCaller): Promise<unknown> {
+    const { id, asset: assetId, amount } = request
+    if (typeof id !== 'string' || id.length > sends.limits.id || typeof assetId !== 'string' || typeof amount !== 'string' || amount.length > sends.limits.amount) return invalid()
+    const asset = sendAssets(host.testNetworks()).find((candidate) => candidate.id === assetId)
+    if (asset === undefined) return invalid()
+    return await sends.begin(caller.contents, caller.contents, id, asset, amount)
+  }
+
   return async (request, caller) => {
     watch(caller)
     switch (request.type) {
       case 'send.context': return await context()
       case 'send.lookup': return await lookup(request, caller)
+      case 'send.begin': return await begin(request, caller)
+      case 'send.status': return typeof request.sendId === 'string' && request.sendId.length <= sends.limits.id ? await sends.status(caller.contents, request.sendId) : invalid()
       default: return undefined
     }
   }

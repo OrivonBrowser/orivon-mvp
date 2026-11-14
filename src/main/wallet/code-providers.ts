@@ -166,6 +166,7 @@ function ethProvider (deps: WalletProvidersDeps): CodeProvider {
           ...(change === undefined ? {} : { eth: { nameChange: change } }),
           ...sendChecks(deps, send)
         })
+        send?.signed?.()
         const answer = await finished(crypto, fn, asked, ready.carry, signature)
         // A page that left, or a deadline that landed, while the key was used never reads the answer, so nobody will send what was signed.
         if (context.signal.aborted) placed?.unsigned()
@@ -220,6 +221,7 @@ function btcProvider (deps: WalletProvidersDeps): CodeProvider {
       mustBeWanted(context)
       const send = ownSendOf(deps, parties, code, ready.request, btc.owns)
       const signature = await confirmAndSign(deps.flow, { session, context, code, verb, request: ready.request, style: 'sentences', btc, ...(send === undefined ? {} : { rows: send.rows }), ...sendChecks(deps, send) })
+      send?.signed?.()
       return await finished(crypto, fn, args, ready.carry, signature)
     }
   }

@@ -147,6 +147,25 @@ describe('an own send the book does not hold', () => {
   })
 })
 
+describe('an own send that was signed', () => {
+  it('tells its holder once the key signed it, so that the entry is let go', async () => {
+    const signed = vi.fn()
+    const fixture = await ready(entry({ signed }))
+    expect(await sign(fixture, ether())).toBeInstanceOf(Uint8Array)
+    expect(signed).toHaveBeenCalledTimes(1)
+  })
+
+  it('tells its holder nothing when the send was not signed: a rejected sheet, or a recheck that stopped it', async () => {
+    const signed = vi.fn()
+    const rejected = await ready(entry({ signed }))
+    rejected.auto.answer = 'reject'
+    expect(await codeOf(sign(rejected, ether()))).toBe('denied')
+    const stopped = await ready(named(async () => 'Nothing was sent.', { signed }))
+    expect(await codeOf(sign(stopped, ether()))).toBe('denied')
+    expect(signed).not.toHaveBeenCalled()
+  })
+})
+
 describe('an own send whose name is read again', () => {
   it('shows the words the recheck answers, ends denied, and never calls the Account', async () => {
     const words = 'The account alice.example is paid to changed after you looked it up. Nothing was sent. Look the name up again before you send.'

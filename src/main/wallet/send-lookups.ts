@@ -38,6 +38,8 @@ export interface HeldLookup {
   readonly proven: boolean
   readonly block?: number
   readonly kind: LookupKind
+  /** When the answer stops being held, in the clock's milliseconds: a send made from it lives no longer. */
+  readonly expires: number
 }
 
 /** How a lookup of a name ended without an answer to hold: the router's own codes, and `no-account` for a name that holds none. */
@@ -130,12 +132,13 @@ export function createSendLookups (options: SendLookupsOptions): SendLookups {
     if (at >= 0) ids?.splice(at, 1)
   }
 
-  function keep (page: object, held: Omit<HeldLookup, 'id'>, number: number): HeldLookup {
-    const whole: HeldLookup = { id: newId(), ...held }
+  function keep (page: object, held: Omit<HeldLookup, 'id' | 'expires'>, number: number): HeldLookup {
+    const expires = now() + SEND_HELD_MS
+    const whole: HeldLookup = { id: newId(), ...held, expires }
     const ids = idsOf.get(page) ?? []
     idsOf.set(page, ids)
     ids.push(whole.id)
-    stored.set(whole.id, { held: whole, owner: page, number, expires: now() + SEND_HELD_MS })
+    stored.set(whole.id, { held: whole, owner: page, number, expires })
     while (ids.length > SEND_HELD_LIMIT) forget(ids[0] as string)
     return whole
   }

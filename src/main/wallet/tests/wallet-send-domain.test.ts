@@ -58,6 +58,9 @@ function rig (options: { privateSession?: boolean, noSend?: boolean } = {}): Rig
             testNetworks: () => { reads.testNetworks += 1; return state.testNetworks },
             from: async (code: string) => { reads.from += 1; return await Promise.resolve(state.from[code]) },
             lookups,
+            book: () => undefined,
+            door: () => undefined,
+            now: () => 1_000,
             pageGone: (contents: object, then: () => void) => { gone.push({ contents, then }) }
           }
         })
@@ -191,7 +194,7 @@ describe('the requests the domain does not know', () => {
   })
 
   it('names the requests it knows, and no other', () => {
-    expect([...SEND_REQUESTS].sort()).toEqual(['send.context', 'send.lookup'])
+    expect([...SEND_REQUESTS].sort()).toEqual(['send.begin', 'send.context', 'send.lookup', 'send.status'])
   })
 })
 
@@ -202,7 +205,7 @@ describe('a request that throws', () => {
     const broken = walletDomain({
       keystore: make({}).keystore, privateSession: false, allowedInPrivate: () => true, vault: () => undefined, clipboard: { copy: async () => await Promise.resolve(true) },
       ask: async () => await Promise.resolve({ response: 0, checkboxChecked: false }), serving: async () => [], forget: () => {}, lockSigner: () => {},
-      send: { testNetworks: () => false, from: async () => await Promise.resolve(undefined), lookups: failing, pageGone: () => {} }
+      send: { testNetworks: () => false, from: async () => await Promise.resolve(undefined), lookups: failing, book: () => undefined, door: () => undefined, now: () => 1_000, pageGone: () => {} }
     })
     expect(await broken.handle({ type: 'send.lookup', text: 'shop.fixturens', asset: 'ETH' }, tab())).toEqual({ ok: false, reason: 'failed' })
     expect(warn).toHaveBeenCalledTimes(1)

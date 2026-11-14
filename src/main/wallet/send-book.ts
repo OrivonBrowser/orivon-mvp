@@ -41,6 +41,8 @@ interface SendTerms {
   readonly rows: readonly ConfirmRow[]
   /** The shell's caution chips of the signature sheet. */
   readonly cautions: readonly string[]
+  /** Called once after the key signed this send, so that its holder lets go of the entry; a send is signed once. */
+  readonly signed?: () => void
 }
 
 /** An account the person typed: nothing answered it, so there is nothing to read again. */
