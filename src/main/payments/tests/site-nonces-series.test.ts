@@ -308,6 +308,9 @@ describe('the room the door keeps for a series', () => {
 })
 
 describe('the room the door keeps when uploads follow one another on other addresses', () => {
+  /** Hundreds of members are claimed and signed one after the other, about 4 ms each on an idle machine: the work is sized, not the default 5 s, so a loaded machine finishes it. */
+  const UPLOADS_MS = 60_000
+
   /** An upload of `members` transactions from `address`, signed and every send told taken: the slots of a series that has ended. */
   async function upload (w: World, address: string, members: number): Promise<void> {
     const raws: Uint8Array[] = []
@@ -335,7 +338,7 @@ describe('the room the door keeps when uploads follow one another on other addre
     expect(await tracksSpeedUp(w, addresses[0] as string)).toBe(false)
     expect(await tracksSpeedUp(w, addresses[1] as string)).toBe(true)
     expect(await tracksSpeedUp(w, addresses[2] as string)).toBe(true)
-  })
+  }, UPLOADS_MS)
 
   it('keeps every slot of an upload whole while it is signed, though the slots of the uploads before are many', async () => {
     const w = await world(7)
@@ -344,7 +347,7 @@ describe('the room the door keeps when uploads follow one another on other addre
     await upload(w, second as string, 256)
     expect(await tracksSpeedUp(w, first as string)).toBe(true)
     expect(await tracksSpeedUp(w, second as string)).toBe(true)
-  })
+  }, UPLOADS_MS)
 })
 
 describe('how long a site can take to sign', () => {
