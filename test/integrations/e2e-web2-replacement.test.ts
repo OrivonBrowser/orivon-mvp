@@ -13,11 +13,10 @@
 //   (5) In the group of every other name the resolver cannot be switched off while Chromium is: the page says why and the resolver stays on. A
 //       group of a delegated top-level domain may have every row off, and its names are then nothing, never the internet's. With Chromium on
 //       again and the resolver off, the host goes Chromium's way.
-// The refusal's words are the verifier's. Its table of served names follows the top-level domains the launch maps, so a host under one the
-// launch does not map (`*`, `.com`) is answered by its plain refusal (`PLAIN_REFUSAL`) where a name it serves gets the Nothing here page; the
-// check takes either, and both are the chain stopping with nothing dialled and nothing asked of the computer.
+// The refusal's words are the verifier's: a host the chain ends on, whichever top-level domain it is under, gets the Nothing here page, with
+// nothing dialled and nothing asked of the computer.
 // Linux only: its computer's setting is GNOME's keyfile (the other systems' settings are the system's own, which `web3/system-proxy-support.ts` changes for
-// specs of their own). A computer with no proxy setting has none to compose from, and its names stay with Chromium until the bridge of the next package.
+// specs of their own).
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web2-replacement.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -43,8 +42,6 @@ const ENGINE = 'Chromium'
 const RESOLVER = 'Web2 names'
 const PAGE_TITLE = 'web2 replacement fixture'
 const NOTHING_HERE = 'Nothing here'
-/** What the verifier answers for a host its table of served names does not hold, which is where a host of a top-level domain the launch did not map ends. */
-const PLAIN_REFUSAL = "this server answers only the names and addresses Orivon's protocols serve"
 /** A title no page of this spec has: a visit that is to fail waits for the sheet that says why, never for a title the tab already shows. */
 const NO_PAGE = 'no page is shown'
 const TEST_TIMEOUT_MS = DEFAULT_ACTION_TIMEOUT_MS * 60 + APP_CLOSE_RACE_MS * 2 + 600_000
@@ -151,7 +148,7 @@ async function visitRefused (app: ElectronApplication, chrome: Page, proxy: Logg
 
 /** Whether a refused visit ended the way a host no one answers must: stopped by the chain, nothing sent to the computer's proxy, and a page that says the verifier has nothing for it. */
 const endedInNothing = (refused: Refused): boolean =>
-  refused.outcome === 'stop' && refused.reason === 'not-found' && refused.proxied === 0 && (refused.words.includes(NOTHING_HERE) || refused.words === PLAIN_REFUSAL)
+  refused.outcome === 'stop' && refused.reason === 'not-found' && refused.proxied === 0 && refused.words.includes(NOTHING_HERE)
 
 /** The text of the site sheet the toolbar's shield opens, once it says how the name was answered; the shield is clicked again to close it. */
 async function siteSheetText (app: ElectronApplication, chrome: Page): Promise<string> {
@@ -173,9 +170,8 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
   await runPhase(spec, async (check) => {
     const scratch = mkdtempSync(join(tmpdir(), 'orivon-web2-replacement-'))
     const tls = selfSigned(scratch, [target.answered])
-    // Each answer closes its connection: one Chromium kept for the host would carry the next load of it after the resolver was moved or switched off,
-    // and the next load would never ask the front.
-    const fixturePage = { body: `<!doctype html><meta charset="utf-8"><title>${PAGE_TITLE}</title><body>${PAGE_TITLE}</body>`, type: 'text/html; charset=utf-8', headers: { connection: 'close' } }
+    // The connection the answer leaves open is the browser's to close: a router change closes the idle connections of the sessions that follow the computer, so the next load asks the front again.
+    const fixturePage = { body: `<!doctype html><meta charset="utf-8"><title>${PAGE_TITLE}</title><body>${PAGE_TITLE}</body>`, type: 'text/html; charset=utf-8' }
     const server = await startRecordServer({ files: { '/': fixturePage }, tls })
     const proxy = await startLoggingProxy()
     const resolver = await withDeclaredTree(web2ResolverFiles({ title: RESOLVER, namespaces: [target.namespace], addresses: { [target.answered]: '127.0.0.1' } }))

@@ -1,5 +1,4 @@
-// Two name resolvers for one namespace, installed from two fixture .eth names: after the browser starts again on the same profile (the
-// install of a new namespace asks for it once) the name opens from the first resolver, the person moves the second one above it on
+// Two name resolvers for one namespace, installed from two fixture .eth names in one run: the name opens from the first resolver, the person moves the second one above it on
 // orivon://settings/integrations/type/name-resolution, and the next load of the same name opens from the second one, with no restart.
 // The first resolver also claims .eth, where Orivon's own ENS resolver is asked first by default: a name ENS holds is not answered by the
 // installed resolver. Nothing pins that row: it has a grip like the others, and the installed resolver can be moved above it and back.
@@ -48,7 +47,7 @@ async function installOutcomes (app: ElectronApplication): Promise<Hook['outcome
   })
 }
 
-/** Installs the resolver offered at `site` the way a person adds it from a site: the install question, then the restart question, answered Later. */
+/** Installs the resolver offered at `site` the way a person adds it from a site: the one install question, answered Add. */
 async function install (app: ElectronApplication, site: string, count: number): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
@@ -57,9 +56,6 @@ async function install (app: ElectronApplication, site: string, count: number): 
   const asking = await waitQuestion(app, 90_000).catch(async (error: unknown) => { throw new Error(`no install question for ${site}: ${JSON.stringify(await installOutcomes(app))} (${String(error)})`) })
   await asking.waitForSelector('.q:not(.arming)')
   await answerQuestion(app, 'Add to browser')
-  const restart = await waitQuestion(app, 90_000)
-  await restart.waitForSelector('.q:not(.arming)')
-  await answerQuestion(app, 'Later')
   expect(await waitFor(async () => (await installOutcomes(app)).length === count, 90_000)).toBe(true)
 }
 
@@ -102,19 +98,14 @@ it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-firs
     try {
       check('the rig serves each page at the identifier its resolver names', rig.gateway.roots['first'] === cids.first && rig.gateway.roots['second'] === cids.second)
 
-      // The run that installs both: the namespace is not routed yet, so each install asks for a restart and the profile keeps the rows.
-      let app = await launchPhase(rig, { names })
+      // Both installs in one run: the namespace is routed as soon as the first row is on, so no install asks for a restart.
+      const app = await launchPhase(rig, { names })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
       await install(app, FIRST_SITE, 1)
       await install(app, SECOND_SITE, 2)
       check(`both resolvers are kept, the first installed above the second (${JSON.stringify(orderOf(profile))})`, JSON.stringify(orderOf(profile)) === JSON.stringify([`https://${FIRST_SITE}#fixturens`, `https://${SECOND_SITE}#fixturens`]))
       expect(await noNativeDialogs(app)).toEqual([])
-      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-
-      // The one start the new namespace needs; nothing below restarts the browser again.
-      app = await launchPhase(rig, { names, reuse: profile })
-      await stubNativeDialogs(app)
       const chrome = findChrome(app)
       await clickAddressBarRetrying(chrome, `https://${NAME}/`)
       const before = await bodyOf(app, chrome, 'Answered by the first resolver')

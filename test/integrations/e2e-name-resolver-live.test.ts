@@ -1,42 +1,59 @@
-// A name resolver for a namespace installed while the browser runs serves its names with no restart, on a computer with no proxy, with a
-// manual proxy and with a proxy script its desktop names; where the computer has a proxy the sessions follow the one script Orivon
-// composes from that setting (the report says so), and the name never reaches the computer's proxy (the harness's fake proxy logs every request and tunnel). Moving
-// the resolver below Chromium, the built-in engine, changes the next load of the same name with no restart. The proxy carries an
-// ordinary site all the while, so a proxy that never saw the name is a proxy that was in use. A second case installs the same resolver into a
-// launch that did not map its namespace: every session kind's script answers the name front, and the load is held for a restart, with
-// neither the computer's proxy nor its resolver ever asked and no tunnel made for it.
+// A name resolver for a namespace of its own (`.fixturens`) installed while the browser runs serves its names at once, on every kind of computer
+// Orivon runs on: one with no proxy, a manual proxy, a proxy script its desktop names, a proxy of the environment (the bridge carries it), the whole
+// browser on a SOCKS5 tunnel, and the name relay on a manual proxy. Nothing is mapped at launch and no session sends the name direct, so the one proof
+// is the same everywhere: while the resolver answers, every session kind sends the name to the listener that carries it, and neither the computer's
+// proxy, a tunnel's exit nor Chromium's resolver (the net log, and the gateway's DNS-over-HTTPS observer) ever hears of it. Moving the resolver
+// below Chromium (the built-in engine) is Chromium's path from the next load, and moving it back is the resolver's again, with no restart and no
+// question; the connections a session kept for the earlier road do not serve the next load. A root-dot spelling of the name is refused by the
+// listener, and the sheet names why instead of a tunnel that is not there. A host under the protocols' own `.orivon` suffix reaches the verifier on
+// each of them. The proxy carries an ordinary site all the while, so a proxy that never saw the name is a proxy that was in use. A last case runs a
+// name no one answers above Chromium, with Chromium on and off.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-live.test.ts
-import { mkdtempSync, rmSync } from 'node:fs'
+import { createServer as createHttpServer } from 'node:http'
+import type { Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
+import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
+import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from '../support/launch-electron.mjs'
-import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
-import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
+import { evaluateRetrying, findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
+import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readNetLog, startNetLog, stopNetLog } from '../web3/root-dot-support.js'
-import { gnomeProxy, gnomeScriptProxy, launchWithoutDesktop, nameFrontAnswer, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
+import { reportedRelay, setRelaySwitch } from '../web3/name-relay-support.js'
+import { bridgePort, exactly, gnomeProxy, gnomeScriptProxy, launchWithoutDesktop, nameFrontAnswer, ORDINARY, proxyEnvironment, recordLoadFailures, report, reportedMirror, resolved, startLoggingProxy, startScriptServer, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
 import type { LoggingProxy, ScriptServer, SystemProxyDetail } from '../web3/system-proxy-support.js'
-import { installResolver, installResolverMappedAtLaunch, resolvedServer, resolverRulesFor, RESTART_WORDS, sheetOnceShown } from './held-namespace-support.js'
+import { installResolver, removeResolver } from './resolver-install-support.js'
 
 const LINUX = process.platform === 'linux'
 const SITE = 'fixturens-resolver.eth'
 const NAME = 'site.fixturens'
 const PAGE_TITLE = 'live namespaces fixture'
 const PAGE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${PAGE_TITLE}</title><body>opened from a resolver installed while the browser ran</body>` }
-const ORDINARY = 'http://ordinary.test:8080/'
-const ORDINARY_TITLE = 'ordinary via the proxy'
+const ORDINARY_TITLE = 'ordinary via the computer'
 const OWN = 'Own names'
 const ENGINE = 'Chromium'
 const HEADING = `Names ending ${FIXTURE_NAMESPACE}`
-const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 3 + 420_000
+const NOTHING_HERE = 'Nothing here'
+/** A title no page of this spec has: a visit that is to fail waits for the sheet that says why. */
+const NO_PAGE = 'no page is shown'
+/** What the verifier says, as plain text, to a host it does not serve: the proof that a host under `.orivon` reached it. */
+const VERIFIER_REFUSAL = "this server answers only the names and addresses Orivon's protocols serve"
+/** The words a front's refusal of a root-dot spelling says, and the ones it must not: there is no tunnel in most of these computers. */
+const SPELLING_SENTENCE = 'Orivon opens this name itself'
+const TUNNEL_WORDS = 'The tunnel did not carry this page'
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 3 + 600_000
 
 let scratch = ''
 
@@ -57,171 +74,250 @@ async function pageIdentifier (): Promise<string> {
   }
 }
 
-/** Moves the resolver of the namespace below Chromium on the name-resolution page, with the keys a person without a mouse uses. */
-async function moveBelowEngine (app: ElectronApplication, chrome: Page): Promise<boolean> {
+const group = (page: Page): ReturnType<Page['locator']> => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: HEADING }) })
+
+/** Nudges the resolver's row one place with the keys a person without a mouse uses, answering the sheet a move above Chromium may ask, and waits for the order. */
+async function moveResolver (app: ElectronApplication, chrome: Page, direction: 'below' | 'above'): Promise<boolean> {
   const page = await openIntegrations(app, chrome, '/type/name-resolution')
-  const row = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: HEADING }) }).locator('.irow', { hasText: OWN })
-  await row.locator('.drag-grip').focus()
-  await page.keyboard.press('Alt+ArrowDown')
-  return await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify([ENGINE, OWN]), 30_000)
+  await group(page).locator('.irow', { hasText: OWN }).locator('.drag-grip').focus()
+  await page.keyboard.press(direction === 'below' ? 'Alt+ArrowDown' : 'Alt+ArrowUp')
+  const sheet = page.locator('.engine-sheet')
+  if (direction === 'above' && await sheet.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await sheet.getByRole('button', { name: 'Move above Chromium' }).click()
+  const wanted = direction === 'below' ? [ENGINE, OWN] : [OWN, ENGINE]
+  return await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify(wanted), 30_000)
 }
+
+/** The profile's settings with `values` added, written before the shell starts. */
+const withSettings = (values: Record<string, unknown>) => (dir: string): void => {
+  const file = join(dir, 'settings.json')
+  const current = JSON.parse(readFileSync(file, 'utf8')) as { version: number, values: Record<string, unknown> }
+  writeFileSync(file, JSON.stringify({ ...current, values: { ...current.values, ...values } }))
+}
+
+/** What stands behind the computer and sees every host it is asked about: the proxy's log, and a tunnel's record. */
+interface Behind {
+  readonly proxy: LoggingProxy
+  readonly scripts: ScriptServer
+  readonly socks: Socks5Fixture | undefined
+  /** What the computer's own side was asked for a host that holds `word`, from every place that records. */
+  readonly heard: (word: string) => string[]
+}
+
+type Carrier = 'name front' | 'bridge' | 'route front' | 'relay'
 
 interface Computer {
   readonly name: string
-  /** The environment that gives the launch this computer's proxy, and what to start for it. */
-  readonly settings: (proxy: LoggingProxy, scripts: ScriptServer) => Record<string, string>
-  /** What the mirror's report says the sessions follow, where the computer has a proxy. */
-  readonly composedFrom: 'direct' | 'manual' | 'script'
-  /** The log line that says the mirror took the setting. */
-  readonly mirrored: string | undefined
+  readonly applies: boolean
+  readonly carrier: Carrier
+  /** The environment and profile this computer's launch gets. */
+  readonly settings: (behind: Behind) => { env: Record<string, string>, seed?: (dir: string) => void }
+  /** The log line that says the mirror took the setting, where the computer has one to copy; the tunnel and the relay have none. */
+  readonly mirrored?: string
+  readonly composedFrom?: 'direct' | 'manual' | 'script'
+  /** Whether a tunnel carries the ordinary site, and so a SOCKS5 fixture is made. */
+  readonly tunnel?: boolean
+  /** Whether the name relay is switched on once the shell is up. */
+  readonly relay?: boolean
+  /** What every session kind answers for a name Chromium's own path carries, where that is not the carrier. */
+  readonly enginePath?: (behind: Behind) => string
 }
 
+const manual = (behind: Behind): { env: Record<string, string> } => ({ env: gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), behind.proxy.port).env })
+
 const COMPUTERS: readonly Computer[] = [
-  { name: 'no proxy', settings: () => ({}), composedFrom: 'direct', mirrored: undefined },
-  { name: 'a manual proxy', settings: (proxy) => gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port).env, composedFrom: 'manual', mirrored: 'system proxy: copied (gnome, manual, copied)' },
-  { name: 'a proxy script the desktop names', settings: (proxy, scripts) => {
-    scripts.serve(`function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:${String(proxy.port)}" }`)
-    return gnomeScriptProxy(mkdtempSync(join(scratch, 'desktop-')), scripts.url).env
-  }, composedFrom: 'script', mirrored: 'system proxy: copied (gnome, script, copied)' }
+  { name: 'no proxy', applies: true, carrier: 'name front', settings: () => ({ env: {} }), composedFrom: 'direct', enginePath: () => 'DIRECT' },
+  { name: 'a manual proxy', applies: LINUX, carrier: 'name front', settings: manual, composedFrom: 'manual', mirrored: 'system proxy: copied (gnome, manual, copied)', enginePath: (behind) => `PROXY 127.0.0.1:${String(behind.proxy.port)}` },
+  { name: 'a proxy script the desktop names', applies: LINUX, carrier: 'name front', composedFrom: 'script', mirrored: 'system proxy: copied (gnome, script, copied)',
+    settings: (behind) => {
+      behind.scripts.serve(`function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:${String(behind.proxy.port)}" }`)
+      return { env: gnomeScriptProxy(mkdtempSync(join(scratch, 'desktop-')), behind.scripts.url).env }
+    },
+    enginePath: (behind) => `PROXY 127.0.0.1:${String(behind.proxy.port)}` },
+  { name: 'a proxy of the environment, which the bridge carries', applies: LINUX, carrier: 'bridge', mirrored: 'system proxy: carried by the bridge (environment, unsupported, unsupported)',
+    settings: (behind) => ({ env: { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(behind.proxy.url) } }) },
+  { name: 'the whole browser on a SOCKS5 tunnel', applies: true, carrier: 'route front', tunnel: true,
+    settings: (behind) => ({ env: {}, seed: withSettings({ 'network.route.proxy': `127.0.0.1:${String(behind.socks!.port)}`, 'network.tunnel.everywhere': true }) }) },
+  { name: 'the name relay on a manual proxy', applies: LINUX, carrier: 'relay', settings: manual, mirrored: 'system proxy: copied (gnome, manual, copied)', relay: true }
 ]
 
-/** Every session kind's answer for `url`, as one list of distinct answers. */
-async function answersFor (app: ElectronApplication, url: string): Promise<string[]> {
-  return [...new Set(Object.values(await resolved(app, url)))]
+/** Every session kind's answer for `url`, as one list of distinct answers; the default session's alone behind a tunnel, whose other profiles are not all on it. */
+async function answersFor (app: ElectronApplication, url: string, onlyDefault: boolean): Promise<string[]> {
+  const answers = await resolved(app, url)
+  return [...new Set(onlyDefault ? [answers['default'] ?? ''] : Object.values(answers))]
+}
+
+/** Whether `answered` is what the computer's carrier gives a name on the integration path, and never a way out. */
+async function carriedBy (app: ElectronApplication, computer: Computer, answered: readonly string[], behind: Behind): Promise<boolean> {
+  if (answered.length !== 1 || /DIRECT/.test(answered[0]!)) return false
+  const expected = computer.carrier === 'name front' ? await nameFrontAnswer(app) : computer.carrier === 'bridge' ? `PROXY 127.0.0.1:${String(await bridgePort(app))}` : undefined
+  if (expected !== undefined) return answered[0] === expected
+  const own = /^PROXY 127\.0\.0\.1:(\d+)$/.exec(answered[0]!)?.[1]
+  return own !== undefined && Number(own) !== behind.proxy.port && Number(own) !== behind.socks?.port
+}
+
+/** The text of the page the tab in front shows, or an empty string while there is none. */
+async function tabText (app: ElectronApplication, chrome: Page): Promise<string> {
+  const [view] = tabViews(app, chrome)
+  return view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText).catch(() => '')
+}
+
+/** Opens `url` in a tab of its own, so the sheet of an earlier failure is not read for this one. */
+async function visitFresh (app: ElectronApplication, chrome: Page, url: string, title: string): Promise<Awaited<ReturnType<typeof visitReporting>>> {
+  await chrome.click('#new-tab')
+  return await visitReporting(app, chrome, url, title, 45_000)
+}
+
+/** The ordinary site on a tunnel's far side: a local server the SOCKS5 fixture maps one name to. */
+async function startOrdinary (): Promise<Server> {
+  const server = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>${ORDINARY_TITLE}</title><body>tunnel</body>`) })
+  await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+  return server
+}
+
+async function resolverRig (extra: Record<string, unknown> = {}): Promise<Rig> {
+  const cid = await pageIdentifier()
+  const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } }, ...extra } }))
+  return await startRig({ resolver, page: PAGE }, {})
 }
 
 describe.each(COMPUTERS)('on a computer with $name', (computer) => {
-  const gated = computer.mirrored !== undefined && !LINUX
-  it.skipIf(gated)('serves a resolver installed while the browser runs with no restart, never puts its names to the computer\'s proxy, and follows the resolver below Chromium', async () => {
+  it.skipIf(!computer.applies)('[app:integration-namespace-live] serves a resolver installed while the browser runs at once, never puts the name to the computer, and follows the order of its group on every load', async () => {
     await runPhase(`name-resolver-live-${computer.name.replaceAll(' ', '-')}`, async (check) => {
-      const cid = await pageIdentifier()
-      const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
-      const rig = await startRig({ resolver, page: PAGE }, {})
-      const proxy = await startLoggingProxy()
+      const rig = await resolverRig()
+      const proxy = await startLoggingProxy({ tunnelPorts: [443] })
       proxy.serve('ordinary.test:8080', ORDINARY_TITLE)
       const scripts = await startScriptServer()
+      const ordinaryServer = computer.tunnel === true ? await startOrdinary() : undefined
+      const socks = computer.tunnel === true ? await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { 'ordinary.test:8080': { host: '127.0.0.1', port: (ordinaryServer!.address() as AddressInfo).port } } }) : undefined
+      const behind: Behind = {
+        proxy, scripts, socks,
+        heard: (word) => [...proxy.seen.filter((line) => line.includes(word)), ...(socks?.requests.filter((request) => request.destination.includes(word)).map((request) => request.destination) ?? []), ...(socks?.datagrams.filter((line) => line.includes(word)) ?? [])]
+      }
+      const dohAsked = (): string[] => rig.gateway.requests.filter((request) => request.startsWith('/dns-query') && request.includes('fixturens'))
       let running: ElectronApplication | undefined
       try {
-        const env = computer.settings(proxy, scripts)
-        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: { ORIVON_TEST_KNOWN_NAMESPACES: FIXTURE_NAMESPACE, ...env } }))
+        const { env, seed } = computer.settings(behind)
+        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, env, ...(seed === undefined ? {} : { seed }) }))
         running = app
+        await recordLoadFailures(app)
         await stubNativeDialogs(app)
         const chrome = findChrome(app)
+        const url = `https://${NAME}/`
+        const onlyDefault = computer.tunnel === true
+        // The name relay looks names up through the proxy's tunnel to a DNS host, so what the computer's side hears of Chromium's path is no name there.
+        const askedOnEnginePath = (computer.mirrored !== undefined || computer.tunnel === true) && computer.relay !== true
         if (computer.mirrored !== undefined) {
           check('the mirror took the computer\'s setting', await waitFor(() => mainOutput(app).includes(computer.mirrored!), 90_000))
           await waitForAnswer(app, ORDINARY, /^PROXY 127\.0\.0\.1:\d+$/, 45_000)
         }
-        const opens = async (address: string, title: string): Promise<boolean> => {
-          await clickAddressBarRetrying(chrome, address)
-          const shown = await waitForTab(chrome, { title }, 60_000)
-          if (!shown.ok) console.warn(`[name-resolver-live] expected ${title}: ${JSON.stringify(shown.info)}`)
-          return shown.ok
+        if (computer.relay === true) {
+          await setRelaySwitch(app, chrome, true)
+          check('the name relay is on', (await reportedRelay(app, chrome, (fact) => fact.state === 'relaying')).fact?.state === 'relaying')
+        }
+        // The computer's side carries an ordinary site where it has a side to carry it: that is what makes "never heard of the name" mean something.
+        const ordinaryCarried = (computer.mirrored !== undefined || computer.tunnel === true) && computer.relay !== true
+        if (ordinaryCarried) {
+          const ordinary = await visitFresh(app, chrome, ORDINARY, ORDINARY_TITLE)
+          check(`an ordinary site opens through the computer's side (${JSON.stringify(ordinary)})`, ordinary.result === 'page' && behind.heard('ordinary.test').length > 0)
+        }
+        const mirror: SystemProxyDetail | undefined = (computer.composedFrom === 'manual' || computer.composedFrom === 'script') && computer.relay !== true ? (await reportedMirror(app, chrome)).detail : undefined
+        if (mirror !== undefined) {
+          check(`the report says the sessions follow the composed script made from the computer's setting (${JSON.stringify(mirror)})`, mirror.config === 'composed' && mirror.composedFrom === computer.composedFrom && mirror.check === 'agrees')
         }
 
-        // Only a computer with a proxy has one to carry the ordinary site: with none, the site is a name nothing resolves.
-        const ordinary = computer.mirrored === undefined ? undefined : await visitReporting(app, chrome, ORDINARY, ORDINARY_TITLE)
-        if (ordinary !== undefined) check(`an ordinary site opens through the computer's proxy (${JSON.stringify(ordinary)})`, ordinary.result === 'page' && proxy.seen.some((line) => line.includes('ordinary.test')))
-        if (ordinary !== undefined) {
-          // The runtime's own requests (no session) follow the same script, and not the dead end the launch pointed them at until it was set.
-          const fromMain = await app.evaluate(async ({ net }, url) => { try { return `status ${String((await net.fetch(url)).status)}` } catch (error) { return String(error) } }, ORDINARY)
-          check(`a request of the runtime's own is carried by the proxy too (${fromMain})`, fromMain === 'status 200' && proxy.seen.filter((line) => line === 'GET http://ordinary.test:8080/').length >= 2)
-        }
-        const reported = await reportedMirror(app, chrome)
-        const detail: SystemProxyDetail | undefined = reported.detail
-        if (computer.mirrored !== undefined) {
-          check(`the report says the sessions follow the composed script, made from the computer's setting, checked, with its size and the count of sessions on it (${JSON.stringify(detail)})`,
-            detail?.config === 'composed' && detail.composedFrom === computer.composedFrom && detail.check === 'agrees' && (detail.bytes ?? 0) > 0 && (detail.sessions?.composed ?? 0) > 0)
-          check('and no script text is in the report', !JSON.stringify(reported.text).includes('FindProxyForURL'))
-        }
-
-        const added = await installResolverMappedAtLaunch(app)
+        const logPath = join(scratch, `live-${computer.name.replaceAll(' ', '-')}.json`)
+        await startNetLog(app, logPath)
+        const added = await installResolver(app)
         check(`the resolver is added with no restart named (${added})`, added === 'installed restartFor=[]')
-        check('the name opens from what the resolver named, with no restart', await opens(`https://${NAME}/`, PAGE_TITLE))
-        const answered = await answersFor(app, `https://${NAME}/`)
-        check(`every session kind answers the name front for the name, as for any name on the integration path (${JSON.stringify(answered)})`, JSON.stringify(answered) === JSON.stringify([await nameFrontAnswer(app)]))
+        const opened = await visitFresh(app, chrome, url, PAGE_TITLE)
+        check(`the name opens from what the resolver named, with no restart (${JSON.stringify(opened)})`, opened.result === 'page')
+        const answered = await answersFor(app, url, onlyDefault)
+        check(`every session kind sends the name to what carries it, never a way out (${JSON.stringify(answered)})`, await carriedBy(app, computer, answered, behind))
+        const ordinaryAnswers = await answersFor(app, 'https://ordinary.test/', onlyDefault)
+        check(`and an ordinary host is not sent to the name front (${JSON.stringify(ordinaryAnswers)})`, computer.carrier !== 'name front' || !ordinaryAnswers.includes(await nameFrontAnswer(app)))
+        await stopNetLog(app)
+        const logged = await readNetLog(logPath, 'fixturens')
+        check(`Chromium's resolver was never asked about the name (${JSON.stringify(logged)})`, logged.requests > 0 && logged.lookups.length === 0)
+        check(`the computer's side never heard of the name, and nor did the DNS-over-HTTPS observer (${JSON.stringify([behind.heard('fixturens'), dohAsked()])})`, behind.heard('fixturens').length === 0 && dohAsked().length === 0)
 
-        check('the name moved below Chromium on the page, with no question', await moveBelowEngine(app, chrome))
-        // Chromium is first now, and its path finds no such name: the verifier answers that nothing is here, where the resolver's page was.
-        const nothing = await opens(`https://${NAME}/`, 'Nothing here')
-        report(`name resolver live, ${computer.name}`, { ordinary, detail, afterMove: nothing, proxySaw: proxy.seen.filter((line) => !line.includes('gvt1.com')), lines: reported.lines })
-        check('the next load of the same name goes Chromium\'s path and finds nothing, with no restart', nothing)
+        // A host under the protocols' own suffix goes to the verifier by the same road: it is answered by it, never looked up or sent out.
+        const orivon = await visitFresh(app, chrome, 'https://nothing.orivon/', NO_PAGE)
+        const orivonSaid = await waitFor(async () => (await tabText(app, chrome)).includes(VERIFIER_REFUSAL), 20_000)
+        check(`a host under .orivon reaches the verifier, which says it serves no such name (${JSON.stringify(orivon)})`, orivonSaid)
+        check(`and the computer's side never heard of it (${JSON.stringify(behind.heard('orivon'))})`, behind.heard('orivon').length === 0)
 
-        check(`the computer's proxy was never asked about the name (${JSON.stringify(proxy.seen.filter((line) => line.includes('fixturens')))})`, proxy.seen.filter((line) => line.includes('fixturens')).length === 0)
+        // The listener refuses a root-dot spelling, and the sheet says so: no tunnel is involved, and none is named.
+        const rootDot = await visitFresh(app, chrome, `https://${NAME}./`, NO_PAGE)
+        check(`the root-dot spelling is refused and the sheet does not blame a tunnel (${JSON.stringify(rootDot)})`, rootDot.result === 'error' && !rootDot.sheet.includes(TUNNEL_WORDS) && (computer.carrier === 'relay' || rootDot.sheet.includes(SPELLING_SENTENCE)))
+        check(`and the computer's side never heard of it (${JSON.stringify(behind.heard('fixturens'))})`, behind.heard('fixturens').length === 0)
+
+        // Below Chromium the name is Chromium's: the next load takes the computer's own way, and the connection kept for the resolver's page does not serve it.
+        check('the resolver moves below Chromium on the page, with no question', await moveResolver(app, chrome, 'below'))
+        if (computer.enginePath !== undefined) {
+          const wanted = computer.enginePath(behind)
+          check(`every session kind sends the name Chromium's way at once (${wanted})`, await waitForAnswer(app, url, exactly(wanted), 45_000).then(() => true, () => false))
+        }
+        const below = await visitFresh(app, chrome, url, PAGE_TITLE)
+        check(`the next load of the same name is Chromium's and shows no page of the resolver's (${JSON.stringify(below)})`, below.result !== 'page')
+        if (askedOnEnginePath) check(`the computer's side was asked for the name now, as for any name Chromium carries (${JSON.stringify(behind.heard('fixturens'))})`, behind.heard('fixturens').length > 0)
+
+        // Above Chromium again, the same session answers from the resolver again.
+        check('the resolver moves above Chromium again', await moveResolver(app, chrome, 'above'))
+        const above = await visitFresh(app, chrome, url, PAGE_TITLE)
+        check(`the next load opens from the resolver again (${JSON.stringify(above)})`, above.result === 'page')
+        check('and the sessions answer as before', await carriedBy(app, computer, await answersFor(app, url, onlyDefault), behind))
+
+        // Removed, the namespace has no group: its names are the engine's from the next load, and no session sends them to a front.
+        await removeResolver(app, 1)
+        const removed = await visitFresh(app, chrome, url, PAGE_TITLE)
+        check(`once the resolver is removed the name is Chromium's and shows no page of the resolver's (${JSON.stringify(removed)})`, removed.result !== 'page')
+        if (computer.enginePath !== undefined) check('and every session kind sends it Chromium\'s way', await waitForAnswer(app, url, exactly(computer.enginePath(behind)), 45_000).then(() => true, () => false))
+
+        report(`name resolver live, ${computer.name}`, { opened, answered, mirror, orivon, rootDot, below, above, removed, doh: dohAsked() })
         check('no native dialog on the way', (await noNativeDialogs(app)).length === 0)
       } finally {
         if (running !== undefined) await closeElectronApp(running)
         await proxy.close()
         await scripts.close()
+        await socks?.close()
+        if (ordinaryServer !== undefined) await new Promise<void>((resolve) => { ordinaryServer.close(() => { resolve() }); ordinaryServer.closeAllConnections() })
         await rig.close()
       }
     })
   }, TEST_TIMEOUT_MS)
 })
 
-/** The port the name front listens on, from the test seam. */
-async function frontPort (app: ElectronApplication): Promise<number | undefined> {
-  return await app.evaluate(() => (globalThis as unknown as { __orivonDevFrontEndpoints?: { name: () => { port: number } | undefined } }).__orivonDevFrontEndpoints?.name()?.port)
-}
-
-describe.each(COMPUTERS)('on a computer with $name, for a namespace the launch did not map', (computer) => {
-  const gated = computer.mirrored !== undefined && !LINUX
-  it.skipIf(gated)('answers the name front in every session kind, and holds the load for a restart, without the computer\'s proxy or resolver ever being asked', async () => {
-    await runPhase(`name-resolver-unmapped-${computer.name.replaceAll(' ', '-')}`, async (check) => {
-      const cid = await pageIdentifier()
-      const resolver = await withDeclaredTree(fixturensResolverFiles({ title: OWN, names: { [NAME]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
-      const rig = await startRig({ resolver, page: PAGE }, {})
-      const proxy = await startLoggingProxy()
-      proxy.serve('ordinary.test:8080', ORDINARY_TITLE)
-      const scripts = await startScriptServer()
-      const dns = await resolvedServer()
+describe('a name no resolver answers, above Chromium', () => {
+  it('[app:integration-namespace-live] ends in "Nothing here" whether Chromium is on or off, and with Chromium off nothing is looked up', async () => {
+    await runPhase('name-resolver-live-nothing', async (check) => {
+      const rig = await resolverRig()
       let running: ElectronApplication | undefined
       try {
-        const env = computer.settings(proxy, scripts)
-        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, args: [resolverRulesFor(dns)], env }))
+        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' } }))
         running = app
+        await recordLoadFailures(app)
         await stubNativeDialogs(app)
         const chrome = findChrome(app)
-        if (computer.mirrored !== undefined) {
-          check('the mirror took the computer\'s setting', await waitFor(() => mainOutput(app).includes(computer.mirrored!), 90_000))
-          await waitForAnswer(app, ORDINARY, /^PROXY 127\.0\.0\.1:\d+$/, 45_000)
-        }
-        check('the launch maps no namespace for the resolver: the install asks for a restart for it', JSON.stringify(await installResolver(app, 1)) === JSON.stringify([FIXTURE_NAMESPACE]))
+        const unknown = `unknown.${FIXTURE_NAMESPACE.replace(/^\./, '')}`
+        check('the resolver is installed with no restart', (await installResolver(app)) === 'installed restartFor=[]')
+        const withEngine = await visitFresh(app, chrome, `https://${unknown}/`, NOTHING_HERE)
+        check(`with Chromium on, a name no DNS has and no resolver answers reads "${NOTHING_HERE}", never a tunnel error (${JSON.stringify(withEngine)})`, withEngine.result === 'page')
 
-        const port = await frontPort(app)
-        check(`the name front listens (${String(port)})`, port !== undefined)
-        const front = `PROXY 127.0.0.1:${String(port)}`
-        const url = `https://${NAME}/`
-        // The router moved with the install, and the mirror makes the script again: every session kind then sends the name to the front, and nowhere else.
-        let answers: Record<string, string> = {}
-        const settled = await waitFor(async () => {
-          answers = await resolved(app, url)
-          return Object.values(answers).every((answer) => answer === front)
-        }, 60_000)
-        check(`every session kind's script answers the name front for the name (${JSON.stringify(answers)})`, settled)
-        const other = await resolved(app, 'https://ordinary.test/')
-        check(`and none sends an ordinary host there (${JSON.stringify(other)})`, Object.values(other).every((answer) => answer !== front))
-
-        const seenBefore = proxy.seen.length
-        const dialledBefore = dns.connections()
-        const logPath = join(scratch, `unmapped-${computer.name.replaceAll(' ', '-')}.json`)
+        const page = await openIntegrations(app, chrome, '/type/name-resolution')
+        const engineRow = group(page).locator('.irow', { hasText: ENGINE })
+        check('Chromium\'s switch can be moved once the resolver above it is on', await waitFor(async () => await engineRow.locator('.switch input').isEnabled()))
+        await engineRow.locator('.switch').click()
+        check('Chromium is then off', await waitFor(async () => await engineRow.evaluate((row) => row.classList.contains('off'))))
+        const logPath = join(scratch, 'live-nothing.json')
         await startNetLog(app, logPath)
-        await clickAddressBarRetrying(chrome, url)
-        const sheet = await sheetOnceShown(app, 60_000, (text) => text.includes(RESTART_WORDS))
-        check(`the load is held, and the sheet says to restart (${sheet.slice(0, 120)})`, sheet.includes(RESTART_WORDS))
-        await new Promise((resolve) => { setTimeout(resolve, 2_000) })
+        const withoutEngine = await visitFresh(app, chrome, `https://${unknown}/`, NOTHING_HERE)
         await stopNetLog(app)
-
-        const logged = await readNetLog(logPath, 'fixturens')
-        check(`the computer's proxy is never asked for the name (${JSON.stringify(proxy.seen.slice(seenBefore).filter((line) => line.includes('fixturens')))})`, proxy.seen.slice(seenBefore).every((line) => !line.includes('fixturens')))
-        check(`nothing is looked up or dialled for it (${String(dns.connections() - dialledBefore)} connections, lookups ${JSON.stringify(logged.lookups)})`, dns.connections() === dialledBefore && logged.lookups.length === 0)
-        check(`no tunnel or proxy list is made for it (${JSON.stringify(logged)})`, logged.tunnelled.length === 0 && logged.proxies.length === 0)
-        report(`name resolver, namespace the launch did not map, ${computer.name}`, { answers, proxySaw: proxy.seen.slice(seenBefore) })
+        const logged = await readNetLog(logPath, 'unknown.')
+        check(`with Chromium off the same name reads "${NOTHING_HERE}" (${JSON.stringify(withoutEngine)})`, withoutEngine.result === 'page')
+        check(`and nothing was looked up for it (${JSON.stringify(logged)})`, logged.requests > 0 && logged.lookups.length === 0)
         check('no native dialog on the way', (await noNativeDialogs(app)).length === 0)
       } finally {
         if (running !== undefined) await closeElectronApp(running)
-        await proxy.close()
-        await scripts.close()
-        await dns.close()
         await rig.close()
       }
     })

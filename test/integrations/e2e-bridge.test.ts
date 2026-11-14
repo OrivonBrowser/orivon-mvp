@@ -13,11 +13,11 @@ import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { bridgePort, launchWithoutDesktop, ORDINARY, proxyEnvironment, report, reportedMirror, resolved, startLoggingProxy, visitReporting, waitForAnswer } from '../web3/system-proxy-support.js'
-import { installResolverMappedAtLaunch, sheetOnceShown } from './held-namespace-support.js'
+import { installResolver, sheetOnceShown } from './resolver-install-support.js'
 
 const LINUX = process.platform === 'linux'
 const SITE = 'fixturens-resolver.eth'
@@ -62,7 +62,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy Orivon doe
       proxy.serve('ordinary.test:8080', BRIDGED_TITLE)
       let running: ElectronApplication | undefined
       try {
-        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: { ORIVON_TEST_KNOWN_NAMESPACES: FIXTURE_NAMESPACE, XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(proxy.url) } }))
+        const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: { XDG_CURRENT_DESKTOP: 'XFCE', ...proxyEnvironment(proxy.url) } }))
         running = app
         await stubNativeDialogs(app)
         const chrome = findChrome(app)
@@ -74,7 +74,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy Orivon doe
         const nameSessions = await answersFor(app, `https://${NAME}/`)
         check(`every session kind sends an ordinary site and a name to the bridge (${JSON.stringify([ordinarySessions, nameSessions])})`, JSON.stringify(ordinarySessions) === JSON.stringify([bridge]) && JSON.stringify(nameSessions) === JSON.stringify([bridge]))
 
-        const added = await installResolverMappedAtLaunch(app)
+        const added = await installResolver(app)
         check(`the resolver is added with no restart named (${added})`, added === 'installed restartFor=[]')
         await clickAddressBarRetrying(chrome, `https://${NAME}/`)
         const shown = await waitForTab(chrome, { title: PAGE_TITLE }, 60_000)
