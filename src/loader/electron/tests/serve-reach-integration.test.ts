@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Grant } from '../../../contracts/index.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
-import { setReachHold, setReachIntegration, setReachRoute } from '../reach-route.js'
+import { setReachIntegration, setReachRoute } from '../reach-route.js'
 import { reachOnlyHandlerFor } from '../serve.js'
 
 const OPENER = 'https://opener.example'
@@ -25,7 +25,6 @@ function brokerWith (patterns: readonly string[], bypasses: (host: string) => bo
 }
 
 afterEach(() => {
-  setReachHold(() => false)
   setReachRoute(() => undefined)
   setReachIntegration(undefined)
   NAME_ROUTER.setGroups([])

@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { anyTabOnVerifiedOrigin } from '../tab-on-verified-origin.js'
 import type { TabsOfWindow } from '../tab-on-verified-origin.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 function windowOf (urls: Record<string, string | undefined>, destroyed = false): TabsOfWindow {
   return {

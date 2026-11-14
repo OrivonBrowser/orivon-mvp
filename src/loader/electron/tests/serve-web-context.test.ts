@@ -2,7 +2,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import type { Grant } from '../../../contracts/index.js'
 import type { RouteProvider } from '../../../broker/route/provider.js'
-import { setReachHold, setReachRoute } from '../reach-route.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { setReachIntegration, setReachRoute } from '../reach-route.js'
 import { reachOnlyHandlerFor } from '../serve.js'
 
 // ADR-0019's whole network path for an isolated context (spec item 5), split
@@ -99,9 +100,10 @@ describe('reachOnlyHandlerFor', () => {
   })
 })
 
-describe('reachOnlyHandlerFor -- a host main holds back', () => {
+describe('reachOnlyHandlerFor -- a host on the integration path', () => {
   afterEach(() => {
-    setReachHold(() => false)
+    NAME_ROUTER.setGroups([])
+    setReachIntegration(undefined)
     setReachRoute(() => undefined)
   })
 
@@ -110,19 +112,33 @@ describe('reachOnlyHandlerFor -- a host main holds back', () => {
     return { connect: async (host, port) => { asked.push(`${host}:${String(port)}`); throw new Error('no route here') } }
   }
 
-  it('is refused for a granted host before the route is asked, and the same host is dialled once it is not held', async () => {
+  it('is refused for a granted host before the route is asked while no front carries it, and is opened by the way main gives once one does', async () => {
     const asked: string[] = []
+    const opened: string[] = []
     setReachRoute(() => ({ provider: recordingRoute(asked) }))
-    const handler = reachOnlyHandlerFor(fakeBroker([grant(['x.pending.test:443'])]), OPENER)
+    NAME_ROUTER.setGroups([{ key: 'fixturens', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const handler = reachOnlyHandlerFor(fakeBroker([grant(['x.fixturens:443'])]), OPENER)
 
-    setReachHold((host) => host === 'x.pending.test')
-    const held = await handler(new Request('https://x.pending.test/'))
+    const held = await handler(new Request('https://x.fixturens/'))
     expect(held.status).toBe(404)
     expect(await held.text()).toContain('looked up by no one')
     expect(asked).toEqual([])
 
-    setReachHold(() => false)
-    await handler(new Request('https://x.pending.test/'))
-    expect(asked).toEqual(['x.pending.test:443'])
+    setReachIntegration({ through: () => ({ connect: async (host, port) => { opened.push(`${host}:${String(port)}`); throw new Error('the opener refused') } }) })
+    await handler(new Request('https://x.fixturens/'))
+    expect(opened).toEqual(['x.fixturens:443'])
+    expect(asked).toEqual([])
+  })
+
+  it('follows the router at once: the same host goes to the route as an ordinary name once its domain is no longer on the path', async () => {
+    const asked: string[] = []
+    setReachRoute(() => ({ provider: recordingRoute(asked) }))
+    NAME_ROUTER.setGroups([{ key: 'fixturens', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const handler = reachOnlyHandlerFor(fakeBroker([grant(['x.fixturens:443'])]), OPENER)
+    await handler(new Request('https://x.fixturens/'))
+    expect(asked).toEqual([])
+    NAME_ROUTER.setGroups([])
+    await handler(new Request('https://x.fixturens/'))
+    expect(asked).toEqual(['x.fixturens:443'])
   })
 })

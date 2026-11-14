@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { answeredByVerifierNow, servedByVerifier } from '../verifier-origin.js'
 import { ensurePublicUnicastOrigin } from '../install-origin.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('servedByVerifier', () => {
   it('is true for an https origin a protocol serves only', () => {
@@ -20,16 +24,16 @@ describe('servedByVerifier', () => {
 describe('servedByVerifier for a name of a top-level domain a resolver put on the integration path', () => {
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-  it('stays what the launch maps whatever the table says or a front decides: it keys a partition, a session and the grants of an app, which must not move while the browser runs', () => {
+  it('follows the person\'s order for the name\'s own domain, and no front\'s decision: it keys a partition, a session and the grants of an app, which must not move for any other reason', () => {
     expect(servedByVerifier('https://shop.ox/')).toBe(false)
     NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
-    NAME_ROUTER.record('shop.ox', 'content', undefined)
+    expect(servedByVerifier('https://shop.ox/')).toBe(true)
+    NAME_ROUTER.record('shop.ox', 'address', undefined)
     NAME_ROUTER.record('app.example.com', 'content', undefined)
-    for (const url of ['https://shop.ox/', 'https://app.example.com/', 'https://app.example.org/']) expect(servedByVerifier(url), url).toBe(false)
-    expect(servedByVerifier('https://vitalik.eth/')).toBe(true)
-    NAME_ROUTER.record('vitalik.eth', 'address', undefined)
-    NAME_ROUTER.record('vitalik.eth', 'engine', undefined)
-    expect(servedByVerifier('https://vitalik.eth/')).toBe(true)
+    expect(servedByVerifier('https://shop.ox/')).toBe(true)
+    for (const url of ['https://app.example.com/', 'https://app.example.org/']) expect(servedByVerifier(url), url).toBe(false)
+    NAME_ROUTER.setGroups([])
+    expect(servedByVerifier('https://shop.ox/')).toBe(false)
   })
 })
 

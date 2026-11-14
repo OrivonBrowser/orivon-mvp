@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { isEmptyOrBeaconUrl, isRpcList, MAX_RPCS } from '../rpc-checks.js'
 import { SETTINGS, validateSetting } from '../schema.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const A = 'https://mainnet.infura.io/v3/FAKE-KEY-0123456789'
 const B = 'https://lb.drpc.org/ogrpc?network=ethereum&dkey=FAKE-KEY'

@@ -1,8 +1,12 @@
 import { EventEmitter } from 'node:events'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { HandlerDetails, WindowOpenHandlerResponse } from 'electron'
 import type { Broker } from '../../../broker/broker-contracts.js'
 import { partitionFor } from '../../../broker/grants/origin-hash.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // wireView is where a tab's page-level events meet the shell: fullscreen,
 // beforeunload, window.open and the context menu. These tests drive the same

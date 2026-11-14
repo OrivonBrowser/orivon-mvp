@@ -9,6 +9,16 @@ import { ownReadToken } from '../../../loader/fetch/own-read.js'
 import { MAX_FAVICON_BYTES } from '../favicon-format.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { FAVICON_TIMEOUT_MS, faviconTimeoutMs, VERIFIED_FAVICON_TIMEOUT_MS } from '../favicon-timeout.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { setNameFrontAnswer } from '../../route/verifier-name-guard.js'
+
+/** What a session's proxy question answers for a name that goes to the name front, which the guard accepts. */
+const FRONT = 'PROXY 127.0.0.1:41000'
+beforeEach(() => { setNameFrontAnswer(() => FRONT) })
+afterEach(() => { setNameFrontAnswer(undefined) })
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings() })
@@ -561,22 +571,22 @@ describe('the icon of a page the verifier serves', () => {
     expect(net.request).not.toHaveBeenCalled()
   })
 
-  it('is requested when the session sends the name to the verifier', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+  it('is requested when the session sends the name to the name front', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
     mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
     await expect(fetchUncached('https://page.eth/favicon.ico', PAGE)).resolves.not.toBeNull()
     expect(net.request).toHaveBeenCalledTimes(1)
   })
 
   it('is read as the shell\'s own when the shell keeps no copy of the site, so it is the verifier that answers', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+    resolveProxy.mockResolvedValue(FRONT)
     mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
     await fetchUncached('https://page.eth/favicon.ico', PAGE)
     expect(requests[0]?.setHeader).toHaveBeenCalledWith(OWN_READ_HEADER, ownReadToken())
   })
 
   it('is left for the copy the shell keeps of the page\'s own site to answer, in the shared session as in a partition of its own', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+    resolveProxy.mockResolvedValue(FRONT)
     registerAppOrigin(fakeAppSession(), 'https://kept.eth', async () => new Response('kept'))
     try {
       mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })

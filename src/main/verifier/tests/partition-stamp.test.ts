@@ -1,5 +1,9 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 type Handler = (details: { url: string, resourceType: string, webContentsId?: number, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>
 interface Started { id?: number, resourceType: string, url: string, webContents?: object, fromCache?: boolean, responseHeaders?: Record<string, string[]>, initiatorOrigin?: string }
@@ -36,7 +40,11 @@ function fakeSession (): Session {
 /** The session of a front that files its decisions on the host's own road. */
 const OWN_ROAD = (): { readonly route: undefined } => ({ route: undefined })
 
+/** The front of the host's own road decided the host `content` before any request on its connection reaches the stamp. */
+const decidedContent = (url: string): void => { NAME_ROUTER.record(new URL(url).hostname, 'content', undefined) }
+
 async function send (url: string, top: string | undefined, headers: Record<string, string>): Promise<Record<string, string>> {
+  decidedContent(url)
   installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }), OWN_ROAD)
   const answered = await captured.handler?.({ url, resourceType: top === undefined ? 'mainFrame' : 'script', ...(top === undefined ? {} : { frame: { top: { url: top } } }) }, { requestHeaders: headers })
   return answered?.requestHeaders ?? {}
@@ -82,6 +90,7 @@ describe('the scope of a scheme a site serves for the pages it opens', () => {
   const SCOPE = 'x-orivon-protocol-scope'
   const site = { origin: 'https://fixa.eth', declarationId: 'fix', name: 'Fixture protocol', scheme: 'fixproto', followsNames: false, site: 'fixa.eth' }
   const stamp = async (url: string, top: string | undefined, headers: Record<string, string>, webContentsId: number | undefined): Promise<Record<string, string>> => {
+    decidedContent(url)
     installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }), OWN_ROAD)
     const answered = await captured.handler?.({ url, resourceType: top === undefined ? 'mainFrame' : 'script', ...(webContentsId === undefined ? {} : { webContentsId }), ...(top === undefined ? {} : { frame: { top: { url: top } } }) }, { requestHeaders: headers })
     return answered?.requestHeaders ?? {}
@@ -282,7 +291,7 @@ describe('a tunnel profile\'s page opening a host that only a resolver put on th
     return answered?.requestHeaders ?? {}
   }
 
-  it('marks each request with the profile\'s tunnel once the profile\'s front decided the host content, a host the launch never mapped included, and replaces a mark the page set itself', async () => {
+  it('marks each request with the profile\'s tunnel once the profile\'s front decided the host content, and replaces a mark the page set itself', async () => {
     NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
     expect(targetsVerifiedHost('https://shop.ox/app.js')).toBe(true)
     for (const route of ['nym', 'socks5', undefined] as const) NAME_ROUTER.record('shop.ox', 'content', route)
@@ -322,20 +331,20 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
     }
   })
 
-  it('stamps nothing on a server of a launch-mapped name that was answered with an address, which is a third party\'s too', async () => {
+  it('stamps nothing on a server of a `.eth` name that was answered with an address, which is a third party\'s too', async () => {
     everyName()
     NAME_ROUTER.record('vitalik.eth', 'address', undefined)
     const sent = await stamp('https://vitalik.eth/', undefined)
     for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
   })
 
-  it('sends none to a name the launch did not map that no front has decided yet, since a third party may answer it', async () => {
+  it('sends none to a name that no front has decided yet, since a third party may answer it', async () => {
     everyName()
     const sent = await stamp('https://shop.example.com/app.js', undefined)
     for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
   })
 
-  it('stamps a name the front decided content, a name the launch never mapped included: the partition, the choice, the navigation mark and the tunnel the profile is on', async () => {
+  it('stamps a name the front decided content, whatever its domain: the partition, the choice, the navigation mark and the tunnel the profile is on', async () => {
     everyName()
     NAME_ROUTER.record('shop.example.com', 'content', 'nym')
     const sent = await stamp('https://shop.example.com/app.js', 'nym', 'nym', { ...MARKED, [ROUTE_HEADER]: 'socks5' })
@@ -346,11 +355,10 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
     expect(sent[CROSS_CHECK_HEADER]).toBe('1')
   })
 
-  it('stamps a launch-mapped name no front has decided yet, as the launch sends it to the verifier whatever a front says', async () => {
+  it('sends none to a `.eth` name no front has decided yet either: no domain is the verifier\'s before a front decides it', async () => {
     everyName()
     const sent = await stamp('https://vitalik.eth/', undefined)
-    expect(sent[PARTITION_HEADER]).toBe('https://vitalik.eth')
-    expect(sent[LOAD_FROM_HEADER]).toBe('row')
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
   })
 
   it('reads the decision under the route the session\'s front asks on, never the tunnel the profile has: another route\'s answer or the host\'s own road\'s is not this front\'s', async () => {
@@ -362,7 +370,7 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
     expect(PARTITION_HEADER in await stamp('https://shop.example.com/app.js', undefined, 'nym')).toBe(false)
   })
 
-  it('reads none for a session whose front files none, so a name the launch did not map carries no mark there', async () => {
+  it('reads none for a session whose front files none, so no name carries a mark there', async () => {
     everyName()
     NAME_ROUTER.record('shop.example.com', 'content', undefined)
     installPartitionStamp({} as Session, undefined, () => choice, () => undefined)
@@ -374,7 +382,7 @@ describe('the verifier\'s marks on a request, which only a host the verifier ser
 describe('which responses the shell\'s answer mark and worker script guard read', () => {
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-  it('are the hosts the launch maps to the verifier alone: the shell serves an app at no other, and a server the chain answered with an address could write the mark itself', () => {
+  it('are the names of the verifier alone, whatever a resolver above the engine does for an ordinary domain: the shell serves an app at no other, and a server the chain answered with an address could write the mark itself', () => {
     NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
     installShellAnswerWatch({} as Session)
     const watched = [captured.receivedMatches, captured.startedMatches]

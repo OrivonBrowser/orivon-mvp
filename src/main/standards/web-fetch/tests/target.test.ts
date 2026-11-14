@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../../protocols/name-router.js'
 import { MAX_URL_LENGTH } from '../limits.js'
 import { checkReach, parseTarget } from '../target.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 afterEach(() => { NAME_ROUTER.setGroups([]) })
 

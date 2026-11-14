@@ -1,7 +1,7 @@
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { createBroker } from '../../../broker/index.js'
 import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import type { Loader } from '../../../loader/index.js'
@@ -13,6 +13,10 @@ import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
 import { web3Score } from '../../browsing/site-trust.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const SITE = 'https://pick.eth'
 

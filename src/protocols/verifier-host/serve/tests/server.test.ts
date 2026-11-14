@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -25,6 +25,10 @@ import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
 import { openPath } from '../../../ipfs/unixfs.js'
 import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024

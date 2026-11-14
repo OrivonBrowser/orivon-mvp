@@ -2,7 +2,7 @@
 // than one partition's share of the buffer budget, so every one of them must still be sent. A file larger than an app
 // may carry is answered as a mismatch without being read, and no way out of a request leaves its read in the line.
 
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -21,6 +21,10 @@ import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import { Sites } from '../sites.js'
 import { RoutedSites } from '../routed-sites.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const FILE_BYTES = 24 * 1024 * 1024

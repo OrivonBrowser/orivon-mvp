@@ -1,7 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { OWN_READ_HEADER } from '../content-root.js'
 import { asOwnRead, ownReadToken } from '../own-read.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('the mark on the main process\'s own reads of a host a protocol serves', () => {
   it('is a secret of at least 128 bits that is the same for the whole run', () => {

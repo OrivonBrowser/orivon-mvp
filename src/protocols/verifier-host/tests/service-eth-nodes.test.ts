@@ -9,6 +9,7 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { EthProviderEntry, FromHost, HostConfig, LightClientConfig } from '../protocol.js'
 import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
+import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>named</h1>' })
@@ -55,7 +56,7 @@ afterEach(() => {
 })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: CONFIG, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, lightClient: CONFIG, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, ...overrides }
 }
 
 function deps (): HostDeps & { posted: FromHost[], lightClients: number } {

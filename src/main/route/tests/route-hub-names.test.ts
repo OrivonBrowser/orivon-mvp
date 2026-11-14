@@ -23,11 +23,9 @@ const hubs: RouteHub[] = []
 afterEach(async () => {
   for (const hub of hubs.splice(0)) await hub.dispose()
   NAME_ROUTER.setGroups([])
-  BUILTIN_ADDRESSES.claimNamespaces(undefined)
 })
 
 function setup (extra: Partial<RouteHubOptions> = {}) {
-  BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
   NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const store = new RouteStore(null)
   const opened: Array<{ target: FrontTarget, provider: RouteProvider | undefined, tunnel: TunnelKind | undefined }> = []

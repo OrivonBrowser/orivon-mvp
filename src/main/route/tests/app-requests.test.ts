@@ -10,7 +10,7 @@ function setup (options: { composed?: () => Config | undefined, base?: Config, f
   const requests = createAppRequests({
     ...(options.noSetter === true ? {} : { setAppProxy: async (config: Config) => { sets.push(config); if (failing > 0) { failing -= 1; throw new Error('no') } } }),
     frontPort: async () => 7000,
-    routedBypass: () => '<-loopback>;localhost',
+    routedBypass: '<-loopback>;localhost',
     unreachable: () => 'http://127.0.0.1:9',
     ...(options.composed === undefined ? {} : { composed: options.composed }),
     ...(options.base === undefined ? {} : { base: options.base }),
@@ -78,7 +78,7 @@ describe('where the requests made with no session go', () => {
     const requests = createAppRequests({
       setAppProxy: async (config: Config) => { issued.push(config); await new Promise<void>((resolve) => { ends.push(resolve) }) },
       frontPort: async () => 7000,
-      routedBypass: () => '<-loopback>;localhost',
+      routedBypass: '<-loopback>;localhost',
       unreachable: () => 'http://127.0.0.1:9',
       composed: () => COMPOSED,
       callMs: 1000

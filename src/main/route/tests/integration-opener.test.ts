@@ -12,6 +12,7 @@ import type { FrontTarget } from '../front.js'
 import { createFrontCounts } from '../integration-counts.js'
 import { ASK_MARGIN_MS, CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NO_PUBLIC_ADDRESS, NAME_NOT_HERE, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED, OUTCOME_SLACK_MS } from '../integration-opener.js'
 import { createAskLimit } from '../ask-limit.js'
+import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { AskLimit } from '../ask-limit.js'
 import { NameOutcomeBusy } from '../../verifier/name-outcome-asker.js'
 import type { TunnelKind } from '../route-state.js'
@@ -46,7 +47,6 @@ function rig (options: {
   engineDial?: Error | 'ok'
   mayDial?: (address: string) => boolean
   portOf?: (address: string, port: number) => number
-  engineHeld?: (host: string) => boolean
   groups?: Parameters<NameRouter['setGroups']>[0]
   clientWaitMs?: number
   tunnel?: TunnelKind | undefined
@@ -71,8 +71,7 @@ function rig (options: {
     verifierPort: options.verifier ?? ((port) => port === 443 ? 4443 : undefined),
     dialVerifier: async (port) => { dials.push(`verifier:${String(port)}`); return tagged(`verifier:${String(port)}`) },
     ...(options.mayDial === undefined ? {} : { mayDial: options.mayDial }),
-    ...(options.portOf === undefined ? {} : { portOf: options.portOf }),
-    ...(options.engineHeld === undefined ? {} : { engineHeld: options.engineHeld })
+    ...(options.portOf === undefined ? {} : { portOf: options.portOf })
   }
   const route: IntegrationRoute = {
     counts,
@@ -302,36 +301,51 @@ describe('an engine answer', () => {
   })
 })
 
-describe('an engine answer for a name the launch maps', () => {
-  // Chromium reads its resolver rules once, so until they stop mapping a top-level domain it cannot look a name under it up, and dialling it by name would
-  // reach the launch map, which sends it back to the verifier: the verifier gets it as content, and answers a mount whose chain says engine itself.
-  it('is handed to the verifier as content: its listener is dialled, the decision is content, and the engine is not dialled', async () => {
-    const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineHeld: (host) => host.endsWith('.orv') })
+describe('an engine answer for a name Chromium\'s own resolution does not find', () => {
+  // A name the person put Chromium above the resolvers for is dialled by name. One no DNS has is the verifier's to word: it answers a mount whose chain ends at the engine with
+  // Nothing here, as it does with the engine off, so the person never sees a tunnel error for a name that does not exist.
+  const NO_SUCH_NAME = new RelayRefusal('not-found')
+
+  it('is handed to the verifier as content once the lookup finds no such name: its listener is dialled and the decision is content', async () => {
+    const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineDial: NO_SUCH_NAME })
     expect(tagOf(await open(targetOf('shop.orv'), route))).toBe('verifier:4443')
-    expect(dials).toEqual(['verifier:4443'])
+    expect(dials).toEqual(['engine:shop.orv:443', 'verifier:4443'])
     expect(router.decisionOf('shop.orv', undefined)).toBe('content')
     expect(counts.reading()).toMatchObject({ content: 1, engine: 0, refused: 0, lastRefusal: null })
   })
 
-  it('is refused where the front carries no content, and nothing is recorded or dialled', async () => {
-    const { open, route, router, dials, counts } = rig({ outcome: { kind: 'engine' }, engineHeld: () => true, verifier: () => undefined })
+  it('is refused where the front carries no content, and the decision stays the engine\'s', async () => {
+    const { open, route, router, counts } = rig({ outcome: { kind: 'engine' }, engineDial: NO_SUCH_NAME, verifier: () => undefined })
     const refused = await refusal(open(targetOf('shop.orv'), route))
     expect(refused.status).toBe(403)
-    expect(dials).toEqual([])
-    expect(router.decisionOf('shop.orv', undefined)).toBeUndefined()
+    expect(router.decisionOf('shop.orv', undefined)).toBe('engine')
     expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'no-listener' })
   })
 
-  it('is dialled as any engine answer when the launch does not map the domain', async () => {
-    const { open, route, dials } = rig({ outcome: { kind: 'engine' }, engineHeld: (host) => host.endsWith('.eth') })
-    expect(tagOf(await open(targetOf('shop.orv'), route))).toBe('engine')
-    expect(dials).toEqual(['engine:shop.orv:443'])
+  it('is dialled by name for every other answer of the engine, and a failure that is not a missing name stays a refusal', async () => {
+    const found = rig({ outcome: { kind: 'engine' } })
+    expect(tagOf(await found.open(targetOf('shop.orv'), found.route))).toBe('engine')
+    expect(found.dials).toEqual(['engine:shop.orv:443'])
+    for (const word of ['unreachable', 'refused', 'no-answer'] as const) {
+      const failed = rig({ outcome: { kind: 'engine' }, engineDial: new RelayRefusal(word) })
+      expect((await refusal(failed.open(targetOf('shop.orv'), failed.route))).status, word).not.toBe(200)
+      expect(failed.dials, word).toEqual(['engine:shop.orv:443'])
+      expect(failed.router.decisionOf('shop.orv', undefined), word).toBe('engine')
+    }
   })
 
-  it('does not stop content or an address', async () => {
-    const content = rig({ outcome: { kind: 'content' }, engineHeld: () => true })
+  it('is no hand-over when the client gave up: the connection ends as one abandoned', async () => {
+    const abandoned = new AbortController()
+    const { open, route, dials } = rig({ outcome: { kind: 'engine' }, engineDial: NO_SUCH_NAME })
+    abandoned.abort()
+    await refusal(open(targetOf('shop.orv', 443, abandoned.signal), route))
+    expect(dials).not.toContain('verifier:4443')
+  })
+
+  it('does not change content or an address', async () => {
+    const content = rig({ outcome: { kind: 'content' }, engineDial: NO_SUCH_NAME })
     expect(tagOf(await content.open(targetOf('shop.orv'), content.route))).toBe('verifier:4443')
-    const address = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] }, engineHeld: () => true })
+    const address = rig({ outcome: { kind: 'address', addresses: [PUBLIC_A] }, engineDial: NO_SUCH_NAME })
     expect(tagOf(await address.open(targetOf('shop.orv'), address.route))).toBe(`address:${PUBLIC_A}`)
   })
 })

@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -15,6 +15,10 @@ import { createVerifierServer } from '../server.js'
 import { Sites } from '../sites.js'
 import { RoutedSites } from '../routed-sites.js'
 import { ShellRelay } from '../shell-relay.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // The verifier's own server with a shell behind it: a host the shell serves is handed to it before anything of the
 // server's own is looked at, and a read the shell itself made is answered by the server alone.

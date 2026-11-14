@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { LoadSteps } from '../../../protocols/resolution/progress.js'
 import type { OverlayWindow } from '../../overlays/overlay-types.js'
 import { announceNameSchemeChange } from '../../verifier/name-scheme-events.js'
@@ -27,7 +27,7 @@ function learn (known: Record<string, string>): void {
   announceNameSchemeChange()
 }
 
-afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined) })
+afterEach(() => { BUILTIN_ADDRESSES.learnSchemes(() => undefined); routeNothing() })
 
 describe('the loading-screen overlay', () => {
   it('is a cover over the page area that never takes focus and only a tab switch closes', () => {
@@ -688,7 +688,7 @@ describe('the loading-screen overlay', () => {
     })
 
     it('shows a name of a namespace an installed integration brought the plain Loading, and follows its load', () => {
-      BUILTIN_ADDRESSES.mapNamespaces(installedNamesDescriptor(['.sol']))
+      routeDomains('sol')
       const { handler, send } = rig()
       expect(showing(handler, { url: 'https://site.sol/' })).toMatchObject({ title: 'Loading', detail: '', address: 'https://site.sol/', busy: true })
       recordLoadProgress('site.sol', 'https://site.sol', 'direct', steps(12_000))

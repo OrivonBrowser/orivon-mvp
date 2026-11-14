@@ -1,9 +1,13 @@
 // The addresses the copy is checked with are ordinary ones: Chromium's own answer comes from a session on the system's config,
 // which would hand a name the verifier serves to any script the system names.
 
-import { describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../../protocols/name-router.js'
 import { namesVerifierHost } from '../../verifier-name-guard.js'
 import { ADDRESS_CANARIES, BASE_CANARIES, baseCanaries, exceptionCanaries } from '../canaries.js'
+
+beforeAll(() => { NAME_ROUTER.setGroups([{ key: 'eth', rows: [{ kind: 'integration', id: 'ens', state: 'on' }] }]) })
+afterAll(() => { NAME_ROUTER.setGroups([]) })
 
 describe('the addresses the copy is checked with', () => {
   it('are two ordinary sites and up to three the exceptions cover', () => {

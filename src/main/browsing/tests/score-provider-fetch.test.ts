@@ -5,6 +5,16 @@ import { Readable } from 'node:stream'
 import type { Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { setNameFrontAnswer } from '../../route/verifier-name-guard.js'
+
+/** What a session's proxy question answers for a name that goes to the name front, which the guard accepts. */
+const FRONT = 'PROXY 127.0.0.1:41000'
+beforeEach(() => { setNameFrontAnswer(() => FRONT) })
+afterEach(() => { setNameFrontAnswer(undefined) })
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings() })
@@ -118,15 +128,15 @@ describe('netFetchJson, for a provider the verifier serves', () => {
     expect(net.fetch).not.toHaveBeenCalled()
   })
 
-  it('is asked when the session sends the name to the verifier', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+  it('is asked when the session sends the name to the name front', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
     vi.mocked(net.fetch).mockResolvedValueOnce(new Response('{"a":1}', { status: 200 }))
 
     expect(await netFetchJson('https://scores-direct.eth/provider.json')).toEqual({ kind: 'ok', body: { a: 1 } })
   })
 
   it('is read by a request that signs in to the name front when the router puts the name on the integration path, since the default fetch ends at the front\'s 407', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+    resolveProxy.mockResolvedValue(FRONT)
     const signedIn = vi.fn(async () => new Response('{"a":2}', { status: 200 }))
     setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel: signedIn, direct: signedIn, directSession: () => ({}), names: { carries: () => true, signedIn } })
 

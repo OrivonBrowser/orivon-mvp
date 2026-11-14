@@ -83,40 +83,6 @@ describe('nodeReachDial over a route', () => {
     expect((await dial(new Request(`https://localhost:${String(port)}/x`), 'localhost', port)).status).toBe(200)
   })
 
-  describe('a host held back', () => {
-    const held = (host: string): boolean => host === 'x.pending' || host.endsWith('.pending')
-
-    it('fails before the route is asked or a name is looked up, in a routed reach and in a direct one', async () => {
-      const before = connections
-      const asked: string[] = []
-      const routed = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), held })
-      await expect(routed(new Request('https://x.pending/a'), 'x.pending', 443)).rejects.toThrow('looked up by no one')
-      expect(asked).toEqual([])
-
-      // A direct dial would end in a lookup failure of the name, which is not this error.
-      const direct = nodeReachDial({ ca, held })
-      await expect(direct(new Request('https://x.pending/a'), 'x.pending', 443)).rejects.toThrow('looked up by no one')
-      expect(connections).toBe(before)
-    })
-
-    it('still dials a host that is not held, the route or the network carrying it', async () => {
-      const asked: string[] = []
-      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), held })
-      expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
-      expect(asked).toEqual(['localhost:9'])
-
-      const direct = nodeReachDial({ ca, held })
-      expect((await direct(new Request(`https://localhost:${String(port)}/x`), 'localhost', port)).status).toBe(200)
-    })
-
-    it('reads the answer for every request, so a name released is dialled again', async () => {
-      let holding = true
-      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer([]), held: () => holding })
-      await expect(dial(new Request('https://localhost:9/x'), 'localhost', 9)).rejects.toThrow('looked up by no one')
-      holding = false
-      expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
-    })
-  })
   describe('a host on the integration path', () => {
     const onPath = (host: string): boolean => host === 'shop.orv'
 

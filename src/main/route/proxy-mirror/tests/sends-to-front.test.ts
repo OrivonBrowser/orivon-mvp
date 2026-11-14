@@ -9,15 +9,14 @@ import { DIRECT_BASE, FRONT, routing, runComposed } from './name-script.test-hel
 const DEVELOPER = ['clipboardprobe.eth', 'thelounge.orivonstack.eth']
 
 const ROUTINGS: ReadonlyArray<readonly [string, NameRouting]> = [
-  ['the launch names on the front', routing()],
+  ['the built-in names on the front', routing()],
   ['developer hosts under a suffix on the front', routing({ developerHosts: DEVELOPER })],
-  ['developer hosts under a suffix the table keeps off the integration path, the launch names left direct', routing({ integration: ['orv'], developerHosts: DEVELOPER })],
-  ['developer hosts with every other name on the front, the engine keeping .eth', routing({ other: 'integration', engine: ['eth'], integration: ['orv'], launchHeld: [], developerHosts: DEVELOPER })],
-  ['the launch names off the integration path, left direct', routing({ integration: ['orv'] })],
-  ['every other name on the front, the engine keeping .com', routing({ other: 'integration', engine: ['com'], integration: ['orv', 'sol'], launchHeld: ['eth', 'orivon'] })],
-  ['every other name on the front, the launch names left direct', routing({ other: 'integration', integration: ['orv'], engine: ['com'] })],
-  ['a launch suffix of two labels', routing({ launchHeld: ['eth', 'sub.ox'], integration: ['orv'] })],
-  ['nothing on the front', routing({ integration: [], launchHeld: [], engine: [] })]
+  ['developer hosts under a suffix the table keeps off the integration path', routing({ integration: ['orv'], developerHosts: DEVELOPER })],
+  ['developer hosts with every other name on the front, the engine keeping .eth', routing({ other: 'integration', engine: ['eth'], integration: ['orv'], developerHosts: DEVELOPER })],
+  ['the built-in names off the integration path', routing({ integration: ['orv'] })],
+  ['every other name on the front, the engine keeping .com', routing({ other: 'integration', engine: ['com'], integration: ['orv', 'sol'] })],
+  ['every other name on the front, the built-in names off it', routing({ other: 'integration', integration: ['orv'], engine: ['com'] })],
+  ['nothing on the front', routing({ integration: [], engine: [] })]
 ]
 
 const LABELS = ['eth', 'ETH', 'Orv', 'orv', 'orivon', 'ox', 'sub', 'sol', 'com', 'x-y', 'a', '0x', '0xZ', '1', '12', '-', '', '', 'K', 'ėth', 'café']

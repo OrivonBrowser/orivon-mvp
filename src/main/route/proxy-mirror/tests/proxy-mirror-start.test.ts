@@ -132,12 +132,12 @@ describe('--proxy-server', () => {
     mirror.stop()
   })
 
-  it('keeps the start\'s own servers and exceptions, with the names left out, as the plain copy the name relay reads', async () => {
+  it('keeps the start\'s own servers and exceptions as the plain copy the name relay reads, with no rule for a name', async () => {
     const { mirror } = setup(START)
     await mirror.start()
     expect(mirror.copiedConfig()).toMatchObject({ mode: 'fixed_servers', proxyRules: START.proxyRules })
     expect(mirror.copiedConfig().proxyBypassRules).toContain('*.corp.test')
-    expect(mirror.copiedConfig().proxyBypassRules).toContain('*.eth')
+    expect(mirror.copiedConfig().proxyBypassRules).not.toContain('eth')
     mirror.stop()
   })
 
@@ -146,7 +146,7 @@ describe('--proxy-server', () => {
     await mirror.start()
     expect(mirror.status()).toMatchObject({ source: 'start', state: 'mirrored', reason: 'copied', config: 'copied' })
     expect(mirror.config()).toMatchObject({ mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128' })
-    expect(mirror.config().proxyBypassRules).toContain('*.eth')
+    expect(mirror.config().proxyBypassRules).toBe('<-loopback>;*.corp.test')
     expect(mirror.composedConfig()).toBeUndefined()
     expectNeverSystem(mirror, world)
     mirror.stop()

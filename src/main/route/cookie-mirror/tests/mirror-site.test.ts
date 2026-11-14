@@ -1,5 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { mirrorSiteOf } from '../mirror-site.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('the site an address belongs to, for the cookie mirror', () => {
   it('is the registrable domain, so the subdomains of a site are one site and two registrable domains are two', () => {

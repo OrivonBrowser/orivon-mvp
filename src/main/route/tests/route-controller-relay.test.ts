@@ -36,7 +36,9 @@ function fakeRelay (state: { config: RouteProxyConfig | undefined }): NameRelayL
   return {
     asked,
     config: () => state.config,
-    credentials: (info) => { asked.push(info.port); return info.port === RELAY_PORT ? { username: 'orivon', password: 'relay-secret' } : undefined }
+    credentials: (info) => { asked.push(info.port); return info.port === RELAY_PORT ? { username: 'orivon', password: 'relay-secret' } : undefined },
+    port: () => RELAY_PORT,
+    carries: () => true
   }
 }
 
@@ -69,7 +71,6 @@ function setup (options: { relay?: boolean, routed?: boolean } = {}) {
     allContents: () => contents,
     onContentsCreated: (listener) => { created.push(listener) },
     onLogin: (listener) => { logins.push(listener) },
-    sharedBypass: () => '*.eth',
     setAppProxy: async () => {},
     ownProxy: (session) => own.has(session),
     systemConfig: () => mirror.config,

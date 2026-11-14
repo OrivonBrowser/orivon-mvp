@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest'
-import { routedBypassRules } from '../../verifier-name-guard.js'
 import { mirroredConfig } from '../mirrored-config.js'
 import { parseMacosSettings } from '../read-macos.js'
 import * as printed from './scutil-output.test-helpers.js'
@@ -112,11 +111,11 @@ describe('macOS\'s proxy settings', () => {
 })
 
 describe('the config a session is set to for macOS\'s settings', () => {
-  it('is the servers, the exceptions with <local> first, then the rules for the names the verifier serves', () => {
+  it('is the servers and the exceptions with <local> first, and no rule for a name on the integration path', () => {
     expect(mirroredConfig(parseMacosSettings(printed.SIMPLE_HOSTNAMES_EXCLUDED))).toEqual({
       mode: 'fixed_servers',
       proxyRules: 'http=127.0.0.1:18080;https=127.0.0.1:18080',
-      proxyBypassRules: ['<local>', ...DEFAULT_EXCEPTIONS, ...routedBypassRules()].join(';')
+      proxyBypassRules: ['<local>', ...DEFAULT_EXCEPTIONS].join(';')
     })
   })
 

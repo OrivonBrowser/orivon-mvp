@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import type { Route } from '../../../broker/route/provider.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
-import { reachHeld, reachIntegrationHost, reachIntegrationOf, reachRouteOf, setReachHold, setReachIntegration, setReachRoute } from '../reach-route.js'
+import { reachIntegrationHost, reachIntegrationOf, reachRouteOf, setReachIntegration, setReachRoute } from '../reach-route.js'
 
 describe('the route of an app\'s third-party reach', () => {
   it('is none until main supplies routes, and then follows them request by request', () => {
@@ -16,18 +16,6 @@ describe('the route of an app\'s third-party reach', () => {
     route = { provider }
     expect(read()).toBe(provider)
     expect(reachRouteOf('https://two.example')()).toBeUndefined()
-  })
-})
-
-describe('the hosts an app\'s third-party reach never dials', () => {
-  it('are none until main supplies them, and then follow the answer request by request', () => {
-    expect(reachHeld('x.pending')).toBe(false)
-    let pending = true
-    setReachHold((host) => pending && host === 'x.pending')
-    expect(reachHeld('x.pending')).toBe(true)
-    expect(reachHeld('example.com')).toBe(false)
-    pending = false
-    expect(reachHeld('x.pending')).toBe(false)
   })
 })
 

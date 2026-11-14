@@ -60,7 +60,10 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
   beforeEach(() => {
     fakeApp.removeAllListeners()
     sessionsByPartition.clear()
+    NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    NAME_ROUTER.record('shown.eth', 'content', undefined)
   })
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
 
   function attachAndGetSession (appOrigin: string): FakeSession {
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
@@ -160,7 +163,7 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       expect(sentTo(attachAndGetSession(ORIGIN_A), 'https://shop.example.com/')).toEqual({ accept: '*/*' })
     })
 
-    it('strips them from a name the launch did not map that no front has decided yet, and stamps one the front decided content', () => {
+    it('strips them from a name that no front has decided yet, and stamps one the front decided content', () => {
       everyName()
       const session = attachAndGetSession(ORIGIN_A)
       expect(sentTo(session, 'https://shop.example.com/')).toEqual({ accept: '*/*' })
@@ -170,9 +173,10 @@ describe('configureEmbedSession -- the verifier partition header is stripped and
       for (const mark of ['x-orivon-route', 'x-orivon-load-from', 'x-orivon-cross-check']) expect(mark in sent, mark).toBe(false)
     })
 
-    it('stamps a launch-mapped name no front has decided yet, and strips one the chain answered with an address', () => {
+    it('strips them from a name the chain answered with an address after the front decided it content', () => {
       everyName()
       const session = attachAndGetSession(ORIGIN_A)
+      NAME_ROUTER.record('shown.eth', 'content', undefined)
       expect(sentTo(session, 'https://shown.eth/')['x-orivon-partition']).toBe('https://shown.eth')
       NAME_ROUTER.record('shown.eth', 'address', undefined)
       expect(sentTo(session, 'https://shown.eth/')).toEqual({ accept: '*/*' })

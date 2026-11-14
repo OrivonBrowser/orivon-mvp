@@ -73,7 +73,6 @@ describe('buildHostConfig', () => {
     installedSources: { forHost: () => [], gatherForHost: () => [] },
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
-    namespaces: () => ['.fixturens'],
     nameResolvers: () => [],
     namePaths: () => ({ integration: ['orivon'], engine: [], other: 'engine' }),
     protocolSchemes: () => [],
@@ -111,11 +110,6 @@ describe('buildHostConfig', () => {
 
   it('hands the host the scheme each name was last found under, so its own pages spell a name as the address bar does', async () => {
     expect((await buildHostConfig(inputs('node'))).nameSchemes).toEqual({ 'page.eth': 'ipfs' })
-  })
-
-  it('hands the host the namespaces main learned at launch, the same list the resolver rules were composed from', async () => {
-    expect((await buildHostConfig(inputs('node'))).namespaces).toEqual(['.fixturens'])
-    expect((await buildHostConfig({ ...inputs('node'), namespaces: () => [] })).namespaces).toEqual([])
   })
 
   it('hands the host the paths of the top-level domains as the name router holds them, read once for each start', async () => {

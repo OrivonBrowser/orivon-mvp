@@ -1,9 +1,13 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountCeilingMs } from '../../../protocols/verifier-host/pace.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import type { Profile } from '../../route/site-partition.js'
 import { ListeningGate } from '../listening-gate.js'
 import { codePartition, createVerifierRequests } from '../verifier-requests.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const MOUNT_GRACE_MS = 5_000
 

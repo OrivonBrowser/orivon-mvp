@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { holdForVerifier, namesVerifiedHost, prewarmVerifier, provideVerifierAccess } from '../verifier-access.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('namesVerifiedHost', () => {
   it('is true for a .eth name typed bare, with a scheme, a port, a path or a query', () => {

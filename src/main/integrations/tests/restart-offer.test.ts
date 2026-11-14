@@ -2,11 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { Integration } from '../../../contracts/index.js'
 import type { QuestionResult, QuestionSpec } from '../../shell/question/question-spec.js'
 import type { PlanItem } from '../install-plan.js'
-import { ProtocolAddresses } from '../../../protocols/address.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
-import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
-import { KNOWN_NAMESPACES } from '../../../protocols/known-namespaces.js'
-import { LATER, RESTART_NOW, mappedBy, namespacesToRestartFor, offerRestart, restartQuestion, resolversAddedBy } from '../restart-offer.js'
+import { LATER, RESTART_NOW, namespacesToRestartFor, offerRestart, restartQuestion, resolversAddedBy } from '../restart-offer.js'
 import type { UpdateItem } from '../update-plan.js'
 import { cryptoDeclaration, resolverDeclaration } from './support.js'
 
@@ -25,25 +21,6 @@ describe('the namespaces a restart opens', () => {
   it('leave out a name the internet\'s DNS answers, which no restart opens', () => {
     const items = [item(resolverDeclaration('a', ['.sol', '.com', '*'])), item(resolverDeclaration('b', ['.org']))]
     expect(namespacesToRestartFor(items, none)).toEqual(['.sol'])
-  })
-})
-
-describe('the launch map a restart is offered against', () => {
-  const launched = (...installed: string[]): ProtocolAddresses => {
-    const addresses = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-    addresses.mapNamespaces(installedNamesDescriptor([...KNOWN_NAMESPACES, ...installed]))
-    return addresses
-  }
-
-  it('holds a known namespace, a namespace of a resolver installed at launch in any state, and the built-in ones, so adding a resolver for them offers no restart', () => {
-    const routed = mappedBy(launched('.sleeping'))
-    const items = [item(resolverDeclaration('orv', ['.orv'])), item(resolverDeclaration('sleeping', ['.sleeping'])), item(resolverDeclaration('ens', ['.eth']))]
-    expect(namespacesToRestartFor(items, routed)).toEqual([])
-  })
-
-  it('leaves out a namespace nothing mapped, which is the one a restart opens', () => {
-    const items = [item(resolverDeclaration('orv', ['.orv'])), item(resolverDeclaration('sol', ['.sol']))]
-    expect(namespacesToRestartFor(items, mappedBy(launched()))).toEqual(['.sol'])
   })
 })
 

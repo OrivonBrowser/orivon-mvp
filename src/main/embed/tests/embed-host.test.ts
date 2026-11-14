@@ -3,8 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { webRequestOwnerFor } from '../../sessions/web-request-owner.js'
 
 beforeEach(() => { systemSettingsAre() })
@@ -57,6 +55,7 @@ vi.mock('../../shell/page-dialogs.js', () => ({ watchPageDialogs: dialogs.watch 
 const { installEmbedHost } = await import('../embed-host.js')
 const { installRelayCallers } = await import('../../route/name-relay/pinned-endpoint.js')
 const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
+const { setNameFrontAnswer } = await import('../../route/verifier-name-guard.js')
 const { EMBED_EVENT_CHANNEL } = await import('../../channels.js')
 const { embedPartitionFor } = await import('../embed-guard.js')
 const { NOTICES_PER_SECOND } = await import('../embed-events.js')
@@ -371,13 +370,17 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
     })
   })
 
-  describe('a name the verifier serves, behind a proxy the session would use', () => {
+  describe('a name the verifier serves, asked for by a shown page\'s script behind a proxy the session would use', () => {
+    const FRONT = 'PROXY 127.0.0.1:4321'
+    beforeEach(() => { NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]); setNameFrontAnswer(() => FRONT) })
+    afterEach(() => { NAME_ROUTER.setGroups([]); setNameFrontAnswer(undefined) })
+
     async function request (session: FakeSession, url: string): Promise<ReturnType<typeof vi.fn>> {
       session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] }))
       const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
         (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
       const callback = vi.fn()
-      onBeforeRequest({ url, resourceType: 'mainFrame' }, callback)
+      onBeforeRequest({ url, resourceType: 'script' }, callback)
       await new Promise((resolve) => { setImmediate(resolve) })
       return callback
     }
@@ -388,9 +391,16 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
       expect(await request(session, 'https://vitalik.eth/')).toHaveBeenCalledWith({ cancel: true })
     })
 
-    it('goes ahead when the session would not use a proxy for it', async () => {
+    it('goes ahead when the session sends it to the name front', async () => {
       const session = attachAndGetSession(ORIGIN_A)
+      session.resolveProxy.mockImplementation(async () => FRONT)
       expect(await request(session, 'https://vitalik.eth/')).toHaveBeenCalledWith({ cancel: false })
+    })
+
+    it('is cancelled when the session would look the name up on this computer', async () => {
+      const session = attachAndGetSession(ORIGIN_A)
+      session.resolveProxy.mockImplementation(async () => 'DIRECT')
+      expect(await request(session, 'https://vitalik.eth/')).toHaveBeenCalledWith({ cancel: true })
     })
 
     it('is not asked about on a routed app, whose session is on a tunnel', async () => {
@@ -442,39 +452,6 @@ describe('configureEmbedSession -- the session\'s listeners are the module\'s ow
     headers.remove()
     expect(session.webRequest.onBeforeRequest).toHaveBeenCalledTimes(1)
     expect(session.webRequest.onBeforeSendHeaders).toHaveBeenCalledTimes(1)
-  })
-})
-
-describe('configureEmbedSession -- a name under a namespace that opens after a restart is looked up by no one', () => {
-  beforeEach(() => {
-    fakeApp.removeAllListeners()
-    sessionsByPartition.clear()
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
-  })
-  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
-
-  it('cancels a document and a subresource under it before the session resolves anything', async () => {
-    const session = wiredSession()
-    const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
-      (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
-    for (const [url, resourceType] of [['https://id.orv/', 'mainFrame'], ['https://id.orv./', 'subFrame'], ['http://cdn.id.orv/lib.js', 'script'], ['wss://id.orv/socket', 'webSocket']]) {
-      const callback = vi.fn()
-      onBeforeRequest({ url: url as string, resourceType: resourceType as string }, callback)
-      expect(callback, url).toHaveBeenCalledWith({ cancel: true })
-    }
-    await new Promise((resolve) => { setImmediate(resolve) })
-    expect(session.resolveHost).not.toHaveBeenCalled()
-  })
-
-  it('leaves the request of any other host to the guard it already had', async () => {
-    const session = wiredSession()
-    session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] }))
-    const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
-      (details: { url: string, resourceType: string }, callback: (r: { cancel: boolean }) => void) => void
-    const callback = vi.fn()
-    onBeforeRequest({ url: 'https://good.example/', resourceType: 'mainFrame' }, callback)
-    await new Promise((resolve) => { setImmediate(resolve) })
-    expect(callback).toHaveBeenCalledWith({ cancel: false })
   })
 })
 

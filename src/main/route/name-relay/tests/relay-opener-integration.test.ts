@@ -2,9 +2,8 @@
 // proxy the system names, an address given to it, a name handed over as a name), and the name never reaches a lookup that was not
 // made for it.
 
-import { afterEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
-import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 import type { NameOutcome } from '../../../../protocols/name-outcome.js'
 import { NameRouter } from '../../../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../../../protocols/route-pace.js'
@@ -20,7 +19,11 @@ import type { RelayOpenerDeps } from '../relay-opener.js'
 import type { LookupAbout, ProxyEntry } from '../proxied-lookup.js'
 import { closeAll, keep, readBytes, startConnectProxy, startEcho } from './upstream-fixtures.test-helpers.js'
 
-afterEach(closeAll)
+beforeEach(() => { routeDomains('eth') })
+afterEach(async () => {
+  routeNothing()
+  await closeAll()
+})
 
 const PUBLIC = '93.184.216.34'
 const NAME = 'shop.orv'
@@ -104,17 +107,24 @@ describe('a host on the integration path', () => {
     expect(counts.reading()).toMatchObject({ engine: 1 })
   })
 
-  it('keeps an engine answer\'s direct lookup to addresses a front may dial', async () => {
-    const { open, directLookups, counts } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '192.168.1.5'] })
-    const error = await open(targetOf()).then(() => undefined, (caught: unknown) => caught)
-    expect(error).toBeInstanceOf(RelayRefusal)
-    expect((error as RelayRefusal).word).toBe('not-found')
+  it('keeps an engine answer\'s direct lookup to addresses a front may dial, and hands a name no such address was found for to the verifier, which answers it', async () => {
+    const verifier = await startEcho('verifier')
+    const { open, directLookups, counts, router } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '192.168.1.5'], verifier: verifier.port })
+    keep(await open(targetOf()))
     expect(directLookups).toEqual([NAME])
-    expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'dial-failed' })
+    expect(counts.reading()).toMatchObject({ engine: 0, content: 1, refused: 0 })
+    expect(router.decisionOf(NAME, undefined)).toBe('content')
+  })
+
+  it('refuses a name the engine cannot find when no verifier listens, as a front refuses what it cannot carry, and never dials the addresses it was told', async () => {
+    const { open, counts } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '192.168.1.5'] })
+    const error = await open(targetOf()).then(() => undefined, (caught: unknown) => caught)
+    expect(error).toMatchObject({ status: 403 })
+    expect(counts.reading()).toMatchObject({ engine: 0, refused: 1, lastRefusal: 'no-listener' })
   })
 
   it('is refused as before when the relay has no integration opener and the verifier claims its domain, and nothing is looked up', async () => {
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+    routeDomains('orv')
     try {
       const { deps, lookups, directLookups } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT' })
       const { integration: _removed, ...without } = deps
@@ -124,7 +134,7 @@ describe('a host on the integration path', () => {
       expect(lookups).toEqual([])
       expect(directLookups).toEqual([])
     } finally {
-      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+      routeNothing()
     }
   })
 })

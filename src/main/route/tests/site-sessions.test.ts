@@ -26,11 +26,10 @@ function setup (prepare: () => Promise<void> = async () => {}, wake: (session: S
   const held: Array<{ session: SiteSession, ready: () => Promise<void>, watched: number }> = []
   const deps: SiteSessionsDeps = {
     controller: {
-      prepareSite: vi.fn(async (identity: string, _session: object, bypass: string) => { log.push(`prepare ${identity} ${bypass}`); await prepare() }),
+      prepareSite: vi.fn(async (identity: string, _session: object) => { log.push(`prepare ${identity}`); await prepare() }),
       confineSite: vi.fn(async () => { log.push('confine') })
     },
     sessionFor,
-    bypass: () => '*.eth',
     hold: (session, ready) => { const one = { session, ready, watched: 0 }; held.push(one); return () => { one.watched += 1 } },
     fit: (_session, profile, partition) => { log.push('fit'); fits.push(`${profile} ${partition}`); return fitWait() },
     prepare: (_session, persistable) => { log.push(`prepare-extensions ${String(persistable)}`) },
@@ -79,21 +78,21 @@ describe('making a profile session ready', () => {
 
     expect(held).toHaveLength(1)
     await held[0]?.ready()
-    expect(log).toEqual(['fit', 'prepare-extensions true', `prepare ${NYM_PROFILE_ORIGIN} *.eth`, 'wake'])
+    expect(log).toEqual(['fit', 'prepare-extensions true', `prepare ${NYM_PROFILE_ORIGIN}`, 'wake'])
   })
 
   it('tells the extension step when the profile is kept in memory, where Electron cannot load an extension but the request rules still apply', async () => {
     const { sites, held, log } = setup()
     sites.ensure('tunnel-profile-memory', true)
     await held[0]?.ready()
-    expect(log).toEqual(['fit', 'prepare-extensions false', `prepare ${NYM_PROFILE_ORIGIN} *.eth`, 'wake'])
+    expect(log).toEqual(['fit', 'prepare-extensions false', `prepare ${NYM_PROFILE_ORIGIN}`, 'wake'])
   })
 
   it('prepares the proxy profile under its own identity', async () => {
     const { sites, held, log } = setup()
     sites.ensure('persist:proxy-profile', true)
     await held[0]?.ready()
-    expect(log).toContain(`prepare ${PROXY_PROFILE_ORIGIN} *.eth`)
+    expect(log).toContain(`prepare ${PROXY_PROFILE_ORIGIN}`)
     expect(sites.made()).toEqual(['persist:proxy-profile'])
   })
 
@@ -101,7 +100,7 @@ describe('making a profile session ready', () => {
     const { sites, held, log } = setup()
     sites.ensure(DIRECT, true)
     await held[0]?.ready()
-    expect(log).toContain(`prepare ${DIRECT_PROFILE_ORIGIN} *.eth`)
+    expect(log).toContain(`prepare ${DIRECT_PROFILE_ORIGIN}`)
   })
 
   it('does it once for a session, however many views are made in it', () => {
@@ -226,7 +225,7 @@ describe('a request made in a session with no view (a lookup)', () => {
     sites.ensure(TUNNEL, false)
     await held[0]?.ready()
 
-    expect(log).toEqual(['fit', 'prepare-extensions true', `prepare ${NYM_PROFILE_ORIGIN} *.eth`, 'prepare-extensions true'])
+    expect(log).toEqual(['fit', 'prepare-extensions true', `prepare ${NYM_PROFILE_ORIGIN}`, 'prepare-extensions true'])
   })
 
   it('leaves the extensions to a view that arrives while the session is still being made, and to the next view after', async () => {

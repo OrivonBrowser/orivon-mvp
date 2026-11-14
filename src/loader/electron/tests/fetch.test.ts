@@ -2,6 +2,16 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetSystemSettings, systemSettingsAre } from '../../../main/route/tests/mirror-status.test-helpers.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { setNameFrontAnswer } from '../../../main/route/verifier-name-guard.js'
+
+/** What a session's proxy question answers for a name that goes to the name front, which the guard accepts. */
+const FRONT = 'PROXY 127.0.0.1:41000'
+beforeEach(() => { setNameFrontAnswer(() => FRONT); vi.mocked(session.defaultSession.resolveProxy).mockResolvedValue(FRONT) })
+afterEach(() => { setNameFrontAnswer(undefined) })
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings() })
@@ -232,8 +242,8 @@ describe('netFetch, for a name the verifier serves', () => {
     expect(requestMock).not.toHaveBeenCalled()
   })
 
-  it('is sent when that session sends the name to the verifier', async () => {
-    resolveProxyMock.mockResolvedValue('DIRECT')
+  it('is sent when that session sends the name to the name front', async () => {
+    resolveProxyMock.mockResolvedValue(FRONT)
     requestMock.mockReturnValue(fakeRequest([]) as never)
     await netFetch('https://ok.eth/a.js', new AbortController().signal)
     expect(resolveProxyMock).toHaveBeenCalledWith('https://ok.eth/')
@@ -261,7 +271,7 @@ describe('netFetch, for a name the verifier serves', () => {
   })
 
   it('carries the mark of the shell\'s own reads, with the headers it was given, and sends the mark to no other host', async () => {
-    resolveProxyMock.mockResolvedValue('DIRECT')
+    resolveProxyMock.mockResolvedValue(FRONT)
     const sent = fakeRequest([])
     requestMock.mockReturnValue(sent as never)
     await netFetch('https://ok.eth/a.js', new AbortController().signal, { 'x-orivon-content-root': 'bafy' })
@@ -290,21 +300,21 @@ describe('fetchFromVerifier, for a name the verifier serves', () => {
   })
 
   it('is sent when the name goes to the verifier', async () => {
-    resolveProxyMock.mockResolvedValue('DIRECT')
+    resolveProxyMock.mockResolvedValue(FRONT)
     fetchMock.mockResolvedValue(new Response('ok'))
     await fetchFromVerifier('https://app.eth/index.html', init())
     expect(fetchMock).toHaveBeenCalledOnce()
   })
 
   it('carries the mark of the shell\'s own reads beside the headers it was given, so the verifier\'s server never hands it back to this handler', async () => {
-    resolveProxyMock.mockResolvedValue('DIRECT')
+    resolveProxyMock.mockResolvedValue(FRONT)
     fetchMock.mockResolvedValue(new Response('ok'))
     await fetchFromVerifier('https://app.eth/index.html', { ...init(), headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ headers: { 'x-orivon-expect-leaf': 'sha256:abc', [OWN_READ_HEADER]: ownReadToken() } })
   })
 
   describe('for an app whose tunnel entry gives it a profile', () => {
-    const profile = { resolveProxy: vi.fn(async () => 'DIRECT') }
+    const profile = { resolveProxy: vi.fn(async () => FRONT) }
     const through = (siteSession: (origin: string) => Promise<object | undefined>): void => {
       setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel: async () => new Response(''), direct: async () => new Response(''), directSession: () => ({}), siteSession })
     }
@@ -336,7 +346,7 @@ describe('fetchFromVerifier, for a name the verifier serves', () => {
 
     it('reads in the default session for an app with no entry, and sends nothing when its route cannot be had', async () => {
       through(async () => undefined)
-      resolveProxyMock.mockResolvedValue('DIRECT')
+      resolveProxyMock.mockResolvedValue(FRONT)
       fetchMock.mockResolvedValue(new Response('ok'))
       await fetchFromVerifier('https://plain.eth/app.js', init())
       expect(fetchMock).toHaveBeenCalledOnce()

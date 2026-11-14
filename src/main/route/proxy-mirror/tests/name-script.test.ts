@@ -85,32 +85,16 @@ describe('the composed script', () => {
     })
   })
 
-  describe('the names the launch map holds', () => {
-    const CARRIED = routing({ integration: ['orv'] })
-
+  describe('the names the built-in resolvers answer', () => {
     it.each(BASES)('go to the front like every integration-path name, whatever the computer\'s setting (%s)', (_, base) => {
       const { answer } = runComposed(base, routing())
       for (const host of ['x.eth', 'x.eth.', 'X.ETH', 'x.orivon', 'x.eth..y', 'x.orv']) expect(answer(`https://${host}/`, host)).toBe(FRONT)
     })
 
-    it.each(BASES)('stay DIRECT for the resolver rules to carry when the table does not put them on the integration path (%s)', (_, base) => {
-      const { answer } = runComposed(base, CARRIED)
-      for (const host of ['x.eth', 'x.eth.', 'X.ETH', 'x.orivon', 'x.eth..y']) expect(answer(`https://${host}/`, host)).toBe('DIRECT')
+    it('take the computer\'s answer when the table keeps their domain off the integration path, since nothing maps them', () => {
+      const { answer } = runComposed(script(SENDS_ALL), routing({ integration: ['orv'], engine: ['eth'] }))
+      for (const host of ['x.eth', 'x.eth.', 'X.ETH', 'x.eth..y']) expect(answer(`https://${host}/`, host), host).toBe(COMPUTER)
       expect(answer('https://x.orv/', 'x.orv')).toBe(FRONT)
-    })
-
-    it('answer DIRECT even on the engine path, as the resolver rules would carry them', () => {
-      const { answer } = runComposed(DIRECT_BASE, routing({ integration: ['orv'], launchHeld: ['eth'] }))
-      expect(answer('https://x.eth/', 'x.eth')).toBe('DIRECT')
-      expect(answer('https://x.orv/', 'x.orv')).toBe(FRONT)
-    })
-
-    it('differ only in those names', () => {
-      for (const [, base] of BASES) {
-        const named = runComposed(base, routing())
-        const carried = runComposed(base, CARRIED)
-        for (const host of ['ordinary.test', 'x.orv', 'x.engine', 'localhost', '1.2.3.4']) expect(carried.answer(`https://${host}/`, host), host).toBe(named.answer(`https://${host}/`, host))
-      }
     })
   })
 
@@ -148,7 +132,7 @@ describe('the composed script', () => {
 
     it.each([true, false])('for every spelling of a name, with `*` above the engine: %s', (other) => {
       const paths = { ...PATHS, other: other ? 'integration' : 'engine' } as const
-      const { answer } = runComposed(script(SENDS_ALL), routing({ port: FRONT_PORT, integration: paths.integration as unknown as string[], engine: paths.engine as unknown as string[], other: paths.other, launchHeld: [] }))
+      const { answer } = runComposed(script(SENDS_ALL), routing({ port: FRONT_PORT, integration: paths.integration as unknown as string[], engine: paths.engine as unknown as string[], other: paths.other }))
       for (const host of hosts) expect(answer(`https://${host}/`, host) === FRONT, host).toBe(pathInSets(paths, host) === 'integration')
     })
   })
@@ -177,7 +161,7 @@ describe('the composed script', () => {
     })
 
     it('are DIRECT where nothing else maps their suffix, while the rest of it keeps the computer\'s answer', () => {
-      const { answer } = runComposed(script(SENDS_ALL), routing({ integration: ['orv'], launchHeld: [], engine: ['eth'], developerHosts: DEVELOPER }))
+      const { answer } = runComposed(script(SENDS_ALL), routing({ integration: ['orv'], engine: ['eth'], developerHosts: DEVELOPER }))
       expect(answer('http://clipboardprobe.eth/', 'clipboardprobe.eth')).toBe('DIRECT')
       expect(answer('http://other.eth/', 'other.eth')).toBe(COMPUTER)
     })

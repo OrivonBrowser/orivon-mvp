@@ -9,6 +9,7 @@ import type { FromHost, GatherSource, HostConfig, TunnelRoute } from '../protoco
 import { INTEGRATION_NOT_TUNNELLED } from '../integration-source.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
+import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const ROW = 'https://arweave.example#arw-source'
 const SOURCE: GatherSource = { row: ROW, record: 'arw', name: 'Arweave example' }
@@ -29,7 +30,7 @@ interface Rig {
 
 function config (over: Partial<HostConfig> = {}): HostConfig {
   return {
-    port: 0, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {},
+    port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {},
     fixtures: { [SITE]: { 'content.arw': `ar://${TXID}` } },
     loadOrder: [...DEFAULT_LOAD_ORDER, { id: ROW, mode: 'on' }],
     gather: { sources: [SOURCE], partitionSalt: SALT },

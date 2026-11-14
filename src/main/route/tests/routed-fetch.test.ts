@@ -1,10 +1,14 @@
 import { EventEmitter } from 'node:events'
 import { Readable } from 'node:stream'
 import type { Net, Session } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { setRouteChallengeSource } from '../lookup-session.js'
 import { fetchThroughRoute } from '../routed-fetch.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const SESSION = { name: 'route' } as unknown as Session
 

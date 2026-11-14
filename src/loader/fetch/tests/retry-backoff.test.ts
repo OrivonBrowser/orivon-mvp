@@ -1,8 +1,12 @@
 // How long a file is retried for depends on who serves it: a verifier-served name (a `.eth` name, an IPFS address) has gateways, a
 // light client and possibly a mixnet behind it, and its faults outlast the pauses of a plain https host.
 
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { RETRY_BACKOFF_MS, VERIFIER_RETRY_BACKOFF_MS, retryBackoffFor } from '../retry.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('retryBackoffFor', () => {
   it('gives a verifier-served name the long pauses', () => {

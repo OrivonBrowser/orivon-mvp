@@ -210,6 +210,62 @@ describe('onChange', () => {
   })
 })
 
+describe('onRowsChange', () => {
+  it('fires when a row was added, removed, reordered, switched or revoked, though no path moved, and not for the same rows again', () => {
+    const { router } = rig(group('.orv', integration('a'), integration('b')))
+    const heard = vi.fn()
+    router.onRowsChange(heard)
+    router.setGroups([group('.orv', integration('a'), integration('b'))])
+    expect(heard).not.toHaveBeenCalled()
+    router.setGroups([group('.orv', integration('b'), integration('a'))])
+    expect(heard).toHaveBeenCalledTimes(1)
+    router.setGroups([group('.orv', integration('b'), integration('a', 'off'))])
+    expect(heard).toHaveBeenCalledTimes(2)
+    router.setGroups([group('.orv', integration('b'), integration('a', 'revoked'))])
+    expect(heard).toHaveBeenCalledTimes(3)
+    router.setGroups([group('.orv', integration('b'))])
+    expect(heard).toHaveBeenCalledTimes(4)
+    router.setGroups([group('.orv', integration('b'), integration('c'))])
+    expect(heard).toHaveBeenCalledTimes(5)
+  })
+
+  it('is heard after the listeners of onChange when a path moved with the rows, and once for the change', () => {
+    const { router } = rig(group('.orv', integration('a')))
+    const order: string[] = []
+    router.onRowsChange(() => order.push('rows'))
+    router.onChange(() => order.push('path'))
+    router.setGroups([group('.orv', engine(), integration('a'))])
+    expect(order).toEqual(['path', 'rows'])
+  })
+
+  it('is never told by a process that holds only sets, which has no rows to move, and stops when told to', () => {
+    const router = new NameRouter()
+    const heard = vi.fn()
+    router.onRowsChange(heard)
+    router.setPaths({ integration: ['orv', 'sol'], engine: [], other: 'engine' })
+    router.setPaths({ integration: ['orv'], engine: ['sol'], other: 'integration' })
+    expect(heard).not.toHaveBeenCalled()
+    const later = vi.fn()
+    const stop = router.onRowsChange(later)
+    router.setGroups([group('.orv', integration('a'))])
+    expect(later).toHaveBeenCalledTimes(1)
+    stop()
+    router.setGroups([])
+    expect(later).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not keep the others from hearing when one listener throws', () => {
+    const log = vi.fn()
+    const router = new NameRouter({ log })
+    const heard = vi.fn()
+    router.onRowsChange(() => { throw new Error('broken') })
+    router.onRowsChange(heard)
+    router.setGroups([group('.orv', integration('a'))])
+    expect(heard).toHaveBeenCalledTimes(1)
+    expect(log).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('the decision of a host', () => {
   it('is none until recorded, and is read in any spelling of the host', () => {
     const { router } = rig(group('.orv', integration('a')))

@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // The name router reads the clock when it is made, so this clock is set before it is imported: only a fake `Date` lets a test reach a decision's expiry.
 vi.useFakeTimers({ toFake: ['Date'] })
@@ -10,6 +10,10 @@ vi.mock('../../../loader/electron/serve.js', () => ({
 }))
 
 const { NAME_ROUTER, DECISION_TTL_MS } = await import('../../../protocols/name-router.js')
+const { routeDomains, routeNothing } = await import('../../../protocols/tests/name-router.test-helpers.js')
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 const { appSessionPartition, couldRunAsWebsite, hasOwnPartition, isWebsitePageOfApp, needsNoVerifierHost, runsAsWebsite } = await import('../app-session.js')
 const { setSiteRoutes } = await import('../../route/site-routes.js')
 const { partitionFor } = await import('../../../broker/grants/origin-hash.js')

@@ -92,9 +92,8 @@ describe('any other host', () => {
     expect(counts.reading().refused.inside).toBe(1)
   })
 
-  it('refuses a name Orivon opens itself that no row puts on the integration path, and an onion address, without asking the system', async () => {
+  it('refuses an onion address without asking the system', async () => {
     const { front, systemAsked } = await rig({ answer: 'DIRECT' })
-    expect((await connectThrough(front, 'page.mapped:443')).status).toBe('HTTP/1.1 403 Forbidden')
     expect((await connectThrough(front, 'hidden.onion:443')).status).toBe('HTTP/1.1 403 Forbidden')
     expect(systemAsked).toEqual([])
   })

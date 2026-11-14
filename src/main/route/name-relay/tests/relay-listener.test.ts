@@ -3,7 +3,7 @@
 
 import { connect as netConnect } from 'node:net'
 import type { Socket } from 'node:net'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NameRouter } from '../../../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../../../protocols/route-pace.js'
 import { createAskLimit } from '../../ask-limit.js'
@@ -15,8 +15,11 @@ import { LookupRefusal } from '../proxied-lookup.js'
 import { setSystemProxyProbe, systemProxyFor } from '../../system-proxy.js'
 import type { NameLookup } from '../proxied-lookup.js'
 import { closeAll, closeLater, keep, startConnectProxy, startEcho } from './upstream-fixtures.test-helpers.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 
+beforeEach(() => { routeDomains('eth') })
 afterEach(async () => {
+  routeNothing()
   setSystemProxyProbe(undefined)
   await closeAll()
 })
@@ -121,20 +124,18 @@ describe('the listener', () => {
 })
 
 describe('the listener over the system proxy question Orivon asks everywhere', () => {
-  it('never puts a name the verifier serves to either session, a script of the system could run it, and asks the ordinary one for any other host', async () => {
+  it('never puts a name the verifier serves to the session, a script of the system could run it, and asks it about any other host', async () => {
     const proxy = await startConnectProxy({ targets: {} })
     const ordinary: string[] = []
-    const routed: string[] = []
-    setSystemProxyProbe(async (url) => { ordinary.push(url); return `PROXY 127.0.0.1:${String(proxy.port)}` }, async (url) => { routed.push(url); return 'DIRECT' })
+    setSystemProxyProbe(async (url) => { ordinary.push(url); return `PROXY 127.0.0.1:${String(proxy.port)}` })
     const listener = await startRelayListener({ systemAnswer: systemProxyFor, lookup: async () => { throw new LookupRefusal('not-found') }, drop: () => {}, lookupDirect: async () => [], failures: createRelayFailures() }, () => {})
     closeLater(listener.close)
     const authorization = `Basic ${Buffer.from(`${listener.username}:${listener.secret}`).toString('base64')}`
     expect((await connectThrough(listener.port, 'vitalik.eth:443', authorization)).status).toBe('HTTP/1.1 403 Forbidden')
     expect((await connectThrough(listener.port, 'vitalik.eth.:443', authorization)).status).toBe('HTTP/1.1 403 Forbidden')
-    expect([ordinary, routed]).toEqual([[], []])
+    expect(ordinary).toEqual([])
     expect((await connectThrough(listener.port, `${SITE}:443`, authorization)).status).toBe('HTTP/1.1 502 Bad Gateway')
     expect(ordinary).toEqual([`https://${SITE}/`])
-    expect(routed).toEqual([])
   })
 
   it('refuses with the word that says the system could not be asked, and sends nothing, where the question is not answered', async () => {

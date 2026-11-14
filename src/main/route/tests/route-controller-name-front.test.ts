@@ -30,7 +30,6 @@ function setup (options: { nameFront?: boolean } = {}) {
     allContents: () => [],
     onContentsCreated: () => {},
     onLogin: (listener) => { logins.push(listener) },
-    sharedBypass: () => '',
     setAppProxy: async () => {},
     ...(options.nameFront === false ? {} : { nameFront })
   })

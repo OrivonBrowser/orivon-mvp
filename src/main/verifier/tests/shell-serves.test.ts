@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { Session } from 'electron'
 import type { ShellServes } from '../../../protocols/verifier-host/protocol.js'
@@ -6,6 +6,10 @@ import { registerAppOrigin, retireAppOrigin } from '../../../loader/electron/app
 import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { ownReadToken } from '../../../loader/fetch/own-read.js'
 import { announceServed, hostShell, isHandedToShell, isRelayable, noteServesApplied, relayHandlerFor, relayableOrigins, serveShell, servedKnownToHost } from '../shell-serves.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // Which of the origins the shell serves the verifier's server may hand over: the hosts it answers, on its one port.
 

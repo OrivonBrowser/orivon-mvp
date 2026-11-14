@@ -6,7 +6,7 @@ import type { Socket } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import { ONION_NEEDS_TOR } from '../../../../broker/route/onion.js'
 import type { NamePath } from '../../../../protocols/name-router.js'
-import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from '../../front.js'
+import { FrontRefusal } from '../../front.js'
 import type { FrontTarget } from '../../front.js'
 import { RelayRefusal } from '../../name-relay/relay-failures.js'
 import type { RefusalWord } from '../../name-relay/relay-failures.js'
@@ -15,7 +15,6 @@ import type { BridgeCounting } from '../bridge-opener.js'
 
 const INTEGRATION_HOST = 'site.orv'
 const ORDINARY_HOST = 'shop.example'
-const SERVED_HOST = 'served.mapped'
 
 function targetOf (host: string, port = 443, url?: string): FrontTarget {
   return { host, port, url: url ?? `https://${host.includes(':') ? `[${host}]` : host}${port === 443 ? '' : `:${String(port)}`}/`, signal: new AbortController().signal }
@@ -34,7 +33,6 @@ function rig (options: { ordinary?: (target: FrontTarget) => Promise<Socket>, in
   }
   const open = createBridgeOpener({
     pathOf: (host): NamePath => host.endsWith('.orv') || host.endsWith('.onion') ? 'integration' : 'engine',
-    held: (host) => host.endsWith('.mapped'),
     integration: async (target) => { calls.push({ road: 'integration', host: target.host }); return await (options.integration ?? (async () => SOCKET))(target) },
     ordinary: async (target) => { calls.push({ road: 'ordinary', host: target.host }); return await (options.ordinary ?? (async () => SOCKET))(target) },
     onSignIn: () => { signedIn.push(signedIn.length) },
@@ -85,14 +83,6 @@ describe('the road a bridge gives each host', () => {
     expect(refusal.reason).toBe(ONION_NEEDS_TOR)
     expect(calls).toEqual([])
     expect(counted).toEqual(['refused refused'])
-  })
-
-  it('refuses a name Orivon opens itself that no row puts on the integration path, so that it is never sent to the computer\'s proxy', async () => {
-    const { open, calls } = rig()
-    const refusal = await refusalOf(open(targetOf(SERVED_HOST)))
-    expect(refusal.status).toBe(403)
-    expect(refusal.reason).toBe(ROUTED_NAME_NOT_CARRIED)
-    expect(calls).toEqual([])
   })
 
   it('refuses a target whose URL names no host', async () => {

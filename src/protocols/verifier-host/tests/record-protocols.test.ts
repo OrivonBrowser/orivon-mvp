@@ -11,6 +11,7 @@ import { startProtocols } from '../protocols.js'
 import { startHost } from '../service.js'
 import type { HostDeps, RunningHost } from '../service.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
+import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const PUBLIC = '93.184.216.34'
 const running: RunningHost[] = []
@@ -19,7 +20,7 @@ afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 const order = (http: 'on' | 'off') => setMode(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'), 'http', http)
 
 function config (fixtures: NonNullable<HostConfig['fixtures']>, overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures, loadOrder: order('on'), ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: ['https://gateway.test'], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: [], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures, loadOrder: order('on'), ...overrides }
 }
 
 const html = (title: string): Response => new Response(`<h1>${title}</h1>`, { headers: { 'content-type': 'text/html', 'content-length': String(title.length + 9) } })

@@ -1,9 +1,8 @@
 // The lookup of a site's address through the proxy that will carry the connection, against sessions that act as Chromium's do.
 
 import * as dns from '@dnsquery/dns-packet'
-import { describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
-import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 import { hasOwnProxy } from '../../own-proxy.js'
 import { LookupRefusal, createProxiedLookup, providerFor } from '../proxied-lookup.js'
 import type { LookupAnswer, LookupSession, LookupWord, ProxiedLookupOptions, ProxyEntry } from '../proxied-lookup.js'
@@ -93,20 +92,22 @@ const refusalWord = async (work: Promise<LookupAnswer>): Promise<LookupWord | un
 
 const SITE = { 'site.test': { a: ['192.0.2.1', '192.0.2.2'], aaaa: ['2001:db8::1'] } }
 
+afterEach(() => { routeNothing() })
+
 describe('what is looked up, and in which order', () => {
-  it('refuses a name under a namespace a resolver claims and Chromium was not told about, as a routed one is', async () => {
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+  it('refuses a name under a domain a resolver was installed for, as it does any name on the integration path', async () => {
+    routeDomains('orv')
     try {
       const { lookup, made, sent, calls } = lookupWith(SITE)
       for (const name of ['id.orv', 'Id.ORV.']) expect(await refusalWord(lookup(name, http))).toBe('refused')
       expect({ made, sent, resolved: calls.resolved }).toEqual({ made: [], sent: [], resolved: [] })
     } finally {
-      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+      routeNothing()
     }
   })
 
-  it('looks a claimed name up when the caller says the name chain sent it to the engine, and still refuses it for any other caller', async () => {
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
+  it('looks a name on the integration path up when the caller says the name chain sent it to the engine, and still refuses it for any other caller', async () => {
+    routeDomains('orv')
     try {
       const { lookup, made } = lookupWith({ 'id.orv': { a: ['192.0.2.9'] } })
       expect(await refusalWord(lookup('id.orv', http))).toBe('refused')
@@ -115,11 +116,12 @@ describe('what is looked up, and in which order', () => {
       expect(answer.addresses).toEqual(['192.0.2.9'])
       expect(made).not.toEqual([])
     } finally {
-      BUILTIN_ADDRESSES.claimNamespaces(undefined)
+      routeNothing()
     }
   })
 
   it('refuses a routed name and an onion name before any session, any resolver or any request', async () => {
+    routeDomains('eth')
     const { lookup, made, sent, calls } = lookupWith(SITE)
     for (const name of ['site.eth', 'Site.ETH.', 'x.ipfs.orivon', 'hidden.onion', 'hidden.onion.']) {
       expect(await refusalWord(lookup(name, http))).toBe('refused')

@@ -4,15 +4,19 @@ import { trackProxySet } from '../proxy-answers.js'
 import { forgetSystemSettings, systemSettingsAre } from './mirror-status.test-helpers.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import {
-  createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NEEDS_SIGN_IN, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, proxyWouldCarry,
-  refuseWhenProxySees, refusesPlain, refusingProxiedNames, routedBypassRules, setBridgeAnswer, setNameFrontAnswer, verifierNameFilter, verifierNameGuard
+  createRefusalNotes, guardOfSession, namesVerifierHost, noteRefusal, PLAIN_NAME_REFUSED, PROXY_NEEDS_SIGN_IN, PROXY_NOT_KNOWN, PROXY_WOULD_SEE_NAME, refusalOfAnswer,
+  refuseWhenProxySees, refusesPlain, refusingProxiedNames, setBridgeAnswer, setNameFrontAnswer, verifierNameFilter, verifierNameGuard
 } from '../verifier-name-guard.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import type { NameRefusal } from '../verifier-name-guard.js'
 
-beforeEach(() => { systemSettingsAre() })
-afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); forgetSystemSettings() })
+beforeEach(() => { systemSettingsAre(); routeDomains('eth') })
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); forgetSystemSettings(); routeNothing() })
 
 const none = (): boolean => false
+
+/** Whether the guard refuses `answer` as the answer for a name on the integration path that is no developer name. */
+const proxyWouldCarry = (answer: string): boolean => refusalOfAnswer(answer, 'name.eth', none) !== undefined
 
 describe('which requests name a host the verifier serves', () => {
   it('takes a name under a protocol\'s suffix, in any scheme a proxy can carry, with or without the root dot', () => {
@@ -29,20 +33,23 @@ describe('which requests name a host the verifier serves', () => {
     for (const url of ['https://eth./', 'https://vitalik.eth.example.com./', 'https://example.com./']) expect(namesVerifierHost(url), url).toBe(false)
   })
 
-  it('lists, for a proxy\'s bypass rules, each suffix with and without the root dot, which a rule for the one does not match', () => {
-    expect(routedBypassRules()).toEqual(['*.eth', '*.eth.', '*.orivon', '*.orivon.'])
-  })
-
   it('hands Electron every request of a scheme a proxy can carry, whatever its host, and leaves the host to the predicate above, so no number of trailing dots depends on a pattern', () => {
     expect(verifierNameFilter().urls).toEqual(['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'])
   })
 })
 
-describe('whether a proxy would carry a request', () => {
-  it('does for every answer but exactly DIRECT', () => {
-    expect(proxyWouldCarry('DIRECT')).toBe(false)
-    expect(proxyWouldCarry(' DIRECT ')).toBe(false)
-    for (const answer of ['PROXY 127.0.0.1:3128', 'SOCKS5 127.0.0.1:9050', 'HTTPS proxy.test:443', 'PROXY p:1; DIRECT', 'DIRECT; PROXY p:1', '', 'direct']) expect(proxyWouldCarry(answer), answer).toBe(true)
+describe('what the guard makes of a session\'s answer for a name on the integration path', () => {
+  it('refuses every answer when no listener of Orivon\'s own is set: exactly DIRECT is a lookup on this computer, and any other is a proxy that would see the name', () => {
+    for (const answer of ['DIRECT', ' DIRECT ']) expect(refusalOfAnswer(answer, 'name.eth', none), answer).toEqual({ kind: 'unsure' })
+    for (const answer of ['PROXY 127.0.0.1:3128', 'SOCKS5 127.0.0.1:9050', 'HTTPS proxy.test:443', 'PROXY p:1; DIRECT', 'DIRECT; PROXY p:1', '', 'direct']) expect(refusalOfAnswer(answer, 'name.eth', none), answer).toMatchObject({ kind: 'would-see' })
+  })
+
+  it('accepts DIRECT only for a developer name, which a resolver rule answers on this computer, in either spelling of the root dot', () => {
+    const developer = (host: string): boolean => host === 'clipboardprobe.eth'
+    expect(refusalOfAnswer('DIRECT', 'clipboardprobe.eth', developer)).toBeUndefined()
+    expect(refusalOfAnswer('DIRECT', 'clipboardprobe.eth.', developer)).toBeUndefined()
+    expect(refusalOfAnswer('DIRECT', 'other.eth', developer)).toEqual({ kind: 'unsure' })
+    expect(refusalOfAnswer('PROXY p:1', 'clipboardprobe.eth', developer)).toMatchObject({ kind: 'would-see' })
   })
 })
 
@@ -54,7 +61,7 @@ describe('a name the name front carries', () => {
     setNameFrontAnswer(() => FRONT)
     expect(proxyWouldCarry(FRONT)).toBe(false)
     expect(proxyWouldCarry(` ${FRONT} `)).toBe(false)
-    expect(proxyWouldCarry('DIRECT')).toBe(false)
+    expect(refusalOfAnswer('DIRECT', 'name.eth', none), 'DIRECT stays a lookup on this computer').toEqual({ kind: 'unsure' })
   })
 
   it('still is for every other answer: the front\'s with a fallback after it, another port, another address, a list', () => {
@@ -100,14 +107,25 @@ describe('which requests are never sent whatever the proxy says', () => {
 })
 
 describe('the guard of a session', () => {
+  const FRONT = 'PROXY 127.0.0.1:4321'
   const quiet = (): void => {}
   const details = (url: string, resourceType = 'mainFrame', webContentsId = 3): { url: string, resourceType: string, webContentsId: number } => ({ url, resourceType, webContentsId })
+  afterEach(() => { setNameFrontAnswer(undefined) })
 
-  it('lets a request go when the session\'s proxy is DIRECT', async () => {
+  it('lets a request go when the session\'s proxy is the name front\'s, which opens the name through the router', async () => {
+    setNameFrontAnswer(() => FRONT)
     const note = vi.fn()
-    const handler = verifierNameGuard({ followsSystem: () => true, ask: async () => 'DIRECT', allowsPlain: none, note })
+    const handler = verifierNameGuard({ followsSystem: () => true, ask: async () => FRONT, allowsPlain: none, note })
     expect(await handler(details('https://name.eth/'), {})).toEqual({})
     expect(note).not.toHaveBeenCalled()
+  })
+
+  it('cancels a request when the session\'s proxy is DIRECT, a lookup on this computer, and says it could not tell', async () => {
+    const note = vi.fn()
+    const handler = verifierNameGuard({ followsSystem: () => true, ask: async () => 'DIRECT', allowsPlain: none, note })
+    expect(await handler(details('https://name.eth/', 'mainFrame', 8), {})).toEqual({ cancel: true })
+    expect(loadRefusals.claims(8, 'https://name.eth/')).toBe('unsure')
+    expect(note).toHaveBeenCalledExactlyOnceWith('https://name.eth/', { kind: 'unsure' })
   })
 
   it('cancels a request when the proxy would carry it, and remembers a main-frame load so the sheet can say why', async () => {
@@ -293,6 +311,9 @@ describe('the line in the log', () => {
 })
 
 describe('a request Orivon makes itself', () => {
+  const FRONT = 'PROXY 127.0.0.1:4321'
+  afterEach(() => { setNameFrontAnswer(undefined) })
+
   it('is refused with the words of the sheet when the session\'s proxy would carry it', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const session = { resolveProxy: vi.fn(async () => 'PROXY p:1') }
@@ -306,9 +327,13 @@ describe('a request Orivon makes itself', () => {
     expect(carried.resolveProxy).toHaveBeenCalledTimes(2)
   })
 
-  it('goes on when the session sends the name to the verifier, and asks nothing for any other host', async () => {
+  it('goes on when the session sends the name to the name front, refuses DIRECT as a lookup it cannot tell, and asks nothing for any other host', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    setNameFrontAnswer(() => FRONT)
+    const fronted = { resolveProxy: vi.fn(async () => FRONT) }
+    await expect(refuseWhenProxySees(fronted, 'https://app.eth/', none)).resolves.toBeUndefined()
     const direct = { resolveProxy: vi.fn(async () => 'DIRECT') }
-    await expect(refuseWhenProxySees(direct, 'https://app.eth/', none)).resolves.toBeUndefined()
+    await expect(refuseWhenProxySees(direct, 'https://app.eth/', none)).rejects.toThrow(PROXY_NOT_KNOWN)
     const other = { resolveProxy: vi.fn(async () => 'PROXY p:1') }
     await expect(refuseWhenProxySees(other, 'https://example.com/', none)).resolves.toBeUndefined()
     expect(other.resolveProxy).not.toHaveBeenCalled()
@@ -316,7 +341,8 @@ describe('a request Orivon makes itself', () => {
 
   it('is refused when the session cannot say, with words that say so, and asks again next time', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const session = { resolveProxy: vi.fn<(url: string) => Promise<string>>().mockRejectedValueOnce(new Error('gone')).mockResolvedValue('DIRECT') }
+    setNameFrontAnswer(() => FRONT)
+    const session = { resolveProxy: vi.fn<(url: string) => Promise<string>>().mockRejectedValueOnce(new Error('gone')).mockResolvedValue(FRONT) }
     await expect(refuseWhenProxySees(session, 'https://reset.eth/', none)).rejects.toThrow(PROXY_NOT_KNOWN)
     await expect(refuseWhenProxySees(session, 'https://reset.eth/', none)).resolves.toBeUndefined()
     session.resolveProxy.mockResolvedValue('PROXY p:1')
@@ -334,7 +360,8 @@ describe('a request Orivon makes itself', () => {
   it('waits for a change of the session\'s proxy to end, and is refused when it does not end', async () => {
     vi.useFakeTimers()
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const session = { resolveProxy: vi.fn(async () => 'DIRECT') }
+    setNameFrontAnswer(() => FRONT)
+    const session = { resolveProxy: vi.fn(async () => FRONT) }
     let end: () => void = () => {}
     const change = trackProxySet(session, async () => { await new Promise<void>((done) => { end = done }) })
     const refused = expect(refuseWhenProxySees(session, 'https://waits.eth/', none)).rejects.toThrow(PROXY_NOT_KNOWN)
@@ -352,13 +379,17 @@ describe('a request Orivon makes itself', () => {
     const proxied = refusingProxiedNames({ resolveProxy: async () => 'PROXY p:1' }, send)
     await expect(proxied('https://wrapped.eth/')).rejects.toThrow(PROXY_WOULD_SEE_NAME)
     expect(send).not.toHaveBeenCalled()
-    await expect(refusingProxiedNames({ resolveProxy: async () => 'DIRECT' }, send)('https://wrapped.eth/')).resolves.toBeInstanceOf(Response)
+    setNameFrontAnswer(() => FRONT)
+    await expect(refusingProxiedNames({ resolveProxy: async () => FRONT }, send)('https://wrapped.eth/')).resolves.toBeInstanceOf(Response)
     expect(send).toHaveBeenCalledTimes(1)
   })
 })
 
 describe('the guard of a session on the system\'s config while the system\'s settings run code', () => {
+  const FRONT = 'PROXY 127.0.0.1:4321'
   const quiet = (): void => {}
+  beforeEach(() => { setNameFrontAnswer(() => FRONT) })
+  afterEach(() => { setNameFrontAnswer(undefined) })
   const details = (url: string, resourceType = 'mainFrame', webContentsId = 21): { url: string, resourceType: string, webContentsId: number } => ({ url, resourceType, webContentsId })
 
   it('cancels a name without asking the session, and remembers a main-frame load so the sheet says Orivon could not tell', async () => {
@@ -383,7 +414,7 @@ describe('the guard of a session on the system\'s config while the system\'s set
   })
 
   it('asks the session as it always did when what it holds runs none of the system\'s code', async () => {
-    const ask = vi.fn(async () => 'DIRECT')
+    const ask = vi.fn(async () => FRONT)
     const handler = verifierNameGuard({ followsSystem: () => true, runsSystemCode: () => false, ask, allowsPlain: none, note: quiet })
     expect(await handler(details('https://copied.eth/'), {})).toEqual({})
     expect(ask).toHaveBeenCalledExactlyOnceWith('https://copied.eth/')
@@ -403,7 +434,7 @@ describe('the guard of a session on the system\'s config while the system\'s set
   it('judges the session as it is after a change of its proxy ended: a copy taken meanwhile is asked, the system\'s config entered meanwhile is not', async () => {
     let code = true
     let end: () => void = () => {}
-    const ask = vi.fn(async () => 'DIRECT')
+    const ask = vi.fn(async () => FRONT)
     const handler = verifierNameGuard({ followsSystem: () => true, runsSystemCode: () => code, ask, allowsPlain: none, note: quiet, settled: async () => { await new Promise<void>((done) => { end = done }) } })
     const taken = handler(details('https://moving.eth/'), {})
     await Promise.resolve()
@@ -431,13 +462,16 @@ describe('the guard of a session on the system\'s config while the system\'s set
 
 /** The settings the mirror can find, and what the guard of a session on the system's config does with each, with a session that records every question it is asked. */
 describe('what the guard does with each thing the mirror can find', () => {
+  const FRONT = 'PROXY 127.0.0.1:4321'
+  beforeEach(() => { setNameFrontAnswer(() => FRONT) })
+  afterEach(() => { setNameFrontAnswer(undefined) })
   const COPY = { mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128', proxyBypassRules: '*.eth;*.eth.' }
   const SYSTEM = { mode: 'system' }
   const NAME = 'https://fixture.eth/'
   const details = { url: NAME, resourceType: 'script' }
 
   /** A session that answers `answer` and records the URLs it was asked about, set to `config` the way the controller sets it (none: never set). */
-  async function sessionOn (config: Record<string, string> | undefined, answer = 'DIRECT') {
+  async function sessionOn (config: Record<string, string> | undefined, answer = FRONT) {
     const session = { resolveProxy: vi.fn<(url: string) => Promise<string>>(async () => answer) }
     if (config !== undefined) await trackProxySet(session, async () => {}, 1_000, config)
     return session
@@ -471,7 +505,7 @@ describe('what the guard does with each thing the mirror can find', () => {
       systemSettingsAre(found)
       const session = await sessionOn(config)
       const handler = verifierNameGuard(guardOfSession(session, () => undefined, none))
-      expect(await handler(details, {}), 'and the request goes out only when asked and DIRECT').toEqual(asked ? {} : { cancel: true })
+      expect(await handler(details, {}), 'and the request goes out only when asked and the answer is the name front\'s').toEqual(asked ? {} : { cancel: true })
       if (asked) expect(session.resolveProxy).toHaveBeenCalledExactlyOnceWith(NAME)
       else expect(session.resolveProxy).not.toHaveBeenCalled()
       // The request Orivon makes itself is judged the same.

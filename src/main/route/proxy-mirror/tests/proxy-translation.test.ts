@@ -65,7 +65,7 @@ describe('the bypass rules a composed script carries', () => {
   describe.each(rows)('%j', (rule, measured) => {
     const expected = measured.replace(/ /g, '')
     it('sends the hosts Chromium sends direct, and only those, whatever the form of the URL', () => {
-      const { answer } = runComposed(manual(FIXED, [rule]), routing({ integration: [], launchHeld: [] }))
+      const { answer } = runComposed(manual(FIXED, [rule]), routing({ integration: [] }))
       const got: string[] = []
       const wanted: string[] = []
       BYPASS_HOSTS.forEach((host, at) => {
@@ -81,12 +81,12 @@ describe('the bypass rules a composed script carries', () => {
   })
 
   it.each(BYPASS_EXTRAS.filter(([rule]) => !BYPASS_REFUSED.has(rule)))('%j on its own URLs', (rule, urls, measured) => {
-    const { answer } = runComposed(manual(FIXED, [rule]), routing({ integration: [], launchHeld: [] }))
+    const { answer } = runComposed(manual(FIXED, [rule]), routing({ integration: [] }))
     expect(urls.map((url) => SCRIPT_ANSWER(answer(url, pacHost(url)))).join('')).toBe(measured)
   })
 
   it('reads several entries, cut at a comma or a semicolon, and a rule with a scheme only for that scheme', () => {
-    const { answer } = runComposed(manual(FIXED, ['bar.com', 'http://*.foo.com,10.0.0.0/8']), routing({ integration: [], launchHeld: [] }))
+    const { answer } = runComposed(manual(FIXED, ['bar.com', 'http://*.foo.com,10.0.0.0/8']), routing({ integration: [] }))
     expect(answer('http://bar.com/')).toBe('DIRECT')
     expect(answer('https://x.foo.com/')).toBe('PROXY foo:80')
     expect(answer('http://x.foo.com/')).toBe('DIRECT')

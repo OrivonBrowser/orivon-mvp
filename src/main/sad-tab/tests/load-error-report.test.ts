@@ -1,10 +1,14 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { isOrivonAddress, loadErrorProblem, mayBeOrivonsFailure } from '../load-error-report.js'
 import { isTunnelRefusal, isWorded, loadErrorText } from '../load-error-text.js'
 import type { LoadRefusal } from '../../route/load-refusals.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
-const fails = (code: number, url: string, refusal?: LoadRefusal, held?: string): boolean => mayBeOrivonsFailure({ code, url, refusal, held })
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+
+const fails = (code: number, url: string, refusal?: LoadRefusal): boolean => mayBeOrivonsFailure({ code, url, refusal })
 
 describe('which load failures may be Orivon\'s', () => {
   it('leaves an ordinary unreachable web site to the site, for every code the sheet has words for', () => {
@@ -52,12 +56,6 @@ describe('which load failures may be Orivon\'s', () => {
       expect(fails(-20, 'https://vitalik.eth/', refusal), refusal).toBe(false)
       expect(fails(-999, 'https://vitalik.eth/', refusal), refusal).toBe(false)
     }
-  })
-
-  it('stays out of a load held for a namespace that opens after a restart, which the sheet explains as a wait', () => {
-    expect(fails(-20, 'https://id.orv/', undefined, '.orv')).toBe(false)
-    expect(fails(-999, 'https://id.orv/', undefined, '.orv')).toBe(false)
-    expect(fails(-999, 'https://id.orv/'), 'the same code with no hold is a failure that may be Orivon\'s').toBe(true)
   })
 
   it('tells an address of Orivon\'s from a web site\'s', () => {

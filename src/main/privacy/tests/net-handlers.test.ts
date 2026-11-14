@@ -1,9 +1,13 @@
 import type { CallbackResponse, OnBeforeRequestListenerDetails, OnBeforeSendHeadersListenerDetails, OnHeadersReceivedListenerDetails, WebContents } from 'electron'
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createUpgradeTracker } from '../https-fallback.js'
 import { createHttpsExemptions } from '../https-state.js'
 import { createNetHandlers } from '../net-handlers.js'
 import type { NetSettings } from '../net-handlers.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 type Values = Record<string, string | boolean>
 const DEFAULTS: Values = { 'privacy.cookies': 'all', 'privacy.doNotTrack': false, 'privacy.httpsOnly': false }

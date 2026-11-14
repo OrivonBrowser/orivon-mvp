@@ -5,7 +5,7 @@
 import dns from 'node:dns'
 import { connect as netConnect } from 'node:net'
 import type { Socket } from 'node:net'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { NameOutcome } from '../../../protocols/name-outcome.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import type { TunnelKind } from '../../route/route-state.js'
@@ -14,6 +14,10 @@ import { createFrontCounts } from '../../route/integration-counts.js'
 import { closeAll, keep, readBytes, startConnectProxy, startEcho } from '../../route/name-relay/tests/upstream-fixtures.test-helpers.js'
 import { startNameFront } from '../name-front.js'
 import type { NameFront } from '../name-front.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const PUBLIC = '93.184.216.34'
 const fronts: NameFront[] = []
@@ -152,12 +156,18 @@ describe('a name the chain sends to the engine', () => {
   })
 
   it('goes straight when the system says DIRECT, through this computer\'s own resolver, and only to an address a name may reach', async () => {
+    const echo = await startEcho()
     const spy = watchDns()
-    const { front, directAsked } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '10.0.0.5', '169.254.169.254'] })
+    const { front, directAsked } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['127.0.0.1', '10.0.0.5', '169.254.169.254'], verifier: echo.port })
     const { status } = await connectThrough(front, 'shop.orv:443')
-    expect(status).toMatch(/^HTTP\/1\.1 502 /)
+    expect(status, 'the verifier\'s own listener answers where no address a name may reach was found').toBe('HTTP/1.1 200 Connection Established')
     expect(directAsked).toEqual(['shop.orv'])
     expect(askedAbout(spy)).not.toContain('shop.orv')
+  })
+
+  it('is refused where the verifier listens for no port, since a name no lookup found is its to word and nothing else may answer it', async () => {
+    const { front } = await rig({ outcome: { kind: 'engine' }, answer: 'DIRECT', direct: ['10.0.0.5'] })
+    expect((await connectThrough(front, 'shop.orv:443')).status).toBe('HTTP/1.1 403 Forbidden')
   })
 
   it('is asked of the computer\'s setting about the name, and never about an address, whatever the setting says of addresses', async () => {

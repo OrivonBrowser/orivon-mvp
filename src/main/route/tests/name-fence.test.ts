@@ -1,10 +1,7 @@
 // What a session that follows the computer holds back, in every window the review of the composed script listed: a name on the integration
-// path that the launch does not map is held unless the script the session was last set to sends it to the name front.
+// path is held unless the script the session was last set to sends it to the name front.
 
 import { describe, expect, it } from 'vitest'
-import { ProtocolAddresses } from '../../../protocols/address.js'
-import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
-import { installedNamesDescriptor } from '../../../protocols/installed-names.js'
 import { NameRouter } from '../../../protocols/name-router.js'
 import type { NameGroup, NameRow } from '../../../protocols/name-router.js'
 import { createNameFence } from '../name-fence.js'
@@ -18,10 +15,10 @@ const integration = (id: string): NameRow => ({ kind: 'integration', id, state: 
 const ENGINE: NameRow = { kind: 'engine', id: 'chromium', state: 'on' }
 const group = (key: string, rows: readonly NameRow[]): NameGroup => ({ key, rows })
 
-/** The hosts of each kind: a name the launch maps, one claimed since launch, and one no group names (every other name, when `*` is above the engine). */
-const MAPPED = 'vitalik.eth'
-const LAUNCH_MAPPED = 'site.mapped'
-const PENDING = 'site.pending'
+/** The hosts of each kind: a name under a group of its own, one under a group that came later, and one no group names (every other name, when `*` is above the engine). */
+const NAMED = 'vitalik.eth'
+const FIXTURE = 'site.fixturens'
+const LATER = 'site.later'
 const OTHER = 'shop.anything'
 const DEVELOPER = 'clipboardprobe.eth'
 
@@ -41,13 +38,10 @@ interface World {
 
 function world (otherOnFront = true, developerHosts: readonly string[] = []): World {
   const router = new NameRouter()
-  const table = new ProtocolAddresses(BUILTIN_PROTOCOLS)
-  table.mapNamespaces(installedNamesDescriptor(['.mapped']))
-  table.claimNamespaces(installedNamesDescriptor(['.mapped', '.pending']))
-  const rows = [group('eth', [integration('ens')]), group('mapped', [integration('m')]), group('pending', [integration('p')])]
+  const rows = [group('eth', [integration('ens')]), group('fixturens', [integration('f')]), group('later', [integration('l')])]
   router.setGroups(otherOnFront ? [...rows, group('*', [integration('any'), ENGINE])] : rows)
   const composer = createNameComposer()
-  const routing = createNameFeed({ router, frontPort: () => 4321, launchSuffixes: () => table.routedSuffixes(), developerHosts: () => developerHosts })
+  const routing = createNameFeed({ router, frontPort: () => 4321, developerHosts: () => developerHosts })
   const tunnelled = new Set<object>()
   const bridges = new WeakSet<object>()
   const signIn = { on: false }
@@ -62,7 +56,7 @@ function world (otherOnFront = true, developerHosts: readonly string[] = []): Wo
     return made
   }
   return {
-    fence: createNameFence({ pathOf: (host) => router.pathOf(host), table, tunnelOf: (target) => tunnelled.has(target) ? 'socks5' : undefined, routingOf: composer.routingOf, isBridge: (config) => bridges.has(config), signedIn: () => signIn.on }),
+    fence: createNameFence({ pathOf: (host) => router.pathOf(host), developerHost: (host) => developerHosts.includes(host.toLowerCase()), tunnelOf: (target) => tunnelled.has(target) ? 'socks5' : undefined, routingOf: composer.routingOf, isBridge: (config) => bridges.has(config), signedIn: () => signIn.on }),
     composedSession: async () => await session(compose()),
     router, session, compose, tunnelled, bridges, signIn
   }
@@ -70,35 +64,32 @@ function world (otherOnFront = true, developerHosts: readonly string[] = []): Wo
 
 describe('what a session that follows the computer holds back', () => {
   describe('a session on the script that sends the names to the front', () => {
-    it('carries a name no group names, and holds a name under a namespace claimed since launch whatever script the session runs', async () => {
+    it.each([NAMED, FIXTURE, LATER, OTHER, 'x.orivon'])('carries %s, which the script sends to the name front', async (host) => {
       const w = world()
-      const target = await w.composedSession()
-      expect(w.fence(target, OTHER)).toBeUndefined()
-      expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
+      expect(w.fence(await w.composedSession(), host)).toBeUndefined()
     })
 
-    it.each([MAPPED, LAUNCH_MAPPED, 'x.orivon', 'localhost', '10.0.0.1', '[::1]', 'a.0x7f', 'intranet'])('leaves %s to the verifier-name guard or to the computer: never held here', async (host) => {
+    it.each(['localhost', '10.0.0.1', '[::1]', 'a.0x7f', 'intranet'])('leaves %s to the computer: a single label and an address are on no path the router decides', async (host) => {
       const w = world()
       expect(w.fence(await w.composedSession(), host)).toBeUndefined()
       expect(w.fence(await w.session({ mode: 'system' }), host)).toBeUndefined()
     })
 
-    it('leaves a developer host, which the script answers DIRECT for the launch rules to carry, and its root-dot spelling, which the front refuses, to the verifier-name guard', async () => {
+    it('leaves a developer host, which the script answers DIRECT for the launch rules to carry, to the verifier-name guard in every session, and carries its root-dot spelling, which the front refuses', async () => {
       const w = world(true, [DEVELOPER])
       const target = await w.composedSession()
       expect(w.fence(target, DEVELOPER)).toBeUndefined()
+      expect(w.fence(await w.session({ mode: 'system' }), DEVELOPER)).toBeUndefined()
       expect(w.fence(target, `${DEVELOPER}.`)).toBeUndefined()
     })
   })
 
   describe('startup, before the first pass has applied a script', () => {
-    it('holds every name on the integration path the launch does not map in a session still on the system\'s config, and leaves the launch names alone', async () => {
+    it('holds every name on the integration path in a session still on the system\'s config, a name under a group of its own as well as every other name', async () => {
       const w = world()
       for (const config of [{ mode: 'system' } as SystemProxyConfig, { mode: 'direct' } as SystemProxyConfig]) {
         const target = await w.session(config)
-        expect(w.fence(target, OTHER), 'every other name').toEqual({ kind: 'uncarried' })
-        expect(w.fence(target, PENDING), 'a claimed one').toEqual({ kind: 'pending', namespace: '.pending' })
-        expect(w.fence(target, MAPPED), 'a launch name').toBeUndefined()
+        for (const host of [OTHER, NAMED, FIXTURE, 'x.orivon']) expect(w.fence(target, host), host).toEqual({ kind: 'uncarried' })
       }
     })
 
@@ -106,7 +97,7 @@ describe('what a session that follows the computer holds back', () => {
       const w = world()
       const target = await w.session(undefined)
       expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
-      expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
+      expect(w.fence(target, FIXTURE)).toEqual({ kind: 'uncarried' })
     })
   })
 
@@ -119,7 +110,7 @@ describe('what a session that follows the computer holds back', () => {
       const w = world()
       const target = await w.session(config)
       expect(w.fence(target, OTHER)).toEqual({ kind: 'uncarried' })
-      expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
+      expect(w.fence(target, FIXTURE)).toEqual({ kind: 'uncarried' })
     })
 
     it('holds in a session set to a copy of the composed config, since only the config the composer made says what it was made for', async () => {
@@ -132,14 +123,12 @@ describe('what a session that follows the computer holds back', () => {
   describe('a session on the bridge', () => {
     const BRIDGE = (): SystemProxyConfig => ({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:41000', proxyBypassRules: '<-loopback>' })
 
-    it('carries a name on the integration path, which the bridge hands to the name chain, and still holds a name under a namespace claimed since launch', async () => {
+    it('carries a name on the integration path, which the bridge hands to the name chain', async () => {
       const w = world()
       const config = BRIDGE()
       w.bridges.add(config)
       const target = await w.session(config)
-      expect(w.fence(target, OTHER)).toBeUndefined()
-      expect(w.fence(target, MAPPED)).toBeUndefined()
-      expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
+      for (const host of [OTHER, NAMED, FIXTURE]) expect(w.fence(target, host), host).toBeUndefined()
     })
 
     it('carries them in a session set to a bridge config of an earlier port, which fails when nothing listens there and sends nothing to the computer', async () => {
@@ -177,8 +166,7 @@ describe('what a session that follows the computer holds back', () => {
       w.signIn.on = true
       const target = await w.session({ mode: 'system' })
       expect(w.fence(target, OTHER)).toEqual({ kind: 'sign-in' })
-      expect(w.fence(target, PENDING), 'a claimed namespace is still the restart').toEqual({ kind: 'pending', namespace: '.pending' })
-      expect(w.fence(target, MAPPED), 'a launch name is the verifier-name guard\'s').toBeUndefined()
+      expect(w.fence(target, NAMED)).toEqual({ kind: 'sign-in' })
     })
 
     it('holds one in a session whose set is under way, and leaves a session on a composed script alone', async () => {
@@ -213,9 +201,9 @@ describe('what a session that follows the computer holds back', () => {
       const w = world(false)
       const old = await w.composedSession()
       expect(w.fence(old, 'x.newtld'), 'on the engine path').toBeUndefined()
-      w.router.setGroups([group('eth', [integration('ens')]), group('mapped', [integration('m')]), group('pending', [integration('p')]), group('newtld', [integration('n')])])
+      w.router.setGroups([group('eth', [integration('ens')]), group('fixturens', [integration('f')]), group('later', [integration('l')]), group('newtld', [integration('n')])])
       expect(w.fence(old, 'x.newtld'), 'the router moved and the session still runs the old script').toEqual({ kind: 'uncarried' })
-      expect(w.fence(old, PENDING), 'the old script already knows this one, and the namespace is still claimed since launch').toEqual({ kind: 'pending', namespace: '.pending' })
+      expect(w.fence(old, LATER), 'the old script already knows this one').toBeUndefined()
       expect(w.fence(await w.composedSession(), 'x.newtld'), 'once set to the new script').toBeUndefined()
     })
 
@@ -267,13 +255,11 @@ describe('what a session that follows the computer holds back', () => {
   })
 
   describe('a session on a tunnel', () => {
-    it('leaves a name on the integration path to its front, and holds a name under a claimed namespace the launch did not map as it always did', async () => {
+    it('leaves a name on the integration path to its front', async () => {
       const w = world()
       const target = await w.session({ mode: 'fixed_servers', proxyRules: 'http://127.0.0.1:9' })
       w.tunnelled.add(target)
-      expect(w.fence(target, OTHER)).toBeUndefined()
-      expect(w.fence(target, PENDING)).toEqual({ kind: 'pending', namespace: '.pending' })
-      expect(w.fence(target, MAPPED)).toBeUndefined()
+      for (const host of [OTHER, NAMED, FIXTURE]) expect(w.fence(target, host), host).toBeUndefined()
     })
   })
 
@@ -284,9 +270,10 @@ describe('what a session that follows the computer holds back', () => {
       expect(w.fence(await w.composedSession(), host)).toBeUndefined()
     })
 
-    it.each(['SITE.PENDING', 'site.pending.', 'site.pending..', 'a..pending', 'site.pending..x'])('is held for the restart in a session that holds no script: %s', async (host) => {
+    it.each(['SITE.FIXTURENS', 'site.fixturens.', 'site.fixturens..', 'a..fixturens', 'site.fixturens..x'])('is held in a session that holds no script, and carried in one on the script: %s', async (host) => {
       const w = world()
-      expect(w.fence(await w.session({ mode: 'system' }), host)).toEqual({ kind: 'pending', namespace: '.pending' })
+      expect(w.fence(await w.session({ mode: 'system' }), host)).toEqual({ kind: 'uncarried' })
+      expect(w.fence(await w.composedSession(), host)).toBeUndefined()
     })
   })
 })

@@ -19,9 +19,8 @@ const NAME = 'shop.foo'
 
 interface Rig {
   readonly broker: Broker
-  /** The URLs put to the session that follows the system's proxy settings, and to the one that holds the copy of them. */
+  /** The URLs put to the session that follows the system's proxy settings. */
   readonly ordinary: string[]
-  readonly copy: string[]
   /** The names Chromium's resolver was asked for. */
   readonly resolved: string[]
   /** What the route was handed: `connect host:port`, `resolve host`. */
@@ -32,11 +31,10 @@ interface Rig {
 
 async function rig (options: { routed: boolean }): Promise<Rig> {
   const ordinary: string[] = []
-  const copy: string[] = []
   const resolved: string[] = []
   const routed: string[] = []
   const dialled: string[] = []
-  setSystemProxyProbe(async (url) => { ordinary.push(url); return 'DIRECT' }, async (url) => { copy.push(url); return 'DIRECT' })
+  setSystemProxyProbe(async (url) => { ordinary.push(url); return 'DIRECT' })
   const resolvers = chromiumResolvers(async (host) => { resolved.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } })
   const provider: RouteProvider = {
     connect: async (host, port) => { routed.push(`connect ${host}:${String(port)}`); return new Socket() },
@@ -60,7 +58,7 @@ async function rig (options: { routed: boolean }): Promise<Rig> {
   broker.registerApp(APP, manifestWith({ net: { tcp: { connect: ['*:*'] }, https: { connect: ['*:*'] } } }))
   await broker.grant(APP, 'tcp.connect', ['*:*'])
   await broker.grant(APP, 'https.connect', ['*:*'])
-  return { broker, ordinary, copy, resolved, routed, dialled }
+  return { broker, ordinary, resolved, routed, dialled }
 }
 
 beforeEach(() => { NAME_ROUTER.setGroups([{ key: '.foo', rows: [{ kind: 'integration', id: 'resolver', state: 'revoked' }] }]) })
@@ -91,10 +89,10 @@ describe('an app that is not routed, asking for a name on the integration path o
     expect(dialled).toEqual(['93.184.216.34'])
   })
 
-  it('is put to neither the system proxy, nor the session that holds its copy, nor Chromium\'s resolver, whichever call names it', async () => {
-    const { broker, ordinary, copy, resolved } = await rig({ routed: false })
+  it('is put to neither the system proxy nor Chromium\'s resolver, whichever call names it', async () => {
+    const { broker, ordinary, resolved } = await rig({ routed: false })
     await askEverything(broker, NAME)
-    expect({ ordinary, copy, resolved }).toEqual({ ordinary: [], copy: [], resolved: [] })
+    expect({ ordinary, resolved }).toEqual({ ordinary: [], resolved: [] })
   })
 
   it('is refused by every call that names it, and never dialled', async () => {
@@ -104,9 +102,9 @@ describe('an app that is not routed, asking for a name on the integration path o
   })
 
   it('is judged a proxied destination by the loader\'s reach path, without the system being asked', async () => {
-    const { broker, ordinary, copy } = await rig({ routed: false })
+    const { broker, ordinary } = await rig({ routed: false })
     expect(await broker.app.reachBypassesProxy(APP, NAME, 443)).toBe(true)
-    expect({ ordinary, copy }).toEqual({ ordinary: [], copy: [] })
+    expect(ordinary).toEqual([])
   })
 })
 

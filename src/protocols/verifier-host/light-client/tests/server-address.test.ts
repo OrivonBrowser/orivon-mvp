@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../builtin.js'
-import { installedNamesDescriptor } from '../../../installed-names.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../../name-router.js'
 import { HOME_NETWORK_SUFFIXES } from '../../../reserved-names.js'
 import { isInternetHost, serverAddressProblem } from '../server-address.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const execution = (text: string): string | undefined => serverAddressProblem(text, 'execution')
 const beacon = (text: string): string | undefined => serverAddressProblem(text, 'beacon')
@@ -33,23 +35,6 @@ describe('serverAddressProblem: an address on the internet', () => {
     for (const text of ['https://169.254.169.254/', 'http://169.254.1.1:8545/', 'https://224.0.0.1/', 'https://0.0.0.0/', 'http://[fe80::1]:8545/', 'https://100.64.0.1/', 'http://[::ffff:7f00:1]:8545/']) {
       expect(execution(text), text).toMatch(/not an address on this computer, a home network or the internet/)
     }
-  })
-})
-
-describe('serverAddressProblem: a name under a namespace an installed resolver claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
-
-  it('is no server on the internet from the moment it is claimed, mapped at launch or not, and any other name again once it is released', () => {
-    expect(isInternetHost('rpc.orv')).toBe(true)
-    expect(execution('https://rpc.orv/')).toBeUndefined()
-
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
-    expect(isInternetHost('rpc.orv')).toBe(false)
-    expect(execution('https://rpc.orv/')).toMatch(/not a server on the internet/)
-    expect(execution('https://rpc.example.com/')).toBeUndefined()
-
-    BUILTIN_ADDRESSES.claimNamespaces(undefined)
-    expect(isInternetHost('rpc.orv')).toBe(true)
   })
 })
 

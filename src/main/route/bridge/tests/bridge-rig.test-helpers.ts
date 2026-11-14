@@ -49,8 +49,7 @@ export async function rig (options: { answer: string | ((url: string) => string)
     engineAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
     lookupDirect: async (host) => { directAsked.push(host); return options.direct ?? [] },
     onSignIn: () => { signedIn.push(signedIn.length) },
-    counts,
-    held: (host) => host.endsWith('.mapped')
+    counts
   })
   fronts.push(front)
   return { front, counts, signedIn, systemAsked, directAsked, chainAsked }

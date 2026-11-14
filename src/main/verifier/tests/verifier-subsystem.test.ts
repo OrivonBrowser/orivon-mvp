@@ -10,6 +10,9 @@ import { swarmChunkFile } from '../../../protocols/verifier-host/swarm-chunk-fil
 import { MAINNET_GENESIS_SECONDS, MAX_CHECKPOINT_AGE_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
+/** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
+const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
+
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 const MIN = 60_000
@@ -77,15 +80,16 @@ await loadSubsystemGraphOnce()
 
 const forks = (): FakeProcess[] => electron.forks as FakeProcess[]
 
-async function launch (now = SHIPPED_AT_MS + DAY_MS) {
+async function launch (now = SHIPPED_AT_MS + DAY_MS, ctx: object = {}) {
   vi.resetModules()
   vi.setSystemTime(now)
   const subsystem = await import('../verifier-subsystem.js')
+  await routeEth()
   const access = await import('../verifier-access.js')
   // The registry's rows of `.eth`, as the browser feeds the router: Orivon's ENS resolver above the engine, so a `.eth` name is on the integration path.
   const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
   NAME_ROUTER.setGroups([{ key: '.eth', rows: [{ kind: 'integration', id: 'builtin:ens', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
-  await subsystem.verifierSubsystem.afterReady?.({} as never)
+  await subsystem.verifierSubsystem.afterReady?.(ctx as never)
   subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false })
   const gate = registered.beforeRequest[0]
   if (gate === undefined) throw new Error('the listening gate was not registered')
@@ -448,6 +452,7 @@ describe('the verifier subsystem', () => {
     vi.resetModules()
     vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
     const subsystem = await import('../verifier-subsystem.js')
+    await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
     let enabled = true
     subsystem.configureVerifier({ lightClientEnabled: () => enabled, windows: () => tabs.open, servedFromCache: () => false })
@@ -460,6 +465,7 @@ describe('the verifier subsystem', () => {
     vi.resetModules()
     vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
     const subsystem = await import('../verifier-subsystem.js')
+    await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
     const started = (index: number): { config?: { lightClient?: unknown, lightClientOff?: string } } | undefined => (forks()[index]?.sent as Array<{ type: string, config?: { lightClient?: unknown, lightClientOff?: string } }>).find((message) => message.type === 'start')
     let enabled = true
@@ -483,6 +489,7 @@ describe('the verifier subsystem', () => {
     vi.resetModules()
     vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
     const subsystem = await import('../verifier-subsystem.js')
+    await routeEth()
     await subsystem.verifierSubsystem.afterReady?.({} as never)
     let swarmOn = true
     subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false, swarmNodeEnabled: () => swarmOn })
@@ -559,12 +566,15 @@ describe('the verifier subsystem', () => {
   })
 
   it('marks the requests of the tunnel profile\'s session as a tunnel-profile website\'s and strips the mark from every other session\'s', async () => {
-    await launch()
+    const ownRoad = { controller: { settled: async () => {}, askRouteOf: () => ({ route: undefined }) }, hub: { isRouted: () => false, front: async () => ({ port: 1, username: 'orivon', secret: 'secret' }), profileFor: () => undefined }, defaultKind: () => 'nym' }
+    await launch(undefined, { routes: ownRoad })
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
     announceWebsiteSession({} as never, 'nym')
     announceWebsiteSession({} as never, undefined)
     announceWebsiteSession({} as never, 'socks5')
     expect(registered.stamps).toHaveLength(4)
+    const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
+    NAME_ROUTER.record('a.eth', 'content', undefined)
     const stamped = await Promise.all(registered.stamps.map(async (stamp) => (await stamp({ url: 'https://a.eth/', resourceType: 'mainFrame', frame: undefined }, { requestHeaders: { 'X-Orivon-Route': 'nym', accept: '*/*' } })).requestHeaders))
     expect(stamped.map((headers) => headers['x-orivon-route'])).toEqual([undefined, 'nym', undefined, 'socks5'])
     expect(stamped.map((headers) => Object.keys(headers).filter((name) => name.toLowerCase() === 'x-orivon-route').length)).toEqual([0, 1, 0, 1])
@@ -585,6 +595,7 @@ describe('the verifier subsystem', () => {
       vi.resetModules()
       vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
       const subsystem = await import('../verifier-subsystem.js')
+      await routeEth()
       await subsystem.verifierSubsystem.afterReady?.({ routes: routes(profile, kind) } as never)
       subsystem.configureVerifier({ lightClientEnabled: () => true, windows: () => tabs.open, servedFromCache: () => false })
       const gate = registered.beforeRequest[0]

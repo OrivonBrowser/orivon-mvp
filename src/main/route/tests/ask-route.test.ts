@@ -77,8 +77,8 @@ describe('the route controller\'s answer', () => {
     const nym = fakeSession()
     const proxy = fakeSession()
 
-    await controller.prepareSite(NYM_PROFILE_ORIGIN, nym, '')
-    await controller.prepareSite(PROXY_PROFILE_ORIGIN, proxy, '')
+    await controller.prepareSite(NYM_PROFILE_ORIGIN, nym)
+    await controller.prepareSite(PROXY_PROFILE_ORIGIN, proxy)
 
     expect(controller.askRouteOf(nym)).toEqual({ route: 'nym' })
     expect(controller.askRouteOf(proxy)).toEqual({ route: 'socks5' })

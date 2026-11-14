@@ -1,5 +1,5 @@
-// A front with a provider and the `integration` option: a host on the integration path reaches the opener in place of the refusal a held
-// name gets, and every other held name keeps it. A front without the option (an app's, a temporary session's) refuses both.
+// A front with a provider and the `integration` option: a host on the integration path reaches the opener in place of the refusal it gets
+// otherwise, and every other host goes through the provider. A front without the option (an app's, a temporary session's) refuses a host on the path.
 
 import { createServer as createTcpServer, connect as netConnect } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
@@ -37,10 +37,9 @@ async function pausedTo (port: number): Promise<Socket> {
 
 const INTEGRATION_HOSTS = new Set(['site.eth', 'site.eth.', 'Site.ETH'])
 const pathOf = (host: string): NamePath => INTEGRATION_HOSTS.has(host) ? 'integration' : 'engine'
-const HELD = new Set(['site.eth', 'site.eth.', 'Site.ETH', 'held.test'])
 
 async function frontWith (extra: Partial<RouteFrontOptions>, provider: RouteProvider): Promise<RouteFront> {
-  const started = await startRouteFront({ provider: () => provider, held: (host) => HELD.has(host), pathOf, ...extra })
+  const started = await startRouteFront({ provider: () => provider, pathOf, ...extra })
   cleanups.push(async () => { await started.close() })
   return started
 }
@@ -85,22 +84,14 @@ describe('a front that carries hosts on the integration path', () => {
     expect(asked).toEqual([])
   })
 
-  it('refuses a held name that is not on the integration path as it always did, calling neither the option nor the provider', async () => {
-    const asked: string[] = []
-    let opened = 0
-    const f = await frontWith({ integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking(asked))
-    expect((await connectThrough(f, 'held.test:443')).status).toBe('HTTP/1.1 403 Forbidden')
-    expect({ opened, asked }).toEqual({ opened: 0, asked: [] })
-  })
-
-  it('refuses a host on the path, as a held name, when the front has no integration option', async () => {
+  it('refuses a host on the path when the front has no integration option', async () => {
     const asked: string[] = []
     const f = await frontWith({}, providerAsking(asked))
     expect((await connectThrough(f, 'site.eth:443')).status).toBe('HTTP/1.1 403 Forbidden')
     expect(asked).toEqual([])
   })
 
-  it('still sends a name that is neither held nor on the path through the provider', async () => {
+  it('still sends a name that is not on the path through the provider', async () => {
     const asked: string[] = []
     let opened = 0
     const f = await frontWith({ integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking(asked))
@@ -122,24 +113,24 @@ describe('a front that carries hosts on the integration path', () => {
 
   it('refuses the root-dot spelling of a name a protocol serves, in its own words, before the option is called', async () => {
     let opened = 0
-    const f = await frontWith({ pathOf: () => 'integration', held: () => true, integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking([]))
+    const f = await frontWith({ pathOf: () => 'integration', integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking([]))
     expect((await connectThrough(f, 'vitalik.eth.:443')).status).toBe('HTTP/1.1 403 Forbidden')
     expect(opened).toBe(0)
   })
 })
 
-// The launch table knows only what it mapped or claimed; a domain whose row was revoked, or any name once every other name has a chain, is on the path
-// and not in the table. A front that has no way to carry such a host still must not hand it to its route, whose far end would look the name up.
+// A domain whose row was revoked, or any name once every other name has a chain, is on the path and holds no row of its own. A front that has no way
+// to carry such a host still must not hand it to its route, whose far end would look the name up.
 describe('a front that cannot carry a host on the integration path', () => {
-  const NOT_HELD = 'shop.foo'
+  const UNROWED = 'shop.foo'
   const table = new NameRouter()
   table.setGroups([{ key: '.foo', rows: [{ kind: 'integration', id: 'resolver', state: 'revoked' }] }])
-  const ahead = { held: () => false, pathOf: (host: string): NamePath => table.pathOf(host) } as const
+  const ahead = { pathOf: (host: string): NamePath => table.pathOf(host) } as const
 
-  it('refuses it though the launch table holds nothing under its domain, and its route is never asked: an app\'s or a temporary session\'s front', async () => {
+  it('refuses it though no row of its own holds it, and its route is never asked: an app\'s or a temporary session\'s front', async () => {
     const asked: string[] = []
     const f = await frontWith(ahead, providerAsking(asked))
-    expect((await connectThrough(f, `${NOT_HELD}:443`)).status).toBe('HTTP/1.1 403 Forbidden')
+    expect((await connectThrough(f, `${UNROWED}:443`)).status).toBe('HTTP/1.1 403 Forbidden')
     expect((await connectThrough(f, `SHOP.FOO.:443`)).status).toBe('HTTP/1.1 403 Forbidden')
     expect(asked).toEqual([])
   })
@@ -148,7 +139,7 @@ describe('a front that cannot carry a host on the integration path', () => {
     const asked: string[] = []
     const f = await frontWith(ahead, providerAsking(asked))
     const response = await new Promise<string>((resolve, reject) => {
-      const socket = netConnect({ host: '127.0.0.1', port: f.port }, () => { socket.write(`GET http://${NOT_HELD}/ HTTP/1.1\r\nHost: ${NOT_HELD}\r\nProxy-Authorization: ${basic(f)}\r\nConnection: close\r\n\r\n`) })
+      const socket = netConnect({ host: '127.0.0.1', port: f.port }, () => { socket.write(`GET http://${UNROWED}/ HTTP/1.1\r\nHost: ${UNROWED}\r\nProxy-Authorization: ${basic(f)}\r\nConnection: close\r\n\r\n`) })
       let text = ''
       socket.on('data', (chunk: Buffer) => { text += chunk.toString() })
       socket.on('close', () => { resolve(text) })
@@ -169,7 +160,7 @@ describe('a front that cannot carry a host on the integration path', () => {
   it('leaves an onion name to the route though every name is on the path: the chain is never asked for a hidden service, and a tunnel that speaks to Tor still carries it', async () => {
     const asked: string[] = []
     let opened = 0
-    const everyName = { held: () => false, pathOf: (): NamePath => 'integration' } as const
+    const everyName = { pathOf: (): NamePath => 'integration' } as const
     const bare = await frontWith(everyName, providerAsking(asked))
     expect((await connectThrough(bare, 'abcdefghijklmnop.onion:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
     const withOption = await frontWith({ ...everyName, integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking(asked))

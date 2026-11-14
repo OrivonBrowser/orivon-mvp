@@ -60,7 +60,6 @@ function setup (options: { given?: boolean, everywhere?: boolean, routed?: reado
     allContents: () => [],
     onContentsCreated: () => {},
     onLogin: () => {},
-    sharedBypass: () => '*.eth',
     setAppProxy: async () => {},
     ownProxy: (session) => own.has(session),
     followsSystem: (session) => system.has(session),

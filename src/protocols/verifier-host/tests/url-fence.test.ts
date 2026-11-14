@@ -1,9 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../builtin.js'
-import { installedNamesDescriptor } from '../../installed-names.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../name-router.js'
 import { checkUrl, namesItsAddress } from '../url-fence.js'
 import type { FenceHost } from '../url-fence.js'
+import { routeDomains, routeNothing } from '../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const HTTPS = { scheme: 'https', ports: ['443'] } as const
 const HTTP = { scheme: 'http', ports: ['80'] } as const
@@ -139,33 +141,11 @@ describe('namesItsAddress', () => {
   })
 })
 
-describe('a name under a namespace an installed resolver claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
-
-  it('is fenced like a protocol host, without being resolved, whether or not Chromium was told to send it to the verifier', async () => {
-    const h = host({ 'id.orv': ['93.184.216.34'] })
-    expect(await checkUrl('https://id.orv/', h, HTTPS), 'before the claim it is any other name').toMatchObject({ ok: true })
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
-    h.asked.length = 0
-    expect(await refusal('https://id.orv/x', h, HTTPS)).toMatch(/not a public name/)
-    expect(await refusal('https://sub.id.orv./x', h, HTTPS)).toMatch(/not a public name/)
-    expect(h.asked, 'no resolver is asked about it').toEqual([])
-    expect(await refusal('https://id.orv/x', host({}, true), HTTPS), 'nor is a tunnel\'s far end').toMatch(/not a public name/)
-  })
-
-  it('lets a name through again once its namespace is released, and never fences a public site', async () => {
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
-    expect(await checkUrl('https://site.example/x', host(), HTTPS)).toMatchObject({ ok: true })
-    BUILTIN_ADDRESSES.claimNamespaces(undefined)
-    expect(await checkUrl('https://id.orv/x', host({ 'id.orv': ['93.184.216.34'] }), HTTPS)).toMatchObject({ ok: true })
-  })
-})
-
-describe('a host the verifier serves or is to serve, in any spelling', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+describe('a host on the integration path, in any spelling', () => {
+  beforeEach(() => { NAME_ROUTER.setPaths({ integration: ['eth', 'orv'], engine: [], other: 'engine' }) })
+  afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
 
   it('is fenced before any resolver is asked, with any number of root dots and with an empty label, whether this computer or a tunnel\'s far end would look it up', async () => {
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
     const dns = { 'vitalik.eth': ['93.184.216.34'], 'bafy.ipfs.orivon': ['93.184.216.34'], 'id.orv': ['93.184.216.34'] }
     for (const name of ['vitalik.eth', 'bafy.ipfs.orivon', 'id.orv', 'a..eth', 'a..id.orv']) {
       for (const dots of ['', '.', '..', '...', '....', '..x', '..x.']) {
@@ -187,7 +167,6 @@ describe('a host the verifier serves or is to serve, in any spelling', () => {
   })
 
   it('leaves a host that only holds a suffix, and the public names with dots, to the checks every name gets', async () => {
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
     for (const url of ['https://eth.example.com./x', 'https://vitalik.eth.example.com/x', 'https://site.example./x', 'https://orv.example/x']) {
       expect(await checkUrl(url, host({ 'eth.example.com': ['93.184.216.34'], 'vitalik.eth.example.com': ['93.184.216.34'], 'site.example': ['93.184.216.34'], 'orv.example': ['93.184.216.34'] }), HTTPS), url).toMatchObject({ ok: true })
     }
