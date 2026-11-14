@@ -1,7 +1,8 @@
 // A send made in the wallet page, through the real shell to the network: the form, the payment sheet, the signature sheet, the key and the raw transaction the Ethereum fixture chain receives. The
 // test build's fake executor signs a fixed payee whatever the leg pays, so these sends run the real direct transfer over the chain fixture, and what they prove is read on the chain's side: the
 // fixture's record of every raw transaction it took says what was sent and, for a send that must not happen, that nothing was.
-//   - A typed address: both sheets name the account (an address has no name), and the chain receives one transaction to it for the form's amount.
+//   - A typed address: both sheets say it is an address the person typed and name the account (an address has no name and nobody answered it), and the chain receives one transaction to it for the
+//     form's amount.
 //   - A name that answers the same after the last Confirm: both sheets name the name, who answered and the account, the chain receives one transaction to the account, and the resolver was asked
 //     the same question twice, the form's and the recheck's, with the same keys of context.
 //   - A name whose answer changed after Pay and before Confirm: the sheet says so, the chain receives nothing, the signing log has no signed line for it, the form says so, a new lookup pays the new
@@ -27,6 +28,8 @@ import type { AskedContext, AskedPayment } from '../support/wallet-send-pays-sup
 
 const NOT_PROVEN_WORDS = 'Proof: Not proven: the answer is the word of whoever answered'
 const NOT_PROVEN_CHIP = 'Name answer not proven'
+const TYPED_ROW = 'Paid to: An address you typed'
+const ANSWERED_BY_RESOLVER = 'Answered by: Fixture names (a name resolver you installed)'
 const CHANGED_ON_SHEET = 'The account a name is paid to changed after the person looked it up, so the send was stopped and nothing was sent.'
 const UNREAD_ON_SHEET = 'A name could not be looked up again right before a send was signed, so the send was stopped and nothing was sent.'
 const CENT = 10n ** 16n
@@ -71,6 +74,8 @@ async function refusedOnSheet (signing: Page, start: number): Promise<string> {
   expect(await waitFor(async () => mainnet.sends.length > start || await said(), 60_000)).toBe(true)
   expect(mainnet.sends.length - start, 'raw transactions that reached the chain').toBe(0)
   const words = await textOf(signing, '.cs-failure')
+  // A refusal of the browser is said alone: the Account did not fail, so the sheet never begins with the Account's words.
+  expect(words).not.toContain('Your account could not sign:')
   await signing.locator('.cs-close').click()
   expect(await waitFor(async () => await confirmGone(app), 30_000)).toBe(true)
   return words
@@ -107,25 +112,23 @@ function expectNoneNamed (text: string, secrets: readonly string[]): void {
   expect(hits('fixturens').filter((line) => !/namespaces routed at launch|integration-host fixturens/.test(line)), 'fixturens').toEqual([])
 }
 
-/** The rows of a sheet but the one that names who answered, which may carry the kind of answerer after the name and so is read by its start. */
-const withoutAnswerer = (rows: readonly string[]): string[] => rows.filter((row) => !row.startsWith('Answered by: '))
-
 it('sends to a typed address: both sheets name the account, and the chain receives one transaction to it for the form\'s amount', async () => {
   const start = mainnet.sends.length
   await inShell(async () => {
     const { payment, signing } = await toSignature(app, wallet, CHECKSUMMED)
     expect(payment.asker).toContain('Your wallet')
     expect(payment.asks).toBe('asks you to send 0.01 ETH')
-    // An address has no name and nobody answered it: the sheets say the amount and the account in full.
-    expect(payment.shellRows).toEqual(['Amount: 0.01 ETH', `Account: ${CHECKSUMMED}`])
+    // An address has no name and nobody answered it: the sheets say the amount, that the person typed the address, and the account in full.
+    expect(payment.shellRows).toEqual(['Amount: 0.01 ETH', TYPED_ROW, `Account: ${CHECKSUMMED}`])
     expect(payment.chips).toEqual([])
 
     const said = await readConfirm(signing)
     expect(said.asker).toContain('Your wallet')
     expect(said.headline).toBe('Send 0.01 ETH to 0xd8dA...6045')
+    expect(said.shellRows).toContain(TYPED_ROW)
     expect(said.shellRows).toContain(`Account: ${CHECKSUMMED}`)
     expect(said.shellRows).toContain('Amount: 0.01 ETH')
-    expect(said.shellRows.some((row) => row.startsWith('Answered by'))).toBe(false)
+    expect(said.shellRows.some((row) => row.startsWith('Answered by') || row.startsWith('Proof'))).toBe(false)
     expect(mainnet.sends).toHaveLength(start)
 
     const signed = await signedLines()
@@ -141,15 +144,13 @@ it('sends to a name that answers the same after the last Confirm: both sheets na
   const start = mainnet.sends.length
   await inShell(async () => {
     const { payment, signing } = await toSignature(app, wallet, 'shop.fixturens')
-    expect(withoutAnswerer(payment.shellRows)).toEqual(['Amount: 0.01 ETH', 'Paid to: shop.fixturens', `Account: ${SHOP}`, NOT_PROVEN_WORDS])
-    expect(payment.shellRows.filter((row) => row.startsWith('Answered by: Fixture names'))).toHaveLength(1)
+    expect(payment.shellRows).toEqual(['Amount: 0.01 ETH', 'Paid to: shop.fixturens', `Account: ${SHOP}`, ANSWERED_BY_RESOLVER, NOT_PROVEN_WORDS])
     expect(payment.chips).toEqual([NOT_PROVEN_CHIP])
 
     const said = await readConfirm(signing)
     expect(said.asker).toContain('Your wallet')
     expect(said.headline).toBe('Send 0.01 ETH to 0x5aAe...eAed')
-    expect(withoutAnswerer(said.shellRows)).toEqual(expect.arrayContaining(['Paid to: shop.fixturens', `Account: ${SHOP}`, NOT_PROVEN_WORDS]))
-    expect(said.shellRows.filter((row) => row.startsWith('Answered by: Fixture names'))).toHaveLength(1)
+    expect(said.shellRows).toEqual(expect.arrayContaining(['Paid to: shop.fixturens', `Account: ${SHOP}`, ANSWERED_BY_RESOLVER, NOT_PROVEN_WORDS]))
     expect(said.chips).toContain(NOT_PROVEN_CHIP)
     expect(mainnet.sends).toHaveLength(start)
 
@@ -179,7 +180,7 @@ it('sends nothing to a name whose answer changed after Pay and before Confirm: t
     await resolverSeam(app, 'setFixtureAccounts', CHANGED_TABLE)
 
     await pressConfirm(signing)
-    expect(await refusedOnSheet(signing, start)).toContain(CHANGED_ON_SHEET)
+    expect(await refusedOnSheet(signing, start)).toBe(CHANGED_ON_SHEET)
     expect(await statusIs('The account swap.fixturens is paid to changed after you looked it up. Nothing was sent. Look the name up again before you send.')).toBe(true)
     await sentNothing(mainnet, start)
     expect(await signedLines()).toBe(signed)
@@ -214,7 +215,7 @@ it('sends nothing to a name whose resolver does not answer the recheck: the shee
       await pressConfirm(signing)
       expect(await waitFor(async () => (await askedOf('slow-shop.fixturens')).length === 2, 30_000)).toBe(true)
       // The router's own deadline ends the call that waits.
-      expect(await refusedOnSheet(signing, start)).toContain(UNREAD_ON_SHEET)
+      expect(await refusedOnSheet(signing, start)).toBe(UNREAD_ON_SHEET)
     } finally {
       await resolverSeam(app, 'releaseSlow')
     }
