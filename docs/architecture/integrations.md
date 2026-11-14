@@ -638,6 +638,13 @@ which `resolve`'s walk still does, because asking a second row only when the fir
 ends `invalid`: a mixed-case account with a wrong checksum, a testnet address, another coin's account and any other value that is no account of the coin asked. `orivon://report` counts each refusal,
 and each call that ended at its first resolver, by the code and the function, never by the name or the account. The wallet's send form asks this call itself, as any caller does, and main keeps the answer under an id the page names (the page never hands main an account); `orivon://report` counts how those lookups ended in `browser.walletSends`, as counts alone.
 
+Orivon's own ENS resolver provides `NAMES_PAY_0_1` for `.eth`. It reads `addr(node, coinType)` through the verifier host's `name-pay-to` request (`src/protocols/verifier-host/name-pay-to.ts`)
+at the block the light client verified, from the nodes the person ordered, so its answer is proven only when the light client made the read and names the block; a node that does not prove its answers
+is named and the answer is not proven. Its row is the first resolver of `.eth`, which the group keeps first, so a `.eth` payment lookup ends at it even when it fails: a second resolver of `.eth`
+is asked only when the person switches ENS off. A lookup that serves an AI agent or a protocol integration follows no offchain gateway, as `resolve` does, and a name answered off the chain is `unavailable`
+in the words that say so; a record that is no account of the coin is `unavailable` in its own words, never `null`, which would claim the name holds none. `orivon://report` counts how each lookup ended with the
+lookups of records (answered, refused for being offchain, failed), never by the name or the account.
+
 **Contracts of a name system.** A resolver may declare `contracts`, up to four contracts of its name system on an Ethereum chain the browser
 runs a node for. Each carries its address, the Keccak-256 hash of its code (behind an ERC-1967 proxy, also the implementation and the hash of
 that code), the namespace its names belong to and up to 16 functions. A function names the shape of what it does, one of eleven:

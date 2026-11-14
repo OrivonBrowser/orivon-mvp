@@ -460,7 +460,9 @@ export interface OrivonIntegrationHost {
   readonly version: 0
   provide(code: StandardCode, implementation: IntegrationImplementation): void
   readonly use: OrivonUse
-  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'>
+  readonly net?: Pick<OrivonNet, 'connect' | 'connectSecure' | 'lookup'> & {
+    readonly servers?: readonly string[]
+  }
   provideTunnel?(open: TunnelOpener): void
   readonly agent?: OrivonAgentHost
 }

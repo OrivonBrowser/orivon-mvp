@@ -234,6 +234,13 @@ describe('the facts of a call once its words are known', () => {
     expect(facts.chips).toEqual(FACTS.chips)
   })
 
+  it('leaves the title and the rows of a call the browser already read as they are, when asked to', () => {
+    const words = wordsFor(input([provider('Attila', REGISTER)]))
+    expect(words.kind).toBe('explained')
+    expect(applyWords(FACTS, words, true)).toBe(FACTS)
+    expect(applyWords(FACTS, { kind: 'plain', why: 'disagree', chip: DISAGREE_CHIP }, true).chips).toEqual([...FACTS.chips, { kind: 'caution', text: DISAGREE_CHIP }])
+  })
+
   it('leaves the facts as they are when no provider explains the call', () => {
     expect(applyWords(FACTS, { kind: 'plain', why: 'none' })).toBe(FACTS)
   })

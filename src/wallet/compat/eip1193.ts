@@ -25,6 +25,14 @@ export const invalidParams = (words: string): ProviderRpcError => new ProviderRp
 export const internalError = (): ProviderRpcError => new ProviderRpcError(-32603, 'Internal error')
 export const requestLimit = (): ProviderRpcError => new ProviderRpcError(-32005, 'Too many requests.')
 
+// The errors EIP-5792 adds for a batch of calls. Their words never carry what the page wrote.
+export const unsupportedCapability = (): ProviderRpcError => new ProviderRpcError(5700, 'The request needs a capability this browser does not have.')
+export const unsupportedChainId = (): ProviderRpcError => new ProviderRpcError(5710, 'The request is for a chain other than the one this browser is on.')
+export const duplicateCallsId = (): ProviderRpcError => new ProviderRpcError(5720, 'A batch with this id was already sent.')
+export const unknownCallsId = (): ProviderRpcError => new ProviderRpcError(5730, 'This batch id is not known.')
+export const callsTooLarge = (): ProviderRpcError => new ProviderRpcError(5740, 'A batch holds at most eight calls.')
+export const atomicityNotSupported = (): ProviderRpcError => new ProviderRpcError(5760, 'This browser sends the calls one after another and cannot send them atomically.')
+
 /** What a refusal of the browser's own call is to a dApp. `denied` is the person's Reject, or a grant taken away under the call. */
 export function errorOfOrivon (code: string): ProviderRpcError {
   switch (code) {
@@ -57,6 +65,19 @@ export type EthereumPlan =
   | { readonly kind: 'send', readonly transaction: Readonly<Record<string, unknown>>, readonly from: string | undefined }
   /** A read of the chain, made through `ETH_NET_0_1_READONLY` once the origin is connected: `fn` and `args` are the module's, `shape` says how its answer is turned back into JSON-RPC (`readResult`). */
   | { readonly kind: 'read', readonly fn: string, readonly args: readonly unknown[], readonly shape: ReadShape }
+  /** `wallet_getCapabilities` (EIP-5792): what this browser does for each chain it serves, to be told once `address` is held against the address this origin was given. */
+  | { readonly kind: 'capabilities', readonly address: string, readonly result: Readonly<Record<string, unknown>> }
+  /** `wallet_sendCalls`: the batch as the argument of `ETH_0_1.sendSeries`; `id` is the one the site chose, and `from` is to be held as a send's is. */
+  | { readonly kind: 'send-calls', readonly id: string | undefined, readonly from: string | undefined, readonly series: SeriesAsk }
+  /** `wallet_getCallsStatus` and `wallet_showCallsStatus`: a batch by the id the page holds. */
+  | { readonly kind: 'calls-status', readonly id: string }
+  | { readonly kind: 'show-calls', readonly id: string }
+
+/** The calls of a batch as the steps of a series: no gas, label or condition, since EIP-5792 has none. */
+export interface SeriesAsk {
+  readonly chainId: number
+  readonly steps: readonly { readonly to: string, readonly data?: Uint8Array, readonly value?: string }[]
+}
 
 export interface EthereumRequest {
   readonly method: string
@@ -79,7 +100,7 @@ export const isAddress = (value: unknown): value is string => typeof value === '
 /** Addresses are compared without case: a dApp may hold the checksummed form or the lower-case one. */
 export const sameAddress = (left: string, right: string): boolean => left.toLowerCase() === right.toLowerCase()
 
-function bytesOfHex (text: string): Uint8Array {
+export function bytesOfHex (text: string): Uint8Array {
   const bytes = new Uint8Array((text.length - 2) / 2)
   for (let index = 0; index < bytes.length; index += 1) bytes[index] = parseInt(text.slice(2 + index * 2, 4 + index * 2), 16)
   return bytes
@@ -169,12 +190,16 @@ function permissionParam (params: unknown): void {
   if (names.some((name) => name !== 'eth_accounts')) throw unsupportedMethod()
 }
 
+/** A chain id as EIP-3326 and EIP-5792 write it: hexadecimal with no leading zeros. */
+function chainQuantity (chainId: unknown): number {
+  if (typeof chainId !== 'string' || !/^0x[1-9a-fA-F][0-9a-fA-F]{0,15}$/.test(chainId)) throw invalidParams('chainId must be a hexadecimal string without leading zeros.')
+  return Number(BigInt(chainId))
+}
+
 /** `[{ chainId: '0x1' }]` (EIP-3326): the chain asked for, as a number. */
 function chainParam (params: unknown): number {
   const [entry] = paramList(params, 1)
-  const chainId = typeof entry === 'object' && entry !== null ? (entry as { chainId?: unknown }).chainId : undefined
-  if (typeof chainId !== 'string' || !/^0x[1-9a-fA-F][0-9a-fA-F]{0,15}$/.test(chainId)) throw invalidParams('chainId must be a hexadecimal string without leading zeros.')
-  return Number(BigInt(chainId))
+  return chainQuantity(typeof entry === 'object' && entry !== null ? (entry as { chainId?: unknown }).chainId : undefined)
 }
 
 /** How a read's answer is turned back into what a JSON-RPC node answers. */
@@ -254,6 +279,89 @@ function logFilterParam (value: unknown): Record<string, unknown> {
   return out
 }
 
+/** The version of EIP-5792's request and answer this browser reads and writes. */
+export const CALLS_VERSION = '2.0.0'
+/** A batch is a series, and a series holds at most this many transactions. */
+export const MAX_CALLS = 8
+const MAX_CALLS_ID_CHARS = 8194
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function fieldsOf (value: unknown, what: string, allowed: readonly string[]): Record<string, unknown> {
+  if (!isRecord(value)) throw invalidParams(`${what} must be an object.`)
+  for (const key of Object.keys(value)) if (!allowed.includes(key)) throw invalidParams(`${what} field ${key.slice(0, 40)} is not supported.`)
+  return value
+}
+
+/** Whether a `capabilities` object names one this browser must serve. It serves none, so every capability not marked `optional` is one. */
+function needsCapability (value: unknown): boolean {
+  if (NO_VALUE(value)) return false
+  if (!isRecord(value)) throw invalidParams('capabilities must be an object.')
+  let needed = false
+  for (const entry of Object.values(value)) {
+    if (!isRecord(entry)) throw invalidParams('A capability must be an object.')
+    if (entry['optional'] !== undefined && typeof entry['optional'] !== 'boolean') throw invalidParams('optional must be true or false.')
+    if (entry['optional'] !== true) needed = true
+  }
+  return needed
+}
+
+export function callsIdParam (value: unknown): string {
+  if (typeof value !== 'string' || value.length === 0 || value.length > MAX_CALLS_ID_CHARS) throw invalidParams(`An id is a string of 1 to ${String(MAX_CALLS_ID_CHARS)} characters.`)
+  return value
+}
+
+function stepParam (call: Record<string, unknown>): SeriesAsk['steps'][number] {
+  if (NO_VALUE(call['to'])) throw invalidParams('A call needs a to address: creating a contract is not supported.')
+  const to = addressParam(call['to'], 'to')
+  let data: Uint8Array | undefined
+  if (!NO_VALUE(call['data'])) {
+    if (typeof call['data'] !== 'string' || !HEX_BYTES.test(call['data'])) throw invalidParams('The data must be hexadecimal bytes.')
+    const bytes = bytesOfHex(call['data'])
+    if (bytes.length > MAX_DATA_BYTES) throw invalidParams('The data is too long.')
+    if (bytes.length > 0) data = bytes
+  }
+  const value = NO_VALUE(call['value']) ? undefined : quantity(call['value'], 'value')
+  return { to, ...(data === undefined ? {} : { data }), ...(value === undefined ? {} : { value }) }
+}
+
+/**
+ * `wallet_sendCalls`: what the request means as a series. What is wrong in its shape is -32602 whatever else it asks; then the chain, atomicity, a capability it needs and
+ * its size are refused with the codes EIP-5792 gives. The calls are not read when there are too many.
+ */
+function sendCallsPlan (params: unknown, chains: readonly number[]): EthereumPlan {
+  const [ask] = paramList(params, 1)
+  const given = fieldsOf(ask, 'The request', ['version', 'id', 'from', 'chainId', 'atomicRequired', 'calls', 'capabilities'])
+  if (given['version'] !== CALLS_VERSION) throw invalidParams(`version must be ${CALLS_VERSION}.`)
+  const chainId = chainQuantity(given['chainId'])
+  const atomic = given['atomicRequired']
+  if (typeof atomic !== 'boolean') throw invalidParams('atomicRequired must be true or false.')
+  const id = NO_VALUE(given['id']) ? undefined : callsIdParam(given['id'])
+  const from = NO_VALUE(given['from']) ? undefined : addressParam(given['from'], 'from')
+  const list = given['calls']
+  if (!Array.isArray(list) || list.length === 0) throw invalidParams('calls must be a list of at least one call.')
+  let needed = needsCapability(given['capabilities'])
+  const steps = list.length > MAX_CALLS ? [] : list.map((entry: unknown) => {
+    const call = fieldsOf(entry, 'A call', ['to', 'data', 'value', 'capabilities'])
+    needed = needsCapability(call['capabilities']) || needed
+    return stepParam(call)
+  })
+  if (!chains.includes(chainId)) throw unsupportedChainId()
+  if (atomic) throw atomicityNotSupported()
+  if (needed) throw unsupportedCapability()
+  if (list.length > MAX_CALLS) throw callsTooLarge()
+  return { kind: 'send-calls', id, from, series: { chainId, steps } }
+}
+
+/** `wallet_getCapabilities`: no chain this browser serves sends a batch atomically; a chain it does not serve is left out of the answer. */
+function capabilitiesPlan (params: unknown, chains: readonly number[]): EthereumPlan {
+  const [address, queried] = paramRange(params, 1, 2)
+  if (queried !== undefined && !(Array.isArray(queried) && queried.length <= 64)) throw invalidParams('The chains must be a list of at most 64 hexadecimal quantities.')
+  const asked = queried === undefined ? undefined : (queried as readonly unknown[]).map((chain) => chainQuantity(chain))
+  const served = asked === undefined ? chains : chains.filter((chain) => asked.includes(chain))
+  return { kind: 'capabilities', address: addressParam(address, 'The address'), result: Object.fromEntries(served.map((chain) => [chainIdHex(chain), { atomic: { status: 'unsupported' } }])) }
+}
+
 /**
  * The plan for a request, or a thrown `ProviderRpcError`. `chains` are the networks this browser can serve; `MAINNET` is the one
  * the codes name. A method the shim does not know is `-32601`, one it knows and will not serve is `4200`.
@@ -323,6 +431,10 @@ export function planRequest (request: EthereumRequest, chains: readonly number[]
       const [transaction] = paramList(params, 1)
       return { kind: 'send', ...transactionParam(transaction) }
     }
+    case 'wallet_getCapabilities': return capabilitiesPlan(params, chains)
+    case 'wallet_sendCalls': return sendCallsPlan(params, chains)
+    case 'wallet_getCallsStatus': return { kind: 'calls-status', id: callsIdParam(paramList(params, 1)[0]) }
+    case 'wallet_showCallsStatus': return { kind: 'show-calls', id: callsIdParam(paramList(params, 1)[0]) }
     default:
       throw REFUSED_4200.has(method) ? unsupportedMethod() : methodNotFound()
   }
@@ -332,115 +444,6 @@ export function planRequest (request: EthereumRequest, chains: readonly number[]
 export function permissionsOf (origin: string, addresses: readonly string[]): readonly unknown[] {
   if (addresses.length === 0) return []
   return [{ invoker: origin, parentCapability: 'eth_accounts', caveats: [{ type: 'restrictReturnedAccounts', value: [...addresses] }] }]
-}
-
-type Fields = Readonly<Record<string, unknown>>
-
-const asFields = (value: unknown): Fields => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw internalError()
-  return value as Fields
-}
-const asNumber = (value: unknown): string => {
-  if (typeof value !== 'number' || !Number.isSafeInteger(value) || value < 0) throw internalError()
-  return hexOfNumber(value)
-}
-const asText = (value: unknown): string => {
-  if (typeof value !== 'string') throw internalError()
-  return value
-}
-const asBytes = (value: unknown): string => {
-  if (!(value instanceof Uint8Array)) throw internalError()
-  return hexOfBytes(value)
-}
-const asList = (value: unknown): readonly unknown[] => {
-  if (!Array.isArray(value)) throw internalError()
-  return value as readonly unknown[]
-}
-/** A field a node leaves null (a pending transaction has no block yet) is answered null; one the module always sets is read as it is. */
-const orNull = (value: unknown, read: (inner: unknown) => string): string | null => value === null ? null : read(value)
-
-function logOf (value: unknown): Fields {
-  const log = asFields(value)
-  return { address: asText(log['address']), topics: asList(log['topics']).map(asText), data: asBytes(log['data']), blockNumber: asNumber(log['blockNumber']), transactionHash: asText(log['transactionHash']), logIndex: asNumber(log['logIndex']), removed: log['removed'] === true }
-}
-
-/**
- * The module's answer to a read, as a JSON-RPC node answers it: counts, numbers and bytes as hexadecimal, amounts as the module already spells them.
- * What the module does not carry (a block's difficulty and logs bloom, a receipt's index and sender) is absent, not made up. A revert is the error a node
- * gives for it, with the return data a library decodes the reason from.
- */
-export function readResult (shape: ReadShape, value: unknown): unknown {
-  switch (shape) {
-    case 'quantity': return asNumber(value)
-    case 'text': return asText(value)
-    case 'bytes': return asBytes(value)
-    case 'call': {
-      const answer = asFields(value)
-      if (answer['revert'] instanceof Uint8Array) throw new ProviderRpcError(3, 'execution reverted', hexOfBytes(answer['revert']))
-      if (answer['data'] instanceof Uint8Array) return hexOfBytes(answer['data'])
-      // An offchain lookup is followed by the node itself unless asked not to, and this mapping never asks.
-      throw internalError()
-    }
-    case 'block': {
-      if (value === null) return null
-      const block = asFields(value)
-      return {
-        number: asNumber(block['number']),
-        hash: asText(block['hash']),
-        parentHash: asText(block['parentHash']),
-        timestamp: asNumber(block['timestamp']),
-        gasLimit: asNumber(block['gasLimit']),
-        gasUsed: asNumber(block['gasUsed']),
-        ...(block['baseFeePerGas'] === null ? {} : { baseFeePerGas: asText(block['baseFeePerGas']) }),
-        miner: asText(block['miner']),
-        transactions: asList(block['transactions']).map(asText)
-      }
-    }
-    case 'transaction': {
-      if (value === null) return null
-      const tx = asFields(value)
-      const optional = (name: string): Fields => tx[name] === null ? {} : { [name]: asText(tx[name]) }
-      return {
-        hash: asText(tx['hash']),
-        blockHash: orNull(tx['blockHash'], asText),
-        blockNumber: orNull(tx['blockNumber'], asNumber),
-        from: asText(tx['from']),
-        to: orNull(tx['to'], asText),
-        nonce: asNumber(tx['nonce']),
-        value: asText(tx['value']),
-        gas: asNumber(tx['gas']),
-        ...optional('gasPrice'),
-        ...optional('maxFeePerGas'),
-        ...optional('maxPriorityFeePerGas'),
-        input: asBytes(tx['input']),
-        type: asNumber(tx['type'])
-      }
-    }
-    case 'receipt': {
-      if (value === null) return null
-      const receipt = asFields(value)
-      return {
-        transactionHash: asText(receipt['transactionHash']),
-        blockHash: asText(receipt['blockHash']),
-        blockNumber: asNumber(receipt['blockNumber']),
-        status: orNull(receipt['status'], asNumber),
-        gasUsed: asNumber(receipt['gasUsed']),
-        effectiveGasPrice: asText(receipt['effectiveGasPrice']),
-        contractAddress: orNull(receipt['contractAddress'], asText),
-        logs: asList(receipt['logs']).map(logOf)
-      }
-    }
-    case 'logs': return asList(value).map(logOf)
-    case 'fee-history': {
-      const history = asFields(value)
-      return {
-        oldestBlock: asNumber(history['oldestBlock']),
-        baseFeePerGas: asList(history['baseFeePerGas']).map(asText),
-        gasUsedRatio: asList(history['gasUsedRatio']),
-        ...(history['reward'] === null || history['reward'] === undefined ? {} : { reward: asList(history['reward']).map((row) => asList(row).map(asText)) })
-      }
-    }
-  }
 }
 
 /** What `window.ethereum`'s listeners are called with, by event name (EIP-1193). */

@@ -18,7 +18,7 @@ import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electro
 import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { SEED_ADDRESS, plugEmulatedNanoX, review, speculosAvailable } from '../support/speculos/speculos.ts'
+import { NANO_STOP_MS, SEED_ADDRESS, plugEmulatedNanoX, review, speculosAvailable } from '../support/speculos/speculos.ts'
 import type { EmulatedNanoX } from '../support/speculos/speculos.ts'
 import { ethDigest, ethPayload } from '../../src/wallet/sign-payloads/eth.js'
 import { seam } from './channel-support.js'
@@ -40,6 +40,8 @@ const SCHEME = 'secp256k1-ecdsa'
 const CONNECT_WORDS = 'Connect your Ledger with its USB cable.'
 /** The first build of the app, and the pull of the image, come before the first test. */
 const FIRST_RUN_MS = 20 * 60_000
+/** The servers and the Electron run close before the Nano X is stopped. */
+const TEARDOWN_MS = 30_000 + NANO_STOP_MS
 
 type Payload = 'eth-transaction' | 'eth-personal-message' | 'eth-typed-data'
 interface Operated { readonly ok: boolean, readonly signature?: unknown, readonly reason?: string }
@@ -92,7 +94,7 @@ suite(availability === true ? 'a Ledger Account over an emulated Nano X' : `skip
     await run?.close().catch(() => {})
     await nano?.stop().catch(() => {})
     expect(await assertNoElectronSurvivors()).toEqual([])
-  })
+  }, TEARDOWN_MS)
 
   it('answers the wallet from the host it started and has no account until one is added', async () => {
     const started = await seam<{ ok: boolean, reason?: string }>(app, 'start', LEDGER_PRINCIPAL)
