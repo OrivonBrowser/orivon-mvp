@@ -1,6 +1,7 @@
 // The "Payments in progress" panel as plain data, and the words of a stuck payment. Every sentence is Orivon's own for the state a leg is
 // in; what a facilitator or a network said is never shown, and what the file holds is shown only after it was read as a leg of this version.
 import type { Leg } from '../../payments/types.js'
+import { isOwnSendRoot } from '../wallet/own-send-origin.js'
 import { shown } from '../wallet/wallet-popover-view.js'
 import type { PaymentItemView, PaymentLegView, PaymentsView } from '../wallet/wallet-popover-view.js'
 import { NOT_SENT_FAILURE } from './executors/executor.js'
@@ -151,7 +152,10 @@ const ACCOUNT_SHOWN = 60
 
 const siteWords = (origin: string): string => origin.replace(/^[a-z][a-z0-9+.-]*:\/\//i, '')
 
-const titleOf = (payment: StoredPayment): string => `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
+/** What a payment is called: a site's by the amount and the site, a send made in the wallet page by who sent it, which no site's name can read as. */
+export const OWN_SEND_TITLE = 'Sent from your wallet'
+
+const titleOf = (payment: StoredPayment): string => isOwnSendRoot(payment.payer) ? `${OWN_SEND_TITLE}: ${payment.amount} ${payment.unit.symbol}` : `${payment.amount} ${payment.unit.symbol} to ${siteWords(payment.payer)}`
 
 const assetWords = (leg: Leg): string => leg.from.asset === leg.to.asset && leg.from.code === leg.to.code ? leg.from.asset : `${leg.from.asset} to ${leg.to.asset}`
 

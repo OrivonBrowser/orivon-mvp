@@ -30,6 +30,16 @@ describe('the words of a payment in progress', () => {
     })
   })
 
+  it('titles a send made in the wallet page by who sent it, and a site named `wallet` as a site', () => {
+    const own = paymentsViewOf([paymentOf({ payer: 'orivon://wallet#7f3c9a52-1e0d-4b9e-8c11-5d2e6a7b8c90', amount: '0.1', unit: { symbol: 'ETH', decimals: 18 } })], none).items[0]?.title
+    const bare = paymentsViewOf([paymentOf({ payer: 'orivon://wallet', amount: '0.1', unit: { symbol: 'ETH', decimals: 18 } })], none).items[0]?.title
+    const site = paymentsViewOf([paymentOf({ payer: 'https://wallet', amount: '0.1', unit: { symbol: 'ETH', decimals: 18 } })], none).items[0]?.title
+    expect(own).toBe('Sent from your wallet: 0.1 ETH')
+    expect(bare).toBe(own)
+    expect(site).toBe('0.1 ETH to wallet')
+    expect(site).not.toBe(own)
+  })
+
   it('tells a refund by the block it opens at, and a lock still to be made by its length in time', () => {
     const locked = storedLeg({ state: 'refund-pending', held: heldOf({ phase: 'refund-pending', refundAfterBlock: 870_123 }) })
     expect(ifItStopsWords(locked)).toBe('If it stops: refund after block 870123')

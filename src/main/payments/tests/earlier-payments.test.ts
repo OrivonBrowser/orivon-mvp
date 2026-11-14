@@ -18,6 +18,14 @@ describe('what the sheet says of earlier payments that may still arrive', () => 
     expect(earlierPayments([earlier({ origin: 'https://other.eth', payee: OTHER_PAYEE })], paying())).toEqual({ lines: [], warns: false })
   })
 
+  it('names an earlier send made in the wallet page as one sent from the wallet, and a site called `wallet` as a site', () => {
+    const own = earlierPayments([earlier({ origin: 'orivon://wallet' })], paying({ origin: 'orivon://wallet' }))
+    expect(own.lines[0]).toContain('(0.0001 BTC sent from your wallet, to bc1qw508d6qe...7kv8f3t4)')
+    expect(own.lines[0]).not.toContain('for wallet')
+    const site = earlierPayments([earlier({ origin: 'https://wallet' })], paying({ origin: 'https://wallet' }))
+    expect(site.lines[0]).toContain('(0.0001 BTC for wallet, to bc1qw508d6qe...7kv8f3t4)')
+  })
+
   it('names an earlier payment to the same payee paid from another Account, and says both could be mined', () => {
     const said = earlierPayments([earlier()], paying())
     expect(said.warns).toBe(true)
