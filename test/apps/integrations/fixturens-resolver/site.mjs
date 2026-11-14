@@ -1,5 +1,5 @@
 // The files of a site that offers one page-hosted name resolver for the namespace .fixturens: a static table of names, each with
-// records that point at a content identifier the spec chooses. A spec installs it from a fixture .eth name, restarts the browser,
+// records that point at a content identifier the spec chooses. A spec installs it from a fixture .eth name
 // and opens a name under .fixturens.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'

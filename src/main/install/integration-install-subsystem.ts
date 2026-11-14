@@ -31,7 +31,6 @@ import { forgetCodeFiles } from '../verifier/verifier-subsystem.js'
 import { createDecoderHost } from '../standards/decoder-host/decoder-host-launch.js'
 import { createDecoderRunner } from '../standards/decoder-runner.js'
 import type { DecoderRunner } from '../standards/decoder-runner.js'
-import { relaunchBrowser } from '../pages/app-domain.js'
 import { electronFetch } from '../../loader/electron/fetch.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { verifierDnslinkValues, verifierEthRpc, verifierNameOwner } from '../verifier/verifier-subsystem.js'
@@ -107,8 +106,6 @@ export const integrationInstallSubsystem: Subsystem = {
       publisher,
       // The extensions a site carries are installed by the extension subsystem, which starts before this one.
       ...(ctx.extensions === undefined ? {} : { siteExtensions: siteExtensionsOf(ctx.extensions) }),
-      // A private session cannot start again, and adds no integrations.
-      ...(ctx.privateSession ? {} : { restartOffer: { routed: () => true, restart: () => { relaunchBrowser(ctx.app) } } }),
       // Before any grant, record or file of the integration is touched: the host stops, its session is cleared, and only then does the removal go on.
       endHost: async (principal: Principal) => { await ctx.integrationHost?.end(principal) },
       // For the whole removal, so a call that waited for the host's end finds nothing to start while the row is still listed.

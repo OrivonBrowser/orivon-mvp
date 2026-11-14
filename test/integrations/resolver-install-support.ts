@@ -2,15 +2,15 @@
 // install test hook, and the words of the sheet over a tab.
 import type { ElectronApplication } from 'playwright'
 import { expect } from 'vitest'
-import { answerQuestion, waitQuestion } from '../support/question-support.js'
-import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
+import { answerQuestion, questionGone, readQuestion, waitQuestion } from '../support/question-support.js'
+import { ABSENCE_SETTLE_MS, delay, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 
 export const SITE = 'fixturens-resolver.eth'
 export const ORIGIN = `https://${SITE}`
 export const NAME = 'site.fixturens'
 
 interface Hook {
-  readonly outcomes: Array<{ outcome: string, restartFor?: readonly string[] }>
+  readonly outcomes: Array<{ outcome: string }>
   readonly removals: Array<{ ok: boolean, reason?: string }>
 }
 
@@ -22,22 +22,31 @@ async function hookState (app: ElectronApplication): Promise<Hook> {
   })
 }
 
-/** Installs the fixture resolver from its site and adds it at the one question the install asks. Returns how the install came out, as `outcome restartFor=[...]`. */
+/**
+ * Installs the fixture resolver from its site and adds it at the one question the install asks. Returns how the install came out. The
+ * outcome is recorded only after every question of the install was answered, so a question about a restart would hold it back; the panel
+ * is read once the outcome is in, after a settle, and must be empty.
+ */
 export async function installResolver (app: ElectronApplication): Promise<string> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
   }, `${ORIGIN}/`)
   const asking = await waitQuestion(app, 90_000)
   await asking.waitForSelector('.q:not(.arming)')
+  const asked = await readQuestion(asking)
+  expect(`${asked.title} ${asked.message} ${asked.detail}`, 'the one question is the install\'s own').not.toMatch(/restart/i)
   await answerQuestion(app, 'Add to browser')
   let outcome = ''
   const done = await waitFor(async () => {
     const outcomes = (await hookState(app)).outcomes
     if (outcomes.length === 0) return false
-    outcome = `${outcomes[0]!.outcome} restartFor=${JSON.stringify(outcomes[0]!.restartFor ?? [])}`
+    outcome = outcomes[0]!.outcome
     return true
   }, 90_000)
-  return done ? outcome : 'no outcome'
+  if (!done) return 'no outcome'
+  await delay(ABSENCE_SETTLE_MS)
+  expect(await questionGone(app), 'no question follows the install').toBe(true)
+  return outcome
 }
 
 /** Removes the fixture resolver. */

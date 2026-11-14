@@ -75,7 +75,7 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy Orivon doe
         check(`every session kind sends an ordinary site and a name to the bridge (${JSON.stringify([ordinarySessions, nameSessions])})`, JSON.stringify(ordinarySessions) === JSON.stringify([bridge]) && JSON.stringify(nameSessions) === JSON.stringify([bridge]))
 
         const added = await installResolver(app)
-        check(`the resolver is added with no restart named (${added})`, added === 'installed restartFor=[]')
+        check(`the resolver is added, and no question follows it (${added})`, added === 'installed')
         await clickAddressBarRetrying(chrome, `https://${NAME}/`)
         const shown = await waitForTab(chrome, { title: PAGE_TITLE }, 60_000)
         check(`the name opens through the bridge, from what the resolver named (${JSON.stringify(shown.info)})`, shown.ok)

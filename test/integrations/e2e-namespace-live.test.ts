@@ -7,10 +7,10 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { sheetOnceShown } from './resolver-install-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -30,7 +30,7 @@ afterAll(async () => {
 })
 
 interface Hook {
-  readonly outcomes: Array<{ outcome: string, restartFor?: readonly string[] }>
+  readonly outcomes: Array<{ outcome: string }>
   readonly removals: Array<{ ok: boolean, reason?: string }>
 }
 
@@ -87,18 +87,20 @@ it('[app:integration-namespace-live] a resolver for a namespace of its own is in
       const before = await sheetOnceShown(app, 60_000, (text) => text.includes("This site can't be reached"))
       check(`a name under the namespace is Chromium's, and not found (${before.slice(0, 120)})`, before.includes("This site can't be reached"))
 
-      // The install adds the row and asks for no restart: a resolver's namespace is routed as soon as its row is on.
+      // The install adds the row and asks nothing after its one question: a resolver's namespace is routed as soon as its row is on.
       await app.evaluate((_, url) => {
         (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
       }, `${ORIGIN}/`)
       const asking = await waitQuestion(app, 90_000)
       await asking.waitForSelector('.q:not(.arming)')
+      const asked = await readQuestion(asking)
+      check(`the one question is the install's own, and says nothing of a restart (${JSON.stringify([asked.title, asked.message, asked.detail])})`, !/restart/i.test(`${asked.title} ${asked.message} ${asked.detail}`))
       await answerQuestion(app, 'Add to browser')
       expect(await waitFor(async () => (await hookState(app)).outcomes.length === 1, 90_000)).toBe(true)
       const added = (await hookState(app)).outcomes[0]!
       check(`the resolver is added (${JSON.stringify(added)})`, added.outcome === 'installed')
-      check(`and no restart is named for its namespace (${JSON.stringify(added.restartFor)})`, (added.restartFor ?? []).length === 0)
-      check('no question is left open', await questionGone(app))
+      await delay(ABSENCE_SETTLE_MS)
+      check('and no question follows it', await questionGone(app))
 
       check('the name opens from what the resolver named, with no restart', await opensAs(PAGE_TITLE, `https://${NAME}/`))
       check(`the page is the one the resolver named (${(await shownText()).slice(0, 160)})`, (await shownText()).includes('opened from a resolver installed while the browser ran'))
@@ -124,6 +126,8 @@ it('[app:integration-namespace-live] a resolver for a namespace of its own is in
       }, ROW)
       expect(await waitFor(async () => (await hookState(app)).removals.length === 1, 30_000)).toBe(true)
       check('the removal succeeds', (await hookState(app)).removals[0]?.ok === true)
+      await delay(ABSENCE_SETTLE_MS)
+      check('and asks nothing, so no restart is offered', await questionGone(app))
       await clickAddressBarRetrying(chrome, `https://${NAME}/`)
       const removed = await sheetOnceShown(app, 60_000, (text) => text.includes("This site can't be reached"))
       check(`once the resolver is removed the name is Chromium's again, and not found (${removed.slice(0, 120)})`, removed.includes("This site can't be reached"))

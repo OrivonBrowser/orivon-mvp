@@ -1,7 +1,7 @@
 // A journey across the types a site can bring. One site (test/apps/integrations/journey-site/) declares a network node, a data source, a Web3
 // Score provider and a name resolver, three of them pages. Four launches on one profile:
 //   1. the site's popover lists what it brings and one question adds all four, after the browser has started each page and run its tests;
-//   2. after the restart the install asked for, a name under the resolver's namespace opens, a page the provider rates shows its level, a name
+//   2. on the next start, a name under the resolver's namespace opens, a page the provider rates shows its level, a name
 //      whose only record is an Arweave transaction loads through the source, a second site's call is answered by the node, the status chip shows
 //      while the node holds a call, the site info lists the use, Health has no card for any of the four, and the three hosts of one site read
 //      nothing of one another's storage and each has a process, a session and a net surface of its own;
@@ -17,9 +17,9 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { startArwStore } from '../support/arw-store-fixture.js'
 import { visit } from '../support/qa-helpers.js'
@@ -110,12 +110,9 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       check(`it says that their tests passed before anyone was asked (${JSON.stringify(asked.facts)})`, asked.facts.some((fact) => /^Checked: \d+ tests passed$/.test(fact)))
       check('nothing is written and no host is left while it is open', rowIds(profile).length === 0 && siteGrants(profile, ORIGIN).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
       await answerQuestion(app, 'Add to browser')
-      const restart = await waitQuestion(app, 90_000)
-      await restart.waitForSelector('.q:not(.arming)')
-      const restartTitle = (await readQuestion(restart)).title
-      check(`the name resolver asks for a restart (${restartTitle})`, restartTitle === 'Name resolver added')
-      await answerQuestion(app, 'Later')
       const added = await outcome(app, 1)
+      await delay(ABSENCE_SETTLE_MS)
+      check('the name resolver adds no question about a restart: the one question was the install\'s', await questionGone(app))
       check(`all four are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 4)
       check(`each is a row of the registry and holds a record (${JSON.stringify(rowIds(profile))})`, JSON.stringify(rowIds(profile)) === JSON.stringify(IDS.map(idOf)) && siteGrants(profile, ORIGIN).length === 4)
       check('the files they run from are pinned once for the site', existsSync(join(bundleDirectory(profile, ORIGIN), 'pin.json')))

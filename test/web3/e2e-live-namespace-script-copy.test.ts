@@ -104,7 +104,7 @@ describe.skipIf(!LINUX)('a computer whose desktop names a proxy script, and a na
     await stubNativeDialogs(app)
     const copied = await waitFor(() => mainOutput(app).includes('system proxy: copied (gnome, script, copied)'), 90_000)
     if (!copied) throw new Error('the mirror never copied the script')
-    if ((await installResolver(app)) !== 'installed restartFor=[]') throw new Error('the resolver was not installed with no restart')
+    if ((await installResolver(app)) !== 'installed') throw new Error('the resolver was not installed')
     const front = await nameFrontAnswer(app)
     await waitForAnswer(app, `https://control.${LIVE}/`, exactly(front), 45_000)
     const logPath = join(scratch, 'net.json')

@@ -120,10 +120,10 @@ export function testBuildInvokeFor (view: Pick<StandardRegistryView, 'lookup'>):
 /** Installs the seam when this is a test build. `install` is what the ordinary install is made of. */
 export function installIntegrationHostSeam (install: InstallRunDeps, host: IntegrationHost | undefined, standards: StandardsService): void {
   if (!SEAM_ENABLED || host === undefined) return
-  // No restart and no replacement is offered here: this seam answers every question with its second button, which would restart the test build and replace the Crypto.
-  const { restartOffer: _restartOffer, replaceOffer: _replaceOffer, ...withoutRestart } = install
+  // No replacement is offered here: this seam answers every question with its second button, which would replace the Crypto.
+  const { replaceOffer: _replaceOffer, ...withoutReplace } = install
   const runner = createInstallRunner({
-    ...withoutRestart,
+    ...withoutReplace,
     skipRunnableGate: true,
     invokeFor: conformanceStandIn(install.standards.view),
     ask: async (_caller, spec) => ({ response: ADD_TO_BROWSER, checkboxChecked: false, clicked: true, chosen: (spec.choices ?? []).map((choice) => choice.id) })

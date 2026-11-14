@@ -77,7 +77,7 @@ async function nudgeUp (page: Page, heading: string, name: string): Promise<void
   await page.keyboard.press('Alt+ArrowUp')
 }
 
-/** Installs the resolver offered at `site` the way a person adds it from a site: the one question; a name the internet answers asks no restart. */
+/** Installs the resolver offered at `site` the way a person adds it from a site: the install's one question, and nothing after it. */
 async function install (app: ElectronApplication, site: string): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)

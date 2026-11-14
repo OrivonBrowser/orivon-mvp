@@ -54,7 +54,7 @@ async function installed (app: ElectronApplication): Promise<number> {
   })
 }
 
-/** Adds the resolver offered at `site` the way a person adds it from a site, and answers the restart it asks for with Later: the names are decided while the browser runs. */
+/** Adds the resolver offered at `site` the way a person adds it from a site: the install's one question, and nothing after it, since the names are decided while the browser runs. */
 async function install (app: ElectronApplication, site: string, count: number): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
@@ -62,9 +62,6 @@ async function install (app: ElectronApplication, site: string, count: number): 
   const asking = await waitQuestion(app, 90_000)
   await asking.waitForSelector('.q:not(.arming)')
   await answerQuestion(app, 'Add to browser')
-  const restart = await waitQuestion(app, 90_000)
-  await restart.waitForSelector('.q:not(.arming)')
-  await answerQuestion(app, 'Later')
   expect(await waitFor(async () => await installed(app) >= count, 90_000), `${site} was installed`).toBe(true)
 }
 

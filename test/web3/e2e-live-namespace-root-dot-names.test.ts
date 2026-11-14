@@ -94,7 +94,7 @@ async function launchShell (env: Record<string, string>, seed?: (dir: string) =>
   const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { 'fixture.eth': 'site', [RESOLVER_SITE]: 'resolver' }, args: [ALL_BUT_ROOT_DOT_RESOLVER], env, ...(seed === undefined ? {} : { seed }) }))
   await recordLoadFailures(app)
   await stubNativeDialogs(app)
-  expect(await installResolver(app)).toBe('installed restartFor=[]')
+  expect(await installResolver(app)).toBe('installed')
   return { app, chrome: findChrome(app) }
 }
 

@@ -228,7 +228,7 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
         const logPath = join(scratch, `live-${computer.name.replaceAll(' ', '-')}.json`)
         await startNetLog(app, logPath)
         const added = await installResolver(app)
-        check(`the resolver is added with no restart named (${added})`, added === 'installed restartFor=[]')
+        check(`the resolver is added, and no question follows it (${added})`, added === 'installed')
         const opened = await visitFresh(app, chrome, url, PAGE_TITLE)
         check(`the name opens from what the resolver named, with no restart (${JSON.stringify(opened)})`, opened.result === 'page')
         const answered = await answersFor(app, url, onlyDefault)
@@ -299,7 +299,7 @@ describe('a name no resolver answers, above Chromium', () => {
         await stubNativeDialogs(app)
         const chrome = findChrome(app)
         const unknown = `unknown.${FIXTURE_NAMESPACE.replace(/^\./, '')}`
-        check('the resolver is installed with no restart', (await installResolver(app)) === 'installed restartFor=[]')
+        check('the resolver is installed, and no question follows it', (await installResolver(app)) === 'installed')
         const withEngine = await visitFresh(app, chrome, `https://${unknown}/`, NOTHING_HERE)
         check(`with Chromium on, a name no DNS has and no resolver answers reads "${NOTHING_HERE}", never a tunnel error (${JSON.stringify(withEngine)})`, withEngine.result === 'page')
 

@@ -37,22 +37,14 @@ async function installOutcomes (app: ElectronApplication): Promise<Hook['outcome
   })
 }
 
-/**
- * Installs the resolver offered at `site` the way a person adds it from a site. A namespace the launch map lacks asks for a restart, answered Later; a
- * name the internet answers (`.com`, `*`) asks none, since no restart opens it.
- */
-async function install (app: ElectronApplication, site: string, count: number, asksRestart: boolean): Promise<void> {
+/** Installs the resolver offered at `site` the way a person adds it from a site: the install's one question, and nothing after it. */
+async function install (app: ElectronApplication, site: string, count: number): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
   }, `https://${site}/`)
   const asking = await waitQuestion(app, 90_000).catch(async (error: unknown) => { throw new Error(`no install question for ${site}: ${JSON.stringify(await installOutcomes(app))} (${String(error)})`) })
   await asking.waitForSelector('.q:not(.arming)')
   await answerQuestion(app, 'Add to browser')
-  if (asksRestart) {
-    const restart = await waitQuestion(app, 90_000)
-    await restart.waitForSelector('.q:not(.arming)')
-    await answerQuestion(app, 'Later')
-  }
   expect(await waitFor(async () => (await installOutcomes(app)).length === count, 90_000)).toBe(true)
 }
 
@@ -107,9 +99,9 @@ it('[app:integration-engine-move-confirmation] a resolver for .com or for every 
       const app = await launchPhase(rig, { names: { 'fixturens-com.eth': 'com', 'fixturens-star.eth': 'star', 'fixturens-own.eth': 'own' } })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
-      await install(app, 'fixturens-com.eth', 1, false)
-      await install(app, 'fixturens-star.eth', 2, false)
-      await install(app, 'fixturens-own.eth', 3, true)
+      await install(app, 'fixturens-com.eth', 1)
+      await install(app, 'fixturens-star.eth', 2)
+      await install(app, 'fixturens-own.eth', 3)
       expect(await noNativeDialogs(app)).toEqual([])
       const chrome = findChrome(app)
       const page = await openIntegrations(app, chrome, '/type/name-resolution')

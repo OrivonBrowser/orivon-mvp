@@ -10,7 +10,7 @@ import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -43,7 +43,7 @@ async function installOutcomes (app: ElectronApplication): Promise<Hook['outcome
   })
 }
 
-/** Installs the resolver offered at `site` the way a person adds it from a site: the install question, then the restart question, answered Later. */
+/** Installs the resolver offered at `site` the way a person adds it from a site: the install question, and nothing after it. */
 async function install (app: ElectronApplication, site: string): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
@@ -51,9 +51,6 @@ async function install (app: ElectronApplication, site: string): Promise<void> {
   const asking = await waitQuestion(app, 90_000).catch(async (error: unknown) => { throw new Error(`no install question for ${site}: ${JSON.stringify(await installOutcomes(app))} (${String(error)})`) })
   await asking.waitForSelector('.q:not(.arming)')
   await answerQuestion(app, 'Add to browser')
-  const restart = await waitQuestion(app, 90_000)
-  await restart.waitForSelector('.q:not(.arming)')
-  await answerQuestion(app, 'Later')
   expect(await waitFor(async () => (await installOutcomes(app)).length === 1, 90_000)).toBe(true)
 }
 
@@ -92,16 +89,11 @@ it('a name both the fixture ENS resolver and an installed resolver of .eth hold 
     try {
       check('the rig serves the installed resolver\'s page at the identifier it names', rig.gateway.roots['installed'] === cid)
 
-      // The run that installs the resolver: its second namespace is not routed yet, so the install asks for a restart and the profile keeps the row.
-      let app = await launchPhase(rig, { names })
+      // The resolver is installed in the run that opens its names: both of its namespaces are routed as soon as its row is on.
+      const app = await launchPhase(rig, { names })
       await stubNativeDialogs(app)
-      const profile = profileOf(app)
       await install(app, INSTALL_SITE)
       expect(await noNativeDialogs(app)).toEqual([])
-      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-
-      app = await launchPhase(rig, { names, reuse: profile })
-      await stubNativeDialogs(app)
       const chrome = findChrome(app)
 
       // The installed resolver stands below Orivon's own ENS resolver, where an install puts it: ENS answers.

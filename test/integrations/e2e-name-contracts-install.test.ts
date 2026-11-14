@@ -74,9 +74,6 @@ it('[app:integration-install-asks-once] a name resolver\'s declared contracts ar
       const fit = await panelFits(asking)
       check('the question with the row sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
       await answerQuestion(app, 'Add to browser')
-      const restart = await waitQuestion(app, 90_000)
-      await restart.waitForSelector('.q:not(.arming)')
-      await answerQuestion(app, 'Later')
       check('the resolver is added though no node proved its contract, which the profile keeps', await waitFor(async () => (await outcomes(app)).some((made) => made.outcome === 'installed'), 90_000))
       const principal = integrationPrincipal(ORIGIN, 'fixturens') ?? ''
       const held = readStoredGrants(userData).find((record) => record.principal === principal)
