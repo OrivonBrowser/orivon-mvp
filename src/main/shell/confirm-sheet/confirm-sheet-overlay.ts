@@ -51,7 +51,8 @@ export function holdConfirmation (window: ShellWindow, spec: ConfirmSpec, settle
 function specOf (entry: Held): ConfirmSpec {
   if (entry.control === undefined) return entry.spec
   try {
-    return cleanConfirmSpec({ ...entry.spec, ...entry.control.frame() })
+    // The facts were cleaned when the sheet was asked, and cleaning them again would take the shell's mark off a row the browser wrote under a label of its own.
+    return { ...cleanConfirmSpec({ ...entry.spec, ...entry.control.frame() }), facts: entry.spec.facts }
   } catch (error) {
     console.error('[confirm-sheet] a payment frame could not be read:', error)
     return entry.spec
