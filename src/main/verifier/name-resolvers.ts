@@ -4,18 +4,17 @@
 // back only for the list it last sent (`code-call-answerer.ts`), and only for a row that is on.
 
 import { createHash } from 'node:crypto'
-import { moduleCodeOf } from '../../broker/policy/standard-code.js'
 import { parsePrincipal } from '../../broker/policy/principal.js'
-import { entryProvides, entryUses } from '../../integrations/dependency-graph.js'
+import { entryUses } from '../../integrations/dependency-graph.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { NameGroup } from '../../protocols/name-router.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import { integrationSourceName } from '../../protocols/resolution/records.js'
-import { MAX_NAME_RESOLVERS, NAMES_CODES } from '../../protocols/verifier-host/protocol.js'
+import { MAX_NAME_RESOLVERS } from '../../protocols/verifier-host/protocol.js'
 import type { NameChainEntry, NamesCode } from '../../protocols/verifier-host/protocol.js'
-import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
 import { ENS_PROVIDER_ID } from '../standards/builtin-providers/names.js'
 import { outcomeFits } from './name-outcome-check.js'
+import { codeOf, providerOf } from './name-row-code.js'
 
 /** The provider a handle stands for, the namespace it was made for, and the names code it may be asked over. */
 export interface NamesRoute {
@@ -50,15 +49,6 @@ export interface NameResolvers {
 }
 
 const handleOf = (id: string, namespace: string): string => `r${createHash('sha256').update(`${id}\n${namespace}`).digest('hex').slice(0, 12)}`
-
-/** The highest names code the row provides, or undefined when it provides none. */
-function codeOf (entry: IntegrationEntry): NamesCode | undefined {
-  const provided = new Set(entryProvides(entry).map((code) => moduleCodeOf(code)))
-  return NAMES_CODES.find((code) => provided.has(code))
-}
-
-/** The provider behind a row: a built-in row's by the table of the build, an installed one's by its principal. */
-const providerOf = (entry: IntegrationEntry): string | undefined => entry.builtIn ? BUILTIN_ROW_PROVIDERS[entry.id] : entry.principal
 
 export function createNameResolvers (deps: NameResolversDeps): NameResolvers {
   const log = deps.log ?? ((message) => { console.warn(message) })

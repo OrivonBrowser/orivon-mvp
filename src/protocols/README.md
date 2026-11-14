@@ -95,7 +95,7 @@ Nothing else decides it.
 
 - **Input.** `setGroups` takes, for each namespace (`.orv`) and for `*` (every other name), the rows of the person's group in
   their order: an integration with a state (`on`, `off`, `stopped`, `revoked`), or the engine row. A group with no engine row
-  has one, implicitly, last. [`../main/verifier/name-router-feed.ts`](../main/verifier/name-router-feed.ts) builds the groups
+  has one, implicitly, last. A row may carry `noAddress`: it cannot answer with an address, so an address answer is never attributed to it (`answeredBy`). [`../main/verifier/name-router-feed.ts`](../main/verifier/name-router-feed.ts) builds the groups
   from the registry of integrations; a built-in resolver is a row like any other, and no domain is special except `orivon`,
   which every address scheme is served under and which is always on the integration path.
 - **Path of a group.** The integration path when an integration row of any state is above the engine row, or when the engine

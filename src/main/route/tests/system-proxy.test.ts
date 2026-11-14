@@ -42,16 +42,10 @@ describe('the question about a name on the integration path', () => {
     expect(ordinary).not.toHaveBeenCalled()
   })
 
-  it('is refused before the session exists as well, and it is the same for an app\'s call', async () => {
+  it('is refused before the session exists as well, for every asker but an app\'s call, which is answered as for any host', async () => {
     await expect(systemProxyFor(NAME)).rejects.toThrow('integration path')
-    await expect(systemProxyForApp(NAME)).rejects.toThrow('integration path')
-  })
-
-  it('counts as a proxy for T20, so an app\'s call is denied before a script of the system can see the name', async () => {
-    const ordinary = vi.fn(async () => 'DIRECT')
-    setSystemProxyProbe(ordinary)
-    expect(await cachingProxyProbe(async (url) => await systemProxyForApp(url))(NAME)).toBe(true)
-    expect(ordinary).not.toHaveBeenCalled()
+    await expect(systemProxyForApp(NAME)).rejects.toThrow('cannot be asked yet')
+    await expect(systemProxyForApp('https://shop.nosuchtld/')).rejects.toThrow('cannot be asked yet')
   })
 
   it('follows the table while the browser runs: a domain a resolver was just installed for is refused at once, and asked again once it is below the engine', async () => {
@@ -82,5 +76,45 @@ describe('the question about a name on the integration path', () => {
 
   it('cannot be asked before the session exists', async () => {
     await expect(systemProxyForEngineName(NAME)).rejects.toThrow('cannot be asked yet')
+  })
+})
+
+// An app that holds `tcp.connect` to every host tells a refusal from a miss. The probe is the first thing a call meets, so what it says for a name the
+// integration path takes must be what it says for a name nobody has, or the app learns which top-level domains the person's integrations serve.
+describe('the question for an app\'s own net call', () => {
+  const TAKEN = 'https://shop.foo:443/'
+  const NOBODYS = 'https://shop.nosuchtld:443/'
+  const PLACEHOLDER = 'https://192.0.2.1/'
+
+  beforeEach(() => { NAME_ROUTER.setGroups([{ key: '.foo', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) })
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('answers a name the integration path takes as it answers a name nobody has, on a computer with no proxy', async () => {
+    setSystemProxyProbe(async () => 'DIRECT')
+    const probe = cachingProxyProbe(async (url) => await systemProxyForApp(url))
+    expect(await probe(NOBODYS)).toBe(false)
+    expect(await probe(TAKEN)).toBe(false)
+  })
+
+  it('answers them alike on a computer with a proxy', async () => {
+    setSystemProxyProbe(async () => 'PROXY corp.example:3128')
+    const probe = cachingProxyProbe(async (url) => await systemProxyForApp(url))
+    expect(await probe(NOBODYS)).toBe(true)
+    expect(await probe(TAKEN)).toBe(true)
+  })
+
+  it('shows the system a TEST-NET address in place of the name, in any spelling of the name, and keeps the scheme and the port', async () => {
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    for (const url of ['https://SHOP.FOO/', 'http://shop.foo./', 'https://a..foo/', 'https://sub.sub.shop.foo:8443/']) await systemProxyForApp(url)
+    expect(ordinary.mock.calls.map(([url]) => url)).toEqual([PLACEHOLDER, 'http://192.0.2.1/', PLACEHOLDER, 'https://192.0.2.1:8443/'])
+    for (const [url] of ordinary.mock.calls) expect(url).not.toMatch(/foo/)
+  })
+
+  it('asks about every other host by its name, as before', async () => {
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    for (const url of [NOBODYS, 'https://93.184.216.34/', 'https://peer.example/']) await systemProxyForApp(url)
+    expect(ordinary.mock.calls.map(([url]) => url)).toEqual([NOBODYS, 'https://93.184.216.34/', 'https://peer.example/'])
   })
 })

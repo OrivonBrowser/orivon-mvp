@@ -266,7 +266,9 @@ address (the HTTPS-only upgrade leaves these names alone, and no certificate exi
   The question T20 asks about a name on the integration path (does a system proxy apply, for an unrouted app's `net.lookup` or
   `tcp.connect`) is never put to a session: the name table decides which names those are, so a domain whose row was revoked is one,
   and the question is refused without being asked (`system-proxy.ts`); a refused
-  question counts as a proxy, so the call is refused. A name the verifier serves that the table leaves to the engine goes to
+  question counts as a proxy, so the call is refused. An unrouted app's own call is the exception (`systemProxyForApp`): it is asked about a placeholder address
+  of TEST-NET-1 in place of the name, so it is answered as a name nobody has is, and an app that holds every host cannot read from the refusal which top-level
+  domains the person's integrations take; the call then ends as a name that does not resolve. A name the verifier serves that the table leaves to the engine goes to
   `orivon-system-mirror`, which holds the copy, and fails without asking where that session would run the script (`askHolderOfCopy`).
   What the fronts and an app's third-party reach dial for such a name is asked about as the address the name chain gave, which no
   script of the system can resolve to the name, and only a name the chain released to the engine is asked about by name

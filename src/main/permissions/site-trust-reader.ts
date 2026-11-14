@@ -15,10 +15,11 @@ import type { ScoreLevel } from '../../trust/website-level.js'
 import { placementOf } from '../browsing/site-home.js'
 import { buildSiteLoading } from '../browsing/site-loading.js'
 import { shownAt } from '../browsing/shown-name.js'
-import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, sourceCapOfAll, withProviderVerdict } from '../browsing/site-trust.js'
+import { buildSiteTrust, providerIdFor, servedUnprotected, sourceCapOf, sourceCapOfAll, unheldAnswerCap, withProviderVerdict } from '../browsing/site-trust.js'
 import type { SiteTrust, SourceLevelFor } from '../browsing/site-trust.js'
 import type { SofteningFor } from '../consent/score-softening.js'
 import type { EvidenceRow, NameEvidence } from '../verifier/name-evidence.js'
+import type { UnprovenAnswer } from './address-answerers.js'
 import type { LoadChoiceAccess } from './load-choice-access.js'
 
 /** The loader-adjacent facts `../browsing/site-trust.js` needs but does not
@@ -61,6 +62,11 @@ export interface SiteTrustSources {
    * from that server, so it is held to what those integrations are rated at. Empty for a host that was not answered so, and without it no page is.
    */
   readonly addressAnswerersFor?: (origin: string, webContentsId?: number) => readonly { readonly row: string, readonly name: string }[]
+  /**
+   * Whether the page at `origin` rests on an answer no integration is named for (`UnprovenAnswer`): an address answer with no row to name, or no decision at all for a name the
+   * person's integrations take. The page is then held to the cap of a source nobody has rated, `undecided` only while the verifier knows nothing of what the origin serves. Without it no page is.
+   */
+  readonly unprovenAnswerFor?: (origin: string, webContentsId?: number) => UnprovenAnswer | undefined
   /**
    * Whether the document the tab `webContentsId` shows at `origin`, or the document of another tab of its session at that origin, was served by a plain HTTP mount nothing
    * checked, as the verifier said on its answers (`../verifier/document-loads.ts`). Without it no document is known to have been.
@@ -156,12 +162,15 @@ export function createSiteTrustReader (loaderOf: () => Loader | undefined, trust
       const choices = trustSources.loadChoices
       const loading = name === undefined || choices === undefined || name.loadedFrom?.protocol !== undefined ? undefined : buildSiteLoading(choices.get(origin), choices.order(), name, choices.installedRows?.())
       const judgedId = providerIdFor(trust)
-      // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs.
+      // The integrations that sent the name to the server's address, when one did: the page rests on them, and the source cap is theirs. For as long as the document shows, so
+      // an answer the router forgets lifts no cap; one nothing names holds the page to the cap of an unrated source.
       const answerers = trustSources.addressAnswerersFor?.(origin, webContentsId) ?? []
+      const unproven = answerers.length === 0 ? trustSources.unprovenAnswerFor?.(origin, webContentsId) : undefined
+      const unheld = unproven === 'address' || (unproven === 'undecided' && name?.content === undefined)
       // Asked together, so a provider that cannot be reached costs one wait and not two.
       const [{ verdict, mix }, cap] = await Promise.all([
         trustSources.providerVerdictFor(judgedId, PROVIDER_WAIT_MS, origin),
-        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
+        answerers.length > 0 ? sourceCapOfAll(answerers, trustSources.sourceLevelFor, PROVIDER_WAIT_MS) : unheld ? unheldAnswerCap() : sourceCapOf(name?.loadedFrom, trustSources.sourceLevelFor, PROVIDER_WAIT_MS)
       ])
       const at = shownAt(origin, judgedId, localDevHash !== undefined)
       const marks = verdict.status === 'judged' ? trustSources.marksFor?.(verdict.provider.address) : undefined

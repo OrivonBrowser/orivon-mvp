@@ -4,10 +4,11 @@ import { baseDeps } from '../../../broker/tests/index.test-helpers.js'
 import type { Loader, LoadResult } from '../../../loader/index.js'
 import type { SubsystemContext } from '../../registry.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
-import { web3Score } from '../../browsing/site-trust.js'
+import { UNHELD_ANSWER_SOURCE, web3Score } from '../../browsing/site-trust.js'
 import type { SourceLevelFor } from '../../browsing/site-trust.js'
 import { createSiteInfoController } from '../site-info-controller.js'
 import type { SiteTrustSources } from '../site-info-controller.js'
+import type { NameEvidence } from '../../verifier/name-evidence.js'
 
 // A page whose name an integration answered with the address of its server is held to what the integrations that could have answered are rated at, and its sheet names them.
 // The page here is a local origin in developer mode, which is observed at Level 2, so that a judged Level 3 above it can be capped.
@@ -86,6 +87,55 @@ describe('the trust of a page whose name an integration answered with an address
   it('treats a source of trust that cannot say which integration answered as none having answered', async () => {
     const { addressAnswerersFor: _left, ...without } = sources([FIRST], rated({}))
     const trust = await createSiteInfoController(ctx(), without).siteTrustFor(ORIGIN)
+    expect(trust).toMatchObject({ sourceCap: undefined, displayedLevel: 3 })
+  })
+})
+
+// An answer the router no longer holds, or never named a row for, must not let a page through uncapped: the page cannot be held to a rating it has no integration for.
+describe('the trust of a page that rests on an answer nothing names', () => {
+  const unproven = (word: 'address' | 'undecided', answering: readonly { row: string, name: string }[] = []): SiteTrustSources => ({ ...sources(answering, rated({})), unprovenAnswerFor: () => word })
+  const UNHELD = { level: 2, source: UNHELD_ANSWER_SOURCE, rated: false }
+  /** What the verifier knows of an origin it mounted: the page it served, which no answer of an integration is behind. */
+  const mounted: NameEvidence = { content: { source: 'live', server: 'example.test', protected: true }, loadedFrom: undefined, nameProven: false, line: 'served', rows: [] }
+
+  it('holds the page at Level 2 as a source nobody has rated when the answer was an address and no integration can be named for it', async () => {
+    const trust = await createSiteInfoController(ctx(), unproven('address')).siteTrustFor(ORIGIN, 7)
+    expect(trust?.sourceCap).toEqual(UNHELD)
+    expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true })
+    expect(trust?.answeredBy).toBeUndefined()
+  })
+
+  it('holds a page no decision stands for at Level 2 while the verifier knows nothing of what the origin serves', async () => {
+    const trust = await createSiteInfoController(ctx(), unproven('undecided')).siteTrustFor(ORIGIN, 7)
+    expect(trust?.sourceCap).toEqual(UNHELD)
+    expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true })
+  })
+
+  it('does not hold a page no decision stands for once the verifier has mounted what the origin serves: the source that loaded it is what caps it', async () => {
+    const rig = { ...unproven('undecided'), nameEvidenceFor: async () => mounted }
+    expect((await createSiteInfoController(ctx(), rig).siteTrustFor(ORIGIN, 7))?.sourceCap).toBeUndefined()
+  })
+
+  it('holds an address answer nothing names whatever the verifier mounted for the origin before', async () => {
+    const rig = { ...unproven('address'), nameEvidenceFor: async () => mounted }
+    expect((await createSiteInfoController(ctx(), rig).siteTrustFor(ORIGIN, 7))?.sourceCap).toEqual(UNHELD)
+  })
+
+  it('leaves the cap to the integrations named when some are, and asks nothing of the unproven answer then', async () => {
+    const rig = { ...unproven('address', [FIRST]), unprovenAnswerFor: () => { throw new Error('asked') } }
+    const trust = await createSiteInfoController(ctx(), rig).siteTrustFor(ORIGIN, 7)
+    expect(trust?.sourceCap).toEqual({ level: 2, source: 'First names', rated: false })
+  })
+
+  it('asks for the origin of the page and the tab that shows it', async () => {
+    const asked: Array<{ origin: string, tab: number | undefined }> = []
+    const rig: SiteTrustSources = { ...unproven('address'), unprovenAnswerFor: (origin, tab) => { asked.push({ origin, tab }); return 'address' } }
+    await createSiteInfoController(ctx(), rig).siteTrustFor(`${ORIGIN}/page`, 7)
+    expect(asked).toEqual([{ origin: ORIGIN, tab: 7 }])
+  })
+
+  it('caps nothing when the source of trust cannot say whether the answer is held', async () => {
+    const trust = await createSiteInfoController(ctx(), sources([], rated({}))).siteTrustFor(ORIGIN, 7)
     expect(trust).toMatchObject({ sourceCap: undefined, displayedLevel: 3 })
   })
 })

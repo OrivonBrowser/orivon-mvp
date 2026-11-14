@@ -6,7 +6,7 @@
 //   (1) The resolver installed below Chromium (where a resolver for a name the internet answers lands): the host takes Chromium's path, which is
 //       the computer's proxy, and finds no page.
 //   (2) Moved above Chromium with the confirmation sheet: the host opens from the fixture server, the site sheet says which integration answered
-//       it, and the computer's proxy never heard of it.
+//       it, still says so after another answer replaced the router's decision, and the computer's proxy never heard of it.
 //   (3) A host the resolver does not know falls through to Chromium's path: the computer's proxy is asked for it.
 //   (4) Chromium switched off in the group, allowed while a resolver above it is on: the chain stops for that host, the tab shows the verifier's
 //       refusal, and the computer's proxy is never asked for it.
@@ -223,6 +223,11 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
       check(`the page shows Level 2 at most (${JSON.stringify(shield)})`, shield.level !== null && Number(shield.level) <= 2)
       const sheetText = sameWords(await siteSheetText(app, chrome))
       check(`the site sheet names the integration that answered, and says the DNS did not (${sheetText.slice(Math.max(0, sheetText.indexOf('answered') - 80), sheetText.indexOf('answered') + 400)})`, sheetText.includes(`answered with the address of its server by ${RESOLVER}, not by the internet's DNS`) && sheetText.includes("site's own certificate was checked"))
+      // The router forgets a decision, or another connection replaces it: the page that stays open is held to the integration that answered it, whatever the router says by then.
+      await seam(app, 'decide', target.answered, 'content', undefined)
+      const replaced = sameWords(await siteSheetText(app, chrome))
+      check(`the site sheet still names the integration once another answer replaced the decision the page was loaded under (${replaced.slice(Math.max(0, replaced.indexOf('answered') - 80), replaced.indexOf('answered') + 200)})`, replaced.includes(`answered with the address of its server by ${RESOLVER}, not by the internet's DNS`))
+      await seam(app, 'decide', target.answered, 'address', undefined)
 
       // (3) A host the resolver lacks goes Chromium's way: the front asks the chain, which answers the engine, and the name goes to the computer's proxy as a name.
       const served1 = served()

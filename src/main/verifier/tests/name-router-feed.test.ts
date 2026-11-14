@@ -79,6 +79,14 @@ describe('the groups of the name router', () => {
     expect(rowsOf(groups, '.nym')[0]?.[1]).toBe('on')
   })
 
+  it('mark a row that cannot answer an address: the host\'s own ENS row and a resolver that provides no NAMES_0_3, never the engine row or a resolver that does', () => {
+    const entries = seeded(ENS, resolver('plain', '.orv'), installed({ ...resolverDeclaration('addresses', ['.orv']), codes: ['NAMES_0_1', 'NAMES_0_3'] } as never, '.orv', 'https://other.example'))
+    const groups = nameGroupsOf(source(entries), new Set(), () => {})
+    const noAddress = (key: string): Array<[string, boolean]> => (groups.find((group) => group.key === key)?.rows ?? []).map((row) => [row.id.split('#')[1] ?? row.id, row.noAddress === true])
+    expect(noAddress('.eth')).toEqual([['builtin:ens', true]])
+    expect(noAddress('.orv')).toEqual([['plain', true], ['addresses', false], ['builtin:chromium-orv', false]])
+  })
+
   it('leave out, and say once in the log, a row the registry will not route: a reserved or malformed name, no publisher, and the engine row of such a group', () => {
     const entries = seeded(resolver('a', '.orv'), resolver('b', '.localhost', 'https://other.example'), resolver('c', '.uk', 'https://third.example'), resolver('d', '.com', 'https://fourth.example'))
     const log = vi.fn()
@@ -116,6 +124,14 @@ describe('the name router follows the registry', () => {
     stop()
     feed.set(seeded(ENS))
     expect(router.integrationDomains()).toEqual(['orivon', 'orv'])
+  })
+
+  it('attributes an address answer to the rows that can give one, and to none of the resolvers that answer content alone', () => {
+    const entries = seeded(resolver('plain', '.orv'), installed({ ...resolverDeclaration('addresses', ['.orv']), codes: ['NAMES_0_1', 'NAMES_0_3'] } as never, '.orv', 'https://other.example'))
+    const router = new NameRouter()
+    followNameRouter(source(entries), router, () => {})
+    router.record('shop.orv', 'address', undefined)
+    expect(router.answeredBy('shop.orv', undefined).map((id) => id.split('#')[1])).toEqual(['addresses'])
   })
 
   it('tells its listeners only when a set changed: a row switched off above the engine changes no path', () => {

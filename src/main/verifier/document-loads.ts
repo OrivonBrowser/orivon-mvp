@@ -1,10 +1,12 @@
 // How the files of the document each tab shows were served, as the verifier said on the answers it gave. The mount a site holds is made again as
 // other tabs and pages ask, so it says nothing of a document already running; this does. Kept per tab: a main-frame commit replaces it with the word
 // of the answer that commit came with, and a later answer of an unprotected mount for the same origin makes it an unprotected document. A navigation that
-// starts and does not commit leaves it as it was. No `electron` import: a tab is used only through `on`.
+// starts and does not commit leaves it as it was. The name router's answer for the host, as the front gave it when the main frame answered, is kept the same
+// way (`answerShown`): the router forgets a decision, and the page it was made for goes on showing. No `electron` import: a tab is used only through `on`.
 
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { LOADED_UNDER_HEADER } from '../../loader/fetch/content-root.js'
+import type { HostAnswer } from '../../protocols/name-router.js'
 import { parseLoadedUnder } from '../../protocols/resolution/loaded-under.js'
 import type { LoadedUnder } from '../../protocols/resolution/loaded-under.js'
 
@@ -32,12 +34,15 @@ interface Answer {
   readonly url: string
   readonly under: LoadedUnder | undefined
   readonly servedBy: ServingIntegration | undefined
+  readonly decided: HostAnswer | undefined
 }
 
 interface TabLoads {
   /** The latest answer to a main-frame request of the navigation under way. */
   pending: Answer | undefined
   shown: ShownDocument | undefined
+  /** What the name router answered for the host of the document the tab shows, when its main frame was answered. */
+  decided: { readonly origin: string, readonly answer: HostAnswer } | undefined
   /** The session the tab belongs to, which the count of unprotected documents is kept under. */
   readonly session: object
 }
@@ -56,9 +61,12 @@ export class DocumentLoads<T extends LoadingTab & object> {
    */
   constructor (private readonly sessionOf: (tab: T) => object, private readonly servingOf: (url: string) => ServingIntegration | undefined = () => undefined) {}
 
-  /** A main-frame answer of the verifier for `url`, with the word its header gave (none, when it gave none). It describes the tab's document only once that navigation commits. */
-  received (tab: T, url: string, under: LoadedUnder | undefined): void {
-    this.recordOf(tab).pending = { url: withoutFragment(url), under, servedBy: under === undefined ? undefined : this.servingOf(url) }
+  /**
+   * A main-frame answer for `url`, with the word the verifier's header gave (none, when it gave none) and what the name router answered for its host just then (`decided`, when
+   * the host is on the integration path). It describes the tab's document only once that navigation commits.
+   */
+  received (tab: T, url: string, under: LoadedUnder | undefined, decided?: HostAnswer): void {
+    this.recordOf(tab).pending = { url: withoutFragment(url), under, servedBy: under === undefined ? undefined : this.servingOf(url), decided }
   }
 
   /** A file of `origin` that an unprotected mount answered for `tab`: the document the tab shows at that origin was not wholly checked, whatever its own answer said. */
@@ -70,6 +78,12 @@ export class DocumentLoads<T extends LoadingTab & object> {
   /** How the files of the document `tab` shows were served, or undefined when nothing the verifier said is known of it. */
   shown (tab: T): ShownDocument | undefined {
     return this.tabs.get(tab)?.shown
+  }
+
+  /** What the name router answered for the host of the document `tab` shows at `origin`, as it did when the document's main frame was answered; undefined when none was noted for that document. */
+  answerShown (tab: T, origin: string): HostAnswer | undefined {
+    const known = this.tabs.get(tab)?.decided
+    return known?.origin === origin ? known.answer : undefined
   }
 
   /** Whether any live tab of `tab`'s session shows a document of `origin` that an unprotected mount served. */
@@ -94,7 +108,7 @@ export class DocumentLoads<T extends LoadingTab & object> {
   private recordOf (tab: T): TabLoads {
     const known = this.tabs.get(tab)
     if (known !== undefined) return known
-    const own: TabLoads = { pending: undefined, shown: undefined, session: this.sessionOf(tab) }
+    const own: TabLoads = { pending: undefined, shown: undefined, decided: undefined, session: this.sessionOf(tab) }
     this.tabs.set(tab, own)
     // Only the answers of the navigation under way can be the next document's, so a navigation to another document drops what a stopped one left. What is shown
     // stays until a commit replaces it: a link to another scheme, a download, an empty answer or a held load starts a navigation and never commits one.
@@ -105,9 +119,14 @@ export class DocumentLoads<T extends LoadingTab & object> {
       const answer = own.pending
       own.pending = undefined
       const origin = originFromUrl(url)
-      this.show(own, answer?.under !== undefined && origin !== null && answer.url === withoutFragment(url) ? { origin, under: answer.under, ...(answer.servedBy === undefined ? {} : { servedBy: answer.servedBy }) } : undefined)
+      const committed = answer !== undefined && origin !== null && answer.url === withoutFragment(url)
+      own.decided = committed && answer.decided !== undefined ? { origin, answer: answer.decided } : undefined
+      this.show(own, committed && answer.under !== undefined ? { origin, under: answer.under, ...(answer.servedBy === undefined ? {} : { servedBy: answer.servedBy }) } : undefined)
     })
-    tab.on('destroyed', () => { this.show(own, undefined) })
+    tab.on('destroyed', () => {
+      own.decided = undefined
+      this.show(own, undefined)
+    })
     return own
   }
 }
@@ -130,14 +149,14 @@ function wordOf (headers: AnsweredDocument['responseHeaders']): LoadedUnder | un
 /**
  * Notes, in `loads`, an answer the verifier gave to a tab. The answer to the main frame is the word of the document that navigation commits. The answer to any
  * other request of the tab (a frame, a script, a fetch) says nothing of which document it is, but one an unprotected mount gave for the origin the tab shows means
- * that document runs files nothing checked.
+ * that document runs files nothing checked. `decidedFor` says what the name router answered for the address of a main-frame answer's host.
  */
-export function noteDocumentAnswer<T extends LoadingTab & object> (loads: DocumentLoads<T>, details: AnsweredDocument, tabOf: (id: number) => T | undefined): void {
+export function noteDocumentAnswer<T extends LoadingTab & object> (loads: DocumentLoads<T>, details: AnsweredDocument, tabOf: (id: number) => T | undefined, decidedFor: (url: string) => HostAnswer | undefined = () => undefined): void {
   if (details.webContentsId === undefined) return
   const tab = tabOf(details.webContentsId)
   if (tab === undefined) return
   const under = wordOf(details.responseHeaders)
-  if (details.resourceType === 'mainFrame') loads.received(tab, details.url, under)
+  if (details.resourceType === 'mainFrame') loads.received(tab, details.url, under, decidedFor(details.url))
   else if (under === 'unchecked-http') {
     const origin = originFromUrl(details.url)
     if (origin !== null) loads.tainted(tab, origin)

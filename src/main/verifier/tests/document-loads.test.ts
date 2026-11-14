@@ -237,3 +237,78 @@ describe('noteDocumentAnswer', () => {
     }
   })
 })
+
+// The router forgets a decision after ten minutes, when another connection replaces it, and past its bound. A page that is still open was loaded under what the
+// front decided when its main frame was answered, so that is kept with the document, as the word of the verifier's header is.
+describe('the answer the name router gave the host of the document a tab shows', () => {
+  const ADDRESS = { decision: 'address', rows: ['row'] } as const
+  const CONTENT = { decision: 'content', rows: [] } as const
+
+  it('is what the router said when the main frame was answered, once that page is the one the tab shows, and none before', () => {
+    const loads = loadsOf()
+    const page = tab()
+    loads.received(page, `${SHOP}/`, undefined, ADDRESS)
+    expect(loads.answerShown(page, SHOP), 'an answer the tab has not committed').toBeUndefined()
+    commit(page, `${SHOP}/`)
+    expect(loads.answerShown(page, SHOP)).toEqual(ADDRESS)
+  })
+
+  it('is kept for a document no header spoke for, which is a page a third party served and shows no word of the verifier\'s', () => {
+    const loads = loadsOf()
+    const page = tab()
+    loads.received(page, `${SHOP}/`, undefined, ADDRESS)
+    commit(page, `${SHOP}/`)
+    expect(loads.shown(page)).toBeUndefined()
+    expect(loads.answerShown(page, SHOP)).toEqual(ADDRESS)
+  })
+
+  it('is asked for the origin of the document only, and stays while the tab starts a navigation that does not commit', () => {
+    const loads = loadsOf()
+    const page = tab()
+    loads.received(page, `${SHOP}/`, undefined, ADDRESS)
+    commit(page, `${SHOP}/`)
+    for (const over of [{ isMainFrame: false }, { isSameDocument: true }, {}]) start(page, over)
+    loads.received(page, `${OTHER}/`, undefined, CONTENT)
+    start(page)
+    expect(loads.answerShown(page, SHOP), 'the answer to a navigation that was stopped').toEqual(ADDRESS)
+    expect(loads.answerShown(page, OTHER)).toBeUndefined()
+  })
+
+  it('is replaced by the next commit, and is nothing when that commit came with none', () => {
+    const loads = loadsOf()
+    const page = tab()
+    loads.received(page, `${SHOP}/`, undefined, ADDRESS)
+    commit(page, `${SHOP}/`)
+    start(page)
+    loads.received(page, `${OTHER}/`, 'checked', CONTENT)
+    commit(page, `${OTHER}/`)
+    expect(loads.answerShown(page, SHOP)).toBeUndefined()
+    expect(loads.answerShown(page, OTHER)).toEqual(CONTENT)
+    start(page)
+    loads.received(page, `${SHOP}/`, 'checked')
+    commit(page, `${SHOP}/`)
+    expect(loads.answerShown(page, SHOP), 'a commit whose main frame was answered with no note').toBeUndefined()
+  })
+
+  it('is nothing once the tab is destroyed, and for a tab that never had one', () => {
+    const loads = loadsOf()
+    const page = tab()
+    loads.received(page, `${SHOP}/`, undefined, ADDRESS)
+    commit(page, `${SHOP}/`)
+    page.emit('destroyed')
+    expect(loads.answerShown(page, SHOP)).toBeUndefined()
+    expect(loads.answerShown(tab(), SHOP)).toBeUndefined()
+  })
+
+  it('is noted from a main frame\'s answer by what `decidedFor` says of its address, and not from any other request', () => {
+    const loads = loadsOf()
+    const page = tab()
+    const asked: string[] = []
+    const decidedFor = (url: string): typeof ADDRESS => { asked.push(url); return ADDRESS }
+    noteDocumentAnswer(loads, { url: `${SHOP}/app.js`, resourceType: 'script', webContentsId: 7 }, () => page, decidedFor)
+    noteDocumentAnswer(loads, { url: `${SHOP}/`, resourceType: 'mainFrame', webContentsId: 7 }, () => page, decidedFor)
+    commit(page, `${SHOP}/`)
+    expect(asked).toEqual([`${SHOP}/`])
+    expect(loads.answerShown(page, SHOP)).toEqual(ADDRESS)
+  })
+})
