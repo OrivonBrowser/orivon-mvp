@@ -165,6 +165,16 @@ describe('describeCodeGrant for a code keyed by namespace', () => {
     ].join('\n'))
   })
 
+  it('says that only the first resolver of an ending answers, instead of the note about a later name system, for a group the router lets one provider answer', () => {
+    const facts: CodeFacts = { ...names([{ ...ENS, endings: ['.eth'] }, { ...ALT, endings: ['.eth'] }]), firstAnswers: { resolve: true } }
+    expect(detailOf(facts)).toBe([
+      "Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon",
+      'Answered by Alt names (this computer) for .eth · Connection not rated',
+      "A name's ending picks who answers it, and only the first resolver of an ending answers, even when it is down.",
+      'What it learns: the names the site asks about'
+    ].join('\n'))
+  })
+
   it('says the same note when one resolver answers, because a resolver added later answers its own endings under the same allowance', () => {
     expect(detailOf(names([{ ...ENS, endings: ['.eth'] }]))).toBe(`Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon\n${NOTE}\nWhat it learns: the names the site asks about`)
   })

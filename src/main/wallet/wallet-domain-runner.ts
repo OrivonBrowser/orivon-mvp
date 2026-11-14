@@ -1,8 +1,10 @@
 // The Electron side of the wallet domain: the clipboard, the question drawn on the tab the page is in, and the services
 // the wallet subsystem started. Also what tells the wallet page that something under it changed.
 import { app, clipboard } from 'electron'
+import { fail } from '../../broker/errors.js'
 import { makeDefault } from '../../integrations/registry-edit.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
+import { setSendReader } from '../diagnostics/send-lookup-hook.js'
 import type { InternalDomain } from '../pages/internal-ipc.js'
 import { VAULT_ACCOUNT_ID } from '../passwords/vault-account.js'
 import { VAULT_ACCOUNT_NAME, VAULT_ENTRY_ID } from '../integrations/builtins/passwords.js'
@@ -12,7 +14,12 @@ import { askQuestion } from '../shell/question/ask-question.js'
 import { forgetServed, sitesServedBy } from './account-connections.js'
 import { accountKeyPinsOf } from './account-key-pins.js'
 import { MNEMONIC_ACCOUNT_ID } from './builtins.js'
+import { sendAnswererOf } from './send-answerer.js'
+import { fromLineOf } from './send-from.js'
+import { createSendLookups } from './send-lookups.js'
+import { createSendStats } from './send-stats.js'
 import { phraseClipboard, walletDomain } from './wallet-domain.js'
+import type { SendHost } from './wallet-send-domain.js'
 import { seatedWalletService } from './wallet-service-seat.js'
 import { walletServices } from './wallet-subsystem.js'
 
@@ -38,7 +45,33 @@ function faviconOf (windows: Pick<ShellServices['windows'], 'all'>, origin: stri
   return null
 }
 
-export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows' | 'internalPages'>): InternalDomain {
+/** What the send form reads and keeps: its lookups through the standards' router as the wallet, the line each coin is paid from, and the counts a report reads. */
+function sendHostFor (ctx: SubsystemContext, services: Pick<ShellServices, 'settings'>): SendHost {
+  const wallet = started()
+  const stats = createSendStats()
+  setSendReader(stats.read)
+  const lookups = createSendLookups({
+    callInternal: async (...call) => {
+      const { standards } = ctx
+      if (standards === undefined) throw fail('unavailable', 'the standards have not started')
+      return await standards.router.callInternal(...call)
+    },
+    answererOf: sendAnswererOf(() => ctx.standards),
+    now: Date.now,
+    counts: stats
+  })
+  return {
+    testNetworks: () => services.settings.get('developer.ethTestnets'),
+    from: async (code) => {
+      const service = seatedWalletService()
+      return service === undefined ? undefined : await fromLineOf({ service, triage: wallet.triage }, code)
+    },
+    lookups,
+    pageGone: (contents, then) => { contents.once('destroyed', then) }
+  }
+}
+
+export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServices, 'windows' | 'internalPages' | 'settings'>): InternalDomain {
   const wallet = started()
   const secrets = phraseClipboard({
     write: async (text) => { await clipboard.writeText(text) },
@@ -76,6 +109,7 @@ export function walletDomainFor (ctx: SubsystemContext, services: Pick<ShellServ
       favicon: (origin) => faviconOf(services.windows, origin),
       display: formatOriginForDisplay
     },
+    send: sendHostFor(ctx, services),
     sparedKeys: () => accountKeyPinsOf(ctx).sparedCount(),
     keys: {
       blocked: () => accountKeyPinsOf(ctx).blocked(),
