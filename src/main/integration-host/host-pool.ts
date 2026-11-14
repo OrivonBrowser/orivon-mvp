@@ -30,6 +30,8 @@ export interface HostSpec {
   readonly egress: boolean
   /** The key of the reach `egress` was read from (`egressReachKey`), so that a later change of it ends this host. Absent: `egress` alone says it. */
   readonly reach?: string
+  /** The servers of its declared `net` list that it holds, which its page reads as `orivonIntegration.net.servers`; absent when it lists none. Read with `egress`: a change of the servers held changes `reach`, which ends the host, so the list a live host was started with is the one it holds. */
+  readonly servers?: readonly string[]
   /** What its page may provide: each code its declaration provides, with the functions the module defines for the groups a page answers. */
   readonly provides?: Readonly<Record<string, readonly string[]>>
   /** Whether its row is an AI agent's: only its host is given `orivonIntegration.agent`, and the browser asks the person before its calls that write or spend (src/main/agent-floor/). */

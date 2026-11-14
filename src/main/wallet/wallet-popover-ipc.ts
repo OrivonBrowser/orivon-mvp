@@ -8,7 +8,7 @@ import { WALLET_POPOVER_CHANGED_CHANNEL, WALLET_POPOVER_COMMAND_CHANNEL } from '
 import type { Built, Selection, WalletSummary } from './wallet-summary.js'
 import { isNetwork, parseRef, refOf } from './wallet-summary.js'
 import { FAILED_MS } from './balances.js'
-import type { PopoverChain, PopoverView, WalletTarget } from './wallet-popover-view.js'
+import type { PopoverChain, PopoverView, SeriesView, WalletTarget } from './wallet-popover-view.js'
 import type { PaymentsFeedDoor } from './payments-feed.js'
 import { createDismissArm } from './dismiss-arm.js'
 
@@ -23,9 +23,12 @@ export type WalletPopoverCommand =
   | { type: 'switchAccount', account: string }
   | { type: 'setNetwork', network: string }
   | { type: 'contentHeight', height: number }
-  /** The payments in progress, and back to the wallet. */
+  /** The payments in progress, the series of transactions sites are sending, and back to the wallet. */
   | { type: 'payments' }
+  | { type: 'series' }
   | { type: 'back' }
+  /** The Stop of one series of the view last sent, named by the id that view gave it. */
+  | { type: 'stopSeries', series: string }
   /** A button of one payment of the view last sent, named by the id that view gave it. */
   | { type: 'askAgain', payment: string }
   | { type: 'dismiss', payment: string }
@@ -47,6 +50,12 @@ const TARGETS: readonly unknown[] = ['wallet', 'backup', 'import']
 export interface WalletPopoverActions {
   readonly summary: Pick<WalletSummary, 'addressOf' | 'build'>
   readonly payments: Pick<PaymentsFeedDoor, 'view' | 'askAgain' | 'dismiss' | 'letGo' | 'setAside' | 'onChange'>
+  /** The series sites asked to send and the person confirmed: the rows, the person's Stop of one, and a call to `listener` when one starts, moves or ends. Returns the removal. */
+  readonly series: {
+    readonly view: () => SeriesView
+    readonly stop: (id: string) => boolean
+    readonly onChange: (listener: () => void) => () => void
+  }
   /** Calls `listener` when a balance lands. Returns the removal. */
   readonly onBalances: (listener: () => void) => () => void
   readonly copy: (text: string) => void
@@ -66,7 +75,7 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
   let last: Built | undefined
   let generation = 0
 
-  let page: 'wallet' | 'payments' = 'wallet'
+  let page: 'wallet' | 'payments' | 'series' = 'wallet'
   /** The row whose set-aside button was pressed once, and when. The second press that does it is main's to count, so a page cannot do it with one message. */
   let armed: { readonly id: string, readonly at: number } | undefined
   const armedNow = (): string | undefined => armed !== undefined && now() - armed.at <= SET_ASIDE_WINDOW_MS ? armed.id : undefined
@@ -77,13 +86,25 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     const first = armedNow()
     return { state: 'payments', payments: first === undefined ? view : { ...view, items: view.items.map((item) => item.id === first ? { ...item, armed: true as const } : item) } }
   }
-  /** The wallet's view with the line that leads to the payments, when there are any to show. */
+  const seriesPage = (): PopoverView => ({ state: 'series', series: actions.series.view() })
+  /** The line that leads to the series: how many are kept and how many are not over. */
+  function seriesLine (): { readonly count: number, readonly active: number } | undefined {
+    const { items, hidden, active } = actions.series.view()
+    return items.length + hidden > 0 ? { count: items.length + hidden, active } : undefined
+  }
+  /** What the wallet page last drew of that line, so that a step moving, which changes neither number, does not draw it again. */
+  let drawnLine: string | undefined
+  /** The wallet's view with the lines that lead to the payments and to the series, when there are any to show. */
   function walletView (view: PopoverView): PopoverView {
-    const count = view.state === 'ready' ? actions.payments.view().items.length : 0
-    return view.state === 'ready' && count > 0 ? { ...view, payments: { count } } : view
+    if (view.state !== 'ready') return view
+    const count = actions.payments.view().items.length
+    const series = seriesLine()
+    drawnLine = JSON.stringify(series)
+    if (count === 0 && series === undefined) return view
+    return { ...view, ...(count > 0 ? { payments: { count } } : {}), ...(series === undefined ? {} : { series }) }
   }
   const walletBuilt = (built: Built | undefined): PopoverView | undefined => built === undefined ? undefined : walletView(built.view)
-  const shownView = (built: Built): PopoverView => page === 'payments' ? paymentsView() : walletView(built.view)
+  const shownView = (built: Built): PopoverView => page === 'payments' ? paymentsView() : page === 'series' ? seriesPage() : walletView(built.view)
 
   let retry: ReturnType<typeof setTimeout> | undefined
   let closed = false
@@ -157,6 +178,18 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     if (page === 'payments') { if (!panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, paymentsView()) } else refresh(false)
   })
 
+  const stopSeriesListening = actions.series.onChange(() => {
+    if (closed) return
+    if (page === 'series') { if (!panel.isDestroyed()) panel.send(WALLET_POPOVER_CHANGED_CHANNEL, seriesPage()) } else if (page === 'wallet' && JSON.stringify(seriesLine()) !== drawnLine) refresh(false)
+  })
+
+  /** The Stop of a series is honoured only for a series the view offers it for now; the record then checks the id again and stops it for the person. */
+  function stopSeries (id: unknown): void {
+    if (typeof id !== 'string') return
+    if (actions.series.view().items.find((item) => item.id === id)?.actions.includes('stop') !== true) return
+    actions.series.stop(id)
+  }
+
   /**
    * A button of a payment is honoured only for the payment and the action the view offers now. A Dismiss that carries a risk is honoured only for an item armed by `armDismiss`
    * at least `DISMISS_GAP_MS` ago and less than `DISMISS_ARM_MS` ago, and unchanged since: a press that comes too soon starts the pair over, and one with no arm does nothing.
@@ -197,6 +230,12 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
       case 'payments':
         page = 'payments'
         return paymentsView()
+      case 'series':
+        page = 'series'
+        return seriesPage()
+      case 'stopSeries':
+        stopSeries(command.series)
+        return seriesPage()
       case 'back': {
         page = 'wallet'
         const built = await rebuild(true)
@@ -250,5 +289,5 @@ export function registerWalletPopoverIpc (panel: WebContents, panelUrl: string, 
     }
     return undefined
   })
-  return () => { closed = true; clearTimeout(retry); clearTimeout(expiry); stopListening(); stopPayments(); generation += 1 }
+  return () => { closed = true; clearTimeout(retry); clearTimeout(expiry); stopListening(); stopPayments(); stopSeriesListening(); generation += 1 }
 }
