@@ -132,7 +132,8 @@ changes how a host is reached, never which path it takes.
 - A name a resolver answers with an address is dialled over the computer's own road, so the computer's proxy, where there is one,
   sees the address it is asked to connect to and, in the TLS server name or the `Host` header, the name. A proxy that logs either
   learns the name on every visit; a tunnel keeps it out. Refusing such an answer behind a proxy would close it at the cost of every
-  address-answered name behind a proxy, and stays *provisional* until a person would rather have the refusal.
+  address-answered name behind a proxy, and stays *provisional* until a person says they would rather have the refusal. What would settle it is the owner's call on how that person would ask for it:
+  a Settings switch, off by default, that refuses an address answer whose road is a proxy, or the refusal as the default, which closes every such name behind a proxy.
 - A name the chain releases to the engine, in a group whose resolver sits above the engine (the group of every other name, or a delegated domain such as `.com`), is dialled by a front, which cannot apply Chromium's
   rules for the local network. It dials only public addresses, so a name that resolves only to a private address (a split-horizon name of a company's network, `nas.home.arpa`) is refused
   where the engine path would open it. *Provisional boundary of this build.* What would settle it is the owner's call on whether a name the chain sends to the engine may reach the local network.

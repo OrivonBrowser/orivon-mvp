@@ -69,7 +69,8 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   network path like any site's, so through a proxy the proxy sees the address it is asked to connect to and, in the TLS server name or the plain
   http `Host` header, the name; it never resolves the name. A proxy that inspects or logs either learns the name on every visit, behind the bridge and
   behind a copy of the setting alike. A tunnel keeps it out. Orivon does not refuse such an answer behind a proxy: that would close it at the
-  cost of every address-answered name behind one, so it stays open (*provisional*) until a person would rather have the refusal.
+  cost of every address-answered name behind one, so it stays open (*provisional*) until a person says they would rather have the refusal. What would settle it is the owner's call on how
+  they would ask for it: a Settings switch, off by default, or the refusal for everyone.
 - **A page can make this computer's resolver see a name from a domain your name resolvers serve.** A page that starts a peer connection and
   names a STUN or TURN server under such a domain (a Web3site that names `stun.example.eth`, say) makes the browser's network service look the
   name up on this computer, outside your proxy setting and outside Orivon's name front, and the STUN request leaves over UDP from this

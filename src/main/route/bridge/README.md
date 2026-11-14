@@ -47,7 +47,8 @@ through the proxy the system names for that address, as `CONNECT <address>:<port
 https request and in the `Host` header of a plain one, which cross the proxy in the clear as they would from Chromium: a proxy that inspects or logs either
 learns the name on every visit, and never resolves it. Refusing an address answer whose road is a proxy would close it at the cost of every such name
 behind a proxy, so the bridge carries it and this is written down as a boundary of this build (`docs/known-limitations.md`, the security model's row for
-the fronts). *Provisional*, until a need shows that a person would rather have the refusal.
+the fronts). *Provisional*, until a person says they would rather have the refusal. What would settle it is the owner's call on how they would ask for it: a Settings switch, off by default,
+that refuses an address answer whose road is a proxy, or the refusal for everyone, which closes every such name behind a proxy.
 
 **What Chromium sends to no proxy, the bridge sends to none.** `<-loopback>` takes Chromium's own rule (`localhost`, `*.localhost`, the loopback and
 link-local addresses never go to a proxy) from the sessions, so that the bridge sees those requests, and `bypassesProxies` gives them back: the
