@@ -48,7 +48,9 @@ because a page could present transfers as a file upload under a summary sheet.
   reads, unlike an upload's plan, and asking inside the call keeps the site as the asker on its own tab with no new
   internal principal. Provisional (see Reversibility).
 - **EIP-5792 `wallet_sendCalls` as the only interface.** Rejected as the primary shape: it has no conditions and is
-  reached through `window.ethereum`, not `orivon.use`. It can be mapped onto `sendSeries` later.
+  reached through `window.ethereum`, not `orivon.use`. `window.ethereum`'s `wallet_sendCalls` is served as well, mapped onto
+  `sendSeries` with no condition and never atomic: `wallet_getCapabilities` says `atomic` is `unsupported`, and a batch that
+  requires atomicity, names another chain, needs a capability or holds more than eight calls is refused with the EIP's codes.
 - **Keep records and unsent bytes across a restart.** Rejected: signed transactions are never written to disk. A site
   re-reads the chain and asks for the rest, which its conditions make safe.
 - **Re-send a step the network dropped.** Rejected by ADR-TBD "A signed transaction is broadcast once".

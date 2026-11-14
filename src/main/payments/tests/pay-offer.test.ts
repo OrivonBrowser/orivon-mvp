@@ -63,6 +63,20 @@ describe('readOffer: the ways to be paid', () => {
     expect(refusal(request({ accepts: [accept] }))).toBeDefined()
   })
 
+  it('refuses the zero address as an Ethereum payee, for the coin and for a token, on any network, and when it is one of several ways to be paid', () => {
+    const zero = '0x0000000000000000000000000000000000000000'
+    for (const accept of [
+      { code: 'ETH_0_1', to: zero },
+      { code: 'ETH_0_1', asset: 'ETH', to: zero },
+      { code: 'ETH_0_1', asset: 'USDC', to: zero },
+      { code: 'ETH_0_1', asset: 'USDC', to: zero, chain: 'sepolia' }
+    ] satisfies PaymentAccept[]) {
+      expect(refusal(request({ accepts: [accept] })), JSON.stringify(accept)).toMatch(/the zero address as a payee/)
+      expect(refusal(request({ accepts: [btc, accept] })), JSON.stringify(accept)).toMatch(/the zero address as a payee/)
+    }
+    expect(refusal(request({ accepts: [{ code: 'ETH_0_1', asset: 'USDC', to: `0x${'0'.repeat(39)}1` }] })), 'an address that only starts like it').toBeUndefined()
+  })
+
   it('names an asset by the planner\'s spelling and gives it its network', () => {
     const read = readOffer(request({ accepts: [usdc, { code: 'ETH_0_1', asset: 'USDC', to: ETH_TO, chain: 'sepolia' }, { code: 'ETH_0_1', to: ETH_TO }, btc] }), NOW)
     expect(read.ok && read.offer.accepts.map((accept) => accept.asset)).toEqual([

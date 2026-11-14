@@ -22,9 +22,11 @@ import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
 import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
+import { readNamedCall, withChangedCodeDanger } from './name-call-sheet.js'
 import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
+import type { NameCallStart } from './name-call-context.js'
 import { heldKeyState, mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
@@ -65,6 +67,8 @@ export interface SignJob extends Common {
   readonly btc?: BtcDecoderContext
   /** What only the wallet knows about an Ethereum request: the name a resolver call changes. */
   readonly eth?: EthDecoderContext
+  /** A call to a contract a name system's integration declared, found in the bytes being signed. */
+  readonly nameCall?: NameCallStart
   /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
   readonly unreadable?: ConfirmFacts
   /** Rows the shell itself adds about the request, such as where it stands among the transactions of its address; drawn as the shell's, not as the request's. */
@@ -256,22 +260,26 @@ export interface RequestReading {
 }
 
 /** Reads a prepared request from its own bytes: the decoder, the screening and the contract's score, each falling back as it must when it cannot answer. */
-export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'unreadable' | 'rows' | 'notes' | 'cautions'>): Promise<RequestReading> {
+export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'nameCall' | 'unreadable' | 'rows' | 'notes' | 'cautions'>): Promise<RequestReading> {
   const { session, context, request } = job
-  const outcome = await deps.decode(job.code, request.payload, job.btc, job.eth)
-  mustBeWanted(context)
+  const say = saying(deps)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
-  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
-  const asRead = withNotes(withRows(withCautions(read, job.cautions ?? []), job.rows ?? []), job.notes ?? [])
-  const rating = await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
+  // A call to a declared name-system contract is rated and read together with the node's look at it; every other call is decoded and rated as it was.
+  const named = job.nameCall === undefined ? undefined : await readNamedCall({ start: job.nameCall, screening, scoreOf: deps.scoreOf, session, context, say, now: deps.now })
+  const outcome = await deps.decode(job.code, request.payload, job.btc, named?.nameCall === undefined ? job.eth : { ...job.eth, nameCall: named.nameCall })
+  mustBeWanted(context)
+  const decoded = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
+  const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
+  const asRead = withNotes(withRows(withCautions(read, job.cautions ?? []), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
+  const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = outcome.ok && screening.call !== undefined && screening.contract !== undefined
     ? readCall({ rating, contract: screening.contract.address, call: screening.call, signer: session.text, base: screening.risk })
     : undefined
-  if (called !== undefined) saying(deps)(sayWords(called.words, called.risk, rating.code))
+  if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   return {
-    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender),
+    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender),
     risk: !outcome.ok ? 'severe' : called?.risk.risk ?? screening.risk,
     score: rating.score,
     ...(words?.kind === 'explained' ? { explained: words.explained } : {})

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../../main/channels.js'
+import { INTEGRATION_HOST_AGENT_ARGUMENT, INTEGRATION_HOST_ENTRY_ARGUMENT, INTEGRATION_HOST_NET_ARGUMENT, INTEGRATION_HOST_NET_SERVERS_ARGUMENT, INTEGRATION_HOST_PORT_CHANNEL, INTEGRATION_HOST_READY_CHANNEL, INTEGRATION_HOST_TUNNEL_ARGUMENT, INTEGRATION_HOST_TUNNEL_PORT_CHANNEL } from '../../main/channels.js'
 import { componentLaunchArgument } from '../../main/integration-host/component-launch.js'
 import { installHostNet } from '../integration-host-net-world.js'
 import { installHostApi } from '../integration-host-world.js'
@@ -136,6 +136,15 @@ describe('an integration host that reaches the network', () => {
     const [bridge] = electron.installed[1]?.args as [Record<string, unknown>]
     expect(Object.keys(bridge).sort()).toEqual(['netConnect', 'netConnectSecure', 'netLookup'])
     for (const member of Object.values(bridge)) expect(typeof member).toBe('function')
+  })
+
+  it('hands the main world the servers it holds as the launch named them, and none when the declaration lists none', async () => {
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true, extra: [`${INTEGRATION_HOST_NET_SERVERS_ARGUMENT}${JSON.stringify(['rpc.example:9545', 'index.example:443'])}`] })
+    expect(electron.installed[1]?.args[2]).toEqual(['rpc.example:9545', 'index.example:443'])
+
+    electron.installed.length = 0
+    await load({ href: ENTRY, mainFrame: true, argument: declared, net: true })
+    expect(electron.installed[1]?.args[2]).toEqual([])
   })
 
   it('is not reported ready when the network could not be stood', async () => {

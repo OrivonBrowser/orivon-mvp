@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { ENDINGS_NOTE, endingsWords } from '../name-endings.js'
+import { ALONE_ENDINGS_NOTE, ENDINGS_NOTE, endingsWords } from '../name-endings.js'
 
 describe('endingsWords', () => {
   it('writes the endings a resolver serves as the person reads them in a list', () => {
@@ -28,5 +28,9 @@ describe('endingsWords', () => {
 
   it('has one note that says a name\'s ending picks its answerer', () => {
     expect(ENDINGS_NOTE).toBe("A name's ending picks who answers it, and a name system added later answers its own endings.")
+  })
+
+  it('has a note for a function that only the first resolver of an ending answers, which says so even when it is down', () => {
+    expect(ALONE_ENDINGS_NOTE).toBe("A name's ending picks who answers it, and only the first resolver of an ending answers, even when it is down.")
   })
 })

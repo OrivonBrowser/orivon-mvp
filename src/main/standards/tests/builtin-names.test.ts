@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import { ENS } from '../../../protocols/ens/descriptor.js'
+import { OFFCHAIN_NOT_FOLLOWED } from '../../../protocols/ens/offchain-words.js'
+import { RECORD_NOT_AN_ACCOUNT } from '../../../protocols/ens/pay-to-words.js'
 import { defineProtocol } from '../../../protocols/protocol.js'
 import { ProtocolRegistry } from '../../../protocols/registry.js'
 import { createFixtureResolver } from '../../../protocols/verifier-host/fixture-resolver.js'
+import { namePayTo } from '../../../protocols/verifier-host/name-pay-to.js'
 import { nameRecords } from '../../../protocols/verifier-host/name-records.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { runConformance } from '../../../standards/conformance.js'
@@ -13,6 +16,7 @@ import { topLevel } from '../../../standards/call-context.js'
 import type { StandardModule } from '../../../standards/module-format.js'
 import { createCryptoAccessProvider, CRYPTO_ACCESS_PROVIDER_ID } from '../builtin-providers/crypto-access.js'
 import type { BuiltinEnvironment, BuiltinVerifier } from '../builtin-providers/environment.js'
+import type { NameLookupEnding } from '../builtin-providers/name-lookups.js'
 import { createEnsNamesProvider, ENS_PROVIDER_ID } from '../builtin-providers/names.js'
 import { NameChangeStats } from '../../names/name-change-stats.js'
 import { createNameRecords } from '../../names/name-records.js'
@@ -32,6 +36,10 @@ const answer = { ok: true as const, ownerDefault: { type: 'ipfs', value: `ipfs:/
 
 type NameRecordsReply = HostReplies['name-records']
 
+const PAY = 'NAMES_PAY_0_1'
+const ACCOUNT = '0xd8dA6BF26964aF9D7eEd9e03E53415D37aA96045'
+const paid = { ok: true as const, recipient: ACCOUNT, provenance: { by: 'Helios', proven: true, block: 21 } }
+
 function verifierOf (reply: NameRecordsReply | (() => Promise<NameRecordsReply>) = answer): BuiltinVerifier & { readonly verifierNameRecords: ReturnType<typeof vi.fn> } {
   const unused = (): never => { throw new Error('unexpected request') }
   const names = vi.fn(async () => typeof reply === 'function' ? await reply() : reply)
@@ -50,7 +58,7 @@ async function failure (promise: Promise<unknown>): Promise<string> {
 describe('NAMES_0_1 over the ENS resolver', () => {
   it('serves .eth names and nothing else, as a provider the person can order like any other', () => {
     const provider = createEnsNamesProvider(verifierOf(), env)
-    expect(provider).toMatchObject({ id: ENS_PROVIDER_ID, codes: ['NAMES_0_1', 'NAMES_0_2'], keys: ['.eth'] })
+    expect(provider).toMatchObject({ id: ENS_PROVIDER_ID, codes: ['NAMES_0_1', 'NAMES_0_2', 'NAMES_PAY_0_1'], keys: ['.eth'] })
   })
 
   it('asks the host for the name in the space of the caller, and answers the module\'s shape', async () => {
@@ -177,6 +185,152 @@ describe('NAMES_0_2 over the ENS resolver', () => {
     const provider = createEnsNamesProvider(verifier, env, changes)
     const two = registry.lookup('NAMES_0_2') as StandardModule
     expect(await runConformance(two, async (fn, args) => await provider.call('NAMES_0_2', fn, args, ctx))).toMatchObject({ ran: 6, passed: 6, failed: [] })
+  })
+})
+
+describe('NAMES_PAY_0_1 over the ENS resolver', () => {
+  type PayReply = HostReplies['name-pay-to']
+
+  function payVerifierOf (reply: PayReply = paid): BuiltinVerifier & { readonly verifierNamePayTo: ReturnType<typeof vi.fn> } {
+    const unused = (): never => { throw new Error('unexpected request') }
+    return { verifierEthRpc: unused, verifierNameRecords: unused, verifierNamePayTo: vi.fn(async () => reply), verifierIpfsGet: unused, verifierIpfsAdd: unused, verifierIpfsPin: unused, verifierIpfsPins: unused, verifierSwarmGet: unused } as never
+  }
+  const payTo = async (verifier: BuiltinVerifier, environment: BuiltinEnvironment = env, coinType = 60): Promise<unknown> =>
+    await createEnsNamesProvider(verifier, environment).call(PAY, 'payTo', ['pay.eth', coinType], ctx)
+
+  it('asks the host for the name and the coin in the space of the caller, with the time left, and answers the module\'s shape', async () => {
+    const verifier = payVerifierOf()
+    const value = await payTo(verifier, { ...env, now: () => NOW + 5_000 })
+    expect(value).toEqual({ recipient: ACCOUNT, provenance: paid.provenance })
+    expect(registry.checkResult(PAY, 'payTo', value).ok).toBe(true)
+    expect(verifier.verifierNamePayTo).toHaveBeenCalledExactlyOnceWith(SITE, 'pay.eth', 60, 15_000, ctx.signal, undefined)
+  })
+
+  it('hands the host the coin the page asked for, whichever it is', async () => {
+    for (const coinType of [0, 60, 0x80000064]) {
+      const verifier = payVerifierOf()
+      await payTo(verifier, env, coinType)
+      expect(verifier.verifierNamePayTo.mock.calls[0]?.[2], String(coinType)).toBe(coinType)
+    }
+  })
+
+  it('rebuilds the answer field by field and leaves out a block nobody gave', async () => {
+    const noisy = { ...paid, extra: 1, provenance: { by: 'fixture', proven: false, extra: 2 } } as unknown as PayReply
+    const value = await payTo(payVerifierOf(noisy))
+    expect(value).toEqual({ recipient: ACCOUNT, provenance: { by: 'fixture', proven: false } })
+    expect(Object.keys(value as object)).toEqual(['recipient', 'provenance'])
+    expect(Object.keys((value as { provenance: object }).provenance)).toEqual(['by', 'proven'])
+  })
+
+  it('answers null for a name that holds no account as an answer, not as a failure', async () => {
+    const none: PayReply = { ok: true, recipient: null, provenance: { by: 'Orivon', proven: false } }
+    const value = await payTo(payVerifierOf(none))
+    expect(value).toEqual({ recipient: null, provenance: { by: 'Orivon', proven: false } })
+    expect(registry.checkResult(PAY, 'payTo', value).ok).toBe(true)
+  })
+
+  it('maps a failure of the host as a lookup of records does: a refusal to invalid, a size limit to limit, any other to unavailable', async () => {
+    const code = async (failureKind: 'refused' | 'unavailable' | 'unverifiable' | 'not-found' | 'limit'): Promise<string> => await failure(payTo(payVerifierOf({ ok: false, failure: failureKind, reason: 'why' })))
+    expect(await code('refused')).toBe('invalid')
+    expect(await code('limit')).toBe('limit')
+    for (const kind of ['unavailable', 'unverifiable', 'not-found'] as const) expect(await code(kind), kind).toBe('unavailable')
+  })
+
+  it('tells a page the two fixed words of an unavailable and no other reason the host gave', async () => {
+    const told = async (reason: string): Promise<string> => {
+      try {
+        await payTo(payVerifierOf({ ok: false, failure: 'unavailable', reason }))
+      } catch (error) {
+        return (error as { message: string }).message
+      }
+      return 'answered'
+    }
+    expect(await told(OFFCHAIN_NOT_FOLLOWED)).toBe(OFFCHAIN_NOT_FOLLOWED)
+    expect(await told(RECORD_NOT_AN_ACCOUNT)).toBe(RECORD_NOT_AN_ACCOUNT)
+    expect(await told('the node at https://rpc.example said no')).toBe('no provider can answer this call now')
+  })
+
+  it('answers unavailable for a function it has no such answer for, and for a context the router did not hand out, without asking the host', async () => {
+    const verifier = payVerifierOf()
+    const provider = createEnsNamesProvider(verifier, env)
+    expect(await failure(provider.call(PAY, 'reverse', ['0x1'], ctx))).toBe('unavailable')
+    expect(await failure(provider.call(PAY, 'payTo', ['pay.eth', 60], { ...ctx }))).toBe('unavailable')
+    expect(await failure(provider.call('NAMES_0_1', 'payTo', ['pay.eth', 60], ctx))).toBe('unavailable')
+    expect(verifier.verifierNamePayTo).not.toHaveBeenCalled()
+  })
+
+  it('does not answer for a site routed through a tunnel: a read of the chain would leave from this computer\'s own address', async () => {
+    const verifier = payVerifierOf()
+    expect(await failure(payTo(verifier, { ...env, routedApp: () => true }))).toBe('unavailable')
+    expect(verifier.verifierNamePayTo).not.toHaveBeenCalled()
+  })
+
+  it('asks as the site an integration came from, so the read follows that site\'s tunnel, and in the tab that asked', async () => {
+    const verifier = payVerifierOf()
+    const integration = integrationPrincipal(SITE, 'decl') as string
+    await payTo(verifier, { ...env, partiesOf: (context) => context === ctx ? { caller: integration, onBehalfOf: SITE, sender: 4 } : undefined })
+    expect(verifier.verifierNamePayTo.mock.calls[0]?.[0]).toBe(SITE)
+    expect(verifier.verifierNamePayTo.mock.calls[0]?.[5]).toBe(4)
+  })
+
+  it('counts how the lookups of an account ended as the lookups of records are counted, and never the name or the account', async () => {
+    const noted: NameLookupEnding[] = []
+    const counting: BuiltinEnvironment = { ...env, noteNameLookup: (ending) => { noted.push(ending) } }
+    await payTo(payVerifierOf(), counting)
+    await failure(payTo(payVerifierOf({ ok: false, failure: 'unavailable', reason: OFFCHAIN_NOT_FOLLOWED }), counting))
+    await failure(payTo(payVerifierOf({ ok: false, failure: 'unavailable', reason: 'a node said no' }), counting))
+    await failure(payTo(payVerifierOf({ ok: false, failure: 'refused', reason: 'not a name' }), counting))
+    expect(noted).toEqual(['answered', 'refusedOffchain', 'failed', 'failed'])
+  })
+
+  it('counts nothing when the call serves no one, since the host is not asked', async () => {
+    const noted: NameLookupEnding[] = []
+    await failure(payTo(payVerifierOf(), { ...env, partiesOf: () => undefined, noteNameLookup: (ending) => { noted.push(ending) } }))
+    expect(noted).toEqual([])
+  })
+
+  it('passes the official vectors of the module with the real host: a value that is no name is refused, and a live shape is an answer', async () => {
+    const host = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [createFixtureResolver({ 'vitalik.eth': { 'addr.60': ACCOUNT.toLowerCase() } })] })])
+    const sources = { ethNet: () => [], registry: host, fixture: (name: string) => name === 'vitalik.eth' ? ACCOUNT : undefined } as never
+    const verifier = { ...payVerifierOf(), verifierNamePayTo: async (_origin: string, name: string, coinType: number, _ms: number, signal?: AbortSignal) => await namePayTo({ kind: 'name-pay-to', name, coinType }, sources, signal) } as BuiltinVerifier
+    const provider = createEnsNamesProvider(verifier, env)
+    const payModule = registry.lookup(PAY) as StandardModule
+    const call = async (fn: string, args: readonly unknown[]): Promise<unknown> => await provider.call(PAY, fn, args, ctx)
+    expect(await runConformance(payModule, call)).toMatchObject({ ran: 1, passed: 1, failed: [] })
+    expect(await runConformance(payModule, call, { includeLive: true })).toMatchObject({ ran: 2, passed: 2, failed: [] })
+  })
+})
+
+describe('NAMES_PAY_0_1 routed by namespace', () => {
+  function setup (reply: HostReplies['name-pay-to'], extra: readonly CodeProvider[] = []) {
+    const standards = createStandardsService()
+    const asked = vi.fn(async () => reply)
+    const unused = (): never => { throw new Error('unexpected request') }
+    const verifier = { verifierEthRpc: unused, verifierNameRecords: unused, verifierNamePayTo: asked } as never as BuiltinVerifier
+    standards.providers.add(createEnsNamesProvider(verifier, { now: Date.now, partiesOf: (context) => standards.router.partiesOf(context), routedApp: () => false }))
+    for (const provider of extra) standards.providers.add(provider)
+    const call = async (name: string, coinType = 60) => await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 10_000), code: 'NAMES_PAY_0_1', fn: 'payTo', args: [name, coinType] }, new AbortController().signal)
+    return { asked, call }
+  }
+
+  it('picks the ENS resolver for a .eth name and writes the account in EIP-55 case, whatever case the host read it in', async () => {
+    const { asked, call } = setup({ ok: true, recipient: ACCOUNT, provenance: { by: 'Helios', proven: true, block: 21 } })
+    expect(await call('pay.eth')).toEqual({ recipient: ACCOUNT, provenance: { by: 'Helios', proven: true, block: 21 } })
+    const lower = setup({ ok: true, recipient: ACCOUNT.toLowerCase(), provenance: { by: 'fixture', proven: false } })
+    expect(await lower.call('PAY.ETH')).toEqual({ recipient: ACCOUNT, provenance: { by: 'fixture', proven: false } })
+    expect(asked).toHaveBeenCalledTimes(1)
+  })
+
+  it('refuses a coin it cannot check an account of before the host is asked, and asks no one for a namespace nothing serves', async () => {
+    const { asked, call } = setup(paid)
+    expect(await failure(call('pay.eth', 0x80000001))).toBe('invalid')
+    for (const name of ['pay.fixturens', 'pay.sol', 'pay']) expect(await failure(call(name)), name).toBe('unavailable')
+    expect(asked).not.toHaveBeenCalled()
+  })
+
+  it('refuses an answer that is no account of the coin the page asked', async () => {
+    const { call } = setup({ ok: true, recipient: 'bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4', provenance: { by: 'Helios', proven: true, block: 21 } })
+    expect(await failure(call('pay.eth', 60))).toBe('invalid')
   })
 })
 

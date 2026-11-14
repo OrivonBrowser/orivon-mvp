@@ -15,6 +15,8 @@ import type { Served } from './account-connections.js'
 import type { AccountKeyPins, PinsBlock } from './account-key-pins.js'
 import { MNEMONIC_ACCOUNT_WORDS } from './builtins.js'
 import type { CreateResult, Keystore, KeystoreAccountInfo, KeystoreBlock, KeystoreRefusal, RemoveOutcome } from './keystore.js'
+import { SEND_REQUESTS, sendRequests } from './wallet-send-domain.js'
+import type { SendHost, SendRefusal, SendRequest } from './wallet-send-domain.js'
 import { SITE_REQUESTS, siteRequests } from './wallet-sites-domain.js'
 import type { SiteHost, SiteRefusal, SiteRequest } from './wallet-sites-domain.js'
 
@@ -55,6 +57,8 @@ export interface WalletHost {
   readonly lockSigner: () => void
   /** What the addresses, connections and activity views read and change. Left out, those requests are not answered. */
   readonly sites?: SiteHost
+  /** What the send form reads and keeps. Left out, its requests are not answered. */
+  readonly send?: SendHost
   /** How many Accounts that are no longer installed have their saved keys kept for now (`AccountKeyPins.sparedCount`). */
   readonly sparedKeys?: () => number
   /** The file of the first key each installed Account answered: why it is left as it is, the copies beside it, and the one move the person may ask for. Left out, the page says nothing of it. */
@@ -79,7 +83,7 @@ export interface AccountRow {
 
 export type WalletRefusal =
   | 'private' | 'unknown-account' | 'no-phrase' | 'cancelled' | 'busy' | 'locked' | 'no-reveal' | 'unknown-create'
-  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'too-many-kept' | 'too-large' | 'not-saved' | 'unreadable-file' | 'nothing-to-set-aside' | 'not-moved' | 'failed' | SiteRefusal
+  | 'invalid-phrase' | 'invalid-label' | 'too-many' | 'too-many-kept' | 'too-large' | 'not-saved' | 'unreadable-file' | 'nothing-to-set-aside' | 'not-moved' | 'failed' | SiteRefusal | SendRefusal
 type Refusal = { readonly ok: false, readonly reason: WalletRefusal }
 
 interface Request {
@@ -179,6 +183,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
   const pending = new WeakMap<object, Pending>()
   const asking = new WeakSet<object>()
   const sites = host.sites === undefined ? undefined : siteRequests(host.sites)
+  const sends = host.send === undefined ? undefined : sendRequests(host.send)
 
   const available = (): boolean => !host.privateSession || host.allowedInPrivate()
 
@@ -361,6 +366,11 @@ export function walletDomain (host: WalletHost): InternalDomain {
       if (host.privateSession) return refuse('private')
       return sites === undefined ? undefined : await sites(request as SiteRequest, caller, ask)
     }
+    // The send form pays from the Account's own addresses and keeps what it looked up: a private window has neither, so nothing is read for it.
+    if (typeof request.type === 'string' && SEND_REQUESTS.has(request.type)) {
+      if (host.privateSession) return refuse('private')
+      return sends === undefined ? undefined : await sends(request as SendRequest, caller)
+    }
     // Every change is refused in a private window, before anything is asked or read.
     if (host.privateSession) return typeof request.type === 'string' && CHANGES.has(request.type) ? refuse('private') : undefined
     switch (request.type) {
@@ -386,7 +396,7 @@ export function walletDomain (host: WalletHost): InternalDomain {
         return await run(request, caller)
       } catch {
         // Nothing of the failure is logged or sent: a phrase may be in what threw.
-        console.warn(`[wallet] a request from the wallet page failed: ${typeof request.type === 'string' && (CHANGES.has(request.type) || READS.has(request.type) || SITE_REQUESTS.has(request.type)) ? request.type : 'unknown'}`)
+        console.warn(`[wallet] a request from the wallet page failed: ${typeof request.type === 'string' && (CHANGES.has(request.type) || READS.has(request.type) || SITE_REQUESTS.has(request.type) || SEND_REQUESTS.has(request.type)) ? request.type : 'unknown'}`)
         return refuse('failed')
       }
     }

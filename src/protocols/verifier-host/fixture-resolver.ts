@@ -8,6 +8,7 @@ import { ResolutionError } from '../resolution/records.js'
 import type { ContentPointer, NameRecord } from '../resolution/records.js'
 import type { NameResolver } from '../resolution/providers.js'
 import { parseReference, referenceCid } from '../swarm/reference.js'
+import { isPayableCoinType, recipientText } from '../ens/coin-types.js'
 import { RECORD_KEYS, TEXT_RECORD_TYPES } from '../ens/record-keys.js'
 import { parseTextRecord } from '../ens/text-records.js'
 import { whileAskingEthereum } from './eth-wait.js'
@@ -21,7 +22,10 @@ const MAX_DELAY_MS = 30_000
 export const OWNER_KEY = 'owner'
 export const FIXTURE_OWNER = `0x${'f1'.repeat(20)}`
 
-/** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS`, `delayMs` and `owner`. */
+/** The fixture keys that name the account the name is paid to on a coin (`name-pay-to`): `addr.<coinType>`, the coin type in decimal, as the account's text. */
+const ACCOUNT_KEY = /^addr\.(0|[1-9][0-9]*)$/
+
+/** What a fixture name maps to: its contenthash as a string, or an object of `contenthash`, the text keys of `RECORD_KEYS`, `addr.<coinType>`, `delayMs` and `owner`. */
 export type FixtureRecords = string | Readonly<Record<string, string>>
 
 /** `ipfs://<cid>`, `ipns://<key>`, `dnslink://<domain>`, `bzz://<reference>` or `eth://0x<pointer>`. */
@@ -68,12 +72,26 @@ export function fixtureOwnerOf (entry: FixtureRecords): { readonly owner: string
   return { owner, ipnsKey: pointer?.kind === 'ipns-key' ? pointer.key : null }
 }
 
+/** The account a fixture name is paid to on `coinType` in its canonical text, null when it names none: what a test build answers `name-pay-to` with, proving nothing a chain would. */
+export function fixtureRecipientOf (entry: FixtureRecords, coinType: number): string | null {
+  const text = typeof entry === 'string' ? undefined : entry[`addr.${String(coinType)}`]
+  if (text === undefined) return null
+  const recipient = recipientText(coinType, text)
+  if (recipient === undefined) throw new Error(`fixture account addr.${String(coinType)} is not an account of that coin: ${text}`)
+  return recipient
+}
+
 function recordsOf (name: string, entry: FixtureRecords): NameRecord[] {
   const provenance = { via: 'fixture' } as const
   const values = typeof entry === 'string' ? { contenthash: entry } : entry
   const known = new Set(['contenthash', DELAY_KEY, OWNER_KEY, ...Object.values(RECORD_KEYS)])
-  const unknown = Object.keys(values).find((key) => !known.has(key))
-  if (unknown !== undefined) throw new Error(`fixture name ${name} has a record key ${unknown} that is not contenthash or one of ${Object.values(RECORD_KEYS).join(', ')}`)
+  const unknown = Object.keys(values).find((key) => !known.has(key) && !ACCOUNT_KEY.test(key))
+  if (unknown !== undefined) throw new Error(`fixture name ${name} has a record key ${unknown} that is not contenthash, addr.<coinType> or one of ${Object.values(RECORD_KEYS).join(', ')}`)
+  for (const key of Object.keys(values).filter((one) => ACCOUNT_KEY.test(one))) {
+    const coinType = Number(key.slice('addr.'.length))
+    if (!isPayableCoinType(coinType)) throw new Error(`fixture name ${name} has an account ${key}, and nobody is paid on that coin`)
+    fixtureRecipientOf(entry, coinType)
+  }
   const records: NameRecord[] = []
   const contenthash = values['contenthash']
   if (contenthash !== undefined) {

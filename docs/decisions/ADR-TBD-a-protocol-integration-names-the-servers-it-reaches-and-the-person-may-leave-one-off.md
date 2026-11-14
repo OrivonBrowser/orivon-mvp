@@ -40,7 +40,9 @@ refused for it, and an empty list holds no server.
 
 **What the host does when the switch moves.** `window.orivonIntegration.net` is fixed when a host starts, so a change in
 what an integration holds ends its host (its next call starts one with the new reach), and the sockets that no longer
-fit end at once. The integration reads the change as it reads a restart: `net` is there, or it is not.
+fit end at once. The integration reads the change as it reads a restart: `net` is there, or it is not, and `net.servers` names the servers of
+its list that it holds (absent when it lists none), read from the one record the broker's dial check reads, so an integration with two optional
+servers can tell which one the person turned on. The list stands for the host's life, because a change of the servers held ends the host.
 
 **An update** that names a server the person did not accept, that makes an optional need required, or that drops the list a
 protocol declared (so that it reaches any public server), asks again, as a new code does. A new optional need arrives off. A need the declaration drops loses its grant.
