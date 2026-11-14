@@ -73,8 +73,8 @@ describe('taking a connection back', () => {
     }
     const reply = await ctx.compat?.ethereum?.('https://dapp.example', { method: 'wallet_revokePermissions', params: [{ eth_accounts: {} }] }, tools)
     expect(reply).toEqual({ ok: true, result: null })
-    expect(revoked).toHaveLength(4)
-    expect(marked).toEqual([['https://dapp.example', 'ETH_0_1', 'addresses'], ['https://dapp.example', 'ETH_0_1', 'sign']])
+    expect(revoked).toEqual(['ETH_0_1/addresses', 'ETH_NET_0_1_READONLY/read', 'ETH_0_1/sign', 'ETH_NET_0_1/broadcast', 'ETH_0_1/series'])
+    expect(marked).toEqual([['https://dapp.example', 'ETH_0_1', 'addresses'], ['https://dapp.example', 'ETH_0_1', 'sign'], ['https://dapp.example', 'ETH_0_1', 'series']])
   })
 })
 

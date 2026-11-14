@@ -168,6 +168,14 @@ describe('the gate, in order', () => {
     expect(w.input.fresh, 'so a window the same click opens as a fallback is the person\'s').toBe(true)
   })
 
+  it('answers invalid, with words a site can read, for a payee that is the zero address, and asks nothing', async () => {
+    const w = setup()
+    const zero = { code: 'ETH_0_1', asset: 'USDC', to: '0x0000000000000000000000000000000000000000' }
+    await expect(w.begin({ request: { ...REQUEST, accepts: [zero] } })).rejects.toMatchObject({ code: 'invalid', message: expect.stringContaining('the zero address as a payee') as unknown })
+    expect(w.grant).not.toHaveBeenCalled()
+    expect(w.input.given).toBe(1)
+  })
+
   it('spends the click when the call arrives, so a pop-up in the window of the trust read cannot take the same one', async () => {
     const w = setup()
     let popups = 0

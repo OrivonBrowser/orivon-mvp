@@ -180,6 +180,17 @@ describe('the key that says whether an integration\'s reach moved', () => {
     expect(reach('b.example:443', 'a.example:443')).toBe(reach('a.example:443', 'b.example:443'))
   })
 
+  it('moves when one of two servers is turned on or off while the other stays on, in each direction, and that ends a host started under the old one', () => {
+    const before = reach('a.example:443')
+    for (const after of [reach('a.example:443', 'b.example:443'), reach('b.example:443'), reach()]) {
+      expect(after).not.toBe(before)
+      expect(reachEndsHost(before, after)).toBe(true)
+      expect(reachEndsHost(after, before)).toBe(true)
+    }
+    expect(reach('a.example:443', 'b.example:443')).toBe('servers:a.example:443,b.example:443')
+    expect(reachEndsHost(reach('a.example:443', 'b.example:443'), reach('b.example:443', 'a.example:443'))).toBe(false)
+  })
+
   it('tells a network node, which keeps the type\'s reach, from one that holds nothing', () => {
     const nodes = seeded(installed(node, 'BTC_NET_0_1'))
     expect(egressReachKey(serviceOf(nodes, grantFor(node)), principalOf('node'))).not.toBe(egressReachKey(serviceOf(nodes), principalOf('node')))
@@ -191,8 +202,8 @@ describe('what a host is started with, and when a change of reach ends it', () =
   const entries = seeded(installed(protocol, 'pages'))
   const held = (on: boolean): Parameters<typeof holdsEgress>[0] => serviceOf(entries, grantFor(protocol, ORIGIN, { grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, { id: 'net:a.example:443', risk: 5, optional: true, on }] }))
 
-  it('is the network when a need is held, and the key of the reach it was started under', () => {
-    expect(hostEgress(held(true), principalOf('pages'))).toEqual({ egress: true, reach: egressReachKey(held(true), principalOf('pages')) })
+  it('is the network when a need is held, the key of the reach it was started under, and the servers held', () => {
+    expect(hostEgress(held(true), principalOf('pages'))).toEqual({ egress: true, reach: egressReachKey(held(true), principalOf('pages')), servers: ['a.example:443'] })
     expect(hostEgress(held(false), principalOf('pages'))).toEqual({ egress: false, reach: 'none' })
   })
 
@@ -208,5 +219,39 @@ describe('what a host is started with, and when a change of reach ends it', () =
     expect(reachEndsHost('servers:a.example:443', 'servers:a.example:443')).toBe(false)
     expect(reachEndsHost('type', 'type')).toBe(false)
     expect(reachEndsHost('type', 'none')).toBe(false)
+  })
+})
+
+describe('the servers a host is told it holds', () => {
+  const two: ProtocolIntegration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'host.html', net: [{ server: 'a.example:443', optional: true, why: 'A.' }, { server: 'b.example:443', optional: true, why: 'B.' }] }
+  const open: ProtocolIntegration = { type: 'protocol', id: 'peers', name: 'Peers', schemes: ['peers'], entry: 'host.html' }
+  const held = (declaration: ProtocolIntegration, ...on: readonly string[]): Parameters<typeof holdsEgress>[0] => serviceOf(seeded(installed(declaration, declaration.id)), grantFor(declaration, ORIGIN, {
+    grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, ...(declaration.net ?? []).map((need) => ({ id: `net:${need.server}`, risk: 5, optional: true, on: on.includes(need.server) }))]
+  }))
+  const servers = (service: Parameters<typeof holdsEgress>[0], id: string): readonly string[] | undefined => hostEgress(service, principalOf(id)).servers
+
+  it('is nothing when the declaration lists no server: the host reaches any public server and is told no list', () => {
+    expect(hostEgress(held(open), principalOf('peers'))).toEqual({ egress: true, reach: 'type' })
+    expect('servers' in hostEgress(held(open), principalOf('peers'))).toBe(false)
+  })
+
+  it('is nothing while every listed server is off, since the host then holds no network at all', () => {
+    expect(hostEgress(held(two), principalOf('pages'))).toEqual({ egress: false, reach: 'none' })
+  })
+
+  it('is the one server that is on, whichever of the two it is', () => {
+    expect(servers(held(two, 'a.example:443'), 'pages')).toEqual(['a.example:443'])
+    expect(servers(held(two, 'b.example:443'), 'pages')).toEqual(['b.example:443'])
+  })
+
+  it('is both once both are on, in the order the declaration lists them whatever order they were switched in', () => {
+    expect(servers(held(two, 'b.example:443', 'a.example:443'), 'pages')).toEqual(['a.example:443', 'b.example:443'])
+  })
+
+  it('is the list the dial check reads: the same servers as the reach the broker holds', () => {
+    for (const on of [['a.example:443'], ['b.example:443'], ['a.example:443', 'b.example:443']]) {
+      const service = held(two, ...on)
+      expect(servers(service, 'pages')).toEqual(egressReach(service, principalOf('pages'))?.servers)
+    }
   })
 })

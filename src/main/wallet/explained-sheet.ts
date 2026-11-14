@@ -183,9 +183,10 @@ export function sayWords (words: SheetWords, risk: CallRisk, code?: CodeNote): s
 /**
  * The facts of a call with its words known. Explained, the title is Orivon's and names the address called, and the row that counted
  * the data's bytes goes: the values say what the data holds. Not explained, the facts stay as they are, with the caution when there is one.
+ * `headlineRead` keeps the title and the rows of a call the browser itself already read from a declaration the person's providers confirm.
  */
-export function applyWords (facts: ConfirmFacts, words: SheetWords): ConfirmFacts {
-  if (words.kind === 'explained') return { ...facts, headline: words.headline, rows: facts.rows.filter((row) => row.label !== 'Data') }
+export function applyWords (facts: ConfirmFacts, words: SheetWords, headlineRead = false): ConfirmFacts {
+  if (words.kind === 'explained') return headlineRead ? facts : { ...facts, headline: words.headline, rows: facts.rows.filter((row) => row.label !== 'Data') }
   if (words.why === 'none') return facts
   return { ...facts, chips: [...facts.chips, { kind: 'caution' as const, text: words.chip }].slice(0, MAX_CHIPS) }
 }
