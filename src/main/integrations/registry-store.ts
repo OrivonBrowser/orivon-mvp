@@ -9,10 +9,8 @@ import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { isPersistableOrigin } from '../../broker/policy/origin.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { OTHER_NAMES_KEY } from '../../integrations/registry-model.js'
-import { isEngineFirstNamespace, isReservedNamespace } from '../../integrations/reserved.js'
-import { indexRevocations, subjectOfEntry } from '../../integrations/revocations.js'
-import type { RevocationList } from '../../integrations/revocations.js'
-import { revocationReasonOf } from '../../integrations/revoked-rows.js'
+import { isReservedNamespace } from '../../integrations/reserved.js'
+import { subjectOfEntry } from '../../integrations/revocations.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import type { BlockedFile } from './blocked-lists.js'
 import { MAX_ROWS, parseBuiltInChoices, parseHandBack, parseInstalledEntries, rowKey, serializeBuiltInChoices } from './entry-codec.js'
@@ -103,40 +101,6 @@ export function routableResolverRow (entry: IntegrationEntry, revocationOf: Revo
   if (isReservedNamespace(entry.key)) return { routable: false, why: 'the name is reserved' }
   if (entry.key !== OTHER_NAMES_KEY && installedNamesDescriptor([entry.key], []) === undefined) return { routable: false, why: 'Orivon cannot route that name' }
   return { routable: true }
-}
-
-/**
- * Whether an installed row's namespace is one the address table maps at launch and claims while the browser runs: a namespace the internet's DNS does not
- * answer. A built-in protocol declares its own names, and a name the internet's DNS answers (`.com`, every other name) is never mapped or claimed there, since
- * a claim would hold every host under it to this run's certificate.
- */
-const inAddressTable = (entry: IntegrationEntry): boolean => !entry.builtIn && !isEngineFirstNamespace(entry.key)
-
-/** The namespaces of the installed rows `routableResolverRow` passes that the address table holds, each once, in the order of the rows. */
-export function claimedNamespacesOf (entries: readonly IntegrationEntry[], revocationOf: RevocationOf): string[] {
-  const namespaces = new Set<string>()
-  for (const entry of entries) if (inAddressTable(entry) && routableResolverRow(entry, revocationOf).routable) namespaces.add(entry.key)
-  return [...namespaces]
-}
-
-/**
- * The namespaces of the installed name-resolution rows that may be mapped, in any state, read straight from disk and synchronously, for
- * the one caller that must know them before Electron is ready (the verifier's host-resolver rules, whose value is a
- * command-line switch). Each row passes `routableResolverRow` against `revocations`, as the service gives it to everything
- * else; one it refuses is left out on its own, never the list, and logged. A row of a stopped integration reads as off in the
- * service and is mapped here as there, since an off row is mapped. A private session reads the folder it was copied into, which
- * holds only the rows allowed in private windows, so the service's own private view leaves nothing more out.
- */
-export function readInstalledNamespacesBeforeReady (userData: string, revocations: RevocationList, log: Log = () => {}): readonly string[] {
-  const index = indexRevocations(revocations)
-  const namespaces = new Set<string>()
-  for (const entry of readInstalledEntries(userData, log)) {
-    if (!inAddressTable(entry)) continue
-    const verdict = routableResolverRow(entry, (row) => revocationReasonOf(index, row))
-    if (verdict.routable) namespaces.add(entry.key)
-    else if (verdict.why !== undefined) log(`[integrations] the namespace ${entry.key} of ${entry.id} was not routed at launch: ${verdict.why}`)
-  }
-  return [...namespaces]
 }
 
 export class RegistryStore {

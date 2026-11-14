@@ -36,12 +36,6 @@ export interface ReachDialOptions {
    */
   readonly routeProvider?: () => RouteProvider | undefined
   /**
-   * Read for every request, so for every hop of a redirect: whether `host` is a name that must be looked up by no one, a name
-   * under a namespace that is claimed but not served yet. A held host fails the request before anything is read, resolved or
-   * carried by a route, since either would tell a resolver or a tunnel's exit the name.
-   */
-  readonly held?: (host: string) => boolean
-  /**
    * Read for every request, so for every hop of a redirect: whether `host` is on the integration path. Node's own lookup is asked for no such name: it is
    * dialled by the way `integrationRoute` gives, which judges every address, or the request fails before anything is read, resolved or carried.
    */
@@ -189,7 +183,6 @@ function routedConnection (provider: Pick<RouteProvider, 'connect'>, host: strin
 export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
   const idleTimeoutMs = options.idleTimeoutMs ?? REACH_IDLE_TIMEOUT_MS
   return async (request, host, port) => {
-    if (options.held?.(host) === true) throw new Error('a name under a namespace that opens after a restart is looked up by no one')
     const onIntegrationPath = options.integrationHost?.(host) === true
     const integrationRoute = onIntegrationPath ? options.integrationRoute?.() : undefined
     if (onIntegrationPath && integrationRoute === undefined) throw new Error('a name on the integration path is looked up by no one here, and no front carries it')

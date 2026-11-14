@@ -37,13 +37,13 @@ export function targetsVerifiedHost (url: string): boolean {
 }
 
 /**
- * Only a request whose host the launch maps to the verifier: the shell serves an app at no other host (`shell-serves.ts`), so these are the only responses whose mark of the shell's answer means
- * anything, and a server the chain answered with an address could write that mark itself.
+ * Only a request whose host the verifier serves (`ProtocolAddresses.servedByVerifier`): the shell serves an app at no other host (`shell-serves.ts`), so these are the only responses whose mark of the
+ * shell's answer means anything, and a server the chain answered with an address could write that mark itself.
  */
 export function targetsShellServedHost (url: string): boolean {
   if (!url.startsWith('https://')) return false
   try {
-    return BUILTIN_ADDRESSES.routesToVerifier(new URL(url).hostname)
+    return BUILTIN_ADDRESSES.servedByVerifier(new URL(url).hostname)
   } catch {
     return false
   }
@@ -77,8 +77,8 @@ export function verifiedHostFilter (): WebRequestFilter {
 export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>, askRouteOf: AskRouteOf<Session>): void {
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
     const host = new URL(details.url).hostname
-    // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided that the launch
-    // does not map may yet be: every mark is stripped there, the page's and the loader's own, and none is set.
+    // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
+    // every mark is stripped there, the page's and the loader's own, and none is set.
     if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decisionOnSession(NAME_ROUTER, askRouteOf, target, host))) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
     let frame: WebFrameMain | null | undefined
     try {

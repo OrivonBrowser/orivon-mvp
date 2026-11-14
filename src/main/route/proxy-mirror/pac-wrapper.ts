@@ -1,5 +1,5 @@
 // The system's proxy script made safe to hand to Chromium: a script of our own that decides every name Orivon carries (to the name
-// front, or `DIRECT` for the launch rules) before the system's text runs, and runs that text where it cannot reach what decides it.
+// front, or `DIRECT` for a developer name's resolver rule) before the system's text runs, and runs that text where it cannot reach what decides it.
 // Pure: it only builds text, which Chromium's PAC context runs. README.md's Design notes say why each piece of it is as it is.
 
 import { nameTestSource } from './name-test.js'
@@ -19,9 +19,8 @@ function literal (text: string): string {
 }
 
 /**
- * The text of a proxy script that answers a host `nameTestSource` sends to the front with the front (`port`), a host under a suffix of
- * `lists.direct` (with any number of root dots, an empty label after the suffix, in any case) with `DIRECT`, and every other host with the
- * answer of `script`. `script` runs once, as the body of a function made inside the closure, so it cannot reach the closure's names; the
+ * The text of a proxy script that answers a host `nameTestSource` sends to the front with the front (`port`), a developer host with `DIRECT`,
+ * and every other host with the answer of `script`. `script` runs once, as the body of a function made inside the closure, so it cannot reach the closure's names; the
  * global `FindProxyForURL` Chromium reads is an accessor that cannot be redefined or deleted, and a script that assigns the name has what it
  * assigned taken as its own function. A script that throws, does not compile or defines no function answers `DIRECT` for every host
  * the lists leave to it, as Chromium does for a script that fails, and an assignment made after it failed is ignored; an answer that is

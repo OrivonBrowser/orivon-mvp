@@ -175,8 +175,12 @@ export class ProtocolRegistry {
   /** The rows installed integrations brought, which the built-in table does not know the type or the name of. */
   private readonly installed: InstalledRows
 
-  /** Resolvers are tried in the order their protocols are given. */
-  constructor (protocols: readonly Protocol[]) {
+  /** The resolver of a namespace no protocol serves, which the name resolvers the person put on the integration path make while the browser runs. */
+  private readonly liveResolverOf: (namespace: Namespace) => NameResolver | undefined
+
+  /** Resolvers are tried in the order their protocols are given; `liveResolverOf` answers for a top-level domain none of them serves, asked at each resolution. */
+  constructor (protocols: readonly Protocol[], liveResolverOf: (namespace: Namespace) => NameResolver | undefined = () => undefined) {
+    this.liveResolverOf = liveResolverOf
     this.addresses = new ProtocolAddresses(protocols.map((p) => p.descriptor))
     this.resolvers = protocols.flatMap((p) => p.resolvers)
     const sources = new Map<string, DataGatherer>()
@@ -201,7 +205,10 @@ export class ProtocolRegistry {
   }
 
   private resolversFor (namespace: Namespace): NameResolver[] {
-    return this.resolvers.filter((r) => r.namespaces.includes(namespace) && r.available?.() !== false)
+    const served = this.resolvers.filter((r) => r.namespaces.includes(namespace) && r.available?.() !== false)
+    if (served.length > 0 || !namespace.startsWith('.')) return served
+    const live = this.liveResolverOf(namespace)
+    return live === undefined || live.available?.() === false ? [] : [live]
   }
 
   /** Whether any resolver answers the namespace this host is in. */

@@ -9,7 +9,7 @@ import type { LoadRefusal } from '../route/load-refusals.js'
 import { isTunnelRefusal, isWorded } from './load-error-text.js'
 import type { LoadErrorText } from './load-error-text.js'
 
-/** Whether Orivon itself, and not a web server, answers or resolves this address: a scheme it handles, or a host it routes to its verifier (a Web3 name such as `.eth`, an `ipfs.orivon` address). */
+/** Whether Orivon itself, and not a web server, answers or resolves this address: a scheme it handles, or a host on the integration path (a Web3 name such as `.eth`, an `ipfs.orivon` address). */
 export function isOrivonAddress (url: string): boolean {
   let parsed: URL
   try {
@@ -22,9 +22,9 @@ export function isOrivonAddress (url: string): boolean {
   return scheme === INTERNAL_SCHEME || BUILTIN_ADDRESSES.servesScheme(scheme)
 }
 
-/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load Orivon refused on purpose (an onion address outside the person's tunnel, a name the system's proxy would see) is a setting the sheet explains; one held for a namespace that opens after a restart is a wait the sheet explains, and a connection the name relay did not carry, or one the bridge noted a reason for, is a setting it explains. */
-export function mayBeOrivonsFailure (failure: { readonly code: number, readonly url: string, readonly refusal?: LoadRefusal | undefined, readonly held?: string | undefined, readonly relay?: unknown, readonly bridge?: string | undefined }): boolean {
-  if (failure.refusal !== undefined || failure.held !== undefined || failure.relay !== undefined) return false
+/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load Orivon refused on purpose (an onion address outside the person's tunnel, a name the system's proxy would see) is a setting the sheet explains; a connection the name relay did not carry, or one the bridge noted a reason for, is a setting it explains. */
+export function mayBeOrivonsFailure (failure: { readonly code: number, readonly url: string, readonly refusal?: LoadRefusal | undefined, readonly relay?: unknown, readonly bridge?: string | undefined }): boolean {
+  if (failure.refusal !== undefined || failure.relay !== undefined) return false
   if (failure.bridge !== undefined && failure.bridge !== 'carry') return false
   return !isWorded(failure.code) || isTunnelRefusal(failure.code) || isOrivonAddress(failure.url)
 }

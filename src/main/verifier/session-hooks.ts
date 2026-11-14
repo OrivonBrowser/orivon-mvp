@@ -3,8 +3,6 @@
 // passes in what it owns, each as a getter so a later change reaches the next request.
 
 import type { Session } from 'electron'
-import type { ProtocolAddresses } from '../../protocols/address.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameRouter } from '../../protocols/name-router.js'
 import { noteCertificate } from '../auth/note-certificate.js'
@@ -29,14 +27,13 @@ export interface SessionHookInputs {
   readonly askRouteOf: AskRouteOf<Session>
 }
 
-/** What the certificate check reads of the browser's names: the decision made for a host, the path of a host (the router's, as the launch map leaves it), the launch's own pending names, and where it notes that it ran. */
+/** What the certificate check reads of the browser's names: the path of a host and the decision made for it, both the name router's, and where it notes that it ran. */
 export interface CertificateNames {
-  readonly router: Pick<NameRouter, 'decisionOf'>
-  readonly addresses: Pick<ProtocolAddresses, 'pathOfHost' | 'pendingSuffixOf'>
+  readonly router: Pick<NameRouter, 'pathOf' | 'touch'>
   readonly memory?: Pick<VerdictMemory, 'consulted'>
 }
 
-const BROWSERS_NAMES: CertificateNames = { router: NAME_ROUTER, addresses: BUILTIN_ADDRESSES, memory: VERDICT_MEMORY }
+const BROWSERS_NAMES: CertificateNames = { router: NAME_ROUTER, memory: VERDICT_MEMORY }
 
 /**
  * The certificate check of one session. Who judges a host's certificate comes from `certificateJudgeOf`, over the path the name router puts the host on
@@ -45,8 +42,8 @@ const BROWSERS_NAMES: CertificateNames = { router: NAME_ROUTER, addresses: BUILT
  * (`SessionHookInputs.askRouteOf`), never under the tunnel the session is pointed through: a session on the shared identity asks on the host's own road
  * whichever tunnel it leaves by.
  *
- * A host the launch did not map (a namespace an installed resolver brought since) is judged by this run's certificate too, so the certificate of whatever server DNS
- * answers is never taken for it; what keeps a request for it from a DNS server is the stop in `../route/`, and this check is the last line if one slips past.
+ * A host on the integration path is judged by this run's certificate whatever namespace brought it, an installed resolver's included, so the certificate of whatever server DNS
+ * answers is never taken for it; what keeps a request for it from a DNS server is that no session's setting sends it there (`../route/`), and this check is the last line if one slips past.
  *
  * The network service keeps the verdict for a certificate and host and asks this check once, so a host whose judge changes after the table moves can keep failing
  * on the earlier verdict: `remembered-verdict.ts` says why.
@@ -56,14 +53,13 @@ export function installCertificateCheck (target: Session, inputs: SessionHookInp
     names.memory?.consulted(request.hostname)
     const fingerprint = inputs.fingerprint()
     const down = inputs.hostDown()
-    const path = names.addresses.pathOfHost(request.hostname)
+    const path = names.router.pathOf(request.hostname)
     const decision = path === 'integration' ? decisionOnSession(names.router, inputs.askRouteOf, target, request.hostname) : undefined
     const judge = certificateJudgeOf(path, decision)
     const verdict = verifierCertificateVerdict(judge, request.certificate.fingerprint, fingerprint)
     if (verdict === REJECT) {
       const hostState = down !== undefined ? `down: ${down}` : inputs.hostAsleep() ? 'asleep' : 'running'
-      const unrouted = request.hostname.endsWith('.') || names.addresses.pendingSuffixOf(request.hostname) !== undefined
-      console.error(unrouted ? unroutedRefusalNote(request.hostname, request.certificate.fingerprint) : refusalNote(request.hostname, request.certificate.fingerprint, fingerprint, hostState))
+      console.error(request.hostname.endsWith('.') ? unroutedRefusalNote(request.hostname, request.certificate.fingerprint) : refusalNote(request.hostname, request.certificate.fingerprint, fingerprint, hostState))
     }
     // Only a connection that was accepted can describe the page that loaded: Chromium's own checks passed, or the verifier's certificate matched.
     noteCertificate(request.hostname, verdict === ACCEPT || (verdict === CHROMIUM_VERDICT && request.errorCode === 0), request.validatedCertificate, request.certificate)

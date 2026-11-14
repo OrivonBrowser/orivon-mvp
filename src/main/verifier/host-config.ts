@@ -38,9 +38,7 @@ export interface HostConfigInputs {
   readonly routesOf: () => RouteService | undefined
   /** The Ethereum nodes that answer a name, in the person's order; undefined until the standards exist, when the light client answers alone. */
   readonly ethProviders: () => readonly EthProviderEntry[] | undefined
-  /** The namespaces installed resolvers claim, as learned at launch with the resolver rules. */
-  readonly namespaces: () => readonly string[]
-  /** The installed name resolvers of those namespaces and of `.eth`, in the person's order; none until the standards exist. */
+  /** The installed name resolvers of every namespace and of `.eth`, in the person's order; none until the standards exist. */
   readonly nameResolvers: () => readonly NameChainEntry[]
   /** The paths of the top-level domains as the name router holds them, read last with the lists above. */
   readonly namePaths: () => NamePaths
@@ -115,7 +113,6 @@ export async function buildHostConfig (inputs: HostConfigInputs): Promise<HostCo
   const protocolSchemes = inputs.protocolSchemes()
   return {
     port: loopbackPort(),
-    namespaces: inputs.namespaces(),
     nameResolvers,
     namePaths,
     protocolSchemes,

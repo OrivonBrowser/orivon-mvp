@@ -16,6 +16,8 @@ import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from './front.js'
 import type { FrontTarget } from './front.js'
 import { dialledAddresses, portDialledAt } from './front-addresses.js'
 import type { FrontCounts, RefusalReason } from './integration-counts.js'
+import { NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NOT_REACHED, NAME_NO_PUBLIC_ADDRESS, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED } from './name-refusals.js'
+import { RelayRefusal } from './name-relay/relay-failures.js'
 import { connectDirect } from './name-relay/upstream.js'
 import type { TunnelKind } from './route-state.js'
 
@@ -29,13 +31,7 @@ export const CHROMIUM_CONNECT_WAIT_MS = 30_000
 export const ASK_MARGIN_MS = 5_000
 
 export const NAME_NOT_HERE = 'Orivon does not carry this name through this connection.'
-export const NAME_PORT_NOT_CARRIED = 'Orivon opens a name over https, or over http on port 80, and on no other port.'
-export const NAME_NEEDS_HTTPS = 'Orivon serves this name over https only. Open it with https.'
-export const NAME_UNDECIDED = 'Orivon could not work out how to reach this name.'
-export const NAME_TIMED_OUT = 'Orivon did not get an answer for this name in time.'
-export const NAME_NO_PUBLIC_ADDRESS = 'This name points at an address on your own computer or network, which Orivon does not connect to from a name.'
-export const NAME_NOT_REACHED = 'Orivon could not connect to this name.'
-export const NAME_BUSY = 'Orivon is looking up too many names at once. Try again in a moment.'
+export { NAME_BUSY, NAME_NEEDS_HTTPS, NAME_NOT_REACHED, NAME_NO_PUBLIC_ADDRESS, NAME_PORT_NOT_CARRIED, NAME_TIMED_OUT, NAME_UNDECIDED } from './name-refusals.js'
 
 /** What every front shares: the table that says which path a host takes and keeps the decision, the chain's answer, and the verifier's listener. */
 export interface IntegrationShared {
@@ -47,17 +43,14 @@ export interface IntegrationShared {
   readonly askOutcome: (host: string, route: TunnelKind | undefined, signal: AbortSignal) => Promise<NameOutcome>
   /** The loopback port the verifier listens on for traffic to `port` of a name (443: its TLS listener), or undefined where it listens for none: it serves plain http on no port. */
   readonly verifierPort: (port: 443 | 80) => number | undefined
+  /** Told why a front did not carry `host` on `port`, for the sheet over a tab (`name-refusals.ts`): nothing is noted when left out. */
+  readonly refused?: (host: string, port: number, reason: RefusalReason) => void
   /** A stream to the verifier's listener on this computer, paused. */
   readonly dialVerifier?: (port: number, signal: AbortSignal) => Promise<Socket>
   /** Whether an address may be dialled; `front-addresses.ts`'s check, with the test seam, when left out. */
   readonly mayDial?: (address: string) => boolean
   /** The port an address is dialled on for a name asked on `port`; `front-addresses.ts`'s, which is the asked port outside a test build, when left out. */
   readonly portOf?: (address: string, port: number) => number
-  /**
-   * Whether the launch maps or claims `host`, which Chromium cannot look up in this run: an `engine` answer for it is handed to the verifier as `content`. Nothing is held when left out.
-   * Only the launch map makes this necessary: once the launch maps nothing, delete this option and its branch, and an `engine` answer is dialled for every name (README.md's Design notes).
-   */
-  readonly engineHeld?: (host: string) => boolean
 }
 
 /** The part that differs from one front to the next: how it reaches an address and a name, how patient it is, and its counts. */
@@ -136,6 +129,8 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
   return async (target, route) => {
     const refuse = (status: ConstructorParameters<typeof FrontRefusal>[0], reason: string, why: RefusalReason): never => {
       route.counts.refused(why)
+      const named = hostOf(target)
+      if (named !== undefined) shared.refused?.(named, target.port, why)
       throw new FrontRefusal(status, reason)
     }
     const host = hostOf(target)
@@ -164,14 +159,16 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     }
     if (outcome === undefined) return refuse(503, NAME_UNDECIDED, 'outcome-failed')
 
-    /** Dials with `dial`, which a front's route may fail with its own reason; any other failure is one word. */
-    const dialled = async (dial: () => Promise<Socket>, how: 'content' | 'address' | 'engine'): Promise<Socket> => {
+    /** Dials with `dial`, which a front's route may fail with its own reason; any other failure is one word. `unfound` is what a lookup that finds no such name is answered with instead. */
+    const dialled = async (dial: () => Promise<Socket>, how: 'content' | 'address' | 'engine', unfound?: () => Promise<Socket>): Promise<Socket> => {
       let socket: Socket
       try {
         socket = await dial()
       } catch (error) {
         if (target.signal.aborted) return refuse(502, NAME_NOT_REACHED, 'abandoned')
+        if (unfound !== undefined && error instanceof RelayRefusal && error.word === 'not-found') return await unfound()
         route.counts.refused('dial-failed')
+        shared.refused?.(host, target.port, 'dial-failed')
         throw error instanceof FrontRefusal ? error : new FrontRefusal(502, NAME_NOT_REACHED)
       }
       route.counts.carried(how)
@@ -208,10 +205,9 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
         }, 'address')
       }
       case 'engine':
-        // Dialling the name would reach the launch map, which sends it back to the verifier, so the verifier is handed it as it is (it answers a mount whose chain says engine with Nothing here).
-        if (shared.engineHeld?.(host) === true) return await viaVerifier()
+        // A name Chromium's own resolution does not find is the verifier's to word: it answers a mount whose chain ends at the engine with Nothing here, as it does with the engine off.
         shared.router.record(host, 'engine', route.tunnel)
-        return await dialled(async () => await route.dialEngine(read), 'engine')
+        return await dialled(async () => await route.dialEngine(read), 'engine', viaVerifier)
     }
   }
 }

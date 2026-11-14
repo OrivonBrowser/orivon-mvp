@@ -67,7 +67,7 @@ export function upgradeTarget (url: string, exempt: (host: string) => boolean): 
   }
   if (parsed.protocol !== 'http:') return null
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
-  if (host === '' || isLocalOrPrivateHost(host) || BUILTIN_ADDRESSES.routesToVerifier(host) || exempt(host)) return null
+  if (host === '' || isLocalOrPrivateHost(host) || BUILTIN_ADDRESSES.namesOfTheVerifier(host) || exempt(host)) return null
   // An onion service serves plain http, and Tor encrypts the connection end to end, so https adds nothing there.
   if (host.endsWith('.onion')) return null
   // The URL parser reports the default port as none, so an explicit port here is never port 80.

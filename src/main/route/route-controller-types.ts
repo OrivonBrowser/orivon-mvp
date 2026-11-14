@@ -34,10 +34,6 @@ export interface RouteControllerDeps {
   readonly callTimeoutMs?: number
   /** The default session, which the shared tunnel identity always covers and the lookups about a website that follows the default go through. */
   readonly defaultSession?: () => RouteSession
-  /** The host rules the sessions of the shared identity reach without the proxy besides this machine: the names the verifier answers for. */
-  readonly sharedBypass?: () => string
-  /** The host rules every session pointed at a front, and the requests made with no session, reach without it: the root-dot spelling of the names the verifier answers for, which the resolver rules refuse. */
-  readonly rootDotBypass?: () => string
   /** Points the requests made with no session (a utility process's `net`, the runtime's own) at a proxy. */
   readonly setAppProxy?: (config: RouteProxyConfig) => Promise<void>
   /** Whether the session set its own proxy and answers for what it lets through, so the shared identity leaves it alone. */

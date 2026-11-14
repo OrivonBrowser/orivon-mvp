@@ -1,11 +1,10 @@
-// A name the verifier serves (`.eth`, and every other host a protocol serves) reaches the verifier on this computer through
-// Chromium's resolver rules, but a session that follows the system's proxy asks that proxy first, and a proxy that carries
-// the request learns the name and can answer it with a page of its own. No setting of a session in system mode can exempt the
-// names, so a request for one is cancelled before it is sent when its session would use a proxy or cannot say which, and
-// always when it asks for plain `http:` or `ws:`, whose proxy answer is given for the whole URL and cannot be trusted. Asking
-// is itself a way out for the name: a session on the system's own config hands the URL to the system's script, which can
-// resolve the host or send it anywhere, so such a session is not asked and the name is refused. Pure over the facts it is
-// handed: no `electron` import.
+// A name on the integration path (`.eth`, a namespace an installed resolver serves, every host a protocol serves) reaches the verifier through a front: a session
+// that follows the computer is set to a script that sends it to the name front, the bridge or the name relay. This guard is the check that fails closed for a request
+// whose session says otherwise: it asks the session's own setting where the request would go, and cancels it unless the answer is one of those listeners (or a developer
+// name's resolver rule, which answers on this computer). A proxy that carried the request would learn the name, and `DIRECT` is a lookup on this computer. Always asked when
+// the request is plain `http:` or `ws:`, whose proxy answer is given for the whole URL and cannot be trusted. Asking is itself a way out for the name: a session on
+// the system's own config hands the URL to the system's script, which can resolve the host or send it anywhere, so such a session is not asked and the name is refused.
+// Pure over the facts it is handed: no `electron` import.
 
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
@@ -26,7 +25,7 @@ export const PROXY_NEEDS_SIGN_IN = 'This network\'s proxy needs a sign-in Orivon
 /** What the sheet adds for the first two: when the name opens. */
 export const PROXY_REFUSAL_ADVICE = 'Names like this open when your system has no proxy, when the proxy\'s exceptions list names like *.eth, or with a tunnel turned on.'
 
-/** Why a request for a name the verifier serves was cancelled. `unasked`: the session is on the system's own config and the system's settings may run a script, so the session was not asked and the name was not put to it. */
+/** Why a request for a name on the integration path was cancelled. `unasked`: the session is on the system's own config and the system's settings may run a script, so the session was not asked and the name was not put to it. */
 export type NameRefusal =
   | { readonly kind: 'would-see', readonly answer: string }
   | { readonly kind: 'unsure' }
@@ -52,20 +51,10 @@ export function verifierNameFilter (): { readonly urls: string[] } {
   return { urls: SCHEMES.map((scheme) => `${scheme}://*/*`) }
 }
 
-/** The host rules that keep the root-dot spelling of a name the verifier serves from a proxy: a bypass rule treats `vitalik.eth.` as a host of its own, which `*.eth` does not match. A name that goes direct is refused by the resolver rules (`../verifier/resolver-rules.ts`). */
-export function rootDotBypassRules (): string[] {
-  return BUILTIN_ADDRESSES.routedSuffixes().map((suffix) => `*.${suffix}.`)
-}
-
-/** The host rules that keep a name the verifier serves from a proxy, with and without the root dot. */
-export function routedBypassRules (): string[] {
-  return BUILTIN_ADDRESSES.routedSuffixes().flatMap((suffix) => [`*.${suffix}`, `*.${suffix}.`])
-}
-
-/** Whether `url` names a host under a suffix the resolver rules send to the verifier (`MAP *.suffix`), written with or without the root dot; any spelling those rules match, an empty label included. */
+/** Whether `url` names a host on the integration path, in any spelling the name router reads (the root dot, an empty label, another case): read at each request, since a resolver installed, moved or switched off changes it while the browser runs. */
 export function namesVerifierHost (url: string): boolean {
   try {
-    return BUILTIN_ADDRESSES.namesServedHost(new URL(url).hostname)
+    return BUILTIN_ADDRESSES.onIntegrationPath(new URL(url).hostname)
   } catch {
     return false
   }
@@ -85,6 +74,13 @@ let frontAnswer: (() => string | undefined) | undefined
 
 let bridgeAnswer: (() => string | undefined) | undefined
 
+let relayAnswer: (() => string | undefined) | undefined
+
+/** Called once at start by whoever runs the name relay: `answer` is what a session's proxy question gives while the session is set to the relay's listener, which opens a host on the integration path through the integration opener. Undefined while there is no listener. */
+export function setRelayAnswer (answer: (() => string | undefined) | undefined): void {
+  relayAnswer = answer
+}
+
 /** Called once at start by whoever runs the bridge: `answer` is what a session's proxy question gives while the session is set to the bridge, Orivon's own listener, which hands a name on the integration path to the name chain and refuses every other name the verifier serves. Undefined while there is no bridge. */
 export function setBridgeAnswer (answer: (() => string | undefined) | undefined): void {
   bridgeAnswer = answer
@@ -95,10 +91,16 @@ export function setNameFrontAnswer (answer: (() => string | undefined) | undefin
   frontAnswer = answer
 }
 
-/** Whether a proxy would be asked to carry the request: any answer but exactly `DIRECT` (a list that falls back to `DIRECT` after a proxy still asks the proxy first) or exactly the name front's own or the bridge's, which no list follows. */
-export function proxyWouldCarry (answer: string): boolean {
+/**
+ * What a session's answer for a name on the integration path comes to, or undefined when it is right: exactly the name front's, the bridge's or the relay's own listener (no list follows
+ * them, so a fallback to `DIRECT` after one is any other answer), each of which opens the name through the router. `DIRECT` is a lookup on this computer, so it is `unsure` and is right
+ * only for `allowsDirect` hosts, the developer names a resolver rule answers on this computer. Any other answer is a proxy that would carry the request, and see the name.
+ */
+export function refusalOfAnswer (answer: string, host: string, allowsDirect: (host: string) => boolean = isDevEthName): NameRefusal | undefined {
   const trimmed = answer.trim()
-  return trimmed !== 'DIRECT' && trimmed !== frontAnswer?.() && trimmed !== bridgeAnswer?.()
+  if (trimmed === frontAnswer?.() || trimmed === bridgeAnswer?.() || trimmed === relayAnswer?.()) return undefined
+  if (trimmed === 'DIRECT') return allowsDirect(host.replace(/\.$/, '')) ? undefined : UNSURE
+  return { kind: 'would-see', answer }
 }
 
 /** The part of a request's answer the guard reads and sets; Electron's `CallbackResponse` has the same two fields. */
@@ -125,6 +127,17 @@ export interface VerifierNameGuard {
   readonly note?: (url: string, refusal: NameRefusal) => void
 }
 
+const UNSURE: NameRefusal = { kind: 'unsure' }
+
+/** The host of `url`, or empty when it does not parse. */
+const hostOf = (url: string): string => {
+  try {
+    return new URL(url).hostname
+  } catch {
+    return ''
+  }
+}
+
 /** Times a question is asked again because the session's proxy was set meanwhile, before the request counts as one that cannot be told. */
 const MOST_ASKS = 3
 
@@ -138,12 +151,11 @@ async function refusalFor (guard: VerifierNameGuard, url: string): Promise<NameR
     if (guard.signedIn?.(url) === true) return SIGN_IN
     if (guard.runsSystemCode?.() === true) return UNASKED
     const answer = await guard.ask(url)
-    if (guard.epoch?.() === epoch) return proxyWouldCarry(answer) ? { kind: 'would-see', answer } : undefined
+    if (guard.epoch?.() === epoch) return refusalOfAnswer(answer, hostOf(url))
   }
   return { kind: 'unsure' }
 }
 
-const UNSURE: NameRefusal = { kind: 'unsure' }
 const UNASKED: NameRefusal = { kind: 'unasked' }
 const SIGN_IN: NameRefusal = { kind: 'sign-in' }
 

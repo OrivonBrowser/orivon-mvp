@@ -17,7 +17,8 @@ export interface AppRequestsDeps {
   readonly setAppProxy?: ((config: AppProxyConfig) => Promise<void>) | undefined
   /** The port of the shared identity's front, started when asked. */
   readonly frontPort: () => Promise<number>
-  readonly routedBypass: () => string
+  /** The host rules the requests reach without the front: this machine and nothing else. */
+  readonly routedBypass: string
   /** The rule that reaches nothing. */
   readonly unreachable: () => string
   /** The composed script the sessions that follow the system are set to now, while the mirror holds one. */
@@ -61,7 +62,7 @@ export function createAppRequests (deps: AppRequestsDeps): AppRequests {
       if (setAppProxy === undefined) return
       try {
         const config: AppProxyConfig = routed
-          ? { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(await deps.frontPort())}`, proxyBypassRules: deps.routedBypass() }
+          ? { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(await deps.frontPort())}`, proxyBypassRules: deps.routedBypass }
           : deps.composed?.() ?? deps.base ?? { mode: 'system' }
         last = config
         await within(setAppProxy(config), callMs)

@@ -45,7 +45,7 @@ import type { LibrarySource } from '../serve/library-route.js'
 import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
-import { reachHeld, reachIntegrationHost, reachIntegrationOf, reachRouteOf } from './reach-route.js'
+import { reachIntegrationHost, reachIntegrationOf, reachRouteOf } from './reach-route.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
 import type { ReachSlotPool } from '../reach/slots.js'
@@ -208,9 +208,9 @@ export async function liveCspHeaderFor (broker: Broker, origin: string, options:
   return cspHeaderValue(await grantedConnectPatternsFor(broker, origin), await secureHeaderPatternsFor(broker, origin), { ...options, ownListenerMedia, appFiles })
 }
 
-/** The dial of `origin`'s third-party reach: through its route when it has one, and never to a host main holds back (`setReachHold`). */
+/** The dial of `origin`'s third-party reach: through its route when it has one, and a host on the integration path only through the opener of its route. */
 function reachDialFor (origin: string): ReachDial {
-  return nodeReachDial({ routeProvider: reachRouteOf(origin), held: reachHeld, integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin) })
+  return nodeReachDial({ routeProvider: reachRouteOf(origin), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin) })
 }
 
 /**

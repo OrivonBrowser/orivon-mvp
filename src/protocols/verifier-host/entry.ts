@@ -12,8 +12,6 @@
 
 import { net } from 'electron'
 import { createRequestFetch } from '../../loader/electron/request-fetch.js'
-import { BUILTIN_ADDRESSES } from '../builtin.js'
-import { installedNamesDescriptor } from '../installed-names.js'
 import { createDirectFetch } from './direct-fetch.js'
 import { guardHostResolvers } from './integration-guard.js'
 import { createLiveNamePaths } from './live-name-paths.js'
@@ -60,8 +58,6 @@ function main (): void {
       if (host !== undefined) return
       const { front } = message.config
       paths = createLiveNamePaths(message.config.namePaths, (line) => { console.warn(line) })
-      // The same names main routes, so a record naming one is fenced as a `.eth` name is; this process starts once per host.
-      BUILTIN_ADDRESSES.mapNamespaces(installedNamesDescriptor(message.config.namespaces ?? []))
       const tunnelFetch = front === undefined ? undefined : createRequestFetch({ net, answer: answerForFront(front) })
       // A name is never resolved on this computer while the tunnel carries the host's requests: the far end resolves it.
       const own = front === undefined

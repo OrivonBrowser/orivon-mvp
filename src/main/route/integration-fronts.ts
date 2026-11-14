@@ -4,7 +4,6 @@
 
 import type { Socket } from 'node:net'
 import type { RouteProvider } from '../../broker/route/provider.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { DIRECT_ROUTE } from '../../protocols/route-pace.js'
 import { askNameOutcome } from '../verifier/name-outcome-asker.js'
@@ -20,6 +19,8 @@ import type { BridgeFront } from './bridge/bridge-front.js'
 import { createBridgeCounts } from './bridge/bridge-counts.js'
 import type { BridgeReading } from './bridge/bridge-counts.js'
 import { createFrontCounts, registerFrontCounts } from './integration-counts.js'
+import { createNameRefusals } from './name-refusals.js'
+import type { NameRefusalWord } from './name-refusals.js'
 import type { IntegrationShared } from './integration-opener.js'
 import { CHROMIUM_CONNECT_WAIT_MS, createIntegrationOpener, MAX_ADDRESSES_TRIED, NAME_UNDECIDED } from './integration-opener.js'
 import { keepListening } from './listening-front.js'
@@ -76,6 +77,8 @@ export interface IntegrationFronts {
   readonly bridgeReading: () => BridgeReading
   /** The word the bridge noted in the last half minute for a host and port it did not carry, for the sheet over a tab; it outlives a restart of the bridge's listener. */
   readonly bridgeReasonFor: (host: string, port: number) => RefusalWord | undefined
+  /** The word noted in the last half minute for a name on the integration path a front refused, for the sheet over a tab. */
+  readonly nameReasonFor: (host: string, port: number) => NameRefusalWord | undefined
   /** A session was given the bridge's sign-in in advance (`ok`), or was not: counted for the report. */
   readonly bridgePrimed: (ok: boolean) => void
   /** Starts the name front and the bridge. Rejects when one cannot listen, and each tries again by itself, with longer waits between tries, until it does or the fronts are disposed. Each starts only once while it listens. */
@@ -92,12 +95,12 @@ const urlOf = (host: string, port: number): string => `https://${host.includes('
 
 export function createIntegrationFronts (deps: IntegrationFrontsDeps): IntegrationFronts {
   const verifierPort = deps.verifierPort ?? loopbackPort
+  const nameRefusals = createNameRefusals()
   const shared: IntegrationShared = {
     router: NAME_ROUTER,
+    refused: nameRefusals.note,
     askOutcome: watchOutcomes(deps.askOutcome ?? askNameOutcome),
-    verifierPort: (port) => port === 443 ? verifierPort() : undefined,
-    // Chromium reads its resolver rules once, and the launch maps these domains to the verifier: it has no lookup for them in this run, so an engine answer for one goes to the verifier.
-    engineHeld: (host) => BUILTIN_ADDRESSES.namesClaimedHost(host)
+    verifierPort: (port) => port === 443 ? verifierPort() : undefined
   }
   const tunnelCounts = registerFrontCounts(createFrontCounts('tunnel'))
   const relayCounts = registerFrontCounts(createFrontCounts('relay'))
@@ -169,6 +172,7 @@ export function createIntegrationFronts (deps: IntegrationFrontsDeps): Integrati
     bridgeCredentials: (info) => bridged.current()?.credentials(info),
     bridgeReading: bridgeCounts.reading,
     bridgeReasonFor: bridgeFailures.reasonFor,
+    nameReasonFor: nameRefusals.reasonFor,
     bridgePrimed: bridgeCounts.primed,
     start: async () => {
       const fronts = [['name', named], ['bridge', bridged]] as const

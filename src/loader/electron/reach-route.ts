@@ -17,18 +17,6 @@ export function reachRouteOf (origin: string): () => RouteProvider | undefined {
   return () => source?.(origin)?.provider
 }
 
-let holds: (host: string) => boolean = () => false
-
-/** Called once at start by whoever knows which names are claimed but not served yet: `held` is read for every request of every reach, and a host it names is dialled by no one. */
-export function setReachHold (held: (host: string) => boolean): void {
-  holds = held
-}
-
-/** For `nodeReachDial`'s `held`. */
-export function reachHeld (host: string): boolean {
-  return holds(host)
-}
-
 /** How a host on the integration path is opened over an app's route: the opener's rules, which judge every address. `origin` is the app whose route `route` reads, which main asks what tunnel that route leaves by. */
 export interface ReachIntegration {
   readonly through: (route: () => RouteProvider | undefined, origin: string) => Pick<RouteProvider, 'connect'>

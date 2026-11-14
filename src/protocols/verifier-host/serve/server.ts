@@ -43,7 +43,7 @@ import type { ServedSites } from './sites.js'
 import { loadChoiceOf, scopeOnly } from './load-choice-of.js'
 import type { ShellRelay } from './shell-relay.js'
 import { paceOf, routeOf } from './route-of.js'
-import { decidedForATunnelOnly } from './tunnel-decided.js'
+import { OWN_ROAD, decidedForATunnelOnly } from './tunnel-decided.js'
 import type { ServeRoutes } from './route-of.js'
 import { FILE_RETRIES, readWithRetries } from './retry.js'
 import { DIRECT_ROUTE } from '../../route-pace.js'
@@ -252,9 +252,8 @@ async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: Sche
 
 async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
   const host = hostOf(req, registry.addresses)
-  // Before anything else of the host is read: a host only a tunnel's front decided, reached with no tunnel mark, is not that profile's request (`tunnel-decided.ts`). A host the launch maps
-  // is reached with no front at all, which leaves no decision to compare.
-  if (host !== undefined && routeOf(req) === 'direct' && !registry.addresses.routesToVerifier(host) && decidedForATunnelOnly(host)) {
+  // Before anything else of the host is read: a host only a tunnel's front decided, reached with no tunnel mark, is not that profile's request (`tunnel-decided.ts`).
+  if (host !== undefined && routeOf(req) === 'direct' && decidedForATunnelOnly(host)) {
     res.writeHead(403, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('this name was opened through a tunnel, and this request carries none')
     return
   }
@@ -263,6 +262,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     res.writeHead(421, { 'content-type': 'text/plain' }).end("this server answers only the names and addresses Orivon's protocols serve")
     return
   }
+  if (routeOf(req) === 'direct') OWN_ROAD.note(host)
   // A host the shell serves from a copy it keeps is the shell's to answer for its own site, with the very handler that app's partition uses, whatever the method: nothing below looks at the request.
   if (shell?.wants(host, req.headers) === true) {
     const target = pathOf(req.url, host)

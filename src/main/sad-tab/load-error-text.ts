@@ -1,6 +1,5 @@
 // What the sheet over a page that failed to load says, as a fixed table by Chromium's network error code. The only
 // other text on it is the tab's own address and the error's short name, which is checked to be one.
-import { restartQuestion } from '../integrations/restart-offer.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
 import { bridgeSentence, bridgeTitle, isBridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import type { BridgeSheetWord } from '../route/bridge/bridge-sheet.js'
@@ -57,12 +56,6 @@ const NAME_NEEDS_SIGN_IN: LoadErrorText = { title: 'This name was not opened', b
 
 const DEFAULT_TEXT: LoadErrorText = { title: 'This page couldn\'t be loaded', body: 'Something went wrong while loading it. Trying again may help.' }
 
-/** The words of the question an install asks after it adds a resolver for `namespace` (`.orv`), which say the same thing: the name opens after a restart. */
-function heldText (namespace: string): LoadErrorText {
-  const asked = restartQuestion([namespace])
-  return { title: 'This name opens after a restart', body: [asked.message, asked.detail].filter((part) => part !== undefined).join(' ') }
-}
-
 /** Whether `value` is one of the reasons Orivon cancels a load before sending it (`../route/load-refusals.ts`). */
 export function isLoadRefusal (value: unknown): value is LoadRefusal {
   return value === 'onion' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'sign-in'
@@ -78,12 +71,10 @@ export interface RelaySheet {
 
 /**
  * `refusal`: why Orivon cancelled the load before anything was sent, when it did; the sheet then says that instead of naming an extension.
- * `held`: it was cancelled because its address is under that namespace (`.orv`), which a resolver claims and the browser opens after its next start.
  * `relay`: why the name relay did not carry the connection, which the sheet says in place of the tunnel's words.
  * `bridge`: why the bridge a session that follows the computer's proxy is set to did not carry the connection, in place of them: that session has no tunnel.
  */
-export function loadErrorText (code: number, refusal?: LoadRefusal, held?: string, relay?: RelaySheet, bridge?: BridgeSheetWord): LoadErrorText {
-  if (held !== undefined) return heldText(held)
+export function loadErrorText (code: number, refusal?: LoadRefusal, relay?: RelaySheet, bridge?: BridgeSheetWord): LoadErrorText {
   if (relay !== undefined) return { title: UNREACHABLE, body: refusalSentence(relay.word, relay.provider) }
   if (bridge !== undefined) return { title: bridgeTitle(bridge), body: bridgeSentence(bridge) }
   if (refusal !== undefined) return BY_REFUSAL[refusal]

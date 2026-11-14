@@ -140,6 +140,9 @@ const decisionKey = (spelling: Extract<Spelling, { readonly key: string }>, rout
 
 const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean => a.size === b.size && [...a].every((item) => b.has(item))
 
+/** The rows of every group as text, in a fixed order of groups, so two tables hold the same rows exactly when their texts are equal. */
+const rowsKey = (rows: ReadonlyMap<string, readonly NameRow[]>): string => JSON.stringify([...rows].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0))
+
 /** The integration rows of a group that are on and asked before the chain ends: those above the engine row, up to a row that is stopped or revoked, which ends it. */
 function askedRows (rows: readonly NameRow[]): string[] {
   const asked: string[] = []
@@ -156,6 +159,7 @@ export class NameRouter {
   readonly #now: () => number
   readonly #log: (message: string) => void
   readonly #listeners = new Set<() => void>()
+  readonly #rowListeners = new Set<() => void>()
   readonly #decisions = new Map<string, Held>()
   /** The rows that were revoked at the last `setGroups`, as `domain`, a line break and the row's id: a row revoked since is a change no path shows. */
   #revoked: ReadonlySet<string> = new Set()
@@ -217,11 +221,16 @@ export class NameRouter {
 
   #replace (after: Sets, rows: ReadonlyMap<string, readonly NameRow[]>): void {
     const before = this.#sets
+    const rowsMoved = rowsKey(this.#rows) !== rowsKey(rows)
     this.#sets = after
     this.#rows = rows
     for (const [key, held] of this.#decisions) if (pathIn(before, held.spelling) !== pathIn(after, held.spelling)) this.#decisions.delete(key)
-    if (sameSet(before.integration, after.integration) && sameSet(before.engine, after.engine) && before.other === after.other) return
-    for (const listener of [...this.#listeners]) {
+    if (!(sameSet(before.integration, after.integration) && sameSet(before.engine, after.engine) && before.other === after.other)) this.#tell(this.#listeners)
+    if (rowsMoved) this.#tell(this.#rowListeners)
+  }
+
+  #tell (listeners: ReadonlySet<() => void>): void {
+    for (const listener of [...listeners]) {
       try {
         listener()
       } catch (error) {
@@ -259,6 +268,15 @@ export class NameRouter {
     return () => { this.#listeners.delete(listener) }
   }
 
+  /**
+   * Calls `listener` when a row of any group was added, removed, reordered, switched or revoked, which moves who answers a name without moving its path: the connections a session
+   * kept open for a name were made under the old answer. Heard after `onChange`'s listeners. A table that arrives as sets (`setPaths`) holds no rows and never calls it.
+   */
+  onRowsChange (listener: () => void): () => void {
+    this.#rowListeners.add(listener)
+    return () => { this.#rowListeners.delete(listener) }
+  }
+
   /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. */
   record (host: string, decision: NameDecision, route: DecisionRoute): void {
     const spelling = spell(host)
@@ -283,6 +301,35 @@ export class NameRouter {
     if (this.#now() - held.at < DECISION_TTL_MS) return held.decision
     this.#decisions.delete(key)
     return undefined
+  }
+
+  /**
+   * Whether a front, on any route, answered `host` with an address or for the engine and that answer stands: a third party's server may be what a request for the host reaches,
+   * whichever session makes it. A host nobody decided, one decided as content and one whose answers expired are not.
+   */
+  answeredByAThirdParty (host: string): boolean {
+    const spelling = spell(host)
+    if (spelling.kind !== 'name' && spelling.kind !== 'single') return false
+    const now = this.#now()
+    for (const held of this.#decisions.values()) {
+      if (held.decision === 'content' || now - held.at >= DECISION_TTL_MS) continue
+      if (held.spelling.kind !== 'literal' && held.spelling.kind !== 'none' && held.spelling.key === spelling.key) return true
+    }
+    return false
+  }
+
+  /**
+   * `decisionOf`, and the decision stands for another `DECISION_TTL_MS` when it is read: the decision of a host that requests keep reading does not expire under them, so a connection kept
+   * open for a page that goes on making requests keeps what it was decided. A decision nothing reads expires as it does.
+   */
+  touch (host: string, route: DecisionRoute): NameDecision | undefined {
+    const decision = this.decisionOf(host, route)
+    const spelling = spell(host)
+    if (decision === undefined || (spelling.kind !== 'name' && spelling.kind !== 'single')) return decision
+    const key = decisionKey(spelling, route)
+    const held = this.#decisions.get(key)
+    if (held !== undefined) this.#decisions.set(key, { ...held, at: this.#now() })
+    return decision
   }
 
   /**

@@ -23,8 +23,6 @@ export interface LoadErrorDeps {
   readonly claimed?: (contentsId: number, url: string, code: number) => boolean
   /** Why Orivon cancelled this load before sending it (an onion address outside the person's own SOCKS5 tunnel, a name the verifier serves that the system's proxy would see), which the sheet then says; undefined for any other failure. */
   readonly refused?: (contentsId: number, url: string) => LoadRefusal | undefined
-  /** The namespace (`.orv`) the load was cancelled for, when its address is under one that a resolver claims and the browser opens only after its next start, which the sheet then says. */
-  readonly heldNamespace?: (contentsId: number, url: string) => string | undefined
   /** Why the name relay did not carry the secure connection this failed load was for, as one of its words, when it noted one: Chromium names such a failure a tunnel that did not connect, and the sheet says the switch is why. */
   readonly relay?: (url: string, code: number) => RefusalWord | undefined
   /** Why the bridge did not carry the connection this failed load was for, when the tab's session is set to the bridge: Chromium names that failure a tunnel that did not connect, though the session has no tunnel. */
@@ -43,11 +41,6 @@ const watched = new WeakMap<WebContents, () => void>()
 /** Other web contents took the tab's place (a first visit let in as an app, a sleeping tab): this one's sheet is about a page the tab no longer shows. */
 export function forgetLoadErrors (contents: WebContents): void {
   watched.get(contents)?.()
-}
-
-const heldIn = (deps: LoadErrorDeps, contentsId: number, url: string): { held?: string } => {
-  const held = deps.heldNamespace?.(contentsId, url)
-  return held === undefined ? {} : { held }
 }
 
 export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): void {
@@ -74,7 +67,7 @@ export function watchLoadErrors (contents: WebContents, deps: LoadErrorDeps): vo
       tabId: found.tabId,
       slot: 'center',
       overlay: LOAD_ERROR_OVERLAY,
-      payload: { code, name: isErrorName(name) ? name : '', url, ...refusalPayload(deps.refused?.(contents.id, url)), ...heldIn(deps, contents.id, url), ...relayPayload(relay), ...bridgePayload(relay === undefined ? deps.bridge?.(contents, url, code) : undefined) },
+      payload: { code, name: isErrorName(name) ? name : '', url, ...refusalPayload(deps.refused?.(contents.id, url)), ...relayPayload(relay), ...bridgePayload(relay === undefined ? deps.bridge?.(contents, url, code) : undefined) },
       closed: () => { pending = undefined }
     })
   })

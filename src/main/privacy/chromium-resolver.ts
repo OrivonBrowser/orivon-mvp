@@ -49,24 +49,20 @@ function answersOf (endpoints: Awaited<ReturnType<ChromiumResolveHost>>['endpoin
 }
 
 /**
- * A failure to resolve is 'unreachable' (handle-contracts.md), never a broker fault, whether Chromium failed or found nothing. A name the verifier serves or is to serve, a name on the integration path, and an onion name, are not put to Chromium at all.
- * Each name refused for being the verifier's leaves a line in the log, naming the namespace when it is one not yet mapped and never the name, at most `REFUSED_NAMES_LOGGED_PER_MINUTE` a minute.
+ * A failure to resolve is 'unreachable' (handle-contracts.md), never a broker fault, whether Chromium failed or found nothing. A name on the integration path and an onion name are not put to Chromium at all.
+ * Each name refused for being the verifier's leaves a line in the log, never the name, at most `REFUSED_NAMES_LOGGED_PER_MINUTE` a minute.
  */
 export function chromiumResolvers (resolveHost: ChromiumResolveHost, options: ChromiumResolversOptions = {}): ChromiumResolvers {
   const log = options.log ?? ((line: string) => { console.warn(line) })
-  const cap = new MinuteCap({ ...options.clock, limit: REFUSED_NAMES_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[net] ${String(count)} more names the verifier serves or is to serve were refused to calls of apps in the last minute`) } })
+  const cap = new MinuteCap({ ...options.clock, limit: REFUSED_NAMES_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[net] ${String(count)} more names the verifier serves were refused to calls of apps in the last minute`) } })
   const refuseServed = (host: string): OrivonError => {
-    const pending = BUILTIN_ADDRESSES.pendingSuffixOf(host)
-    const which = pending === undefined ? 'a name the verifier serves' : `a name under .${pending}, which opens after the next start`
-    if (cap.admit()) log(`[net] refused to look up ${which}, for a call of an app, and answered it as a name that does not resolve`)
+    if (cap.admit()) log('[net] refused to look up a name the verifier serves, for a call of an app, and answered it as a name that does not resolve')
     // The words and the platform code of a name Chromium cannot resolve, so the refusal tells an app nothing about which namespaces are installed.
     return fail('unreachable', `could not resolve ${host}`, undefined, NOT_RESOLVED)
   }
   const resolve = async (host: string): Promise<LookupAddress[]> => {
     // Asking Chromium would tell its resolver which hidden service the app means.
     if (isOnionHost(host)) throw fail('unreachable', ONION_NEEDS_TOR)
-    // A name the verifier serves is mapped to it by the launch's resolver rules, and one an installed resolver claims in the run
-    // is mapped at the next start: until then Chromium would look it up in DNS.
     // A name on the integration path is dialled by a front, which judges its addresses, never by an app's own connection from here.
     if (BUILTIN_ADDRESSES.onIntegrationPath(host)) throw refuseServed(host)
     let answers: LookupAddress[]

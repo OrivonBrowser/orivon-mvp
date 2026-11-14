@@ -21,7 +21,6 @@ import { requestPartition, withLoadChoice, withoutVerifierMarks, withPartition, 
 import { holdWhileNetworkServiceRestarts } from '../sessions/network-service-hold.js'
 import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
-import { pendingNamespaceOf } from '../route/pending-namespace-guard.js'
 import { holdUntilSessionSet } from '../route/session-hold.js'
 import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
@@ -113,11 +112,6 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   // This session's listeners are set here and nowhere else: the web-request owner must not replace them (sessions/README.md).
   reserveWebRequest(embedSession, ['onBeforeRequest', 'onBeforeSendHeaders'])
   embedSession.webRequest.onBeforeRequest((details, callback) => {
-    // A name under a namespace that opens only after a restart is looked up by no one, here as in a tab (route/pending-namespace-guard.ts).
-    if (pendingNamespaceOf(details.url, BUILTIN_ADDRESSES) !== undefined) {
-      callback({ cancel: true })
-      return
-    }
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md) and for its own first proxy setting (route/session-hold.ts): before the guard, which looks a named host up.
     holdWhileNetworkServiceRestarts().then(async () => { await holdUntilSessionSet(embedSession) }).then(async () => await guestRequestAllowed(
@@ -154,7 +148,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
     if (!BUILTIN_ADDRESSES.onIntegrationPath(host)) { callback({ requestHeaders: details.requestHeaders }); return }
     // This session's front is the name front for an app on no route, which files its decisions on the host's own road, and an app's route's front for a routed app, which files none:
     // a host the front answered with an address or for the engine is a third party's server, and carries none of the verifier's marks.
-    if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, isRouted(appOrigin) ? undefined : NAME_ROUTER.decisionOf(host, undefined))) { callback({ requestHeaders: withoutVerifierMarks(details.requestHeaders) }); return }
+    if (!BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, isRouted(appOrigin) ? undefined : NAME_ROUTER.touch(host, undefined))) { callback({ requestHeaders: withoutVerifierMarks(details.requestHeaders) }); return }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame

@@ -53,13 +53,10 @@ export function refusalNote (hostname: string, presented: string, expected: stri
 }
 
 /**
- * The line logged when the certificate of a host the verifier serves but Chromium does not send there is refused. It is
- * expected, not a fault: another server answered for the name over DNS. The line says why that happened, so a report
- * explains a page that does not open.
+ * The line logged when the certificate of a host written with a trailing dot is refused. It is expected, not a fault: no front carries that
+ * spelling to the verifier, so another server answered for the name. The line says why that happened, so a report explains a page that does
+ * not open.
  */
 export function unroutedRefusalNote (hostname: string, presented: string): string {
-  const why = hostname.endsWith('.')
-    ? 'a name written with a trailing dot is not mapped, so it reaches DNS and not the verifier'
-    : 'its namespace is claimed by an installed resolver but was not mapped at launch, so it reaches DNS and not the verifier, and opens after a restart'
-  return `[verifier] refused certificate ${shortFingerprint(presented)} for ${hostname}: ${why}`
+  return `[verifier] refused certificate ${shortFingerprint(presented)} for ${hostname}: a name written with a trailing dot is refused by the front that would carry it to the verifier, so another server answered`
 }

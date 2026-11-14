@@ -46,6 +46,8 @@ export interface NameChains {
   readonly outcome: (host: string, signal?: AbortSignal) => Promise<NameOutcome>
   /** Drops what the host kept of the walk of `host` (every name's: none) and the walks under way: whatever it answers next is read again from the rows. */
   readonly forget: (host?: string) => void
+  /** The resolver that stands for the group of any top-level domain, read from the rows as they are at each resolution: what a registry answers a domain with that no protocol serves, which an installed resolver may add at any time. */
+  readonly resolverOf: (namespace: Namespace) => NameResolver
 }
 
 /** How long the end of a walk waits for the mount that follows it, so that a name a front asked about is resolved once. A host that is not mounted in this time is walked again. */
@@ -322,6 +324,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
         left(spelled.name, walk)
       }
     },
-    forget
+    forget,
+    resolverOf
   }
 }

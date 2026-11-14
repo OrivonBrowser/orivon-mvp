@@ -11,10 +11,8 @@ import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import { isOnionHost } from '../../broker/route/onion.js'
-import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
-import { heldHost } from './pending-namespace-guard.js'
 
 export interface RouteFront {
   readonly port: number
@@ -62,21 +60,19 @@ export interface RouteFrontOptions {
   readonly provider?: () => RouteProvider | undefined
   /**
    * Reaches a target in place of `provider().connect`, with the same contract: the stream comes back paused. A rejection refuses the request, with the reason when it is a `FrontRefusal`.
-   * The front refuses only a wrong secret, a malformed target and a routed name written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other name the verifier serves or is to serve, and an onion name, itself.
+   * The front refuses only a wrong secret, a malformed target and a name on the integration path written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other such name, and an onion name, itself.
    */
   readonly open?: (target: FrontTarget) => Promise<Socket>
   /**
-   * Where a host on the integration path goes in place of the refusal a front with `provider` gives a name the verifier serves: the opener of `integration-opener.ts`
-   * over this front's route, which dials by address or by name through it. It has `open`'s contract, and takes only the hosts the name table puts on that path:
-   * every other held name is refused as before. Left out, every held name is.
+   * Where a host on the integration path goes in place of the refusal a front with `provider` gives it: the opener of `integration-opener.ts`
+   * over this front's route, which dials by address or by name through it. It has `open`'s contract, and takes only the hosts the name table puts on that path.
+   * Left out, every such host is refused.
    */
   readonly integration?: (target: FrontTarget) => Promise<Socket>
   /** Which path a host takes; the browser's name table when left out. Testing only. */
   readonly pathOf?: (host: string) => NamePath
   /** Called once when the front stops listening, whoever closed it. */
   readonly onClosed?: () => void
-  /** Whether a host is one the verifier serves or is to serve, in any spelling, which no route carries (the address table's routed and claimed sets). Testing only: absent, the browser's own table decides. */
-  readonly held?: (host: string) => boolean
   /** Testing only. */
   readonly secret?: string
 }
@@ -182,7 +178,6 @@ function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
 
 export async function startRouteFront (options: RouteFrontOptions): Promise<RouteFront> {
   const secret = options.secret ?? randomBytes(24).toString('hex')
-  const held = options.held ?? ((host: string) => heldHost(host, BUILTIN_ADDRESSES))
   const pathOf = options.pathOf ?? ((host: string): NamePath => NAME_ROUTER.pathOf(host))
   const expected = `Basic ${Buffer.from(`${USERNAME}:${secret}`).toString('base64')}`
   const live = new Set<Duplex>()
@@ -199,19 +194,17 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
 
   /**
    * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason when `open` gave one.
-   * A host the verifier serves or is to serve, in any spelling, is refused before the route is asked: the route's far end would look the name up.
-   * A name under a namespace that opens only after a restart is one, and so is the root-dot spelling of a name a protocol serves, which no bypass rule
-   * lists for every count of dots. A front with `open` refuses only the root-dot spelling itself: `open` refuses every other held name.
-   * A host the table puts on the integration path is refused too, unless the front's `integration` carries it: the launch table knows only what it mapped,
-   * and a domain whose row was revoked, or every other name once `*` has a chain, is on the path and not in the table. An onion name is no such host: a
-   * tunnel that speaks to Tor carries it, and the chain is never asked about a hidden service.
+   * A host the table puts on the integration path, in any spelling the table reads, is refused before the route is asked, unless the front's `integration` carries it:
+   * the route's far end would look the name up. That holds for a domain whose row was revoked and for every other name once `*` has a chain as it does for `.eth`.
+   * A front with `open` refuses only the root-dot spelling of such a name, which is another origin for the same name: `open` refuses every other one itself.
+   * An onion name is no such host: a tunnel that speaks to Tor carries it, and the chain is never asked about a hidden service.
    */
   async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string }> {
     const onPath = pathOf(host) === 'integration' && !isOnionHost(host)
     const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
-      if (held(host) || onPath) return { status: '403 Forbidden' }
-    } else if (host.endsWith('.') && BUILTIN_ADDRESSES.namesServedHost(host)) {
+      if (onPath) return { status: '403 Forbidden' }
+    } else if (host.endsWith('.') && onPath) {
       return { status: '403 Forbidden', reason: ROUTED_NAME_NOT_CARRIED }
     }
     if (open !== undefined) {

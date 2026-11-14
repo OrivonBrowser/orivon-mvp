@@ -5,7 +5,6 @@
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
-import { withInstalledNames } from '../installed-names.js'
 import { ProtocolRegistry } from '../registry.js'
 import type { Eip1193Provider } from '../ens/resolver.js'
 import { createRunCertificate } from './serve/certificate.js'
@@ -53,7 +52,6 @@ import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.
 import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
 import { answerEthRpc, fixtureEthSource, offEthSource } from './eth-rpc.js'
-import { claimNamespacesOf } from './claimed-names.js'
 import { noteOutcome } from './serve/tunnel-decided.js'
 import { nameRecords } from './name-records.js'
 import { nameOwner } from './name-owner.js'
@@ -206,11 +204,9 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   // The readers of this process (the URL fence, the server's check of a host, the guard of its lookups) ask the table the browser's readers ask, which holds the sets main sent.
   const followPaths = (): void => { NAME_ROUTER.setPaths(livePaths.current()) }
   followPaths()
-  // A name under a namespace a resolver claims is never fetched here, whether or not Chromium sends it: the claim is what the URL fence reads.
-  claimNamespacesOf(names.entries())
   const namesOn = (via: RoutePace, tunnelled: boolean, travels: FetchRoute): Parameters<typeof createNameChains>[2] => ({ tunnelled, allowLoopback: loopbackAllowed(config, deps), budgetMs: () => paceOn(via).mountTimeoutMs, log: (line) => { console.warn(line) }, listWalk: postingWalks(travels, deps.post) })
-  const chains = createNameChains(withInstalledNames(protocols, config.namespaces), names, namesOn(route, false, 'direct'))
-  const registry = new ProtocolRegistry(chains.protocols)
+  const chains = createNameChains(protocols, names, namesOn(route, false, 'direct'))
+  const registry = new ProtocolRegistry(chains.protocols, chains.resolverOf)
   // The schemes integrations claim are read in every table this host holds: the registry's, each tunnel's, and the one the URL fence and the light client read.
   const schemeRows = createSchemeRows(config.protocolSchemes)
   const protocolAsker = createProtocolAsker(deps.post)
@@ -251,8 +247,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     let set = tunnelSets.get(tunnel)
     if (set === undefined) {
       const protocolsOf = startTunnelProtocols(config, deps, stores, nodes, controls, { protocol: ens, eth }, tunnel)
-      const tunnelChains = createNameChains(withInstalledNames(protocolsOf.protocols, config.namespaces), names, namesOn(protocolsOf.route, true, tunnel))
-      const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols)
+      const tunnelChains = createNameChains(protocolsOf.protocols, names, namesOn(protocolsOf.route, true, tunnel))
+      const tunnelRegistry = new ProtocolRegistry(tunnelChains.protocols, tunnelChains.resolverOf)
       schemeRows.follow(tunnelRegistry.addresses)
       set = { registry: tunnelRegistry, chains: tunnelChains, sites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, false, tunnelOfTable(protocolsOf.latch, tunnel), schemesIn(tunnel)), codeSites: sitesOf(tunnelRegistry, protocolsOf.route, tunnel, true), route: protocolsOf.route, eth: protocolsOf.eth }
       tunnelSets.set(tunnel, set)
@@ -386,7 +382,6 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     },
     nameResolvers: (resolvers) => {
       names.set(resolvers)
-      claimNamespacesOf(names.entries())
       // A name resolved through a resolver the person has since moved or removed is not served again: the mounts are made anew, under the list as it is.
       for (const { sites: table, code, registry: of } of everySites) table.setOrder(code ? codeOrderOf(order, of.installedRows()) : order)
     },

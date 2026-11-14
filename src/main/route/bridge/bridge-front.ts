@@ -4,7 +4,6 @@
 // treats as local), or through the proxy it names, handed the name. It is the name relay's road (`createRelayCarrier`) over the same calls, and never
 // looks a name up of its own. Electron-free over the calls it is handed.
 
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { createNameFrontOpen } from '../../verifier/name-front.js'
 import { startRouteFront } from '../front.js'
 import type { IntegrationShared } from '../integration-opener.js'
@@ -35,8 +34,6 @@ export interface BridgeFrontDeps {
   readonly upstream?: UpstreamOptions
   /** Where the words for each refusal are noted, for the sheet over a tab; the bridge's own when left out. */
   readonly failures?: RelayFailures
-  /** Whether a host is one the verifier serves or is to serve; the browser's own table when left out. Testing only. */
-  readonly held?: (host: string) => boolean
   /** Testing only. */
   readonly secret?: string
 }
@@ -71,7 +68,6 @@ export async function startBridgeFront (deps: BridgeFrontDeps): Promise<BridgeFr
   })
   const open = createBridgeOpener({
     pathOf: (host) => deps.shared.router.pathOf(host),
-    held: deps.held ?? ((host) => BUILTIN_ADDRESSES.namesClaimedHost(host)),
     integration,
     ordinary: async (target, forwarded) => await ordinary(target, { forwarded }),
     onSignIn: deps.onSignIn,

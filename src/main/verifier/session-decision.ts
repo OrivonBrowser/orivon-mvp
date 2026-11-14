@@ -10,12 +10,12 @@ import type { DecisionRoute, NameDecision, NameRouter } from '../../protocols/na
 export type AskRouteOf<Session> = (session: Session) => { readonly route: DecisionRoute } | undefined
 
 /**
- * The decision the front on `session`'s own route recorded for `host` and which has not expired; undefined when none did, when the session's front files none, and for a spelling no front
+ * The decision the front on `session`'s own route recorded for `host` and which has not expired, read as a use that keeps it standing (`NameRouter.touch`); undefined when none did, when the session's front files none, and for a spelling no front
  * carries. The router reads a trailing dot or an empty label as the domain it hides, so `x.eth.` would otherwise take the decision of `x.eth`, but every front refuses that spelling: it
  * reaches a server only through a lookup of its own, which no decision speaks for.
  */
-export function decisionOnSession<Session> (router: Pick<NameRouter, 'decisionOf'>, askRouteOf: AskRouteOf<Session>, session: Session, host: string): NameDecision | undefined {
+export function decisionOnSession<Session> (router: Pick<NameRouter, 'touch'>, askRouteOf: AskRouteOf<Session>, session: Session, host: string): NameDecision | undefined {
   if (host.startsWith('.') || host.endsWith('.') || host.includes('..')) return undefined
   const asks = askRouteOf(session)
-  return asks === undefined ? undefined : router.decisionOf(host, asks.route)
+  return asks === undefined ? undefined : router.touch(host, asks.route)
 }

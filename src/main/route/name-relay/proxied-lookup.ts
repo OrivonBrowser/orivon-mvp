@@ -6,8 +6,7 @@
 import { isIP } from 'node:net'
 import type { Session } from 'electron'
 import { isOnionHost } from '../../../broker/route/onion.js'
-import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
-import { heldHost } from '../pending-namespace-guard.js'
+import { isIntegrationHost } from '../../../protocols/integration-path-host.js'
 import type { SecureDnsValue } from '../../privacy/secure-dns.js'
 import { markOwnProxy } from '../own-proxy.js'
 import { dohQuery, readDohAnswer } from './doh-message.js'
@@ -286,8 +285,8 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
   return {
     async lookup (host, via, about) {
       const name = normalise(host)
-      // A routed, claimed or onion name reaches nothing: not a lookup, not the proxy, not a DNS provider. A claimed name the chain handed to the engine is looked up like any other.
-      if (name === '' || (heldHost(name, BUILTIN_ADDRESSES) && about?.engine !== true) || isOnionHost(name)) throw new LookupRefusal('refused')
+      // A name on the integration path or an onion name reaches nothing: not a lookup, not the proxy, not a DNS provider. A name the chain handed to the engine is looked up like any other.
+      if (name === '' || (isIntegrationHost(name) && about?.engine !== true) || isOnionHost(name)) throw new LookupRefusal('refused')
       if (isIP(name) !== 0) return { addresses: [name] }
       const slot = await slotFor(via)
       const own = await ownMappings(slot.session, name)

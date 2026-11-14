@@ -19,8 +19,6 @@ export type { RouteContents, RouteControllerDeps, RouteLoginListener, RouteProxy
 export interface PrepareOptions {
   /** False for a session whose pages confine WebRTC themselves, so it is neither set nor restored here. */
   readonly webrtc?: boolean
-  /** Host rules the session reaches without the proxy, besides this machine: the names Orivon's own verifier answers for, in a website's session. */
-  readonly bypass?: string
 }
 
 export interface RouteController {
@@ -30,8 +28,8 @@ export interface RouteController {
   prepare: (origin: string, session: RouteSession, options?: PrepareOptions) => Promise<void>
   /** An app's served session has appeared: prepares it and the app's embed session. */
   appSessionRegistered: (origin: string, session: RouteSession) => Promise<void>
-  /** A website's session of its own: pointed at its front while the website is routed (waiting for it), at the system's proxy while it is not. `bypass` is the host rules it reaches directly besides this machine. */
-  prepareSite: (origin: string, session: RouteSession, bypass: string) => Promise<void>
+  /** A website's session of its own: pointed at its front while the website is routed (waiting for it), at the system's proxy while it is not. */
+  prepareSite: (origin: string, session: RouteSession) => Promise<void>
   /** A rule that reaches nothing, for a website's session that could not be pointed: a request there fails, it is never sent direct. */
   confineSite: (session: RouteSession) => Promise<void>
   /** A session in memory pointed at the app's front, for the lookups made about a routed app; undefined when the app is not routed. */
@@ -58,12 +56,19 @@ export interface RouteController {
   askRouteOf: (session: object) => FrontAskRoute | undefined
   /** `systemConfig` now answers differently: every session that follows the system is set to it, except one on a front or the dead end, which takes it when it leaves. Resolves when the sets ended, with whether every one did so cleanly; the next call sets again a session that did not. */
   systemChanged: () => Promise<boolean>
+  /**
+   * Closes the connections every session the controller knows holds open, those kept open for a page and those still in flight (Electron has no call for the idle ones alone): a connection
+   * made under an earlier answer of the name chain would otherwise serve the next load of its host, which a front decides anew.
+   */
+  closeConnections: () => Promise<void>
   /** The requests made with no session are set again to what they were last set to: a network service that starts anew starts them on the launch's own proxy. */
   resendAppRequests: () => Promise<void>
   /** Whether `session` is set to the composed script now: the name front carries every name on the integration path it sends. */
   composedOn: (session: object) => boolean
   /** Whether `session` was last set to the bridge: a connection of its that fails is the bridge's to explain. */
   onBridge: (session: object) => boolean
+  /** Whether `session` follows the computer through a front of Orivon's that carries its names (the bridge, the composed script, a copy of the rules, the system's script wrapped): a name that connection fails on is the front's to explain. */
+  onFront: (session: object) => boolean
   /** How many of the sessions that follow the system are set to each kind of config, for the report. */
   sessionKinds: () => Readonly<Record<FollowKind, number>>
   /** A session that sets a proxy of its own and follows `systemConfig` all the time is set to it now and at every `systemChanged`, and never pointed at a front. */
@@ -119,8 +124,6 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
   const unpoint = (session: RouteSession): void => { pointedAt.delete(session); pointedVia.delete(session) }
   /** Web contents given the policy here, which are the only ones restored. */
   const confined = new WeakSet<RouteContents>()
-  /** The host rules a session reaches directly besides this machine. */
-  const bypasses = new Map<RouteSession, string>()
   const isApp = deps.isApp ?? (() => true)
   /** The rule that reaches nothing: known at once, so that a session is stopped in the very turn it is made or switched on. */
   const unreachable = (): string => deps.deadEnd?.() ?? UNREACHABLE_PROXY
@@ -174,14 +177,10 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
   async function prepare (origin: string, session: RouteSession, options: PrepareOptions = {}): Promise<void> {
     // A session belongs to one origin's identity: an origin that prepares it takes it from the shared one.
     if (origin !== SHARED_ORIGIN) {
-      // What the shared identity set for it (the names the verifier answers for) goes with the claim: the claimant sets its own.
-      if (known.get(SHARED_ORIGIN)?.delete(session) === true) bypasses.delete(session)
+      known.get(SHARED_ORIGIN)?.delete(session)
       claimed.add(session)
-    } else if (deps.sharedBypass !== undefined) {
-      bypasses.set(session, deps.sharedBypass())
     }
     sessionsOf(origin).set(session, options.webrtc !== false)
-    if (options.bypass !== undefined) bypasses.set(session, options.bypass)
     await inTurn(session, async () => { await point(origin, session) })
   }
 
@@ -194,16 +193,13 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     return turn
   }
 
-  /** What a front is bypassed for: this machine, the root-dot names, and the `extra` host rules of the identity. */
-  const routedBypass = (extra?: string): string => [...new Set([ROUTED_BYPASS, deps.rootDotBypass?.(), extra].flatMap((list) => list?.split(';') ?? []).filter((rule) => rule !== ''))].join(';')
-
   async function pointAt (session: RouteSession, port: number, kind: TunnelKind): Promise<void> {
     if (pointedAt.get(session) === port) {
       // The same front, now leaving by another tunnel: the session is where it was, and only what it is said to be changes.
       pointedVia.set(session, kind)
       return
     }
-    await within(setProxyOf(session, { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(port)}`, proxyBypassRules: routedBypass(bypasses.get(session)) }, callMs), callMs)
+    await within(setProxyOf(session, { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(port)}`, proxyBypassRules: ROUTED_BYPASS }, callMs), callMs)
     pointedAt.set(session, port)
     pointedVia.set(session, kind)
   }
@@ -257,7 +253,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
     return [...sessionsOf(origin)].filter(([session]) => origin !== SHARED_ORIGIN || (!claimed.has(session) && deps.ownProxy?.(session) !== true))
   }
 
-  const appRequests = createAppRequests({ setAppProxy: deps.setAppProxy, frontPort: async () => (await hub.front(SHARED_ORIGIN)).port, routedBypass, unreachable, composed: deps.composedConfig, base: deps.startProxy, callMs })
+  const appRequests = createAppRequests({ setAppProxy: deps.setAppProxy, frontPort: async () => (await hub.front(SHARED_ORIGIN)).port, routedBypass: ROUTED_BYPASS, unreachable, composed: deps.composedConfig, base: deps.startProxy, callMs })
 
   /**
    * What happens at once, ahead of the queue, when an identity is switched on: every session of it that is not yet pointed at a
@@ -365,16 +361,21 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
         throw error
       }
     },
-    prepareSite: async (origin, session, bypass) => { await prepare(origin, session, { bypass }) },
+    prepareSite: async (origin, session) => { await prepare(origin, session) },
     confineSite: confine,
     // The session that follows the system is stopped for an instant when it is made (before its maker has marked it), but it sends as the system does, so it is never reported as held.
     tunnelOf: (session) => deps.followsSystem?.(session as RouteSession) === true ? undefined : pointedVia.get(session as RouteSession) ?? (deps.ownProxy?.(session as RouteSession) === true ? 'held' : undefined),
     askRouteOf: (session) => askRouteOfSession(session as RouteSession, known, temporarySessions, hub),
     // A routed origin's sessions are on its front, or being stopped and pointed at it.
     resendAppRequests: async () => { await appRequests.resend() },
+    closeConnections: async () => {
+      const sessions = new Set<RouteSession>([...[...known.values()].flatMap((own) => [...own.keys()]), ...pointedAt.keys()])
+      await Promise.allSettled([...sessions].map(async (session) => { await within(session.closeAllConnections(), callMs) }))
+    },
     systemChanged: async () => (await Promise.all([follow.changed(following()), hub.isRouted(SHARED_ORIGIN) ? undefined : appRequests.point(false)]))[0],
     composedOn: (session) => follow.composedOn(session as RouteSession),
     onBridge: (session) => follow.kindOf(session as RouteSession) === 'bridge',
+    onFront: (session) => { const kind = follow.kindOf(session as RouteSession); return kind === 'bridge' || kind === 'composed' || kind === 'copy' || kind === 'script' },
     sessionKinds: () => countKinds(following().map(follow.kindOf)),
     mirrorSystem: async (session) => {
       await follow.mirror(session)
@@ -405,7 +406,7 @@ export function createRouteController (deps: RouteControllerDeps): RouteControll
         // A session still marked as pointed at a front is put back once more, and let go only when it is.
         for (const session of [...sessions.keys()]) {
           if (pointedAt.has(session)) await prepare(origin, session).catch((error: unknown) => { console.error('[route] a forgotten app\'s session is still on its front:', error) })
-          if (!pointedAt.has(session)) { sessions.delete(session); bypasses.delete(session); pointedVia.delete(session) }
+          if (!pointedAt.has(session)) { sessions.delete(session); pointedVia.delete(session) }
         }
         if (sessions.size === 0) known.delete(origin)
         fetchSessions.forget(origin)

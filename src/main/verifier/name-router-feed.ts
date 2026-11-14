@@ -9,7 +9,7 @@ import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NameGroup, NameRouter, NameRow, NameRowState } from '../../protocols/name-router.js'
 import { routableResolverRow } from '../integrations/registry-store.js'
-import type { ClaimSource } from './namespace-claims.js'
+import type { ClaimSource } from './claim-source.js'
 import { claimAddressesFrom } from './scheme-claims.js'
 import type { RevocationOf } from '../integrations/registry-store.js'
 

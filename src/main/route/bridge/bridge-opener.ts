@@ -1,12 +1,12 @@
 // What a bridge does with a host, which is the whole of its decision: a host the name table puts on the integration path goes to the name chain's
-// opener (the one every front for the sessions that follow the computer has), an onion address and a name Orivon opens itself are refused before
-// anything is asked, and every other host goes to the road the computer's own setting gives it. A proxy of the computer's that answers a sign-in is
+// opener (the one every front for the sessions that follow the computer has), an onion address is refused before anything is asked, and every other
+// host goes to the road the computer's own setting gives it. A proxy of the computer's that answers a sign-in is
 // told to `onSignIn`, which puts the sessions back on the system's own handling of it: Orivon passes no sign-in on. Electron-free over the calls it is handed.
 
 import type { Socket } from 'node:net'
 import { isOnionHost, ONION_NEEDS_TOR } from '../../../broker/route/onion.js'
 import type { NamePath } from '../../../protocols/name-router.js'
-import { FrontRefusal, ROUTED_NAME_NOT_CARRIED } from '../front.js'
+import { FrontRefusal } from '../front.js'
 import type { ForwardJudge, FrontTarget } from '../front.js'
 import { asChromiumReads } from '../name-relay/relay-opener.js'
 import { RelayRefusal } from '../name-relay/relay-failures.js'
@@ -29,8 +29,6 @@ export interface BridgeCounting {
 export interface BridgeOpenerDeps {
   /** The path the name table gives a host. */
   readonly pathOf: (host: string) => NamePath
-  /** Whether a host is one the verifier serves or is to serve, which no proxy is ever asked to carry. */
-  readonly held: (host: string) => boolean
   /** The name chain's opener for a host on the integration path. */
   readonly integration: (target: FrontTarget) => Promise<Socket>
   /** The road the computer's own setting gives any other host. `forwarded` is what a plain http request sent to an HTTP proxy as it is has its answer judged by. */
@@ -79,7 +77,6 @@ export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarge
     // An onion address is no name to ask a chain about or a proxy to carry: a hidden service is a tunnel's.
     if (isOnionHost(host)) return refuse(ONION_NEEDS_TOR, 'refused')
     if (deps.pathOf(host) === 'integration') return await through(async () => await deps.integration(target))
-    if (deps.held(host)) return refuse(ROUTED_NAME_NOT_CARRIED, 'refused')
     const socket = await through(async () => await deps.ordinary(target, answered))
     deps.counts.ordinary()
     return socket
