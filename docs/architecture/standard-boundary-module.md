@@ -40,7 +40,7 @@ only when a second, independent integration implements it.
 {
   "format": "orivon-standard/1",
   "code": "BTC_NET_0_1",            // no profile
-  "kind": "network-node",           // crypto | network-node | web3-score | name-resolution | data-gathering | account | payment | core
+  "kind": "network-node",           // crypto | network-node | web3-score | name-resolution | data-gathering | account | payment | protocol | core
   "title": "Bitcoin network",
   "waitWords": "your Bitcoin node",   // completes the status line while a call is out: "Asking your Bitcoin node..."
   "description": "...",
@@ -169,6 +169,7 @@ The core enforces, whatever a module says:
 | `score` | 2 | no |
 | `integration-list` | 10 | no |
 | `resource-sharing` | 4 | no |
+| `protocol` | 6 | no |
 
 The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
 function with effect `account` is confirmed on every call, in any section.
@@ -460,6 +461,7 @@ and fails with the new ones; `createLiveRegistry` throws on a module that differ
 | `PASSWORD_0_1` | crypto | `list` (read, risk 4): `listForSite`; `reveal` (account, risk 9): `reveal`; `keep` (write, risk 6): `save`, `remove` | `browserOnly` as a whole; only the browser's password code calls it |
 | `ACCOUNT_0_1` | account | `identity` (read, risk 2): `accountTypes`, `accountList`, `accountGetKey`; `operate` (account, risk 10): `accountOperate`; `cipher` (account, risk 8): `accountCipher` | `browserOnly` as a whole; only the browser's wallet calls it, and the one provider is an installed Account. An account is named by an id in the provider's own words; the browser verifies every signature against the key it was given |
 | `FACILITATOR_0_1` | payment | `quote` (read, risk 2): `quote`; `prepare` (write, risk 4): `prepare`; `status` (read, risk 2): `status` | `browserOnly` as a whole; only the browser's payments call it, and the providers are the payment facilitators the person installed. `quote` carries the pair and the amount alone; `prepare` is called once the person has paid and carries where the leg's output goes; amounts are strings of base units. `status` is asked with the id of the person's deposit, and the payout it names counts only if it carries that id, in its input or in a log of a contract the quote named. The browser bounds every answer against the quote it asked for |
+| `PROTOCOL_0_1` | protocol | `serve` (protocol, risk 6): `canonical`, `mount`, `read` | `browserOnly` as a whole; only the browser calls it, for an address the person opens, and the provider of a scheme is the one active row of it. `canonical(scheme, name)` gives the one spelling of a name or a refusal in words, and `mount(scheme, name, partition)` a mount id with an identity or a problem (`not-found`, `unavailable`, `unsupported`, `refused`); the module format cannot say that exactly one of the two fields of an answer is set, so the browser checks it when it serves. `read(mountId, path, query, offset, length)` answers a status, at most 32 headers, the size when it is known and at most 1 MiB of body from `offset`. Its vectors are five refusals as `invalid`: a scheme the provider does not serve, a mount id it never minted, a negative `offset` and a 2 MiB `length`; a provider that refuses everything passes them, so the install has a hook to add the vectors of one scheme (none is wired in this build) |
 | `DATA_GATHERING_0_1` | data-gathering | `gather` (risk 2, `browserOnly`): `mount`, `read`, `report`; `fetch` (risk 2): `fetch` | `keyedBy` the `recordType` argument, kind `record-type`; the `fetch` group is `coreAnswered` |
 
 **The amounts of `ETH_0_1.signTransaction`** (`gasPrice`, `maxFeePerGas`, `maxPriorityFeePerGas`, `value`) are strings of at most 66 characters
@@ -475,9 +477,11 @@ your Ethereum node...".
 **Names and namespaces.** `NAMES_0_1` is routed by its `name` argument: the registry's routing key is the
 name itself, and the router reads the namespace (`.eth`, `.sol`, and others) from the name's last label. A
 result holds the owner's default record (null when there is none), up to 16 other records of type
-`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc`, and the provenance: who answered,
-whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
-an ENS name, written as `eth://` and the pointer of the file. The `ddoc` type carries the `content.ddoc`
+`contentHash`, `ipfs`, `bzz`, `arw`, `magnet`, `ethfs`, `https`, `http` or `ddoc` (`NAMES_0_2` and `NAMES_0_3` also `web3`), and the
+provenance: who answered, whether the answer was proven and, when it was, at which block. The `ethfs` type carries the `content.ethfs` key of
+an ENS name, written as `eth://` and the pointer of the file. The `web3` type carries the `contentcontract` key of an ENS name (ERC-6821):
+the contract that serves the name's website, written as `web3://` and its address, with a colon and the chain after it when the contract is not
+on Ethereum; `NAMES_0_1` is told of no such record, and `NAMES_0_2` has a `READONLY` profile that keeps its `resolve` group. The `ddoc` type carries the `content.ddoc`
 key of an ENS name and the `DDOC=` TXT value of a DNS name.
 `NAMES_0_3` adds the types `ipv4` and `ipv6`: the address of a server a name is at, which the browser takes only from a
 resolver that provides that code and dials only when it passes the public-address check

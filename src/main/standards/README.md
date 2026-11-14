@@ -98,7 +98,9 @@ router are given `view`, which has no way to install.
 **Two doors into the router.** A call that comes through `orivon.use` goes through `call`, which refuses a
 browser-only function whoever the principal says it is. The browser's own code calls `callInternal` with a
 principal on the internal list, and only `ctx.standards.router` has it. What a broker is given is
-`ctx.standards.useRouter`, an object that holds `hasProvider` and `call` and nothing else.
+`ctx.standards.useRouter`, an object that holds `hasProvider` and `call` and nothing else. A caller of `callInternal` that bounds what it
+asks of one provider is handed, through `InternalCallOptions.onWork`, a promise for each provider the call asks that settles when the provider's work
+stops counting (it ended, or `USE_LIMITS.maxCallMs` past the call's deadline), because a call the caller stopped waiting for does not stop a provider that hangs.
 
 **A provider is told little.** The context a provider receives holds its depth, its deadline and a signal. The
 site, whom the chain serves and the code as the page asked for it stay in the router and the tracker; a provider

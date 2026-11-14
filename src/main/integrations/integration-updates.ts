@@ -18,11 +18,12 @@ import type { PublisherReader } from './publisher-reader.js'
 import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
+import { offerReplace } from './replace-offer.js'
 import { offerRestart, resolversAddedBy } from './restart-offer.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
-import { installedOf, planUpdate } from './update-plan.js'
+import { installedOf, planUpdate, protocolRowsAddedBy } from './update-plan.js'
 import type { InstalledRow, UpdatePlan } from './update-plan.js'
 import { describeUpdate, keptOld, promptItemsOf, readUpdateAnswer, updateFits } from './update-prompt.js'
 
@@ -192,10 +193,10 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return { outcome: 'refused', words: [applied.refusal.words] }
   }
 
-  /** The move, then the offer of the restart a name resolver's new namespace needs. Asked after the write: what the answer is never undoes it. */
+  /** The move, then the offer of the restart a name resolver's new namespace needs and the question about each scheme a protocol now serves. Asked after the write: what the answer is never undoes it. */
   async function withRestartOffer (update: UpdatePlan, done: Extract<UpdateOutcome, { outcome: 'updated' }>, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
-    if (deps.restartOffer === undefined) return done
-    const restartFor = await offerRestart(deps.restartOffer, deps.ask, resolversAddedBy(update.items), caller, signal)
+    const restartFor = deps.restartOffer === undefined ? [] : await offerRestart(deps.restartOffer, deps.ask, resolversAddedBy(update.items), caller, signal)
+    await offerReplace(deps.replaceOffer, caller, signal, protocolRowsAddedBy(update.items))
     return restartFor.length === 0 ? done : { ...done, restartFor }
   }
 
@@ -334,7 +335,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       // Runs in the install's own turn, which already excludes every other install and removal.
       const moved = await moveTo(update, asked.answers, hintedUrl, callerOf(origin, caller), signal)
       if (moved.outcome !== 'updated') return 'none'
-      added?.push(...resolversAddedBy(update.items))
+      added?.push(...resolversAddedBy(update.items), ...protocolRowsAddedBy(update.items))
       return 'updated'
     }
   }

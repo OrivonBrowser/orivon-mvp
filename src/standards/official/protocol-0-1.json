@@ -1,0 +1,282 @@
+{
+  "format": "orivon-standard/1",
+  "code": "PROTOCOL_0_1",
+  "kind": "protocol",
+  "title": "Address scheme",
+  "waitWords": "your protocol integration",
+  "description": "The pages of an address scheme, such as web3://, served by an installed integration. Only the browser calls it, for an address the person opens; no page can.",
+  "browserOnly": true,
+  "groups": {
+    "serve": {
+      "words": "Serve the pages of the addresses of a scheme",
+      "risk": 6,
+      "section": "protocol",
+      "learns": "the scheme, the name, the path and the query of every address opened through it, and an opaque key that stands for the profile space the page is opened in",
+      "privacy": "nothing: only the browser calls it, for an address the person opens"
+    }
+  },
+  "functions": {
+    "canonical": {
+      "group": "serve",
+      "args": [
+        {
+          "name": "scheme",
+          "type": {
+            "kind": "string",
+            "maxLength": 31
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 253
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "name": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 253
+            }
+          },
+          "refusal": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 140
+            }
+          }
+        }
+      },
+      "deadlineMs": 5000,
+      "effect": "none"
+    },
+    "mount": {
+      "group": "serve",
+      "args": [
+        {
+          "name": "scheme",
+          "type": {
+            "kind": "string",
+            "maxLength": 31
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 253
+          }
+        },
+        {
+          "name": "partition",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "mountId": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 64
+            }
+          },
+          "identity": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 128
+            }
+          },
+          "problem": {
+            "kind": "nullable",
+            "of": {
+              "kind": "enum",
+              "values": [
+                "not-found",
+                "unavailable",
+                "unsupported",
+                "refused"
+              ]
+            }
+          },
+          "detail": {
+            "kind": "nullable",
+            "of": {
+              "kind": "string",
+              "maxLength": 140
+            }
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "read": {
+      "group": "serve",
+      "args": [
+        {
+          "name": "mountId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          }
+        },
+        {
+          "name": "query",
+          "type": {
+            "kind": "string",
+            "maxLength": 2048
+          }
+        },
+        {
+          "name": "offset",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 536870912
+          }
+        },
+        {
+          "name": "length",
+          "type": {
+            "kind": "integer",
+            "min": 0,
+            "max": 1048576
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "status": {
+            "kind": "integer",
+            "min": 100,
+            "max": 599
+          },
+          "headers": {
+            "kind": "array",
+            "items": {
+              "kind": "object",
+              "fields": {
+                "name": {
+                  "kind": "string",
+                  "maxLength": 64
+                },
+                "value": {
+                  "kind": "string",
+                  "maxLength": 1024
+                }
+              }
+            },
+            "maxItems": 32
+          },
+          "size": {
+            "kind": "nullable",
+            "of": {
+              "kind": "integer",
+              "min": 0,
+              "max": 536870912
+            }
+          },
+          "bytes": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          },
+          "end": {
+            "kind": "boolean"
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    }
+  },
+  "behaviour": {
+    "text": "An integration that serves a scheme answers the pages of its addresses, <scheme>://<name>/<path>, to the browser alone. canonical gives the one spelling of a name, so that one site has one origin: it answers the name (at most 253 characters) with the refusal null, or a refusal in words a person can read (at most 140 characters) with the name null, when what was written is not a name of the scheme. Exactly one of the two is set. mount fixes what one page load reads, a block, a version or a root, and answers a mountId the integration chooses (at most 64 characters, one for each mount) with the identity of what it mounted (at most 128 characters, null when it vouches for none), or a problem (not-found, unavailable, unsupported or refused) with at most 140 characters of detail. Exactly one of mountId and problem is set. A problem with the address is an answer and never a thrown error. read answers, for a mounted page, the status (100 to 599), at most 32 headers, the whole size of the body when it is known (null when it is not), at most 1 MiB of the body from offset, and whether those bytes end it. A request carries no header of the person. An integration refuses, as invalid, a scheme it does not serve and a mountId it did not mint. The browser sets the security headers itself, takes only an allowed list of headers and statuses from the answer, checks every answer for shape, bounds and consistency, and never reads the bytes.",
+    "vectors": [
+      {
+        "fn": "canonical",
+        "args": [
+          "no-such-scheme",
+          "x"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "mount",
+        "args": [
+          "no-such-scheme",
+          "x",
+          "k"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "read",
+        "args": [
+          "no-such-mount",
+          "/",
+          "",
+          0,
+          1024
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "read",
+        "args": [
+          "no-such-mount",
+          "/",
+          "",
+          -1,
+          1024
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "read",
+        "args": [
+          "no-such-mount",
+          "/",
+          "",
+          0,
+          2097152
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

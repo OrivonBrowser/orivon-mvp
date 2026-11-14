@@ -36,11 +36,36 @@ describe('installedHostSpec', () => {
       allowedInPrivate: false,
       background: false,
       egress: true,
+      reach: 'type',
       provides: {},
       tunnel: false,
       entryUrl: `${ORIGIN}/node.html`,
       source: { storage: BUNDLES, bundleHash: HASH }
     })
+  })
+
+  it('starts a protocol that names no servers with the reach of its type, and one that names an empty list with none', () => {
+    const peers: Integration = { type: 'protocol', id: 'peers', name: 'Peers', schemes: ['peers'], entry: 'node.html' }
+    const who = integrationPrincipal(ORIGIN, 'peers')!
+    const typeOnly = (declaration: Integration): IntegrationGrant => grantFor(declaration, ORIGIN, { bundleHash: HASH, grants: [{ id: 'protocol', risk: 6, optional: false, on: true }] })
+    expect(specOf(seeded(installed(peers, 'peers')), typeOnly(peers), who)).toMatchObject({ egress: true, reach: 'type' })
+    const closed: Integration = { ...peers, net: [] }
+    expect(specOf(seeded(installed(closed, 'peers')), typeOnly(closed), who)).toMatchObject({ egress: false, reach: 'none' })
+  })
+
+  it('tells a protocol that names servers which of them it holds, and the host that was started with the list is ended when the list moves', () => {
+    const pages: Integration = { type: 'protocol', id: 'pages', name: 'Pages', schemes: ['pages'], entry: 'node.html', net: [{ server: 'a.example:443', optional: true, why: 'A.' }, { server: 'b.example:443', optional: true, why: 'B.' }] }
+    const who = integrationPrincipal(ORIGIN, 'pages')!
+    const held = (...on: string[]): IntegrationGrant => grantFor(pages, ORIGIN, { bundleHash: HASH, grants: [{ id: 'protocol', risk: 6, optional: false, on: true }, ...['a.example:443', 'b.example:443'].map((server) => ({ id: `net:${server}`, risk: 5, optional: true, on: on.includes(server) }))] })
+    const rowsOf = seeded(installed(pages, 'pages'))
+    expect(specOf(rowsOf, held(), who)).toMatchObject({ egress: false, reach: 'none' })
+    expect(specOf(rowsOf, held(), who)?.servers).toBeUndefined()
+    expect(specOf(rowsOf, held('b.example:443'), who)).toMatchObject({ egress: true, servers: ['b.example:443'] })
+    expect(specOf(rowsOf, held('b.example:443', 'a.example:443'), who)).toMatchObject({ egress: true, reach: 'servers:a.example:443,b.example:443', servers: ['a.example:443', 'b.example:443'] })
+  })
+
+  it('tells a type that names no servers none, since its sockets reach any public server', () => {
+    expect(specOf(rows())?.servers).toBeUndefined()
   })
 
   it('resolves the declared entry against the origin, whatever way it is written', () => {
@@ -124,6 +149,7 @@ describe('installedHostSpec for an AI agent', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      reach: 'none',
       provides: {},
       tunnel: false,
       agent: true,
@@ -257,6 +283,7 @@ describe('installedHostSpec for a component', () => {
       allowedInPrivate: false,
       background: false,
       egress: false,
+      reach: 'none',
       tunnel: false,
       entryUrl: `${ORIGIN}/.orivon-integration/component.html`,
       source: { storage: BUNDLES, bundleHash: HASH, component: { module: 'logic/calc.wasm', hash: HASH } },

@@ -3,12 +3,13 @@
 // features that ship one. Publishes the host the control channel reads (`ctx.schemeHost`) and hands the gate its routing.
 // Tied to Electron through what it is given.
 import type { BaseWindow } from 'electron'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { configureLinkRouting } from '../sessions/permission-gate.js'
 import type { SubsystemContext } from '../registry.js'
 import { publishSchemeHost } from '../registry.js'
 import { chooseLinkApp, confirmSchemeDefault, tellLinkChoice } from '../shell/external-link-prompt.js'
 import type { ShellServices } from '../shell/shell-services.js'
-import { declaredHandlers } from '../integrations/link-scheme-rows.js'
+import { declaredHandlers, declaresLinkScheme } from '../integrations/link-scheme-rows.js'
 import { createAppDirectory } from './app-directory.js'
 import type { BuiltinHandlerSources } from './builtin-handlers.js'
 import { builtinHandlers } from './builtin-handlers.js'
@@ -17,15 +18,18 @@ import { createSchemeRouting } from './scheme-routing.js'
 import { showApp } from './show-app.js'
 
 export function installSchemeRouting (ctx: SubsystemContext, shell: Pick<ShellServices, 'schemeChoices' | 'windows'>, builtIns: BuiltinHandlerSources = {}): void {
+  // Read at every call: a row the person turns off or removes, or Orivon revokes, stops counting at once.
+  const entries = (): readonly IntegrationEntry[] => ctx.integrations?.entries() ?? []
+  const revocationOf = (entry: IntegrationEntry): string | undefined => ctx.integrations?.revocationOf(entry)
   const { routing, host } = createSchemeRouting<BaseWindow>({
-    apps: createAppDirectory(() => ctx.broker, (scheme) => declaredHandlers(ctx.integrations?.entries() ?? [], scheme)),
+    apps: createAppDirectory(() => ctx.broker, (scheme) => declaredHandlers(entries(), scheme, revocationOf), (origin) => declaresLinkScheme(entries(), origin, undefined, revocationOf)),
     choices: shell.schemeChoices,
     queue: new OpenUrlQueue(),
     chooseApp: async (_window, question, apps, tab) => await chooseLinkApp({ contents: tab }, question, apps),
     confirmDefault: async (tab, question) => await confirmSchemeDefault({ contents: tab }, question),
     tell: async (tab, words) => { await tellLinkChoice({ contents: tab }, words) },
     showApp: (origin, from) => { showApp(shell.windows, origin, from) },
-    entries: () => ctx.integrations?.entries() ?? [],
+    entries,
     builtIns: builtinHandlers(builtIns)
   })
   publishSchemeHost(ctx, host)

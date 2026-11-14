@@ -343,7 +343,7 @@ describe('createSiteInfoController -- siteTrustFor', () => {
 
     const trust = await controller.siteTrustFor('https://site.eth/app/')
 
-    expect(asked).toEqual([['https://site.eth', pin, true]])
+    expect(asked).toEqual([['https://site.eth', pin, true, undefined, undefined]])
     expect(trust?.level.level).toBe(2)
     expect(trust?.name?.line).toBe('Installed')
   })

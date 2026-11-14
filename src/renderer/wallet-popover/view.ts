@@ -3,6 +3,7 @@
 // written by somebody else.
 import type { ActivityView, AccountView, BalanceView, PopoverChain, PopoverView, RowView, WalletTarget } from '../../main/wallet/wallet-popover-view.js'
 import { paymentsNodes } from './payments-view.js'
+import { seriesNodes } from './series-view.js'
 
 export interface PopoverHandlers {
   readonly copy: (account: string, chain: PopoverChain) => void
@@ -11,6 +12,8 @@ export interface PopoverHandlers {
   readonly openWallet: (to: WalletTarget) => void
   readonly openSettings: () => void
   readonly openPayments: () => void
+  readonly openSeries: () => void
+  readonly stopSeries: (series: string) => void
   readonly backToWallet: () => void
   readonly askAgain: (payment: string) => void
   readonly dismiss: (payment: string) => void
@@ -148,6 +151,7 @@ function readyNodes (view: Ready, handlers: PopoverHandlers): HTMLElement[] {
   const rows = element('ul', 'rows')
   for (const row of view.rows) rows.append(rowNode(view.account.ref, row, handlers))
   nodes.push(rows)
+  if (view.series !== undefined) nodes.push(button('payments-line series-line', view.series.active > 0 ? `Sending transactions in a row (${String(view.series.active)}) \u203A` : `Transactions in a row (${String(view.series.count)}) \u203A`, 'series', handlers.openSeries))
   if (view.payments !== undefined) nodes.push(button('payments-line', `Payments in progress (${String(view.payments.count)}) \u203A`, 'payments', handlers.openPayments))
   const activity = element('section', 'activity')
   activity.append(element('h2', '', 'Recent activity'))
@@ -185,5 +189,7 @@ export function viewNodes (view: PopoverView, handlers: PopoverHandlers): HTMLEl
       return readyNodes(view, handlers)
     case 'payments':
       return paymentsNodes(view, { back: handlers.backToWallet, askAgain: handlers.askAgain, dismiss: handlers.dismiss, letGo: handlers.letGo, setAside: handlers.setAside, armDismiss: handlers.armDismiss })
+    case 'series':
+      return seriesNodes(view, { back: handlers.backToWallet, stop: handlers.stopSeries })
   }
 }

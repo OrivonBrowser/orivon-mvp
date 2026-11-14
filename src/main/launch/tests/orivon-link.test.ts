@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
+import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { FLAVOUR_ID, MAX_ORIVON_LINK, openableOrivonLink, orivonLinkAddresses, parseOrivonLink } from '../orivon-link.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
@@ -236,5 +237,37 @@ describe('orivonLinkAddresses', () => {
 
   it('stops at the limit', () => {
     expect(orivonLinkAddresses(['orivon:open?u=a.eth', 'orivon:open?u=b.eth', 'orivon:open?u=c.eth'], 2)).toEqual(['https://a.eth/', 'https://b.eth/'])
+  })
+})
+
+describe('an orivon:open link that names a scheme an integration claims', () => {
+  afterEach(() => { BUILTIN_ADDRESSES.claimSchemes([]) })
+  const claim = (): void => { BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, by: { row: 'pmynet', name: 'My network' } }]) }
+
+  it('opens while the scheme is claimed, with a qualifier of digits, and is refused before and after', () => {
+    expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
+    claim()
+    expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toEqual({ target: 'mynet://hello/page' })
+    expect(parseOrivonLink('orivon:open?u=mynet://0xabc:1/page')).toEqual({ target: 'mynet://0xabc:1/page' })
+    expect(openableOrivonLink('orivon:open?u=mynet://hello/page')).toEqual({ url: 'https://mynet.orivon/hello/page' })
+    BUILTIN_ADDRESSES.claimSchemes([])
+    expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
+  })
+
+  it('is refused while the scheme is claimed only for the pages one site opens, which no link from outside the browser may reach', () => {
+    BUILTIN_ADDRESSES.claimSchemes([{ scheme: 'mynet', followsNames: false, onlyFrom: 'ipfs://site.eth', by: { row: 'pscope', name: 'The site\'s own copy' } }])
+    expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
+    expect(parseOrivonLink('orivon:open?u=mynet://0xabc:1/page')).toBeUndefined()
+    expect(openableOrivonLink('orivon:open?u=mynet://hello/page')).toBeUndefined()
+    claim()
+    expect(parseOrivonLink('orivon:open?u=mynet://hello/page')).toEqual({ target: 'mynet://hello/page' })
+  })
+
+  it('keeps every refusal it has for the schemes it always read: a path that climbs, an escaped separator, a qualifier that is not digits, another scheme', () => {
+    claim()
+    for (const link of ['orivon:open?u=mynet://hello/../x', 'orivon:open?u=mynet://hello/a%252Fb', 'orivon:open?u=mynet://hello:abc/x', 'orivon:open?u=mynet://hello:1:2/x', 'orivon:open?u=othernet://hello/', 'orivon:open?u=ipfs://hello:1/']) {
+      expect(parseOrivonLink(link), link).toBeUndefined()
+    }
+    expect(parseOrivonLink('orivon:open?u=ipns://docs.ipfs.tech')).toEqual({ target: 'ipns://docs.ipfs.tech' })
   })
 })

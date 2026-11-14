@@ -15,15 +15,23 @@ export interface LoadingTab {
   on (event: 'destroyed', listener: () => void): unknown
 }
 
-/** The document a tab shows: the origin it committed at, and how its files were served. */
+/** The integration that served a page for a scheme it claims, by the handle the claim names it with and the name the person reads it under. */
+export interface ServingIntegration {
+  readonly row: string
+  readonly name: string
+}
+
+/** The document a tab shows: the origin it committed at, how its files were served, and the integration that served them when one did for a claimed scheme. */
 export interface ShownDocument {
   readonly origin: string
   readonly under: LoadedUnder
+  readonly servedBy?: ServingIntegration
 }
 
 interface Answer {
   readonly url: string
   readonly under: LoadedUnder | undefined
+  readonly servedBy: ServingIntegration | undefined
 }
 
 interface TabLoads {
@@ -42,18 +50,21 @@ export class DocumentLoads<T extends LoadingTab & object> {
   /** For each session, how many of its tabs show a document of each origin that an unprotected mount served. */
   private readonly unprotected = new WeakMap<object, Map<string, number>>()
 
-  /** `sessionOf` names the session a tab belongs to: tabs of one session share the storage and the grants of an origin. */
-  constructor (private readonly sessionOf: (tab: T) => object) {}
+  /**
+   * `sessionOf` names the session a tab belongs to: tabs of one session share the storage and the grants of an origin. `servingOf` names the integration serving the
+   * address `url` of a claimed scheme at this moment, which is read as the answer arrives and kept with the document, since the scheme can be served by another row later.
+   */
+  constructor (private readonly sessionOf: (tab: T) => object, private readonly servingOf: (url: string) => ServingIntegration | undefined = () => undefined) {}
 
   /** A main-frame answer of the verifier for `url`, with the word its header gave (none, when it gave none). It describes the tab's document only once that navigation commits. */
   received (tab: T, url: string, under: LoadedUnder | undefined): void {
-    this.recordOf(tab).pending = { url: withoutFragment(url), under }
+    this.recordOf(tab).pending = { url: withoutFragment(url), under, servedBy: under === undefined ? undefined : this.servingOf(url) }
   }
 
   /** A file of `origin` that an unprotected mount answered for `tab`: the document the tab shows at that origin was not wholly checked, whatever its own answer said. */
   tainted (tab: T, origin: string): void {
     const own = this.tabs.get(tab)
-    if (own?.shown?.origin === origin && own.shown.under !== 'unchecked-http') this.show(own, { origin, under: 'unchecked-http' })
+    if (own?.shown?.origin === origin && own.shown.under !== 'unchecked-http') this.show(own, { ...own.shown, under: 'unchecked-http' })
   }
 
   /** How the files of the document `tab` shows were served, or undefined when nothing the verifier said is known of it. */
@@ -94,7 +105,7 @@ export class DocumentLoads<T extends LoadingTab & object> {
       const answer = own.pending
       own.pending = undefined
       const origin = originFromUrl(url)
-      this.show(own, answer?.under !== undefined && origin !== null && answer.url === withoutFragment(url) ? { origin, under: answer.under } : undefined)
+      this.show(own, answer?.under !== undefined && origin !== null && answer.url === withoutFragment(url) ? { origin, under: answer.under, ...(answer.servedBy === undefined ? {} : { servedBy: answer.servedBy }) } : undefined)
     })
     tab.on('destroyed', () => { this.show(own, undefined) })
     return own

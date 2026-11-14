@@ -12,6 +12,7 @@ import { quoted, shortAddress, visible } from '../eth-facts.js'
 import type { EthReading, FactRow } from '../eth-facts.js'
 import { chainName } from '../eth-known.js'
 import { wordsOf as contenthashWords } from './ens-resolver.js'
+import { readCallData } from './name-call-read-data.js'
 
 /** What a read the browser made through the person's node found: the bytes it answered with, and whether the node proved them. */
 export type NameCallAnswer = { readonly value: Uint8Array, readonly proven: boolean } | 'unread'
@@ -112,14 +113,18 @@ function labelName (hex: string, namespace: string): string | null {
   return LABEL.test(label) ? `${label}${namespace}` : null
 }
 
-function nameFrom (value: AbiValue, as: NameAs, namespace: string): string | null {
+/** Why a name is not read: it is not a name of the namespace, or it cannot be read as a name at all. */
+export type NameWhy = 'name-outside' | 'name-unreadable'
+
+function nameFrom (value: AbiValue, as: NameAs, namespace: string): { readonly name: string } | { readonly why: NameWhy } {
+  const read = (name: string | null, why: NameWhy): { readonly name: string } | { readonly why: NameWhy } => name === null ? { why } : { name }
   switch (as) {
-    case 'label-bytes32': return value.kind === 'fixed-bytes' && value.value.length === 66 ? labelName(value.value, namespace) : null
+    case 'label-bytes32': return read(value.kind === 'fixed-bytes' && value.value.length === 66 ? labelName(value.value, namespace) : null, 'name-unreadable')
     case 'dns-name': {
       const dotted = value.kind === 'bytes' ? readDnsName(value.value) : undefined
-      return dotted === undefined ? null : wholeName(dotted, namespace)
+      return dotted === undefined ? { why: 'name-unreadable' } : read(wholeName(dotted, namespace), 'name-outside')
     }
-    case 'name-string': return value.kind === 'string' ? wholeName(value.value, namespace) : null
+    case 'name-string': return value.kind === 'string' ? read(wholeName(value.value, namespace), 'name-outside') : { why: 'name-unreadable' }
   }
 }
 
@@ -158,8 +163,8 @@ function valueSeen (value: AbiValue, as: ValueAs, signer: string): Seen | null {
 function nameSeen (value: AbiValue, as: NameAs, namespace: string): Seen | null {
   const empty = (value.kind === 'fixed-bytes' && /^0x0+$/.test(value.value)) || (value.kind === 'bytes' && value.value.length === 0) || (value.kind === 'string' && value.value === '')
   if (empty) return emptySeen
-  const name = nameFrom(value, as, namespace)
-  return name === null ? null : { text: name, empty: false, address: null, unspelled: false }
+  const read = nameFrom(value, as, namespace)
+  return 'name' in read ? { text: read.name, empty: false, address: null, unspelled: false } : null
 }
 
 /** What a read's answer holds, or null when the read was not made, its bytes are not the strict encoding of its type, or a name in it is not one of the namespace. */
@@ -183,33 +188,33 @@ interface Parts {
   readonly value: { readonly as: ValueAs, readonly seen: Seen } | null
 }
 
-function partsOf (fn: NameCallFunction, values: readonly AbiValue[], context: NameCallContext): Parts | null {
+function partsOf (fn: NameCallFunction, values: readonly AbiValue[], context: NameCallContext): Parts | NameCallWhy {
   let parts: Parts = { name: null, key: null, account: null, token: null, value: null }
   for (const [at, arg] of fn.args.entries()) {
     const value = values[at]
-    if (value === undefined) return null
+    if (value === undefined) return 'not-canonical'
     switch (arg.role) {
       case 'name': {
-        const name = nameFrom(value, arg.as, context.entry.namespace)
-        if (name === null) return null
-        parts = { ...parts, name }
+        const read = nameFrom(value, arg.as, context.entry.namespace)
+        if ('why' in read) return read.why
+        parts = { ...parts, name: read.name }
         break
       }
       case 'key':
-        if (value.kind !== 'string') return null
+        if (value.kind !== 'string') return 'not-canonical'
         parts = { ...parts, key: value.value }
         break
       case 'account':
-        if (value.kind !== 'address') return null
+        if (value.kind !== 'address') return 'not-canonical'
         parts = { ...parts, account: value.value }
         break
       case 'token':
-        if (value.kind !== 'uint') return null
+        if (value.kind !== 'uint') return 'not-canonical'
         parts = { ...parts, token: value.value }
         break
       case 'value': {
         const seen = valueSeen(value, arg.as, context.signer)
-        if (seen === null) return null
+        if (seen === null) return 'not-canonical'
         parts = { ...parts, value: { as: arg.as, seen } }
         break
       }
@@ -237,29 +242,56 @@ interface Match {
   readonly context: NameCallContext
   readonly fn: NameCallFunction
   readonly parts: Parts
+  /** The call's arguments as decoded, in the order of the function's signature. */
+  readonly values: readonly AbiValue[]
 }
 
-/** The declared function `data` calls, with its arguments read, when the call is one the declaration describes whole; null otherwise. */
-function matchCall (contract: string, chainId: bigint, data: Uint8Array, value: bigint, context: NameCallContext | undefined): Match | null {
-  if (context === undefined || value !== 0n || data.length < 4) return null
+/** Why a call to a declared function is not read: it sends coin, its data is not the canonical encoding the declaration describes, or a name in it is not one of the namespace. */
+export type NameCallWhy = 'value-sent' | 'not-canonical' | NameWhy
+
+const isMatch = (found: Match | { readonly why: NameCallWhy } | null): found is Match => found !== null && 'fn' in found
+
+/** The declared function `data` calls, with its arguments read, when the call is one the declaration describes whole; why not when it names a declared function and is not read, and null when it names none. */
+function matchCall (contract: string, chainId: bigint, data: Uint8Array, value: bigint, context: NameCallContext | undefined): Match | { readonly why: NameCallWhy } | null {
+  if (context === undefined || data.length < 4) return null
   const { entry } = context
   if (!Number.isSafeInteger(entry.chainId) || BigInt(entry.chainId) !== chainId || !sameAddress(entry.address, contract) || !NAMESPACE.test(entry.namespace)) return null
   const selector = `0x${bytesToHex(data.subarray(0, 4))}`
   for (const fn of entry.functions) {
     const signature = parseSignature(fn.signature)
     if (!signature.ok || selectorOf(fn.signature) !== selector) continue
-    if (signature.types.length !== fn.args.length || !fitsShape(fn)) return null
+    if (value !== 0n) return { why: 'value-sent' }
+    if (signature.types.length !== fn.args.length || !fitsShape(fn)) return { why: 'not-canonical' }
     const decoded = decodeArguments(signature.types, data.subarray(4))
-    if (!decoded.ok) return null
+    if (!decoded.ok) return { why: 'not-canonical' }
     const parts = partsOf(fn, decoded.values, context)
-    return parts === null ? null : { context, fn, parts }
+    return typeof parts === 'string' ? { why: parts } : { context, fn, parts, values: decoded.values }
   }
   return null
 }
 
 /** Whether the call is one a declaration describes but the contract's code no longer matches it: the sheet says so, and reads the call as unknown. */
 export function nameCallCodeChanged (contract: string, chainId: bigint, data: Uint8Array, value: bigint, context?: NameCallContext): boolean {
-  return context?.code === 'changed' && matchCall(contract, chainId, data, value, context) !== null
+  return context?.code === 'changed' && isMatch(matchCall(contract, chainId, data, value, context))
+}
+
+/** What the browser asks the node about a call a declaration describes: the call data of the declared `now` and `nameOf` reads. */
+export type NameCallPlan =
+  | { readonly ok: true, readonly now?: Uint8Array, readonly nameOf?: Uint8Array }
+  | { readonly ok: false, readonly why: NameCallWhy }
+
+/**
+ * Whether the call is one the declaration describes whole, and the reads it needs, written from the call's own arguments and the signer. The context's
+ * `code` and answers play no part: the plan is made before the node is asked.
+ */
+export function planNameCall (contract: string, chainId: bigint, data: Uint8Array, value: bigint, context: NameCallContext): NameCallPlan {
+  const match = matchCall(contract, chainId, data, value, context)
+  if (!isMatch(match)) return { ok: false, why: match === null ? 'not-canonical' : match.why }
+  const at = (role: Role): AbiValue | undefined => match.values[match.fn.args.findIndex((arg) => arg.role === role)]
+  const parts = { name: at('name'), key: at('key'), token: at('token'), signer: context.signer }
+  const now = match.fn.now === undefined ? undefined : readCallData(match.fn.now, parts)
+  const nameOf = match.fn.nameOf === undefined ? undefined : readCallData(match.fn.nameOf, parts)
+  return { ok: true, ...(now === undefined ? {} : { now }), ...(nameOf === undefined ? {} : { nameOf }) }
 }
 
 const digits = (token: bigint): string => token.toString()
@@ -276,7 +308,7 @@ const keyWords = (key: string | null): { readonly named: string | null, readonly
  */
 export function readNameCall (contract: string, chainId: bigint, data: Uint8Array, value: bigint, fee: FactRow, context?: NameCallContext): EthReading | null {
   const match = matchCall(contract, chainId, data, value, context)
-  if (match === null || match.context.code === 'changed') return null
+  if (!isMatch(match) || match.context.code === 'changed') return null
   const { fn, parts } = match
   const trusted = match.context.code === 'proven'
   const answer = (read: NameCallRead | undefined, from: NameCallAnswer | undefined): { readonly seen: Seen | null, readonly text: string } => {

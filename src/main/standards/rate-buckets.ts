@@ -21,6 +21,8 @@ interface Allowance { readonly burst: number }
  */
 const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = {
   DATA_GATHERING_0_1: { burst: 1024 },
+  // The browser reads a page of an address scheme from the row that serves it one 1 MiB chunk at a time, as it reads a source that runs as a page.
+  PROTOCOL_0_1: { burst: 1024 },
   // A payment reads the coins at each address it may spend from (the paying address, its change address and at most 100 the wallet took for refunds, 102) on the paying
   // site's bucket: once for the sheet, once more when Pay plans the routes again because the quote ran short, and once for the executor, 3 x 102 reads and some to spare.
   // The calls in flight are limited apart, to `USE_LIMITS.inFlightPerCode` for each internal principal and code, whichever site they serve.

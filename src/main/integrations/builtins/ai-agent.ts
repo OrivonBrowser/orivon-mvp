@@ -3,15 +3,17 @@
 import { AGENT_DECLARATION, AGENT_NAME, AGENT_ORIGIN, AGENT_ROW_ID } from '../../../builtin-agent/declaration.js'
 import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
+import { embeddedBundleHash } from '../../builtin-agent/embedded.js'
 
-export const aiAgentSource = (): readonly NewBuiltIn[] => [
-  {
+export const aiAgentSource = (): readonly NewBuiltIn[] => {
+  const bundleHash = embeddedBundleHash()
+  return [{
     builtIn: true,
     id: AGENT_ROW_ID,
     type: 'ai-agent',
     key: 'ai-agent',
     name: AGENT_NAME,
-    hosted: { origin: AGENT_ORIGIN, declaration: AGENT_DECLARATION, declarationHash: declarationHashOf(AGENT_DECLARATION) },
+    hosted: { origin: AGENT_ORIGIN, declaration: AGENT_DECLARATION, declarationHash: declarationHashOf(AGENT_DECLARATION), ...(bundleHash === undefined ? {} : { bundleHash }) },
     installedAt: 0
-  }
-]
+  }]
+}
