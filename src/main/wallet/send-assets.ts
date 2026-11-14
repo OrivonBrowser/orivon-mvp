@@ -22,6 +22,8 @@ export interface SendAsset {
   /** What the form's list shows: `ETH · Ethereum`, `ETH · Sepolia (test)`, `BTC · Bitcoin`. */
   readonly label: string
   readonly chain: SendChain
+  /** The EVM chain the asset lives on (1, 11155111), or undefined for Bitcoin. A contract the wallet pins is judged on this chain. */
+  readonly chainId: number | undefined
   /** The coin type a name is looked up on for this asset, or undefined for an asset a name cannot be paid in: it then takes an address only. */
   readonly coinType: number | undefined
   /** The pinned contract of a token, in EIP-55 case; a token is never named by anything else. */
@@ -32,11 +34,11 @@ function entryOf (ref: AssetRef, decimals: number): SendAsset | undefined {
   const direct = readDirectAsset(ref)
   if (direct === undefined) return undefined
   if (direct.kind === 'bitcoin') {
-    return { kind: 'bitcoin', ref, id: ref.asset, unit: 'BTC', decimals, label: 'BTC · Bitcoin', chain: 'Bitcoin', coinType: BITCOIN_COIN_TYPE }
+    return { kind: 'bitcoin', ref, id: ref.asset, unit: 'BTC', decimals, label: 'BTC · Bitcoin', chain: 'Bitcoin', chainId: undefined, coinType: BITCOIN_COIN_TYPE }
   }
   const chain: SendChain = direct.test ? 'Sepolia' : 'Ethereum'
   const unit = direct.kind === 'token' ? direct.token.symbol : 'ETH'
-  const named = { kind: direct.kind, ref, id: ref.asset, unit, decimals, label: `${unit} · ${chain}${direct.test ? ' (test)' : ''}`, chain, coinType: coinTypeOfChain(direct.chainId) }
+  const named = { kind: direct.kind, ref, id: ref.asset, unit, decimals, label: `${unit} · ${chain}${direct.test ? ' (test)' : ''}`, chain, chainId: direct.chainId, coinType: coinTypeOfChain(direct.chainId) }
   return direct.kind === 'token' ? { ...named, contract: direct.token.contract } : named
 }
 

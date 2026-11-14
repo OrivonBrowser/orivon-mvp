@@ -10,17 +10,17 @@ const USDC_MAINNET = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const USDC_SEPOLIA = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
 
 /** The form's whole row for an asset, so that a change to any word, number or id of one shows as one failure. */
-const row = (asset: SendAsset): unknown[] => [asset.id, asset.ref.code, asset.unit, asset.decimals, asset.label, asset.chain, asset.coinType, asset.contract]
+const row = (asset: SendAsset): unknown[] => [asset.id, asset.ref.code, asset.unit, asset.decimals, asset.label, asset.chain, asset.coinType, asset.contract, asset.chainId]
 
 describe('the assets the send form offers', () => {
   it('lists ether, the four pinned tokens and Bitcoin when test networks are off, each on the coin its name is paid on', () => {
     expect(sendAssets(false).map(row)).toEqual([
-      ['ETH', 'ETH_0_1', 'ETH', 18, 'ETH · Ethereum', 'Ethereum', 60, undefined],
-      ['USDC', 'ETH_0_1', 'USDC', 6, 'USDC · Ethereum', 'Ethereum', 60, USDC_MAINNET],
-      ['USDT', 'ETH_0_1', 'USDT', 6, 'USDT · Ethereum', 'Ethereum', 60, '0xdAC17F958D2ee523a2206206994597C13D831ec7'],
-      ['DAI', 'ETH_0_1', 'DAI', 18, 'DAI · Ethereum', 'Ethereum', 60, '0x6B175474E89094C44Da98b954EedeAC495271d0F'],
-      ['WETH', 'ETH_0_1', 'WETH', 18, 'WETH · Ethereum', 'Ethereum', 60, '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2'],
-      ['BTC', 'BTC_0_1', 'BTC', 8, 'BTC · Bitcoin', 'Bitcoin', 0, undefined]
+      ['ETH', 'ETH_0_1', 'ETH', 18, 'ETH · Ethereum', 'Ethereum', 60, undefined, 1],
+      ['USDC', 'ETH_0_1', 'USDC', 6, 'USDC · Ethereum', 'Ethereum', 60, USDC_MAINNET, 1],
+      ['USDT', 'ETH_0_1', 'USDT', 6, 'USDT · Ethereum', 'Ethereum', 60, '0xdAC17F958D2ee523a2206206994597C13D831ec7', 1],
+      ['DAI', 'ETH_0_1', 'DAI', 18, 'DAI · Ethereum', 'Ethereum', 60, '0x6B175474E89094C44Da98b954EedeAC495271d0F', 1],
+      ['WETH', 'ETH_0_1', 'WETH', 18, 'WETH · Ethereum', 'Ethereum', 60, '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2', 1],
+      ['BTC', 'BTC_0_1', 'BTC', 8, 'BTC · Bitcoin', 'Bitcoin', 0, undefined, undefined]
     ])
   })
 
@@ -28,8 +28,8 @@ describe('the assets the send form offers', () => {
     const all = sendAssets(true)
     expect(all.map((asset) => asset.id)).toEqual(['ETH', 'USDC', 'USDT', 'DAI', 'WETH', 'ETH@sepolia', 'USDC@sepolia', 'BTC'])
     expect(all.filter((asset) => asset.chain === 'Sepolia').map(row)).toEqual([
-      ['ETH@sepolia', 'ETH_0_1', 'ETH', 18, 'ETH · Sepolia (test)', 'Sepolia', SEPOLIA_COIN, undefined],
-      ['USDC@sepolia', 'ETH_0_1', 'USDC', 6, 'USDC · Sepolia (test)', 'Sepolia', SEPOLIA_COIN, USDC_SEPOLIA]
+      ['ETH@sepolia', 'ETH_0_1', 'ETH', 18, 'ETH · Sepolia (test)', 'Sepolia', SEPOLIA_COIN, undefined, 11155111],
+      ['USDC@sepolia', 'ETH_0_1', 'USDC', 6, 'USDC · Sepolia (test)', 'Sepolia', SEPOLIA_COIN, USDC_SEPOLIA, 11155111]
     ])
   })
 

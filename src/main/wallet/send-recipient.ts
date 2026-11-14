@@ -3,9 +3,10 @@
 // the router and the name resolver judge it.
 import { recipientText } from '../../protocols/ens/coin-types.js'
 import { decodeAddress } from '../../wallet/btc/btc-address.js'
+import { PINNED_TOKENS, pinnedToken } from '../../wallet/eth/tokens.js'
 import type { SendAsset } from './send-assets.js'
 
-/** `checksum`: capitals that do not match; `zero`: the zero address; `token-contract`: the token's own contract; `other-coin`: an account of the other coin; `testnet`: a Bitcoin test network address; `no-coin`: a name for an asset no name can be paid in; `unreadable`: anything else. */
+/** `checksum`: capitals that do not match; `zero`: the zero address; `token-contract`: the contract of a token the wallet pins, on the chain being sent on; `other-coin`: an account of the other coin; `testnet`: a Bitcoin test network address; `no-coin`: a name for an asset no name can be paid in; `unreadable`: anything else. */
 export type RecipientRefusal = 'checksum' | 'zero' | 'token-contract' | 'other-coin' | 'testnet' | 'no-coin' | 'unreadable'
 
 export type RecipientReading =
@@ -24,11 +25,12 @@ const BLANK_OR_CONTROL = /[\p{Cc}\s]/u
 const EVM_SHAPE = /^0x[0-9a-fA-F]{40}$/
 const ASCII_LIMIT = 0x7f
 
-function wordsOf (reason: RecipientRefusal, asset: SendAsset): string {
+/** `contract` names the token whose contract was typed, which is not always the asset being sent. */
+function wordsOf (reason: RecipientRefusal, asset: SendAsset, contract: string): string {
   switch (reason) {
     case 'checksum': return 'This address has a mistake in its capital letters (its checksum), so it may be mistyped. Check it, or paste it again.'
     case 'zero': return 'This is the zero address. Money sent there is lost to everyone, so Orivon does not send to it.'
-    case 'token-contract': return `This is the address of the ${asset.unit} contract itself. Tokens sent there are lost, so Orivon does not send to it.`
+    case 'token-contract': return `This is the address of the ${contract} contract, not an account. Whatever is sent there cannot be taken back, so Orivon does not send to it.`
     case 'other-coin':
       return asset.kind === 'bitcoin'
         ? `This is an Ethereum address, and you are sending ${asset.unit}. Choose an Ethereum asset, or type a Bitcoin address.`
@@ -39,8 +41,17 @@ function wordsOf (reason: RecipientRefusal, asset: SendAsset): string {
   }
 }
 
-function refused (reason: RecipientRefusal, asset: SendAsset): RecipientReading {
-  return { kind: 'refused', reason, words: wordsOf(reason, asset) }
+function refused (reason: RecipientRefusal, asset: SendAsset, contract = ''): RecipientReading {
+  return { kind: 'refused', reason, words: wordsOf(reason, asset, contract) }
+}
+
+/**
+ * The symbol of the token whose contract `account` is, among those the wallet pins on the chain being sent on (every chain when the asset names none), or undefined.
+ * Ether or any token sent to such a contract is lost or reverted, so it is never a recipient.
+ */
+function pinnedContractOf (account: string, asset: SendAsset): string | undefined {
+  if (asset.chainId !== undefined) return pinnedToken(asset.chainId, account)?.symbol
+  return PINNED_TOKENS.find((token) => token.contract.toLowerCase() === account.toLowerCase())?.symbol
 }
 
 /** Only the space character is taken off the ends: a line break or a no-break space around the text is text that cannot be read, not text to repair. */
@@ -67,7 +78,10 @@ export function readRecipient (text: string, asset: SendAsset): RecipientReading
   const bitcoin = asset.kind === 'bitcoin'
   const account = recipientText(bitcoin ? BITCOIN_COIN : ETHEREUM_COIN, typed)
   if (account === null) return refused('zero', asset)
-  if (account !== undefined) return !bitcoin && account.toLowerCase() === asset.contract?.toLowerCase() ? refused('token-contract', asset) : { kind: 'address', address: account }
+  if (account !== undefined) {
+    const contract = bitcoin ? undefined : pinnedContractOf(account, asset)
+    return contract === undefined ? { kind: 'address', address: account } : refused('token-contract', asset, contract)
+  }
 
   const other = decodeAddress(typed)
   if (other !== null) {

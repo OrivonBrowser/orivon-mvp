@@ -15,9 +15,13 @@ const USDC = asset('USDC')
 const USDC_SEPOLIA = asset('USDC@sepolia')
 const ETH_SEPOLIA = asset('ETH@sepolia')
 const BTC = asset('BTC')
+const USDT = asset('USDT')
+const WETH = asset('WETH')
 /** An asset added later that no name can be paid on: its addresses are read by the kind of coin it is. */
 const NO_COIN_EVM: SendAsset = { ...ETH, id: 'GOLD', ref: { code: 'ETH_0_1', asset: 'GOLD' }, unit: 'GOLD', label: 'GOLD · Ethereum', coinType: undefined }
 const NO_COIN_BITCOIN: SendAsset = { ...BTC, coinType: undefined }
+/** An asset whose chain is not known: a contract the wallet pins on any chain is then refused, never taken. */
+const NO_CHAIN_EVM: SendAsset = { ...NO_COIN_EVM, chainId: undefined }
 
 const ZERO = '0x0000000000000000000000000000000000000000'
 /** The five addresses EIP-55 gives as its checksum vectors, and the one vitalik.eth holds. */
@@ -38,6 +42,14 @@ const TESTNET_BITCOIN = [
 ]
 const USDC_CONTRACT = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48'
 const USDC_SEPOLIA_CONTRACT = '0x1c7D4B196Cb0C7B01d743Fbc6116a902379C7238'
+/** Every token contract the wallet pins on Ethereum mainnet, with the symbol the table names it by. */
+const MAINNET_CONTRACTS = [
+  { symbol: 'USDC', contract: USDC_CONTRACT },
+  { symbol: 'USDT', contract: '0xdAC17F958D2ee523a2206206994597C13D831ec7' },
+  { symbol: 'DAI', contract: '0x6B175474E89094C44Da98b954EedeAC495271d0F' },
+  { symbol: 'WETH', contract: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2' }
+]
+const SPELLINGS = (contract: string): string[] => [contract, contract.toLowerCase(), `0x${contract.slice(2).toUpperCase()}`]
 
 const address = (text: string): RecipientReading => ({ kind: 'address', address: text })
 const name = (text: string, ending: string, nonAscii = false): RecipientReading => ({ kind: 'name', name: text, ending, nonAscii })
@@ -84,8 +96,35 @@ describe('an Ethereum address typed as the recipient', () => {
   })
 
   it('is refused when it is the contract of the token being sent, in any case', () => {
-    for (const text of [USDC_CONTRACT, USDC_CONTRACT.toLowerCase(), `0x${USDC_CONTRACT.slice(2).toUpperCase()}`]) expect(reasonOf(text, USDC), text).toBe('token-contract')
-    for (const text of [USDC_SEPOLIA_CONTRACT, USDC_SEPOLIA_CONTRACT.toLowerCase()]) expect(reasonOf(text, USDC_SEPOLIA), text).toBe('token-contract')
+    for (const text of SPELLINGS(USDC_CONTRACT)) expect(reasonOf(text, USDC), text).toBe('token-contract')
+    for (const text of SPELLINGS(USDC_SEPOLIA_CONTRACT)) expect(reasonOf(text, USDC_SEPOLIA), text).toBe('token-contract')
+  })
+
+  it('is refused when it is the contract of any other token the wallet pins on the chain being sent on, whichever token is sent', () => {
+    for (const sending of [USDC, USDT, WETH]) {
+      for (const { symbol, contract } of MAINNET_CONTRACTS) {
+        for (const text of SPELLINGS(contract)) expect(reasonOf(text, sending), `${sending.unit} to the ${symbol} contract ${text}`).toBe('token-contract')
+      }
+    }
+  })
+
+  it('is refused when it is the contract of a token and ether is being sent, which is lost or reverted', () => {
+    for (const { symbol, contract } of MAINNET_CONTRACTS) {
+      for (const text of SPELLINGS(contract)) expect(reasonOf(text, ETH), `ETH to the ${symbol} contract ${text}`).toBe('token-contract')
+    }
+    for (const text of SPELLINGS(USDC_SEPOLIA_CONTRACT)) expect(reasonOf(text, ETH_SEPOLIA), text).toBe('token-contract')
+  })
+
+  it('is taken when the contract is the pinned one of another chain, which is no contract on the chain being sent on', () => {
+    expect(readRecipient(USDC_CONTRACT, ETH_SEPOLIA)).toEqual(address(USDC_CONTRACT))
+    expect(readRecipient(USDC_CONTRACT, USDC_SEPOLIA)).toEqual(address(USDC_CONTRACT))
+    expect(readRecipient(USDC_SEPOLIA_CONTRACT, ETH)).toEqual(address(USDC_SEPOLIA_CONTRACT))
+    expect(readRecipient(USDC_SEPOLIA_CONTRACT, USDT)).toEqual(address(USDC_SEPOLIA_CONTRACT))
+  })
+
+  it('is refused as a contract of any chain when the asset names no chain', () => {
+    for (const text of [...SPELLINGS(USDC_CONTRACT), ...SPELLINGS(USDC_SEPOLIA_CONTRACT)]) expect(reasonOf(text, NO_CHAIN_EVM), text).toBe('token-contract')
+    expect(readRecipient(CHECKSUMMED[4] ?? '', NO_CHAIN_EVM)).toEqual(address(CHECKSUMMED[4] ?? ''))
   })
 
   it('is refused as a mistake in the capitals before it is looked at as a contract, when the capitals are wrong', () => {
@@ -210,7 +249,9 @@ describe('the words of a refusal', () => {
   it.each([
     ['a wrong checksum', miscased(CHECKSUMMED[0] ?? ''), ETH, 'This address has a mistake in its capital letters (its checksum), so it may be mistyped. Check it, or paste it again.'],
     ['the zero address', ZERO, ETH, 'This is the zero address. Money sent there is lost to everyone, so Orivon does not send to it.'],
-    ['the contract of USDC', USDC_CONTRACT, USDC, 'This is the address of the USDC contract itself. Tokens sent there are lost, so Orivon does not send to it.'],
+    ['the contract of USDC while sending USDC', USDC_CONTRACT, USDC, 'This is the address of the USDC contract, not an account. Whatever is sent there cannot be taken back, so Orivon does not send to it.'],
+    ['the contract of USDC while sending USDT', USDC_CONTRACT, USDT, 'This is the address of the USDC contract, not an account. Whatever is sent there cannot be taken back, so Orivon does not send to it.'],
+    ['the contract of WETH while sending ETH', MAINNET_CONTRACTS[3]?.contract ?? '', ETH, 'This is the address of the WETH contract, not an account. Whatever is sent there cannot be taken back, so Orivon does not send to it.'],
     ['a Bitcoin address while sending ETH', MAINNET_BITCOIN[0] ?? '', ETH, 'This is a Bitcoin address, and you are sending ETH. Choose BTC, or type an Ethereum address.'],
     ['a Bitcoin address while sending USDC', MAINNET_BITCOIN[1] ?? '', USDC, 'This is a Bitcoin address, and you are sending USDC. Choose BTC, or type an Ethereum address.'],
     ['an Ethereum address while sending BTC', CHECKSUMMED[0] ?? '', BTC, 'This is an Ethereum address, and you are sending BTC. Choose an Ethereum asset, or type a Bitcoin address.'],
@@ -225,7 +266,7 @@ describe('the words of a refusal', () => {
 
   it('never carry the text that was typed, so a line of the log or the report cannot name an account or a name', () => {
     for (const text of [miscased(CHECKSUMMED[0] ?? ''), ZERO, USDC_CONTRACT, MAINNET_BITCOIN[0] ?? '', TESTNET_BITCOIN[0] ?? '', 'alice']) {
-      const reading = readRecipient(text, USDC)
+      const reading = readRecipient(text, USDT)
       expect(reading.kind === 'refused' ? reading.words.includes(text) : true, text).toBe(false)
     }
   })
