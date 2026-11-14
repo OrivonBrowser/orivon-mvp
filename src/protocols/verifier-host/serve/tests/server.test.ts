@@ -565,8 +565,7 @@ describe('the loopback server, for an address scheme', () => {
 
   it('sends a top-level-domain name written under an address scheme straight to its own origin', async () => {
     const reply = await get('/vitalik.eth/p?q=1', { host: 'ipns.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://vitalik.eth/p?q=1')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://vitalik.eth/p?q=1'])
   })
 
   it.each([
@@ -585,14 +584,12 @@ describe('the loopback server, for an address scheme', () => {
 
   it('sends a name written in capitals to its lowercase origin', async () => {
     const reply = await get('/Vitalik.ETH/p', { host: 'ipfs.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://vitalik.eth/p')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://vitalik.eth/p'])
   })
 
   it('still sends a longer top-level-domain name to its own origin', async () => {
     const reply = await get('/sub.vitalik.eth/', { host: 'ipfs.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://sub.vitalik.eth/')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://sub.vitalik.eth/'])
   })
 })
 
