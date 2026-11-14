@@ -26,6 +26,7 @@ const KEYWORDS: Readonly<Record<string, readonly string[]>> = {
   search: ['search engine', 'engines', 'address bar'],
   dashboard: ['new tab', 'home', 'widgets'],
   'link-scheme': ['links', 'link handlers', 'mailto', 'magnet', 'handlers'],
+  protocol: ['protocols', 'address schemes', 'schemes', 'web3', 'addresses'],
   'ai-agent': ['ai', 'agent', 'assistant', 'llm', 'chat', 'intent', 'side panel', 'stop', 'switch'],
   models: ['model', 'llm', 'api key', 'claude', 'chatgpt', 'ollama', 'server', 'plan', 'tokens'],
   payment: ['payments', 'pay', 'facilitators', 'rules', 'fee'],

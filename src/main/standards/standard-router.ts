@@ -141,6 +141,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
   const internals = new WeakSet<ProviderContext>()
   /** Where the lines of the provider answering a chain's first call go, by the chain's context; a nested context has none. */
   const lines = new WeakMap<CallContext, LineSink>()
+  /** Who is told of the work a provider has not ended, by the context of the call that asked it. */
+  const watchers = new WeakMap<CallContext, (ended: Promise<void>) => void>()
   /** Provider calls whose work has not ended, per principal and code, and the calls in flight by the principal that made them (what `cancelCallsOf` ends). */
   const { hold, count: running, track, cancel } = createProviderWork(now)
 
@@ -294,7 +296,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
         const work = new Promise<unknown>((resolve) => {
           resolve(provider.call(found.moduleCode, fn, args, handed))
         })
-        hold(heldKey, work, context.deadlineAt)
+        const ended = hold(heldKey, work, context.deadlineAt)
+        watchers.get(context)?.(ended)
         let value: unknown
         try {
           value = await settle(work, context, controller, abandoned)
@@ -378,7 +381,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           kindOf: unreachable,
           abandonedAs: () => abandonedAs(abandoned)
         })
-        hold(heldKey, session.finished, endAt)
+        hold(heldKey, session.finished, endAt) // orivon:floating-ok -- the promise only settles when the slot is freed and never rejects
         let head: IteratorResult<unknown, unknown>
         try {
           head = await session.stream.next()
@@ -444,6 +447,7 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (options.parent === undefined) {
       const context = topLevel(principal, started, found.deadlineMs, options.onBehalfOf, options.sender, options.sender === undefined ? options.background : undefined, options.lane)
       if (options.progress !== undefined) lines.set(context, options.progress)
+      if (options.onWork !== undefined) watchers.set(context, options.onWork)
       return context
     }
     const parent = parents.get(options.parent as ProviderContext) ?? ('caller' in options.parent ? options.parent : undefined)
@@ -451,7 +455,9 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     const next = nested(parent, principal, started)
     if (!next.ok) throw fail(next.code, wordsFor(next.code))
     const own = found.streams ? USE_LIMITS.maxStreamMs : Math.min(found.deadlineMs, USE_LIMITS.maxCallMs)
-    return { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + own) }
+    const context = { ...next.context, deadlineAt: Math.min(next.context.deadlineAt, started + own) }
+    if (options.onWork !== undefined) watchers.set(context, options.onWork)
+    return context
   }
 
   /** `declared` for a call by the browser's own code: the principal must be on the internal list and the function must exist. */

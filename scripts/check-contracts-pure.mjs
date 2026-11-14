@@ -31,6 +31,8 @@ export const REQUIRED_CONTRACT_FILES = [
   'manifest.ts',
   'embed.ts',
   'integrations.ts',
+  'account-descriptors.ts',
+  'integration-protocols.ts',
   'capability-api.ts',
   'net-options.ts',
   'app.ts',

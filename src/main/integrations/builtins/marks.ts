@@ -60,7 +60,8 @@ const MARK_OF_ROW: Readonly<Record<string, string>> = {
   'builtin:saved-passwords': ORIVON,
   'builtin:passwords': ORIVON,
   'builtin:direct-transfer': ORIVON,
-  'builtin:orivon-agent': ORIVON
+  'builtin:orivon-agent': ORIVON,
+  'builtin:web3': ORIVON
 }
 
 /**

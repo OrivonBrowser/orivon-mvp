@@ -30,6 +30,10 @@ export interface SupervisorEvents extends ProcessEvents {
   gatherCall?: (message: Extract<FromHost, { type: 'gather-call' }>) => void
   /** The host no longer waits for the answer to a `gather-call`. */
   gatherCancel?: (id: number) => void
+  /** The host asks the active row of an address scheme for one step of a load (`protocol-call`); the answer goes back with `send`. */
+  protocolCall?: (message: Extract<FromHost, { type: 'protocol-call' }>) => void
+  /** The host no longer waits for the answer to a `protocol-call`. */
+  protocolCancel?: (id: number) => void
   /** What the host has read from a local node, by its name: reads in flight and bytes read this session. */
   nodeTraffic?: (node: string, active: number, bytes: number) => void
   /** The host asks an Ethereum node or an installed name resolver main reaches for it (`code-call`); the answer goes back as `code-reply`. */
@@ -163,6 +167,8 @@ export class HostSupervisor extends ProcessSupervisor<HostConfig, FromHost, Supe
       case 'code-cancel': events.codeCancel?.(message.id); break
       case 'gather-call': events.gatherCall?.(message); break
       case 'gather-cancel': events.gatherCancel?.(message.id); break
+      case 'protocol-call': events.protocolCall?.(message); break
+      case 'protocol-cancel': events.protocolCancel?.(message.id); break
       case 'checkpoint-wanted': events.checkpointWanted?.(message); break
       case 'address-lookup': events.addressLookup?.(message.id, message.host); break
       case 'relay-request':

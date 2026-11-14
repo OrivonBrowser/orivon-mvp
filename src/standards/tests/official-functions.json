@@ -203,6 +203,11 @@
     "functions": {
       "resolve": "resolve",
       "setRecord": "manage"
+    },
+    "profiles": {
+      "READONLY": [
+        "resolve"
+      ]
     }
   },
   "NAMES_0_3": {
@@ -234,6 +239,13 @@
   "PAY_0_1": {
     "functions": {
       "request": "request"
+    }
+  },
+  "PROTOCOL_0_1": {
+    "functions": {
+      "canonical": "serve",
+      "mount": "serve",
+      "read": "serve"
     }
   },
   "SWARM_0_1": {

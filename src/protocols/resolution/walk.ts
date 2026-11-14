@@ -18,6 +18,7 @@ export function recordTypeOf (record: NameRecord): RecordType | undefined {
     case 'url': return pointer.scheme
     case 'magnet': return 'magnet'
     case 'ethfs': return 'ethfs'
+    case 'web3': return 'web3'
     case 'ddoc-root': return 'ddoc'
     case 'link': return 'link'
     case 'unsupported': return undefined
@@ -34,6 +35,7 @@ export function pointerKey (pointer: ContentPointer): string {
     case 'arweave': return `arweave:${pointer.id}`
     case 'magnet': return `magnet:${String(pointer.version)}:${pointer.infohash}`
     case 'ethfs': return `ethfs:${pointer.pointer}`
+    case 'web3': return `web3:${pointer.chain}:${pointer.address}`
     case 'ddoc-root': return `ddoc-root:${pointer.bundleHash}`
     case 'link': return `link:${pointer.url}`
     case 'unsupported': return `unsupported:${pointer.protocol}`
