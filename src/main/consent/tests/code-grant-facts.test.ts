@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
-import { codeFactsOf, connectionsRefresherOf } from '../code-grant-facts.js'
+import { codeFactsOf, connectionsRefresherOf, firstAnswererOf } from '../code-grant-facts.js'
 
 const provider = (id: string, codes: readonly string[], name = id, where = 'this computer'): CodeProvider => ({ id, name, where, codes, call: async () => null })
 
@@ -172,6 +172,55 @@ describe('codeFactsOf for a code keyed by namespace', () => {
     service.connectionLevels.attach({ contentIdOf: (id) => `connection:${id}`, ask: async (id) => { asked.push(id) }, known: () => undefined })
     await connectionsRefresherOf(service)(['NAMES_0_1'])
     expect(asked.sort()).toEqual(['connection:builtin-ens', 'connection:fixture-names'])
+  })
+})
+
+describe('firstAnswererOf', () => {
+  const PAY = 'NAMES_PAY_0_1'
+  const resolver = (id: string, keys?: readonly string[], name = id): CodeProvider => ({ ...provider(id, [PAY, 'NAMES_0_1'], name), ...(keys === undefined ? {} : { keys }) })
+  const first = (service: ReturnType<typeof createStandardsService>, ending: string) => firstAnswererOf(service, PAY, 'pay-to', ending)
+
+  it('is the first provider of the person\'s order that serves the ending, and follows a change of the order', () => {
+    const service = createStandardsService()
+    service.providers.add(resolver('builtin-ens', ['.eth'], 'ENS'))
+    service.providers.add(resolver('installed-eth', ['.eth', '.alt'], 'Installed'))
+    expect(first(service, '.eth')).toEqual({ id: 'builtin-ens', name: 'ENS' })
+    expect(first(service, '.alt')).toEqual({ id: 'installed-eth', name: 'Installed' })
+    service.providers.order(PAY, ['installed-eth', 'builtin-ens'])
+    expect(first(service, '.eth')).toEqual({ id: 'installed-eth', name: 'Installed' })
+  })
+
+  it('takes the ending in any case, and a provider that declares no endings serves every one', () => {
+    const service = createStandardsService()
+    service.providers.add(resolver('everything'))
+    expect(first(service, '.ETH')?.id).toBe('everything')
+    expect(first(service, '.anything')?.id).toBe('everything')
+  })
+
+  it('is undefined for an ending nothing serves, for a group nothing answers and for a code that is not keyed by a namespace', () => {
+    const service = createStandardsService()
+    service.providers.add(resolver('builtin-ens', ['.eth']))
+    service.providers.add(provider('light', ['ETH_NET_0_1'], 'Helios'))
+    expect(first(service, '.nothing')).toBeUndefined()
+    expect(firstAnswererOf(service, PAY, 'no-such-group', '.eth')).toBeUndefined()
+    expect(firstAnswererOf(service, 'ETH_NET_0_1', 'read', '.eth')).toBeUndefined()
+    expect(firstAnswererOf(service, 'NOT_A_CODE_0_1', 'read', '.eth')).toBeUndefined()
+    expect(firstAnswererOf(createStandardsService(), PAY, 'pay-to', '.eth')).toBeUndefined()
+  })
+
+  it('names the same provider the router asks for a call of that ending, so what the form calls the answerer is who answers', async () => {
+    const service = createStandardsService()
+    const asked: string[] = []
+    const answering = (id: string, keys: readonly string[]): CodeProvider => ({ ...resolver(id, keys), call: async () => { asked.push(id); return { recipient: null, provenance: { by: id, proven: false } } } })
+    service.providers.add(answering('other', ['.other']))
+    service.providers.add(answering('first', ['.alt']))
+    service.providers.add(answering('second', ['.alt']))
+    for (const order of [['other', 'first', 'second'], ['second', 'other', 'first']]) {
+      service.providers.order(PAY, order)
+      asked.length = 0
+      await service.router.callInternal('internal:wallet', PAY, 'payTo', ['shop.alt', 60], {})
+      expect(asked).toEqual([first(service, '.alt')?.id])
+    }
   })
 })
 

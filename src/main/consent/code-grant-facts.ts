@@ -44,7 +44,7 @@ const keyedByNamespace = (module: { readonly keyedBy?: { readonly kind: string }
  * The providers of `table` that answer `group` of `moduleCode`, each once however many rows it answers by, with every ending those rows serve, in the
  * order the router asks them. A provider that declares no endings answers every ending, and stays so when another row of it names some.
  */
-function namespaceAnswerers (table: readonly CodeProvider[], moduleCode: string, group: string, levelOf: (id: string) => ProviderLine['connection']): readonly AnswererLine[] {
+function namespaceProviders (table: readonly CodeProvider[], moduleCode: string, group: string): readonly { readonly provider: CodeProvider, readonly endings: readonly string[] | undefined }[] {
   const found = new Map<string, { provider: CodeProvider, endings: string[] | undefined }>()
   for (const provider of table) {
     if (!provider.codes.includes(moduleCode) || !answersGroup(provider, moduleCode, group)) continue
@@ -52,7 +52,27 @@ function namespaceAnswerers (table: readonly CodeProvider[], moduleCode: string,
     if (held === undefined) found.set(provider.id, { provider, endings: provider.keys === undefined ? undefined : [...new Set(provider.keys)] })
     else if (held.endings !== undefined) held.endings = provider.keys === undefined ? undefined : [...new Set([...held.endings, ...provider.keys])]
   }
-  return [...found.values()].map(({ provider, endings }) => ({ name: provider.name, where: provider.where, connection: levelOf(provider.id), endings }))
+  return [...found.values()]
+}
+
+function namespaceAnswerers (table: readonly CodeProvider[], moduleCode: string, group: string, levelOf: (id: string) => ProviderLine['connection']): readonly AnswererLine[] {
+  return namespaceProviders(table, moduleCode, group).map(({ provider, endings }) => ({ name: provider.name, where: provider.where, connection: levelOf(provider.id), endings }))
+}
+
+/**
+ * The provider the question lists first among those that serve `ending` (a last label with its dot, such as `.eth`) for `group` of a code keyed by namespace, or undefined when
+ * none does or the code is not keyed by namespace. It reads the list the question draws, so the two agree; a provider that serves several endings is listed once, at its
+ * first row.
+ */
+export function firstAnswererOf (standards: Pick<StandardsService, 'view' | 'providers'>, code: string, group: string, ending: string): Pick<CodeProvider, 'id' | 'name'> | undefined {
+  const described = standards.view.describe(code)
+  const module = standards.view.lookup(code)
+  const found = described?.groups.find((candidate) => candidate.id === group)
+  if (described === null || module === null || found === undefined || !keyedByNamespace(module)) return undefined
+  const table = found.coreAnswered ? standards.providers.coreFor(described.definedBy) : standards.providers.providersFor(described.definedBy)
+  const wanted = ending.toLowerCase()
+  const first = namespaceProviders(table, described.definedBy, group).find(({ endings }) => endings === undefined || endings.some((served) => served.toLowerCase() === wanted))
+  return first === undefined ? undefined : { id: first.provider.id, name: first.provider.name }
 }
 
 /** The facts of a code a page may use, or undefined for one no module defines. `spendsOf` finds what an integration that answers a group spends. */

@@ -11299,6 +11299,20 @@ PT-OGP-4g-1  A first resolver that Orivon turns off or that cannot be reached en
   Evidence:  The printed answers of steps 2 to 5, the monitor's lists for both hosts during step 4 and the report's counts, on each system
   Status:    open
 ````
+### OGP-6b The wallet page looks a name up by the browser's own payment lookup, keeps the answer in main and counts how it ended
+
+````
+PT-OGP-6b-1  A real name resolver answers the wallet page's lookup of a real name, the answer is kept under an id and the report counts how it ended without the name, on Windows and macOS
+  Added:     2026-11-14, OGP-6b, branch wip/int-OGP-6b
+  Check:     That the wallet page's `send.lookup` of a name a real installed resolver holds an Ethereum account for answers an id, the name, the account in EIP-55 case, the resolver's name, `proven: false` and the kind `installed`; that the same page's lookup of an address answers the address as typed with the kind `typed` and no traffic; that a lookup while the resolver's host is blocked ends `unavailable` within the standard's 30 seconds; and that orivon://report counts the endings and holds neither the name nor the account
+  Why here:  The end-to-end spec answers from a resolver the test serves and stops one on purpose. Only a real resolver reading a real chain or service shows the account of a real name in the case it really writes, the time a real answer takes against the deadline, and that a host made unreachable on a real system ends the lookup instead of waiting
+  Setup:     A real build of this branch on a Windows and a macOS computer, each with a fresh profile (the first start makes Main account) and internet reachable, and a real name resolver that lists NAMES_PAY_0_1 for a namespace such as `.alt` installed from orivon://settings/integrations (restarted once). The network monitor open on the resolver's host. A name that resolver holds an Ethereum account for, called the name below
+  Steps:     1. Open orivon://wallet and, in the page's console, run `await window.orivonInternal.request('wallet', { type: 'send.context' })` and read it. 2. Run `await window.orivonInternal.request('wallet', { type: 'send.lookup', text: '<the name>', asset: 'ETH' })` and read the answer. 3. Run the same with the first address of Main account typed in lower case as `text`, and watch the monitor. 4. Block the resolver's host with the system's firewall and run step 2 again, timing it. 5. Open a private window, open orivon://wallet there and run step 1. 6. Open orivon://report, write a few words and read the technical details
+  Expected:  Step 1: the assets of a direct transfer and, under `from`, `ETH_0_1` and `BTC_0_1` with the label Main account and the address of each. Step 2: an `id`, the name, an `account` of `0x` and 40 hexadecimal digits in mixed case that passes a checksum check, `by` naming the resolver's row, `proven: false`, `kind: "installed"`. Step 3: the address with the checksum case, `kind: "typed"`, no request on the monitor. Step 4: `{ refused: "unavailable" }` (or `"timeout"`) in no more than about 30 seconds. Step 5: `{ ok: false, reason: "private" }`. Step 6: under browser, `walletSends` with `lookupAnswered` 1, `typedTaken` 1 and `lookupUnavailable` (or `lookupTimeout`) 1, and neither the name, the account nor the resolver anywhere in the report or the log, whose send lines read `[wallet] send #N: <how it ended>`
+  Failure:   An account in lower case or with a wrong checksum; `proven: true`; a kind of `orivon` for the installed resolver; traffic on the monitor for the typed address; a lookup that waits past a minute with the host blocked; an answer in a private window; a report or log line that holds the name, the account or the resolver
+  Evidence:  The printed answers of steps 1 to 5, the monitor's list during step 3, the time of step 4 and the text of the report's counts and log lines, on each system
+  Status:    open
+````
 ### OGP-4e Orivon's ENS resolver answers which account a .eth name is paid to, proven when the light client read it
 
 ````
