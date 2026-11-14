@@ -417,6 +417,19 @@ describe('one integration, mixed', () => {
       expect(client.integrationKnown(SWAP)).not.toHaveProperty('mark')
     })
 
+    it('says the first provider is being asked from its lookup until it answered, whatever it came to, and no one when none is on', async () => {
+      const files = { ...judge(OWN_BASE, 'Attila', undefined), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 } }) }
+      const { client, hold, release } = slowFirst(files)
+      hold()
+      const asking = client.integrationFor(SWAP)
+      await flush()
+      expect(client.integrationPending(SWAP)).toBe(true)
+      release()
+      await asking
+      expect(client.integrationPending(SWAP)).toBe(false)
+      expect(slowFirst(files, { sources: [], mix: true }).client.integrationPending(SWAP)).toBe(false)
+    })
+
     it('gives the second provider\'s warning at once, though no level is known yet, and the first one\'s too once it answers', async () => {
       const files = { ...judge(OWN_BASE, 'Attila', { trustlessity: { level: 3 }, warnings: [{ kind: 'drainer' }] }), ...judge(SECOND.address, 'Kann', { trustlessity: { level: 4 }, warnings: [{ kind: 'malware' }] }) }
       const { client, hold, release } = slowFirst(files)

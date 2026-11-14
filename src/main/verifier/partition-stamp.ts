@@ -13,6 +13,7 @@ import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
 import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
 import { documentLoads } from './document-loads-store.js'
 import { noteDocumentAnswer } from './document-loads.js'
+import { protocolScopes } from './protocol-scopes-store.js'
 import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
@@ -89,7 +90,10 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
     const stamped = withNavigation(withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel), NAVIGATION_HEADER, NAVIGATION_SECRET)
     const origin = originOf(details.url)
     const own = origin !== undefined && (partition === undefined || partition === origin)
-    const choice = withLoadChoice(stamped, own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false })
+    const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
+    // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.
+    const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
+    const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })
     // The stamped headers: the host decides on what it receives, and the stamp is part of its rule.
     return { ...current, requestHeaders: isHandedToShell(details.url, choice) ? withoutHttpCache(choice) : choice }
   })

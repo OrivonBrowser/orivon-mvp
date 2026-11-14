@@ -21,7 +21,7 @@ export type IntegrationJudgement =
   | { readonly kind: 'none', readonly why: NoVerdict, readonly warnings?: readonly MixWarning[] }
 
 export interface IntegrationVerdicts {
-  /** The identity a row is judged under: what its install record and declaration name, or the id of its row for a built-in. Undefined when nothing does. */
+  /** The identity a row is judged under: what its install record or shipped bundle and its declaration name, or the id of its row for code the browser has no bundle of. Undefined when nothing does. */
   readonly identityOf: (entry: IntegrationEntry) => IntegrationIdentity | undefined
   /**
    * What the providers last settled about the row, or why there is nothing; asks no one on the way. A row that is not known
@@ -53,15 +53,22 @@ const OUTCOMES_KEPT = 2048
 /** The most rows a report lists: the ones without a verdict first, since they are what it is asked about. */
 export const REPORTED_VERDICTS = 60
 
-/** What a row is filed under, from its record and declaration; undefined when nothing names it to a provider. */
+/**
+ * What a row is filed under, from its record and declaration; undefined when nothing names it to a provider. Code the browser has no bundle of is
+ * the browser's own and is filed under its row. Any row that runs a bundle is filed under that bundle as an installed one is: the bundle its install
+ * pinned, or for a shipped one the bundle its build pinned, so one set of files has one identity however it came, and a new release's files start unjudged.
+ */
 export function identityOfEntry (entry: IntegrationEntry, grantOf: (principal: Principal) => IntegrationGrant | undefined): IntegrationIdentity | undefined {
   // A placeholder gathers nothing and a widget runs as its site: neither is an integration's code to judge.
   if (entry.placeholder === true || entry.widget !== undefined) return undefined
-  if (entry.builtIn) return { kind: 'builtin', rowId: entry.id }
+  if (entry.builtIn && entry.principal === undefined) return { kind: 'builtin', rowId: entry.id }
   if (entry.carrier !== undefined) return { kind: 'file', hash: entry.carrier.hash }
   const grant = entry.principal === undefined ? undefined : grantOf(entry.principal)
-  if (grant === undefined) return undefined
-  return identityOfInstalled({ type: grant.type, declarationId: grant.declarationId, declarationHash: grant.declarationHash, bundleHash: grant.bundleHash, fileHash: entry.declaration?.hash, codeless: entry.declaration !== undefined && effectiveHosting(entry.declaration) === 'data' && entry.declaration.hash === undefined })
+  const pinned = entry.bundleHash !== undefined && entry.declaration !== undefined
+    ? { type: entry.type, declarationId: entry.declaration.id, declarationHash: entry.declarationHash, bundleHash: entry.bundleHash }
+    : grant
+  if (pinned === undefined) return undefined
+  return identityOfInstalled({ type: pinned.type, declarationId: pinned.declarationId, declarationHash: pinned.declarationHash, bundleHash: pinned.bundleHash, fileHash: entry.declaration?.hash, codeless: entry.declaration !== undefined && effectiveHosting(entry.declaration) === 'data' && entry.declaration.hash === undefined })
 }
 
 interface Outcome {

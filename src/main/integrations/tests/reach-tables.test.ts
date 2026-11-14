@@ -56,9 +56,9 @@ describe('the series group of ETH_0_1', () => {
 })
 
 describe('the reach class of a type', () => {
-  it('puts the three types that have the network in egress', () => {
+  it('puts the four types that have the network in egress', () => {
     const egress = Object.entries(REACH_CLASS_BY_TYPE).filter(([, kind]) => kind === 'egress').map(([type]) => type).sort()
-    expect(egress).toEqual(['data-gathering', 'network-node', 'tunnel'])
+    expect(egress).toEqual(['data-gathering', 'network-node', 'protocol', 'tunnel'])
   })
 })
 

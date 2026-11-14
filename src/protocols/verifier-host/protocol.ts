@@ -17,6 +17,9 @@ import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from '
 import type { DnslinkValuesAnswer, NameOwnerAnswer, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage } from './name-resolver-protocol.js'
+import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
+import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
+import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
 import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
@@ -29,6 +32,9 @@ export * from './light-client-protocol.js'
 export * from './eth-node-protocol.js'
 export * from './name-owner-protocol.js'
 export * from './name-resolver-protocol.js'
+export * from './scheme-claim-protocol.js'
+export * from './protocol-call-protocol.js'
+export * from './relay-protocol.js'
 export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
@@ -92,6 +98,17 @@ export const HOLD_UNCHECKED_HEADER = 'x-orivon-hold-unchecked'
  */
 export const SITE_DATA_HEADER = 'x-orivon-site-data'
 
+/**
+ * The header the shell stamps on a request of a tab that is in the scope of a scheme a site serves for the pages it opens, to a host of that scheme:
+ * its value is the opaque token of the scope, which the host hands back with each call to the row. Set or stripped on every request, so no page can name a scope.
+ */
+export const PROTOCOL_SCOPE_HEADER = 'x-orivon-protocol-scope'
+/** What a scope token looks like: the host passes on only a value of this shape, and main takes a call to a row only with a live token. */
+export const PROTOCOL_SCOPE_TOKEN = /^[A-Za-z0-9_-]{22}$/
+
+/** The fragment of the page's own address the Add to browser link of the page a load outside every scope gets goes to, and the shell reads. */
+export const ADD_TO_BROWSER_FRAGMENT = 'orivon-add-to-browser'
+
 /** The longest web server (`host:port`) a held-source notice may name. */
 export const MAX_HELD_SERVER = 261
 
@@ -119,40 +136,6 @@ export interface EndpointSource {
   readonly name: string
 }
 
-/** Headers as the pairs they were sent in, so one sent twice stays twice. */
-export type HeaderPairs = ReadonlyArray<readonly [string, string]>
-
-/** The most header pairs one relayed head or request may carry, and the most bytes one pair may: both sides check the other's message against them. */
-export const MAX_RELAYED_HEADERS = 256
-export const MAX_RELAYED_HEADER_BYTES = 16 * 1024
-
-/** Whether `value` is a list of at most `MAX_RELAYED_HEADERS` name and value pairs of strings, none longer than `MAX_RELAYED_HEADER_BYTES`. */
-export function isHeaderPairs (value: unknown): value is HeaderPairs {
-  return Array.isArray(value) && value.length <= MAX_RELAYED_HEADERS && value.every((pair) => Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && typeof pair[1] === 'string' && pair[0].length + pair[1].length <= MAX_RELAYED_HEADER_BYTES)
-}
-
-/** The largest piece of a body the shell sends in one message. */
-export const RELAY_CHUNK_BYTES = 128 * 1024
-/** The bytes the shell may have sent that the host has not yet said it wrote to the socket, per request: a file larger than this never piles up in the host. */
-export const RELAY_WINDOW_BYTES = 512 * 1024
-/** The requests handed to the shell that are unanswered at once, on either side; a further one is refused. */
-export const MAX_RELAYS = 256
-
-/** A request for a host the shell serves from a copy it keeps, as the host read it. The shell answers it with `relay-head`, `relay-body` and `relay-end`, or `relay-error`. */
-export interface RelayRequest { readonly type: 'relay-request', readonly id: number, readonly method: string, readonly url: string, readonly headers: HeaderPairs }
-/** The client of request `id` left: the shell stops answering it. */
-export interface RelayAbort { readonly type: 'relay-abort', readonly id: number }
-/** The socket took `bytes` more of request `id`'s body: the shell may send that much more. */
-export interface RelayWrote { readonly type: 'relay-wrote', readonly id: number, readonly bytes: number }
-export type RelayFromHost = RelayRequest | RelayAbort | RelayWrote
-
-/** The shell's answer to a request it was handed: the head, then the body in pieces of at most `RELAY_CHUNK_BYTES`, then the end; or an error, which fails the client's load. */
-export type RelayToHost =
-  | { readonly type: 'relay-head', readonly id: number, readonly status: number, readonly headers: HeaderPairs }
-  | { readonly type: 'relay-body', readonly id: number, readonly chunk: Uint8Array }
-  | { readonly type: 'relay-end', readonly id: number }
-  | { readonly type: 'relay-error', readonly id: number, readonly message: string }
-
 /**
  * The origins the shell serves from a copy it keeps, whole each time: a request for one of their hosts is handed to the shell.
  */
@@ -163,7 +146,7 @@ export interface ShellServes {
   readonly seq?: number
 }
 
-export interface HostConfig extends NameResolverConfig {
+export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
   readonly port: number
   /**
    * The namespaces installed name resolvers claim (`.sol`), as main learned them at launch and set the resolver rules with. The
@@ -312,10 +295,9 @@ export interface CrossCheckReport {
   readonly failed?: string
 }
 
-/** The source that loaded a mount: its row of the load order, whether Orivon ships it, and the name the person reads it by. */
+/** The source that loaded a mount: its row of the load order and the name the person reads it by. */
 export interface SiteSource {
   readonly id: string
-  readonly builtIn: boolean
   readonly name: string
 }
 
@@ -353,6 +335,8 @@ export interface LoadChoice {
   readonly only?: RecordType
   readonly holdUnchecked?: readonly HeldTransport[]
   readonly holdsSiteData?: true
+  /** The scope of a scheme a site serves for its own pages that the request is in, as the shell stamped it. The mount is kept apart from every other, so a load in no scope never reads one a scope made. */
+  readonly scope?: string
 }
 
 /** A `LoadChoice` as a request to the host carries it, each field present only when set. */
@@ -361,6 +345,8 @@ export interface HostLoadChoice {
   readonly crossCheck?: true
   readonly holdUnchecked?: readonly HeldTransport[]
   readonly holdsSiteData?: true
+  /** The token of the scope a read of a scheme's page is made in, so that main reads the mount the page's own tab made (`LoadChoice.scope`). */
+  readonly scope?: string
 }
 
 export type HostRequest =
@@ -450,10 +436,12 @@ export type ToHost =
   | EthProvidersMessage
   | NameResolversMessage
   | NamePathsMessage
+  | ProtocolSchemesMessage
   | CodeReplyMessage
   /** The answer to `gather-call` `id`, or why there is none. */
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: true, readonly value: unknown }
   | { readonly type: 'gather-reply', readonly id: number, readonly ok: false, readonly code: GatherFailure }
+  | ProtocolReplyMessage
   | CallProgressMessage
   | CheckpointGiven
   | ShellServes
@@ -495,6 +483,8 @@ export type FromHost =
   | { readonly type: 'gather-call', readonly id: number, readonly row: string, readonly onBehalfOf: string, readonly partition: string, readonly deadlineMs: number, readonly call: GatherCall, readonly progress?: true }
   /** The host no longer waits for the answer to `gather-call` `id`: main stops that call. */
   | { readonly type: 'gather-cancel', readonly id: number }
+  | ProtocolCallMessage
+  | ProtocolCancelMessage
   | CheckpointWanted
   | RelayFromHost
   | AddressLookupAsk

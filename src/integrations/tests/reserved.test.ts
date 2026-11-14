@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { parse } from 'tldts'
+import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { ISO_3166_CODES } from '../../protocols/iso-3166-codes.js'
-import { RESERVED_NAMESPACES, isEngineFirstNamespace, isReservedCode, isReservedNamespace } from '../reserved.js'
+import { SCHEME } from '../../protocols/protocol.js'
+import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES } from '../../protocols/reserved-names.js'
+import { RESERVED_NAMESPACES, isEngineFirstNamespace, isReservedCode, isReservedNamespace, isReservedScheme } from '../reserved.js'
 
 describe('the reserved namespaces', () => {
   it('list the special-use names and the address suffix', () => {
@@ -70,5 +73,68 @@ describe('the reserved codes', () => {
 
   it.each(['', 'eth_net_0_1', 'ETH_NET', 'ETH_NET_0_1@', 'ETH_NET_0_1@localhost'])('do not read %j as a code', (code) => {
     expect(isReservedCode(code)).toBe(false)
+  })
+})
+
+describe('the reserved schemes', () => {
+  it.each([...RESERVED_SCHEMES])('reserve %s, a scheme the browser already means something by', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(['orivon', 'orivons', 'orivon-app', 'orivonx'])('reserve %s, which starts with the name Orivon keeps for itself', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(['chrome', 'chrome-extension', 'chrome-search', 'chrome-anything', 'devtools', 'view-source'])('reserve %s, a scheme of Chromium', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(NEVER_EXTERNAL_SCHEMES)('reserve %s, which the external-link gate never hands out', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(OWN_GRAMMAR_SCHEMES)('reserve %s, a link scheme the browser reads with a grammar of its own', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(['sip', 'tel', 'sms', 'urn', 'geo', 'xmpp', 'mt', 'shttp', 'telnet', 'news', 'ldap', 'imap'])('reserve %s, which IANA lists as permanent', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it('reserves every scheme a built-in protocol serves, read from the descriptors and never from a list of its own', () => {
+    const served = BUILTIN_PROTOCOLS.flatMap((protocol) => protocol.schemes)
+    expect(served.length).toBeGreaterThan(0)
+    for (const scheme of served) expect(isReservedScheme(scheme), scheme).toBe(true)
+    expect(served).toEqual(expect.arrayContaining(['ipfs', 'ipns', 'bzz', 'eth']))
+  })
+
+  it.each(['hyper', 'dat', 'ssb', 'dweb', 'lbry', 'ens', 'matrix', 'otpauth', 'ar', 'web3', 'steam', 'ethereum', 'spotify', 'sftp', 'ssh', 'git', 'irc'])('leave %s, which IANA lists as provisional or not at all, to an integration: what protects the links an app opens is the question asked before a row takes them', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(false)
+  })
+
+  it.each(['crx', 'orivon-file', 'orivon-shell'])('reserve %s, a scheme Orivon registers itself', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(['web3', 'fixproto', 'pages', 'solana', 'mynet', 'ar', 'zeronet'])('leave %s to an integration', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(false)
+  })
+
+  it('reads a scheme in any case, as a URL does, and no non-text value as a reserved scheme', () => {
+    expect(isReservedScheme('HTTP')).toBe(true)
+    expect(isReservedScheme('Orivon')).toBe(true)
+    expect(isReservedScheme('Web3')).toBe(false)
+    expect(isReservedScheme(undefined as unknown as string)).toBe(false)
+    expect(isReservedScheme('')).toBe(false)
+  })
+
+  it('keeps a snapshot of the schemes IANA lists as permanent, as lower-case names an address scheme could spell, and none of the provisional ones', () => {
+    expect(IANA_PERMANENT_SCHEMES.size).toBeGreaterThan(80)
+    for (const scheme of IANA_PERMANENT_SCHEMES) expect(SCHEME.test(scheme), scheme).toBe(true)
+    for (const provisional of ['web3', 'ipfs', 'ipns', 'otpauth', 'git', 'ssh']) expect(IANA_PERMANENT_SCHEMES.has(provisional), provisional).toBe(false)
+  })
+
+  it('lists the schemes Orivon registers that no prefix covers', () => {
+    expect(REGISTERED_BY_ORIVON_SCHEMES).toContain('crx')
   })
 })

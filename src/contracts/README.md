@@ -1,8 +1,9 @@
 # `src/contracts/`: the durable interface
 
 **What lives here.** The complete `orivon.*` surface that apps program against, as TypeScript
-types. Seventeen files, and reading them in order (`errors` -> `handles` -> `manifest` -> `embed` -> `integrations` ->
-`capability-api` -> `net-options` -> `app` -> `trust` -> `mark` -> `standards` -> `pay` -> `integration-host` -> `devices`) is the fastest way to understand what Orivon actually is.
+types. Nineteen files, and reading them in order (`errors` -> `handles` -> `manifest` -> `embed` -> `integrations` ->
+`account-descriptors` -> `integration-protocols` -> `capability-api` -> `net-options` -> `app` -> `trust` -> `mark` ->
+`standards` -> `pay` -> `integration-host` -> `devices`) is the fastest way to understand what Orivon actually is.
 
 **Changing it.** Beyond the own-PR rule: a change an app would feel needs a line under `### Changed for apps` in
 `CHANGELOG.md`, the snapshot rewritten (`node scripts/app-behaviours/check-contracts-surface.mjs --update`), and
@@ -30,6 +31,7 @@ directory in the same PR as an implementation.
 **Source of truth.** These files are a *transcription* of
 [`capability-api.md`](../../docs/architecture/capability-api.md),
 [`handle-contracts.md`](../../docs/architecture/handle-contracts.md) and, for `integrations.ts`,
+`account-descriptors.ts` and `integration-protocols.ts`,
 [`integrations.md`](../../docs/architecture/integrations.md) and, for `integration-host.ts`,
 [`integration-hosting.md`](../../docs/architecture/integration-hosting.md). Those documents are the
 specification. If the two disagree, the documents win and this directory is wrong.

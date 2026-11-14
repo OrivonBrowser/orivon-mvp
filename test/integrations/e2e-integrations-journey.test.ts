@@ -15,7 +15,6 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { hostPartition } from '../../src/main/integration-host/host-partition.js'
-import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
 import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
@@ -30,7 +29,7 @@ import { readScore } from '../web3/score-provider-support.js'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
 import { journeySiteFiles } from '../apps/integrations/journey-site/site.mjs'
 import { openSite, runCode } from './code-support.js'
-import { bundleDirectory, outcome, rowIds, seam, startInstall } from './install-seam-support.js'
+import { bundleDirectory, outcome, rowIds, seam, siteGrants, startInstall } from './install-seam-support.js'
 import { chipGone, chipShows, identifierOf, loadedFromText, namesOfType, PROVIDER_NAME, providerTree, request } from './journey-support.js'
 import { closeSiteInfo, openSiteInfo, readUses } from './use-support.js'
 
@@ -109,7 +108,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       const asked = await readQuestion(asking)
       check(`one question is for all four (${asked.title})`, asked.title.startsWith('Add 4 integrations from '))
       check(`it says that their tests passed before anyone was asked (${JSON.stringify(asked.facts)})`, asked.facts.some((fact) => /^Checked: \d+ tests passed$/.test(fact)))
-      check('nothing is written and no host is left while it is open', rowIds(profile).length === 0 && readStoredGrants(profile).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
+      check('nothing is written and no host is left while it is open', rowIds(profile).length === 0 && siteGrants(profile, ORIGIN).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
       await answerQuestion(app, 'Add to browser')
       const restart = await waitQuestion(app, 90_000)
       await restart.waitForSelector('.q:not(.arming)')
@@ -118,7 +117,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       await answerQuestion(app, 'Later')
       const added = await outcome(app, 1)
       check(`all four are added (${JSON.stringify(added)})`, added.outcome === 'installed' && added.ids?.length === 4)
-      check(`each is a row of the registry and holds a record (${JSON.stringify(rowIds(profile))})`, JSON.stringify(rowIds(profile)) === JSON.stringify(IDS.map(idOf)) && readStoredGrants(profile).length === 4)
+      check(`each is a row of the registry and holds a record (${JSON.stringify(rowIds(profile))})`, JSON.stringify(rowIds(profile)) === JSON.stringify(IDS.map(idOf)) && siteGrants(profile, ORIGIN).length === 4)
       check('the files they run from are pinned once for the site', existsSync(join(bundleDirectory(profile, ORIGIN), 'pin.json')))
       check('and no host is left from the tests, no native box was opened', (await seam<unknown[]>(app, 'hosts')).length === 0 && (await noNativeDialogs(app)).length === 0)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
@@ -215,7 +214,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
         await startRemoval(app, idOf(id))
         check(`${id} is removed`, await waitFor(async () => (await removals(app)).length === index + 1, 60_000) && (await removals(app))[index]?.ok === true)
       }
-      check(`no row, record or pinned file of the site is left (${JSON.stringify(rowIds(profile))})`, rowIds(profile).length === 0 && readStoredGrants(profile).length === 0 && !existsSync(join(bundleDirectory(profile, ORIGIN), 'pin.json')))
+      check(`no row, record or pinned file of the site is left (${JSON.stringify(rowIds(profile))})`, rowIds(profile).length === 0 && siteGrants(profile, ORIGIN).length === 0 && !existsSync(join(bundleDirectory(profile, ORIGIN), 'pin.json')))
       check('and no host is left', (await seam<string[]>(app, 'live')).length === 0 && (await seam<unknown[]>(app, 'hosts')).length === 0)
       check('no native box was opened', (await noNativeDialogs(app)).length === 0)
       await closeElectronApp(app)

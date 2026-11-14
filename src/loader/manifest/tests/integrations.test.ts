@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES, LIMITS } from '../../../contracts/index.js'
 import type { Integration } from '../../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { declarationHashOf } from '../integrations.js'
+import { declarationHashOf, effectiveHosting } from '../integrations.js'
 import { NAMES_CODES } from '../integration-types.js'
 import { parseManifest } from '../manifest.js'
 
@@ -30,7 +30,8 @@ const SAMPLES = {
   dashboard: { type: 'dashboard', id: 'home', name: 'Home', entry: 'home.html' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s', suggest: 'https://search.example/suggest?q=' },
   'link-scheme': { type: 'link-scheme', id: 'magnets', name: 'Magnets', schemes: ['magnet', 'nostr'] },
-  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] }
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', hosting: 'page', entry: 'agent.html', panel: 'panel.html', uses: [{ code: 'LLM_0_1', why: 'Answers with the model you chose.' }] },
+  protocol: { type: 'protocol', id: 'pages', name: 'Pages', hosting: 'page', entry: 'host.html', schemes: ['pages', 'pages2'], followsNames: true, loadingScreen: { title: 'Loading', detail: 'Every answer is the integration\'s.' }, uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'Reads what an address names.' }] }
 } as const satisfies Record<Integration['type'], Integration>
 
 // One contract of a name system as a declaration writes it.
@@ -231,6 +232,143 @@ describe('manifest.integrations: what is refused', () => {
 
   it('accepts a path in a folder of the bundle', () => {
     expect(read([{ ...SAMPLES.dashboard, entry: 'dashboard/home page.html' }]).integrations?.[0]).toMatchObject({ entry: 'dashboard/home page.html' })
+  })
+})
+
+describe('manifest.integrations: a protocol', () => {
+  const protocol = SAMPLES.protocol
+  const scheme = (length: number): string => `s${'a'.repeat(length - 1)}`
+  const screen = (title: string, detail?: string): unknown => ({ ...protocol, loadingScreen: detail === undefined ? { title } : { title, detail } })
+  const schemesOf = (count: number): string[] => Array.from({ length: count }, (_, index) => `s${String(index)}`)
+
+  it('is hosted as a page unless it says otherwise, and reads without the optional members', () => {
+    const { followsNames: _follows, loadingScreen: _screen, hosting: _hosting, ...bare } = protocol
+    const read1 = read([bare]).integrations?.[0]
+    expect(read1).toEqual(bare)
+    expect(effectiveHosting(read1 as Integration)).toBe('page')
+    expect(effectiveHosting({ ...bare, hosting: 'component', module: 'p.wasm', hash: SHA } as Integration)).toBe('component')
+  })
+
+  it('holds a scheme to a letter then lower-case letters and digits, 31 characters at most', () => {
+    expect(read([{ ...protocol, schemes: [scheme(31)] }]).integrations?.[0]).toMatchObject({ schemes: [scheme(31)] })
+    expect(read([{ ...protocol, schemes: ['a'] }]).integrations).toHaveLength(1)
+    expect(rejection([{ ...protocol, schemes: [scheme(32)] }])).toContain('integrations[0].schemes[0]')
+    for (const bad of ['Web3', '3web', 'web-3', 'web_3', 'web3:', 'we b', '', 'caf\u00e9']) {
+      expect(rejection([{ ...protocol, schemes: [bad] }]), bad).toContain('integrations[0].schemes[0]')
+    }
+  })
+
+  it('needs at least one scheme, lists none twice and takes as many as every list may hold', () => {
+    const { schemes: _schemes, ...none } = protocol
+    expect(rejection([none])).toContain('integrations[0].schemes is required')
+    expect(rejection([{ ...protocol, schemes: [] }])).toContain('integrations[0].schemes')
+    expect(rejection([{ ...protocol, schemes: ['web3', 'web3'] }])).toContain('integrations[0].schemes lists "web3" twice')
+    expect(read([{ ...protocol, schemes: schemesOf(32) }]).integrations?.[0]).toMatchObject({ schemes: schemesOf(32) })
+    expect(rejection([{ ...protocol, schemes: schemesOf(33) }])).toContain('integrations[0].schemes')
+  })
+
+  it('takes followsNames only as true', () => {
+    expect(read([{ ...protocol, followsNames: true }]).integrations?.[0]).toMatchObject({ followsNames: true })
+    for (const bad of [false, 'true', 1, null]) {
+      expect(rejection([{ ...protocol, followsNames: bad }]), String(bad)).toContain('integrations[0].followsNames must be true')
+    }
+  })
+
+  it('holds the loading words to 1-48 and 1-140 characters, the detail optional', () => {
+    expect(read([screen('t'.repeat(48), 'd'.repeat(140))]).integrations?.[0]).toMatchObject({ loadingScreen: { title: 't'.repeat(48), detail: 'd'.repeat(140) } })
+    expect(read([screen('t')]).integrations?.[0]).toMatchObject({ loadingScreen: { title: 't' } })
+    expect(rejection([screen('t'.repeat(49))])).toContain('integrations[0].loadingScreen.title must be 1-48 characters')
+    expect(rejection([screen('')])).toContain('integrations[0].loadingScreen.title')
+    expect(rejection([screen('Loading', 'd'.repeat(141))])).toContain('integrations[0].loadingScreen.detail must be 1-140 characters')
+    expect(rejection([screen('Loading', '')])).toContain('integrations[0].loadingScreen.detail')
+    expect(rejection([{ ...protocol, loadingScreen: { detail: 'Only a detail' } }])).toContain('integrations[0].loadingScreen.title is required')
+    expect(rejection([{ ...protocol, loadingScreen: 'Loading' }])).toContain('integrations[0].loadingScreen must be an object')
+  })
+
+  it('refuses loading words with a control, format or bidi character, which could reorder or hide what a person reads', () => {
+    for (const bad of ['a\u0007b', 'a\u202eb', 'a\u200bb', 'a\u2066b', 'a\ufeffb', 'a\nb']) {
+      expect(rejection([screen(bad)]), `title ${JSON.stringify(bad)}`).toContain('integrations[0].loadingScreen.title contains an unsafe character')
+      expect(rejection([screen('Loading', bad)]), `detail ${JSON.stringify(bad)}`).toContain('integrations[0].loadingScreen.detail contains an unsafe character')
+    }
+  })
+
+  it('skips an entry that carries a member this Orivon does not know, here or inside the loading words, and loads the rest', () => {
+    for (const entry of [{ ...protocol, mirrors: ['a'] }, { ...protocol, loadingScreen: { title: 'Loading', icon: 'x.png' } }]) {
+      const result = read([entry, SAMPLES.dashboard])
+      expect(result.integrations).toEqual([SAMPLES.dashboard])
+      expect(result.ignored).toEqual([expect.stringMatching(/unrecognised field.*: skipped$/)])
+    }
+  })
+
+  it('does not read a member of another type', () => {
+    const result = read([{ ...protocol, namespaces: ['.sol'] }, SAMPLES.dashboard])
+    expect(result.integrations).toEqual([SAMPLES.dashboard])
+    expect(result.ignored[0]).toContain('"namespaces"')
+  })
+})
+
+describe('manifest.integrations: the servers a protocol reaches', () => {
+  const protocol = SAMPLES.protocol
+  const need = { server: 'rpc.mainnet.ethstorage.io:9545', optional: true, why: 'Fetches the files kept in EthStorage.' }
+  const withNet = (net: unknown): unknown => ({ ...protocol, net })
+
+  it('reads a list of needs back unchanged, each needed unless it says it is optional', () => {
+    const net = [need, { server: 'a.example:443', why: 'The index.' }]
+    expect(read([withNet(net)]).integrations?.[0]).toMatchObject({ net })
+  })
+
+  it('reads a declaration with none as none, so the protocol keeps the reach of its type', () => {
+    expect((read([protocol]).integrations?.[0] as { net?: unknown }).net).toBeUndefined()
+  })
+
+  it('reads an empty list as an empty list, which is not the same as none: the protocol reaches no server', () => {
+    expect(read([withNet([])]).integrations?.[0]).toMatchObject({ net: [] })
+  })
+
+  it('names one lower-case host name and one port, the way a grant of it is named', () => {
+    for (const server of ['a.example:1', 'a.example:65535', 'rpc-1.sub.example.io:9545', 'xn--bcher-kva.example:443', `${'a'.repeat(63)}.example:443`]) {
+      expect(read([withNet([{ ...need, server }])]).integrations, server).toHaveLength(1)
+    }
+    const refused = ['*:443', '*.example.io:443', 'example', 'a.example', 'a.example:', ':443', 'a.example:0', 'a.example:65536', 'a.example:0443', 'a.example:443-444', 'a.example:*', 'A.example:443', 'a.example.:443', '-a.example:443', 'a-.example:443', 'a..example:443', '1.2.3.4:443', '[::1]:443', 'a.example:443 ', ' a.example:443', 'a.example:443/path', 'https://a.example:443', 'user@a.example:443', 'b\u00fccher.example:443', 'a_b.example:443', `${'a'.repeat(64)}.example:443`, `${'a'.repeat(60)}.${'b'.repeat(60)}.example:443`]
+    for (const server of refused) expect(rejection([withNet([{ ...need, server }])]), server).toContain('integrations[0].net[0].server')
+  })
+
+  it('holds a need to a server, an optional flag that is true or false, and a why of one to 160 characters', () => {
+    expect(rejection([withNet([{ optional: true, why: 'x' }])])).toContain('integrations[0].net[0].server is required')
+    expect(rejection([withNet([{ server: need.server }])])).toContain('integrations[0].net[0].why is required')
+    expect(rejection([withNet([{ ...need, why: '' }])])).toContain('integrations[0].net[0].why')
+    expect(read([withNet([{ ...need, why: 'w'.repeat(160) }])]).integrations).toHaveLength(1)
+    expect(rejection([withNet([{ ...need, why: 'w'.repeat(161) }])])).toContain('integrations[0].net[0].why')
+    for (const bad of ['yes', 1, null]) expect(rejection([withNet([{ ...need, optional: bad }])]), String(bad)).toContain('integrations[0].net[0].optional must be true or false')
+    expect(read([withNet([{ ...need, optional: false }])]).integrations).toHaveLength(1)
+    for (const bad of ['a\u0007b', 'a\u202eb', 'a\nb']) expect(rejection([withNet([{ ...need, why: bad }])]), JSON.stringify(bad)).toContain('integrations[0].net[0].why contains an unsafe character')
+  })
+
+  it('takes at most eight needs and none twice, and a value that is not a list is refused', () => {
+    const many = (count: number): unknown[] => Array.from({ length: count }, (_, index) => ({ server: `s${String(index)}.example:443`, why: 'x' }))
+    expect(read([withNet(many(8))]).integrations?.[0]).toMatchObject({ net: many(8) })
+    expect(rejection([withNet(many(9))])).toContain('integrations[0].net')
+    expect(rejection([withNet([need, need])])).toContain('integrations[0].net[1].server repeats an earlier need')
+    for (const bad of ['a.example:443', { server: need.server, why: 'x' }, 7]) expect(rejection([withNet(bad)]), JSON.stringify(bad)).toContain('integrations[0].net must be an array')
+    expect(rejection([withNet(['a.example:443'])])).toContain('integrations[0].net[0] must be an object')
+  })
+
+  it('skips an entry whose need carries a member this Orivon does not know, and loads the rest', () => {
+    const result = read([withNet([{ ...need, ports: [1] }]), SAMPLES.dashboard])
+    expect(result.integrations).toEqual([SAMPLES.dashboard])
+    expect(result.ignored).toEqual([expect.stringMatching(/unrecognised field.*: skipped$/)])
+  })
+
+  it('is no member of any other type, which reach the network by their type or not at all', () => {
+    for (const type of ['network-node', 'data-gathering', 'tunnel', 'account', 'ai-agent'] as const) {
+      const result = read([{ ...SAMPLES[type], net: [need] }, SAMPLES.dashboard])
+      expect(result.integrations, type).toEqual([SAMPLES.dashboard])
+      expect(result.ignored[0], type).toContain('"net"')
+    }
+  })
+
+  it('changes the hash of the declaration, which the record of what was accepted pins', () => {
+    expect(declarationHashOf(withNet([need]) as Integration)).not.toBe(declarationHashOf(protocol))
   })
 })
 

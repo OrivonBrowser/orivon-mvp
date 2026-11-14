@@ -150,11 +150,11 @@ export function subjectOfDeclaration (declaration: Integration, origin: string |
 }
 
 /**
- * What an installed row is asked about: the declaration pinned for it, or for an extension a site carries the site and the file
- * it was added with (the hash its declaration pinned). A built-in is never revoked: it is switched off in Settings.
+ * What a row is asked about: the declaration pinned for it, or for an extension a site carries the site and the file it was added
+ * with (the hash its declaration pinned). A built-in that runs a bundle of the browser's own has a declaration like an installed row and is
+ * named the same way; code compiled into the browser has none, so no list names it, and it is switched off in Settings.
  */
 export function subjectOfEntry (entry: IntegrationEntry): RevocationSubject | undefined {
-  if (entry.builtIn) return undefined
   if (entry.carrier !== undefined) return { origin: entry.carrier.origin, hashes: [entry.carrier.hash], codes: [] }
   if (entry.declaration === undefined || entry.declarationHash === undefined) return undefined
   return subjectOfDeclaration(entry.declaration, entry.origin, entry.declarationHash)

@@ -5,6 +5,7 @@
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { Integration, IntegrationType, StandardCode } from '../../contracts/index.js'
+import { listedName } from '../../integrations/claimed-schemes.js'
 import { entryProvides } from '../../integrations/dependency-graph.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
@@ -14,7 +15,8 @@ import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { BudgetRow, BudgetSettings } from '../standards/budget-rows.js'
 import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
-import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow } from '../../standards/risk-table.js'
+import { protocolReachOf, serverOfNetGrant } from '../../standards/net-need.js'
+import { BACKGROUND_EXECUTION, BACKGROUND_GRANT_ID, HID_GRANT_ID, hidAccessRow, integrationGrantRow, nameResolutionRow, netServerRow, protocolSchemesRow } from '../../standards/risk-table.js'
 import { VAULT_ENTRY_ID } from './builtins/passwords.js'
 import { typeWords } from './install-refusals.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
@@ -183,7 +185,8 @@ const ABOUT: Readonly<Record<IntegrationType, string>> = {
   dashboard: 'The page a new tab opens.',
   search: 'Answers what you type in the address bar.',
   'link-scheme': 'Opens the links of the schemes it lists.',
-  'ai-agent': 'Turns what you ask into calls to the standards you let it use.'
+  'ai-agent': 'Turns what you ask into calls to the standards you let it use.',
+  protocol: 'Opens the addresses of the schemes it lists, such as web3://, and serves their pages.'
 }
 
 const WIDGET_ABOUT = 'A small page of this site that a dashboard can show.'
@@ -227,7 +230,7 @@ function providesOf (rows: readonly IntegrationEntry[]): DetailProvides[] {
     { label: 'Codes', values: unique([...rows.flatMap(entryProvides), ...keys('code')]) },
     { label: 'Record types', values: keys('record-type') },
     { label: 'Names ending', values: keys('namespace') },
-    { label: 'Link schemes', values: keys('scheme') }
+    { label: first.type === 'protocol' ? 'Address schemes' : 'Link schemes', values: keys('scheme') }
   ]
   return lines.filter((line) => line.values.length > 0)
 }
@@ -261,10 +264,19 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
   })
 }
 
-/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, as its install did. */
+/** The words of the grant of an entry's type; a resolver that lists `NAMES_0_3` says what that adds, and a protocol the schemes it serves and how far it reaches, as its install did. */
 function typeWordsOf (entry: IntegrationEntry): string {
   const declaration = entry.declaration
+  if (declaration?.type === 'protocol') return protocolSchemesRow(declaration.schemes, protocolReachOf(declaration.net)).words
   return declaration?.type === 'name-resolution' ? nameResolutionRow(declaration.codes).words : integrationGrantRow(entry.type).words
+}
+
+/** The server a grant names and the why the declaration gave for it, when the grant is one of a protocol's servers. */
+function netNeedOf (first: IntegrationEntry, id: string): { readonly server: string, readonly why: string | undefined } | undefined {
+  const server = serverOfNetGrant(id)
+  if (server === undefined) return undefined
+  const declared = first.declaration?.type === 'protocol' ? first.declaration.net?.find((need) => need.server === server) : undefined
+  return { server, why: declared?.why }
 }
 
 /** The words of the grant that reads a resolver's declared contracts; the id itself when the row no longer declares any. */
@@ -277,10 +289,12 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
   return (grant?.grants ?? []).map((item) => {
     const hid = item.id === HID_GRANT_ID && first.declaration?.type === 'account' ? first.declaration.hid : undefined
     const devices = hid === undefined || first.principal === undefined ? [] : facts.approvedDevices?.(first.principal) ?? []
+    const net = netNeedOf(first, item.id)
+    const detail = devices.length > 0 ? `${devices.join(', ')} (approved)` : net?.why
     return {
       id: item.id,
-      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : hid !== undefined ? hidAccessRow(hid).words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
-      ...(devices.length === 0 ? {} : { detail: `${devices.join(', ')} (approved)` }),
+      words: item.id === BACKGROUND_GRANT_ID ? BACKGROUND_EXECUTION.words : item.id === first.type ? typeWordsOf(first) : net !== undefined ? netServerRow(net.server).words : hid !== undefined ? hidAccessRow(hid).words : item.id === NAME_CALLS_GRANT_ID ? nameCallsWordsOf(first) : item.id,
+      ...(detail === undefined ? {} : { detail }),
       risk: item.risk,
       optional: item.optional,
       on: item.on
@@ -343,7 +357,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
   const heldBack = first.builtIn || first.origin === undefined ? undefined : facts.updateHeldBack?.(first.origin)
   return {
     id,
-    name: first.name,
+    name: listedName(first, all),
     type: first.type,
     builtIn: first.builtIn,
     ...(first.origin === undefined ? {} : { origin: first.origin, site: siteOf(first.origin) }),

@@ -82,7 +82,7 @@ export interface SiteTrust {
   readonly judgedElsewhere: boolean
   /** The manifest of this page's content was still being read; asking again soon gets the answer. */
   readonly homePending: boolean
-  /** What the source that loaded this page lends it, when it is one Orivon does not ship (`../../trust/website-level.ts`); `undefined` for a built-in source. */
+  /** What the source that loaded this page lends it (`../../trust/website-level.ts`); `undefined` when no source is known to have loaded it. */
   readonly sourceCap: SourceCap | undefined
   /** The source's cap is why `displayedLevel` is lower than the page's own level. */
   readonly cappedBySource: boolean
@@ -120,7 +120,7 @@ export interface Web3Score {
   readonly cappedBy?: string | undefined
   /** The level rests on a DDOC counted only because a local origin is running in developer mode. */
   readonly localDev: boolean
-  /** The level is the one this browser observed (2) and no provider has judged the page: its mark reads "Web?", not "Web2.5". */
+  /** The level is the one this browser observed (2) and no provider has judged the page, or one has and the source that loaded it is still being rated: its mark reads "Web?", not "Web2.5". */
   readonly unscored: boolean
   /** No Web3 Score provider is chosen, so no score is coming: the tooltip says so instead of "yet". */
   readonly noProvider: boolean
@@ -260,24 +260,31 @@ export function buildSiteTrust (
  */
 export type SourceLevelFor = (row: string, waitMs: number) => Promise<{ readonly level: ScoreLevel, readonly by: string } | 'not rated' | 'pending'>
 
-/**
- * What the source that loaded a page lends it: nothing is capped for a source Orivon ships, and a source an installed integration brought lends its own
- * level, or no more than Level 2 when nobody has rated it (`../../trust/website-level.ts`).
- */
-export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'builtIn' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
-  if (loaded === undefined || loaded.builtIn) return undefined
-  const rating = levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const)
-  if (rating === 'pending') return { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false, pending: true }
+/** What `SourceLevelFor` answers: the providers' rating of a source, none, or still being asked. */
+export type SourceRating = Awaited<ReturnType<SourceLevelFor>>
+
+/** What a source called `source` lends a page, given how the providers rate it: the one reading of a rating that every surface shares. */
+export function sourceCapFrom (source: string, rating: SourceRating): SourceCap {
+  if (rating === 'pending') return { level: UNRATED_SOURCE_LEVEL, source, rated: false, pending: true }
   return rating === 'not rated'
-    ? { level: UNRATED_SOURCE_LEVEL, source: loaded.name, rated: false }
-    : { level: rating.level, source: loaded.name, rated: true, by: rating.by }
+    ? { level: UNRATED_SOURCE_LEVEL, source, rated: false }
+    : { level: rating.level, source, rated: true, by: rating.by }
+}
+
+/**
+ * What the source that loaded a page lends it: the level a Web3 Score provider rated the integration behind its row at, or no more than Level 2 when
+ * nobody has (`../../trust/website-level.ts`). A source Orivon ships and one an installed integration brought are held to this alike.
+ */
+export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
+  if (loaded === undefined) return undefined
+  return sourceCapFrom(loaded.name, levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const))
 }
 
 /**
  * What several integrations lend together, when the page came from one of them and the answer does not say which: the lowest of their caps, naming each, so that
  * no integration the page may rest on is rated higher than the page is shown. Pending while any of them is, and not rated when any of them is not.
  */
-export async function sourceCapOfAll (loaded: ReadonlyArray<Pick<LoadedFrom, 'row' | 'builtIn' | 'name'>>, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
+export async function sourceCapOfAll (loaded: ReadonlyArray<Pick<LoadedFrom, 'row' | 'name'>>, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
   const caps = (await Promise.all(loaded.map(async (source) => await sourceCapOf(source, levelFor, waitMs)))).filter((cap): cap is SourceCap => cap !== undefined)
   const [first, ...rest] = caps
   if (first === undefined) return undefined

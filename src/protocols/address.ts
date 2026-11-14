@@ -2,12 +2,15 @@
 // `ipfs://<cid>/docs/` is served at `https://<cid>.ipfs.orivon/docs/`, and a
 // `.eth` name is its own host, shown under the scheme of where its content
 // was found (`bzz://<name>`, `ipfs://<name>`) and as its plain origin until
-// this install has learned that. Pure string work over the descriptors, so
-// the shell needs no protocol's code to route or show one.
+// this install has learned that. Pure string work over the descriptors and the
+// schemes integrations claim while the browser runs, so the shell needs no
+// protocol's code to route or show one.
 // Rationale: README.md.
 
-import { ADDRESS_SUFFIX, namespacesOf } from './protocol.js'
+import { ADDRESS_SUFFIX, SCHEME, namespacesOf } from './protocol.js'
 import type { LoadingScreen, ProtocolDescriptor } from './protocol.js'
+import { acceptedClaims, integrationLabel } from './scheme-claims.js'
+import type { SchemeClaim } from './scheme-claims.js'
 import type { Namespace } from './resolution/providers.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import { NAME_ROUTER } from './name-router.js'
@@ -26,6 +29,9 @@ export interface ServedName {
  */
 export const MAX_ADDRESS_NAME = 253
 const ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}$`)
+/** The digits a claimed scheme's authority may end in after a colon (a chain, a port-like qualifier), kept as written for the integration's own `canonical`. */
+export const MAX_QUALIFIER_DIGITS = 10
+const QUALIFIED_ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}:[0-9]{1,${String(MAX_QUALIFIER_DIGITS)}}$`)
 const ADDRESS = /^([A-Za-z][A-Za-z0-9]*):\/\/([^/?#\s]+)([/?#]\S*)?$/
 
 /**
@@ -56,6 +62,7 @@ function hostLabels (host: string): string[] {
 const GENERIC_SCREEN: LoadingScreen = Object.freeze({ title: 'Loading' })
 
 export class ProtocolAddresses {
+  /** The schemes the descriptors serve. */
   private readonly schemes: ReadonlySet<string>
   private readonly namelessSchemes: ReadonlySet<string>
   /** The top-level domains the protocols serve, and then the ones `mapNamespaces` added: what Chromium sends here. */
@@ -157,6 +164,7 @@ export class ProtocolAddresses {
   private learnedSchemeOf (served: ServedName): string | undefined {
     if (served.namespace.endsWith(':')) return undefined
     const learned = this.learnedScheme(served.name)
+    // Only where a descriptor's content lives: a name is never shown under a scheme an integration serves.
     return learned !== undefined && this.schemes.has(learned) ? learned : undefined
   }
 
@@ -166,9 +174,9 @@ export class ProtocolAddresses {
     return this.learnedSchemeOf(served)
   }
 
-  /** Whether `scheme`, lowercase and without its colon, is a protocol's address scheme. */
+  /** Whether `scheme`, lowercase and without its colon, is a protocol's address scheme: a descriptor's or one an integration claims. */
   servesScheme (scheme: string): boolean {
-    return this.schemes.has(scheme)
+    return this.schemes.has(scheme) || this.claimedBy.has(scheme)
   }
 
   /** Every host suffix the launch maps to the verifier: each top-level domain, and the one every scheme shares. Fixed for the run (`mapNamespaces`), unlike the name router's table. */
@@ -284,7 +292,7 @@ export class ProtocolAddresses {
     const labels = hostLabels(host)
     if (labels.some((label) => label === '')) return undefined
     const [label, scheme, suffix] = labels
-    if (labels.length === 3 && suffix === ADDRESS_SUFFIX && scheme !== undefined && this.schemes.has(scheme) && label !== undefined && isDnsLabel(label)) {
+    if (labels.length === 3 && suffix === ADDRESS_SUFFIX && scheme !== undefined && this.servesScheme(scheme) && label !== undefined && isDnsLabel(label)) {
       return { namespace: `${scheme}:`, name: nameFromLabel(label) }
     }
     const tld = labels[labels.length - 1]
@@ -292,15 +300,32 @@ export class ProtocolAddresses {
     return undefined
   }
 
+  /**
+   * A host under the address suffix (`<scheme>.orivon`, `<label>.<scheme>.orivon`) whose scheme no descriptor serves: the scheme, the
+   * name a label host holds, and the claim when an integration serves the scheme now. Undefined for a host a descriptor serves and
+   * for any host that is not a scheme's, so a caller can tell an address nothing answers from a host that is not an address at all.
+   */
+  integrationHost (host: string): { readonly scheme: string, readonly name?: string, readonly claim?: SchemeClaim } | undefined {
+    const labels = hostLabels(host)
+    const suffix = labels[labels.length - 1]
+    const scheme = labels[labels.length - 2]
+    if ((labels.length !== 2 && labels.length !== 3) || suffix !== ADDRESS_SUFFIX || scheme === undefined || !SCHEME.test(scheme) || this.schemes.has(scheme)) return undefined
+    const claim = this.claimedBy.get(scheme)
+    if (labels.length === 2) return { scheme, ...(claim === undefined ? {} : { claim }) }
+    const label = labels[0]
+    if (label === undefined || !isDnsLabel(label)) return undefined
+    return { scheme, name: nameFromLabel(label), ...(claim === undefined ? {} : { claim }) }
+  }
+
   /** The scheme whose endpoint `host` is (`ipfs.orivon` for `ipfs`): it only ever redirects to a canonical origin. */
   schemeEndpoint (host: string): string | undefined {
     const [scheme, suffix, ...rest] = hostLabels(host)
-    return rest.length === 0 && suffix === ADDRESS_SUFFIX && scheme !== undefined && this.schemes.has(scheme) ? scheme : undefined
+    return rest.length === 0 && suffix === ADDRESS_SUFFIX && scheme !== undefined && this.servesScheme(scheme) ? scheme : undefined
   }
 
   /** The origin a canonical name is served at, or undefined when the name cannot be one host label. */
   originFor (scheme: string, name: string): string | undefined {
-    const label = this.schemes.has(scheme) ? labelFor(name) : undefined
+    const label = this.servesScheme(scheme) ? labelFor(name) : undefined
     return label === undefined ? undefined : `https://${label}.${scheme}.${ADDRESS_SUFFIX}`
   }
 
@@ -319,15 +344,34 @@ export class ProtocolAddresses {
   servedUrl (input: string): string | undefined {
     const match = ADDRESS.exec(input.trim())
     if (match === null) return undefined
-    const [, scheme = '', name = '', rest = ''] = match
-    if (!this.schemes.has(scheme.toLowerCase()) || !ADDRESS_NAME.test(name)) return undefined
+    const [, written = '', name = '', rest = ''] = match
+    const scheme = written.toLowerCase()
+    if (!this.servesScheme(scheme) || !this.writtenName(scheme, name)) return undefined
     const path = rest.startsWith('/') ? rest : `/${rest}`
-    const origin = (this.namelessSchemes.has(scheme.toLowerCase()) ? undefined : this.nameOrigin(name)) ?? `https://${scheme.toLowerCase()}.${ADDRESS_SUFFIX}/${name}`
+    const origin = (this.followsNames(scheme) ? this.nameOrigin(name) : undefined) ?? `https://${scheme}.${ADDRESS_SUFFIX}/${name}`
     try {
       return new URL(`${origin}${path}`).toString()
     } catch {
       return undefined
     }
+  }
+
+  /** Whether `name` may follow `scheme://`: a name, and for a claimed scheme one that ends in a qualifier of digits as well. */
+  private writtenName (scheme: string, name: string): boolean {
+    return ADDRESS_NAME.test(name) || (this.claimedBy.has(scheme) && !this.schemes.has(scheme) && QUALIFIED_ADDRESS_NAME.test(name))
+  }
+
+  /** Whether a name under a top-level domain written after `scheme://` opens that name's own site. */
+  private followsNames (scheme: string): boolean {
+    const claim = this.claimedBy.get(scheme)
+    return claim === undefined ? !this.namelessSchemes.has(scheme) : claim.followsNames
+  }
+
+  /** The words of the screen for a namespace: a descriptor's, or a claimed scheme's under the name of the integration that serves it. */
+  private screenOf (namespace: Namespace): LoadingScreen | undefined {
+    const claim = namespace.endsWith(':') ? this.claimedBy.get(namespace.slice(0, -1)) : undefined
+    if (claim !== undefined) return { ...(claim.loadingScreen ?? GENERIC_SCREEN), by: integrationLabel(claim.by) }
+    return this.loadingScreens.get(namespace)
   }
 
   /** The URL a person reads: `https://<label>.ipfs.orivon/x` is `ipfs://<name>/x`. Any other URL comes back unchanged. */
@@ -378,10 +422,10 @@ export class ProtocolAddresses {
     const served = this.servedName(parsed.hostname)
     if (served !== undefined) {
       const learned = this.learnedSchemeOf(served)
-      return (learned === undefined ? undefined : this.loadingScreens.get(`${learned}:`)) ?? this.loadingScreens.get(served.namespace) ?? GENERIC_SCREEN
+      return (learned === undefined ? undefined : this.screenOf(`${learned}:`)) ?? this.screenOf(served.namespace) ?? GENERIC_SCREEN
     }
     const scheme = this.schemeEndpoint(parsed.hostname)
-    return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.loadingScreens.get(`${scheme}:`) ?? GENERIC_SCREEN
+    return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.screenOf(`${scheme}:`) ?? GENERIC_SCREEN
   }
 
   /** displayUrl, for an origin: `https://<label>.ipfs.orivon` is `ipfs://<name>`; a `.eth` origin whose network is not learned stays as it is. */
@@ -396,5 +440,28 @@ export class ProtocolAddresses {
     const served = this.servedName(parsed.hostname)
     const shown = served === undefined ? undefined : this.shownScheme(served)
     return served === undefined || shown === undefined ? origin : `${shown}://${served.name}`
+  }
+
+  // The schemes integrations claim while the browser runs: a block of its own, apart from the namespaces.
+
+  /** The schemes integrations claim now, replaced at each `claimSchemes`: served as the descriptors' are, and never one of them. */
+  private claimedBy: ReadonlyMap<string, SchemeClaim> = new Map()
+
+  /**
+   * Sets the address schemes integrations claim now and replaces the ones claimed before. A claim that is malformed, names a
+   * scheme the browser or the internet keeps, or one a descriptor serves is left out and `dropped` says why: a descriptor's scheme is never
+   * taken over. A claimed scheme is served, shown and worded as a descriptor's is, which is the only difference there is between them.
+   * A change of the set also calls the listeners of `onClaimsChanged`.
+   */
+  claimSchemes (claims: readonly SchemeClaim[], dropped?: (why: string) => void): void {
+    const next = acceptedClaims(claims, dropped, (scheme) => this.schemes.has(scheme))
+    const changed = JSON.stringify(next) !== JSON.stringify(this.claimedSchemes())
+    this.claimedBy = new Map(next.map((claim) => [claim.scheme, claim]))
+    if (changed) for (const listener of [...this.claimListeners]) listener()
+  }
+
+  /** The schemes integrations claim now, in the order they were claimed. */
+  claimedSchemes (): readonly SchemeClaim[] {
+    return [...this.claimedBy.values()]
   }
 }

@@ -3,7 +3,7 @@
 // line to the list that fits, in order; no other file changes.
 import { AGENT_BLURB } from './agent-words.js'
 import { activityIcon, agentIcon, bookOpenIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
-import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, cpuIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, shieldTickIcon } from '../shared/integration-icons.js'
+import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, cpuIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, protocolIcon, shieldTickIcon } from '../shared/integration-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
@@ -48,6 +48,7 @@ export const TYPES: readonly TypeInfo[] = [
   { type: 'search', label: 'Search', blurb: 'Search engines answer what you type in the address bar. One is the default.' },
   { type: 'dashboard', label: 'Dashboard', blurb: 'The dashboard is the page a new tab opens. One is shown at a time.' },
   { type: 'link-scheme', label: 'Link schemes', blurb: 'Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time.' },
+  { type: 'protocol', label: 'Protocols', blurb: 'Protocols open the addresses of a scheme, such as web3://, and serve its pages. One opens each scheme.' },
   { type: 'ai-agent', label: 'AI agent', blurb: AGENT_BLURB },
   { type: 'payment', label: 'Payments', blurb: 'Facilitators find the ways to pay a site. Their order is your priority, and your rules decide which routes are allowed.' },
   { type: 'standard', label: 'Standards', blurb: 'Standards define the codes sites use to ask for things, such as ETH_NET_0_1. Every one that is on can be asked for.' },
@@ -74,6 +75,7 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   typeLine('search', searchGlassIcon),
   typeLine('dashboard', layoutDashboardIcon),
   typeLine('link-scheme', linkIcon),
+  typeLine('protocol', protocolIcon),
   typeLine('ai-agent', agentIcon),
   { id: 'models', label: 'Models', place: { view: 'models' }, icon: cpuIcon },
   typeLine('payment', creditCardIcon),

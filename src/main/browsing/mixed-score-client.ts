@@ -41,6 +41,8 @@ export interface MixedScoreClient {
   readonly connectionPending: (id: string, origin?: string) => boolean
   /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, while the first provider in the order is still being asked for the first time (what it says may overturn a later one's word, so none is shown yet), and after `forget`. */
   readonly integrationKnown: (identity: IntegrationIdentity, origin?: string) => IntegrationKnown | undefined
+  /** The first provider in the order is being asked about that integration for the first time and has not yet answered, so `integrationKnown` says nothing for now though a later answer may; false once it has, with none on, and after `forget`. Asks no one. */
+  readonly integrationPending: (identity: IntegrationIdentity, origin?: string) => boolean
   /** The warnings of every provider that judged that integration, from what the providers last settled; asks no one. Unlike `integrationKnown` they are given while the first provider in the order is still being asked: a warning is a union, so what it says may add to them and never take one back. Empty when none warns, and after `forget`. */
   readonly integrationWarnings: (identity: IntegrationIdentity, origin?: string) => readonly MixWarning[]
   /** The first provider's own name; its address when its description cannot be read; undefined with none on. Never throws. */
@@ -198,6 +200,9 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
     integrationKnown (identity, origin) {
       const { clients: asking, others } = asked(mixOn())
       return integrationKnownOf(shown(asking.map((client) => client.integrationSettled(identity, origin)), others), asking[0]?.integrationPending(identity, origin) === true)
+    },
+    integrationPending (identity, origin) {
+      return asked(mixOn()).clients[0]?.integrationPending(identity, origin) === true
     },
     integrationWarnings (identity, origin) {
       const { clients: asking, others } = asked(mixOn())

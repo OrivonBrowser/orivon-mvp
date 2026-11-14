@@ -5,7 +5,7 @@
 import { ipcMain, MessageChannelMain, net, session } from 'electron'
 import type { MessagePortMain, WebContents } from 'electron'
 import type { Subsystem, SubsystemContext } from '../../main/registry.js'
-import { holdsEgress } from '../../main/integrations/egress-grant.js'
+import { egressReach, holdsEgress } from '../../main/integrations/egress-grant.js'
 import { publishBroker } from '../../main/registry.js'
 import { createBroker } from '../index.js'
 import type { CreateBrokerOptions } from '../broker-contracts.js'
@@ -106,8 +106,12 @@ export const brokerIpcSubsystem: Subsystem = {
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
       routeFor: withoutIntegrationNames(routes.hub.routeFor),
-      // An integration reaches the network only while its record holds the grant of its network type, read at every call. A test build may reach loopback (the local network never).
-      integrationEgress: { holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal), ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true }) },
+      // An integration reaches the network only while its record holds what carries the reach (the type's grant, or for a protocol the servers it declared), read at every call. A test build may reach loopback (the local network never).
+      integrationEgress: {
+        holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal),
+        servers: (principal) => ctx.integrations === undefined ? undefined : egressReach(ctx.integrations, principal)?.servers,
+        ...(integrationLoopbackAllowed(process.env) && { allowLoopback: true })
+      },
       // T20's fail-closed check (security-model.md, docs/open-questions.md
       // A263): does the SYSTEM's proxy apply to this destination? Asked of a
       // session that only ever follows the system (../../main/route/system-proxy.ts),

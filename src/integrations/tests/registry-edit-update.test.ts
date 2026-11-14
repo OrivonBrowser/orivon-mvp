@@ -34,6 +34,15 @@ describe('updateDeclaration', () => {
     expect(findEntry(after, { id: installedId('drpc'), key: 'BTC_NET_0_1' })).toMatchObject({ state: 'on', installedAt: 9, declarationHash: NEXT_HASH })
   })
 
+  it('adds the row of a key the update lists idle when it is asked to, and on otherwise, as an install does', () => {
+    const net = (...schemes: string[]): Integration => ({ type: 'protocol', id: 'net', name: 'Net', schemes, entry: 'p.html' })
+    const before = seeded(installed(net('free'), 'free'))
+    const after = accepted(updateDeclaration(before, installedId('net'), { ...move(net('free', 'tg', 'open')), idleKeys: ['tg'] }))
+    expect(entriesOf(after, 'protocol', 'tg').map((entry) => entry.state)).toEqual(['idle'])
+    expect(entriesOf(after, 'protocol', 'open').map((entry) => entry.state)).toEqual(['on'])
+    expect(entriesOf(after, 'protocol', 'free').map((entry) => entry.state)).toEqual(['on'])
+  })
+
   it('makes an integration of another type under the same id a new integration, with none of the old rows', () => {
     const before = accepted(setState(seeded(installed(nodeDeclaration('thing', [ETH]), ETH)), { id: installedId('thing'), key: ETH }, 'off'))
     const after = accepted(updateDeclaration(before, installedId('thing'), move(cryptoDeclaration('thing', ['XMR_0_1']))))

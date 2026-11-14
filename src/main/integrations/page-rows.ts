@@ -4,6 +4,7 @@
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { IntegrationType } from '../../contracts/index.js'
 import { formatStandardCode, parseStandardCode } from '../../broker/policy/standard-code.js'
+import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { isEngineFirstNamespace } from '../../integrations/reserved.js'
@@ -11,6 +12,7 @@ import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
+import { loadsFromSource } from './builtins/loading.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
@@ -144,7 +146,12 @@ export interface PageGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
   /** Set on a group of name resolvers whose names the internet's DNS answers (`.com`, every other name): a move above the engine row needs the person's confirmation (`move`). */
   readonly engineFirst?: true
+  /** What the group's heading is followed by, for a scheme whose links never reach an app. Absent for any other group. */
+  readonly note?: string
 }
+
+/** What a link scheme's group says while a protocol serves that scheme as an address: the browser opens its links itself. */
+export const CLAIMED_SCHEME_NOTE = 'Opens in the browser through Protocols'
 
 /**
  * The place a record type no source gathers yet holds in the load order. It is no row of any group: Loading draws it
@@ -235,17 +242,17 @@ export function headingFor (type: IntegrationType, key: string, modules: readonl
     }
     case 'namespace': return key === OTHER_NAMES_KEY ? 'Every other name' : `Names ending ${key}`
     case 'record-type': return `Records of type ${key}`
-    case 'scheme': return `${key}: links`
+    case 'scheme': return type === 'protocol' ? `${key}:// addresses` : `${key}: links`
     case 'scope': return key === BROWSER_SCOPE ? 'The whole browser' : `Only ${siteOf(key)}`
   }
 }
 
 /**
  * The keys a type's rows are listed under even before any row answers them, so an unserved code is visible, and so is a
- * record type no source gathers yet (Loading draws it as 'no source yet').
+ * record type no source gathers yet (Loading draws it as 'no source yet'). A record type no load takes from a source is not one.
  */
 export function expectedKeys (type: IntegrationType, modules: readonly ModuleFacts[]): string[] {
-  if (type === 'data-gathering') return RECORD_TYPES.map((definition) => definition.recordType)
+  if (type === 'data-gathering') return RECORD_TYPES.map((definition) => definition.recordType).filter(loadsFromSource)
   if (KEY_KIND_BY_TYPE[type] !== 'code') return []
   const keys: string[] = []
   for (const module of modules) {
@@ -255,7 +262,7 @@ export function expectedKeys (type: IntegrationType, modules: readonly ModuleFac
   return keys
 }
 
-function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean): PageGroup {
+function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, modules: readonly ModuleFacts[], revoked: (entry: IntegrationEntry) => boolean, claimed: ReadonlySet<string>): PageGroup {
   const rows = entriesOf(entries, type, key)
   const firstBuiltIn = rows.find((row) => row.builtIn)
   // One row can serve several codes while standing under one key: it is listed under each of them, and its own key lists it as its own.
@@ -277,7 +284,8 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in',
-    ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {})
+    ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {}),
+    ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {})
   }
 }
 
@@ -296,7 +304,8 @@ export function pageList (
     for (const key of expectedKeys(type, modules)) seen.set(`${type}\n${key}`, { type, key })
   }
   const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
-  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked))
+  const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
+  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
@@ -313,7 +322,7 @@ export function pageList (
       id: entry.id,
       key: entry.key,
       type: entry.type,
-      name: entry.name,
+      name: listedName(entry, entries),
       builtIn: entry.builtIn,
       ...(entry.engine === true ? { engine: true as const } : {}),
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
