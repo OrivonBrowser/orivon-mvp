@@ -5,6 +5,7 @@ import { fail } from '../../broker/errors.js'
 import type { OwnSendBegan, OwnSendCall, OwnSendEnd, OwnSends, OwnSendStatus } from '../wallet/send-door.js'
 import { OWN_SEND_ORIGIN } from '../wallet/send-book.js'
 import { readOffer } from './pay-offer.js'
+import type { UnitTable } from './pay-offer.js'
 import type { PayRequests } from './pay-request.js'
 
 export interface OwnSendsDeps {
@@ -35,6 +36,9 @@ function requestOf (call: OwnSendCall): Parameters<typeof readOffer>[0] {
   }
 }
 
+/** A send is priced in the asset it sends, so the gate reads its amount to the asset's own decimals and states it in that very asset, whichever chain the asset is on. */
+const unitsOf = (asset: OwnSendCall['asset']): UnitTable => ({ [asset.unit]: { decimals: asset.decimals, asset: asset.ref } })
+
 export function createOwnSends (deps: OwnSendsDeps): OwnSends {
   const log = deps.log ?? ((message: string) => { console.warn(message) })
   const read = async (id: string, since?: 'asking' | 'paying', signal?: AbortSignal): Promise<OwnSendStatus> => {
@@ -57,7 +61,7 @@ export function createOwnSends (deps: OwnSendsDeps): OwnSends {
 
   return {
     async begin (call) {
-      const offer = readOffer(requestOf(call), deps.now())
+      const offer = readOffer(requestOf(call), deps.now(), unitsOf(call.asset))
       if (!offer.ok) {
         log(`[pay] a send was not read as a payment: ${offer.message}`)
         return { ok: false, reason: 'invalid' }
