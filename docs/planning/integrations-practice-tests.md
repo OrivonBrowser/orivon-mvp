@@ -11236,6 +11236,34 @@ PT-OGP-2f-2  A declaration one provider does not list, or a contract whose code 
   Evidence:  A screenshot of each sheet, the clock reading of step 4 and the log lines of each step, on each system
   Status:    open
 ````
+### OGP-2g A made-up name system's call reads with its name once a provider confirms it, and a changed or moved contract does not
+
+````
+PT-OGP-2g-1  A new version of a resolver's site that changes only its contracts moves nothing, and one the person takes brings a changed contract that reads nothing until a provider lists it, on Windows and macOS
+  Added:     2026-11-14, OGP-2g, branch wip/int-OGP-2g
+  Check:     That a site whose name resolver is installed and whose provider lists its declaration, when its `.eth` name moves to a version that changes only the declared contracts, asks nothing and leaves the signing sheet of a call to the contract as it was, and that a later version the person takes (it also names a second ending) draws the sheet of an unknown call for the changed contract until the provider lists the changed declaration
+  Why here:  The spec answers from a fixture gateway and a fixture node, with the names served from a table. Only a real `.eth` name that moves, read by the real light client, shows that the watch finds the new version and decides it asks nothing, and only a provider that publishes its confirmation on its own schedule shows what a person sees in the days between a resolver's change and the provider's listing
+  Setup:     A build of this branch on a Windows and a macOS computer, each with a fresh profile and internet reachable. A site at a `.eth` name the tester controls that offers a name resolver whose declaration lists one deployed Ethereum mainnet contract (its address, the keccak-256 of its code and a name-claiming function with its view), and a Web3 Score provider the tester hosts that lists the declaration's hash. The resolver and the provider are installed from their sites; a localhost page asks for the sign group of ETH_0_1 and calls signTransaction for the claim
+  Steps:     1. Press the page's button and read the sheet, then press Reject. 2. Move the `.eth` name to a version of the site that adds a second function to the contract's declaration and changes nothing else, restart the browser, wait a minute, open orivon://settings/integrations and read the resolver's page, press the button again and read the sheet, then press Reject. 3. Move the name to a version that also names a second ending and a second contract, restart the browser, press Update on the question that appears and Later on the restart offer, press the button again and read the sheet, then press Reject. 4. Add the changed declaration's hash to the provider's evaluation, restart the browser and press the button again
+  Expected:  Step 1: a sheet that names the name and what is done to it, with a row naming the resolver and the provider. Step 2: no question appears, the resolver's page lists the one function it was added with, and the sheet is the one of step 1. Step 3: the question names the new version, the sheet is the sheet of an unknown contract call, and the log says no provider confirmed it. Step 4: the sheet is in the browser's words again, as in step 1
+  Failure:   A question about a version that changed only the contracts; a resolver page that lists the second function after step 2; a sheet in the browser's words in step 3 while the provider lists only the old hash; a sheet that is still the unknown call in step 4; a name, key or value in a log line
+  Evidence:  A screenshot of each sheet, the resolver's page after steps 2 and 3, and the log lines of each step, on each system
+  Status:    open
+````
+
+````
+PT-OGP-2g-2  A proxy upgraded after its declaration was confirmed draws the sheet of an unknown call with the browser's danger, on Windows and macOS
+  Added:     2026-11-14, OGP-2g, branch wip/int-OGP-2g
+  Check:     That a call to an upgradeable proxy of a name system, declared with the implementation that was checked and confirmed by the person's provider, reads in the browser's words while its implementation slot names that implementation and draws the sheet of an unknown call with the danger that the contract changed since it was checked once the proxy is upgraded to another implementation
+  Why here:  The spec moves the slot of a fixture node. Only a real proxy on a test network, upgraded by its owner while the browser runs, shows that the browser reads the slot again at every sheet and that the danger needs no restart or refresh
+  Setup:     A build of this branch run through the headless launcher with a fresh profile and the test wallet seam's Account, with an anvil devnet (chain 31337) first in the Ethereum order, a proxy and two implementations deployed on it with `cast`, a resolver installed whose declaration names the proxy and the first implementation, and a provider that lists that declaration
+  Steps:     1. Call signTransaction for the claim from a localhost page, read the sheet and press Reject. 2. With `cast send`, upgrade the proxy to the second implementation (which has the same functions). 3. Call signTransaction again without restarting the browser, read the sheet and press Reject
+  Expected:  Step 1: a sheet that names the name and what is done to it, with a row naming the resolver and the provider. Step 3: the sheet of an unknown contract call, a danger that says the contract changed since it was checked, the risk label and the presses of step 1, and a log line that says the implementation changed
+  Failure:   A sheet in the browser's words after the upgrade; a danger that appears only after a restart; a different risk label or number of presses between the two sheets
+  Evidence:  A screenshot of each sheet, the log lines of each step and the output of `cast storage` for the proxy's implementation slot before and after the upgrade
+  Status:    open
+````
+
 ### OGP-3f A site's series of Ethereum transactions is confirmed once, sent in order and stopped when asked
 
 ````
