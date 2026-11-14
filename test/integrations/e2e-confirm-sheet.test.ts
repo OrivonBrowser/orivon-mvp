@@ -228,6 +228,31 @@ it('a low-risk sheet signs on one press, Reject answers reject, and two sheets o
   }
 }, E2E_TIMEOUT_MS)
 
+it('a failed sheet puts the Account first for an Account that could not sign, and says a refusal of the browser as it came, alone', async () => {
+  const origin = await serveCountingPage()
+  const { app, chrome } = await launchShell()
+  try {
+    await stubNativeDialogs(app)
+    const page = await visit(app, chrome, `${origin}/`)
+    await focusWebContents(app, page.url())
+    const refusal = 'The account alice.eth is paid to changed after you looked it up. Nothing was sent.'
+    for (const [reason, kind, shown] of [['No device', undefined, 'Your account could not sign: No device'], [refusal, 'browser' as const, refusal]] as const) {
+      const n = await askConfirm(app, LOW)
+      const sheet = await waitConfirm(app)
+      await pressConfirm(sheet)
+      await sheet.waitForSelector('.cs[data-phase="waiting"]')
+      await failConfirm(app, n, reason, kind)
+      await sheet.waitForSelector('.cs[data-phase="failed"]')
+      expect(await sheet.locator('.cs-failure').textContent()).toBe(shown)
+      await sheet.locator('.cs-close').click()
+      expect(await waitFor(async () => await confirmGone(app))).toBe(true)
+    }
+    expect(await noNativeDialogs(app)).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, E2E_TIMEOUT_MS)
+
 it('a navigation of the tab cancels its sheet at once, and Escape on the sheet rejects it', async () => {
   const origin = await serveCountingPage()
   const { app, chrome } = await launchShell()

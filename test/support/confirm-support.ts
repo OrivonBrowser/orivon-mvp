@@ -86,7 +86,7 @@ type Hook = {
   loading: (on: boolean) => void
   ask: (spec: ConfirmSpec, tabId?: string) => number
   askAnchored: (spec: ConfirmSpec, caller: AnchorCaller) => void
-  fail: (n: number, reason: string) => void
+  fail: (n: number, reason: string, kind?: 'browser') => void
   finish: (n: number) => void
   holdGuard: (held: boolean) => boolean
   advanceGuard: (ms: number) => void
@@ -115,8 +115,9 @@ export async function askAnchored (app: App, spec: ConfirmSpec, caller: AnchorCa
   }, { spec, caller })
 }
 
-export async function failConfirm (app: App, n: number, reason: string): Promise<void> {
-  await app.evaluate((_electron, args) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.fail(args.n, args.reason) }, { n, reason })
+/** Says on confirmation `n` that it failed; `kind` `browser` says it was the browser's own refusal, which the sheet words alone, and none says it was the Account's. */
+export async function failConfirm (app: App, n: number, reason: string, kind?: 'browser'): Promise<void> {
+  await app.evaluate((_electron, args) => { (globalThis as unknown as { __orivonDevAskConfirmation: Hook }).__orivonDevAskConfirmation.fail(args.n, args.reason, args.kind) }, { n, reason, kind })
 }
 
 export async function finishConfirm (app: App, n: number): Promise<void> {

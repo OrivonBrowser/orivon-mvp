@@ -315,6 +315,8 @@ in the log and a report note, because the person is shown nothing for it. The sh
 After the person's last Confirm and the key check, a `name` entry's `recheck` (the name looked up again) runs, and the sheet says it is reading again meanwhile. Words from
 it, whether the account changed or the name could not be read, show on the sheet and end the call `denied`, which the payments end as a declined leg with nothing sent.
 `unavailable` would be retried and would ask the person again, so it is never the answer. A recheck that throws is read as words too and leaves a fixed line in the log.
+The sheet gets these words, and those of an entry released meanwhile, with the kind `browser`, a fixed word main chooses: it shows them alone, as Orivon's own refusal, while a failure of the
+Account carries no kind and the sheet puts "Your account could not sign:" ahead of its reason.
 The wait ends with the call: a recheck that ignores its signal cannot keep the call, or the entry, alive. After it the tab that asked is looked at again (a tab that left
 ends the call `closed`) and the book is asked once more whether the entry is still held: an entry released meanwhile ends the call `denied` with nothing signed. A `typed`
 entry has no recheck and is checked for being held in the same place. A payment on behalf of a site never reaches the book.
