@@ -7,7 +7,7 @@ import type { OwnSendFacts } from '../../wallet/send-door.js'
 import { createPayRequests } from '../pay-request.js'
 import type { InternalBegin } from '../pay-request.js'
 import { readOffer } from '../pay-offer.js'
-import type { PaymentSheetResult } from '../pay-sheet.js'
+import type { PaymentEnd, PaymentSheetResult } from '../pay-sheet.js'
 
 const SITE = 'https://shop.example'
 const TO = '0x52908400098527886E0F7030069857D2E4169EE7'
@@ -115,6 +115,25 @@ describe('an own send at the gate', () => {
     const w = setup()
     const { id } = await w.own()
     expect(await w.requests.status({ origin: SITE, id, abandoned: new AbortController().signal })).toEqual({ status: 'denied' })
+  })
+})
+
+describe('main\'s own readers of a send\'s payment', () => {
+  it('read the record directly and wait on its changes: the origin\'s polls are not spent, and a site\'s id or an id nobody issued reads denied', async () => {
+    const w = setup()
+    const { id } = await w.own()
+    await tick()
+    expect(w.requests.read(OWN_SEND_ORIGIN, id)).toEqual({ status: 'asking' })
+    expect(w.requests.read(SITE, id)).toEqual({ status: 'denied' })
+    expect(w.requests.read(OWN_SEND_ORIGIN, 'pay_nobody')).toEqual({ status: 'denied' })
+    const waiting = Array.from({ length: 12 }, () => w.requests.wait(OWN_SEND_ORIGIN, id, 'asking', new AbortController().signal))
+    let pay: (end: PaymentEnd) => void = () => {}
+    w.opened[0]?.({ kind: 'confirmed', completion: new Promise<PaymentEnd>((resolve) => { pay = resolve }) })
+    expect(await Promise.all(waiting)).toEqual(Array.from({ length: 12 }, () => ({ status: 'paying' })))
+    const paid = w.requests.wait(OWN_SEND_ORIGIN, id, 'paying', new AbortController().signal)
+    pay({ kind: 'paid', receipt: { accepted: 0, txid: '0xabc' } })
+    expect(await paid).toEqual({ status: 'paid', receipt: { accepted: 0, txid: '0xabc' } })
+    expect(await w.requests.wait(SITE, id, undefined, new AbortController().signal)).toEqual({ status: 'denied' })
   })
 })
 

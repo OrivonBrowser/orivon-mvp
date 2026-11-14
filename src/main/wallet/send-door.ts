@@ -9,8 +9,11 @@ export interface OwnSendFacts {
   readonly cautions: readonly string[]
 }
 
-/** How a send's payment ended: paid with the transaction that paid it, or not paid. */
-export type OwnSendEnd = { readonly status: 'paid', readonly txid: string } | { readonly status: 'denied' | 'failed' }
+/**
+ * How a send's payment ended: paid with the transaction that paid it, or not paid. `unknown` is the wait giving up on a state it could not read, which says nothing of whether the
+ * payment went: the payments list shows it.
+ */
+export type OwnSendEnd = { readonly status: 'paid', readonly txid: string } | { readonly status: 'denied' | 'failed' | 'unknown' }
 
 /** Where a send's payment is now. */
 export type OwnSendStatus = { readonly status: 'asking' | 'paying' } | OwnSendEnd
