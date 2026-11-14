@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { INTEGRATION_TYPES } from '../../contracts/index.js'
 import type { Integration, IntegrationType } from '../../contracts/index.js'
+import { providesOf } from '../dependency-graph.js'
 import { setState } from '../registry-edit.js'
 import {
   DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, activeFor, allowedInPrivateWindows, defaultFor, entriesOf,
@@ -28,14 +29,15 @@ const SAMPLES: Record<IntegrationType, Integration> = {
   dashboard: { type: 'dashboard', id: 'home', name: 'Home' },
   search: { type: 'search', id: 'engine', name: 'Engine', url: 'https://search.example/?q=%s' },
   'link-scheme': { type: 'link-scheme', id: 'magnet', name: 'Magnet', schemes: ['magnet', 'bitcoin'] },
-  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', panel: 'panel.html' }
+  'ai-agent': { type: 'ai-agent', id: 'helper', name: 'Helper', panel: 'panel.html' },
+  protocol: { type: 'protocol', id: 'mynet', name: 'Mynet', schemes: ['mynet', 'othernet'] }
 }
 
 const ofGroup = (group: GroupKind): string[] => INTEGRATION_TYPES.filter((type) => GROUP_BY_TYPE[type] === group).sort()
 
 describe('the group of each type', () => {
-  it('is exclusive for ai-agent, crypto, tunnel, dashboard and link-scheme', () => {
-    expect(ofGroup('exclusive')).toEqual(['ai-agent', 'crypto', 'dashboard', 'link-scheme', 'tunnel'])
+  it('is exclusive for ai-agent, crypto, tunnel, dashboard, link-scheme and protocol', () => {
+    expect(ofGroup('exclusive')).toEqual(['ai-agent', 'crypto', 'dashboard', 'link-scheme', 'protocol', 'tunnel'])
   })
 
   it('is ordered for network-node, name-resolution, data-gathering and web3-score', () => {
@@ -67,6 +69,7 @@ describe('the keys of a declaration', () => {
     expect(keysOf(SAMPLES['name-resolution'])).toEqual(['.sol', '.abc'])
     expect(keysOf(SAMPLES['data-gathering'])).toEqual(['arw'])
     expect(keysOf(SAMPLES['link-scheme'])).toEqual(['magnet', 'bitcoin'])
+    expect(keysOf(SAMPLES.protocol)).toEqual(['mynet', 'othernet'])
     expect(keysOf(SAMPLES.tunnel)).toEqual(['browser'])
     for (const type of ['account', 'payment', 'web3-score', 'extension', 'library', 'standard', 'catalogue', 'dashboard', 'search', 'ai-agent'] as const) {
       expect(keysOf(SAMPLES[type]), type).toEqual([type])
@@ -179,6 +182,28 @@ describe('Allow in private windows', () => {
     expect(allowedInPrivateWindows({ ...builtInRow!, privateWindows: false })).toBe(false)
     const [installedRow] = seeded(installed(SAMPLES.account, 'account'))
     expect(allowedInPrivateWindows({ ...installedRow!, privateWindows: true })).toBe(true)
+  })
+})
+
+describe('the rows of a protocol', () => {
+  const mynet = (id: string): Integration => ({ type: 'protocol', id, name: id, schemes: ['mynet', 'othernet'] })
+  const rows = seeded(installed(mynet('first'), 'mynet'), installed(mynet('first'), 'othernet'), installed(mynet('second'), 'mynet', { origin: 'https://other.example' }))
+
+  it('keeps one active row for each scheme, and a row added beside it arrives idle', () => {
+    expect(entriesOf(rows, 'protocol', 'mynet').map((row) => `${row.name}:${row.state}`)).toEqual(['first:on', 'second:idle'])
+    expect(entriesOf(rows, 'protocol', 'othernet').map((row) => `${row.name}:${row.state}`)).toEqual(['first:on'])
+    expect(activeFor(rows, 'protocol', 'mynet')?.name).toBe('first')
+  })
+
+  it('offers a scheme only its active row, and a row the person switched off serves nothing', () => {
+    expect(providersFor(rows, 'protocol', 'mynet').map((row) => row.name)).toEqual(['first'])
+    const off = accepted(setState(rows, { id: installedId('first'), key: 'mynet' }, 'off'))
+    expect(providersFor(off, 'protocol', 'mynet')).toEqual([])
+  })
+
+  it('is keyed by scheme and provides PROTOCOL_0_1', () => {
+    expect(KEY_KIND_BY_TYPE.protocol).toBe('scheme')
+    expect(providesOf(SAMPLES.protocol)).toEqual(['PROTOCOL_0_1'])
   })
 })
 

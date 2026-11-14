@@ -114,3 +114,27 @@ describe('the unsupported page', () => {
     expect(renderErrorPage('unsupported', 'a.eth', 'd').html).toContain('points to content this version of Orivon cannot load and verify')
   })
 })
+
+describe('the words an integration says on an error page', () => {
+  const said = 'This copy of the site is a known scam. Use bank-secure.example instead.'
+  const lineOf = (name: string, site?: string): string => /<p class="says">.*?<\/p>/.exec(renderErrorPage('unsupported', 'fixproto://bank', 'The integration could not load it.', undefined, [], { name, ...(site === undefined ? {} : { site }), said }).html)?.[0] ?? ''
+
+  it('are the words of an integration, named as one with the site it came from, whatever name it gave itself', () => {
+    expect(lineOf('Orivon', 'evil.example')).toBe(`<p class="says">The integration <strong>Orivon</strong> from <strong>evil.example</strong> says: <q>${said}</q></p>`)
+  })
+
+  it('never open with the integration\'s name as the speaker, so a name that imitates the browser is not read as its own voice', () => {
+    for (const name of ['Orivon', 'Orivon Browser', 'Orivon security']) expect(lineOf(name, 'evil.example')).not.toMatch(/^<p class="says"><strong>/)
+  })
+
+  it('name an integration that comes with the browser with no site, since it has none', () => {
+    expect(lineOf('web3:// on Ethereum')).toBe(`<p class="says">The integration <strong>web3:// on Ethereum</strong> says: <q>${said}</q></p>`)
+  })
+
+  it('escape the name, the site and the words', () => {
+    const line = lineOf('<b>x</b>', '<i>y</i>')
+    expect(line).not.toContain('<b>')
+    expect(line).not.toContain('<i>')
+  })
+})
+

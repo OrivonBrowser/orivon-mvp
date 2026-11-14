@@ -1,0 +1,57 @@
+// A host under a scheme an integration claims, mounted through that scheme's row instead of a name resolver and a walk of the load order: the
+// one place `Sites` learns what a claimed host is, and the record such a mount becomes.
+
+import type { LoadProgress } from '../../resolution/progress.js'
+import { NO_PROGRESS } from '../../resolution/progress.js'
+import type { MountedSite, ServedFrom } from '../../resolution/providers.js'
+import { SourceHeld } from '../../resolution/records.js'
+import type { HeldTransport } from '../../resolution/walk.js'
+import type { ProtocolAddresses } from '../../address.js'
+import { integrationLabel } from '../../scheme-claims.js'
+import type { SchemeClaim } from '../../scheme-claims.js'
+import type { SiteRecord } from './sites.js'
+
+/** What `Sites` mounts a claimed scheme's host with: the row's answers as a site (`SchemeAnswerer.mount`). */
+export interface SchemeMounter {
+  mount: (scheme: string, name: string, partition: string | undefined, signal: AbortSignal | undefined, progress: LoadProgress | undefined, scope?: string) => Promise<MountedSite>
+}
+
+export interface SchemeHost {
+  readonly scheme: string
+  /** The name the host's label holds. */
+  readonly name: string
+  readonly claim: SchemeClaim
+}
+
+/** The scheme, name and claim of `host` when it is `<label>.<scheme>.orivon` of a scheme an integration claims now. */
+export function schemeHostOf (addresses: Pick<ProtocolAddresses, 'integrationHost'>, host: string): SchemeHost | undefined {
+  const found = addresses.integrationHost(host)
+  return found?.name === undefined || found.claim === undefined ? undefined : { scheme: found.scheme, name: found.name, claim: found.claim }
+}
+
+/**
+ * The hold on a claimed host whose site holds a broad grant the person has not confirmed for a source nothing checks. A row's bytes travel over
+ * https and no hash covers them, so the hold over https is the one that stops them; main stamps it only while the integration is not judged Web3
+ * (`createUncheckedSource.holds`), and names the integration where a server would be.
+ */
+export function schemeHold (at: SchemeHost, held: readonly HeldTransport[] | undefined): SourceHeld | undefined {
+  if (held?.includes('https') !== true) return undefined
+  const who = integrationLabel(at.claim.by)
+  return new SourceHeld(at.claim.by.row, `${at.scheme}://${at.name} holds permissions it was given while its files were checked, and ${who} serves bytes nothing checks, so the page is held back until the person answers`, who)
+}
+
+/**
+ * The mount of `at` as a record. The bytes are the row's word and no hash covers them, which `checks: 'unchecked'` says to every surface that
+ * reads it; the row's handle is what names it, and its words are the integration's own (`SchemeClaim.by`).
+ */
+export function schemeRecord (site: MountedSite, at: SchemeHost, mountedAt: number, progress: LoadProgress): SiteRecord {
+  const servedFrom: ServedFrom = { source: at.claim.by.row, checks: 'unchecked' }
+  return { site: { ...site, servedFrom }, resolver: at.claim.by.row, mountedAt, candidates: [], recordTypes: [], ...(progress !== NO_PROGRESS && { progress }) }
+}
+
+/** Whether `host` is the scheme's endpoint (`<scheme>.orivon`) or a name under one of `schemes`: what a change of those claims makes the host forget. */
+export function hostIsUnder (host: string, schemes: ReadonlySet<string>): boolean {
+  const labels = host.toLowerCase().split('.')
+  const scheme = labels[labels.length - 2]
+  return (labels.length === 2 || labels.length === 3) && labels[labels.length - 1] === 'orivon' && scheme !== undefined && schemes.has(scheme)
+}

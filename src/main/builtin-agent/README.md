@@ -9,9 +9,8 @@ come from, who it is, and what it was granted.
 
 | File | Job |
 |---|---|
-| `assemble.ts` | Puts the files (the pages, the host script, the panel script and the build worker's script), the manifest, the bundle hash and the pin together; the build runs it once |
+| `assemble.ts` | Names the agent's files (the pages, the host script, the panel script and the build worker's script) and hands them to the assembly every shipped integration goes through ([`../shipped-bundle/`](../shipped-bundle/)), which makes the manifest, the bundle hash and the pin; the build runs it once |
 | `embedded.ts` | The one place the build leaves the bundle, and the throw when it left none |
-| `bundle-storage.ts` | The bundle as a read-only `LoaderStorage`: every write rejects, and no origin but the agent's has anything in it |
 | `host-spec.ts` | `AGENT_PRINCIPAL`, and `builtinAgentSpec`: the `HostSpec` of the agent's host, read from its registry row like an installed agent's |
 | `first-run.ts` | The question the person is asked the first time the panel opens, with only the rows that read switched on, and the record of the answer |
 | `grant-seam.ts` | Draws that question in the window whose panel is opening |
@@ -20,7 +19,7 @@ come from, who it is, and what it was granted.
 | `facts.ts`, `facts-seam.ts` | What a bug report says of the agent: whether its files match their pin, how many conversations and bytes, how its tasks ended with their steps and tokens, what its workspace holds and how its tools were called, how its builds ended and which templates sites started from, how its calls of codes and its plans ended, and how its saves as a folder ended |
 
 **Tied to Electron?** `grant-seam.ts`, `delete-data.ts`, `facts-seam.ts` and `host-spec.ts` (through the host service types) are tied to
-Electron; `assemble.ts`, `embedded.ts`, `bundle-storage.ts`, `first-run.ts`, `shown-origin.ts` and `facts.ts` import nothing from `electron` and run
+Electron; `assemble.ts`, `embedded.ts`, `first-run.ts`, `shown-origin.ts` and `facts.ts` import nothing from `electron` and run
 under plain vitest.
 
 **What it depends on.** [`../integration-host/`](../integration-host/) (the host spec, the handler, the panel view),
@@ -38,7 +37,7 @@ build by anything that can write to the install folder, and the pin that checks 
 the bundle shares the code's own integrity (a package's signature, the fuses): changing the agent means changing the browser.
 `embedded.ts` names a placeholder that `electron.vite.config.ts` replaces once and fails the build when it cannot.
 
-**The pin is checked on every start, by the code that checks every pin.** `embeddedStorage` hands the loader a pin and the files, and
+**The pin is checked on every start, by the code that checks every pin.** `embeddedStorage` (`../shipped-bundle/storage.ts`) hands the loader a pin and the files, and
 `createHostHandler` refuses the whole bundle when any file's digest, the tree's root, or the hash the host was told to run differs.
 No second verifier exists to drift from the first. A test changes one byte of each file and expects a refusal.
 

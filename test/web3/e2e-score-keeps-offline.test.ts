@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors, launchElectron, DEFAULT_ACTION_TIMEOUT_MS } 
 import { findChrome, HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, navigateToFixture, runPhase } from '../support/e2e-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { bucketFile, bucketOf, listen, readScore } from './score-provider-support.js'
+import { bucketFile, bucketOf, listen, readScore, shippedSourceFiles } from './score-provider-support.js'
 
 const PROVIDER_NAME = 'Offline e2e provider'
 const FILES_KEPT_MS = 1_000
@@ -50,6 +50,7 @@ it('a loaded .eth site keeps its judged Level 4 while the gateways, the provider
       ['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })],
       [`/score/website/${bucketOf(id)}.json`, bucketFile(id, 4)]
     ])
+    for (const [path, body] of shippedSourceFiles(4)) files.set(path, body)
     const provider: { server: Server, port: number } = await listen((req, res) => {
       asked.push(req.url ?? '')
       const body = files.get(req.url ?? '')
