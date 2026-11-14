@@ -57,19 +57,24 @@ describe('the trust of a page loaded from a record an installed name resolver ch
     const trust = await trustOf(evidence(RESOLVER), rated({ [SOURCE.row]: 4 }))
     expect(trust?.answeredBy).toEqual(['Fixture names'])
     expect(trust?.answeredByRecord).toBe(true)
-    expect(trust?.sourceCap).toEqual({ level: 2, source: 'Fixture names and IPFS Public gateways', rated: false })
+    expect(trust?.sourceCap).toEqual({ level: 2, source: 'Fixture names', rated: false })
     expect(trust).toMatchObject({ level: { level: 2 }, displayedLevel: 2, cappedBySource: true })
   })
 
   it('shows the Level 3 a provider judged when the resolver is rated Level 3 and its source Level 4', async () => {
     const trust = await trustOf(evidence(RESOLVER), rated({ [RESOLVER.row]: 3, [SOURCE.row]: 4 }))
-    expect(trust).toMatchObject({ displayedLevel: 3, cappedBySource: false, sourceCap: { level: 3, source: 'Fixture names and IPFS Public gateways', rated: true, by: 'Attila' } })
+    expect(trust).toMatchObject({ displayedLevel: 3, cappedBySource: false, sourceCap: { level: 3, source: 'Fixture names', rated: true, by: 'Attila' } })
   })
 
-  it('caps at the lower when the resolver is rated Level 4 and the source Level 2, and names both', async () => {
+  it('caps at the lower when the resolver is rated Level 4 and the source Level 2, and names the source that binds and not the resolver', async () => {
     const trust = await trustOf(evidence(RESOLVER), rated({ [RESOLVER.row]: 4, [SOURCE.row]: 2 }))
-    expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'Fixture names and IPFS Public gateways' } })
+    expect(trust).toMatchObject({ displayedLevel: 2, cappedBySource: true, sourceCap: { level: 2, source: 'IPFS Public gateways' } })
     expect(trust?.answeredBy).toEqual(['Fixture names'])
+  })
+
+  it('names both, as several, when the resolver and the source are rated alike and below Level 4', async () => {
+    const trust = await trustOf(evidence(RESOLVER), rated({ [RESOLVER.row]: 3, [SOURCE.row]: 3 }))
+    expect(trust).toMatchObject({ displayedLevel: 3, sourceCap: { level: 3, source: 'Fixture names and IPFS Public gateways', rated: true, plural: true } })
   })
 
   it('shows the whole level once the resolver and the source are both rated Level 4', async () => {
@@ -79,7 +84,7 @@ describe('the trust of a page loaded from a record an installed name resolver ch
 
   it('holds the page at Level 2, pending, while the first provider is still being asked about the resolver', async () => {
     const trust = await trustOf(evidence(RESOLVER), rated({ [RESOLVER.row]: 'pending', [SOURCE.row]: 4 }))
-    expect(trust?.sourceCap).toEqual({ level: 2, source: 'Fixture names and IPFS Public gateways', rated: false, pending: true })
+    expect(trust?.sourceCap).toEqual({ level: 2, source: 'Fixture names', rated: false, pending: true })
     expect(trust?.displayedLevel).toBe(2)
   })
 

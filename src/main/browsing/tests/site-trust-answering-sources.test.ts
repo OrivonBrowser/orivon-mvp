@@ -97,6 +97,34 @@ describe('sourceCapOfAll, for a row given twice', () => {
   })
 })
 
+describe('sourceCapOfAll, when it names only the integrations that hold the page lowest', () => {
+  it('names the one rated lowest and no other, so a resolver rated above the source that binds is not blamed', async () => {
+    const cap = await sourceCapOfAll([FIRST, SECOND], ratings({ [FIRST.row]: 4, [SECOND.row]: 3 }), 10, 'lowest')
+    expect(cap).toEqual({ level: 3, source: 'Second names', rated: true, by: 'Orivon' })
+  })
+
+  it('names an integration nobody rated alone, though the other is rated Level 4, and says it is not rated', async () => {
+    const cap = await sourceCapOfAll([FIRST, SECOND], ratings({ [FIRST.row]: 4 }), 10, 'lowest')
+    expect(cap).toEqual({ level: 2, source: 'Second names', rated: false })
+  })
+
+  it('names both, and says there are several, when they are rated alike', async () => {
+    const cap = await sourceCapOfAll([FIRST, SECOND], ratings({ [FIRST.row]: 3, [SECOND.row]: 3 }), 10, 'lowest')
+    expect(cap).toEqual({ level: 3, source: 'First names and Second names', rated: true, by: 'Orivon', plural: true })
+  })
+
+  it('is pending only when an integration it names is, and names that one', async () => {
+    expect(await sourceCapOfAll([FIRST, SECOND], ratings({ [FIRST.row]: 4, [SECOND.row]: 'pending' }), 10, 'lowest')).toEqual({ level: 2, source: 'Second names', rated: false, pending: true })
+    expect(await sourceCapOfAll([FIRST, SECOND], ratings({ [FIRST.row]: 1, [SECOND.row]: 'pending' }), 10, 'lowest')).toEqual({ level: 1, source: 'First names', rated: true, by: 'Orivon' })
+  })
+
+  it('still names each when it is not asked to name the lowest', async () => {
+    const cap = await sourceCapOfAll([FIRST, SECOND], ratings({ [FIRST.row]: 4, [SECOND.row]: 3 }), 10)
+    expect(cap).toMatchObject({ level: 3, source: 'First names and Second names' })
+    expect(cap).not.toHaveProperty('plural')
+  })
+})
+
 describe('resolvedByNote, the sentence that names the resolver that chose a record', () => {
   it('names the resolver, says it chose the record the files were loaded from, and claims no address and no certificate', () => {
     const note = resolvedByNote('First names')

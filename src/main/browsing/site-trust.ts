@@ -292,24 +292,27 @@ export const UNHELD_ANSWER_SOURCE = 'an integration whose answer this browser no
 export const unheldAnswerCap = (): SourceCap => sourceCapFrom(UNHELD_ANSWER_SOURCE, 'not rated')
 
 /**
- * What several integrations lend together, when the page came from one of them and the answer does not say which, or from a resolver and the source that fetched its
- * files: the lowest of their caps, naming each, so that no integration the page may rest on is rated higher than the page is shown. A row given twice is asked once.
- * Pending while any of them is, and not rated when any of them is not.
+ * What several integrations lend together: the lowest of their caps, so that no integration the page may rest on is rated higher than the page is shown. A row given twice is asked once.
+ * Not rated when any of them is not, and pending while any it names is. `naming` says whom the cap is named for: `each` for a page that came from one of them and the answer
+ * does not say which, so that every integration it may rest on is named; `lowest` for a page that rests on all of them (a resolver and the source that fetched its files), so
+ * that only the ones rated at the level that holds the page are, and a resolver rated above the source that binds is not blamed for it.
  */
-export async function sourceCapOfAll (loaded: ReadonlyArray<Pick<LoadedFrom, 'row' | 'name'>>, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
+export async function sourceCapOfAll (loaded: ReadonlyArray<Pick<LoadedFrom, 'row' | 'name'>>, levelFor: SourceLevelFor | undefined, waitMs: number, naming: 'each' | 'lowest' = 'each'): Promise<SourceCap | undefined> {
   const once = loaded.filter((source, at) => loaded.findIndex((other) => other.row === source.row) === at)
   const caps = (await Promise.all(once.map(async (source) => await sourceCapOf(source, levelFor, waitMs)))).filter((cap): cap is SourceCap => cap !== undefined)
   const [first, ...rest] = caps
   if (first === undefined) return undefined
   if (rest.length === 0) return first
   const lowest = caps.reduce((low, cap) => cap.level < low.level ? cap : low)
-  const rated = caps.every((cap) => cap.rated)
+  const named = naming === 'lowest' ? caps.filter((cap) => cap.level === lowest.level) : caps
+  const rated = named.every((cap) => cap.rated)
   return {
     level: lowest.level,
-    source: caps.map((cap) => cap.source).join(' and '),
+    source: named.map((cap) => cap.source).join(' and '),
     rated,
     ...(rated && lowest.by !== undefined ? { by: lowest.by } : {}),
-    ...(caps.some((cap) => cap.pending === true) ? { pending: true } : {})
+    ...(named.some((cap) => cap.pending === true) ? { pending: true } : {}),
+    ...(naming === 'lowest' && named.length > 1 ? { plural: true as const } : {})
   }
 }
 

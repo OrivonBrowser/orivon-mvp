@@ -31,6 +31,8 @@ export interface SourceCap {
   readonly by?: string
   /** The first Web3 Score provider is still being asked how well the source is rated: the cap is `UNRATED_SOURCE_LEVEL` for now and asking again soon may lift it. Only set with `rated` false. */
   readonly pending?: boolean
+  /** `source` names several integrations that hold the page at the same level, so the sentences about it are in the plural. */
+  readonly plural?: true
 }
 
 /** The level a source nobody has judged lends: what Orivon observes of a page, and no judged Level 3 or 4. */
@@ -41,9 +43,10 @@ export const sourceCapBinds = (cap: SourceCap): boolean => cap.level < 4
 
 /** The sentence that says why a page shows less than its own level. */
 export function sourceCapNote (cap: SourceCap): string {
-  if (cap.pending === true) return `Level ${String(cap.level)} for now: still asking the Web3 Score provider how well ${cap.source}, which loaded this page, is rated.`
+  const be = cap.plural === true ? 'are' : 'is'
+  if (cap.pending === true) return `Level ${String(cap.level)} for now: still asking the Web3 Score provider how well ${cap.source}, which loaded this page, ${be} rated.`
   const rating = cap.rated ? `rated Level ${String(cap.level)}` : 'not rated by any Web3 Score provider'
-  return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which is ${rating}.`
+  return `Capped at Level ${String(cap.level)}: loaded through ${cap.source}, which ${be} ${rating}.`
 }
 
 /**
@@ -63,10 +66,11 @@ export function resolvedByNote (name: string): string {
 
 /** What the Web3 Score providers say of the source that loaded a page, whether or not it lowers that page: the evidence beside the level, never part of it. */
 export function sourceRatingLine (cap: SourceCap): string {
-  if (cap.pending === true) return `Still asking the Web3 Score provider how well ${cap.source} is rated.`
-  if (!cap.rated) return `${cap.source} is not rated by any Web3 Score provider, so a page it serves shows at most Level ${String(cap.level)}.`
+  const [be, serves, lowers] = cap.plural === true ? ['are', 'they serve', 'they lower'] : ['is', 'it serves', 'it lowers']
+  if (cap.pending === true) return `Still asking the Web3 Score provider how well ${cap.source} ${be} rated.`
+  if (!cap.rated) return `${cap.source} ${be} not rated by any Web3 Score provider, so a page ${serves} shows at most Level ${String(cap.level)}.`
   const by = cap.by === undefined ? '' : ` by ${cap.by}`
-  return cap.level >= 4 ? `${cap.source} is rated Level 4${by}, so it lowers no page it serves.` : `${cap.source} is rated Level ${String(cap.level)}${by}, so a page it serves shows at most Level ${String(cap.level)}.`
+  return cap.level >= 4 ? `${cap.source} ${be} rated Level 4${by}, so ${lowers} no page ${serves}.` : `${cap.source} ${be} rated Level ${String(cap.level)}${by}, so a page ${serves} shows at most Level ${String(cap.level)}.`
 }
 
 /** The level to show: the override when one exists, then a provider's judged

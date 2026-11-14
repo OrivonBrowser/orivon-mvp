@@ -678,7 +678,7 @@ What follows bounds this build of Orivon, not the standard.
   Level 2, and one rated Level 4 puts no cap on the page. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
   tooltip says "capped by its source". While the first provider in the order is still being asked about a shipped row, the page is held at
   Level 2 and marked pending, with Web? and "still checking" in place of any word of a cap, and the shield asks again.
-  A page opened from a record is held to the name resolver that chose the record as well: its cap is the lower of the resolver's rating and the source's, a row that is
+  A page opened from a record is held to the name resolver that chose the record as well: its cap is the lower of the resolver's rating and the source's and names the one that holds the page lowest (both, when rated alike), a row that is
   both is asked once, and a built-in resolver (the one that answers `.eth`) is filed as `integration:builtin:<name>` and rated like an installed one. The Web3 Score page says
   which resolver the name was resolved by. A page an integration serves for a scheme it claims is capped the same way, by that integration's verdict, whether Orivon ships the integration or
   the person added it. A site that holds a broad permission is held before its page loads while that integration is not rated Level 4, and the
