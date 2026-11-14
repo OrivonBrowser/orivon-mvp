@@ -110,7 +110,7 @@ it('[app:name-resolver-declared-contracts-update-reads-nothing-until-confirmed] 
       expect(await verifierListening(started)).toBe(true)
       return { app: started, userData: profileOf(started) }
     }
-    const sheetRig = (shell: ElectronApplication): SheetRig => ({ app: shell, chrome: findChrome(shell), servers })
+    const sheetRig = (shell: ElectronApplication): SheetRig => ({ app: shell, chrome: findChrome(shell), servers, providers: [provider] })
     const leave = async (shell: ElectronApplication): Promise<void> => {
       await closeElectron(shell, { keepProfile: true })
       app = undefined

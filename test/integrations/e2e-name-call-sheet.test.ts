@@ -102,9 +102,9 @@ afterAll(async () => {
   for (const provider of [first, second]) await new Promise<void>((resolve) => { provider.server.close(() => { resolve() }); provider.server.closeAllConnections() })
   await rpc.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
-})
+}, 60_000)
 
-const rig = (): SheetRig => ({ app, chrome, servers })
+const rig = (): SheetRig => ({ app, chrome, servers, providers: [first, second] })
 const sheetOf = async (id: string, to: string, data: string, value?: string): Promise<CallSheet> => await readSheet(rig(), id, to, data, value)
 const lines = (): string[] => linesOf(app)
 

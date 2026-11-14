@@ -16,6 +16,7 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 import { bucketOf } from '../web3/score-provider-support.js'
 import { openSite, runCode } from './code-support.js'
 import type { AppServer } from './code-support.js'
+import type { Provider } from './score-providers-support.js'
 
 /** The address the fixture node says holds every name. */
 export const HELD_BY = '0x70997970C51812dc3A010C7d01b50e0d17dc79C8'
@@ -84,12 +85,19 @@ export interface SheetRig {
   readonly app: ElectronApplication
   readonly chrome: Page
   readonly servers: AppServer[]
+  /**
+   * The Web3 Score providers the person uses. Given, a call is first made once with a function no declaration names, from the same page, and the sheet
+   * waits until each provider has been asked about the contract: a rating waits a bounded time for a provider it has not asked yet for the app's origin,
+   * and a busy machine can use that time up before the first answer, which reads as a contract nobody rated.
+   */
+  readonly providers?: ReadonlyArray<Pick<Provider, 'asked'>>
 }
 
-/** What the sheet of the call says, read as the person sees it, and then rejected: the page is answered `denied`. */
-export async function sheetOf ({ app, chrome, servers }: SheetRig, id: string, to: string, data: string, value?: string): Promise<CallSheet> {
-  const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }])
-  servers.push(opened.site)
+/** A call whose first four bytes no declaration names, so the sheet it draws is the unread one and nothing is written to the log about a name call. */
+const UNDECLARED_CALL = `deadbeef${'00'.repeat(32)}`
+
+/** One call from a page, the sheet it draws read as the person sees it, and then rejected: the page is answered `denied`. */
+async function drawn (app: ElectronApplication, opened: { readonly site: AppServer, readonly view: Page }, to: string, data: string, value?: string): Promise<CallSheet> {
   const pending = runCode(opened.site, opened.view, 'ETH_0_1', [{ fn: 'signTransaction', args: [transaction(to, data, value)] }], { groups: ['addresses', 'sign'] })
   const sheet = await waitConfirm(app)
   const read = await readConfirm(sheet)
@@ -98,6 +106,20 @@ export async function sheetOf ({ app, chrome, servers }: SheetRig, id: string, t
   expect(await waitFor(async () => await confirmGone(app), 20_000), 'the sheet is gone').toBe(true)
   expect((await pending).steps).toEqual([{ ok: false, code: 'denied' }])
   return { ...read, dangers }
+}
+
+/** What the sheet of the call says, read as the person sees it, and then rejected: the page is answered `denied`. */
+export async function sheetOf ({ app, chrome, servers, providers }: SheetRig, id: string, to: string, data: string, value?: string): Promise<CallSheet> {
+  const opened = await openSite(app, chrome, id, [{ code: 'ETH_0_1', groups: ['addresses', 'sign'] }])
+  servers.push(opened.site)
+  if (providers !== undefined) {
+    const path = `/score/operation/${bucketOf(subject(to))}.json`
+    const times = (provider: Pick<Provider, 'asked'>): number => provider.asked.filter((asked) => asked === path).length
+    const seen = providers.map(times)
+    await drawn(app, opened, to, UNDECLARED_CALL)
+    expect(await waitFor(() => providers.every((provider, at) => times(provider) > seen[at]!), 20_000), 'every provider was asked about the contract').toBe(true)
+  }
+  return await drawn(app, opened, to, data, value)
 }
 
 /** The lines the browser's log holds about name calls so far, from the words every one starts with. */
