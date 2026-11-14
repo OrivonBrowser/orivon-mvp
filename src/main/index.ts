@@ -106,9 +106,9 @@ import { diagnostics as runningDiagnostics, recordFatal as recordFatalCrash, set
 import { setWebsiteLookup } from './diagnostics/prompt-api-hook.js'
 import { attachX11Vulkan, startX11Vulkan, x11VulkanStartAborted, x11VulkanWindowPainted, x11VulkanWindowShown } from './graphics/x11-vulkan-runner.js'
 
-// Do not add `ozone-platform: x11` here without solving its GPU crash on
-// this machine first -- the window-visibility bug it was chasing is really
-// window.ts's `showOnce` (README.md, Design notes).
+// Do not add `ozone-platform: x11` here: the GPU process crashes under
+// XWayland. A window that never appears is `shell/window-frame.ts`'s
+// `showOnce` (README.md, Design notes).
 
 // Before any subsystem or hook exists (startup/fetch-stack.ts says why).
 loadFetchStack()
