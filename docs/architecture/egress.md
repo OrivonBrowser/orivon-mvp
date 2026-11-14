@@ -219,7 +219,7 @@ HTTPS-only upgrade leaves these names alone, and no certificate exists to refuse
   answers a proxy for the ordinary addresses, the mirror looks where Chromium would: on Windows the DHCP answer (option 252, read from
   `reg query` of each interface's `DhcpInterfaceOptions`), then `http://wpad.<domain>/wpad.dat` under the DNS domain of the computer,
   `Domain` and `DhcpDomain` of the `Tcpip\Parameters` key and their parents down to two labels; on macOS and Linux `wpad` under each search
-  domain of `scutil --dns` or `/etc/resolv.conf`. `pac-fetch.ts` fetches the first address that answers, direct, from the computer's own
+  domain of `scutil --dns`, `LOCALDOMAIN` or `/etc/resolv.conf`. `pac-fetch.ts` fetches the first address that answers, direct, from the computer's own
   network and DNS, as Chromium's own search does, and the lookups are the computer's. An address whose host the router sends to the integration
   path (any name the verifier serves, or every ordinary name when `*` is above the engine) is skipped before it is fetched, so a name of the
   integration path never reaches the computer's DNS through this search. `reg.exe` and `scutil` are started with no shell for three seconds at

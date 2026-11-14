@@ -1,6 +1,20 @@
 import { describe, expect, it } from 'vitest'
-import { parseResolvConf, parseScutilDns } from '../read-wpad-dns.js'
+import { parseLocalDomain, parseResolvConf, parseScutilDns } from '../read-wpad-dns.js'
 import { RESOLV_CONF_STUB, SCUTIL_DNS_BARE, SCUTIL_DNS_JOINED, SCUTIL_DNS_VPN } from './wpad-output.test-helpers.js'
+
+describe('the search domains of LOCALDOMAIN', () => {
+  it('are the words it holds, in order, with the root and every entry past the sixth left out', () => {
+    expect(parseLocalDomain('corp.example.com')).toEqual(['corp.example.com'])
+    expect(parseLocalDomain(' a.test\tb.test  . c.test ')).toEqual(['a.test', 'b.test', 'c.test'])
+    expect(parseLocalDomain('a.test b.test c.test d.test e.test f.test g.test')).toEqual(['a.test', 'b.test', 'c.test', 'd.test', 'e.test', 'f.test'])
+  })
+
+  it('are none where it is not set or names nothing', () => {
+    expect(parseLocalDomain(undefined)).toEqual([])
+    expect(parseLocalDomain('')).toEqual([])
+    expect(parseLocalDomain(' . ')).toEqual([])
+  })
+})
 
 describe('the search domains of resolv.conf', () => {
   it('are the one the stub of systemd-resolved lists', () => {

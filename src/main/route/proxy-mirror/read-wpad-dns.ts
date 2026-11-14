@@ -1,8 +1,13 @@
-// The DNS search domains of a computer, as the two places other than the registry print them: `resolv.conf` and `scutil --dns`. The
-// operating system's resolver applies them to the one-label name `wpad`. Only the domains are read. Pure.
+// The DNS search domains of a computer, as the places other than the registry print them: `resolv.conf`, the `LOCALDOMAIN` variable and `scutil --dns`.
+// The operating system's resolver applies them to the one-label name `wpad`. Only the domains are read. Pure.
 
 /** The resolver reads at most this many search domains. */
 const MOST_DOMAINS = 6
+
+/** The search domains of the `LOCALDOMAIN` variable, whose whitespace-separated names the resolver of the C library takes in place of everything `resolv.conf` says. */
+export function parseLocalDomain (value: string | undefined): string[] {
+  return (value ?? '').split(/\s+/).filter((word) => word !== '' && word !== '.').slice(0, MOST_DOMAINS)
+}
 
 /** The search domains of `resolv.conf`: the entries of the last `search` or `domain` line, which override each other, as the resolver takes them. */
 export function parseResolvConf (text: string): string[] {

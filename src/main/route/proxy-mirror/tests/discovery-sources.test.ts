@@ -86,17 +86,25 @@ describe('on Linux, where a proxy script is looked for', () => {
   it('is wpad under each search domain of /etc/resolv.conf, with no parent tried', async () => {
     const paths: string[] = []
     const read = async (path: string): Promise<string | undefined> => { paths.push(path); return RESOLV_CONF_STUB.replace('search corp.example.com', 'search dept.corp.example.com lab.example.net') }
-    expect(await wpadSource('linux', { read })()).toEqual(['http://wpad.dept.corp.example.com/wpad.dat', 'http://wpad.lab.example.net/wpad.dat'])
+    expect(await wpadSource('linux', { read, environment: {} })()).toEqual(['http://wpad.dept.corp.example.com/wpad.dat', 'http://wpad.lab.example.net/wpad.dat'])
     expect(paths).toEqual(['/etc/resolv.conf'])
   })
 
+  it('is wpad under the domains of LOCALDOMAIN instead, which the resolver takes in place of the file, when it names some', async () => {
+    const paths: string[] = []
+    const read = async (path: string): Promise<string | undefined> => { paths.push(path); return 'search corp.example.com\n' }
+    expect(await wpadSource('linux', { read, environment: { LOCALDOMAIN: 'lab.example.net dept.example.net' } })()).toEqual(['http://wpad.lab.example.net/wpad.dat', 'http://wpad.dept.example.net/wpad.dat'])
+    expect(paths).toEqual([])
+    expect(await wpadSource('linux', { read, environment: { LOCALDOMAIN: ' ' } })()).toEqual(['http://wpad.corp.example.com/wpad.dat'])
+  })
+
   it('is none where the file is not there, cannot be read, or names no domain', async () => {
-    expect(await wpadSource('linux', { read: async () => undefined })()).toEqual([])
-    expect(await wpadSource('linux', { read: async () => { throw new Error('too large') } })()).toEqual([])
-    expect(await wpadSource('linux', { read: async () => 'nameserver 10.0.0.1\n' })()).toEqual([])
+    expect(await wpadSource('linux', { read: async () => undefined, environment: {} })()).toEqual([])
+    expect(await wpadSource('linux', { read: async () => { throw new Error('too large') }, environment: {} })()).toEqual([])
+    expect(await wpadSource('linux', { read: async () => 'nameserver 10.0.0.1\n', environment: {} })()).toEqual([])
   })
 
   it('is read from resolv.conf on any other system that is not Windows or macOS', async () => {
-    expect(await wpadSource('freebsd', { read: async () => 'domain corp.example.com\n' })()).toEqual(['http://wpad.corp.example.com/wpad.dat'])
+    expect(await wpadSource('freebsd', { read: async () => 'domain corp.example.com\n', environment: {} })()).toEqual(['http://wpad.corp.example.com/wpad.dat'])
   })
 })

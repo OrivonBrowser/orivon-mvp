@@ -1,8 +1,8 @@
 // Reads what the computer says about where a proxy script is found automatically, and turns it into the addresses to try (`wpad-candidates.ts`):
-// the DHCP options and DNS domain in the Windows registry, `scutil --dns` on macOS, `/etc/resolv.conf` elsewhere. Tied to the operating system:
+// the DHCP options and DNS domain in the Windows registry, `scutil --dns` on macOS, `LOCALDOMAIN` or `/etc/resolv.conf` elsewhere. Tied to the operating system:
 // it starts `reg.exe` and `scutil` (`execFile`, no shell) and opens a file. A read that fails gives nothing, since a search is a guess.
 
-import { parseResolvConf, parseScutilDns } from './read-wpad-dns.js'
+import { parseLocalDomain, parseResolvConf, parseScutilDns } from './read-wpad-dns.js'
 import { dhcpScriptAddresses, registryText } from './read-wpad-windows.js'
 import { nodeFileSystem } from './read-kde-files.js'
 import { registryQuery, regExe, runCommand } from './run-readers.js'
@@ -17,6 +17,8 @@ export interface WpadIo {
   /** The text of the file, or undefined where it is not there; may reject. */
   readonly read?: (path: string) => Promise<string | undefined>
   readonly systemRoot?: string | undefined
+  /** Where `LOCALDOMAIN` is read; the process's own environment by default. */
+  readonly environment?: Readonly<Record<string, string | undefined>>
 }
 
 const TCPIP = 'HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters'
@@ -41,5 +43,9 @@ export function wpadSource (platform: string, io: WpadIo = {}): WpadSource {
   if (platform === 'darwin') {
     return async () => wpadCandidates({ dhcp: [], domains: parseScutilDns(await run('/usr/sbin/scutil', ['--dns']).catch(() => '')), devolve: false })
   }
-  return async () => wpadCandidates({ dhcp: [], domains: parseResolvConf(await read('/etc/resolv.conf').catch(() => undefined) ?? ''), devolve: false })
+  return async () => {
+    const own = parseLocalDomain((io.environment ?? process.env)['LOCALDOMAIN'])
+    const domains = own.length > 0 ? own : parseResolvConf(await read('/etc/resolv.conf').catch(() => undefined) ?? '')
+    return wpadCandidates({ dhcp: [], domains, devolve: false })
+  }
 }

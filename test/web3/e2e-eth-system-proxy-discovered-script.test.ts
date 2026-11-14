@@ -2,10 +2,10 @@
 // `wpad`: Chromium finds it by itself, and Orivon finds the same script in the way Chromium would (`wpad` under the computer's DNS search
 // domain) and copies it, so a name the verifier serves reaches the verifier while every ordinary site takes the answer the script gives. The
 // script goes to one proxy for every host, so the copy agrees with Chromium's own answer. `--host-resolver-rules` serves `wpad` and
-// `wpad.<domain>` from a server of the test's own, since a test cannot hold port 80 or the network's DNS.
+// `wpad.<domain>` from a server of the test's own, since a test cannot hold port 80 or the network's DNS, and `LOCALDOMAIN` names the domain.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-system-proxy-discovered-script.test.ts
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
@@ -19,19 +19,8 @@ import type { LoggingProxy, Running, ScriptServer } from './system-proxy-support
 const LINUX = process.platform === 'linux'
 const SETUP_TIMEOUT_MS = 300_000
 
-/** The DNS search domain this computer's resolver applies to a name of one label, which is where Orivon looks for `wpad` on Linux; undefined where it has none. */
-function searchDomain (): string | undefined {
-  let found: string | undefined
-  try {
-    for (const line of readFileSync('/etc/resolv.conf', 'utf8').split('\n')) found = /^(?:search|domain)[ \t]+(\S+)/.exec(line)?.[1] ?? found
-  } catch {
-    return undefined
-  }
-  const domain = found?.toLowerCase().replace(/\.+$/, '')
-  return domain !== undefined && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/.test(domain) ? domain : undefined
-}
-
-const DOMAIN = searchDomain()
+/** The DNS search domain of this computer, given through `LOCALDOMAIN`, which the resolver takes in place of `/etc/resolv.conf`: a test cannot rewrite that file, and a runner's own differs. */
+const DOMAIN = 'discovery.test'
 
 /** The same answer to every question, so the copy agrees with Chromium's own session. */
 const script = (port: number): string => `function FindProxyForURL(url, host) { return "PROXY 127.0.0.1:${String(port)}" }`
@@ -50,7 +39,7 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-describe.skipIf(!LINUX || DOMAIN === undefined)('a computer that finds its own proxy script', () => {
+describe.skipIf(!LINUX)('a computer that finds its own proxy script', () => {
   let proxy: LoggingProxy
   let scripts: ScriptServer
   let running: Running
@@ -67,8 +56,8 @@ describe.skipIf(!LINUX || DOMAIN === undefined)('a computer that finds its own p
     scripts = await startScriptServer()
     scripts.serve(script(proxy.port))
     const served = new URL(scripts.url).port
-    const rules = `--host-resolver-rules=MAP wpad 127.0.0.1:${served}, MAP wpad.${DOMAIN ?? ''} 127.0.0.1:${served}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`
-    running = await launchShellOn(gateway, gnomeDetectProxy(mkdtempSync(join(scratch, 'desktop-'))).env, undefined, rules)
+    const rules = `--host-resolver-rules=MAP wpad 127.0.0.1:${served}, MAP wpad.${DOMAIN} 127.0.0.1:${served}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`
+    running = await launchShellOn(gateway, { ...gnomeDetectProxy(mkdtempSync(join(scratch, 'desktop-'))).env, LOCALDOMAIN: DOMAIN }, undefined, rules)
     const { app, chrome } = running
     const copied = await waitFor(() => mainOutput(app).includes('system proxy: copied (gnome, detect, copied)'), 90_000)
     if (!copied) throw new Error('the mirror never copied the script the computer found')
