@@ -2,7 +2,8 @@
 // asks for, answers a bare site the person let use the code through the real question. The answer is an account of the coin asked in its canonical text, credited to the
 // resolver's row and never proven whatever the resolver wrote; a coin Orivon cannot check an account of is refused before the resolver is asked; a name the resolver does not hold and a coin it does not hold
 // answer null; a name of a namespace nothing serves is unavailable; a value the resolver holds that is no account of the coin is invalid. Each refusal is counted in the report by the code and the function,
-// never by the name or the account.
+// never by the name or the account. With two resolvers of one ending, the first decides where a name is paid even when it cannot answer: a first resolver the person turned off is skipped
+// and the second answers, but once Orivon turns it off from its revocation list a site's payTo ends unavailable and the second is never asked, while a name lookup still reaches the second.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-names-pay-to.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -12,7 +13,11 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { visit } from '../support/qa-helpers.js'
+import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { openIntegrations } from '../support/integrations-page-support.js'
+import { startServer, visit } from '../support/qa-helpers.js'
+import type { FixtureServer } from '../support/qa-helpers.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -104,6 +109,7 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
       const lines = row?.detail.split('\n') ?? []
       check(`the question asks for the code and says what the group is for (${JSON.stringify(row)})`, row?.tag === 'NAMES_PAY_0_1' && row.words === 'Find which account names such as alice.eth are paid to' && row.on, JSON.stringify(row))
       check(`it names the installed resolver for the ending it serves (${JSON.stringify(lines)})`, lines.some((line) => line.startsWith('Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Connection ')))
+      check(`and says that only the first resolver of an ending answers, even when it is down (${JSON.stringify(lines)})`, lines.includes("A name's ending picks who answers it, and only the first resolver of an ending answers, even when it is down."))
       check(`and says what it learns, the coin included (${JSON.stringify(lines)})`, lines.includes('What it learns: the names the site asks about and the coin it asks for'))
       const fit = await panelFits(question)
       check('the question sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
@@ -151,6 +157,120 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
       check('no question and no native dialog beyond the ones answered', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
       await closeElectronApp(app)
     } finally {
+      await site.close()
+      await rig.close()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+const FIRST_SITE = 'fixturens-first.eth'
+const SECOND_SITE = 'fixturens-second.eth'
+const SECOND_LOWER = '0x5aaeb6053f3e94c9b9a09f33669435e7ef1beaed'
+const SECOND_CHECKSUMMED = '0x5aAeb6053F3E94C9b9A09f33669435E7Ef1BeAed'
+const REASON = 'It sent the names a person typed to a third party.'
+
+const listAt = (issuedMs: number, entries: unknown[] = []): string =>
+  JSON.stringify({ format: REVOCATION_FORMAT, issued: new Date(Math.floor(issuedMs / 1000) * 1000).toISOString(), entries })
+
+/** A revocation list served on this computer; the body is swapped between two of the browser's asks. */
+async function serveList (initial: string): Promise<FixtureServer & { body: string, readonly address: string }> {
+  const state = { body: initial }
+  const server = await startServer((req, res) => {
+    if (req.url !== '/revocations.json') {
+      res.writeHead(404).end()
+      return
+    }
+    res.writeHead(200, { 'content-type': 'application/json' }).end(state.body)
+  })
+  return { ...server, address: `${server.origin}/revocations.json`, get body () { return state.body }, set body (value: string) { state.body = value } }
+}
+
+/** Asks the Integrations page for `command`, as the switch of a row does. */
+async function askIntegrations (app: ElectronApplication, command: object): Promise<unknown> {
+  const page = await openIntegrations(app, findChrome(app))
+  return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
+}
+
+/** Adds the resolver offered at `site` the way a person does from a site: the install question, then the restart question answered Later. */
+async function addResolver (app: ElectronApplication, site: string, count: number): Promise<void> {
+  await app.evaluate((_, url) => {
+    (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
+  }, `https://${site}/`)
+  const asking = await waitQuestion(app, 90_000)
+  await asking.waitForSelector('.q:not(.arming)')
+  await answerQuestion(app, 'Add to browser')
+  const restart = await waitQuestion(app, 90_000)
+  await restart.waitForSelector('.q:not(.arming)')
+  await answerQuestion(app, 'Later')
+  expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: unknown[] } }).__orivonDevIntegrationInstall.outcomes.length)) === count, 90_000)).toBe(true)
+}
+
+it('[app:names-pay-to-ends-at-a-stopped-first-resolver] when Orivon turns off the first resolver of an ending, a site\'s payTo ends unavailable and the second resolver is never asked, while a name lookup still reaches the second; a first resolver the person turned off is skipped', async () => {
+  await runPhase('names-pay-to-first-resolver', async (check) => {
+    const resolverFiles = async (title: string, account: string) => await withDeclaredTree(fixturensResolverFiles({
+      title,
+      codes: ['NAMES_0_1', 'NAMES_PAY_0_1'],
+      accounts: { 'shop.fixturens': { 60: account } }
+    }))
+    const rig = await startRig({ first: await resolverFiles('First names', LOWER), second: await resolverFiles('Second names', SECOND_LOWER) }, {})
+    const site = await startAppServer()
+    const list = await serveList(listAt(Date.now()))
+    const names = { [FIRST_SITE]: 'first', [SECOND_SITE]: 'second' }
+    const FIRST_ROW = { id: `https://${FIRST_SITE}#fixturens`, key: '.fixturens' }
+    try {
+      let app = await launchPhase(rig, { names, env: { ORIVON_TEST_REVOCATIONS_URL: list.address } })
+      await stubNativeDialogs(app)
+      const profile = profileOf(app)
+      await addResolver(app, FIRST_SITE, 1)
+      await addResolver(app, SECOND_SITE, 2)
+      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
+
+      app = await launchPhase(rig, { names, reuse: profile, env: { ORIVON_TEST_REVOCATIONS_URL: list.address } })
+      await stubNativeDialogs(app)
+      const chrome = findChrome(app)
+      await registerBareSite(app, site.origin, 'names-pay-to-first-resolver')
+      const asker = await visit(app, chrome, `${site.origin}/`)
+      const asked = askUseTracked(site, asker, ['NAMES_0_1', 'NAMES_PAY_0_1'])
+      const question = await waitQuestion(app)
+      await question.waitForSelector('.q:not(.arming)')
+      await answerQuestion(app, 'Allow on this site')
+      const outcome = await asked.outcome
+      check(`the site holds both codes (${JSON.stringify(outcome)})`, 'handles' in outcome && outcome.handles.length === 2 && outcome.handles.every((handle) => handle !== null))
+
+      const askedBy = async (id: string): Promise<Asked[]> => await seam<Asked[]>(app, 'call', integrationPrincipal(`https://${id}`, 'fixturens') ?? '', 'askedPayments')
+      const payTo = async () => await callCode(site, asker, 'NAMES_PAY_0_1', 'payTo', ['shop.fixturens', 60])
+      const answered = (result: Awaited<ReturnType<typeof payTo>>): unknown => 'value' in result ? result.value : result
+      const stateOfFirst = (): string | undefined => readInstalledEntries(profile).find((entry) => entry.id === FIRST_ROW.id)?.state
+
+      const both = await payTo()
+      check(`with both resolvers working the first answers, as its row and unproven (${JSON.stringify(both)})`, JSON.stringify(answered(both)) === JSON.stringify({ recipient: CHECKSUMMED, provenance: { by: 'First names', proven: false } }))
+      check('and the second was not asked', JSON.stringify(await askedBy(SECOND_SITE)) === '[]')
+
+      check('the person turns the first off', JSON.stringify(await askIntegrations(app, { type: 'setState', ...FIRST_ROW, state: 'off' })) === JSON.stringify({ ok: true }))
+      const skipped = await payTo()
+      check(`a first resolver the person turned off is skipped, and the second answers (${JSON.stringify(skipped)})`, JSON.stringify(answered(skipped)) === JSON.stringify({ recipient: SECOND_CHECKSUMMED, provenance: { by: 'Second names', proven: false } }))
+      check('the person turns the first on again', JSON.stringify(await askIntegrations(app, { type: 'setState', ...FIRST_ROW, state: 'on' })) === JSON.stringify({ ok: true }))
+      const back = await payTo()
+      check(`and the first answers again (${JSON.stringify(back)})`, JSON.stringify(answered(back)) === JSON.stringify({ recipient: CHECKSUMMED, provenance: { by: 'First names', proven: false } }))
+      const askedOfSecond = (await askedBy(SECOND_SITE)).length
+      check(`the second has been asked once, for the call it answered (${askedOfSecond})`, askedOfSecond === 1)
+
+      list.body = listAt(Date.now() + 60_000, [{ kind: 'origin', value: `https://${FIRST_SITE}`, reason: REASON }])
+      check('Orivon turns the first off from a newer list while the browser runs', await waitFor(() => stateOfFirst() === 'off', 30_000))
+      const stopped = await payTo()
+      check(`payTo then ends unavailable (${JSON.stringify(stopped)})`, 'error' in stopped && stopped.error === 'unavailable')
+      check(`and the second resolver was not asked again (${JSON.stringify(await askedBy(SECOND_SITE))})`, (await askedBy(SECOND_SITE)).length === askedOfSecond)
+      const lookup = await callCode(site, asker, 'NAMES_0_1', 'resolve', ['shop.fixturens'])
+      check(`while a name lookup still reaches the second resolver (${JSON.stringify(lookup)})`, 'value' in lookup && JSON.stringify((lookup.value as { provenance?: unknown }).provenance) === JSON.stringify({ by: 'Second names', proven: false }))
+
+      const notes = await standardsNotes(app, chrome, 2)
+      const counted = Object.fromEntries(notes.map((note) => [note.code ?? '', note.count]))
+      check(`the report counts the call that ended at the first resolver, by code and function (${JSON.stringify(notes)})`, counted['first-cannot-answer'] === 1 && counted['sole-answerer'] === 1)
+      check('and names neither a name, an account nor a resolver', !/fixturens|0x[0-9a-f]{6}|First names|Second names/i.test(JSON.stringify(notes.map((note) => note.summary))))
+      check('no question and no native dialog beyond the ones answered', await questionGone(app) && (await noNativeDialogs(app)).length === 0)
+      await closeElectronApp(app)
+    } finally {
+      await list.close()
       await site.close()
       await rig.close()
     }

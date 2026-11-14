@@ -309,7 +309,7 @@ rated" otherwise).
   chain is, its deadline and a signal: never the site, whom the chain serves or the code the page asked for.
   A function a standard says is answered by one provider alone (`NAMES_PAY_0_1.payTo`) goes to the first provider of its key and
   no other: that provider's failure, timeout or an outcome that says not to ask it ends the call as `'unavailable'` or `'timeout'`,
-  and `orivon://report` counts the call that ended there.
+  and `orivon://report` counts the call that ended there. A row of the person's list that cannot answer, because it is revoked, passed over for failing, asking, stopped or without a provider, is that first provider all the same: a stand-in answers `'unavailable'` in its place, and only a row the person turned off is skipped.
 - **Keys.** For a keyed module the router reads the routing key of the call: the namespace of a name is its last
   label in lower case with a dot before it (`.eth`), a record type is itself. Only providers that declare that key are asked; a provider with
   no declared keys serves every key.
