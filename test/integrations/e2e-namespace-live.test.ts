@@ -5,7 +5,7 @@
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-namespace-live.test.ts
 import { afterAll, expect, it } from 'vitest'
-import type { ElectronApplication } from 'playwright'
+import type { ElectronApplication, Page } from 'playwright'
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { sheetOnceShown } from './resolver-install-support.js'
@@ -72,7 +72,7 @@ it('[app:integration-namespace-live] a resolver for a namespace of its own is in
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       const shownText = async (): Promise<string> => {
-        const [view] = tabViews(app, chrome)
+        const view = tabViews(app, chrome).filter((candidate: Page) => candidate.url().startsWith(`https://${NAME}`)).at(-1)
         return view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText)
       }
       const opensAs = async (title: string, address: string): Promise<boolean> => {
@@ -110,7 +110,7 @@ it('[app:integration-namespace-live] a resolver for a namespace of its own is in
       check('the row is switched off', await switchRow(app, 'off'))
       check('a name under the namespace is answered "Nothing here" at once', await opensAs('Nothing here', `https://${NAME}/`))
       // The name loaded, so the address bar writes it by where its content lives: the page and the key's heading write it the same way.
-      const [gone] = tabViews(app, chrome)
+      const gone = tabViews(app, chrome).filter((candidate: Page) => candidate.url().startsWith(`https://${NAME}`)).at(-1)
       const onPage = gone === undefined ? '' : await evaluateRetrying(gone, () => document.querySelector('code')?.textContent ?? '')
       const inBar = await evaluateRetrying(chrome, () => (document.querySelector('#address') as HTMLInputElement | null)?.value ?? '')
       const key = await openSiteInfo(app, chrome)

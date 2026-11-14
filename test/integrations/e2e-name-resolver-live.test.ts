@@ -155,9 +155,9 @@ async function carriedBy (app: ElectronApplication, computer: Computer, answered
   return own !== undefined && Number(own) !== behind.proxy.port && Number(own) !== behind.socks?.port
 }
 
-/** The text of the page the tab in front shows, or an empty string while there is none. */
-async function tabText (app: ElectronApplication, chrome: Page): Promise<string> {
-  const [view] = tabViews(app, chrome)
+/** The text of the newest page whose address starts with `address`, or an empty string while there is none: the tabs opened before it and the resolver's own page are not read. */
+async function tabText (app: ElectronApplication, chrome: Page, address: string): Promise<string> {
+  const view = tabViews(app, chrome).filter((candidate: Page) => candidate.url().startsWith(address)).at(-1)
   return view === undefined ? '' : await evaluateRetrying(view, () => document.body.innerText).catch(() => '')
 }
 
@@ -242,7 +242,7 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
 
         // A host under the protocols' own suffix goes to the verifier by the same road: it is answered by it, never looked up or sent out.
         const orivon = await visitFresh(app, chrome, 'https://nothing.orivon/', NO_PAGE)
-        const orivonSaid = await waitFor(async () => (await tabText(app, chrome)).includes(VERIFIER_ANSWER), 20_000)
+        const orivonSaid = await waitFor(async () => (await tabText(app, chrome, 'https://nothing.orivon')).includes(VERIFIER_ANSWER), 20_000)
         check(`a host under .orivon reaches the verifier, which says no integration serves that scheme (${JSON.stringify(orivon)})`, orivonSaid)
         check(`and the computer's side never heard of it (${JSON.stringify(behind.heard('orivon'))})`, behind.heard('orivon').length === 0)
 
