@@ -1,10 +1,10 @@
 // What a tunnel front does with a host on the integration path: the integration opener, over the tunnel the front's origin goes through.
 // An address the name chain gave is dialled through the tunnel by address, and a name the person's order sent to the engine is handed to
-// the tunnel as a name, which resolves it on its far side (ADR-0084), so nothing here looks a name up on this computer; a far side that finds no such name
-// ends the name in the verifier's "Nothing here", never in a tunnel error. Electron-free.
+// the tunnel as a name, which resolves it on its far side (ADR-0084), so nothing here looks a name up on this computer; a far side that says there is no such name
+// ends the name in the verifier's "Nothing here", and any other failure to reach it in the tunnel's own 502. Electron-free.
 
 import type { Socket } from 'node:net'
-import { routeAnswered } from '../../broker/route/socks5.js'
+import { proxyReplyOf, SOCKS5_REPLY } from '../../broker/route/socks5.js'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import { createAskLimit } from './ask-limit.js'
 import { RelayRefusal } from './name-relay/relay-failures.js'
@@ -43,12 +43,13 @@ export function createTunnelIntegration (shared: IntegrationShared, counts: Fron
       asks,
       clientWaitMs: CHROMIUM_CONNECT_WAIT_MS,
       dialAddress: async (dialled, address) => await through(address, dialled),
-      // The tunnel's far side answered that it carries no stream to the name: the name has no address there, so the verifier words it ("Nothing here"), as it does with the engine off.
+      // Only "host unreachable", the reply for a lookup that found no such name, is the verifier's to word as "Nothing here"; a refusal by the destination, a timeout, a rule and a circuit fault
+      // are failures to reach a name that may exist, so they end in the tunnel's 502 with nothing recorded. A Tor proxy gives it for any failed lookup: see README.md's `engine` answer.
       dialEngine: async (dialled) => {
         try {
           return await through(dialled.host, dialled)
         } catch (error) {
-          throw routeAnswered(error) ? new RelayRefusal('not-found') : error
+          throw proxyReplyOf(error) === SOCKS5_REPLY.HostUnreachable ? new RelayRefusal('not-found') : error
         }
       }
     })
