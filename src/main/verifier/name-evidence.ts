@@ -5,13 +5,13 @@
 
 import type { ContentAddress } from '../../broker/policy/pin.js'
 import { pointerChainVerdict } from '../../protocols/resolution/pointer-chain.js'
-import { isContractIdentity } from '../../protocols/resolution/contract-identity.js'
+import { isContractIdentity, isContractSpelling } from '../../protocols/resolution/contract-identity.js'
 import { shortDnslinkValue } from '../../protocols/resolution/pointer-text.js'
 import { loadedUnderOf, unprovenFirstHop } from '../../protocols/resolution/loaded-under.js'
 import { HELIOS, rootId } from '../../protocols/resolution/records.js'
 import { recordTypeOf } from '../../protocols/resolution/walk.js'
 import type { AnsweredBy, ContentPointer, PointerStep, Provenance, RecordType, SourceFailure } from '../../protocols/resolution/records.js'
-import { CHECK_WORDS, rowNameOf } from '../../protocols/resolution/load-order.js'
+import { CHECK_WORDS, ROW_SCHEME, rowNameOf } from '../../protocols/resolution/load-order.js'
 import type { InstalledRows } from '../../protocols/resolution/load-order.js'
 import { RECORD_KEYS } from '../../protocols/ens/record-keys.js'
 import type { ContentEvidence } from '../../trust/website-level.js'
@@ -175,16 +175,18 @@ function refusedReport (provenance: SiteProvenance): string | undefined {
 }
 
 /**
- * A contract a name's `web3` record names, read by the integration that serves web3:// addresses: the page is known by the contract's address, as the page of
- * that address is, whichever name opened it. No hash covers the bytes, so the integration's own rating is what vouches for them.
+ * A contract a name's `web3` record names, read by the integration that serves web3:// addresses: the page is filed under the subject that integration's own page of the
+ * same contract has (`protocol-evidence.ts`), its address in the spelling the integration gave, so both origins share one judgment. No hash covers the bytes, so the
+ * integration's own rating is what vouches for them. Nothing is filed for a mount that did not say which contract it read, or read another than the record names.
  */
 function contractEvidence (provenance: SiteProvenance): ContentEvidence | undefined {
   const first = provenance.pointers[0]
   const via = provenance.servedFrom?.via
   if (first?.step !== 'contenthash' || first.pointer.kind !== 'web3' || via === undefined) return undefined
   const identity = provenance.root !== undefined && 'identity' in provenance.root ? provenance.root.identity : undefined
-  if (identity !== undefined && !isContractIdentity(identity, first.pointer.address)) return undefined
-  return { source: 'live', address: `web3://${first.pointer.address.toLowerCase()}`, integration: via.name, ...(identity === undefined ? {} : { identity }) }
+  const { address, chain } = first.pointer
+  if (via.spelling === undefined || !isContractSpelling(via.spelling, address, chain) || identity === undefined || !isContractIdentity(identity, address)) return undefined
+  return { source: 'live', address: `${ROW_SCHEME.web3}://${via.spelling}`, integration: via.name, identity }
 }
 
 /**

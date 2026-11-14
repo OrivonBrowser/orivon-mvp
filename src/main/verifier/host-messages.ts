@@ -67,6 +67,9 @@ function isContentRoot (value: unknown): value is ContentRoot | ContentIdentity 
 }
 
 /** The name of the installed source that said it followed a hop: absent, or a short string the person can be shown. */
+/** The longest spelling of a contract's address an integration may give: the address, a colon and a chain label. */
+const MAX_ADDRESS_SPELLING = 80
+
 const isViaSource = (value: unknown): boolean => value === undefined || (isShortString(value, MAX_SOURCE_NAME) && !UNSHOWABLE.test(value))
 
 function isPointerStep (value: unknown): value is PointerStep {
@@ -115,7 +118,7 @@ function isServedFrom (value: unknown): value is ServedFrom {
   if (value['source'] !== undefined && !isShortString(value['source'], MAX_SOURCE_ID)) return false
   if (value['record'] !== undefined && !isRecordType(value['record'])) return false
   if (value['checks'] !== undefined && !SOURCE_CHECKS.has(value['checks'])) return false
-  if (value['via'] !== undefined && !isSiteSource(value['via'])) return false
+  if (value['via'] !== undefined && !isServedVia(value['via'])) return false
   const failed = value['failed']
   return failed === undefined || (Array.isArray(failed) && failed.length <= MAX_SOURCE_FAILURES && failed.every(isSourceFailure))
 }
@@ -138,6 +141,11 @@ function isCrossCheckReport (value: unknown): value is CrossCheckReport {
 function isSiteSource (value: unknown): boolean {
   return isRecord(value) && isShortString(value['id'], MAX_SOURCE_ID) &&
     isShortString(value['name'], MAX_SOURCE_NAME) && !UNSHOWABLE.test(value['name'])
+}
+
+/** The integration a row read through, and the spelling it gave the address it read, which is bounded as an address is. */
+function isServedVia (value: unknown): boolean {
+  return isSiteSource(value) && isRecord(value) && (value['spelling'] === undefined || isShortString(value['spelling'], MAX_ADDRESS_SPELLING))
 }
 
 function isSiteProvenance (value: unknown): value is SiteProvenance {

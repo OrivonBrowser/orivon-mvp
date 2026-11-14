@@ -1,11 +1,12 @@
 // The Web3 row of the load order: a name whose record is a contract (`web3`) is read by the integration that serves `web3://` addresses, called with the
 // record's own authority, and its page is served at the name's own origin. The name is not looked up again: the walk proved the record, so the integration is
-// asked about the contract and nothing else. Nothing here knows whether the integration is built in or installed.
+// asked about the contract and nothing else. The bytes are the integration's word, so the row serves only a read that names the record's own contract, twice:
+// in the spelling it gives the address and in the identity of the mount. Nothing here knows whether the integration is built in or installed.
 
 import type { SchemeClaim } from '../scheme-claims.js'
 import { firstStep } from '../resolution/pointer-chain.js'
 import type { DataGatherer, MountedSite } from '../resolution/providers.js'
-import { isContractIdentity } from '../resolution/contract-identity.js'
+import { isContractIdentity, isContractSpelling, MAINNET_CHAIN } from '../resolution/contract-identity.js'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import { integrationLabel } from '../scheme-claims.js'
@@ -38,9 +39,9 @@ function contractOf (records: readonly NameRecord[]): Contract | undefined {
   return undefined
 }
 
-/** The integration's own words for an address it will not read, as the error of a record this build cannot load: another chain is not a failure of the contract. */
-function refusedAs (error: unknown): unknown {
-  return error instanceof ResolutionError && error.failure === 'invalid-name' ? new ResolutionError('unsupported', error.said ?? error.message, false, error.said) : error
+/** The integration's own words for an address it will not read, given as the integration's under its name, as the error of a record this build cannot load: another chain is not a failure of the contract. */
+function saidBy (error: unknown, label: string): unknown {
+  return error instanceof ResolutionError && error.failure === 'invalid-name' ? new ResolutionError('unsupported', `${label} says: ${error.said ?? error.message}`) : error
 }
 
 /** The reads of a host with no integration bound to them yet: no claim, so the row says no integration is on. */
@@ -61,15 +62,17 @@ export function createWeb3Gatherer (reads: () => Web3Reads): DataGatherer {
       const via = reads()
       const claim = via.claimOf(WEB3_SCHEME)
       if (claim === undefined) throw new NoIntegrationNow(WEB3_SCHEME)
-      hints?.report?.(`Asking ${integrationLabel(claim.by)} to read the contract`)
-      // The chain goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told.
-      const spelled = await via.canonical(WEB3_SCHEME, `${address}:${chain}`, signal, undefined, partition).catch((error: unknown) => { throw refusedAs(error) })
+      const label = integrationLabel(claim.by)
+      hints?.report?.(`Asking ${label} to read the contract`)
+      // The chain goes as the record wrote it: the integration says which it reads, and its refusal is what the person is told, under its name.
+      const spelled = await via.canonical(WEB3_SCHEME, `${address}:${chain}`, signal, undefined, partition).catch((error: unknown) => { throw saidBy(error, label) })
+      if (!isContractSpelling(spelled, address, chain)) throw new ResolutionError('unverifiable', `${label} named a contract other than the one ${name} names`, true)
+      if (chain !== MAINNET_CHAIN) throw new ResolutionError('unsupported', `this build opens only contracts on Ethereum mainnet, and ${name} names one on ${chain}`)
       const site = await via.mount(WEB3_SCHEME, spelled, partition, signal, undefined)
-      const root = site.root
-      if (root !== undefined && 'identity' in root && !isContractIdentity(root.identity, address)) {
-        throw new ResolutionError('unverifiable', `${integrationLabel(claim.by)} read a contract other than the one ${name} names`, true)
-      }
-      return { ...site, pointers: [firstStep(name, record)], servedFrom: { via: schemeSourceOf(claim.by) } }
+      const identity = site.root !== undefined && 'identity' in site.root ? site.root.identity : undefined
+      if (identity === undefined) throw new ResolutionError('unverifiable', `${label} did not say which contract it read`, true)
+      if (!isContractIdentity(identity, address)) throw new ResolutionError('unverifiable', `${label} read a contract other than the one ${name} names`, true)
+      return { ...site, pointers: [firstStep(name, record)], servedFrom: { via: { ...schemeSourceOf(claim.by), spelling: spelled } } }
     }
   }
 }

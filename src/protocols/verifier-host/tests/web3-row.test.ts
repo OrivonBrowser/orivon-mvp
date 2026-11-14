@@ -35,7 +35,7 @@ function reads (overrides: Partial<Web3Reads> = {}): { readonly reads: Web3Reads
     reads: {
       claimOf: (scheme) => scheme === 'web3' ? CLAIM : undefined,
       canonical: async (_scheme, written) => { seen.canonical.push(written); return written.split(':')[0] as string },
-      mount: async (_scheme, name) => { seen.mounted.push(name); return site(`eip155:1:${name}@19000000`) },
+      mount: async (_scheme, name) => { seen.mounted.push(name); return site(`eip155:1:${name.split(':')[0] as string}@19000000`) },
       ...overrides
     }
   }
@@ -62,7 +62,7 @@ describe('the Web3 row', () => {
     const { reads: made } = reads()
     const mounted = await mountOf(made)
     expect(mounted.pointers).toMatchObject([{ step: 'contenthash', name: 'x.example', record: 'web3', pointer: { kind: 'web3', address: ADDRESS, chain: 'eth' } }])
-    expect(mounted.servedFrom).toEqual({ via: { id: 'p0123456789ab', name: 'web3:// on Ethereum' } })
+    expect(mounted.servedFrom).toEqual({ via: { id: 'p0123456789ab', name: 'web3:// on Ethereum', spelling: ADDRESS } })
     expect(mounted.root).toEqual({ identity: `eip155:1:0x${'ab'.repeat(20)}@19000000` })
   })
 
@@ -105,17 +105,58 @@ describe('the Web3 row', () => {
   describe('for a chain the integration does not serve', () => {
     const REFUSAL = 'web3:// on EthStorage is not supported here. Only Ethereum mainnet is read.'
 
-    it('is refused in the integration\'s own words, as a record this build cannot load, and mounts nothing', async () => {
+    it('is refused in the integration\'s own words, said under its name and not the browser\'s, as a record this build cannot load, and mounts nothing', async () => {
       const { reads: made, seen } = reads({ canonical: async () => { throw new ResolutionError('invalid-name', 'web3:// on Ethereum refused it', false, REFUSAL) } })
       const error = await mountOf(made, [record('es-m')]).catch((caught: unknown) => caught)
-      expect(error).toMatchObject({ failure: 'unsupported', message: REFUSAL, said: REFUSAL })
+      expect(error).toMatchObject({ failure: 'unsupported', message: `web3:// on Ethereum says: ${REFUSAL}` })
+      expect((error as ResolutionError).said).toBeUndefined()
       expect(seen.mounted).toEqual([])
+    })
+
+    it('names the integration with the site it came from, when it came from one', async () => {
+      const claim: SchemeClaim = { ...CLAIM, by: { ...CLAIM.by, site: 'web3.example' } }
+      const { reads: made } = reads({ claimOf: () => claim, canonical: async () => { throw new ResolutionError('invalid-name', 'refused', false, REFUSAL) } })
+      await expect(mountOf(made, [record('es-m')])).rejects.toMatchObject({ message: `web3:// on Ethereum from web3.example says: ${REFUSAL}` })
     })
 
     it('sends the chain label as written, so the integration is the one that says which chains it reads', async () => {
       const { reads: made, seen } = reads()
-      await mountOf(made, [record('es-m')])
+      await mountOf(made, [record('es-m')]).catch(() => {})
       expect(seen.canonical).toEqual([`${ADDRESS}:es-m`])
+    })
+
+    it('is refused in this build\'s own words for a chain only Ethereum mainnet is verified on, even when the integration reads it, and mounts nothing', async () => {
+      const { reads: made, seen } = reads({ canonical: async (_scheme, written) => written })
+      const error = await mountOf(made, [record('es-m')]).catch((caught: unknown) => caught)
+      expect(error).toMatchObject({ failure: 'unsupported' })
+      expect((error as Error).message).toMatch(/^this build opens only contracts on Ethereum mainnet, and x\.example names one on es-m$/)
+      expect(seen.mounted).toEqual([])
+    })
+  })
+
+  describe('for the spelling the integration gives the contract', () => {
+    it('is refused when it names another contract, and mounts nothing', async () => {
+      const { reads: made, seen } = reads({ canonical: async () => `0x${'cd'.repeat(20)}` })
+      await expect(mountOf(made)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+      expect(seen.mounted).toEqual([])
+    })
+
+    it.each([[`${ADDRESS}:es-m`, 'the contract on another chain'], [`${ADDRESS}/index.html`, 'a path'], ['x.example', 'a name'], ['', 'nothing']])('is refused when it is %s (%s)', async (spelling) => {
+      const { reads: made, seen } = reads({ canonical: async () => spelling })
+      await expect(mountOf(made)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+      expect(seen.mounted).toEqual([])
+    })
+
+    it('is refused when it leaves out the chain a record of another chain wrote', async () => {
+      const { reads: made } = reads({ canonical: async () => ADDRESS })
+      await expect(mountOf(made, [record('es-m')])).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    })
+
+    it.each([ADDRESS, `${ADDRESS}:1`, `${ADDRESS}:eth`])('is kept as the integration gave it when it is %s, and is what is mounted', async (spelling) => {
+      const { reads: made, seen } = reads({ canonical: async () => spelling })
+      const mounted = await mountOf(made)
+      expect(seen.mounted).toEqual([spelling])
+      expect(mounted.servedFrom?.via?.spelling).toBe(spelling)
     })
   })
 
@@ -149,9 +190,14 @@ describe('the Web3 row', () => {
       expect(error).toMatchObject({ failure: 'unverifiable', sourceFault: true })
     })
 
-    it('serves a mount that reports no identity, which is then scored as nothing', async () => {
+    it('refuses a mount whose identity is of another chain, since this build verifies Ethereum mainnet only', async () => {
+      const { answered } = asked((ask) => ask.call.fn === 'canonical' ? { name: ask.call.name.split(':')[0], refusal: null } : { mountId: 'm1', identity: `eip155:5:0x${'ab'.repeat(20)}@19000000`, problem: null, detail: null })
+      await expect(mountOf(answered)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
+    })
+
+    it('refuses a mount that reports no identity: nothing is served and nothing is scored', async () => {
       const { answered } = asked((ask) => ask.call.fn === 'canonical' ? { name: ask.call.name.split(':')[0], refusal: null } : { mountId: 'm1', identity: null, problem: null, detail: null })
-      expect((await mountOf(answered)).root).toBeUndefined()
+      await expect(mountOf(answered)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
     })
   })
 })
