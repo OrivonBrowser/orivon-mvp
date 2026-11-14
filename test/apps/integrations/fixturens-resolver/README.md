@@ -5,7 +5,9 @@
 no owner default and no records. Listing `NAMES_0_2` makes it provide `setRecord` too, which refuses what the module's vectors call
 invalid and declines every other change (`unavailable`), because a provided object must hold every function the module defines.
 Listing `NAMES_PAY_0_1` makes it provide `payTo`, which answers the account the `accounts` table (name, then coin type, as `site.mjs` takes it) holds, written as the table has it
-and `null` for a name or coin the table lacks; a name that is none, or a coin type that is no integer, is `invalid`. The pairs it was asked are `window.askedPayments()`.
+and `null` for a name or coin the table lacks; a name that is none, or a coin type that is no integer, is `invalid`. The pairs it was asked are `window.askedPayments()`, and each call's name and
+context keys join `window.askedContexts()`. A spec that has to change an answer between two calls of one name replaces the table with `window.setFixtureAccounts(next)` (a spec that never calls it
+sees the table `accounts` set), and one that has to hold a call calls `window.holdSlow()`: a `payTo` of a `slow-` name then waits, as a `resolve` of one does, until `window.releaseSlow()`.
 Every answer's `provenance` is the `claim` a spec sets, `{ by: 'Fixture names', proven: false }` unless it sets one.
 `site.mjs` returns the files as a map, with the manifest that offers the page as the name resolver of `.fixturens` (or of the
 namespaces a spec names), the integration's name on the Integrations page (`title`, so two copies installed from two sites can be
