@@ -184,10 +184,11 @@ it('looks a name or an address up in the Send view and shows the account in full
     // The report counts how the lookups and the two sends ended, one key for each ending, and holds neither a name nor an account.
     const { text, sends } = await reportOf(app, chrome)
     expect(sends).toEqual({ ...Object.fromEntries(SEND_ENDINGS.map((ending) => [ending, 0])), lookupAnswered: 7, lookupNoAccount: 1, lookupUnavailable: 1, typedRefused: 4, typedTaken: 1, begun: 2, sendDeclined: 2 })
-    // The installed resolver is named by its own start-up lines (its namespace routed, its host's own warnings), which no send wrote; no line names a name, an account or the ending of a send.
+    // The installed resolver's namespace alone is named by the report's name router (a top-level domain on the integration path, the built-in Chromium row of its
+    // group) and by its host's own lines, which no send wrote; no line names a name, an account or the ending of a send.
     const hits = (secret: string): string[] => `${text}\n${mainOutput(app as ElectronApplication)}`.split('\n').filter((line) => line.toLowerCase().includes(secret.toLowerCase())).map((line) => line.trim().slice(0, 160))
     for (const secret of ['pay.eth', 'nobody.eth', 'shop.fixturens', CHECKSUMMED, LOWER, SHOP, SHOP.toLowerCase(), BITCOIN]) expect(hits(secret), secret).toEqual([])
-    expect(hits('fixturens').filter((line) => !/namespaces routed at launch|integration-host fixturens/.test(line)), 'fixturens').toEqual([])
+    expect(hits('fixturens').filter((line) => !/^"fixturens",?$|builtin:chromium-fixturens|integration-host fixturens/.test(line)), 'fixturens').toEqual([])
   } finally {
     if (app !== undefined) await closeElectronApp(app, APP_CLOSE_RACE_MS)
     await sending.close()
