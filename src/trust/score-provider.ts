@@ -10,7 +10,14 @@ import type { Assessable } from './website-level.js'
 export const SCORE_STANDARD = 'orivon-web3-score/1'
 export const MAX_SCORE_FILE_BYTES = 1024 * 1024
 
-export type ScoreSubject = 'website' | 'operation' | 'connection' | 'integration'
+/** What a provider's bucket files hold an evaluation of, as this client reads them: a website, the contract an operation calls, or an integration. */
+export type ScoreSubject = 'website' | 'operation' | 'integration'
+
+/**
+ * The scale a level is read on. Every subject has its own, and the parts of a website's evaluation are read on the scale of what they are: a
+ * website's connections are on the connection scale, which no bucket of its own is read for.
+ */
+type Scale = ScoreSubject | 'connection'
 
 export interface Trustlessity {
   readonly level: number
@@ -103,7 +110,7 @@ export type BucketLookup =
   | { readonly kind: 'none' }
   | { readonly kind: 'malformed', readonly reason: string }
 
-const SCALES: Readonly<Record<ScoreSubject, { readonly max: number, readonly privacyFrom: number }>> = {
+const SCALES: Readonly<Record<Scale, { readonly max: number, readonly privacyFrom: number }>> = {
   website: { max: 4, privacyFrom: 4 },
   operation: { max: 5, privacyFrom: 4 },
   connection: { max: 3, privacyFrom: 3 },
@@ -153,16 +160,6 @@ export function scoreIdOf (assessable: Assessable): string | undefined {
   }
 }
 
-/**
- * The identifier a connection evaluation files an installed integration under: the identifier of the content the
- * integration was pinned from, as that content's website evaluation files it (a bundle hash, or `cid:`). Undefined for
- * text that is neither, so a value that breaks its shape is never looked up.
- */
-export function connectionIdOf (pinned: string): string | undefined {
-  if (pinned.startsWith('cid:')) return scoreIdOf({ kind: 'cid', value: pinned.slice('cid:'.length) })
-  return scoreIdOf({ kind: 'bundle-hash', value: pinned })
-}
-
 const REPORTED_KINDS: ReadonlySet<string> = new Set(['arw', 'btmh', 'btih', 'ethfs'])
 
 /**
@@ -188,9 +185,9 @@ export function parseDescriptor (value: unknown): ProviderDescriptor | undefined
   return { name, bucketHexChars, about }
 }
 
-function parseTrustlessity (value: unknown, subject: ScoreSubject): Trustlessity | undefined {
+function parseTrustlessity (value: unknown, scale: Scale): Trustlessity | undefined {
   if (!isFields(value)) return undefined
-  const { max, privacyFrom } = SCALES[subject]
+  const { max, privacyFrom } = SCALES[scale]
   const level = value['level']
   const privacy = value['privacy'] ?? false
   if (typeof level !== 'number' || !Number.isInteger(level) || level < 1 || level > max) return undefined
@@ -198,14 +195,14 @@ function parseTrustlessity (value: unknown, subject: ScoreSubject): Trustlessity
   return { level, privacy }
 }
 
-function parseParts (value: unknown, subject: ScoreSubject): ScorePart[] | undefined {
+function parseParts (value: unknown, scale: Scale): ScorePart[] | undefined {
   if (value === undefined) return []
   if (!Array.isArray(value) || value.length > MAX_PARTS) return undefined
   const parts: ScorePart[] = []
   for (const item of value) {
     if (!isFields(item)) return undefined
     const name = text(item['name'], 1, 80)
-    const trustlessity = parseTrustlessity(item['trustlessity'], subject)
+    const trustlessity = parseTrustlessity(item['trustlessity'], scale)
     const note = optionalText(item, 'note', 300)
     if (name === undefined || trustlessity === undefined || note === null) return undefined
     parts.push({ name, trustlessity, note })

@@ -48,12 +48,6 @@ export interface ScoreProviderClient {
    * Past `waitMs` it answers `pending` and the lookup carries on, kept for the next ask. `origin` is the app asked
    * about, so a routed app's lookup leaves through its route. Never throws. */
   readonly verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
-  /** The verdict on the connection of an installed integration, by the identifier of the content it was pinned from (`connectionIdOf`). Asked, kept and answered as `verdictFor` is, from the provider's `connection/` buckets. */
-  readonly connectionVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
-  /** What the provider last settled for that connection, without asking; undefined before it did, and after `forget`. */
-  readonly connectionSettled: (id: string, origin?: string) => ProviderVerdict | undefined
-  /** The provider has yet to answer for the connection of `id`: its first lookup has not ended and nothing was settled before. False once it answered, with a rating, no score or no answer. Asks no one. */
-  readonly connectionPending: (id: string, origin?: string) => boolean
   /** The verdict on one integration, by what identifies it (`integrationIdOf`; an identity none of whose forms is well formed is `not-assessable`, never asked about), from the provider's `integration/` buckets. Asked, kept and answered as `verdictFor` is. */
   readonly integrationVerdictFor: (identity: IntegrationIdentity | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** What the provider last settled for that integration, without asking; undefined before it did, and after `forget`. */
@@ -77,7 +71,7 @@ const SLOW_FAILURE_KEPT_MS = 10_000
  * A list of integrations asks for every row on each redraw, so its map must hold more than the rows a profile stores (1024) and the
  * built-ins together: one with fewer places evicts a row the list is about to ask for again.
  */
-export const SETTLED_KEPT: Readonly<Record<ScoreSubject, number>> = { website: 256, operation: 256, connection: 64, integration: 2048 }
+export const SETTLED_KEPT: Readonly<Record<ScoreSubject, number>> = { website: 256, operation: 256, integration: 2048 }
 /**
  * The waits below are written for a direct connection and stretched by the route the lookup travels (../../protocols/route-pace.ts).
  * A fetch of a provider's file waits this long for a first byte.
@@ -161,14 +155,11 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   // The last verdict the provider settled per page, which an ask it cannot answer does not withdraw (verdictToShow).
   // Unlike `kept` it does not expire: it is replaced by the next answer the provider does give.
   const settled = new Map<string, ProviderVerdict>()
-  const connectionSettled = new Map<string, ProviderVerdict>()
   const integrationSettled = new Map<string, ProviderVerdict>()
-  const settledOf = (subject: ScoreSubject): Map<string, ProviderVerdict> => subject === 'connection' ? connectionSettled : subject === 'integration' ? integrationSettled : settled
+  const settledOf = (subject: ScoreSubject): Map<string, ProviderVerdict> => subject === 'integration' ? integrationSettled : settled
   // Whether the provider has answered for an integration at all: `asking` from its first lookup until that ends, whatever it came to, `answered` after.
   const integrationAsked = new Map<string, 'asking' | 'answered'>()
-  // The same for the connection of an installed integration, which is rated by the content it was pinned from.
-  const connectionAsked = new Map<string, 'asking' | 'answered'>()
-  const askedOf = (subject: ScoreSubject): Map<string, 'asking' | 'answered'> | undefined => subject === 'connection' ? connectionAsked : subject === 'integration' ? integrationAsked : undefined
+  const askedOf = (subject: ScoreSubject): Map<string, 'asking' | 'answered'> | undefined => subject === 'integration' ? integrationAsked : undefined
   // A lookup begun before `forget` must not write its verdict back afterwards.
   let generation = 0
   // When each provider's skipped functions and name calls were last said, by list and reason: every ask parses the file again, and one line per kept answer is enough.
@@ -256,7 +247,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     return found.kind === 'none' ? { status: 'no-score', provider } : { status: 'judged', provider, evaluation: found.evaluation }
   }
 
-  // The settled verdicts of a page, of an integration's connection and of the integration itself are told apart by subject: one identifier names the content of the first two.
+  // The settled verdicts of a page and of an integration are told apart by subject.
   const keyOf = (subject: ScoreSubject, origin: string | undefined, address: string, id: string): string => `${subject} ${origin ?? ''} ${address} ${id}`
 
   async function verdictOf (subject: ScoreSubject, id: string | undefined, waitMs: number | undefined, origin: string | undefined): Promise<ProviderVerdict> {
@@ -283,7 +274,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   }
 
   return {
-    forget: () => { generation += 1; settled.clear(); connectionSettled.clear(); integrationSettled.clear(); integrationAsked.clear(); connectionAsked.clear() },
+    forget: () => { generation += 1; settled.clear(); integrationSettled.clear(); integrationAsked.clear() },
     async providerName (origin) {
       const address = deps.providerAddress().trim()
       if (address === '') return undefined
@@ -295,13 +286,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
       }
     },
     verdictFor: async (id, waitMs, origin) => await verdictOf('website', id, waitMs, origin),
-    connectionVerdictFor: async (id, waitMs, origin) => await verdictOf('connection', id, waitMs, origin),
     operationVerdictFor: async (id, waitMs, origin) => await verdictOf('operation', id !== undefined && (isCaip10(id) || isEvmcode(id)) ? id : undefined, waitMs, origin),
-    connectionSettled: (id, origin) => connectionSettled.get(keyOf('connection', origin, deps.providerAddress().trim(), id)),
-    connectionPending: (id, origin) => {
-      const key = keyOf('connection', origin, deps.providerAddress().trim(), id)
-      return !connectionSettled.has(key) && connectionAsked.get(key) !== 'answered'
-    },
     integrationVerdictFor: async (identity, waitMs, origin) => await verdictOf('integration', identity === undefined ? undefined : integrationIdOf(identity), waitMs, origin),
     integrationSettled: (identity, origin) => {
       const id = integrationIdOf(identity)

@@ -27,7 +27,6 @@ const FULL = {
   [`${BASE}/provider.json`]: served(descriptor),
   [`${BASE}/website/0.json`]: served(bucket('website')),
   [`${BASE}/operation/0.json`]: served(bucket('operation')),
-  [`${BASE}/connection/0.json`]: served(bucket('connection')),
   [`${BASE}/integration/0.json`]: served(bucket('integration'))
 }
 
@@ -35,7 +34,7 @@ describe('checkScoreProvider', () => {
   it('passes a provider that answers in the format, reading one bucket of each output', async () => {
     const asked: string[] = []
     expect(await checkScoreProvider(provider, depsOver(FULL, asked))).toEqual({ ok: true })
-    expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/website/0.json`, `${BASE}/operation/0.json`, `${BASE}/connection/0.json`, `${BASE}/integration/0.json`])
+    expect(asked).toEqual([`${BASE}/provider.json`, `${BASE}/website/0.json`, `${BASE}/operation/0.json`, `${BASE}/integration/0.json`])
   })
 
   it('reads only the outputs it declares', async () => {

@@ -31,7 +31,6 @@ vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: vi.
 vi.mock('../../verifier/test-seam.js', () => ({ firstLookDelayMs: (ms: number) => ms, updateWatchMs: () => undefined }))
 vi.mock('../dialog-caller.js', () => ({ dialogCallerFor: vi.fn() }))
 vi.mock('../site-extensions.js', () => ({ siteExtensionsOf: vi.fn() }))
-vi.mock('../../../trust/score-provider.js', () => ({ connectionIdOf: vi.fn() }))
 vi.mock('../integration-install-test-hook.js', () => ({ installIntegrationInstallTestHook: vi.fn() }))
 vi.mock('../update-watch.js', () => ({ INTEGRATION_CHECK_MS: 1, startUpdateWatch: vi.fn() }))
 vi.mock('../../wallet/crypto-replace-seat.js', () => ({ seatedCryptoReplace: vi.fn() }))

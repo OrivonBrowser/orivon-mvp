@@ -3,8 +3,8 @@
 // nobody rated, and Level 4 once its source is rated Level 4. The Web3 Score page says why, and the shield's label says the level is capped by its
 // source. The sources are fixtures: the gateways row, which Orivon ships, is a plain gateway on loopback and is rated, and left unrated, by the
 // provider's `integration` buckets under its registry row; each installed source is a TLS gateway on loopback (a test build lets an endpoint be on
-// this computer, and Chromium is told to trust that gateway's key) rated through the provider's `connection` bucket of its pinned bundle. The
-// provider is a static server on loopback. It holds back the built-in row's `integration` bucket the first time, though the page's own bucket
+// this computer, and Chromium is told to trust that gateway's key) rated through the provider's `integration` bucket of its declaration, as the row
+// Orivon ships is, so it can be rated Level 4 as well. The provider is a static server on loopback. It holds back the built-in row's `integration` bucket the first time, though the page's own bucket
 // answers at once: until it answers the shield says it is still checking, at Level 2 and with no word of a cap, and then shows the level by itself.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-source-reports.test.ts
@@ -17,6 +17,7 @@ import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
 import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
+import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
@@ -29,7 +30,6 @@ import { selfSigned } from '../support/self-signed.js'
 import { bucketFile, bucketOf, listen, readScore } from '../web3/score-provider-support.js'
 
 const PROVIDER_NAME = 'Source e2e provider'
-const RATED_HASH = 'sha256:' + '7f'.repeat(32)
 const GATEWAYS_ID = integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-gateways') }) ?? ''
 /** The name resolver that answers every `.eth` name here: a page opened from its record rests on it as on the source that fetched the files, so the provider rates it Level 4 and the sources alone set the levels this spec reads. */
 const ENS_ID = integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? ''
@@ -54,11 +54,6 @@ async function readUntil (app: ElectronApplication, level: string, wanted: strin
   return last
 }
 
-/** A connection evaluation of `id` at `level`, in the bucket file a provider serves for it. */
-const connectionFile = (id: string, level: number): string => JSON.stringify({
-  standard: 'orivon-web3-score/1', subject: 'connection', bucket: bucketOf(id), entries: [{ id, name: 'Rated mirror', evaluated: '2026-10-05', trustlessity: { level } }]
-})
-
 /** An evaluation of the integration `id` at `level`, in the `integration` bucket file a provider serves for it. */
 const integrationFile = (id: string, level: number, name = 'Public gateways'): string => JSON.stringify({
   standard: 'orivon-web3-score/1', subject: 'integration', bucket: bucketOf(id), entries: [{ id, name, evaluated: '2026-11-12', trustlessity: { level } }]
@@ -81,7 +76,10 @@ it('caps the level of a page at its source, built in or installed: the level a p
     ]
     const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })]])
     for (const { id, level } of judged) files.set(`/score/website/${bucketOf(id)}.json`, bucketFile(id, level))
-    files.set(`/score/connection/${bucketOf(RATED_HASH)}.json`, connectionFile(RATED_HASH, 3))
+    // An installed source that is only its declaration is filed under the hash of it, as the integration it is.
+    const ratedId = integrationIdOf({ kind: 'declaration', hash: declarationHashOf(ratedDeclaration) }) ?? ''
+    const ratedBucket = `/score/integration/${bucketOf(ratedId)}.json`
+    files.set(ratedBucket, integrationFile(ratedId, 3, 'Rated mirror'))
     files.set(`/score/integration/${bucketOf(ENS_ID)}.json`, integrationFile(ENS_ID, 4, "Orivon's ENS resolver"))
     const asked: string[] = []
     const heldBack = new Set<string>()
@@ -103,7 +101,7 @@ it('caps the level of a page at its source, built in or installed: the level a p
         args: [HERMETIC_RESOLVER, `--ignore-certificate-errors-spki-list=${tls.spki}`],
         seedProfile: async (profile: string) => {
           seedInstalled(profile, [installedRow(ratedDeclaration, 'ipfs'), installedRow(unratedDeclaration, 'ipfs')], [], loadingSource())
-          seedGrant(profile, ratedDeclaration, { bundleHash: RATED_HASH })
+          seedGrant(profile, ratedDeclaration)
           await mkdir(profile, { recursive: true })
           await writeFile(join(profile, 'settings.json'), JSON.stringify({ version: 1, values: { 'web3.scoreProvider': `http://127.0.0.1:${String(provider.port)}/score` } }))
         },
@@ -177,9 +175,17 @@ it('caps the level of a page at its source, built in or installed: the level a p
       check(`and the page says the source is not rated (${cappedUnrated.text.slice(0, 400).replaceAll('\n', ' | ')})`, cappedUnrated.text.includes('Capped at Level 2: loaded through IPFS Example mirror, which is not rated by any Web3 Score provider.'))
       check(`the shield's label says the level is capped by its source (${cappedUnrated.label})`, cappedUnrated.label.includes('capped by its source (IPFS Example mirror)'))
 
-      check(`the provider was asked for the rated source's connection bucket (${asked.join(', ')})`, asked.includes(`/score/connection/${bucketOf(RATED_HASH)}.json`))
+      files.set(ratedBucket, integrationFile(ratedId, 4, 'Rated mirror'))
+      await chrome.waitForTimeout(FILES_KEPT_MS + 500)
+      await navigateToFixture(app, 'https://rated.eth/', 'rated page')
+      const ratedFour = await readUntil(app, '4', 'judged by')
+      check(`a page an installed source loaded shows the Level 4 the provider judged once that source is rated Level 4, as a row Orivon ships does (${ratedFour.level})`, ratedFour.level === '4' && ratedFour.heading === 'Website level 4')
+      check('and neither its label nor its page speaks of a cap', !ratedFour.label.includes('capped') && !ratedFour.text.includes('Capped at'))
+
+      check(`the provider was asked for the integration bucket of the rated source (${asked.join(', ')})`, asked.includes(ratedBucket))
       check(`and for the integration bucket of the built-in row (${asked.join(', ')})`, asked.includes(bucket))
-      expect([arrived.level, builtinUnrated.level, builtinRated.level, own.level, cappedRated.level, cappedUnrated.level]).toEqual(['3', '2', '3', '4', '3', '2'])
+      check(`and for no connection bucket (${asked.join(', ')})`, !asked.some((url) => url.includes('/connection/')))
+      expect([arrived.level, builtinUnrated.level, builtinRated.level, own.level, cappedRated.level, cappedUnrated.level, ratedFour.level]).toEqual(['3', '2', '3', '4', '3', '2', '4'])
     } finally {
       if (app !== undefined) await closeElectronApp(app)
       await new Promise<void>((resolve) => { (provider.server as Server).close(() => { resolve() }); provider.server.closeAllConnections() })

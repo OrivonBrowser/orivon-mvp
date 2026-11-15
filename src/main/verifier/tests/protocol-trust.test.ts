@@ -198,7 +198,7 @@ describe('the integration of a scope a site serves its scheme with on the fly', 
     const verdicts = [undefined, { level: 3, by: 'Attila' }, { level: 4, by: 'Attila' }] as const
     const outcome = async (rowOf: ReturnType<typeof protocolRowsOf>, handle: string, settled: { level: number, by: string } | undefined) => {
       const scores = { integrationFor: async () => ({}) as never, integrationKnown: () => settled as never, integrationPending: () => false }
-      const rating = await sourceLevelOf({ standards: undefined }, scores, rowOf)(handle, 10)
+      const rating = await sourceLevelOf({ integrations: undefined }, scores, rowOf)(handle, 10)
       const cap = sourceCapFrom('MYNET', rating)
       return { binds: createProtocolCap(rowOf, scores).bindsAt(ORIGIN), level: cap.level, note: sourceCapNote(cap) }
     }

@@ -1,7 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { createStandardsService } from '../../standards/standards-service.js'
 import type { CodeProvider } from '../../standards/standard-router.js'
 import { codeFactsOf, connectionsRefresherOf, firstAnswererOf } from '../code-grant-facts.js'
+
+/** The integration an installed provider named `id` is, as the score providers file it here, and the name back from it. */
+const identityOf = (id: string): IntegrationIdentity => ({ kind: 'pinned', bundleHash: `sha256:${'ab'.repeat(32)}`, declarationId: id })
+const nameOf = (identity: IntegrationIdentity): string => identity.kind === 'pinned' ? identity.declarationId : ''
 
 const provider = (id: string, codes: readonly string[], name = id, where = 'this computer'): CodeProvider => ({ id, name, where, codes, call: async () => null })
 
@@ -169,9 +174,9 @@ describe('codeFactsOf for a code keyed by namespace', () => {
     service.providers.add(resolver('builtin-ens', ENS, ['.eth']))
     service.providers.add(resolver('fixture-names', 'Fixture names', ['.fixturens']))
     const asked: string[] = []
-    service.connectionLevels.attach({ contentIdOf: (id) => `connection:${id}`, ask: async (id) => { asked.push(id) }, known: () => undefined })
+    service.connectionLevels.attach({ identityOf, ask: async (identity) => { asked.push(nameOf(identity)) }, known: () => undefined })
     await connectionsRefresherOf(service)(['NAMES_0_1'])
-    expect(asked.sort()).toEqual(['connection:builtin-ens', 'connection:fixture-names'])
+    expect(asked.sort()).toEqual(['builtin-ens', 'fixture-names'])
   })
 })
 
@@ -231,18 +236,18 @@ describe('connectionsRefresherOf', () => {
     const asked: string[] = []
     const settled = new Map<string, { level: 1, by: string }>()
     service.connectionLevels.attach({
-      contentIdOf: (id) => `connection:${id}`,
-      ask: async (id) => { asked.push(id); settled.set(id, { level: 1, by: 'Attila' }) },
-      known: (id) => settled.get(id)
+      identityOf,
+      ask: async (identity) => { asked.push(nameOf(identity)); settled.set(nameOf(identity), { level: 1, by: 'Attila' }) },
+      known: (identity) => settled.get(nameOf(identity))
     })
     const facts = codeFactsOf(service)
     expect(facts('ETH_NET_0_1')?.answeredBy.read?.connection).toBe('not rated')
     await connectionsRefresherOf(service)(['ETH_NET_0_1', 'NOT_A_CODE_0_1'])
-    expect(asked).toEqual(['connection:node'])
+    expect(asked).toEqual(['node'])
     expect(facts('ETH_NET_0_1')?.answeredBy.read?.connection).toEqual({ level: 1, by: 'Attila' })
     service.connectionLevels.rate('node', { level: 2, by: 'Orivon' })
     await connectionsRefresherOf(service)(['ETH_NET_0_1'])
-    expect(asked).toEqual(['connection:node'])
+    expect(asked).toEqual(['node'])
   })
 
   it('asks about the first provider that answers each group, so a node placed first for reading leaves the sending to the next', async () => {
@@ -251,8 +256,8 @@ describe('connectionsRefresherOf', () => {
     service.providers.add({ ...provider('node', ['ETH_NET_0_1'], 'Read node'), groups: { ETH_NET_0_1: ['read'] } })
     service.providers.order('ETH_NET_0_1', ['node', 'light'])
     const asked: string[] = []
-    service.connectionLevels.attach({ contentIdOf: (id) => `connection:${id}`, ask: async (id) => { asked.push(id) }, known: () => undefined })
+    service.connectionLevels.attach({ identityOf, ask: async (identity) => { asked.push(nameOf(identity)) }, known: () => undefined })
     await connectionsRefresherOf(service)(['ETH_NET_0_1'])
-    expect(asked.sort()).toEqual(['connection:light', 'connection:node'])
+    expect(asked.sort()).toEqual(['light', 'node'])
   })
 })

@@ -9,7 +9,8 @@
 //   - the page's level is the lowest of the limits it rests on: the name resolver that chose the record, the load row that loaded it and the integration that read
 //     the contract (a page reached through an integration's answer shows Level 2 at most until a Web3 Score provider judges that integration). A provider rates the
 //     contract Level 4; each limit in turn is the unrated one and the page shows Level 2, naming the limits that hold it, and once all are rated it shows Level 4.
-//     An installed resolver is rated on the connection scale, Level 3 at most, so the Level 4 end of the table is read at a name of the built-in `.eth` resolver;
+//     An installed resolver is judged on the integration subject as every integration is, so a provider can rate it Level 4: the Level 4 end is read at a name it chose,
+//     and the limits of the load row and of the integration are read at a name of the built-in `.eth` resolver;
 //   - a page of a site that holds a broad grant is held before it loads, with the question naming the integration that reads the contract.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-record-in-the-bar.test.ts
@@ -39,7 +40,7 @@ import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readPage, shownPage } from './protocol-serving-support.js'
 import type { ShownPage } from './protocol-serving-support.js'
-import { FILES_KEPT_MS, HELD_BACK_MS, installedConnectionId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
+import { FILES_KEPT_MS, HELD_BACK_MS, installedIntegrationId, seedBroadGrant, startTrustProvider } from './protocol-trust-support.js'
 import type { TrustProvider } from './protocol-trust-support.js'
 import { request, shippedWeb3Id, WEB3_ROW_ID, WEB3_ROW_NAME, WEB3_SCHEME } from './web3-protocol-support.js'
 
@@ -209,7 +210,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       }
       // The page is the contract's, so a provider that rated the contract Level 4 rates it for this name too. What it shows is the lowest of that and what the page rests on
       // is rated at: the resolver that chose the record, the load row and the integration that read the contract, and it names the ones that hold the page.
-      const resolverId = installedConnectionId(profile, 'fixturens') ?? ''
+      const resolverId = installedIntegrationId(profile, 'fixturens') ?? ''
       check(`the install left a record the resolver is rated under (${resolverId})`, resolverId !== '')
       const ensId = integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? ''
       const capped = (shown: Shown, level: string, names: string, rated: string): boolean => shown.level === level && shown.heading === `Website level ${level}` && shown.cap !== null && shown.cap.startsWith(`Capped at Level ${level}: loaded through ${names}, which ${names.includes(' and ') ? 'are' : 'is'} ${rated}`)
@@ -223,9 +224,12 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       provider.judge('integration', protocolId, WEB3_ROW_NAME, 4)
       const resolverUnrated = await shownAt(SERVED, '2', 'Capped at Level 2')
       check(`with the load row and the integration rated Level 4 and the resolver not rated, the resolver's limit holds the page at Level 2 and it alone is named (${JSON.stringify(resolverUnrated)})`, capped(resolverUnrated, '2', RESOLVER_NAME, 'not rated'))
-      provider.judge('connection', resolverId, RESOLVER_NAME, 3)
+      provider.judge('integration', resolverId, RESOLVER_NAME, 3)
       const resolverLevel3 = await shownAt(SERVED, '3', 'Capped at Level 3')
-      check(`with the resolver rated Level 3, the most an installed one lends, the page shows Level 3 (${JSON.stringify(resolverLevel3)})`, capped(resolverLevel3, '3', RESOLVER_NAME, 'rated Level 3'))
+      check(`with the resolver rated Level 3, the page shows Level 3 (${JSON.stringify(resolverLevel3)})`, capped(resolverLevel3, '3', RESOLVER_NAME, 'rated Level 3'))
+      provider.judge('integration', resolverId, RESOLVER_NAME, 4)
+      const resolverLevel4 = await shownAt(SERVED, '4', 'judged by')
+      check(`with the resolver rated Level 4, as any integration can be, the page shows the Level 4 its contract was judged, with no cap (${JSON.stringify(resolverLevel4)})`, resolverLevel4.level === '4' && resolverLevel4.heading === 'Website level 4' && resolverLevel4.cap === null && !resolverLevel4.label.includes('capped'))
 
       // the two limits of the integration and the load row, at a name the built-in resolver (rated Level 4) chose a record for
       provider.judge('integration', ensId, "Orivon's ENS resolver", 4)
