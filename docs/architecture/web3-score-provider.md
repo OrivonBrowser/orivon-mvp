@@ -276,12 +276,12 @@ An identifier is `<type>:<value>`, ASCII with no whitespace.
 
 | Type | Value | Subject | Looked up by Orivon in this build |
 |---|---|---|---|
-| `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website`; `connection`, for an installed integration ([below](#connection-identifiers)) | yes |
+| `sha256` | 64 lowercase hex: an Orivon bundle hash ([bundle-hash.md](bundle-hash.md)) | `website` | yes |
 | `sha256` | 64 lowercase hex: the SHA-256 of a library's, an extension's or a component's own file | `integration` ([below](#integration-identifiers)) | yes |
 | `integration` | 64 lowercase hex, `#`, and a declaration id: an integration installed with its site's bundle pinned | `integration` ([below](#integration-identifiers)) | yes |
 | `integration` | `decl:` and 64 lowercase hex: the SHA-256 of the canonical JSON of an integration's declaration, for an integration that is only data | `integration` ([below](#integration-identifiers)) | yes |
 | `integration` | `builtin:` and the name of an integration Orivon ships (*provisional*, [below](#integration-identifiers)) | `integration` | yes |
-| `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website`; `connection`, for an installed integration (provisional, [below](#connection-identifiers)) | yes |
+| `cid` | A CIDv1 in lowercase base32: the root of IPFS content | `website` | yes |
 | `arw` | An Arweave transaction id: 43 characters of base64url, exactly | `website` | yes |
 | `btmh` | A torrent's SHA-256 multihash in lowercase hex: `1220` and 64 hex characters, 68 in all | `website` | yes |
 | `btih` | A torrent's SHA-1 info-hash in lowercase hex: 40 characters. An older, weaker hash than `btmh` | `website` | yes |
@@ -297,10 +297,10 @@ An identifier is written exactly as its row says: another case, length, padding 
 know a type never asks for it, so a provider may add types without breaking an older client.
 
 A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
-buckets, for an installed integration `connection` buckets ([Connection levels](#connection-levels)), for each integration
-`integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer)), and
+buckets, for each integration, built in or installed, `integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer),
+[Connection levels](#connection-levels)), and
 for the contract a confirmation concerns `operation` buckets and the `functions` of their evaluations ([Operation scores](#operation-scores)). It reads a
-website's operations and connections from inside its evaluation, and no other operation bucket. It also reads each chosen
+website's operations and connections from inside its evaluation, and no other operation bucket and no `connection` bucket. It also reads each chosen
 provider's `P/marks.json` ([below](#pmarksjson)) and draws the verdicts that provider gave with it, keeping an
 evaluation's `mark` with the verdict so that the mark it names is drawn.
 
@@ -319,18 +319,6 @@ spelling the integration gave it, with the chain in it whenever that spelling ca
 name opened it. A mount that does not say which contract it read, or reads another than the record names, is not filed and not served. The page shows no more than
 the lowest rating of the two integrations it rests on: the integration that read the contract, and the Web3 Sites load row, which a provider rates as
 `integration:builtin:load-web3` as it rates every row of the load order.
-
-### Connection identifiers
-
-A connection evaluation may be about an integration a person installed, named by the identifier of the
-content it was pinned from. In this build that identifier is always the `sha256:` bundle hash
-([bundle-hash.md](bundle-hash.md)) of the files Orivon pinned at install, also for a site served from IPFS. A `cid:` root is
-*provisional* for this subject: it will be read once the install record carries the root, and a provider that files an
-integration's rating under `cid:` is not found until then. Its `id` is that identifier and it sits in the bucket of the
-SHA-256 of that identifier, like any other entry. The evaluation says how well connected the integration
-is on the connection scale, and nothing else of it is read. A reader that does not know the pairing never
-asks for such a bucket, and a provider that has no connection subject answers 404, which is "no
-rating". No field is added to version 1, and a version 1 reader that finds the entry ignores it.
 
 ### Integration identifiers
 
@@ -358,9 +346,11 @@ white space, the text a module is hashed as. For `{"type":"web3-score","id":"sco
 another. An integration none of these names has no identifier and is not filed. The identifier sits in the bucket of its
 SHA-256 like any other, and a value that breaks its form is not another identifier and is not looked up.
 
-Every integration is judged the same way, whether it is built into the browser or installed from a site: the subject, the
-scale, the marks and the way a client shows the verdict make no exception for a built-in, and the identifier is the only
-difference. The identifier of a built-in is *provisional*: it is the id of its row, with the letters of a standard's row
+Every integration is judged the same way, whether it is built into the browser or installed from a site, and whatever it
+is: a source that loads content, a name resolver, a provider of a standard, a protocol. The subject, the scale, the marks and
+the way a client shows the verdict make no exception for a built-in or for a kind, and the identifier is the only difference. The
+level that caps a page resting on an integration, and the level the code-grant prompt shows beside an installed one, are the level
+of this verdict, 1 to 4, as a website's is. The identifier of a built-in is *provisional*: it is the id of its row, with the letters of a standard's row
 lower-cased, until Orivon's built-in integrations are published as packages beside the others, and then it is the bundle hash
 like any other. Publishing them is what settles it.
 
@@ -476,7 +466,8 @@ manifest or from the content.
 | `connection` | 1 to 3 | 3 |
 | `integration` | 1 to 4 | 4 |
 
-The meaning of each level is the canonical page's. A client rejects an evaluation whose level is
+The `connection` scale rates the parts of a website's `connections`. An integration is never rated on it: every integration is
+rated on `integration`, 1 to 4, judged as a website is. The meaning of each level is the canonical page's. A client rejects an evaluation whose level is
 off its scale, or which claims privacy where the scale does not allow it, and treats the bucket as
 holding no evaluation for that identifier.
 
@@ -679,7 +670,8 @@ What follows bounds this build of Orivon, not the standard.
   chooses, and the identity is the source's word. A report that fails the check ends the load as a fault of the source and
   looks nothing up (`ADR-TBD-data-sources-report-what-they-loaded`).
 - **No more than the source.** The level shown is the least of the site's level and the level of the source that loaded it. A
-  source installed from an integration is rated like any other connection by the providers the person has on; a row Orivon
+  source installed from an integration is rated on the `integration` subject by the providers the person has on, under the
+  identifier [Integration identifiers](#integration-identifiers) gives it; a row Orivon
   ships (its IPFS and Swarm nodes, the gateways and web servers) is filed as the integration it is, under its registry row
   (`integration:builtin:load-<row>`), and rated by the same providers the same way. A source no provider has rated lends
   Level 2, and one rated Level 4 puts no cap on the page. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
@@ -751,8 +743,8 @@ What follows bounds this build of Orivon, not the standard.
   gives it. The verdict shown is the first provider's in the person's order that judged it, named, with that provider's mark
   when the evaluation names one; the warnings of every provider are kept, each named, and the lowest Security level, as for a
   site; with `web3.scoreMix` off only the first provider is asked. A built-in is judged like any other integration and is not
-  rated by Orivon for its mark: with no provider's verdict it has none. This is the mark of the integration; the connection
-  level above, and the cap it puts on a page a source loaded, are unchanged.
+  rated by Orivon for its mark: with no provider's verdict it has none. The level the code-grant prompt shows for an installed
+  integration ([Connection levels](#connection-levels)) and the cap it puts on a page a source loaded read this same verdict.
 - **Rows and pages wear the verdict.** Every row of Integrations in Settings, built-in or installed, and the page of one
   integration, wears the graded mark of the level the first provider that judged it gave (Web3, Web2.5 or Web2), in that
   provider's own look of it once its `marks.json` is read, with the chip of the mark the evaluation names beside it and the red
@@ -943,17 +935,19 @@ code, so it draws the level as it stands and the next question draws one that se
 integration that provides codes as "Connection L1 · Attila" or "Connection not rated".
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
-  after reading what each connects to. In this build they have no pinned content a provider could file a connection rating under,
-  so no provider is asked about their connection. A provider is asked whether it judged them as integrations, which is the mark
-  and not this level ([How Orivon uses an answer](#how-orivon-uses-an-answer)).
+  after reading what each connects to. A provider is asked whether it judged them as integrations, which is the mark and the
+  cap on a page that rests on them, and not this level ([How Orivon uses an answer](#how-orivon-uses-an-answer)).
 - **An installed integration is rated by a Web3 Score provider, or not at all.** The browser asks the providers that are on for the
-  `connection` bucket of the identifier of the content the integration was pinned from, as its install record holds it
-  ([Connection identifiers](#connection-identifiers)). The level shown is the first provider in the person's order that rated it,
-  named; with `web3.scoreMix` off only the first provider is asked. No rating, no provider on, nothing pinned, and a provider that
-  has not been reached yet all read "Connection not rated". A provider that rated it and then cannot be asked keeps its rating for as long as the client keeps its last answers (the most recent 64 integrations).
+  `integration` bucket of the identifier [Integration identifiers](#integration-identifiers) gives the integration, the one the
+  Integrations page and the cap on a page ask under: a provider of a standard is judged as a source or a name resolver is, and no
+  integration is asked for under another subject. The level shown is the first provider in the person's order that rated it,
+  named; with `web3.scoreMix` off only the first provider is asked. No rating, no provider on, an integration that has no
+  identifier, and a provider that has not been reached yet all read "Connection not rated". A provider that rated it and then
+  cannot be asked keeps its rating for as long as the client keeps its last answers (the most recent 2048 integrations).
 - **Never the integration's word.** The level comes from the provider's file and the person's install record. The integration's
   declaration, manifest and answers are not read for it, so an integration cannot rate its own connection.
-- **On the connection scale**: 1 to 3, as [Scales](#scales) gives it. A provider that publishes no connection subject leaves every
-  third-party integration "not rated".
-- **What a provider learns**: a bucket of the SHA-256 of the pinned content's identifier, and the address the request came from,
+- **On the integration scale**: 1 to 4, as [Scales](#scales) gives it, judged as a website is: the same maximum for every
+  integration, so a page that rests on an installed integration shows Level 4 when a provider judged it Level 4. A provider that
+  publishes no `integration` subject leaves every third-party integration "not rated", and a page that rests on one is held at Level 2.
+- **What a provider learns**: a bucket of the SHA-256 of the integration's identifier, and the address the request came from,
   when the code-grant prompt that shows the level is opened. Never the identifier, and no site the person visited.

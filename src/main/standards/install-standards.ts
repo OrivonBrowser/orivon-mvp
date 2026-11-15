@@ -10,8 +10,8 @@ import { isDashboardSessionFor } from '../dashboard/dashboard-sessions.js'
 import { setLogReadReader } from '../diagnostics/log-read-hook.js'
 import { setNameLookupReader } from '../diagnostics/name-lookup-hook.js'
 import { exposeRoutingForTests } from '../dev/dev-integrations.js'
+import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import { defaultHealth } from '../integrations/page-rows.js'
-import { connectionIdOf } from '../../trust/score-provider.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { PageScoreLookup } from '../browsing/page-score-lookup.js'
 import type { IntegrationLifetime } from '../integration-host/lifetime-manager.js'
@@ -60,8 +60,8 @@ import type { StandardsService } from './standards-service.js'
 
 export interface InstallStandardsInputs {
   readonly websiteScore: PageScoreLookup
-  /** The Web3 Score providers' side of an installed provider's connection level. */
-  readonly connectionScores: Pick<MixedScoreClient, 'connectionFor' | 'connectionKnown'> & Partial<Pick<MixedScoreClient, 'connectionPending'>>
+  /** The Web3 Score providers' side of an installed provider's level: they judge the integration that answers as they judge any other. */
+  readonly integrationScores: Pick<MixedScoreClient, 'integrationFor' | 'integrationKnown'> & Partial<Pick<MixedScoreClient, 'integrationPending'>>
   readonly verifier: BuiltinVerifier
   /** How the nodes of the main process reach the network; without it they do not answer. */
   readonly nodes?: NodeSources
@@ -100,7 +100,7 @@ function cryptoCodesOn (ctx: SubsystemContext, browserOnly: (code: string) => bo
 }
 
 /** Adds the providers the browser ships, rates them, and publishes `ctx.websiteScore` as a call of `WEB3_SCORE_0_1`. Throws when the standards have not started. Answers what keeps the IPFS node running while something is published, when it was given the means: its caller resumes it once the settings are read. */
-export function installStandards (ctx: SubsystemContext, { websiteScore, connectionScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
+export function installStandards (ctx: SubsystemContext, { websiteScore, integrationScores, verifier, nodes, models, profileFolder, previews, publishRelaySet = () => false, publishPort, announcing, publishing, retirementsOf, keptByOthersOf, forgets, deletes, now = Date.now }: InstallStandardsInputs): PublishingHold | undefined {
   const standards = ctx.standards
   if (standards === undefined) throw new Error('the standards have not started')
   const logReads = createLogReadCounts()
@@ -169,7 +169,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, connect
   // A public page is read as text by the browser too, for an integration that asks, after the person said yes to its website.
   installWebFetch(ctx, standards, env, profileFolder)
   rateBuiltins(standards.connectionLevels)
-  standards.connectionLevels.attach(connectionSourceOf(ctx, connectionScores))
+  standards.connectionLevels.attach(connectionSourceOf(ctx, integrationScores))
 
   // The daily budgets of metered groups are the broker's, which starts after the standards: the router asks for them at each call.
   standards.budgetsFrom(() => ctx.broker?.use.budgets)
@@ -212,19 +212,21 @@ function followedProvider (standards: StandardsService, { code, group }: { reado
   return () => standards.providers.providersFor(code, 'internal:browser').find((provider) => answersGroup(provider, code, group))?.id
 }
 
-/** An installed provider's level is what the score providers say of the content it was pinned from, which the person's record holds: the provider is named by its row's id or its principal, and its own declaration is never read for a level. */
-function connectionSourceOf (ctx: SubsystemContext, scores: InstallStandardsInputs['connectionScores']): ConnectionSource {
+/**
+ * An installed provider's level is what the score providers say of the integration that answers, which they file under the identity its row and its install record give
+ * (`identityOfEntry`, the one every other row of Integrations is judged under): the provider is named by its row's id or its principal, and its own declaration is never read for a level.
+ */
+function connectionSourceOf (ctx: SubsystemContext, scores: InstallStandardsInputs['integrationScores']): ConnectionSource {
   return {
-    contentIdOf: (providerId) => {
+    identityOf: (providerId) => {
       const row = ctx.integrations?.entries().find((entry) => !entry.builtIn && (entry.id === providerId || entry.principal === providerId))
-      const bundleHash = row?.principal === undefined ? undefined : ctx.integrations?.grants.get(row.principal)?.bundleHash
-      return bundleHash === undefined ? undefined : connectionIdOf(bundleHash)
+      return row === undefined ? undefined : identityOfEntry(row, (principal) => ctx.integrations?.grants.get(principal))
     },
-    ask: async (id, waitMs) => { await scores.connectionFor(id, waitMs) },
-    known: (id) => {
-      const known = scores.connectionKnown(id)
+    ask: async (identity, waitMs) => { await scores.integrationFor(identity, waitMs) },
+    known: (identity) => {
+      const known = scores.integrationKnown(identity)
       return known !== undefined && isConnectionLevel(known.level) ? { level: known.level, by: known.by } : undefined
     },
-    pending: (id) => scores.connectionPending?.(id) === true
+    pending: (identity) => scores.integrationPending?.(identity) === true
   }
 }

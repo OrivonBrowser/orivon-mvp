@@ -310,7 +310,7 @@ describe('the THORChain node as a built-in', () => {
     publishStandards(subsystem, standards)
     publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
     const asked = vi.fn(async () => new Response(JSON.stringify([VAULT])))
-    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, esplora: ['https://esplora.test/api'], thornode: OPERATORS } })
+    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => asked, mayServeTunnelSite: () => true, esplora: ['https://esplora.test/api'], thornode: OPERATORS } })
     expect(standards.providers.providersFor('THORNODE_NET_0_1').map((provider) => provider.id)).toEqual([THORNODE_PROVIDER_ID])
     expect(standards.connectionLevels.levelOf(THORNODE_PROVIDER_ID)).toEqual({ level: 1, by: 'Orivon' })
     const vaults = await standards.router.callInternal('internal:browser', 'THORNODE_NET_0_1', 'inboundAddresses', [], { onBehalfOf: SITE })

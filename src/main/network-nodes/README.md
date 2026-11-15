@@ -45,8 +45,9 @@ tunnel, the ordinary one when it is not, so a proxy the system sets is never gon
 `unavailable`, since the node would leave by its own route and not the app's.
 
 **The level is Orivon's.** Connection L1 is the label of a public server nobody checks, and the row reads it under the provider that
-answers for it. A score provider's connection subject does not replace it yet: there is no content id to publish a subject for, since
-a built-in is not pinned from a bundle. *Provisional*: a subject defined for a built-in node would settle it. A node a third party
+answers for it. A score provider's verdict on the `integration` subject does not replace it yet: the level shown for a node is set from what the
+node connects to, while a provider's verdict of the node's `integration:builtin:` identifier is its mark and the cap on a page
+that rests on it. *Provisional*: reading that verdict for the node's own level would settle it. A node a third party
 installs never labels itself.
 
 **A broadcast that may have been sent is a `timeout`.** The router offers a call to the next provider when one answers

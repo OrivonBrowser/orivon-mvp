@@ -177,7 +177,6 @@ describe('the provider the browser ships, mixed', () => {
   const OFFICIAL = 'Orivon Attila V0.0.1'
   const OWN: ScoreSource = { id: ATTILA_ID, name: 'Attila', address: ATTILA_ADDRESS }
   const INSTALLED: ScoreSource = { id: 'https://third.example#provider', name: 'Third', address: 'https://third.example/score' }
-  const PINNED = 'sha256:' + 'cd'.repeat(32)
 
   it('shows it by the name it publishes though that name holds Orivon, on the verdict, in the mix and as the first provider', async () => {
     const { client } = clientOf(provider(OWN_BASE, OFFICIAL, 3), { sources: [OWN], mix: true })
@@ -186,17 +185,6 @@ describe('the provider the browser ships, mixed', () => {
     expect(mixed.mix.providers.map((row) => row.name)).toEqual([OFFICIAL])
     expect(mixed.verdict).toMatchObject({ status: 'judged', provider: { name: OFFICIAL, address: OWN.address } })
     expect(await client.providerName()).toBe(OFFICIAL)
-  })
-
-  it('shows it by that name on what is known of a connection too', async () => {
-    const bucket = bucketOf(PINNED, 2)
-    const files = {
-      ...provider(OWN_BASE, OFFICIAL, undefined),
-      [`${OWN_BASE}/connection/${bucket}.json`]: ok({ standard: SCORE_STANDARD, subject: 'connection', bucket, entries: [{ id: PINNED, name: 'Node', evaluated: '2026-10-03', trustlessity: { level: 2 } }] })
-    }
-    const { client } = clientOf(files, { sources: [OWN], mix: true })
-    await client.connectionFor(PINNED)
-    expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: OFFICIAL })
   })
 
   it('is not shown as an impostor because an installed provider\'s row is called Attila, whatever that provider calls itself', async () => {
@@ -239,74 +227,6 @@ describe('the provider the browser ships, mixed', () => {
       expect((await client.verdictFor(ID)).mix.shown, JSON.stringify(source)).toEqual({ level: 3, by: `${OFFICIAL}${SELF}` })
       expect(await client.providerName(), JSON.stringify(source)).toBe(`${OFFICIAL}${SELF}`)
     }
-  })
-})
-
-describe('the connection of an installed integration, mixed', () => {
-  const PINNED = 'sha256:' + 'cd'.repeat(32)
-
-  /** A provider that names itself `name` and rates the connection of `PINNED` at `level`, or has no rating for it. */
-  function rater (address: string, name: string, level: number | undefined): Record<string, FetchedJson> {
-    const files: Record<string, FetchedJson> = { [`${address}/provider.json`]: ok({ standard: SCORE_STANDARD, name, bucketHexChars: 2 }) }
-    if (level !== undefined) {
-      const bucket = bucketOf(PINNED, 2)
-      files[`${address}/connection/${bucket}.json`] = ok({ standard: SCORE_STANDARD, subject: 'connection', bucket, entries: [{ id: PINNED, name: 'Node', evaluated: '2026-10-03', trustlessity: { level } }] })
-    }
-    return files
-  }
-
-  it('shows the level of the first provider in the order that rated it, and names it', async () => {
-    const { client } = clientOf({ ...rater(OWN_BASE, 'Attila', 1), ...rater(SECOND.address, 'Kann', 3) }, { sources: [FIRST, SECOND], mix: true })
-    const mixed = await client.connectionFor(PINNED)
-    expect(mixed.mix.shown).toEqual({ level: 1, by: 'Attila' })
-    expect(mixed.mix.disagreeing).toEqual([{ by: 'Kann', level: 3 }])
-  })
-
-  it('shows the second provider when the first has no rating for it, and nothing when none has', async () => {
-    const state = { sources: [FIRST, SECOND], mix: true }
-    const { client } = clientOf({ ...rater(OWN_BASE, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, state)
-    expect((await client.connectionFor(PINNED)).mix.shown).toEqual({ level: 2, by: 'Kann' })
-    const none = clientOf({ ...rater(OWN_BASE, 'Attila', undefined) }, { sources: [FIRST], mix: true })
-    expect((await none.client.connectionFor(PINNED)).mix.shown).toBeNull()
-  })
-
-  it('asks the first provider alone when mixing is off', async () => {
-    const { client, asked } = clientOf({ ...rater(OWN_BASE, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, { sources: [FIRST, SECOND], mix: false })
-    expect((await client.connectionFor(PINNED)).mix.shown).toBeNull()
-    expect(asked.some((url) => url.startsWith(SECOND.address))).toBe(false)
-  })
-
-  it('knows, without asking, what the providers last settled: nothing before it is asked, then the first rater', async () => {
-    const state = { sources: [FIRST, SECOND], mix: true }
-    const { client, asked } = clientOf({ ...rater(OWN_BASE, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, state)
-    expect(client.connectionKnown(PINNED)).toBeUndefined()
-    await client.connectionFor(PINNED)
-    const asks = asked.length
-    expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Kann' })
-    expect(asked).toHaveLength(asks)
-  })
-
-  it('names what it knows by the name a provider is shown by', async () => {
-    const { client } = clientOf({ ...rater(OWN_BASE, 'Attila', undefined), ...rater(SECOND.address, 'Attila', 2) }, { sources: [FIRST, SECOND], mix: true })
-    await client.connectionFor(PINNED)
-    expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Attila (as it names itself)' })
-  })
-
-  it('stops knowing what a provider that is turned off or removed said, what mixing off leaves out, and what is forgotten', async () => {
-    const state = { sources: [FIRST, SECOND], mix: true }
-    const { client } = clientOf({ ...rater(OWN_BASE, 'Attila', undefined), ...rater(SECOND.address, 'Kann', 2) }, state)
-    await client.connectionFor(PINNED)
-    state.mix = false
-    expect(client.connectionKnown(PINNED)).toBeUndefined()
-    state.mix = true
-    state.sources = [FIRST]
-    expect(client.connectionKnown(PINNED)).toBeUndefined()
-    state.sources = [FIRST, SECOND]
-    expect(client.connectionKnown(PINNED)).toBeUndefined()
-    await client.connectionFor(PINNED)
-    expect(client.connectionKnown(PINNED)).toEqual({ level: 2, by: 'Kann' })
-    client.forget()
-    expect(client.connectionKnown(PINNED)).toBeUndefined()
   })
 })
 

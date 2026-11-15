@@ -24,8 +24,6 @@ export interface MixedScoreDeps extends Omit<ScoreProviderDeps, 'providerAddress
 export interface MixedScoreClient {
   /** What the providers say of a website identifier, mixed. Past `waitMs` a provider that has not answered is `pending` and its lookup carries on. Never throws. */
   readonly verdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
-  /** What the providers say of the connection of an installed integration, by the identifier of the content it was pinned from (`connectionIdOf`), mixed as `verdictFor` mixes a website. Never throws. */
-  readonly connectionFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
   /** What the providers say of one integration, by what identifies it (`integrationIdOf`), mixed as `verdictFor` mixes a website: the first provider in the order that judged it is shown, every provider's warnings are kept and the lowest Security level. Never throws. */
   readonly integrationFor: (identity: IntegrationIdentity | undefined, waitMs?: number, origin?: string) => Promise<MixedVerdict>
   /**
@@ -35,10 +33,6 @@ export interface MixedScoreClient {
    * for the address is asked for that identifier, within the same `waitMs`. An entry for the address always wins.
    */
   readonly operationFor: (id: string | undefined, waitMs?: number, origin?: string, copyOf?: () => Promise<CopyRead>) => Promise<OperationMix>
-  /** The first provider in the order that has rated that connection, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
-  readonly connectionKnown: (id: string, origin?: string) => { readonly level: number, readonly by: string } | undefined
-  /** The first provider in the order has yet to answer for the connection of `id`, so `connectionKnown` says nothing for now though a later answer may; false once it has, with none on, and after `forget`. Asks no one. */
-  readonly connectionPending: (id: string, origin?: string) => boolean
   /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, while the first provider in the order is still being asked for the first time (what it says may overturn a later one's word, so none is shown yet), and after `forget`. */
   readonly integrationKnown: (identity: IntegrationIdentity, origin?: string) => IntegrationKnown | undefined
   /** The first provider in the order is being asked about that integration for the first time and has not yet answered, so `integrationKnown` says nothing for now though a later answer may; false once it has, with none on, and after `forget`. Asks no one. */
@@ -163,12 +157,6 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const verdicts = await Promise.all(asking.map(async (client) => await client.verdictFor(id, waitMs, origin)))
       return mixedVerdict(shown(verdicts, others), mixing, names)
     },
-    async connectionFor (id, waitMs, origin) {
-      const mixing = mixOn()
-      const { clients: asking, names, others } = asked(mixing)
-      const verdicts = await Promise.all(asking.map(async (client) => await client.connectionVerdictFor(id, waitMs, origin)))
-      return mixedVerdict(shown(verdicts, others), mixing, names)
-    },
     async integrationFor (identity, waitMs, origin) {
       const mixing = mixOn()
       const { clients: asking, names, others } = asked(mixing)
@@ -186,16 +174,6 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
       const mix = mixOperation(shown(answers.map((answer) => answer.verdict), others), names)
       const code = codeNote(answers, made.read)
       return code === undefined ? mix : { ...mix, code }
-    },
-    connectionKnown (id, origin) {
-      const { clients: asking, others } = asked(mixOn())
-      for (const settled of shown(asking.map((client) => client.connectionSettled(id, origin)), others)) {
-        if (settled.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
-      }
-      return undefined
-    },
-    connectionPending (id, origin) {
-      return asked(mixOn()).clients[0]?.connectionPending(id, origin) === true
     },
     integrationKnown (identity, origin) {
       const { clients: asking, others } = asked(mixOn())

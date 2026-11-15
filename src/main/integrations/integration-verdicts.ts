@@ -3,6 +3,7 @@
 // redraw is announced when an answer changes what a read would give. Electron-free: the providers, the clock and the announcement
 // come in.
 import type { Principal } from '../../broker/policy/principal.js'
+import type { Integration } from '../../contracts/index.js'
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import type { IntegrationGrant } from '../../integrations/grant-record.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
@@ -52,6 +53,14 @@ const RECHECK_MS = 1000
 const OUTCOMES_KEPT = 2048
 /** The most rows a report lists: the ones without a verdict first, since they are what it is asked about. */
 export const REPORTED_VERDICTS = 60
+
+/**
+ * What an installed integration is filed under, from its declaration, what the declaration hashes to and the bundle its site's files were pinned as (none when nothing was pinned).
+ * The one place that says it for a declaration, so the question asked before an install and the row after it read the same verdict.
+ */
+export function identityOfDeclared (declaration: Integration, declarationHash: string | undefined, bundleHash: string | undefined): IntegrationIdentity | undefined {
+  return identityOfInstalled({ type: declaration.type, declarationId: declaration.id, declarationHash, bundleHash, fileHash: declaration.hash, codeless: effectiveHosting(declaration) === 'data' && declaration.hash === undefined })
+}
 
 /**
  * What a row is filed under, from its record and declaration; undefined when nothing names it to a provider. Code the browser has no bundle of is

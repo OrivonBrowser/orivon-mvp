@@ -1,6 +1,8 @@
 // How well connected the answer of a provider is, in Orivon's levels. A provider never says it about itself: the browser
 // fills this in from what it ships (Orivon's own review) and, for what a person installed, from what the Web3 Score
-// providers publish about the content it was pinned from. A provider nobody rated is "not rated", not the lowest level.
+// providers judge the integration that answers, on the `integration` subject as for any other integration. A provider
+// nobody rated is "not rated", not the lowest level.
+import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 
 /** The score levels, 1 to 4. */
 export type ConnectionLevel = 1 | 2 | 3 | 4
@@ -13,18 +15,18 @@ export interface ConnectionRating {
 
 /** Where the ratings of installed providers come from: the Web3 Score providers the person has on. */
 export interface ConnectionSource {
-  /** The identifier of the content the provider was pinned from, as the score providers file it (`connectionIdOf`); undefined for a provider with none. */
-  contentIdOf (providerId: string): string | undefined
-  /** Asks the score providers about `id`'s connection and settles what they answer. Never throws. */
-  ask (id: string, waitMs?: number): Promise<void>
-  /** What the score providers last settled for `id`: the first provider in the person's order that rated it. */
-  known (id: string): ConnectionRating | undefined
-  /** The first provider in the person's order has yet to answer for `id`, so what it says may yet rate content nobody has. A source that cannot tell leaves this out, and nothing is ever pending. */
-  pending? (id: string): boolean
+  /** What the score providers file the integration that answers as the provider `providerId` under (`identityOfEntry`); undefined for a provider that is not installed or whose install pinned nothing. */
+  identityOf (providerId: string): IntegrationIdentity | undefined
+  /** Asks the score providers about the integration `identity` names and settles what they answer. Never throws. */
+  ask (identity: IntegrationIdentity, waitMs?: number): Promise<void>
+  /** What the score providers last settled for `identity`: the first provider in the person's order that judged it. */
+  known (identity: IntegrationIdentity): ConnectionRating | undefined
+  /** The first provider in the person's order has yet to answer for `identity`, so what it says may yet rate an integration nobody has. A source that cannot tell leaves this out, and nothing is ever pending. */
+  pending? (identity: IntegrationIdentity): boolean
 }
 
 export interface ConnectionLevels {
-  /** Orivon's curated level, else what the score providers last settled for the provider's pinned content, else "not rated". Asks no one. */
+  /** Orivon's curated level, else what the score providers last settled for the integration that answers, else "not rated". Asks no one. */
   levelOf (providerId: string): ConnectionRating | 'not rated'
   /** Sets Orivon's own level for a provider the browser ships. */
   rate (providerId: string, rating: ConnectionRating): void
@@ -36,11 +38,11 @@ export interface ConnectionLevels {
   forget (providerId: string): void
   /** Where the levels of installed providers come from. A second call replaces the first. */
   attach (source: ConnectionSource): void
-  /** Asks the score providers about content not installed yet, named by its identifier (`connectionIdOf`), then answers what they settled: what a person is told before they add it. Never rejects. */
-  refreshContent (id: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
-  /** Asks the score providers about an installed provider's pinned content, then answers `levelOf`. A curated level, or a provider with no pinned content, asks no one. Never rejects. */
+  /** Asks the score providers about an integration not installed yet, named by what it will be filed under, then answers what they settled: what a person is told before they add it. Never rejects. */
+  refreshIdentity (identity: IntegrationIdentity, waitMs?: number): Promise<ConnectionRating | 'not rated'>
+  /** Asks the score providers about an installed provider's integration, then answers `levelOf`. A curated level, or a provider that is not installed, asks no one. Never rejects. */
   refresh (providerId: string, waitMs?: number): Promise<ConnectionRating | 'not rated'>
-  /** Whether `levelOf` reads "not rated" only because the first score provider has yet to answer for the provider's pinned content: asking again soon may rate it. Asks no one. */
+  /** Whether `levelOf` reads "not rated" only because the first score provider has yet to answer for the provider's integration: asking again soon may rate it. Asks no one. */
   pending (providerId: string): boolean
 }
 
@@ -71,12 +73,12 @@ export function createConnectionLevels (): ConnectionLevels {
       const target = followedBy(providerId)
       return target === undefined || hops >= MAX_FOLLOWED ? 'not rated' : levelOf(target, hops + 1)
     }
-    const id = source?.contentIdOf(providerId)
-    return id === undefined ? 'not rated' : settledFor(id)
+    const identity = source?.identityOf(providerId)
+    return identity === undefined ? 'not rated' : settledFor(identity)
   }
 
-  function settledFor (id: string): ConnectionRating | 'not rated' {
-    const settled = source?.known(id)
+  function settledFor (identity: IntegrationIdentity): ConnectionRating | 'not rated' {
+    const settled = source?.known(identity)
     return settled === undefined ? 'not rated' : { level: settled.level, by: settled.by }
   }
 
@@ -86,13 +88,13 @@ export function createConnectionLevels (): ConnectionLevels {
       const target = followedBy(providerId)
       return target !== undefined && hops < MAX_FOLLOWED && pending(target, hops + 1)
     }
-    const id = source?.contentIdOf(providerId)
-    return id !== undefined && settledFor(id) === 'not rated' && source?.pending?.(id) === true
+    const identity = source?.identityOf(providerId)
+    return identity !== undefined && settledFor(identity) === 'not rated' && source?.pending?.(identity) === true
   }
 
-  async function ask (id: string, waitMs: number | undefined): Promise<void> {
+  async function ask (identity: IntegrationIdentity, waitMs: number | undefined): Promise<void> {
     try {
-      await source?.ask(id, waitMs)
+      await source?.ask(identity, waitMs)
     } catch {
       // A source that fails leaves the level as it was: the browser never invents one.
     }
@@ -104,9 +106,9 @@ export function createConnectionLevels (): ConnectionLevels {
       if (target !== undefined && hops < MAX_FOLLOWED) await refresh(target, waitMs, hops + 1)
       return levelOf(providerId)
     }
-    const id = rated.has(providerId) ? undefined : source?.contentIdOf(providerId)
-    if (id === undefined) return levelOf(providerId)
-    await ask(id, waitMs)
+    const identity = rated.has(providerId) ? undefined : source?.identityOf(providerId)
+    if (identity === undefined) return levelOf(providerId)
+    await ask(identity, waitMs)
     return levelOf(providerId)
   }
 
@@ -122,9 +124,9 @@ export function createConnectionLevels (): ConnectionLevels {
     attach: (next) => { source = next },
     refresh: async (providerId, waitMs) => await refresh(providerId, waitMs),
     pending: (providerId) => pending(providerId),
-    async refreshContent (id, waitMs) {
-      await ask(id, waitMs)
-      return settledFor(id)
+    async refreshIdentity (identity, waitMs) {
+      await ask(identity, waitMs)
+      return settledFor(identity)
     }
   }
 }

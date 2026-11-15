@@ -7,7 +7,6 @@ import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
-import { connectionIdOf } from '../../src/trust/score-provider.js'
 import { identityOfInstalled, integrationIdOf } from '../../src/trust/integration-subject.js'
 import { shoot } from '../support/auth-support.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -19,7 +18,7 @@ export const FILES_KEPT_MS = 1_000
 /** How long the provider holds back a file it is told to: longer than the 3 s a page's trust waits for the providers. */
 export const HELD_BACK_MS = 4_500
 
-type Subject = 'website' | 'integration' | 'connection'
+type Subject = 'website' | 'integration'
 
 interface Verdict {
   readonly subject: Subject
@@ -58,7 +57,7 @@ export async function startTrustProvider (name: string): Promise<TrustProvider> 
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ standard: 'orivon-web3-score/1', name, bucketHexChars: 2 }))
         return
       }
-      const found = /^\/score\/(website|integration|connection)\/([0-9a-f]{2})\.json$/.exec(path)
+      const found = /^\/score\/(website|integration)\/([0-9a-f]{2})\.json$/.exec(path)
       const subject = found?.[1] as Subject | undefined
       const entries = subject === undefined ? [] : [...verdicts.values()].filter((verdict) => verdict.subject === subject && pathOf(verdict.subject, verdict.id) === path)
       if (subject === undefined || entries.length === 0) {
@@ -98,12 +97,6 @@ export function installedIntegrationId (userData: string, declarationId: string,
   if (record === undefined) return undefined
   const identity = identityOfInstalled({ type: record.type, declarationId, declarationHash: record.declarationHash, bundleHash: record.bundleHash, fileHash: undefined, codeless: false })
   return identity === undefined ? undefined : integrationIdOf(identity)
-}
-
-/** The identifier a provider files the installed integration `declarationId` under in its `connection` bucket, which is how an installed source or name resolver is rated: the bundle its install pinned, as the record holds it. */
-export function installedConnectionId (userData: string, declarationId: string): string | undefined {
-  const bundleHash = readStoredGrants(userData).find((grant) => grant.declarationId === declarationId)?.bundleHash
-  return bundleHash === undefined ? undefined : connectionIdOf(bundleHash)
 }
 
 /** What the Served by block of a site info page says, and the level its mark was drawn at (null for one that has none). */

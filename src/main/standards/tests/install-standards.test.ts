@@ -5,7 +5,10 @@ import type { App } from 'electron'
 import { describe, expect, it, vi } from 'vitest'
 import type { Integration, WebsiteScore } from '../../../contracts/index.js'
 import { topLevel } from '../../../standards/call-context.js'
+import { integrationIdOf } from '../../../trust/integration-subject.js'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { mixedVerdict } from '../../../trust/score-mix.js'
+import type { IntegrationKnown } from '../../../trust/score-mix.js'
 import type { PageScoreLookup } from '../../browsing/page-score-lookup.js'
 import { move, setState } from '../../../integrations/registry-edit.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
@@ -35,16 +38,20 @@ function routesOf (apps: readonly string[], routed: readonly string[]): RouteSer
   return { hub: { isApp: (origin: string) => apps.includes(origin), isRouted: (origin: string) => routed.includes(origin) } } as unknown as RouteService
 }
 
-/** The connection side of the score providers, with the ratings `rate` gives them. */
-function connectionScoresOf () {
+/** The integration side of the score providers, with the ratings `rate` gives the integrations they file under an identifier. */
+function integrationScoresOf () {
   const rated = new Map<string, ConnectionRating>()
   const asked: string[] = []
   return {
     asked,
     rate: (id: string, rating: ConnectionRating): void => { rated.set(id, rating) },
     scores: {
-      connectionFor: vi.fn(async (id: string | undefined) => { if (id !== undefined) asked.push(id); return await Promise.resolve(mixedVerdict([], true)) }),
-      connectionKnown: (id: string): ConnectionRating | undefined => asked.includes(id) ? rated.get(id) : undefined
+      integrationFor: vi.fn(async (identity: IntegrationIdentity | undefined) => { const id = identity === undefined ? undefined : integrationIdOf(identity); if (id !== undefined) asked.push(id); return await Promise.resolve(mixedVerdict([], true)) }),
+      integrationKnown: (identity: IntegrationIdentity): IntegrationKnown | undefined => {
+        const id = integrationIdOf(identity) ?? ''
+        const rating = asked.includes(id) ? rated.get(id) : undefined
+        return rating === undefined ? undefined : { ...rating, address: 'https://scores.example/score', warnings: [], security: null }
+      }
     }
   }
 }
@@ -75,9 +82,9 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
-  const connection = connectionScoresOf()
-  installStandards(ctx, { websiteScore: { websiteScore: lookup }, connectionScores: connection.scores, verifier })
-  return { ctx, standards, verifier, lookup, integrations, connection }
+  const judged = integrationScoresOf()
+  installStandards(ctx, { websiteScore: { websiteScore: lookup }, integrationScores: judged.scores, verifier })
+  return { ctx, standards, verifier, lookup, integrations, judged }
 }
 
 const call = (code: string, fn: string, args: unknown[] = [], caller = SITE) => ({ ...topLevel(caller, Date.now(), 10_000), code, fn, args })
@@ -128,7 +135,7 @@ describe('installing the standards', () => {
 
   it('refuses to run before the standards have started, and a second time', () => {
     const ctx = createSubsystemContext({} as unknown as App)
-    const inputs = { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier }
+    const inputs = { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: integrationScoresOf().scores, verifier: {} as BuiltinVerifier }
     expect(() => { installStandards(ctx, inputs) }).toThrow('have not started')
     publishStandards(ctx, createStandardsService())
     installStandards(ctx, inputs)
@@ -143,7 +150,7 @@ describe('installing the standards', () => {
       const install = async (): Promise<NonNullable<ReturnType<typeof installStandards>>> => {
         const ctx = createSubsystemContext({} as unknown as App)
         publishStandards(ctx, createStandardsService())
-        const hold = installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier, profileFolder: folder, publishRelaySet: () => true, publishing: { node, ask: async () => said, switchOn: () => true, keyStorage: () => 'kept' } })
+        const hold = installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: integrationScoresOf().scores, verifier: {} as BuiltinVerifier, profileFolder: folder, publishRelaySet: () => true, publishing: { node, ask: async () => said, switchOn: () => true, keyStorage: () => 'kept' } })
         if (hold === undefined) throw new Error('no hold was made')
         return hold
       }
@@ -178,7 +185,7 @@ describe('installing the standards', () => {
       publishStandards(ctx, createStandardsService())
       const hold = installStandards(ctx, {
         websiteScore: { websiteScore: async () => ({ provider: null, level: null }) },
-        connectionScores: connectionScoresOf().scores,
+        integrationScores: integrationScoresOf().scores,
         verifier: {} as BuiltinVerifier,
         profileFolder: folder,
         publishRelaySet: () => true,
@@ -239,7 +246,7 @@ describe('installing the standards', () => {
   it('makes nothing to hold the node when it was not given the means', () => {
     const ctx = createSubsystemContext({} as unknown as App)
     publishStandards(ctx, createStandardsService())
-    expect(installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: connectionScoresOf().scores, verifier: {} as BuiltinVerifier })).toBeUndefined()
+    expect(installStandards(ctx, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: integrationScoresOf().scores, verifier: {} as BuiltinVerifier })).toBeUndefined()
     expect(publishingReading().keeping.held).toBe(false)
   })
 
@@ -424,9 +431,11 @@ describe('installing the standards', () => {
     expect(answering()).toEqual([])
   })
 
-  describe('connection levels', () => {
+  describe('the level of an installed provider', () => {
     const PINNED = 'sha256:' + 'ab'.repeat(32)
     const ROW = `${ORIGIN}#bitcoin`
+    /** What the score providers file the node `ROW` under once its install pinned `PINNED`: the integration, as for any other. */
+    const FILED = `integration:${'ab'.repeat(32)}#bitcoin`
     /** An installed Bitcoin node, whose declaration claims a connection level of its own, and a grant that pinned `bundleHash`. */
     function withNode (bundleHash: string | undefined) {
       const made = setup(undefined, undefined, true)
@@ -437,28 +446,41 @@ describe('installing the standards', () => {
       return made
     }
 
-    it('rates an installed node from what the Web3 Score providers say of the content it was pinned from, whatever it claims itself', async () => {
-      const { standards, connection } = withNode(PINNED)
+    it('is what the Web3 Score providers say of the integration on the integration subject, whatever the node claims itself', async () => {
+      const { standards, judged } = withNode(PINNED)
       expect(standards.connectionLevels.levelOf(ROW)).toBe('not rated')
       expect(await standards.connectionLevels.refresh(ROW)).toBe('not rated')
-      expect(connection.asked).toEqual([PINNED])
-      connection.rate(PINNED, { level: 1, by: 'Attila' })
+      expect(judged.asked).toEqual([FILED])
+      judged.rate(FILED, { level: 1, by: 'Attila' })
       expect(standards.connectionLevels.levelOf(ROW)).toEqual({ level: 1, by: 'Attila' })
       expect(await standards.connectionLevels.refresh(ROW)).toEqual({ level: 1, by: 'Attila' })
     })
 
+    it('can be Level 4, as the level of any integration can', async () => {
+      const { standards, judged } = withNode(PINNED)
+      await standards.connectionLevels.refresh(ROW)
+      judged.rate(FILED, { level: 4, by: 'Attila' })
+      expect(standards.connectionLevels.levelOf(ROW)).toEqual({ level: 4, by: 'Attila' })
+    })
+
     it('knows the row by its principal as well', async () => {
-      const { standards, connection } = withNode(PINNED)
-      connection.rate(PINNED, { level: 2, by: 'Attila' })
+      const { standards, judged } = withNode(PINNED)
+      judged.rate(FILED, { level: 2, by: 'Attila' })
       expect(await standards.connectionLevels.refresh(`integration:${ROW}`)).toEqual({ level: 2, by: 'Attila' })
     })
 
-    it('asks about nothing for a node pinned from no bundle, for a node that is not installed and for a built-in, whose level is the curated one', async () => {
-      const { standards, connection } = withNode(undefined)
+    it('is filed under the declaration for a node whose install pinned no bundle, as for any integration that is only its declaration', async () => {
+      const { standards, judged, integrations } = withNode(undefined)
+      const filed = integrationIdOf({ kind: 'declaration', hash: integrations.grants.list()[0]?.declarationHash ?? '' })
       expect(await standards.connectionLevels.refresh(ROW)).toBe('not rated')
+      expect(judged.asked).toEqual([filed])
+    })
+
+    it('asks about nothing for a node that is not installed and for a built-in, whose level is the curated one', async () => {
+      const { standards, judged } = withNode(PINNED)
       expect(await standards.connectionLevels.refresh('https://nowhere.example#bitcoin')).toBe('not rated')
       expect(await standards.connectionLevels.refresh('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
-      expect(connection.asked).toEqual([])
+      expect(judged.asked).toEqual([])
     })
   })
 })
