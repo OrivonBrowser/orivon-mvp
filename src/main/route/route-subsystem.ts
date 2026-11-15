@@ -277,8 +277,8 @@ export const routeSubsystem: Subsystem = {
       return port !== undefined && routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port: Number(port) }) !== undefined
     })
     setSpellingNote(integrationFronts.noteSpelling)
-    // The first request of a session for a name on the integration path waits for its front's decision: Chromium stamps it before it connects.
-    installDecisionGate({ credentialsOfFront: routes.controller.challengeCredentials, refusalNoted: (host) => integrationFronts.nameReasonFor(host, 443) !== undefined })
+    // The first request of a session for a name on the integration path waits for its front's decision: Chromium stamps it before it connects. So does the shell's own read of one.
+    installDecisionGate({ credentialsOfFront: routes.controller.challengeCredentials, refusalNoted: (host) => integrationFronts.nameReasonFor(host, 443) !== undefined, fronted: (session) => routes.controller.askRouteOf(session) !== undefined })
     // A change of the router composes the script again at once, and the sessions take it.
     NAME_ROUTER.onChange(() => { void proxyMirror?.refresh() }) // orivon:floating-ok -- refresh never rejects
     // A move, a switch, a revoke or an install changes who answers a name: what a session kept open for one is closed, so the next load asks the chain again.

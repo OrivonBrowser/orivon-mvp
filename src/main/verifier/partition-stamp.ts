@@ -18,6 +18,7 @@ import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
 import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition } from './partition.js'
+import { canBeDecided } from './decision-gate.js'
 import type { DecisionGate } from './decision-gate.js'
 import { answerOnSession, decisionOnSession } from './session-decision.js'
 import type { AskRouteOf } from './session-decision.js'
@@ -29,9 +30,6 @@ let decisionGate: DecisionGate | undefined
 export function setDecisionGate (gate: DecisionGate | undefined): void {
   decisionGate = gate
 }
-
-/** Whether a front can decide `host`: the root-dot spelling and an empty label are refused by every front, so no decision ever follows them. */
-const canBeDecided = (host: string): boolean => !host.startsWith('.') && !host.endsWith('.') && !host.includes('..')
 
 /** Only a request whose host is on the integration path, read when the request is made: the table changes while the browser runs, and Electron fixes a
  * `{ urls }` filter when it is registered, so `verifiedHostFilter` below lets every https request in and this is the check the owner runs on each. One label
