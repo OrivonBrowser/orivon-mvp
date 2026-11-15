@@ -137,7 +137,9 @@ describe('the forks in src/main', () => {
 
   it('are few enough that every host at its allowance, and what it says of the rest, fill under a third of the ring in a minute', () => {
     const read = (path: string): string => readFileSync(join(root, path), 'utf8')
-    const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && /\bhostForker\(\{/.test(read(path)))
+    // A probe of a test build forks one host that prints nothing and is compiled out of every other build (`scripts/check-dev-grant-absent.mjs`), so it takes no share of the ring a person's report carries.
+    const testBuildOnly = ['verifier/name-router-test-seam.ts']
+    const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && !testBuildOnly.includes(path) && /\bhostForker\(\{/.test(read(path)))
     // One fork call serves every kind of local node: each kind is a subsystem of its own.
     const nodes = sources.filter((path) => path !== 'verifier/local-node-subsystem.ts' && /\bcreateLocalNodeSubsystem\(\{/.test(read(path)))
     expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/ipfs-node-subsystem.ts', 'verifier/swarm-node-subsystem.ts', 'verifier/verifier-subsystem.ts', 'wallet/signer-launch.ts'])

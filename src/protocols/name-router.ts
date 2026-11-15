@@ -43,12 +43,19 @@ export interface HostAnswer {
   readonly rows: readonly string[]
 }
 
-/** What a bug report holds of the router: the sets and a count, never a host. */
+/**
+ * Where the router's table came from: `waiting` before any table was given, `fed` once groups or paths were, `closed` while it is the table that carries every name to the front for lack of a registry to read.
+ * Every reader before the first table would read an empty one, which puts each name on the engine path.
+ */
+export type NameTable = 'waiting' | 'fed' | 'closed'
+
+/** What a bug report holds of the router: the sets, which table they are and a count, never a host. */
 export interface NameRouterSnapshot {
   readonly integration: readonly string[]
   readonly engine: readonly string[]
   readonly other: NamePath
   readonly decisions: number
+  readonly table: NameTable
 }
 
 export interface NameRouterOptions {
@@ -67,6 +74,9 @@ const OTHER_STOPS = new RegExp(`[${OTHER_STOP_CHARACTERS.join('')}]`, 'g')
 
 /** `host` with the full stops of other scripts as dots. */
 export const foldStops = (host: string): string => host.replace(OTHER_STOPS, '.')
+
+/** The id of the engine row of the closed table; it is off, so no name reaches the engine. */
+const CLOSED_ENGINE_ROW = 'engine'
 
 const NUMERIC_LAST_LABEL = /^(?:\d+|0x[0-9a-f]*)$/
 
@@ -179,10 +189,37 @@ export class NameRouter {
   #revoked: ReadonlySet<string> = new Set()
   #rows: ReadonlyMap<string, readonly NameRow[]> = new Map()
   #sets: Sets = { integration: new Set([ADDRESS_SUFFIX]), engine: new Set(), other: 'engine' }
+  #table: NameTable = 'waiting'
+  readonly #tabled: Promise<void>
+  #tableGiven: () => void = () => {}
 
   constructor (options: NameRouterOptions = {}) {
     this.#now = options.now ?? Date.now
     this.#log = options.log ?? (() => {})
+    this.#tabled = new Promise<void>((resolve) => { this.#tableGiven = resolve })
+  }
+
+  /** Whether any table was given. Until one was, every name reads as the engine's, which only means nothing has been said yet. */
+  hasTable (): boolean {
+    return this.#table !== 'waiting'
+  }
+
+  /** Settles when the first table is given, and for whoever asks after it. */
+  async whenTable (): Promise<void> {
+    await this.#tabled
+  }
+
+  /**
+   * Replaces the table with the one that puts every name on the integration path with nothing above to answer it: a name is then "Nothing here" and never reaches the engine.
+   * For a registry that cannot be read; a table fed after it replaces this one. An address and a single label are the engine's as ever.
+   */
+  failClosed (): void {
+    this.#setGroups([{ key: '*', rows: [{ kind: 'engine', id: CLOSED_ENGINE_ROW, state: 'off' }] }], 'closed')
+  }
+
+  #given (table: NameTable): void {
+    this.#table = table
+    this.#tableGiven()
   }
 
   /**
@@ -191,6 +228,10 @@ export class NameRouter {
    * A decision of a host whose path changed is forgotten, and so is one of a group that has a row newly revoked; listeners hear of a change in a set or in the path of every other name.
    */
   setGroups (groups: readonly NameGroup[]): void {
+    this.#setGroups(groups, 'fed')
+  }
+
+  #setGroups (groups: readonly NameGroup[], table: NameTable): void {
     const rowsOf = new Map<string, NameRow[]>()
     for (const { key, rows } of groups) {
       const domain = keyOf(key)
@@ -209,6 +250,7 @@ export class NameRouter {
     }
     const revokedNow = [...revoked].filter((key) => !this.#revoked.has(key)).map((key) => key.slice(0, key.indexOf('\n')))
     this.#revoked = revoked
+    this.#given(table)
     this.#replace({ integration, engine, other }, rowsOf)
     if (revokedNow.length > 0) this.#forgetDecisionsOf(new Set(revokedNow))
   }
@@ -230,6 +272,7 @@ export class NameRouter {
    * leaves them: `orivon` is on the integration path whatever the sets say. A decision of a host whose path changed is forgotten; listeners hear of a change.
    */
   setPaths (paths: PathSets): void {
+    this.#given('fed')
     this.#replace({ integration: new Set([...paths.integration, ADDRESS_SUFFIX]), engine: new Set(paths.engine), other: paths.other }, new Map())
   }
 
@@ -396,7 +439,7 @@ export class NameRouter {
   snapshot (): NameRouterSnapshot {
     const now = this.#now()
     for (const [key, held] of this.#decisions) if (now - held.at >= DECISION_TTL_MS) this.#decisions.delete(key)
-    return { integration: this.integrationDomains(), engine: this.engineDomains(), other: this.#sets.other, decisions: this.#decisions.size }
+    return { integration: this.integrationDomains(), engine: this.engineDomains(), other: this.#sets.other, decisions: this.#decisions.size, table: this.#table }
   }
 }
 

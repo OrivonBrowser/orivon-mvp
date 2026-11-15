@@ -78,6 +78,7 @@ import { RouteStore } from './route-store.js'
 import { profileIsolationSecret } from './isolation-secret.js'
 import { startDeadEnd } from './dead-end.js'
 import { launchedDeadEnd, releaseAppRequests, setLaunchDeadEnd } from './launch-dead-end.js'
+import { holdForFirstNameTable } from './first-name-table.js'
 import { createProxiedLookup, providerFor } from './name-relay/proxied-lookup.js'
 import { setNameLookupForgetter } from './name-relay/lookup-forget.js'
 import { createRelayFailures } from './name-relay/relay-failures.js'
@@ -120,6 +121,7 @@ export const routeSubsystem: Subsystem = {
     })
   },
   afterReady: async (ctx: SubsystemContext) => {
+    await holdForFirstNameTable() // nothing the name router decides is applied before it has a table: the sessions stay held, and the requests with no session on the launch's dead end
     const userData = ctx.app.getPath('userData')
     // Had before any session is stopped, so that stopping one takes no waiting: the listener a stopped session is pointed at.
     const launched = launchedDeadEnd()

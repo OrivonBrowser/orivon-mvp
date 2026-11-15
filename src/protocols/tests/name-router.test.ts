@@ -514,7 +514,7 @@ describe('the snapshot', () => {
     const { router } = rig(group('.orv', integration('a')), group('.com', engine()), group('*', integration('x')))
     router.record('secret-name.orv', 'content', undefined)
     const snapshot = router.snapshot()
-    expect(snapshot).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1 })
+    expect(snapshot).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1, table: 'fed' })
     expect(JSON.stringify(snapshot)).not.toContain('secret-name')
   })
 
@@ -559,5 +559,59 @@ describe('the paths another process computed', () => {
     router.setPaths({ integration: ['ox'], engine: ['orv'], other: 'engine' })
     expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
     expect(router.decisionOf('shop.ox', undefined)).toBe('address')
+  })
+})
+
+describe('the first table', () => {
+  it('is not there until a set of groups, a set of paths or a closed table is given', () => {
+    const router = new NameRouter()
+    expect(router.hasTable()).toBe(false)
+    expect(router.snapshot().table).toBe('waiting')
+    router.setGroups([])
+    expect(router.hasTable()).toBe(true)
+    expect(router.snapshot().table).toBe('fed')
+    const paths = new NameRouter()
+    paths.setPaths({ integration: [], engine: [], other: 'engine' })
+    expect(paths.hasTable()).toBe(true)
+    const closed = new NameRouter()
+    closed.failClosed()
+    expect(closed.hasTable()).toBe(true)
+  })
+
+  it('settles the promise of the first table once, with the first of them, and at once for whoever asks after', async () => {
+    const router = new NameRouter()
+    let settled = false
+    const waiting = router.whenTable().then(() => { settled = true })
+    await Promise.resolve()
+    expect(settled).toBe(false)
+    router.setGroups([group('.orv', integration('a'))])
+    await waiting
+    expect(settled).toBe(true)
+    router.setGroups([])
+    await router.whenTable()
+  })
+
+  it('puts every name on the integration path with nothing above to answer it when it is closed, and a table fed after replaces that', () => {
+    const router = new NameRouter()
+    router.setGroups([group('.com', engine(), integration('a'))])
+    router.record('example.com', 'engine', undefined)
+    router.failClosed()
+    expect(router.snapshot()).toEqual({ integration: ['orivon'], engine: [], other: 'integration', decisions: 0, table: 'closed' })
+    for (const host of ['example.com', 'shop.ox', 'id.orv', 'a.b.net']) expect(router.pathOf(host), host).toBe('integration')
+    // An address and a single label are never a name of the table.
+    for (const host of ['localhost', '10.0.0.1', '[::1]']) expect(router.pathOf(host), host).toBe('engine')
+    router.setGroups([group('.orv', integration('a'))])
+    expect(router.snapshot().table).toBe('fed')
+    expect(router.pathOf('example.com')).toBe('engine')
+    expect(router.pathOf('id.orv')).toBe('integration')
+  })
+
+  it('tells the listeners of a table that closes after another, as of any change of the path of every other name', () => {
+    const router = new NameRouter()
+    router.setGroups([])
+    const heard = vi.fn()
+    router.onChange(heard)
+    router.failClosed()
+    expect(heard).toHaveBeenCalledTimes(1)
   })
 })

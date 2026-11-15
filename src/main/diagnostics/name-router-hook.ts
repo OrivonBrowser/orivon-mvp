@@ -23,6 +23,8 @@ export interface NameRouterReading {
   readonly other: 'integration' | 'engine'
   /** How many hosts hold a decision now. */
   readonly decisions: number
+  /** Whether the table was ever given (`waiting`: no, so every name reads as the engine's), came from the registry (`fed`), or is the one that carries every name to the front for lack of a registry (`closed`). */
+  readonly table: 'waiting' | 'fed' | 'closed'
   /** Each front that carries integration-path hosts, once it is registered. */
   readonly fronts: readonly NameFrontReading[]
 }
@@ -32,7 +34,7 @@ export const MAX_REPORTED_DOMAINS = 100
 /** One reading for each front there is: the name front, the bridge, the tunnels', the relay's and the apps' reach. */
 const MAX_REPORTED_FRONTS = 5
 
-const NONE: NameRouterReading = { integration: [], engine: [], other: 'engine', decisions: 0, fronts: [] }
+const NONE: NameRouterReading = { integration: [], engine: [], other: 'engine', decisions: 0, table: 'waiting', fronts: [] }
 
 let reader: () => Omit<NameRouterReading, 'fronts'> = () => NONE
 let frontsReader: () => readonly NameFrontReading[] = () => []
@@ -48,8 +50,8 @@ export function setNameFrontsReader (next: typeof frontsReader): void {
 /** The table as of now, with what each front did, for the `browser` block of a report. It never throws: a report that cannot read it is still a report. */
 export function nameRouterReading (): NameRouterReading {
   try {
-    const { integration, engine, other, decisions } = reader()
-    return { integration, engine, other, decisions, fronts: fronts() }
+    const { integration, engine, other, decisions, table } = reader()
+    return { integration, engine, other, decisions, table, fronts: fronts() }
   } catch {
     return { ...NONE, fronts: fronts() }
   }
@@ -71,6 +73,7 @@ export function nameRouterStated (reading: NameRouterReading): NameRouterReading
     engine: reading.engine.slice(0, MAX_REPORTED_DOMAINS).map(String),
     other: reading.other === 'integration' ? 'integration' : 'engine',
     decisions: Number.isFinite(count) && count > 0 ? count : 0,
+    table: reading.table === 'fed' || reading.table === 'closed' ? reading.table : 'waiting',
     fronts: (Array.isArray(reading.fronts) ? reading.fronts : []).slice(0, MAX_REPORTED_FRONTS).map(frontStated)
   }
 }

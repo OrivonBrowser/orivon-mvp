@@ -164,6 +164,22 @@ changes how a host is reached, never which path it takes.
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered
   covers every host and asks the table.
+- The table exists before anything reads it. The registry of integrations is read from the profile's files at the start, and the name router is given
+  its first table straight after, before the permission gate, the verifier host, the route, the extensions and the loader. A session's first setting,
+  the script the mirror composes, the paths the verifier host is told and the loader's choice of road for an app allowed before a restart are all made
+  from a table, never from an empty router, which reads every name as the engine's and would send a name the person gave to an integration to the
+  computer's DNS or proxy. The route waits for it as well, so that the rule holds if the order of the subsystems changes: no session is set, and the
+  requests with no session stay on the launch's dead end, until the router says it has a table. The registry is read synchronously and first, so a
+  slow disk delays the start and opens no window.
+- When the registry cannot be read, or the router has no table five seconds after the route began to wait (*provisional*), the table is the closed one:
+  every name on the integration path with the engine row off and nothing to answer it, so a page reads "Nothing here" and no name reaches the computer's
+  DNS or proxy, and a report says the table is closed and why. The real table replaces it when it comes. What would settle the bound is a measured
+  start whose registry takes longer.
+- A request with no session, made by code that does not ask the road (a utility process's own `net.fetch`), still leaves by the computer's own setting
+  in the interval between the first `{ mode: 'system' }` of the requests with no session and the mirror's first composed script, under a second in a
+  measured start. Orivon's own requesters in that interval ask the router before each request and refuse such a name. *Provisional boundary of this build.* What would settle
+  it is holding those requests on the launch's dead end until the mirror's first script, which holds every request of the verifier host that long
+  too, and the owner's call is whether that wait is worth it.
 - `docs/architecture/integrations.md` (Name resolution), the verifier's, the route's and the proxy mirror's READMEs, the
   security model (T35, T90, a row for the fronts) and `docs/known-limitations.md` change with the behaviour.
 
