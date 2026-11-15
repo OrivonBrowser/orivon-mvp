@@ -139,6 +139,8 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
   const kept = new Map<string, Kept>()
   const walking = new Map<string, Walk>()
   const live = new Map<object, string>()
+  /** The walks of a front's question that still wait, by the token they are live under: the end a mount's walk of the same name reaches first is theirs, whatever lane their own asks wait in. */
+  const adopters = new Map<object, (end: ChainEnd) => void>()
   const forget = (host?: string): void => {
     const spelled = host === undefined ? undefined : spellHost(host)
     if (spelled !== undefined && spelled.kind !== 'name') return
@@ -197,7 +199,10 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
     live.set(token, name)
     try {
       const end = await walkChain(rowsOf(namespace), name, { signal, ...(report === undefined ? {} : { report }), ...(options === undefined ? {} : { options }) })
-      if (plain && live.has(token)) keep(name, end, undefined, true)
+      if (plain && live.has(token)) {
+        keep(name, end, undefined, true)
+        for (const [waiting, adopt] of adopters) if (live.get(waiting) === name) adopt(end)
+      }
       return end
     } finally {
       live.delete(token)
@@ -257,7 +262,7 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       said = { detail, ...(fraction === undefined ? {} : { fraction }) }
       listing?.report(detail, fraction)
     }
-    const run: Promise<ChainEnd> = (async (): Promise<ChainEnd> => {
+    const own = (async (): Promise<ChainEnd> => {
       try {
         return await walkChain(rows, name, { signal: limit.signal, report })
       } catch (error) {
@@ -267,8 +272,21 @@ export function createNameChains (protocols: readonly Protocol[], names: Integra
       } finally {
         limit.dispose()
       }
-    })().then(async (end) => {
-      listing?.ended(end)
+    })()
+    // The question is for a name a page may be opening: the mount of that page asks in the page lane and the question in the lane of the page's own names, where it can wait
+    // as long as they take. The end the mount reaches first answers it, and the question's own asks, still waiting for room, are stopped.
+    let adopted = false
+    const handed = new Promise<ChainEnd>((resolve) => {
+      adopters.set(token, (end) => {
+        adopted = true
+        resolve(end)
+        stop.abort()
+      })
+    })
+    const run: Promise<ChainEnd> = Promise.race([own, handed]).then(async (end) => {
+      adopters.delete(token)
+      if (adopted) listing?.close()
+      else listing?.ended(end)
       const current = live.delete(token)
       if (walking.get(name) === walk) walking.delete(name)
       if (stop.signal.aborted) return end
