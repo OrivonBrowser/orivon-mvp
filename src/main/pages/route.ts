@@ -43,10 +43,11 @@ function fsPathFromSegments (segments: readonly string[]): string {
 
 /** Whether an `/@fs/` request may reach the dev server: only a path that sits
  * inside one of `devFsRoots` -- the project's own `src/` and `node_modules/`
- * (T43, security-model.md's boundary), passed in already resolved to real
- * paths by the caller, since Vite itself reports a request's path with any
- * symlink resolved (a `node_modules` shared between this project's parallel
- * worktrees is exactly such a symlink). `safeSegments` has already refused a
+ * (T43, security-model.md's boundary), as `dev-fs-roots.ts` names them, under
+ * the real path and the project's own: Vite reports a module's path with any
+ * symlink resolved, and its dependency cache by the project's own (a
+ * `node_modules` shared between this project's parallel worktrees is exactly
+ * such a symlink). `safeSegments` has already refused a
  * literal `..` segment and a second layer of encoding; this refuses a path
  * with neither that still names a file outside every given root. An empty
  * `devFsRoots` -- the default -- refuses every `/@fs/` request. */
