@@ -85,6 +85,7 @@ describe('what the fence asks of the script a session holds', () => {
       }
     })
 
+    // Every one of the 65536 code units, through the script four ways: about two seconds on an idle machine, so it gets a bound of its own.
     it('reads every code unit alone between two labels as the router does: a dot for the script, the fence and the check exactly when it is one for the router', () => {
       const dotted = pathInSets(paths, 'vitalik.eth') === 'integration'
       for (let code = 0; code < 0x10000; code += 1) {
@@ -96,7 +97,7 @@ describe('what the fence asks of the script a session holds', () => {
         expect(answer('https://x/', host) === FRONT, code.toString(16)).toBe(sends(host))
         expect(left(host), code.toString(16)).toBe(stop ? left('vitalik.eth') : true)
       }
-    })
+    }, 30_000)
   })
 
   it('sends a host to the front only when its list holds the label, so a name the launch maps but the table keeps off the integration path is not sent there', () => {
