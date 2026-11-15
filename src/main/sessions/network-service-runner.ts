@@ -33,9 +33,9 @@ export function reapplyAfterNetworkServiceRestart (name: string, reapply: Servic
   serviceSettings.push({ name, reapply })
 }
 
-/** Registers a setting that lives on each session's network context: `reapply` runs for every session each time a new service starts, when that session's own context answers. */
-export function reapplyToSessionsAfterNetworkServiceRestart (name: string, reapply: SessionSetting<Session>['reapply']): void {
-  sessionSettings.push({ name, reapply })
+/** Registers a setting that lives on each session's network context: `reapply` runs for every session each time a new service starts, when that session's own context answers; `early` sends it the moment it does, ahead of the rest (see `SessionSetting`). */
+export function reapplyToSessionsAfterNetworkServiceRestart (name: string, reapply: SessionSetting<Session>['reapply'], early = false): void {
+  sessionSettings.push({ name, reapply, early })
 }
 
 const restart = networkServiceRestart

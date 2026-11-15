@@ -236,7 +236,7 @@ export const routeSubsystem: Subsystem = {
     reapplyToSessionsAfterNetworkServiceRestart('proxy', async (made) => {
       const config = lastProxyConfig<RouteProxyConfig>(made)
       if (config !== undefined) await bridgePriming.around(made, config, async () => { await trackProxySet(made, async () => { await made.setProxy(config) }, undefined, config) })
-    })
+    }, true)
     reapplyAfterNetworkServiceRestart('proxy of the requests with no session', () => {
       routes.controller.resendAppRequests().catch((error: unknown) => { console.error('[route] could not set the runtime\'s own requests again after the network service restarted:', error) })
       return undefined

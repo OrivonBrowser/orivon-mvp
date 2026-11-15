@@ -204,7 +204,7 @@ it('lets a request that waited go at the bound when the settings cannot be sent,
     await navigateToFixture(running, 'https://first.eth/', 'first fixture')
     const pid = await networkServicePid(running)
     expect(pid).toBeGreaterThan(0)
-    // A page that needs no certificate check: it loads only if the hold lets it go, and the settings are 20 s away.
+    // A page that needs no certificate check: it loads only if the hold lets it go. The settings are 20 s away, but the tab's route is back as soon as its session answers (the launch's dead end refuses every request of a session until then).
     const waiting = loadWhenServiceAnswers(running, plain.url, 'first.eth')
     await delay(200)
     process.kill(pid, 'SIGKILL')

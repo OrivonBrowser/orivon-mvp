@@ -118,6 +118,42 @@ describe('a network-service restart', () => {
     expect(sent.sort()).toEqual(['check:default', 'check:tunnel', 'dns'])
   })
 
+  it('gives a session its route when its own context answers, ahead of the padding, and the rest of its settings after it', async () => {
+    let release: () => void = () => {}
+    const { recovery, restart, sent } = build({
+      session: [
+        { name: 'certificate check', reapply: (target: Target) => { sent.push(`check:${target}`) } },
+        { name: 'proxy', early: true, reapply: (target: Target) => { sent.push(`proxy:${target}`) } }
+      ],
+      beforeSending: async () => { await new Promise<void>((resolve) => { release = resolve }) }
+    })
+    const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
+    await vi.advanceTimersByTimeAsync(500)
+    expect(sent.sort()).toEqual(['proxy:default', 'proxy:tunnel'])
+    expect(restart.isHolding()).toBe(true)
+    release()
+    await done
+    expect(sent.sort()).toEqual(['check:default', 'check:tunnel', 'dns', 'proxy:default', 'proxy:tunnel'])
+  })
+
+  it('gives a session that answers only after the padding both its route and its other settings, each once', async () => {
+    let release: () => void = () => {}
+    const { recovery, sent, answer } = build({
+      answering: ['default'],
+      session: [
+        { name: 'certificate check', reapply: (target: Target) => { sent.push(`check:${target}`) } },
+        { name: 'proxy', early: true, reapply: (target: Target) => { sent.push(`proxy:${target}`) } }
+      ],
+      beforeSending: async () => { await new Promise<void>((resolve) => { release = resolve }) }
+    })
+    const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
+    await vi.advanceTimersByTimeAsync(500)
+    release()
+    await answer('tunnel')
+    await done
+    expect(sent.filter((one) => one.endsWith(':tunnel')).sort()).toEqual(['check:tunnel', 'proxy:tunnel'])
+  })
+
   it('still sends the settings of the service when the primary session never answers, and says it could not tell', async () => {
     const { recovery, sent, log, pending } = build({ answering: ['tunnel'] })
     const done = recovery.onEnded({ reason: 'killed', exitCode: 9 })
