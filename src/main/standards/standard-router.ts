@@ -14,6 +14,7 @@ import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
 import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
 import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
+import { addressHeld, isAddressHeld, providerCrashed, unreadableAnswer } from './error-marks.js'
 import { pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
@@ -23,6 +24,7 @@ import { startMetering, type MeteredCall } from './use-metering.js'
 import { paymentWalk } from './who-pays.js'
 
 export { BUCKET_CAPACITY, REFILL_PER_SECOND }
+export { addressHeld, isAddressHeld, isProviderCrash, isUnreadableAnswer, providerCrashed, unreadableAnswer } from './error-marks.js'
 
 export type {
   CodeProvider, InternalCallOptions, ProviderContext, ProviderStream, ProviderTable, ServedParties, StandardRouter, StandardRouterOptions, StreamingUseRouter
@@ -32,45 +34,6 @@ export type {
 export const MIN_BUDGET_TO_STRIKE_MS = 1_000
 /** A timer may fire this much before the clock reads its moment; an answer that came earlier than the deadline by more is not a miss. */
 const CLOCK_SLACK_MS = 5
-
-const UNREADABLE = Symbol('unreadable answer')
-
-/**
- * Marks the `invalid` the router raises when a provider answered but its answer is not the shape the call declares. It is no refusal by the network: whatever the
- * call asked for may have been done, which a caller that sends something needs to tell from a provider that refused the request itself.
- */
-export function unreadableAnswer<T extends Error> (error: T): T {
-  Object.defineProperty(error, UNREADABLE, { value: true })
-  return error
-}
-
-/** Whether `error` is the router's answer-shape failure (`unreadableAnswer`), as opposed to an `invalid` a provider raised. */
-export const isUnreadableAnswer = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[UNREADABLE] === true
-
-const CRASHED = Symbol('provider crash')
-
-/** Marks the `unavailable` the router ends a walk with after a provider threw something that is no error of ours: that provider may have done what it was asked. */
-export function providerCrashed<T extends Error> (error: T): T {
-  Object.defineProperty(error, CRASHED, { value: true })
-  return error
-}
-
-/** Whether `error` is the end of a walk after a provider crashed (`providerCrashed`), as opposed to an `unavailable` a provider chose to raise, which says nothing was done. */
-export const isProviderCrash = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[CRASHED] === true
-
-const ADDRESS_HELD = Symbol('address held')
-
-/**
- * Marks the `limit` the wallet raises when a transaction it was asked to sign waited for its address to be free of earlier transactions, and ran out of patience. The router passes
- * the mark on to the caller, because `limit` is also the router's own answer to a meter, a cap on calls in flight and a depth, and a caller that words what went wrong needs to tell them apart.
- */
-export function addressHeld<T extends Error> (error: T): T {
-  Object.defineProperty(error, ADDRESS_HELD, { value: true })
-  return error
-}
-
-/** Whether `error` is the end of a wait for an address held by earlier transactions (`addressHeld`), as opposed to any other `limit`. */
-export const isAddressHeld = (error: unknown): boolean => typeof error === 'object' && error !== null && (error as Record<symbol, unknown>)[ADDRESS_HELD] === true
 
 /** Whether `provider` answers the functions of `group` of the module `moduleCode`. */
 export function answersGroup (provider: CodeProvider, moduleCode: string, group: string): boolean {
