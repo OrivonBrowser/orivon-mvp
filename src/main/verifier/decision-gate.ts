@@ -10,6 +10,9 @@ const POLL_MS = 25
 /** How long after a wait ended with no decision the same host is let through without waiting: a refused host would otherwise cost every request the wait. */
 const GIVEN_UP_MS = 10_000
 
+/** Whether a front can decide `host`: the root-dot spelling and an empty label are refused by every front, so no decision ever follows them. */
+export const canBeDecided = (host: string): boolean => !host.startsWith('.') && !host.endsWith('.') && !host.includes('..')
+
 export interface DecisionGateDeps {
   /** Has the front the session's setting names for `host` decide it, by asking it for a connection; resolves when the front answered or the attempt failed. */
   readonly connect: (session: object, host: string) => Promise<void>

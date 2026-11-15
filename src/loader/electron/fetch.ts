@@ -13,6 +13,7 @@ import { asOwnRead } from '../fetch/own-read.js'
 import { answerRouteChallenge } from '../../main/route/lookup-session.js'
 import { fetchSigningInToNames, ownDirectSession, ownRequestsSettled, ownRouteFor, ownSiteSession } from '../../main/route/own-requests.js'
 import { relayLookup } from '../../main/route/name-relay/pinned-endpoint.js'
+import { decideBeforeOwnRead } from '../../main/route/own-read-decision.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../../main/route/verifier-name-guard.js'
 import { createRequestFetch } from './request-fetch.js'
 
@@ -159,7 +160,12 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
   const direct = ownRouteFor(new URL(url).origin) === 'direct' ? ownDirectSession() : undefined
   const used = direct ?? profile
   // A request for a name the verifier serves is refused when the session it is made in would send it to a proxy: that session is asked first.
-  if (namesVerifierHost(url)) await refuseWhenProxySees((used ?? (await import('electron')).session.defaultSession) as Session, url)
+  if (namesVerifierHost(url)) {
+    const own = (used ?? (await import('electron')).session.defaultSession) as Session
+    await refuseWhenProxySees(own, url)
+    // Before the headers are given: a name nobody has decided gets no secret, and the verifier would hand the read to the shell when the shell serves the name.
+    await decideBeforeOwnRead(own, url)
+  }
   return await new Promise<FetchResponse>((resolve, reject) => {
     const request = net.request({ url, method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', ...(used === undefined ? {} : { session: used as Session }) })
     request.on('login', (info, callback) => { answerRouteChallenge(info, callback) })
@@ -204,7 +210,11 @@ export async function fetchFromVerifier (url: string, init: { readonly method: s
   const { net, session } = await import('electron')
   await ownRequestsSettled()
   const profile = await ownSiteSession(new URL(url).origin) as Session | undefined
-  if (namesVerifierHost(url)) await refuseWhenProxySees(profile ?? session.defaultSession, url)
+  if (namesVerifierHost(url)) {
+    const own = profile ?? session.defaultSession
+    await refuseWhenProxySees(own, url)
+    await decideBeforeOwnRead(own, url)
+  }
   const headers = asOwnRead(url, init.headers)
   // `net.request`, which answers the front of the profile's tunnel itself: `net.fetch` cannot.
   if (profile !== undefined) return await createRequestFetch({ net, session: profile, answer: answerRouteChallenge })(url, { method: init.method, headers, signal: init.signal, redirect: 'error', cache: 'no-store' })

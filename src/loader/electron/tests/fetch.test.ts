@@ -33,6 +33,7 @@ const { OWN_READ_HEADER } = await import('../../fetch/content-root.js')
 const { INTEGRATION_HOST_NOT_LOOKED_UP } = await import('../../../protocols/integration-path-host.js')
 const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { ownReadToken } = await import('../../fetch/own-read.js')
+const { setOwnReadDecider } = await import('../../../main/route/own-read-decision.js')
 const { MAX_REDIRECTS, electronFetch, fetchFromVerifier, netFetch, redirectRefusal } = await import('../fetch.js')
 
 const requestMock = vi.mocked(net.request)
@@ -294,6 +295,33 @@ describe('netFetch, for a name the verifier serves', () => {
     expect(sent.setHeader).toHaveBeenCalledWith('x-orivon-content-root', 'bafy')
     expect(sent.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
   })
+
+  it('has the front decide a name nobody has decided yet before the request is given its headers, so the read carries the mark', async () => {
+    resolveProxyMock.mockResolvedValue(FRONT)
+    const asked: unknown[] = []
+    setOwnReadDecider(async (target, url) => { asked.push([target, url]); NAME_ROUTER.record(new URL(url).hostname, 'content', undefined) })
+    const sent = fakeRequest([])
+    requestMock.mockReturnValue(sent as never)
+    try {
+      await netFetch('https://fresh.eth/.well-known/orivon.json', new AbortController().signal)
+    } finally {
+      setOwnReadDecider(undefined)
+    }
+    expect(asked).toEqual([[session.defaultSession, 'https://fresh.eth/.well-known/orivon.json']])
+    expect(sent.setHeader).toHaveBeenCalledWith(OWN_READ_HEADER, ownReadToken())
+  })
+
+  it('is decided for no other host', async () => {
+    const asked: unknown[] = []
+    setOwnReadDecider(async (_target, url) => { asked.push(url) })
+    requestMock.mockReturnValue(fakeRequest([]) as never)
+    try {
+      await netFetch('https://example.com/a.js', new AbortController().signal)
+    } finally {
+      setOwnReadDecider(undefined)
+    }
+    expect(asked).toEqual([])
+  })
 })
 
 describe('fetchFromVerifier, for a name the verifier serves', () => {
@@ -330,6 +358,18 @@ describe('fetchFromVerifier, for a name the verifier serves', () => {
     await fetchFromVerifier('https://fresh.eth/index.html', { ...init(), headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })
     expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ headers: { 'x-orivon-expect-leaf': 'sha256:abc' } })
     expect(fetchMock.mock.calls[0]?.[1]?.headers).not.toHaveProperty(OWN_READ_HEADER)
+  })
+
+  it('has the front decide a name nobody has decided yet first, so the read carries the mark', async () => {
+    resolveProxyMock.mockResolvedValue(FRONT)
+    fetchMock.mockResolvedValue(new Response('ok'))
+    setOwnReadDecider(async (_target, url) => { NAME_ROUTER.record(new URL(url).hostname, 'content', undefined) })
+    try {
+      await fetchFromVerifier('https://decided-first.eth/index.html', init())
+    } finally {
+      setOwnReadDecider(undefined)
+    }
+    expect(fetchMock.mock.calls[0]?.[1]).toMatchObject({ headers: { [OWN_READ_HEADER]: ownReadToken() } })
   })
 
   describe('for an app whose tunnel entry gives it a profile', () => {
