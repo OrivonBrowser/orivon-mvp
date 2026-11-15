@@ -6,9 +6,11 @@ import type { LibraryRef } from '../libraries/library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, pinnedFirstId, scopeOfKey, widgetKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, scopeOfKey, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
+import { commit, placeList, refOf } from './registry-commit.js'
+import { engineRowOf, leavesOtherNamesBare, newlyAboveEngine, withInstalledRow } from './engine-order.js'
 
 export type RegistryRefusal =
   | 'unknown-entry'
@@ -20,6 +22,8 @@ export type RegistryRefusal =
   | 'wrong-state'
   | 'no-default'
   | 'not-switchable'
+  | 'needs-confirmation'
+  | 'engine-needed'
 
 export type RegistryEdit =
   | { readonly ok: true, readonly entries: readonly IntegrationEntry[] }
@@ -46,6 +50,8 @@ export interface NewBuiltIn {
   readonly position?: number
   /** A row that holds a place and gathers nothing (`IntegrationEntry.placeholder`); it starts Off and cannot be switched. */
   readonly placeholder?: true
+  /** The row that stands for the browser's own engine in a group of name resolvers (`IntegrationEntry.engine`); `engineRowOf` describes it. */
+  readonly engine?: true
   /** A few words on the list row: the node a built-in works through, the kind of keys an Account holds, the path an Address list derives. */
   readonly note?: string
   /** The id of a mark the build bundles (`IntegrationEntry.icon`); never a path or an address. */
@@ -112,95 +118,13 @@ function isValidKey (type: IntegrationType, key: string): boolean {
   }
 }
 
-/** The rows of one type and key after an edit, renumbered from 0, with the default settled where the type keeps one. */
-function settle (type: IntegrationType, rows: readonly IntegrationEntry[]): IntegrationEntry[] {
-  const numbered = rows.map((row, index) => row.order === index ? row : { ...row, order: index })
-  if (!DEFAULTED_TYPES.has(type) || numbered.length === 0) return numbered
-  const winner = numbered.find((row) => row.isDefault === true && row.state === 'on') ??
-    numbered.find((row) => row.state === 'on') ??
-    numbered.find((row) => row.isDefault === true) ??
-    numbered[0]
-  return numbered.map((row) => {
-    if ((row === winner) === (row.isDefault === true)) return row
-    const { isDefault: _, ...rest } = row
-    return row === winner ? { ...rest, isDefault: true } : rest
-  })
-}
-
-const refOf = (row: Pick<IntegrationEntry, 'id' | 'key'>): string => `${row.id}\n${row.key}`
-
-/** `entries` with the rows of the type put in the sequence `sequence`, numbered from 0 along it; other types stay where they are, and a row the entries lack goes last. */
-function placeList (entries: readonly IntegrationEntry[], type: IntegrationType, sequence: readonly IntegrationEntry[]): IntegrationEntry[] {
-  const numbered = sequence.map((row, index) => row.order === index ? row : { ...row, order: index })
-  const byRef = new Map(numbered.map((row) => [refOf(row), row]))
-  const placed = new Set<string>()
-  const result: IntegrationEntry[] = []
-  for (const entry of entries) {
-    if (entry.type !== type) {
-      result.push(entry)
-      continue
-    }
-    const next = byRef.get(refOf(entry))
-    if (next === undefined) continue
-    result.push(next)
-    placed.add(refOf(entry))
-  }
-  for (const row of numbered) if (!placed.has(refOf(row))) result.push(row)
-  return result
-}
-
-/**
- * A one-list type's key after an edit: its rows take the places the key's rows held in the list, in their new order, so no
- * row of another key moves. A row the key did not have goes right after the key's last row, or at the end of the list.
- */
-function commitList (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, rows: readonly IntegrationEntry[]): IntegrationEntry[] {
-  const heldIds = new Set(entries.filter((entry) => entry.type === type && entry.key === key).map((entry) => entry.id))
-  const survivors = rows.filter((row) => heldIds.has(row.id))
-  const incoming = rows.filter((row) => !heldIds.has(row.id))
-  const survivorIds = new Set(survivors.map((row) => row.id))
-  const next: IntegrationEntry[] = []
-  let after = -1
-  let taken = 0
-  for (const row of entriesOfType(entries, type)) {
-    if (row.key !== key) {
-      next.push(row)
-      continue
-    }
-    if (!survivorIds.has(row.id)) continue
-    next.push(survivors[taken] as IntegrationEntry)
-    taken += 1
-    after = next.length
-  }
-  next.splice(after < 0 ? next.length : after, 0, ...incoming)
-  return placeList(entries, type, next)
-}
-
-/** Puts a group's rows back among the others, where the group's rows were, and appends the rows that are new. */
-function commit (entries: readonly IntegrationEntry[], type: IntegrationType, key: string, rows: readonly IntegrationEntry[]): IntegrationEntry[] {
-  if (ONE_LIST_TYPES.has(type)) return commitList(entries, type, key, rows)
-  const settled = settle(type, rows)
-  const byId = new Map(settled.map((row) => [row.id, row]))
-  const placed = new Set<string>()
-  const result: IntegrationEntry[] = []
-  for (const entry of entries) {
-    if (entry.type !== type || entry.key !== key) {
-      result.push(entry)
-      continue
-    }
-    const next = byId.get(entry.id)
-    if (next === undefined) continue
-    result.push(next)
-    placed.add(entry.id)
-  }
-  for (const row of settled) if (!placed.has(row.id)) result.push(row)
-  return result
-}
-
 /** An installed dashboard sees every integration the person installed, so it is never active because nothing else was: only choosing it, after its question, makes it so. A row asked to start idle is the same. */
 const startsIdle = (input: NewEntry, type: IntegrationType): boolean => !input.builtIn && (type === 'dashboard' || input.idle === true)
 
 /**
- * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it, except that a built-in may name the place it starts in. An exclusive group's new row is
+ * Adds a row. An id is one integration of one type, so a row whose id another type already uses is refused. It lands below the last row of its key and never moves one above it, except that a built-in may name the place it starts in,
+ * and that a name resolver, installed or built in, lands directly above the engine row of its group, or below it where the internet's DNS answers the namespace (`withInstalledRow`), the group of an installed one getting its
+ * engine row first when it has none. An exclusive group's new row is
  * idle unless none is active (an installed dashboard's, and one `idle` asks for, always is), an ordered or additive group's is on, and the first row of a key that keeps a default
  * becomes it. An installed row's principal is built here, and the add is refused when the origin or the id cannot
  * make one, or when the key is not one the declaration lists.
@@ -212,6 +136,10 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
   if (typeof identity === 'string') return refuse(identity)
   const members = entriesOf(entries, type, input.key)
   if (entries.some((entry) => entry.id === identity.id && (entry.key === input.key || entry.type !== type))) return refuse('duplicate')
+  if (!input.builtIn && type === 'name-resolution' && !members.some(isEngineRow)) {
+    const engine = add(entries, engineRowOf(input.key))
+    if (engine.ok) return add(engine.entries, input)
+  }
   const group = groupOf(type, input.key)
   const started = input.builtIn && input.state !== undefined && STATES_BY_GROUP[group].includes(input.state) ? input.state : undefined
   const row: IntegrationEntry = {
@@ -228,7 +156,7 @@ export function add (entries: readonly IntegrationEntry[], input: NewEntry): Reg
     list.splice(Math.max(0, Math.min(list.length, Math.trunc(input.position))), 0, row)
     return done(placeList(entries, type, list))
   }
-  return done(commit(entries, type, input.key, [...members, row]))
+  return done(commit(entries, type, input.key, type === 'name-resolution' && !(input.builtIn && input.engine === true) ? withInstalledRow(members, row) : [...members, row]))
 }
 
 /**
@@ -298,25 +226,29 @@ export function addExtension (entries: readonly IntegrationEntry[], input: NewEx
   return done(commit(entries, 'extension', EXTENSION_KEY, [...members, row]))
 }
 
+/** The person's yes to a move above the engine row, which a group the internet's DNS answers asks for. */
+export interface MoveOptions {
+  readonly confirmed?: boolean
+}
+
 /**
- * Moves a row to a place among the rows of its key, counted from 0. A key that pins a row first (`pinnedFirstId`) keeps it there: the
- * pinned row accepts only place 0, and any other row asked for place 0 lands at 1, below it.
+ * Moves a row to a place among the rows of its key, counted from 0. In a group of name resolvers the internet's DNS answers (`.com`, every other name), a move
+ * that puts an integration above the engine row is refused (`needs-confirmation`) unless `confirmed`, and a confirmed one records that the person placed the row
+ * (`enginePlaced`). The group of every other name is never left with its engine row off and nothing above it that answers (`engine-needed`).
  */
-export function move (entries: readonly IntegrationEntry[], ref: EntryRef, toIndex: number): RegistryEdit {
+export function move (entries: readonly IntegrationEntry[], ref: EntryRef, toIndex: number, options: MoveOptions = {}): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
   if (!Number.isInteger(toIndex) || toIndex < 0) return refuse('invalid-position')
-  const others = entriesOf(entries, row.type, row.key).filter((member) => member.id !== row.id)
-  const pinned = pinnedFirstId(row.type, row.key)
-  if (pinned === row.id) return toIndex === 0 ? done(commit(entries, row.type, row.key, [row, ...others])) : refuse('invalid-position')
-  const lead = others.find((member) => member.id === pinned)
-  if (lead === undefined) {
-    others.splice(Math.min(toIndex, others.length), 0, row)
-    return done(commit(entries, row.type, row.key, others))
-  }
-  const rest = others.filter((member) => member !== lead)
-  rest.splice(Math.min(Math.max(toIndex - 1, 0), rest.length), 0, row)
-  return done(commit(entries, row.type, row.key, [lead, ...rest]))
+  const before = entriesOf(entries, row.type, row.key)
+  const rows = before.filter((member) => member.id !== row.id)
+  rows.splice(Math.min(toIndex, rows.length), 0, row)
+  if (row.type !== 'name-resolution') return done(commit(entries, row.type, row.key, rows))
+  const above = newlyAboveEngine(row.key, before, rows)
+  if (above.length > 0 && options.confirmed !== true) return refuse('needs-confirmation')
+  if (row.key === OTHER_NAMES_KEY && leavesOtherNamesBare(rows) && !leavesOtherNamesBare(before)) return refuse('engine-needed')
+  const placed = new Set(above.map((member) => member.id))
+  return done(commit(entries, row.type, row.key, rows.map((member) => placed.has(member.id) ? { ...member, enginePlaced: true as const } : member)))
 }
 
 /**
@@ -339,11 +271,13 @@ export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, s
   if (row === undefined) return refuse('unknown-entry')
   if (row.placeholder === true) return refuse('not-switchable')
   const group = groupOf(row.type, row.key)
-  if (!STATES_BY_GROUP[group].includes(state)) return refuse('wrong-state')
-  const rows = entriesOf(entries, row.type, row.key).map((member) => {
+  if (!STATES_BY_GROUP[group].includes(state) || (isEngineRow(row) && state === 'ask')) return refuse('wrong-state')
+  const members = entriesOf(entries, row.type, row.key)
+  const rows = members.map((member) => {
     if (member.id === row.id) return member.state === state ? member : { ...member, state }
     return group === 'exclusive' && state === 'on' && member.state === 'on' ? { ...member, state: 'idle' as const } : member
   })
+  if (row.key === OTHER_NAMES_KEY && row.type === 'name-resolution' && leavesOtherNamesBare(rows) && !leavesOtherNamesBare(members)) return refuse('engine-needed')
   return done(commit(entries, row.type, row.key, rows))
 }
 
@@ -384,7 +318,7 @@ export function replaceActive (entries: readonly IntegrationEntry[], ref: EntryR
 /**
  * Hands a key back to what the browser ships. An exclusive group's first built-in becomes the active row, and where
  * the key has none nothing is active, which a link scheme reads as 'Ask each time'. An ordered group's built-ins go
- * back on, above every installed row. An additive group has nothing to go back to.
+ * back on, above every installed row, except the engine row of a group of name resolvers, which keeps its place and its switch. An additive group has nothing to go back to.
  */
 export function backToBuiltIn (entries: readonly IntegrationEntry[], type: IntegrationType, key: string): RegistryEdit {
   const group = groupOf(type, key)
@@ -392,8 +326,8 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
   const members = entriesOf(entries, type, key)
   if (group === 'ordered') {
     const sources = members.filter((member) => member.placeholder !== true)
-    const builtIns = sources.filter((member) => member.builtIn).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
-    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => member.placeholder === true || !member.builtIn)]))
+    const builtIns = sources.filter((member) => member.builtIn && !isEngineRow(member)).map((member) => member.state === 'on' ? member : { ...member, state: 'on' as const })
+    return done(commit(entries, type, key, [...builtIns, ...members.filter((member) => member.placeholder === true || !member.builtIn || isEngineRow(member))]))
   }
   const target = members.find((member) => member.builtIn)
   const rows = members.map((member) => {
@@ -403,12 +337,19 @@ export function backToBuiltIn (entries: readonly IntegrationEntry[], type: Integ
   return done(commit(entries, type, key, rows))
 }
 
+/**
+ * `entries` without `row`. A group of name resolvers left with only its engine row is dropped with it, except the group of every other name; and the group
+ * of every other name whose engine row was off for the sake of the row gets the engine row back on.
+ */
 function withoutRow (entries: readonly IntegrationEntry[], row: IntegrationEntry): IntegrationEntry[] {
-  const rest = entriesOf(entries, row.type, row.key).filter((member) => member.id !== row.id)
+  const members = entriesOf(entries, row.type, row.key)
+  const rest = members.filter((member) => member.id !== row.id)
   const builtIn = groupOf(row.type, row.key) === 'exclusive' && row.state === 'on'
     ? rest.find((member) => member.builtIn && member.state === 'idle')
     : undefined
-  return commit(entries, row.type, row.key, rest.map((member) => member === builtIn ? { ...member, state: 'on' as const } : member))
+  if (row.type === 'name-resolution' && row.key !== OTHER_NAMES_KEY && rest.every(isEngineRow)) return commit(entries, row.type, row.key, [])
+  const kept = rest.map((member) => member === builtIn || (isEngineRow(member) && row.key === OTHER_NAMES_KEY && leavesOtherNamesBare(rest) && !leavesOtherNamesBare(members)) ? { ...member, state: 'on' as const } : member)
+  return commit(entries, row.type, row.key, kept)
 }
 
 /**

@@ -1,5 +1,5 @@
-// The account a name is paid to, asked by a site: an installed resolver of a namespace of its own lists NAMES_PAY_0_1 and, after the restart the install
-// asks for, answers a bare site the person let use the code through the real question. The answer is an account of the coin asked in its canonical text, credited to the
+// The account a name is paid to, asked by a site: an installed resolver of a namespace of its own lists NAMES_PAY_0_1 and, in the run after the one that
+// installs it, answers a bare site the person let use the code through the real question. The answer is an account of the coin asked in its canonical text, credited to the
 // resolver's row and never proven whatever the resolver wrote; a coin Orivon cannot check an account of is refused before the resolver is asked; a name the resolver does not hold and a coin it does not hold
 // answer null; a name of a namespace nothing serves is unavailable; a value the resolver holds that is no account of the coin is invalid. Each refusal is counted in the report by the code and the function,
 // never by the name or the account. With two resolvers of one ending, the first decides where a name is paid even when it cannot answer: a first resolver the person turned off is skipped
@@ -79,7 +79,7 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
     const rig = await startRig({ resolver }, {})
     const site = await startAppServer()
     try {
-      // The run that installs the resolver: nothing is routed yet, so the install asks for a restart and the profile keeps the row.
+      // The run that installs the resolver; the site asks in a second run on the same profile, so what the install kept is what it reads.
       let app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
@@ -89,10 +89,7 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
       const asking = await waitQuestion(app, 90_000)
       await asking.waitForSelector('.q:not(.arming)')
       await answerQuestion(app, 'Add to browser')
-      const restart = await waitQuestion(app, 90_000)
-      await restart.waitForSelector('.q:not(.arming)')
-      await answerQuestion(app, 'Later')
-      check('the resolver is added and the restart is asked for', await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000))
+      check('the resolver is added', await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000))
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
 
       // The next start on the same profile: a bare site asks for the code and the person lets it use it through the real question.
@@ -191,7 +188,7 @@ async function askIntegrations (app: ElectronApplication, command: object): Prom
   return await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
 }
 
-/** Adds the resolver offered at `site` the way a person does from a site: the install question, then the restart question answered Later. */
+/** Adds the resolver offered at `site` the way a person does from a site: the install question. */
 async function addResolver (app: ElectronApplication, site: string, count: number): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
@@ -199,9 +196,6 @@ async function addResolver (app: ElectronApplication, site: string, count: numbe
   const asking = await waitQuestion(app, 90_000)
   await asking.waitForSelector('.q:not(.arming)')
   await answerQuestion(app, 'Add to browser')
-  const restart = await waitQuestion(app, 90_000)
-  await restart.waitForSelector('.q:not(.arming)')
-  await answerQuestion(app, 'Later')
   expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: unknown[] } }).__orivonDevIntegrationInstall.outcomes.length)) === count, 90_000)).toBe(true)
 }
 

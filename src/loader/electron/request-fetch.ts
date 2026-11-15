@@ -1,6 +1,7 @@
 // A `fetch` made with Electron's `net.request`, for a request that must sign in to a loopback proxy front itself.
 // `net.fetch` and `Session.fetch` raise no `login` event for the application when there is no web contents (the main
-// process, a utility process), so a front's `407` would end the request; `net.request` takes a `login` listener of its own.
+// process, a utility process forked without `respondToAuthRequestsFromMainProcess`), so a front's `407` would end the request;
+// `net.request` takes a `login` listener of its own.
 // Electron-free over the `net` it is handed.
 
 import { Readable } from 'node:stream'

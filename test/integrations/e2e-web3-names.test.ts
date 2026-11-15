@@ -15,7 +15,7 @@ import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { labelFor } from '../../src/protocols/address.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -70,24 +70,16 @@ it('[app:web3-name-opens-from-its-web3-record] web3://x.<namespace>/ opens the c
       ORIVON_TEST_ETH_FIXTURES: JSON.stringify({ [SITE]: `ipfs://${rig.gateway.roots['resolver']!}`, [ENS_NAME]: { contentcontract: MANUAL_SITE } })
     })
     try {
-      // The run that installs the resolver: its namespace reaches the router only after the restart the install asks for.
-      let app = await launchPhase(rig, { names: {}, env: env() })
+      // The resolver is installed in the run that opens its names: its namespace reaches the router as soon as its row is on.
+      const app = await launchPhase(rig, { names: {}, env: env() })
       await stubNativeDialogs(app)
-      const profile = profileOf(app)
       await app.evaluate((_, url) => {
         (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
       }, `${ORIGIN}/`)
       const asking = await waitQuestion(app, 90_000)
       await asking.waitForSelector('.q:not(.arming)')
       await answerQuestion(app, 'Add to browser')
-      const restart = await waitQuestion(app, 90_000)
-      await restart.waitForSelector('.q:not(.arming)')
-      await answerQuestion(app, 'Later')
       check('the resolver is added', await waitFor(async () => (await installOutcomes(app)).includes('installed'), 90_000))
-      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-
-      app = await launchPhase(rig, { names: {}, reuse: profile, env: env() })
-      await stubNativeDialogs(app)
       const chrome = findChrome(app)
       const go = async (name: string): Promise<void> => { await clickAddressBarRetrying(chrome, `web3://${name}/`) }
 

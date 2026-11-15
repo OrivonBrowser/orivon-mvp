@@ -108,7 +108,7 @@ describe('the scheme set of the address table', () => {
 
   it('serves a claimed scheme at a host under the address suffix and leaves every other host alone', () => {
     const addresses = table(claim('fixproto'))
-    expect(addresses.routesToVerifier('hello.fixproto.orivon')).toBe(true)
+    expect(addresses.onIntegrationPath('hello.fixproto.orivon')).toBe(true)
     expect(addresses.servedName('hello.other.orivon')).toBeUndefined()
     expect(addresses.servedName('a.b.fixproto.orivon')).toBeUndefined()
     expect(addresses.displayUrl('https://hello.other.orivon/')).toBe('https://hello.other.orivon/')

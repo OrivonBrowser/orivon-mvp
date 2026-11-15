@@ -1,8 +1,11 @@
-import { afterEach, describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../builtin.js'
-import { installedNamesDescriptor } from '../../../installed-names.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../name-router.js'
 import { HOME_NETWORK_SUFFIXES } from '../../../reserved-names.js'
 import { isInternetHost, serverAddressProblem } from '../server-address.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const execution = (text: string): string | undefined => serverAddressProblem(text, 'execution')
 const beacon = (text: string): string | undefined => serverAddressProblem(text, 'beacon')
@@ -35,20 +38,16 @@ describe('serverAddressProblem: an address on the internet', () => {
   })
 })
 
-describe('serverAddressProblem: a name under a namespace an installed resolver claims', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+describe('serverAddressProblem: a name under a top-level domain on the integration path of the table the host holds', () => {
+  afterEach(() => { NAME_ROUTER.setPaths({ integration: [], engine: [], other: 'engine' }) })
 
-  it('is no server on the internet from the moment it is claimed, mapped at launch or not, and any other name again once it is released', () => {
-    expect(isInternetHost('rpc.orv')).toBe(true)
-    expect(execution('https://rpc.orv/')).toBeUndefined()
-
-    BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(['.orv']))
-    expect(isInternetHost('rpc.orv')).toBe(false)
-    expect(execution('https://rpc.orv/')).toMatch(/not a server on the internet/)
-    expect(execution('https://rpc.example.com/')).toBeUndefined()
-
-    BUILTIN_ADDRESSES.claimNamespaces(undefined)
-    expect(isInternetHost('rpc.orv')).toBe(true)
+  it('is no server on the internet from the moment main sends its path, and any other name again when the path changes', () => {
+    expect(execution('https://rpc.ox/')).toBeUndefined()
+    NAME_ROUTER.setPaths({ integration: ['ox'], engine: [], other: 'engine' })
+    expect(isInternetHost('rpc.ox')).toBe(false)
+    expect(execution('https://rpc.ox/')).toMatch(/not a server on the internet/)
+    NAME_ROUTER.setPaths({ integration: [], engine: ['ox'], other: 'engine' })
+    expect(execution('https://rpc.ox/')).toBeUndefined()
   })
 })
 

@@ -6,6 +6,7 @@ import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { findChrome, popoverShown, waitFor } from '../support/smoke-helpers.mjs'
 import { readShield } from '../support/e2e-helpers.js'
+import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
 
@@ -38,16 +39,22 @@ export const operationBucketFile = (id: string, level: number, privacy = false):
   standard: 'orivon-web3-score/1', subject: 'operation', bucket: bucketOf(id), entries: [{ id, name: 'Contract', evaluated: '2026-10-03', trustlessity: { level, privacy } }]
 })
 
+/** The identifier a provider files each integration Orivon ships under that a page loaded by name rests on: every row of the load order, and the name resolver that answers `.eth`. */
+export function shippedSourceIds (): Array<{ readonly id: string, readonly name: string }> {
+  const rows = [...BUILTIN_ROW_IDS.map((row) => ({ rowId: loadEntryId(row), name: `Source ${row}` })), { rowId: ENS_RESOLVER_ID, name: 'Name resolver ens' }]
+  return rows.map(({ rowId, name }) => ({ id: integrationIdOf({ kind: 'builtin', rowId }) ?? '', name }))
+}
+
 /**
- * The `integration` bucket files of a provider that rates every source of the load order Orivon ships (the owner's record, the nodes, EthFS, the
- * gateways, the web servers) at `level`: a page shows no more than the level its source is rated at, shipped or installed, so a spec that expects a
- * judged level at a name loaded through one of them has its provider rate the source too. Keyed by the path a provider serves each at.
+ * The `integration` bucket files of a provider that rates every integration Orivon ships that a name's page rests on (the owner's record, the nodes,
+ * EthFS, the gateways, the web servers, and the name resolver of `.eth`) at `level`: a page shows no more than the level its source and the name resolver
+ * that chose its record are rated at, shipped or installed, so a spec that expects a judged level at a name loaded through them has its provider rate them
+ * too. Keyed by the path a provider serves each at.
  */
 export function shippedSourceFiles (level: number): Map<string, string> {
   const buckets = new Map<string, unknown[]>()
-  for (const row of BUILTIN_ROW_IDS) {
-    const id = integrationIdOf({ kind: 'builtin', rowId: loadEntryId(row) }) ?? ''
-    buckets.set(bucketOf(id), [...buckets.get(bucketOf(id)) ?? [], { id, name: `Source ${row}`, evaluated: '2026-11-12', trustlessity: { level } }])
+  for (const { id, name } of shippedSourceIds()) {
+    buckets.set(bucketOf(id), [...buckets.get(bucketOf(id)) ?? [], { id, name, evaluated: '2026-11-12', trustlessity: { level } }])
   }
   return new Map([...buckets].map(([bucket, entries]) => [`/score/integration/${bucket}.json`, JSON.stringify({ standard: 'orivon-web3-score/1', subject: 'integration', bucket, entries })]))
 }

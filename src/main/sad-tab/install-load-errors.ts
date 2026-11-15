@@ -3,7 +3,7 @@ import { requestSlot } from '../overlays/tab-slots.js'
 import { upgradeTracker } from '../privacy/https-fallback.js'
 import { partitionAfterFileBlock } from '../local-files/partition.js'
 import { loadRefusals } from '../route/load-refusals.js'
-import { pendingRefusals } from '../route/pending-namespace-guard.js'
+import { bridgeSheetWordFor } from '../route/bridge/bridge-sheet.js'
 import { relayReasonFor } from '../route/name-relay/relay-status.js'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { forgetLoadErrors, watchLoadErrors, type LoadErrorDeps } from './load-error-watch.js'
@@ -19,8 +19,8 @@ export const installLoadErrors: ShellInstaller = {
       ask: requestSlot,
       claimed: (id, url, code) => upgradeTracker.claims(id, url, code),
       refused: (id, url) => loadRefusals.claims(id, url),
-      heldNamespace: (id, url) => pendingRefusals.claims(id, url),
       relay: (url, code) => code === TUNNEL_FAILED ? relayReasonFor(url) : undefined,
+      bridge: (contents, url, code) => bridgeSheetWordFor(contents.session, url, code),
       movesTab: (partition, url, code) => partitionAfterFileBlock(url, code, true, partition) !== undefined
     }
     services.tabLifecycle.subscribe({

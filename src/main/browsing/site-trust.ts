@@ -86,6 +86,10 @@ export interface SiteTrust {
   readonly sourceCap: SourceCap | undefined
   /** The source's cap is why `displayedLevel` is lower than the page's own level. */
   readonly cappedBySource: boolean
+  /** The integrations, by the names the person reads them under, that answered this page's name: with the address of the server it was loaded from, or (`answeredByRecord`) with the record its files were loaded from; absent for a page no integration answered. */
+  readonly answeredBy?: readonly string[]
+  /** `answeredBy` names the one name resolver that chose the record this page was loaded from, and no integration sent the name to a server. */
+  readonly answeredByRecord?: true
   /** `level.level`, a judged level over it, or `levelOverride` -- what every surface should
    * actually show (`../../trust/website-level.js`'s `displayedLevel`). */
   readonly displayedLevel: ScoreLevel
@@ -276,6 +280,40 @@ export function sourceCapFrom (source: string, rating: SourceRating): SourceCap 
 export async function sourceCapOf (loaded: Pick<LoadedFrom, 'row' | 'name'> | undefined, levelFor: SourceLevelFor | undefined, waitMs: number): Promise<SourceCap | undefined> {
   if (loaded === undefined) return undefined
   return sourceCapFrom(loaded.name, levelFor === undefined ? 'not rated' : await levelFor(loaded.row, waitMs).catch(() => 'not rated' as const))
+}
+
+/** What the cap of a page that rests on an integration's answer this browser no longer holds calls its source. */
+export const UNHELD_ANSWER_SOURCE = 'an integration whose answer this browser no longer holds'
+
+/**
+ * What a page lends itself when it came through an integration's answer that nothing names any more: no more than a source nobody has rated lends, whichever integration
+ * gave the answer and whatever a provider may rate it, since the page cannot be held to a rating it has no integration for.
+ */
+export const unheldAnswerCap = (): SourceCap => sourceCapFrom(UNHELD_ANSWER_SOURCE, 'not rated')
+
+/**
+ * What several integrations lend together: the lowest of their caps, so that no integration the page may rest on is rated higher than the page is shown. A row given twice is asked once.
+ * Not rated when any of them is not, and pending while any it names is. `naming` says whom the cap is named for: `each` for a page that came from one of them and the answer
+ * does not say which, so that every integration it may rest on is named; `lowest` for a page that rests on all of them (a resolver and the source that fetched its files), so
+ * that only the ones rated at the level that holds the page are, and a resolver rated above the source that binds is not blamed for it.
+ */
+export async function sourceCapOfAll (loaded: ReadonlyArray<Pick<LoadedFrom, 'row' | 'name'>>, levelFor: SourceLevelFor | undefined, waitMs: number, naming: 'each' | 'lowest' = 'each'): Promise<SourceCap | undefined> {
+  const once = loaded.filter((source, at) => loaded.findIndex((other) => other.row === source.row) === at)
+  const caps = (await Promise.all(once.map(async (source) => await sourceCapOf(source, levelFor, waitMs)))).filter((cap): cap is SourceCap => cap !== undefined)
+  const [first, ...rest] = caps
+  if (first === undefined) return undefined
+  if (rest.length === 0) return first
+  const lowest = caps.reduce((low, cap) => cap.level < low.level ? cap : low)
+  const named = naming === 'lowest' ? caps.filter((cap) => cap.level === lowest.level) : caps
+  const rated = named.every((cap) => cap.rated)
+  return {
+    level: lowest.level,
+    source: named.map((cap) => cap.source).join(' and '),
+    rated,
+    ...(rated && lowest.by !== undefined ? { by: lowest.by } : {}),
+    ...(named.some((cap) => cap.pending === true) ? { pending: true } : {}),
+    ...(naming === 'lowest' && named.length > 1 ? { plural: true as const } : {})
+  }
 }
 
 /** The page's content identity, in the form a Web3 Score provider files it under, when DDOC holds:

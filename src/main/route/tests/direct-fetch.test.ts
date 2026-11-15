@@ -7,7 +7,16 @@ import type { Net, Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDirectFetch } from '../direct-fetch.js'
 import { forgetSystemSettings, systemSettingsAre } from './mirror-status.test-helpers.js'
-import { PROXY_WOULD_SEE_NAME } from '../verifier-name-guard.js'
+import { PROXY_WOULD_SEE_NAME, setNameFrontAnswer } from '../verifier-name-guard.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+/** What a session's proxy question answers for a name that goes to the name front, which the guard accepts. */
+const FRONT = 'PROXY 127.0.0.1:41000'
+beforeEach(() => { setNameFrontAnswer(() => FRONT) })
+afterEach(() => { setNameFrontAnswer(undefined) })
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { vi.restoreAllMocks(); forgetSystemSettings() })
@@ -50,9 +59,9 @@ describe('the fetch that leaves on the system\'s proxy', () => {
     expect(made).toEqual([])
   })
 
-  it('sends it in that session when the session sends the name to the verifier', async () => {
+  it('sends it in that session when the session sends the name to the name front', async () => {
     const { net, made } = fakeNet()
-    const session = systemSession('DIRECT')
+    const session = systemSession(FRONT)
     const response = await createDirectFetch(net, session)('https://site.eth/index.html')
     expect(await response.text()).toBe('ok')
     expect(made).toHaveLength(1)

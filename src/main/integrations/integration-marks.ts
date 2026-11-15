@@ -35,8 +35,8 @@ export function integrationMarkOf (judgement: IntegrationJudgement, marksFor: (a
   return { level, by, ...(look === undefined ? {} : { look }), ...(warning === undefined ? {} : { warning }) }
 }
 
-/** A placeholder gathers nothing and a widget runs as its site: neither is an integration's code, so neither wears a mark. */
-const wearsMark = (entry: IntegrationEntry): boolean => entry.placeholder !== true && entry.widget === undefined
+/** A placeholder gathers nothing, a widget runs as its site and the engine row is the browser's own networking: none is an integration's code, so none wears a mark. */
+const wearsMark = (entry: IntegrationEntry): boolean => entry.placeholder !== true && entry.widget === undefined && entry.engine !== true
 
 export function integrationMarkFacts (verdicts: Pick<IntegrationVerdicts, 'judgementOf'>, marksFor: (address: string) => MarksLookup): MarkFacts {
   return { markOf: (entry) => wearsMark(entry) ? integrationMarkOf(verdicts.judgementOf(entry), marksFor) : undefined }

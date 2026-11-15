@@ -7,6 +7,7 @@ import { originHash, partitionFor } from '../../../broker/grants/origin-hash.js'
 import { LocalFileApps, installLocalFileApps } from '../../local-files/local-file-apps.js'
 import { LOCAL_FILES_PARTITION } from '../../local-files/partition.js'
 import { createSubsystemContext } from '../../registry.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
 // session-attribution.ts's own subsystem reaches into electron (app, session)
 // at module scope and imports ../shell/tab-view.js, which itself imports
@@ -194,7 +195,8 @@ describe('senderAttributed -- an app the verifier hands to the shell runs in the
   // A host a protocol serves: the shared session reaches the app's handler through the verifier, so no partition of its own.
   const KEPT = 'https://kept.eth'
   const keptOldPartition = session.fromPartition(partitionFor(originFromUrl(KEPT) as string))
-  afterEach(() => { served.delete(KEPT); setSiteRoutes(undefined) })
+  beforeEach(() => { routeDomains('eth') })
+  afterEach(() => { served.delete(KEPT); setSiteRoutes(undefined); routeNothing() })
 
   /** A tab view of the app: it carries the app-tab flag, registers with the subsystem, and commits `url`, answered by the shell or by the network. */
   function appTab (attributed: (sender: unknown, origin: string) => boolean, register: (wc: FakeWebContents) => void, inSession: unknown, options: { answered?: boolean, flagged?: boolean, url?: string } = {}): { wc: FakeWebContents, commit: (answered?: boolean) => void } {

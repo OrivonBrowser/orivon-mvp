@@ -21,7 +21,7 @@ import { OTHER_LANE_WINDOW } from '../../src/main/integration-host/channel-lane.
 import { MAX_CONCURRENT_MOUNTS, PAGE_MOUNT_ROOM } from '../../src/protocols/verifier-host/serve/sites.js'
 import { launchPhase, openTab, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { seam } from './install-seam-support.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { registerBareSite, startAppServer } from './use-support.js'
@@ -86,7 +86,7 @@ it('[app:name-resolver-lookups-leave-room-for-the-page-the-person-opens] a page 
     const rig = await startRig({ resolver, page: PAGE, embed: EMBED }, {})
     try {
       check('the rig serves the pages at the identifiers the resolver names', rig.gateway.roots['page'] === pageCid && rig.gateway.roots['embed'] === embedCid)
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: { ORIVON_TEST_KNOWN_NAMESPACES: FIXTURE_NAMESPACE } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       const principal = integrationPrincipal(ORIGIN, 'fixturens') ?? ''
@@ -137,7 +137,7 @@ it('[app:name-resolver-serves-the-page-the-person-opens-before-waiting-lookups] 
     const rig = await startRig({ resolver, page: PAGE }, {})
     const site = await startAppServer()
     try {
-      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, env: { ORIVON_TEST_KNOWN_NAMESPACES: FIXTURE_NAMESPACE } })
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
       await stubNativeDialogs(app)
       const chrome = findChrome(app)
       const principal = integrationPrincipal(ORIGIN, 'fixturens') ?? ''

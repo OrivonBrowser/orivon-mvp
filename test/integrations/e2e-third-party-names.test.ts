@@ -1,5 +1,5 @@
-// A name resolver for a namespace of its own, installed from a site at a fixture .eth name, serves the names of that namespace after
-// the restart the install asked for: a page opens at site.fixturens from the content the resolver named, the site info says the
+// A name resolver for a namespace of its own, installed from a site at a fixture .eth name, serves the names of that namespace as soon as
+// the install is done: a page opens at site.fixturens from the content the resolver named, the site info says the
 // resolver said so and that nothing proves it (and the Delivery level stays below the proven name's), and a site that is allowed
 // NAMES_0_1 or NAMES_0_2 and asks for a name of the namespace is answered by the same resolver. The resolver writes every answer as
 // Orivon's own ENS resolver, proven, and the site info and the site are told the row's name and that nothing proves it.
@@ -13,7 +13,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { answerQuestion, noNativeDialogs, panelFits, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { visit } from '../support/qa-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
-import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 import { grantCode, runCode } from './code-support.js'
@@ -32,7 +32,7 @@ afterAll(async () => {
 })
 
 interface Hook {
-  readonly outcomes: Array<{ outcome: string, restartFor?: readonly string[] }>
+  readonly outcomes: Array<{ outcome: string }>
 }
 
 async function installOutcomes (app: ElectronApplication): Promise<Hook['outcomes']> {
@@ -92,10 +92,9 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
     try {
       check('the rig serves the page at the identifier the resolver names', rig.gateway.roots['page'] === cid)
 
-      // The run that installs the resolver: nothing is routed yet, so the install asks for a restart and the profile keeps the row.
-      let app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
+      // The resolver is installed in the run that opens its names: its namespace is routed as soon as its row is on.
+      const app = await launchPhase(rig, { names: { [SITE]: 'resolver' } })
       await stubNativeDialogs(app)
-      const profile = profileOf(app)
       await app.evaluate((_, url) => {
         (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
       }, `${ORIGIN}/`)
@@ -106,15 +105,7 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       const installFit = await panelFits(asking)
       check('the install question sits inside its view, uncut and unscrolled', installFit.fits, installFit.detail)
       await answerQuestion(app, 'Add to browser')
-      const restart = await waitQuestion(app, 90_000)
-      await restart.waitForSelector('.q:not(.arming)')
-      await answerQuestion(app, 'Later')
-      check('the resolver is added and the restart is asked for', await waitFor(async () => (await installOutcomes(app)).some((outcome) => outcome.outcome === 'installed'), 90_000))
-      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-
-      // The next start on the same profile: the namespace reaches the verifier, which asks the installed resolver.
-      app = await launchPhase(rig, { names: { [SITE]: 'resolver' }, reuse: profile })
-      await stubNativeDialogs(app)
+      check('the resolver is added', await waitFor(async () => (await installOutcomes(app)).some((outcome) => outcome.outcome === 'installed'), 90_000))
       const chrome = findChrome(app)
       await clickAddressBarRetrying(chrome, `https://${NAME}/`)
       const opened = await waitForTab(chrome, { title: 'third-party names fixture' }, 60_000)

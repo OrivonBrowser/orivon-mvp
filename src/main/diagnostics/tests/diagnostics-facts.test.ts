@@ -13,7 +13,7 @@ describe('buildDiagnostics', () => {
     expect(Object.keys(diagnostics)).toEqual(['app', 'system', 'gpu', 'displays', 'processes', 'browser', 'networks', 'integrationScores', 'models', 'webFetch', 'hostedRoads', 'publishScan', 'publishing', 'swarmPublishing', 'swarmNode', 'loads', 'recentCrashes', 'problems'])
     expect(Object.keys(diagnostics.app)).toEqual(['commit', 'channel', 'electron', 'chromium', 'node', 'v8', 'packaged', 'uptimeSec'])
     expect(Object.keys(diagnostics.system)).toEqual(['platform', 'release', 'arch', 'cpus', 'cpuModel', 'memoryMb', 'freeMemoryMb', 'locale', 'session', 'desktop', 'ozone'])
-    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
+    expect(Object.keys(diagnostics.browser)).toEqual(['windows', 'tabs', 'privateSession', 'tunnels', 'networkService', 'systemProxy', 'nameRelay', 'nameRouter', 'signIns', 'extensions', 'appSockets', 'metered', 'budgetChanges', 'aiAgent', 'settings', 'ownServers', 'logReads', 'nameChanges', 'nameJudgements', 'nameLookups', 'walletSends', 'promptApi'])
   })
 
   it('lists the problems noted in the run as they were noted: the words shown, the code, the times and the count, and nothing else', () => {
@@ -207,6 +207,15 @@ describe('buildDiagnostics', () => {
     const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameChanges: wider } })
     expect(Object.keys(report.browser.nameChanges)).toEqual(['sent', 'seen', 'declined', 'not-manager', 'no-resolver', 'failed', 'invalid', 'unjudged', 'unreachable', 'wallet', 'stopped'])
     expect(JSON.stringify(report.browser.nameChanges)).not.toContain('site.eth')
+  })
+
+  it('states the name router as the domains on each path and a count of decisions, and never a host', () => {
+    expect(diagnostics.browser.nameRouter).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'engine', decisions: 3, table: 'fed', fronts: [{ label: 'name', content: 4, address: 1, engine: 2, refused: 1, lastRefusal: 'no-public-address' }] })
+    const wider = { ...FACTS.browser.nameRouter, hosts: ['secret.orv'], fronts: [{ ...FACTS.browser.nameRouter.fronts[0], host: 'secret.orv' }] }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, nameRouter: wider as typeof FACTS.browser.nameRouter } })
+    expect(Object.keys(report.browser.nameRouter)).toEqual(['integration', 'engine', 'other', 'decisions', 'table', 'fronts'])
+    expect(Object.keys(report.browser.nameRouter.fronts[0] ?? {})).toEqual(['label', 'content', 'address', 'engine', 'refused', 'lastRefusal'])
+    expect(JSON.stringify(report.browser.nameRouter)).not.toContain('secret')
   })
 
   it('states what the judgement of a name found as a count for each fixed word of each group, and nothing else', () => {

@@ -15,10 +15,24 @@ describe('the installed rows on disk', () => {
   )
 
   it('read back as the rows that were written, one row to a key', () => {
-    const text = serializeInstalled(entries)
+    const rows = entries.filter((entry) => !entry.builtIn)
+    expect(rows).toHaveLength(3)
+    const text = serializeInstalled(rows)
     const read = parseInstalledEntries((JSON.parse(text) as { entries: unknown }).entries)
     expect(read.dropped).toBe(0)
-    expect(read.entries).toEqual(entries)
+    expect(read.entries).toEqual(rows)
+  })
+
+  it('keep the mark that the person placed a resolver above the engine row, and only on a name resolver', () => {
+    const resolver = entries.find((entry) => entry.type === 'name-resolution' && !entry.builtIn)
+    if (resolver === undefined) throw new Error('no resolver row')
+    const marked = installedEntryOf(stored({ ...resolver, enginePlaced: true }))
+    expect(marked?.enginePlaced).toBe(true)
+    expect(installedEntryOf(stored(resolver))?.enginePlaced).toBeUndefined()
+    expect(installedEntryOf(stored({ ...resolver, enginePlaced: 'yes' }))).toBeNull()
+    expect(installedEntryOf(stored({ ...entries[0], enginePlaced: true }))?.enginePlaced).toBeUndefined()
+    const read = parseInstalledEntries((JSON.parse(serializeInstalled(marked === null ? [] : [marked])) as { entries: unknown }).entries)
+    expect(read.entries[0]?.enginePlaced).toBe(true)
   })
 
   it('take the name from the pinned declaration and the scope from the key, whatever the file says', () => {

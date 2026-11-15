@@ -19,7 +19,6 @@ import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
 import { offerReplace } from './replace-offer.js'
-import { offerRestart, resolversAddedBy } from './restart-offer.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
@@ -45,8 +44,7 @@ export type UpdateOutcome =
   | { readonly outcome: 'paused' }
   /** An integration of the site waits for the person to accept its publisher; nothing else was looked at. */
   | { readonly outcome: 'stopped' }
-  /** `restartFor`: the namespaces the update added that open after a restart, when the person was told. */
-  | { readonly outcome: 'updated', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly restartFor?: readonly string[] }
+  | { readonly outcome: 'updated', readonly ids: readonly string[], readonly bundleHash: string | undefined }
   /** 'Keep the old version': nothing changes until the name moves again. */
   | { readonly outcome: 'kept' }
   /** The question was closed with no answer. */
@@ -71,7 +69,7 @@ export interface IntegrationUpdates {
   review: (id: string, caller?: DialogCaller, signal?: AbortSignal) => Promise<ReviewOutcome>
   /**
    * An install from a site whose integrations run another version of its files asks this update first. `updated`: the files moved.
-   * The name resolvers the update gave a new namespace are pushed onto `added`, for the install to offer the restart for once its turn is released.
+   * The protocol rows the update gave a new scheme are pushed onto `added`, for the install to offer the replace for once its turn is released.
    */
   beforeInstall: (hintedUrl: string, caller?: DialogCaller, signal?: AbortSignal, added?: PlanItem[]) => Promise<'updated' | 'kept' | 'cancelled' | 'none' | { readonly refused: Refusal }>
   /** Why the newer version of `origin` is not applied, when the integrations of the site are held back by a record this version cannot read; undefined when nothing holds them back. */
@@ -193,11 +191,10 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
     return { outcome: 'refused', words: [applied.refusal.words] }
   }
 
-  /** The move, then the offer of the restart a name resolver's new namespace needs and the question about each scheme a protocol now serves. Asked after the write: what the answer is never undoes it. */
-  async function withRestartOffer (update: UpdatePlan, done: Extract<UpdateOutcome, { outcome: 'updated' }>, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
-    const restartFor = deps.restartOffer === undefined ? [] : await offerRestart(deps.restartOffer, deps.ask, resolversAddedBy(update.items), caller, signal)
+  /** The move, then the question about each scheme a protocol now serves. Asked after the write: what the answer is never undoes it. */
+  async function withReplaceOffer (update: UpdatePlan, done: Extract<UpdateOutcome, { outcome: 'updated' }>, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
     await offerReplace(deps.replaceOffer, caller, signal, protocolRowsAddedBy(update.items))
-    return restartFor.length === 0 ? done : { ...done, restartFor }
+    return done
   }
 
   async function plan (origin: string, hintedUrl: string): Promise<UpdatePlan | undefined> {
@@ -243,7 +240,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
         if (looked === 'unproven' || (fresh !== undefined && nameUnproven(fresh))) return await notProven(origin, callerOf(origin, caller), signal)
         return fresh === undefined || !sameBasis(update, fresh) ? undefined : await moveTo(update, asked.answers, origin, callerOf(origin, caller), signal)
       })
-      if (done !== undefined) return done.outcome === 'updated' ? await withRestartOffer(update, done, callerOf(origin, caller), signal) : done
+      if (done !== undefined) return done.outcome === 'updated' ? await withReplaceOffer(update, done, callerOf(origin, caller), signal) : done
     }
     return { outcome: 'none' }
   }
@@ -335,7 +332,7 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
       // Runs in the install's own turn, which already excludes every other install and removal.
       const moved = await moveTo(update, asked.answers, hintedUrl, callerOf(origin, caller), signal)
       if (moved.outcome !== 'updated') return 'none'
-      added?.push(...resolversAddedBy(update.items), ...protocolRowsAddedBy(update.items))
+      added?.push(...protocolRowsAddedBy(update.items))
       return 'updated'
     }
   }

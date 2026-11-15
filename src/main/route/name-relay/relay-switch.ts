@@ -13,6 +13,7 @@ import type { MirrorPass } from '../proxy-mirror/proxy-mirror.js'
 import type { MirrorStatus } from '../proxy-mirror/mirror-status.js'
 import type { DohProvider } from './proxied-lookup.js'
 import type { RefusalWord } from './relay-failures.js'
+import { withoutIntegrationNames } from './relay-bypass.js'
 import type { NameRelayLink } from './relay-link.js'
 import { nameRelayStatus, stateLine } from './relay-status.js'
 import type { NameRelayStatus } from './relay-status.js'
@@ -88,8 +89,6 @@ export interface RelaySwitchDeps {
   /** The config the mirror has applied, and what it says of the settings: its exceptions go to the relay's sessions only while it copied them. */
   readonly mirrorConfig: () => SystemProxyConfig
   readonly mirrorStatus: () => MirrorStatus
-  /** The bypass rules for the names the verifier serves, in both spellings: used when the mirror holds no copy. */
-  readonly routedBypass: () => string
   /** The rule that reaches nothing, for the sessions while no listener is up. */
   readonly deadEnd: () => string
   readonly provider: () => DohProvider
@@ -147,7 +146,7 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
 
   const bypass = (): string => {
     const copied = deps.mirrorStatus().state === 'mirrored' ? deps.mirrorConfig() : undefined
-    return copied?.mode === 'fixed_servers' && copied.proxyBypassRules !== undefined ? copied.proxyBypassRules : deps.routedBypass()
+    return copied?.mode === 'fixed_servers' && copied.proxyBypassRules !== undefined ? withoutIntegrationNames(copied.proxyBypassRules) : ''
   }
 
   const link: NameRelayLink = {
@@ -155,7 +154,9 @@ export function createRelaySwitch (deps: RelaySwitchDeps): RelaySwitch {
     credentials: ((info) => {
       for (const one of alive) if (info.isProxy && info.host === '127.0.0.1' && info.port === one.port) return { username: one.username, password: one.secret }
       return undefined
-    }) satisfies RouteChallengeSource
+    }) satisfies RouteChallengeSource,
+    port: () => listener?.port,
+    carries: (config) => config.mode === 'fixed_servers' && [...alive].some((one) => config.proxyRules === `http://127.0.0.1:${String(one.port)}`)
   }
 
   const apply = async (): Promise<void> => {

@@ -44,7 +44,7 @@ describe('sourceLevelOf for a row Orivon ships', () => {
     expect(refresh).not.toHaveBeenCalled()
   })
 
-  it.each(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'https', 'http'])('files the %s row under the id of its registry row', async (row) => {
+  it.each(['owner', 'ipfs-node', 'swarm-node', 'ethfs', 'ipfs-gateways', 'web3', 'https', 'http'])('files the %s row under the id of its registry row', async (row) => {
     const { levelFor, integrationFor } = asked({ level: 4, by: 'Attila' })
     await levelFor(row, 10)
     expect(integrationFor).toHaveBeenCalledWith({ kind: 'builtin', rowId: `builtin:load-${row}` }, 10)
@@ -73,6 +73,40 @@ describe('sourceLevelOf for a row Orivon ships', () => {
   })
 })
 
+describe('sourceLevelOf for a row of the registry that Orivon ships and the load order does not name', () => {
+  const asked = (known: { level: number, by: string } | undefined, firstAsking = false) => {
+    const integrationFor = vi.fn(async () => ({}) as never)
+    const integrationKnown = vi.fn(() => known as never)
+    const integrationPending = vi.fn(() => firstAsking)
+    const refresh = vi.fn(async () => 'not rated' as const)
+    const levelFor = sourceLevelOf({ standards: { connectionLevels: { refresh, pending: () => false } as never } }, { integrationFor, integrationKnown, integrationPending })
+    return { levelFor, integrationFor, integrationKnown, refresh }
+  }
+
+  it.each([
+    ['the host\'s own ENS resolver', 'builtin:ens', 'builtin:ens'],
+    ['a standard', 'builtin:std-ETH_0_1', 'builtin:std-ETH_0_1']
+  ])('files %s under the id of its own row, as a row of the load order is, and asks the standards nothing', async (_what, row, filed) => {
+    const { levelFor, integrationFor, integrationKnown, refresh } = asked({ level: 4, by: 'Attila' })
+    expect(await levelFor(row, 1500)).toEqual({ level: 4, by: 'Attila' })
+    expect(integrationFor).toHaveBeenCalledWith({ kind: 'builtin', rowId: filed }, 1500)
+    expect(integrationKnown).toHaveBeenCalledWith({ kind: 'builtin', rowId: filed })
+    expect(refresh).not.toHaveBeenCalled()
+  })
+
+  it('answers not rated for a row no provider judged, and pending while the first provider is still being asked, as for any row', async () => {
+    expect(await asked(undefined).levelFor('builtin:ens', 10)).toBe('not rated')
+    expect(await asked(undefined, true).levelFor('builtin:ens', 10)).toBe('pending')
+  })
+
+  it('leaves a row an installed integration brought to the standards', async () => {
+    const { levelFor, integrationFor, refresh } = asked({ level: 4, by: 'Attila' })
+    await levelFor('https://names.example#names', 10)
+    expect(integrationFor).not.toHaveBeenCalled()
+    expect(refresh).toHaveBeenCalledWith('https://names.example#names', 10)
+  })
+})
+
 describe('sourceLevelOf for the row of a claimed scheme', () => {
   const HANDLE = 'p0123456789ab'
   const BUNDLE = `sha256:${'a'.repeat(64)}`
@@ -90,7 +124,7 @@ describe('sourceLevelOf for the row of a claimed scheme', () => {
     const integrationPending = vi.fn(() => firstAsking)
     const refresh = vi.fn(async () => 'not rated' as const)
     const protocolRowOf = vi.fn((handle: string) => handle === HANDLE ? { identity } : undefined)
-    const levelFor = sourceLevelOf({ standards: { connectionLevels: { refresh } as never } }, { integrationFor, integrationKnown, integrationPending }, protocolRowOf)
+    const levelFor = sourceLevelOf({ standards: { connectionLevels: { refresh, pending: () => false } as never } }, { integrationFor, integrationKnown, integrationPending }, protocolRowOf)
     return { levelFor, integrationFor, integrationKnown, refresh }
   }
 
@@ -138,5 +172,31 @@ describe('sourceLevelOf for the row of a claimed scheme', () => {
     const { levelFor, refresh } = rig(FILED.installed, undefined)
     await levelFor('https://pinning.example#gateway@ipfs', 10)
     expect(refresh).toHaveBeenCalledWith('https://pinning.example#gateway', 10)
+  })
+})
+
+describe('sourceLevelOf while the Web3 Score providers are still asked', () => {
+  const row = 'https://pinning.example#gateway'
+  const levels = (settled: unknown, pending: boolean) => ({ refresh: vi.fn(async () => settled), pending: vi.fn(() => pending) })
+
+  it('answers pending for an integration nobody rated yet and the first provider has yet to answer about', async () => {
+    const connectionLevels = levels('not rated', true)
+    expect(await sourceLevelOf({ standards: { connectionLevels: connectionLevels as never } }, undefined)(row, 1500)).toBe('pending')
+    expect(connectionLevels.pending).toHaveBeenCalledWith(row)
+  })
+
+  it('answers not rated once the first provider answered with nothing', async () => {
+    expect(await sourceLevelOf({ standards: { connectionLevels: levels('not rated', false) as never } }, undefined)(row, 1500)).toBe('not rated')
+  })
+
+  it('answers the rating when there is one, whatever the first provider has yet to say', async () => {
+    const rating = { level: 3, by: 'Attila' }
+    expect(await sourceLevelOf({ standards: { connectionLevels: levels(rating, true) as never } }, undefined)(row, 1500)).toBe(rating)
+  })
+
+  it('asks about the integration behind the row, without the record type its declaration listed it under', async () => {
+    const connectionLevels = levels('not rated', true)
+    await sourceLevelOf({ standards: { connectionLevels: connectionLevels as never } }, undefined)(`${row}@ipfs`, 1500)
+    expect(connectionLevels.pending).toHaveBeenCalledWith(row)
   })
 })

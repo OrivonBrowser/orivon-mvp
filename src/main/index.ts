@@ -42,8 +42,7 @@ import { setTelemetryOn, telemetryRenewal, welcomeOffersTelemetry } from '../tel
 import { firstWindowOptions } from './shell/first-window.js'
 import { seedClosedStack } from './session-restore/restore.js'
 import { flavourOfCommandLine, offerFirstRunFlavour } from './launch/first-run-flavour.js'
-import { atStartup, readLaunchRequest } from './launch/launch-request.js'
-import type { LaunchRequest } from './launch/launch-request.js'
+import { atStartup, readLaunchRequest, type LaunchRequest } from './launch/launch-request.js'
 import { handleOpenUrl } from './os/open-url.js'
 import { handleOpenFile } from './os/open-file.js'
 import { removeAfterExit, removePrivateDir, sweepPrivateDirs } from './launch/private-session.js'
@@ -61,7 +60,7 @@ import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet } from './verifier/verifier-subsystem.js'
 import { createProtocolCap, protocolRowsOfContext } from './verifier/protocol-trust.js'
-import { claimAddressesFrom, protocolProviderOf } from './verifier/scheme-claims.js'
+import { protocolProviderOf } from './verifier/scheme-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
 import { chainServers } from './verifier/chain-servers.js'
 import { failureDetail, noteProblem } from './diagnostics/problem-hook.js'
@@ -320,8 +319,6 @@ export function boot (runtime: Runtime): void {
     ctx.integrations?.onChange(ethereumNodesChanged)
     ctx.integrationHealth?.onChange(ethereumNodesChanged)
     ctx.integrations?.onChange(nameResolversChanged)
-    // The namespaces those resolvers claim, and the address schemes its protocols claim, are claimed in this run whether or not Chromium was told of them at launch.
-    if (ctx.integrations !== undefined) claimAddressesFrom(ctx.integrations)
     // A link of a scheme an app declares can open in that app, once the windows that show it exist.
     installSchemeRouting(ctx, shell, { paymentSheet: walletInstall?.bitcoinLinks })
     // A page asks for a payment with orivon.pay: a click in the tab, the site's right to ask, then the payment sheet on that tab.

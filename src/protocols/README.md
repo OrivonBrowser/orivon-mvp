@@ -13,11 +13,11 @@ that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) 
 [`ipfs-node/`](ipfs-node/), the Swarm light node and the IPFS node that run in it; and [`nym-tunnel/`](nym-tunnel/), the
 process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`account-signer/`](account-signer/) loads no site: it is the process that holds the built-in Account's seeds and signs, with no network.
 
-Two top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains and the address schemes no protocol
-or integration may claim (`RESERVED_SCHEMES`, the schemes the external-link gate never hands out, the link schemes read with a grammar of their own, the schemes Orivon registers itself and a pinned snapshot of IANA's permanent schemes, [`iana-uri-schemes.json`](iana-uri-schemes.json): a provisional scheme stays open to an integration; `isReservedScheme` in [`src/integrations/reserved.ts`](../integrations/reserved.ts) adds the schemes of the built-in descriptors) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes that the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the light client's server check ([`verifier-host/light-client/server-address.ts`](verifier-host/light-client/server-address.ts)) also read (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)), and
-[`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which turns the namespaces of installed
-name-resolution integrations into one protocol descriptor and drops each entry that is malformed or already declared, and `withInstalledNames`,
-which adds that protocol to the ones a verifier host makes its registry from. `address.ts`'s `mapNamespaces` takes the descriptor once, at launch, and its `claimNamespaces` takes one again at every change of the registry; `claimSchemes` takes, at every change of the registry, the schemes `protocol` integrations serve as a list of `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and again in the verifier host), and every method that reads a scheme reads the descriptors' and the claimed ones as one set; `onClaimsChanged` tells a listener after each claim that changed either set (the guard on the tabs' sessions, `src/main/route/pending-namespace-guard.ts`, fits its sessions again on it; the verifier host is sent the schemes anew). [`known-namespaces.ts`](known-namespaces.ts) is the release's list of namespaces mapped at every launch, whether or not a resolver for them is installed (`.orv`, the Orivon ID site's resolver); its comment states what earns an entry and a unit test enforces it.
+Three top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains and the address schemes no protocol
+or integration may claim (`RESERVED_SCHEMES`, the schemes the external-link gate never hands out, the link schemes read with a grammar of their own, the schemes Orivon registers itself and a pinned snapshot of IANA's permanent schemes, [`iana-uri-schemes.json`](iana-uri-schemes.json): a provisional scheme stays open to an integration; `isReservedScheme` in [`src/integrations/reserved.ts`](../integrations/reserved.ts) adds the schemes of the built-in descriptors) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes that the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the light client's server check ([`verifier-host/light-client/server-address.ts`](verifier-host/light-client/server-address.ts)) also read (also read by [`src/integrations/reserved.ts`](../integrations/reserved.ts)),
+[`iso-3166-codes.ts`](iso-3166-codes.ts), the two-letter labels ISO 3166-1 assigns or reserves, which `src/integrations/reserved.ts` keeps from every resolver, and
+[`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which tests the namespaces of installed
+name-resolution integrations against the grammar a protocol's top-level domains follow and drops each entry that is malformed or already declared (a namespace is routable when it survives it). `address.ts`'s `claimSchemes` takes, at every change of the registry, the schemes `protocol` integrations serve as a list of `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and again in the verifier host), and every method that reads a scheme reads the descriptors' and the claimed ones as one set; `onClaimsChanged` tells a listener after each claim that changed the set (the verifier host is sent the schemes anew).
 
 **Durable**, except `verifier-host/`, `local-node/`, `nym-tunnel/` and `account-signer/`, which are tied to Electron.
 
@@ -86,6 +86,45 @@ it, and nothing in the browser tells its scheme from a built-in one:
    the suffix that nothing claims.
 4. **A link scheme is exclusive of it.** The scheme of a protocol's address opens in the browser, so a site that offers it to apps
    (`link-scheme`) is refused at install, and the Integrations page says so under the scheme's group.
+
+## The name router
+
+[`name-router.ts`](name-router.ts) is the one source of "which path does this host take": the **integration path** (the name
+resolvers the person put above the built-in engine, asked in their order) or the **engine path** (Chromium's own networking).
+Nothing else decides it.
+
+- **Input.** `setGroups` takes, for each namespace (`.orv`) and for `*` (every other name), the rows of the person's group in
+  their order: an integration with a state (`on`, `off`, `stopped`, `revoked`), or the engine row. A group with no engine row
+  has one, implicitly, last. A row may carry `noAddress`: it cannot answer with an address, so an address answer is never attributed to it (`answeredBy`). [`../main/verifier/name-router-feed.ts`](../main/verifier/name-router-feed.ts) builds the groups
+  from the registry of integrations; a built-in resolver is a row like any other, and no domain is special except `orivon`,
+  which every address scheme is served under and which is always on the integration path.
+- **Path of a group.** The integration path when an integration row of any state is above the engine row, or when the engine
+  row is off, the engine path otherwise. A row that is off, stopped or revoked still holds the group on the integration path: a
+  name never falls through to DNS behind a resolver the person has not taken out, and a group whose engine row is off keeps its
+  names off DNS.
+- **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
+  label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so that a front can refuse the
+  spelling; a single label and an address literal are always the engine's.
+- **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) once its dial has resolved, before TLS, and the
+  certificate check reads it. A decision is kept under the host and the route the front asked the chain on (the tunnel profile
+  the front travels in, or none for the name front, the relay and the front of the whole browser's tunnel), because two fronts
+  that asked different chains can be told different things for one host: a check reads the decision of its own session's route
+  and never another front's. A decision expires after a time to live and is forgotten, on every route, for every domain whose
+  path changes and for every domain of a group in which a row has been revoked since (a revoke moves no path while another row
+  stays above the engine, and a name decided by the integration the person took away must be decided again). An `address` decision also keeps the integration rows that could have given the address (`answeredBy`): the
+  rows of the host's group that were on above the engine row when the front decided, because an answer does not say which of
+  them gave it. The site sheet names them and the page is held to the lowest rating among them. Provisional: it is exact where a group has one such
+  row, and it ends when the chain's `address` outcome names the row that gave it. The table does not close a connection kept open under a decision it replaced: the partition stamp reads
+  the decision for every request, so the opener that hands a connection out ends the host's connections of another kind itself (`../main/route/host-connections.ts`).
+- **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
+- **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
+
+The verifier host holds the same sets, replaced whole by the `name-paths` message and given in its config at start
+([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)), and mirrors them into its own router (`setPaths`), so the readers of that process (`url-fence.ts`, `server-address.ts`, the
+server's check of a host) ask the table the browser's readers ask.
+
+`ProtocolAddresses.onIntegrationPath(host)` is the one check the rest of the code asks of the router: "this host, in any spelling, is on the integration path". Nothing maps a top-level domain at launch, so the table is the whole answer. `servedByVerifier(host)` is that, unless the front
+decided the host as an address or for the engine, which Orivon fetches as an ordinary site.
 
 ## Design notes
 

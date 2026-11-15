@@ -4,25 +4,36 @@
 
 import { webContents } from 'electron'
 import type { Session, WebFrameMain, WebRequestFilter } from 'electron'
-import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
+import { NAVIGATION_HEADER, NAVIGATION_SECRET, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../loader/fetch/content-root.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { holdsWorkerScript, refusesWorkerScript } from '../sessions/app-workers.js'
 import { noteMainFrameResponse } from '../sessions/shell-answered.js'
 import { RUN_LAST, webRequestOwnerFor } from '../sessions/web-request-owner.js'
-import type { LoadChoice, TunnelRoute } from '../../protocols/verifier-host/protocol.js'
+import type { LoadChoice } from '../../protocols/verifier-host/protocol.js'
 import { documentLoads } from './document-loads-store.js'
 import { noteDocumentAnswer } from './document-loads.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 import { settledOrigin } from '../sessions/worker-settle.js'
 import { failedFiles } from './failed-files-store.js'
 import { noteCompletedFile } from './failed-files.js'
-import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withPartition, withRoute } from './partition.js'
+import { originOf, requestPartition, withLoadChoice, withNavigation, withoutHttpCache, withoutVerifierMarks, withPartition } from './partition.js'
+import { canBeDecided } from './decision-gate.js'
+import type { DecisionGate } from './decision-gate.js'
+import { answerOnSession, decisionOnSession } from './session-decision.js'
+import type { AskRouteOf } from './session-decision.js'
 import { isHandedToShell } from './shell-serves.js'
 
-/** Only a request whose host a protocol actually routes to the verifier --
- * `verifiedHostFilter` below builds Electron's own coarse `{ urls }` filter
- * from the same `routedSuffixes()`, so this is the precise check the owner
- * runs on whatever that filter already let through. */
+let decisionGate: DecisionGate | undefined
+
+/** Called once at start by whoever runs the fronts: the first request of a session for a name waits for its front's decision, so that it is stamped like the rest. */
+export function setDecisionGate (gate: DecisionGate | undefined): void {
+  decisionGate = gate
+}
+
+/** Only a request whose host is on the integration path, read when the request is made: the table changes while the browser runs, and Electron fixes a
+ * `{ urls }` filter when it is registered, so `verifiedHostFilter` below lets every https request in and this is the check the owner runs on each. One label
+ * lookup in the name router, so the cost on the requests of ordinary sites is small. */
 export function targetsVerifiedHost (url: string): boolean {
   if (!url.startsWith('https://')) return false
   let hostname: string
@@ -31,15 +42,27 @@ export function targetsVerifiedHost (url: string): boolean {
   } catch {
     return false
   }
-  return BUILTIN_ADDRESSES.routesToVerifier(hostname)
+  return BUILTIN_ADDRESSES.onIntegrationPath(hostname)
 }
 
-/** Electron's own `{ urls }` filter for `installPartitionStamp` below --
- * `*.` matches a suffix's own bare host as well as any subdomain (Chromium's
- * match-pattern syntax), covering exactly what `routesToVerifier` (and so
- * `targetsVerifiedHost` above) accepts. */
+/**
+ * Only a request whose host is a name of the verifier that no front answered with an address or for the engine (`ProtocolAddresses.namesOfTheVerifier` and `servedByVerifier`): the shell serves
+ * an app at no other host (`shell-serves.ts`), so these are the only responses whose mark of the shell's answer means anything, and a server the chain answered with an address could write that
+ * mark itself. An ordinary domain a resolver was put above the engine for is no such name.
+ */
+export function targetsShellServedHost (url: string): boolean {
+  if (!url.startsWith('https://')) return false
+  try {
+    const { hostname } = new URL(url)
+    return BUILTIN_ADDRESSES.namesOfTheVerifier(hostname) && BUILTIN_ADDRESSES.servedByVerifier(hostname)
+  } catch {
+    return false
+  }
+}
+
+/** Electron's own `{ urls }` filter for every handler that is for the verifier's hosts: all https requests, which `targetsVerifiedHost` above narrows to the integration path. */
 export function verifiedHostFilter (): WebRequestFilter {
-  return { urls: BUILTIN_ADDRESSES.routedSuffixes().map((suffix) => `https://*.${suffix}/*`) }
+  return { urls: ['https://*/*'] }
 }
 
 /**
@@ -50,9 +73,8 @@ export function verifiedHostFilter (): WebRequestFilter {
  * `onBeforeSendHeaders` handlers there, so nothing that runs before it --
  * including a future extension rule -- can set or remove this header.
  * The navigation mark is kept only when it carries the run's secret, which the shell's own loader alone knows, and then reads `1`.
- * The same handler marks every request of a tunnel profile's session with that tunnel, whatever frame it
- * came from or whether it has one, and strips the mark from every other session's: the verifier fetches for it only
- * through that tunnel.
+ * No mark says which route a request travels, tunnel profile or not: the verifier reads it from the listener the request's connection arrived on, since this handler runs before the
+ * connection exists and a request to a host nobody has decided yet would carry none.
  * The person's choice of where a site loads from is stamped by the origin of the request's own URL, and only on a request of
  * that site's own page or one no page started (a worker's, the loader's own fetch of the site): the verifier honours a choice in the
  * site's own partition alone, so a frame of another site's page follows the person's order.
@@ -62,8 +84,19 @@ export function verifiedHostFilter (): WebRequestFilter {
  * HTTP cache, read and write: the session's cache may hold bytes from before the site was served that the shell's check never
  * saw (see README.md's Design notes).
  */
-export function installPartitionStamp (target: Session, tunnel: TunnelRoute | undefined, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>): void {
+export function installPartitionStamp (target: Session, choiceOf: (origin: string, pageLoad: boolean) => LoadChoice | Promise<LoadChoice>, askRouteOf: AskRouteOf<Session>): void {
   webRequestOwnerFor(target).onBeforeSendHeaders(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+    const host = new URL(details.url).hostname
+    // A host on the integration path that the front answered with an address or for the engine is a third party's server, and one nobody has decided may yet be:
+    // every mark is stripped there, the page's and the loader's own, and none is set.
+    const decided = (): ReturnType<typeof decisionOnSession> => decisionOnSession(NAME_ROUTER, askRouteOf, target, host)
+    const gate = decisionGate !== undefined && askRouteOf(target) !== undefined && canBeDecided(host) ? decisionGate : undefined
+    const decision = gate === undefined ? decided() : await gate.settle(target, host, decided)
+    const carries = BUILTIN_ADDRESSES.mayCarryVerifierMarks(host, decision)
+    // A wait that no front answered, for a site the person holds back from a source nothing can check, cancels the request: the connection Chromium makes next reaches the verifier,
+    // which would load the site from that source. Every other request that ends so goes out stripped.
+    const unanswered = !carries && gate !== undefined && decision === undefined && !gate.refused(host)
+    if (!carries && !unanswered) return { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
     let frame: WebFrameMain | null | undefined
     try {
       frame = details.frame
@@ -71,12 +104,13 @@ export function installPartitionStamp (target: Session, tunnel: TunnelRoute | un
       frame = undefined
     }
     const partition = requestPartition({ url: details.url, resourceType: details.resourceType, topUrl: frame?.top?.url })
-    const stamped = withNavigation(withRoute(withPartition(current.requestHeaders, PARTITION_HEADER, partition), ROUTE_HEADER, tunnel), NAVIGATION_HEADER, NAVIGATION_SECRET)
     const origin = originOf(details.url)
     const own = origin !== undefined && (partition === undefined || partition === origin)
     const chosen = own ? await choiceOf(origin, details.resourceType === 'mainFrame' || details.resourceType === 'subFrame') : { crossCheck: false }
+    if (!carries) return (chosen.holdUnchecked ?? []).length > 0 ? { ...current, cancel: true } : { ...current, requestHeaders: withoutVerifierMarks(current.requestHeaders) }
+    const stamped = withNavigation(withPartition(current.requestHeaders, PARTITION_HEADER, partition), NAVIGATION_HEADER, NAVIGATION_SECRET)
     // The scope is the tab's, not the site's: it is read from the tab and the host the request is for, and never from what the person chose for a site.
-    const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host: new URL(details.url).hostname, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
+    const scope = protocolScopes.tokenFor({ tab: details.webContentsId, host, top: frame?.top?.url, mainFrame: details.resourceType === 'mainFrame' })
     const choice = withLoadChoice(stamped, scope === undefined ? chosen : { ...chosen, scope })
     // The stamped headers: the host decides on what it receives, and the stamp is part of its rule.
     return { ...current, requestHeaders: isHandedToShell(details.url, choice) ? withoutHttpCache(choice) : choice }
@@ -101,7 +135,7 @@ export function installShellAnswerWatch (target: Session): void {
   // The mark is read where the network's headers arrive, before any extension's rule or listener can change them: an extension
   // may rewrite a response, but what the host said stays what decides whether the shell answered it.
   const given = new Map<number, boolean>()
-  webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
+  webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsShellServedHost, (details, current) => {
     if (details.resourceType === 'mainFrame' && details.webContents !== undefined && details.webContents !== null) {
       given.set(details.id, carriesShellMark(details.responseHeaders))
       // A request that never reaches a response started leaves its entry; the oldest go first.
@@ -109,7 +143,7 @@ export function installShellAnswerWatch (target: Session): void {
     }
     return current
   })
-  webRequestOwnerFor(target).onResponseStarted(verifiedHostFilter(), targetsVerifiedHost, (details) => {
+  webRequestOwnerFor(target).onResponseStarted(verifiedHostFilter(), targetsShellServedHost, (details) => {
     if (details.resourceType !== 'mainFrame' || details.webContents === undefined || details.webContents === null) return
     const marked = given.get(details.id) === true
     given.delete(details.id)
@@ -131,7 +165,7 @@ const MAIN_FRAME_MARKS_KEPT = 256
  * comes after the removal of what a website left; one that settles never is cancelled.
  */
 export function installWorkerScriptGuard (target: Session, holdMs: number = SCRIPT_HOLD_MS): void {
-  webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, verifiedHostFilter(), targetsVerifiedHost, async (details, current) => {
+  webRequestOwnerFor(target).onHeadersReceived(RUN_LAST, verifiedHostFilter(), targetsShellServedHost, async (details, current) => {
     const response = { url: details.url, resourceType: details.resourceType, hasPage: details.webContents !== undefined && details.webContents !== null, answeredByShell: carriesShellMark(details.responseHeaders), ...(details.initiatorOrigin === undefined ? {} : { initiatorOrigin: details.initiatorOrigin }) }
     if (refusesWorkerScript(response)) {
       console.warn('[verifier] refused a service worker script the shell did not serve:', details.url)
@@ -154,11 +188,12 @@ export function installFileFailureWatch (target: Session): void {
 /**
  * Notes, for each tab, how the verifier said the files of its page were served (`document-loads.ts`): from the answer to the tab's main frame, and from any
  * later answer of an unprotected mount for the same origin, so no `types` narrows the filter. First among the handlers of a session and read from the answer
- * as the network delivered it, so no handler after it can say it for the verifier.
+ * as the network delivered it, so no handler after it can say it for the verifier. The main frame's answer also notes what the session's front decided for its host,
+ * which the router forgets after a while and the page does not.
  */
-export function installDocumentLoadWatch (target: Session): void {
+export function installDocumentLoadWatch (target: Session, askRouteOf: AskRouteOf<Session>): void {
   webRequestOwnerFor(target).onHeadersReceived(0, verifiedHostFilter(), targetsVerifiedHost, (details, current) => {
-    noteDocumentAnswer(documentLoads, details, (id) => { const found = webContents.fromId(id); return found === undefined || found.isDestroyed() ? undefined : found })
+    noteDocumentAnswer(documentLoads, details, (id) => { const found = webContents.fromId(id); return found === undefined || found.isDestroyed() ? undefined : found }, (url) => answerOnSession(NAME_ROUTER, askRouteOf, target, new URL(url).hostname))
     return current
   })
 }

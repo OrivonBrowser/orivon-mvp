@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { DdocVerdict } from '../ddoc.js'
-import { displayedLevel, isContentAddressed, sourceCapBinds, sourceRatingLine, websiteLevel } from '../website-level.js'
+import { displayedLevel, isContentAddressed, sourceCapBinds, sourceCapNote, sourceRatingLine, websiteLevel } from '../website-level.js'
 import type { SourceCap } from '../website-level.js'
 
 const CID = 'bafybeiczdb3ssfsyyhhgvxwrkkqndv45umiz6vov46l4hvxukyolejbcgi'
@@ -136,6 +136,22 @@ describe('sourceRatingLine', () => {
     expect(sourceRatingLine(cap({ pending: true }))).toBe('Still asking the Web3 Score provider how well Fixture protocol is rated.')
     expect(sourceRatingLine(cap({ level: 3, rated: true, by: 'Attila' }))).toBe('Fixture protocol is rated Level 3 by Attila, so a page it serves shows at most Level 3.')
     expect(sourceRatingLine(cap({ level: 4, rated: true, by: 'Attila' }))).toBe('Fixture protocol is rated Level 4 by Attila, so it lowers no page it serves.')
+  })
+})
+
+describe('a cap that names several integrations rated alike', () => {
+  const several = (extra: Partial<SourceCap>): SourceCap => ({ level: 2, source: 'First names and IPFS Public gateways', rated: false, plural: true, ...extra })
+
+  it('says they are, in the note on the page and in the line of the Served by block', () => {
+    expect(sourceCapNote(several({}))).toBe('Capped at Level 2: loaded through First names and IPFS Public gateways, which are not rated by any Web3 Score provider.')
+    expect(sourceCapNote(several({ level: 3, rated: true }))).toBe('Capped at Level 3: loaded through First names and IPFS Public gateways, which are rated Level 3.')
+    expect(sourceCapNote(several({ pending: true }))).toBe('Level 2 for now: still asking the Web3 Score provider how well First names and IPFS Public gateways, which loaded this page, are rated.')
+    expect(sourceRatingLine(several({}))).toBe('First names and IPFS Public gateways are not rated by any Web3 Score provider, so a page they serve shows at most Level 2.')
+    expect(sourceRatingLine(several({ level: 4, rated: true, by: 'Attila' }))).toBe('First names and IPFS Public gateways are rated Level 4 by Attila, so they lower no page they serve.')
+  })
+
+  it('reads as before for one integration', () => {
+    expect(sourceCapNote({ level: 3, source: 'First names', rated: true })).toBe('Capped at Level 3: loaded through First names, which is rated Level 3.')
   })
 })
 

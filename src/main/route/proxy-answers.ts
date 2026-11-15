@@ -5,6 +5,8 @@
 // config each session was last set to is tracked too, since a session on the system's own config hands a name it is asked
 // about to whatever script the system names. Pure over the session it is handed: no `electron` import.
 
+import { PAC_DATA_PREFIX } from './proxy-mirror/pac-wrapper.js'
+import { proxySetDelay } from './proxy-set-test-seam.js'
 import { within } from './within.js'
 
 /** The part of a session this needs. */
@@ -26,10 +28,12 @@ export const PROXY_ASK_DRAIN_MS = 3_000
 /** The part of a proxy config that tells whose code answers a question: Electron's `setProxy` takes more, and none of it matters here. */
 export interface ProxyConfigKind {
   readonly mode?: string | undefined
+  readonly pacScript?: string | undefined
 }
 
-/** Whether a session set to `config` puts a name it is asked about to the system's own code: the system's config and automatic detection do, a fixed server, direct and a script of Orivon's own do not. */
+/** Whether a session set to `config` puts a name it is asked about to code that is not Orivon's: the system's config, automatic detection and a script at an address of someone else's (the one the start names) do, a fixed server, direct and a script of Orivon's own (a `data:` address it made) do not. */
 export function configRunsSystemCode (config: ProxyConfigKind): boolean {
+  if (config.mode === 'pac_script') return config.pacScript !== undefined && !config.pacScript.startsWith(PAC_DATA_PREFIX)
   return config.mode === 'system' || config.mode === 'auto_detect'
 }
 
@@ -62,6 +66,29 @@ interface Setting {
 }
 
 const settings = new WeakMap<object, Setting>()
+/** What each session was last set to, for a network service that starts without it. */
+const lastConfigs = new WeakMap<object, ProxyConfigKind>()
+const endListeners = new Set<(target: object, ok: boolean) => void>()
+
+/**
+ * Calls `listener` each time a change of a session's proxy made through `trackProxySet` ends, with whether the call went through,
+ * once the session no longer counts as changing for it. The call's own end, not the end of whoever waited for it. Returns what
+ * stops listening.
+ */
+export function onProxySetEnd (listener: (target: object, ok: boolean) => void): () => void {
+  endListeners.add(listener)
+  return () => { endListeners.delete(listener) }
+}
+
+function announceEnd (target: object, ok: boolean): void {
+  for (const listener of [...endListeners]) {
+    try {
+      listener(target, ok)
+    } catch (error) {
+      console.error('[route] a listener for the end of a proxy change failed:', error)
+    }
+  }
+}
 
 function settingOf (target: object): Setting {
   let setting = settings.get(target)
@@ -93,7 +120,7 @@ export async function trackProxyAsk<T> (target: object, ask: () => Promise<T>): 
  * gone through, so `proxyMayRunSystemCode` stays true after one that was meant to reach the system's. A change to the system's
  * config first waits, for up to `PROXY_ASK_DRAIN_MS`, for the questions the session is answering: Chromium resolves them one at
  * a time and restarts a pending one under a new config, so one put while the session held a copy of Orivon's own could otherwise be
- * answered by the system's code.
+ * answered by the system's code. `onProxySetEnd` hears how each change ended.
  */
 export async function trackProxySet<T> (target: object, work: () => Promise<T>, overranMs = PROXY_SETTLE_MS, config?: ProxyConfigKind): Promise<T> {
   const setting = settingOf(target)
@@ -103,11 +130,16 @@ export async function trackProxySet<T> (target: object, work: () => Promise<T>, 
   setting.inFlight += 1
   if (toSystem) setting.towardSystem += 1
   let late = false
+  let ok = false
   const timer = setTimeout(() => { late = true; setting.overran = true }, overranMs)
   try {
     if (toSystem && setting.asking > 0) await within(setting.asked, PROXY_ASK_DRAIN_MS, 'the session still had questions to answer').catch(() => {})
+    const delay = proxySetDelay()
+    if (delay !== undefined) await delay
     const result = await work()
     setting.onSystem = toSystem
+    ok = true
+    if (config !== undefined) lastConfigs.set(target, config)
     return result
   } catch (error) {
     setting.onSystem = setting.onSystem || toSystem
@@ -119,7 +151,13 @@ export async function trackProxySet<T> (target: object, work: () => Promise<T>, 
     setting.inFlight -= 1
     noteProxySet(target)
     if (setting.inFlight === 0) setting.release()
+    announceEnd(target, ok)
   }
+}
+
+/** The config `target` was last set to through `trackProxySet`, as the caller gave it; undefined for a session nothing set. */
+export function lastProxyConfig<C extends ProxyConfigKind> (target: object): C | undefined {
+  return lastConfigs.get(target) as C | undefined
 }
 
 /** Whether a change of `target`'s proxy has begun and not ended: the session may be on the old setting, the new one or neither. */

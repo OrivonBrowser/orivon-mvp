@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EgressRefused } from '../../egress.js'
 import type { WebFetch } from '../../egress.js'
 import type { LightClientConfig } from '../../protocol.js'
 import { lightClientFetch } from '../lane-fetch.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const CHECKPOINT = `0x${'ab'.repeat(32)}`
 const REMOTE = 'https://mainnet.infura.io/v3/FAKE-KEY-0123456789'

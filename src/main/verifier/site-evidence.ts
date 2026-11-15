@@ -20,7 +20,7 @@ import { claimedPageOf } from './claimed-page.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 import type { ServingIntegration } from './document-loads.js'
 import { chooseNameEvidence } from './name-evidence.js'
-import type { NameEvidence } from './name-evidence.js'
+import type { NameEvidence, ResolverRowOf } from './name-evidence.js'
 import { nodeEndpointNames } from './node-endpoints.js'
 import { protocolNameEvidence, provenanceOfDocument } from './protocol-evidence.js'
 
@@ -38,6 +38,8 @@ export interface SiteEvidenceInputs {
   readonly summary: () => string
   /** What every row an installed integration brought is called, so a page's source can be named when one of them loaded it. */
   readonly installedRows?: () => InstalledRows
+  /** The row of the person's name resolvers a mount's handle stands for (`name-resolvers.ts`); without it no handle is a row main holds. */
+  readonly nameRowOf?: ResolverRowOf
   /** The integration that served the document the tab `webContentsId` shows at `origin` (`document-loads.ts`), which is not the mount the site holds when the scheme is served by another row by now. Absent: the mount's. */
   readonly documentServedBy?: (webContentsId: number, origin: string) => ServingIntegration | undefined
 }
@@ -110,7 +112,7 @@ export function createSiteEvidence (inputs: SiteEvidenceInputs): SiteEvidence {
     const address = BUILTIN_ADDRESSES.servedName(hostname)?.namespace.endsWith(':') === true
     // An address needs no light client, so its state would explain nothing.
     const unanswered = address ? 'The verifier has not loaded it in this tab yet.' : inputs.summary()
-    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.())
+    return chooseNameEvidence(pin?.content, servedFromCache, live, unanswered, Date.now(), address, nodeEndpointNames(), kept, inputs.installedRows?.(), inputs.nameRowOf)
   }
   const loadRouteOf = (origin: string, webContentsId: number): FetchRoute => routeOf(origin, webContentsId).route ?? 'direct'
   return { profileOf, routeOf, loadRouteOf, barredOf, siteProvenance, verifierNameEvidence }

@@ -5,7 +5,7 @@ import type { IntegrationHealth } from '../../../integrations/health.js'
 import { askEachTimeRow } from '../builtins/link-schemes.js'
 import type { Integration } from '../../../contracts/index.js'
 import { addWidget } from '../../../integrations/registry-edit.js'
-import { ENS_FIRST_WORDS } from '../../../integrations/registry-model.js'
+import { engineRowOf } from '../../../integrations/engine-order.js'
 import { OTHER_ORIGIN, ORIGIN, builtIn, cryptoDeclaration, grantFor, installed, nodeDeclaration, resolverDeclaration, seeded } from './support.js'
 
 const MODULES: readonly ModuleFacts[] = [
@@ -51,7 +51,7 @@ describe('expectedKeys', () => {
   })
 
   it('lists the record types a site can be loaded from for the sources of the load order', () => {
-    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'https', 'http'])
+    expect(expectedKeys('data-gathering', MODULES)).toEqual(['ipfs', 'bzz', 'arw', 'magnet', 'ethfs', 'web3', 'https', 'http'])
   })
 })
 
@@ -70,27 +70,40 @@ describe('pageList', () => {
     ])
   })
 
-  describe('the group of .eth, which keeps Orivon\'s own ENS resolver first', () => {
+  describe('the group of .eth, in which Orivon\'s own ENS resolver is first by default and nothing more', () => {
     const ens = builtIn('ens', 'name-resolution', '.eth', { name: "Orivon's ENS resolver" })
-    const stored = seeded(ens, installed(resolverDeclaration('a', ['.eth']), '.eth'), installed(resolverDeclaration('b', ['.eth']), '.eth'), installed(resolverDeclaration('sol', ['.sol']), '.sol'))
+    const stored = seeded(ens, engineRowOf('.eth'), installed(resolverDeclaration('a', ['.eth']), '.eth'), installed(resolverDeclaration('b', ['.eth']), '.eth'), installed(resolverDeclaration('sol', ['.sol']), '.sol'))
 
-    it('names the pinned row on the group, says why beside the row, and pins nothing in another namespace', () => {
+    it('pins no row, and draws the rows in the order the registry holds, ENS wherever the person put it', () => {
       const { groups, rows } = pageList(stored, MODULES)
-      expect(groups.find((group) => group.type === 'name-resolution' && group.key === '.eth')).toMatchObject({ pinnedFirst: 'builtin:ens' })
-      expect(groups.find((group) => group.type === 'name-resolution' && group.key === '.sol')).not.toHaveProperty('pinnedFirst')
-      expect(rows.find((row) => row.id === 'builtin:ens')?.note).toBe(ENS_FIRST_WORDS)
-      expect(rows.filter((row) => row.id !== 'builtin:ens').every((row) => row.note === undefined)).toBe(true)
-    })
-
-    it('draws the pinned row first and renumbers the group when the stored order has it lower', () => {
-      const lower = stored.map((entry) => entry.id === 'builtin:ens' ? { ...entry, order: 2 } : entry.key === '.eth' ? { ...entry, order: entry.order - 1 } : entry)
-      const eth = pageList(lower, MODULES).rows.filter((row) => row.key === '.eth')
-      expect(eth.map((row) => [row.name, row.order])).toEqual([["Orivon's ENS resolver", 0], ['A', 1], ['B', 2]])
-    })
-
-    it('has no pinned row in a window that holds no row of it', () => {
-      const { groups } = pageList(stored.filter((entry) => entry.id !== 'builtin:ens'), MODULES)
       expect(groups.find((group) => group.type === 'name-resolution' && group.key === '.eth')).not.toHaveProperty('pinnedFirst')
+      expect(rows.every((row) => row.note === undefined)).toBe(true)
+      const lower = stored.map((entry) => entry.id === 'builtin:ens' ? { ...entry, order: 3 } : entry.key === '.eth' ? { ...entry, order: entry.order - 1 } : entry)
+      expect(pageList(lower, MODULES).rows.filter((row) => row.key === '.eth').map((row) => [row.name, row.order])).toEqual([['A', 0], ['B', 1], ['Chromium', 2], ["Orivon's ENS resolver", 3]])
+    })
+  })
+
+  describe('the engine row and the group of every other name', () => {
+    const stored = seeded(engineRowOf('.com'), engineRowOf('*'), engineRowOf('.orv'), installed(resolverDeclaration('a', ['.orv']), '.orv'), installed(resolverDeclaration('com', ['.com']), '.com'))
+
+    it('marks the engine row, which no integration is, and the groups whose names the internet\'s DNS answers', () => {
+      const { groups, rows } = pageList(stored, MODULES)
+      expect(rows.filter((row) => row.engine === true).map((row) => row.id).sort()).toEqual(['builtin:chromium', 'builtin:chromium-com', 'builtin:chromium-orv'])
+      expect(rows.filter((row) => row.builtIn && row.engine !== true)).toEqual([])
+      expect(groups.filter((group) => group.type === 'name-resolution').map((group) => [group.key, group.engineFirst === true]).sort()).toEqual([['*', true], ['.com', true], ['.orv', false]])
+    })
+
+    it('draws the group of * under the heading Every other name', () => {
+      expect(headingFor('name-resolution', '*', MODULES)).toBe('Every other name')
+      expect(headingFor('name-resolution', '.com', MODULES)).toBe('Names ending .com')
+      expect(pageList(stored, MODULES).groups.find((group) => group.key === '*')).toMatchObject({ heading: 'Every other name', kind: 'ordered' })
+    })
+
+    it('puts the integration above the engine in a group of a namespace DNS does not answer, and below it in one it does', () => {
+      const { rows } = pageList(stored, MODULES)
+      const order = (key: string): string[] => rows.filter((row) => row.key === key).sort((a, b) => a.order - b.order).map((row) => row.name)
+      expect(order('.orv')).toEqual(['A', 'Chromium'])
+      expect(order('.com')).toEqual(['Chromium', 'COM'])
     })
   })
 
@@ -99,13 +112,14 @@ describe('pageList', () => {
       builtIn('load-ipfs-node', 'data-gathering', 'ipfs'),
       builtIn('load-swarm-node', 'data-gathering', 'bzz'),
       builtIn('load-ethfs', 'data-gathering', 'ethfs'),
+      builtIn('load-web3', 'data-gathering', 'web3'),
       builtIn('load-https', 'data-gathering', 'https'),
       builtIn('load-http', 'data-gathering', 'http')
     )
     const { groups } = pageList(gathering, MODULES)
     const order = groups.filter((group) => group.type === 'data-gathering')
     expect(order.filter((group) => group.empty).map((group) => group.key)).toEqual(['arw', 'magnet'])
-    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'ethfs', 'https', 'http'])
+    expect(order.filter((group) => !group.empty).map((group) => group.key)).toEqual(['ipfs', 'bzz', 'ethfs', 'web3', 'https', 'http'])
   })
 
   it('keeps the place of a record type no source gathers out of every group, and sends it as a gap at its place in the list', () => {

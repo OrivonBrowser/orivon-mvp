@@ -26,6 +26,8 @@ import { permissionGateSubsystem } from './sessions/permission-gate.js'
 import { sessionAttributionSubsystem } from './sessions/session-attribution.js'
 import { localFilesSubsystem } from './local-files/local-files-subsystem.js'
 import { verifierSubsystem } from './verifier/verifier-subsystem.js'
+import { nameOutcomeSubsystem } from './verifier/name-outcome-subsystem.js'
+import { nameRouterSubsystem } from './verifier/name-router-subsystem.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
@@ -70,6 +72,10 @@ export const subsystems: Subsystem[] = [
   // neither ctx.broker nor ctx.loader, so it has no ordering constraint
   // from either of those -- only this one, self-imposed.
   networkServiceSubsystem, // sends the settings Chromium's network service starts without to every session again, and holds requests until then -> src/main/sessions/network-service-runner.ts. Listed ahead of the other subsystems so it hears of every session. Reads neither ctx.broker nor ctx.loader.
+  // The registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader. Listed this high on purpose, with the name router's feed below it: every subsystem after them, the route first, reads a name router that has its table.
+  integrationsSubsystem,
+  // The name router and the address schemes' claims follow the registry of integrations; a registry that cannot be read closes the router -> src/main/verifier/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every subsystem that applies a route, starts the verifier host or serves an app allowed before a restart again: each reads which path a name takes.
+  nameRouterSubsystem,
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
   // Cancels every request to a port a local node holds, in every session -> src/main/sessions/local-node-port-gate.ts. Its beforeReady also listens for sessions as they are created, so it sits beside the permission gate. Reads neither ctx.broker nor ctx.loader.
   localNodePortGateSubsystem,
@@ -84,6 +90,7 @@ export const subsystems: Subsystem[] = [
   localFilesSubsystem,
   verifierSubsystem, // .eth names: resolver rules, certificate check, verifier host -> src/main/verifier/. Reads neither ctx.broker nor ctx.loader.
   verifierNetworkServiceSubsystem, // sends the certificate check and a restart of the verifier host again when Chromium's network service restarts -> src/main/verifier/network-service-reapply.ts. Reads neither ctx.broker nor ctx.loader.
+  nameOutcomeSubsystem, // gives the fronts the verifier host's answer for a name once the verifier is up -> src/main/verifier/name-outcome-subsystem.ts. Reads neither ctx.broker nor ctx.loader -- must stay below verifierSubsystem and above routeSubsystem, whose fronts ask.
   signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.
   // The network route an app can have: its store, fronts and Chromium sessions -> src/main/route/. Critical. Publishes ctx.routes, which brokerIpcSubsystem reads -- must stay above it. Reads ctx.broker only when a route changes. Listed ahead of the extensions on purpose: with the whole browser on the tunnel, the default session is stopped and pointed at the front before the first extension loads into it.
   routeSubsystem,
@@ -104,7 +111,6 @@ export const subsystems: Subsystem[] = [
   // build step 3: shim      -> src/shim/
   librariesSubsystem, // the shared copies of libraries a pinned site's declared modules are served from -> src/main/libraries/. Publishes ctx.libraries, which loaderSubsystem reads -- must stay above it. Starts none in a private session.
   loaderSubsystem, // build step 4: loader -> src/loader/
-  integrationsSubsystem, // the registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader; listed below loaderSubsystem for the packages that install through both.
   integrationHostSubsystem, // the sealed hosts the installed integrations run in, started on demand and ended before an integration is removed -> src/main/integration-host/. Publishes ctx.integrationHost. Reads ctx.integrations, ctx.routes AND ctx.standards (the functions of the codes a component provides) -- must stay below all three, and above integrationInstallSubsystem.
   thirdPartyTunnelSubsystem, // the active tunnel integration, handed to the routes, and the check on `network.route.kind` = `integration` -> src/main/integrations/. Reads ctx.routes, ctx.integrations AND ctx.integrationHost -- must stay below all three.
   dashboardSubsystem, // what a fresh tab opens: Orivon's new tab or the dashboard the person chose -> src/main/dashboard/. Publishes ctx.dashboard. Reads ctx.integrations, ctx.routes AND ctx.broker -- must stay below all three and below integrationHostSubsystem.

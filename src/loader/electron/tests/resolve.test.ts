@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installRelayCallers } from '../../../main/route/name-relay/pinned-endpoint.js'
+import { INTEGRATION_HOST_NOT_LOOKED_UP } from '../../../protocols/integration-path-host.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { setOwnRequests } from '../../../main/route/own-requests.js'
 
 const resolveHost = vi.hoisted(() => vi.fn())
@@ -31,6 +33,21 @@ describe('electronResolveHost.atFarEnd', () => {
 
   it('names nothing as resolved at the far end before routes run', () => {
     expect(electronResolveHost.atFarEnd?.('https://picked.example')).toBe(false)
+  })
+})
+
+describe('electronResolveHost for a name on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('rejects before Chromium\'s resolver and the relay\'s lookup are asked, whichever of them would have answered', async () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    const lookup = vi.fn(async () => ['93.184.216.34'])
+    resolveHost.mockResolvedValue({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] })
+    await expect(electronResolveHost('shop.orv')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
+    await expect(electronResolveHost('Shop.ORV.')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    expect(lookup).not.toHaveBeenCalled()
+    expect(resolveHost).not.toHaveBeenCalled()
   })
 })
 

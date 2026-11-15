@@ -1,5 +1,5 @@
 // The files of a site that offers one page-hosted name resolver for the namespace .fixturens: a static table of names, each with
-// records that point at a content identifier the spec chooses. A spec installs it from a fixture .eth name, restarts the browser,
+// records that point at a content identifier the spec chooses. A spec installs it from a fixture .eth name
 // and opens a name under .fixturens.
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -18,7 +18,7 @@ function walk (directory) {
 }
 
 /**
- * @param {{ contracts?: unknown[], version?: string, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean }} [options]
+ * @param {{ contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean }} [options]
  *   `names`: the table, by full name (`site.fixturens`); `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
  *   `accounts`: what `NAMES_PAY_0_1` answers, by full name and then coin type (`{ 'shop.fixturens': { 60: '0xabc...' } }`), written as given;
  *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart;
@@ -27,10 +27,11 @@ function walk (directory) {
  *   `delayMs`: how long a name that starts with `slow-` waits before it is answered, none unless a spec says otherwise;
  *   `hold`: a name that starts with `slow-` waits, after that, until the spec calls `releaseSlow` in the page;
  *   `serial`: the page answers one call at a time, in the order they arrived;
- *   `contracts`: the contracts the declaration lists for the name system's calls, none unless a spec says otherwise
+ *   `contracts`: the contracts the declaration lists for the name system's calls, none unless a spec says otherwise;
+ *   `uses`: the codes the resolver declares it may ask for, which make it a resolver that reaches other codes (a tunnel does not carry such a resolver)
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, contracts } = {}) {
+export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, contracts, uses = undefined } = {}) {
   const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
@@ -52,7 +53,7 @@ export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespa
       entry: 'index.html',
       assets,
       capabilities: {},
-      integrations: [{ type: 'name-resolution', id: 'fixturens', name: title, namespaces, ...(codes === undefined ? {} : { codes }), ...(contracts === undefined ? {} : { contracts }), entry: 'index.html' }]
+      integrations: [{ type: 'name-resolution', id: 'fixturens', name: title, namespaces, ...(codes === undefined ? {} : { codes }), ...(contracts === undefined ? {} : { contracts }), entry: 'index.html', ...(uses === undefined ? {} : { uses }) }]
     })
   }
 }

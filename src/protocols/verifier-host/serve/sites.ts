@@ -19,7 +19,7 @@ import { NO_PROGRESS } from '../../resolution/progress.js'
 import type { LoadProgress } from '../../resolution/progress.js'
 import { PageLoadSteps } from './page-load-steps.js'
 import type { ProgressPost, TunnelOfTable } from './page-load-steps.js'
-import { forgetHost, forgetHostsWhere } from './site-entry.js'
+import { forgetHost, forgetHostsWhere, forgetServedVia } from './site-entry.js'
 import type { Entry } from './site-entry.js'
 import { schemeHold, schemeHostOf, schemeRecord } from './scheme-mount.js'
 import type { SchemeMounter } from './scheme-mount.js'
@@ -66,6 +66,8 @@ type MountStage = 'waiting for a free slot' | 'proving the name' | 'loading its 
 export interface SiteRecord {
   readonly site: MountedSite
   readonly resolver: string
+  /** The handle of the row of the person's order that chose the name's records, when a row did. */
+  readonly nameRow?: string
   readonly mountedAt: number
   /** Every (row, record) pair the order could load for this mount. */
   readonly candidates: WalkedSite['candidates']
@@ -381,6 +383,11 @@ export class Sites {
     return forgetHostsWhere(this.entries, matches)
   }
 
+  /** Forgets the mounts that read their bytes through an integration of `rows`, whatever their host: the claim of the scheme it served moved to another row or went (a name's page is served at the name's own address); how many were kept. */
+  forgetServedVia (rows: ReadonlySet<string>): number {
+    return forgetServedVia(this.entries, rows)
+  }
+
   /** The cross-check of a mounted site: its second source is mounted by itself when the first file is compared, under the partition the site was mounted in. */
   private crossCheckOf (name: string, records: readonly NameRecord[], site: MountedSite, candidates: WalkedSite['candidates'], order: readonly LoadRow[], partition: string, held: Pick<LoadChoice, 'holdUnchecked' | 'holdsSiteData'>): CrossCheck {
     const second = secondCandidateOf(site.servedFrom?.source, candidates, order)
@@ -461,7 +468,7 @@ export class Sites {
       })
       // A mount with no partition is served once and never kept, so nothing would ever read what its comparisons found.
       const crossCheck = choice.crossCheck && partition !== undefined ? this.crossCheckOf(resolved.name, resolved.records, site, candidates, order, partition, choice) : undefined
-      return { site, resolver: resolved.resolver, mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
+      return { site, resolver: resolved.resolver, ...(resolved.row !== undefined && { nameRow: resolved.row }), mountedAt: this.now(), candidates, recordTypes: loadableTypes(resolved.records), ...(crossCheck !== undefined && { crossCheck }), ...(progress !== NO_PROGRESS && { progress }) }
     }, toPage)))
     const deadline = new Promise<never>((_resolve, reject) => {
       timer = setTimeout(() => {

@@ -39,12 +39,10 @@ import type { ProviderCheckDeps } from './provider-checks.js'
 import type { PublisherReader } from './publisher-reader.js'
 import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, moduleInvalid, notSaved, keptOtherBundle, otherBundle, tooLarge, tooMany, tooManyRows } from './run-refusals.js'
 import type { RunRefusal } from './run-refusals.js'
-import { offerRestart } from './restart-offer.js'
 import { movesKeptBundle } from './kept-bundle.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
-import type { RestartOffer } from './restart-offer.js'
 import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
 import type { Turns } from './turns.js'
@@ -65,8 +63,6 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly extraConformance?: ConformanceDeps['extraConformance']
   /** Reads the contracts a name resolver declares through the person's node. Absent, they are installed unchecked. */
   readonly chain?: ConformanceDeps['chain']
-  /** Offers the restart a new namespace needs. Absent in a build that cannot start again, which offers none. */
-  readonly restartOffer?: RestartOffer
   /** Asks, once an installed Crypto or AI agent is added beside the one in use, whether it should take its place. Absent in a build that has none to ask for, which asks nothing. */
   readonly replaceOffer?: ReplaceOffer
   /** The program the system hands a scheme's links to. A protocol row for a scheme it names, or one the person has the browser ask about each time, is added idle, and only the person's answer to the replace offer makes it take those links. Absent, only an app the person chose or the browser asking holds a scheme. */
@@ -98,7 +94,7 @@ export interface InstallRunRequest extends InstallPlanRequest {
 
 export type InstallRunResult =
   /** Every integration asked about is added, except an extension that was refused (the person is told so). `bundleHash` is set when the site's files were pinned for them. */
-  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined, readonly restartFor?: readonly string[] }
+  | { readonly outcome: 'installed', readonly ids: readonly string[], readonly bundleHash: string | undefined }
   /** The person did not press 'Add to browser'. Nothing was written. */
   | { readonly outcome: 'cancelled' }
   /** Nothing was asked or written, for these reasons. */
@@ -305,11 +301,11 @@ async function connectionOf (deps: InstallRunDeps, bundleHash: string): Promise<
   }
 }
 
-/** What one turn of an install produced; `items` is what was written, so the restart question can be asked once the turn is released. */
+/** What one turn of an install produced; `items` is what was written, so the replace offer can be asked once the turn is released. */
 interface Done {
   readonly result: InstallRunResult
   readonly items: readonly PlanItem[]
-  /** The name resolvers an update that ran first gave a new namespace: the restart is offered for them with the items, once the turn is released. */
+  /** The items an update that ran first changed: the replace offer is made for them with the items, once the turn is released. */
   readonly updated: readonly PlanItem[]
   /** Why an extension of the request was refused while the rest was added: the person is told once the turn is released. */
   readonly notAdded?: string
@@ -427,13 +423,6 @@ function startedBy (entries: readonly IntegrationEntry[], input: NewEntry, apps:
   return { ...input, idle: true }
 }
 
-/** The result of an install that wrote, with the namespaces that open after a restart when the person was told. Asked after the write: what the answer is never undoes it. */
-async function withRestartOffer (deps: InstallRunDeps, request: InstallRunRequest, items: readonly PlanItem[], result: Extract<InstallRunResult, { outcome: 'installed' }>): Promise<InstallRunResult> {
-  if (deps.restartOffer === undefined) return result
-  const restartFor = await offerRestart(deps.restartOffer, deps.ask, items, request.caller, request.signal)
-  return restartFor.length === 0 ? result : { ...result, restartFor }
-}
-
 async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise<void> {
   for (const step of [...undo].reverse()) {
     try {
@@ -451,14 +440,10 @@ export function createInstallRunner (deps: InstallRunDeps, turns: Turns = create
       const finished = await turns(async () => await installOnce(deps, request))
       if (finished.notAdded !== undefined) await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message: finished.notAdded, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
       if (finished.result.outcome === 'installed') {
-        const installed = await withRestartOffer(deps, request, [...finished.updated, ...finished.items], finished.result)
         await offerReplace(deps.replaceOffer, request.caller, request.signal, [...finished.updated, ...finished.items])
-        return installed
+        return finished.result
       }
-      if (finished.updated.length > 0) {
-        if (deps.restartOffer !== undefined) await offerRestart(deps.restartOffer, deps.ask, finished.updated, request.caller, request.signal)
-        await offerReplace(deps.replaceOffer, request.caller, request.signal, finished.updated)
-      }
+      if (finished.updated.length > 0) await offerReplace(deps.replaceOffer, request.caller, request.signal, finished.updated)
       return finished.result
     }
   }

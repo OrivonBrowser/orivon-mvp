@@ -7,7 +7,8 @@
 // a local address), `failStart`, `failFirstSetups` (how many tunnels fail to come up before one does), `startDelayMs`
 // (how long a tunnel takes to come up), `hangFirstSetups` (how many tunnels never answer, which the host gives up on after
 // 30 seconds and tries again), `silentDnsTunnels` (how many tunnels that do come up never answer a name
-// lookup) and `hangConnect` (a stream that never opens).
+// lookup), `hangConnect` (a stream that never opens) and `missingNames` (names its resolver answers as a name that does not
+// exist, where it answers every other name with an address; a stream to a name that does exist but has no `targets` entry fails to open).
 
 export const EMPTY_WASM = Buffer.from([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00])
 
@@ -68,6 +69,12 @@ export async function bindUdp () {
         const labels = []
         let end = 12
         while (query[end] !== 0) { labels.push(query.subarray(end + 1, end + 1 + query[end]).toString()); end += query[end] + 1 }
+        if ((config().missingNames ?? []).includes(labels.join('.'))) {
+          const missing = Buffer.from([query[0], query[1], 0x81, 0x83, 0, 1, 0, 0, 0, 0, 0, 0])
+          queue.push({ data: new Uint8Array(Buffer.concat([missing, query.subarray(12, end + 5)])), host, port })
+          wake?.()
+          return
+        }
         const address = '203.0.113.' + String(names.next++)
         names.byAddress.set(address, labels.join('.'))
         const record = Buffer.concat([Buffer.from([0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4]), Buffer.from(address.split('.').map(Number))])

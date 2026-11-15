@@ -28,6 +28,14 @@ what a verified answer is, and whether a lie was told.
 what `askGateway` returns and drops a gateway that lied (`GatewayPool.drop`); a gateway that is merely
 slow, rate limited or unwell is cooled, and one that does not hold the item is not a strike at all.
 
+**A resource a gateway forged stays a forgery while that gateway is not asked.** A protocol that tells the pool what a gateway forged (`GatewayPool.refuse`
+and `quarantine` take the resource) and names the resource it reads (`PassDeps.resource`) gets `unverifiable`, with `sourceFault`, from a read that
+finds no gateway to answer it, when a gateway sent bytes failing its check and is dropped or sitting out. Without it the gateways left say 404, and the
+same read ends `unverifiable` when it ran with the forger and `unavailable` when it came after: one page load reads its first block more than once (the
+mount the shell asks for, then the document's own request), and which comes second must not change what the person is told. It holds for that resource
+only, for as long as the gateway is not asked (a session for a dropped one, the quarantine for the other), and ends the moment any gateway gives the
+resource whole, since it is then known to exist.
+
 **What earns another pass.** A rate limit, an unreachable gateway or a gateway's own 5xx earns another pass (three
 passes in all), and so does a pass in which every gateway asked sent nothing within the block wait: the timed-out
 gateways cool after a second timeout, so the next pass prefers the others. A timeout beside a plain 404 does not

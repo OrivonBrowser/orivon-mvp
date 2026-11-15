@@ -16,6 +16,7 @@ import type { Server } from 'node:http'
 import type { ElectronApplication } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import type { Integration } from '../../src/contracts/index.js'
+import { ENS_RESOLVER_ID } from '../../src/integrations/registry-model.js'
 import { loadingSource } from '../../src/main/integrations/builtins/loading.js'
 import { loadEntryId } from '../../src/protocols/resolution/load-order.js'
 import { integrationIdOf } from '../../src/trust/integration-subject.js'
@@ -30,6 +31,8 @@ import { bucketFile, bucketOf, listen, readScore } from '../web3/score-provider-
 const PROVIDER_NAME = 'Source e2e provider'
 const RATED_HASH = 'sha256:' + '7f'.repeat(32)
 const GATEWAYS_ID = integrationIdOf({ kind: 'builtin', rowId: loadEntryId('ipfs-gateways') }) ?? ''
+/** The name resolver that answers every `.eth` name here: a page opened from its record rests on it as on the source that fetched the files, so the provider rates it Level 4 and the sources alone set the levels this spec reads. */
+const ENS_ID = integrationIdOf({ kind: 'builtin', rowId: ENS_RESOLVER_ID }) ?? ''
 /** How long the provider's files are kept before they are asked for again: short, so a verdict the test changes is read on the next load. */
 const FILES_KEPT_MS = 1_000
 /** How long the provider holds back a file it is told to: longer than the 3 s a page's trust waits for the providers. */
@@ -57,8 +60,8 @@ const connectionFile = (id: string, level: number): string => JSON.stringify({
 })
 
 /** An evaluation of the integration `id` at `level`, in the `integration` bucket file a provider serves for it. */
-const integrationFile = (id: string, level: number): string => JSON.stringify({
-  standard: 'orivon-web3-score/1', subject: 'integration', bucket: bucketOf(id), entries: [{ id, name: 'Public gateways', evaluated: '2026-11-12', trustlessity: { level } }]
+const integrationFile = (id: string, level: number, name = 'Public gateways'): string => JSON.stringify({
+  standard: 'orivon-web3-score/1', subject: 'integration', bucket: bucketOf(id), entries: [{ id, name, evaluated: '2026-11-12', trustlessity: { level } }]
 })
 
 it('caps the level of a page at its source, built in or installed: the level a provider rated it at, Level 2 for one nobody rated, and no cap for one rated Level 4', async () => {
@@ -79,6 +82,7 @@ it('caps the level of a page at its source, built in or installed: the level a p
     const files = new Map<string, string>([['/score/provider.json', JSON.stringify({ standard: 'orivon-web3-score/1', name: PROVIDER_NAME, bucketHexChars: 2 })]])
     for (const { id, level } of judged) files.set(`/score/website/${bucketOf(id)}.json`, bucketFile(id, level))
     files.set(`/score/connection/${bucketOf(RATED_HASH)}.json`, connectionFile(RATED_HASH, 3))
+    files.set(`/score/integration/${bucketOf(ENS_ID)}.json`, integrationFile(ENS_ID, 4, "Orivon's ENS resolver"))
     const asked: string[] = []
     const heldBack = new Set<string>()
     const provider = await listen((req, res) => {

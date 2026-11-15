@@ -6,6 +6,10 @@ import { BUNDLE_TIMEOUT_MS, FETCH_IDLE_TIMEOUT_MS, VERIFIER_IDLE_TIMEOUT_MS, fet
 import type { Fetch } from '../bundle.js'
 import { MANIFEST_URL, ORIGIN, PUBLIC_RESOLVER, manifestJson, memoryStorage, stubFetch, utf8 } from '../../tests/test-helpers.js'
 import type { RouteSpec } from '../../tests/test-helpers.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('fetchBundle: happy path', () => {
   it('fetches the manifest, the entry, and every manifest-declared asset, and pins the entry leaf', async () => {

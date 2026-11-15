@@ -61,14 +61,14 @@ async function attemptEndpoint<T> (endpoint: string, address: string, accept: Ac
   const verified = await accept.verify(address, bytes)
   if (verified === undefined) {
     onRefusal({ source: endpoint, resource: address })
-    deps.pool.quarantine(endpoint, QUARANTINE_MS)
+    deps.pool.quarantine(endpoint, QUARANTINE_MS, address)
     return { kind: 'lied', reason: `${endpoint} sent bytes that failed their address` }
   }
   return { kind: 'verified', value: verified }
 }
 
 async function fetchChunk<T> (address: string, accept: Acceptance<T>, deps: ChunkDeps, signal: AbortSignal, onRefusal: (refusal: Refusal) => void, answers: Answers = new Map()): Promise<T> {
-  return await fetchAcrossGateways(`chunk ${address}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs }, (endpoint, attemptSignal, unwell) => attemptEndpoint(endpoint, address, accept, deps, attemptSignal, onRefusal, unwell, answers), signal)
+  return await fetchAcrossGateways(`chunk ${address}`, { pool: deps.pool, hedgeDelayMs: deps.limits.hedgeDelayMs, resource: address }, (endpoint, attemptSignal, unwell) => attemptEndpoint(endpoint, address, accept, deps, attemptSignal, onRefusal, unwell, answers), signal)
 }
 
 function cacOf (deps: ChunkDeps): Acceptance<Uint8Array> {

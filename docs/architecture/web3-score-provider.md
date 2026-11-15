@@ -313,6 +313,13 @@ own verdict under [Integration identifiers](#integration-identifiers): built in 
 The address is the name in the integration's own spelling (what it answers when asked for the canonical form of the name), so one page has one
 identifier however a person typed it.
 
+A name whose chosen record is a contract (a `web3` record) is the page of that contract, read by the integration that serves `web3://` addresses and
+shown at the name's own address. A provider files it under exactly the identifier that integration's own page of the same contract has: the address in the
+spelling the integration gave it, with the chain in it whenever that spelling carries one (`address:web3://0x00000000000000000000000000000000000a1101`), whichever
+name opened it. A mount that does not say which contract it read, or reads another than the record names, is not filed and not served. The page shows no more than
+the lowest rating of the two integrations it rests on: the integration that read the contract, and the Web3 Sites load row, which a provider rates as
+`integration:builtin:load-web3` as it rates every row of the load order.
+
 ### Connection identifiers
 
 A connection evaluation may be about an integration a person installed, named by the identifier of the
@@ -678,7 +685,9 @@ What follows bounds this build of Orivon, not the standard.
   Level 2, and one rated Level 4 puts no cap on the page. The Web3 Score page says "Capped at Level N: loaded through <source>, which is rated Level N." and the shield's
   tooltip says "capped by its source". While the first provider in the order is still being asked about a shipped row, the page is held at
   Level 2 and marked pending, with Web? and "still checking" in place of any word of a cap, and the shield asks again.
-  A page an integration serves for a scheme it claims is capped the same way, by that integration's verdict, whether Orivon ships the integration or
+  A page opened from a record is held to the name resolver that chose the record as well: its cap is the lower of the resolver's rating and the source's and names the one that holds the page lowest (both, when rated alike), a row that is
+  both is asked once, and a built-in resolver (the one that answers `.eth`) is filed as `integration:builtin:<name>` and rated like an installed one. The Web3 Score page says
+  which resolver the name was resolved by. A page an integration serves for a scheme it claims is capped the same way, by that integration's verdict, whether Orivon ships the integration or
   the person added it. A site that holds a broad permission is held before its page loads while that integration is not rated Level 4, and the
   question names the integration where it names a server.
 - **Named, never merged into what was observed.** The shield and the Web3 Score page show a

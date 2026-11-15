@@ -1,5 +1,9 @@
 import type { WebContents } from 'electron'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // popup-opener.ts imports the serving registry, which the tab-view tests also stub.
 const { served } = vi.hoisted(() => ({ served: new Set<string>() }))

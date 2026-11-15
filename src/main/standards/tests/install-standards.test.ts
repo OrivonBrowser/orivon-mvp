@@ -403,7 +403,7 @@ describe('installing the standards', () => {
     expect(standards.useRouter.hasProvider('PASSWORD_0_1', SITE)).toBe(false)
   })
 
-  it('keeps the ENS resolver first and answering: its row cannot be moved down, and an installed resolver of the same names turned on and moved to the top lands below it', () => {
+  it('pins no resolver first in .eth: the ENS resolver answers in the order of the rows, is moved and switched like any row, and no engine row is a provider', () => {
     const { standards, integrations } = setup(undefined, undefined, true)
     const ens = { id: 'builtin:ens', key: '.eth' }
     const mine = { id: `${ORIGIN}#mine`, key: '.eth' }
@@ -411,14 +411,13 @@ describe('installing the standards', () => {
     expect(integrations.install(installed(resolverDeclaration('mine', ['.eth']), '.eth')).ok).toBe(true)
     const answering = (): string[] => standards.providers.providersFor('NAMES_0_1').map((provider) => provider.id)
     expect(answering()).toEqual(['builtin-ens', hosted])
-    expect(integrations.change((entries) => move(entries, ens, 1))).toEqual({ ok: false, reason: 'invalid-position' })
-    expect(answering()).toEqual(['builtin-ens', hosted])
+    expect(integrations.change((entries) => move(entries, ens, 1)).ok).toBe(true)
+    expect(answering()).toEqual([hosted, 'builtin-ens'])
     expect(integrations.change((entries) => move(entries, ens, 0)).ok).toBe(true)
     expect(standards.useRouter.hasProvider('NAMES_0_1', SITE)).toBe(true)
 
-    integrations.change((entries) => setState(entries, mine, 'on'))
     integrations.change((entries) => move(entries, mine, 0))
-    expect(answering()).toEqual(['builtin-ens', hosted])
+    expect(answering()).toEqual([hosted, 'builtin-ens'])
     integrations.change((entries) => setState(entries, ens, 'off'))
     expect(answering()).toEqual([hosted])
     integrations.change((entries) => setState(entries, mine, 'off'))

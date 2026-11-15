@@ -1,10 +1,15 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { Session } from 'electron'
 import type { ShellServes } from '../../../protocols/verifier-host/protocol.js'
 import { registerAppOrigin, retireAppOrigin } from '../../../loader/electron/app-partitions.js'
 import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { ownReadToken } from '../../../loader/fetch/own-read.js'
 import { announceServed, hostShell, isHandedToShell, isRelayable, noteServesApplied, relayHandlerFor, relayableOrigins, serveShell, servedKnownToHost } from '../shell-serves.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // Which of the origins the shell serves the verifier's server may hand over: the hosts it answers, on its one port.
 
@@ -29,6 +34,21 @@ describe('isRelayable', () => {
     ['something that is not an origin', 'kept.eth']
   ])('refuses %s', (_what, origin) => {
     expect(isRelayable(origin)).toBe(false)
+  })
+})
+
+describe('isRelayable while a resolver is above the engine for an ordinary domain', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('stays the launch\'s: a site on `.com` or under `*` is no origin the shell hands the server, however the table moves or a front decides', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    NAME_ROUTER.record('app.example.com', 'content', undefined)
+    NAME_ROUTER.record('app.example.org', 'content', undefined)
+    expect(isRelayable('https://app.example.com')).toBe(false)
+    expect(isRelayable('https://app.example.org')).toBe(false)
+    expect(isRelayable('https://kept.eth')).toBe(true)
+    NAME_ROUTER.record('kept.eth', 'address', undefined)
+    expect(isRelayable('https://kept.eth')).toBe(true)
   })
 })
 

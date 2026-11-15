@@ -72,6 +72,7 @@ export function storedInstalled (entry: IntegrationEntry): Record<string, unknow
     order: entry.order,
     ...(entry.isDefault === true ? { isDefault: true } : {}),
     ...(entry.privateWindows === undefined ? {} : { privateWindows: entry.privateWindows }),
+    ...(entry.enginePlaced === true ? { enginePlaced: true } : {}),
     declarationHash: entry.declarationHash,
     declaration: entry.declaration,
     ...(entry.widget === undefined ? {} : { widget: entry.widget }),
@@ -164,7 +165,7 @@ function widgetEntryOf (item: Record<string, unknown>): IntegrationEntry | null 
 export function installedEntryOf (item: unknown): IntegrationEntry | null {
   if (!isRecord(item)) return null
   if (typeof item['key'] === 'string' && isWidgetKey(item['key'])) return widgetEntryOf(item)
-  const { id, principal, type, key, origin, state, order, isDefault, privateWindows, declarationHash, declaration, installedAt } = item
+  const { id, principal, type, key, origin, state, order, isDefault, privateWindows, enginePlaced, declarationHash, declaration, installedAt } = item
   if (typeof origin !== 'string' || typeof key !== 'string' || typeof declarationHash !== 'string' || !SHA256.test(declarationHash)) return null
   const pinned = pinnedDeclaration(declaration)
   if (pinned === undefined || declarationHashOf(pinned) !== declarationHash) return null
@@ -172,7 +173,7 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
   if (expected === null || principal !== expected || id !== `${origin}#${pinned.id}`) return null
   if (type !== pinned.type || !keyFits(pinned, key)) return null
   if (!isState(state) || !STATES_BY_GROUP[groupOf(pinned.type, key)].includes(state) || !isOrder(order)) return null
-  if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean')) return null
+  if ((isDefault !== undefined && typeof isDefault !== 'boolean') || (privateWindows !== undefined && typeof privateWindows !== 'boolean') || (enginePlaced !== undefined && typeof enginePlaced !== 'boolean')) return null
   if (typeof installedAt !== 'number' || !Number.isFinite(installedAt)) return null
   return {
     id: `${origin}#${pinned.id}`,
@@ -187,6 +188,7 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
     order,
     ...(isDefault === true ? { isDefault: true } : {}),
     ...(privateWindows === undefined ? {} : { privateWindows }),
+    ...(enginePlaced === true && pinned.type === 'name-resolution' ? { enginePlaced: true as const } : {}),
     declarationHash,
     declaration: pinned,
     installedAt
@@ -194,7 +196,7 @@ export function installedEntryOf (item: unknown): IntegrationEntry | null {
 }
 
 /** The keys of an installed row that this build reads and writes; any other key of a row it can read is kept as the file has it. */
-export const ROW_KEYS: ReadonlySet<string> = new Set(['id', 'principal', 'type', 'key', 'origin', 'state', 'order', 'isDefault', 'privateWindows', 'declarationHash', 'declaration', 'widget', 'installedAt'])
+export const ROW_KEYS: ReadonlySet<string> = new Set(['id', 'principal', 'type', 'key', 'origin', 'state', 'order', 'isDefault', 'privateWindows', 'enginePlaced', 'declarationHash', 'declaration', 'widget', 'installedAt'])
 
 /** What tells one installed row from another in a file: the ones that share it are repeats. */
 export const rowKey = (entry: IntegrationEntry): string => `${entry.id}\n${entry.key}`

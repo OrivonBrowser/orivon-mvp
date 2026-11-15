@@ -16,9 +16,10 @@ import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
 import { meterStorageFor } from '../grants/node-meter-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
+import { withoutIntegrationNames } from '../../main/route/integration-names.js'
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
-import { heldNodePorts, loopbackPort } from '../../main/verifier/loopback-port.js'
+import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { integrationLoopbackAllowed } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
@@ -103,8 +104,8 @@ export const brokerIpcSubsystem: Subsystem = {
       listen: listenTcp,
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
-      // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20.
-      routeFor: routes.hub.routeFor,
+      // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
+      routeFor: withoutIntegrationNames(routes.hub.routeFor),
       // An integration reaches the network only while its record holds what carries the reach (the type's grant, or for a protocol the servers it declared), read at every call. A test build may reach loopback (the local network never).
       integrationEgress: {
         holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal),
@@ -121,7 +122,7 @@ export const brokerIpcSubsystem: Subsystem = {
       proxyConfigured: cachingProxyProbe(async (url) => await systemProxyForApp(url)),
       // The loopback listeners Orivon runs: an app's loopback grant never reaches them, as no page does (T12).
       ownLoopbackPort: ownLoopbackPortCheck({
-        verifier: loopbackPort,
+        verifier: verifierPorts,
         nodes: heldNodePorts,
         routeFront: (port) => routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port }) !== undefined
       }),

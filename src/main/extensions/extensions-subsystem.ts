@@ -211,7 +211,7 @@ export const extensionsSubsystem: Subsystem = {
     // Decided at boot, before any file of the profile was opened: an existing profile keeps what it has.
     const seeds = !ctx.privateSession && startsFromDefaultProfile()
 
-    // The revocation list in force at the start: the registry of integrations is published after the extensions start, and answers from then on.
+    // The revocation list in force at the start, for a start where the registry of integrations was not published (it starts before the extensions); the registry answers whenever it is there.
     const startList = indexRevocations(revocationsInForce(userDataPath, bundledRevocations(), (message) => { console.warn(message) }))
     const reasonFor: ReasonFor = (subject) => ctx.integrations === undefined ? startList.reasonFor(subject) : ctx.integrations.revocationFor(subject)
     // A private runtime loads the registry it was given, which holds only the extensions the person allowed in private

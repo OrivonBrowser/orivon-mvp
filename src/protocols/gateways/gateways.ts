@@ -32,6 +32,8 @@ export interface PoolOptions {
 
 export class GatewayPool {
   private readonly dropped = new Set<string>()
+  /** Where each resource was forged, and until when each of those gateways is not asked: `Infinity` for one dropped. */
+  private readonly forged = new Map<string, Map<string, number>>()
   private readonly health = new Map<string, GatewayHealth>()
   private readonly slots = new Map<string, PartitionSlots>()
 
@@ -99,9 +101,10 @@ export class GatewayPool {
     return Math.min(patience, Math.max(MIN_HEDGE_DELAY_MS, HEDGE_LATENCY_FACTOR * typical))
   }
 
-  /** For the rest of this session: a gateway that sent one bad block is not asked again. */
-  drop (gateway: string): void {
+  /** For the rest of this session: a gateway that sent one bad block is not asked again. `resource` is what it forged, when that is known. */
+  drop (gateway: string, resource?: string): void {
     this.dropped.add(gateway)
+    this.remember(gateway, resource, Infinity)
   }
 
   /** Whether a 5xx from a source is its answer that it does not have the content, to be neither retried nor cooled for. */
@@ -109,15 +112,44 @@ export class GatewayPool {
     return this.options.serverErrorsAreAnswers === true
   }
 
-  /** `gateway` sent bytes that failed their check: dropped for the session, or sat out for the pool's `lieQuarantineMs`. */
-  refuse (gateway: string): void {
-    if (this.options.lieQuarantineMs === undefined) this.drop(gateway)
-    else this.quarantine(gateway, this.options.lieQuarantineMs)
+  /** `gateway` sent bytes that failed the check of `resource`: dropped for the session, or sat out for the pool's `lieQuarantineMs`. */
+  refuse (gateway: string, resource?: string): void {
+    if (this.options.lieQuarantineMs === undefined) this.drop(gateway, resource)
+    else this.quarantine(gateway, this.options.lieQuarantineMs, resource)
   }
 
-  /** Not asked for `ms`: for a source that must come back after sending one bad answer, a restarted local node among them. */
-  quarantine (gateway: string, ms: number): void {
+  /** Not asked for `ms`: for a source that must come back after sending one bad answer, a restarted local node among them. `resource` is what it forged, when that is known. */
+  quarantine (gateway: string, ms: number, resource?: string): void {
     this.health.get(gateway)?.coolFor(ms)
+    this.remember(gateway, resource, this.clock() + ms)
+  }
+
+  /**
+   * Whether a gateway that is not asked for `resource` any more sent bytes that failed its check, and no gateway has sent bytes that passed it
+   * since. A read of it that no gateway answers is then the forgery's, whichever of the gateways left it ends on: it must not read as
+   * a resource nobody holds because of when it was asked.
+   */
+  forgedAbout (resource: string): boolean {
+    const now = this.clock()
+    for (const until of this.forged.get(resource)?.values() ?? []) if (until > now) return true
+    return false
+  }
+
+  /** `resource` passed its check: that a gateway failed it once says nothing of a later read that finds no gateway to answer. */
+  verified (resource: string): void {
+    this.forged.delete(resource)
+  }
+
+  private remember (gateway: string, resource: string | undefined, until: number): void {
+    if (resource === undefined) return
+    const now = this.clock()
+    for (const [kept, by] of this.forged) {
+      for (const [other, end] of by) if (end <= now) by.delete(other)
+      if (by.size === 0) this.forged.delete(kept)
+    }
+    const by = this.forged.get(resource) ?? new Map<string, number>()
+    by.set(gateway, until)
+    this.forged.set(resource, by)
   }
 
   /** Records an outcome that was not a lie (a lie goes through `drop`

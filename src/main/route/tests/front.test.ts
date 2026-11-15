@@ -4,10 +4,14 @@
 import { createServer as createHttpServer, request as httpRequest } from 'node:http'
 import { connect as netConnect, createServer as createTcpServer } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
-import { FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, startRouteFront } from '../front.js'
+import { FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, setSpellingNote, startRouteFront } from '../front.js'
 import type { FrontTarget, RouteFront, RouteFrontOptions } from '../front.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const cleanups: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -61,8 +65,8 @@ function providerFor (names: Record<string, number>, asked: string[] = []): Rout
   }
 }
 
-async function front (provider: RouteProvider | undefined, secret?: string, held?: (host: string) => boolean): Promise<RouteFront> {
-  const started = await startRouteFront({ provider: () => provider, ...(secret === undefined ? {} : { secret }), ...(held === undefined ? {} : { held }) })
+async function front (provider: RouteProvider | undefined, secret?: string): Promise<RouteFront> {
+  const started = await startRouteFront({ provider: () => provider, ...(secret === undefined ? {} : { secret }) })
   cleanups.push(async () => { await started.close() })
   return started
 }
@@ -159,13 +163,14 @@ describe('CONNECT', () => {
     expect((await connectThrough(f, 'unknown.test:443', basic(f))).status).toBe('HTTP/1.1 502 Bad Gateway')
   })
 
-  it('refuses a host the verifier serves or is to serve, under either spelling, without asking the route', async () => {
+  it('refuses a host on the integration path, under either spelling, without asking the route', async () => {
+    routeDomains('eth', 'orv')
     const asked: string[] = []
-    const f = await front(providerFor({}, asked), undefined, (host) => /\.(orv|eth)\.?$/i.test(host))
+    const f = await front(providerFor({}, asked))
     for (const host of ['id.orv:443', 'id.orv.:443', 'vitalik.eth:443', 'ID.ORV:443']) {
       expect((await connectThrough(f, host, basic(f))).status, host).toBe('HTTP/1.1 403 Forbidden')
     }
-    expect((await connectThrough(f, 'example.com:443', basic(f))).status, 'a host it does not hold goes to the route').toBe('HTTP/1.1 502 Bad Gateway')
+    expect((await connectThrough(f, 'example.com:443', basic(f))).status, 'a host on the engine path goes to the route').toBe('HTTP/1.1 502 Bad Gateway')
     expect(asked).toEqual(['example.com:443'])
   })
 
@@ -275,9 +280,10 @@ describe('absolute-form requests', () => {
     expect(asked).toEqual([])
   })
 
-  it('refuses a request for a host the verifier serves or is to serve, and never asks the route', async () => {
+  it('refuses a request for a host on the integration path, and never asks the route', async () => {
+    routeDomains('orv')
     const asked: string[] = []
-    const f = await front(providerFor({}, asked), undefined, (host) => host.endsWith('.orv'))
+    const f = await front(providerFor({}, asked))
     const response = await getThrough(f, 'http://id.orv/', { 'proxy-authorization': basic(f) })
     expect(response.status).toBe(403)
     expect(asked).toEqual([])
@@ -290,6 +296,18 @@ describe('absolute-form requests', () => {
       expect((await getThrough(f, url, { 'proxy-authorization': basic(f) })).status, url).toBe(403)
     }
     expect(asked).toEqual([])
+  })
+
+  it('tells the spelling note which host and port it refused, so the sheet over the tab can say why', async () => {
+    const noted: string[] = []
+    setSpellingNote((host, port) => { noted.push(`${host}:${String(port)}`) })
+    try {
+      const f = await front(providerFor({}))
+      await getThrough(f, 'http://vitalik.eth./', { 'proxy-authorization': basic(f) })
+      expect(noted).toEqual(['vitalik.eth.:80'])
+    } finally {
+      setSpellingNote(undefined)
+    }
   })
 
   it('answers 502 when the route cannot carry it, and 503 when there is no proxy', async () => {

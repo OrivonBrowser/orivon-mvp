@@ -46,6 +46,8 @@ export interface IntegrationRow {
   readonly type: IntegrationType
   readonly name: string
   readonly builtIn: boolean
+  /** The engine row of a group of name resolvers (Chromium): no Remove, no page of its own, and it wears the tag 'Built in engine'. */
+  readonly engine?: true
   readonly site?: string
   readonly endpoint?: string
   readonly state: EntryState
@@ -90,8 +92,8 @@ export interface IntegrationGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
-  /** The id of the row this group keeps first whatever the person does: it has no grip, and no row can be placed above it. Absent for a group that pins none. */
-  readonly pinnedFirst?: string
+  /** A group of name resolvers whose names the internet's DNS answers: a move above its engine row is confirmed first. */
+  readonly engineFirst?: true
   /** A line under the heading, for a scheme whose links open in the browser. */
   readonly note?: string
 }

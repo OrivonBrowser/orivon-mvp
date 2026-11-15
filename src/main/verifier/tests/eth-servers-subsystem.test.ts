@@ -8,6 +8,9 @@ import { MAINNET_GENESIS_SECONDS, SECONDS_PER_SLOT } from '../checkpoint.js'
 import { effectiveEthServers } from '../eth-servers.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
+/** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
+const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
+
 // The harness is verifier-subsystem.test.ts's, cut to what a host start needs.
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -62,6 +65,7 @@ async function launched (lightClientEnabled: () => boolean) {
   vi.resetModules()
   vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
   const subsystem = await import('../verifier-subsystem.js')
+  await routeEth()
   await subsystem.verifierSubsystem.afterReady?.({} as never)
   let rpcs = ''
   subsystem.configureVerifier({

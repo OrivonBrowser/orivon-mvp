@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -8,13 +8,20 @@ import type { DataGatherer, GatheredFile, MountedSite, NameResolver } from '../.
 import { ProtocolRegistry } from '../../../registry.js'
 import { defineProtocol } from '../../../protocol.js'
 import { ENS } from '../../../ens/descriptor.js'
-import { OWN_READ_HEADER, PARTITION_HEADER, ROUTE_HEADER, SHELL_ANSWERED_HEADER } from '../../../../loader/fetch/content-root.js'
+import { OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } from '../../../../loader/fetch/content-root.js'
 import type { FromHost, RelayRequest } from '../../protocol.js'
 import { createRunCertificate } from '../certificate.js'
 import { createVerifierServer } from '../server.js'
 import { Sites } from '../sites.js'
 import { RoutedSites } from '../routed-sites.js'
+import { listenOnRoutes } from '../route-listeners.js'
+import { ListenerRoutes } from '../route-of.js'
+import { DIRECT_ROUTE } from '../../../route-pace.js'
 import { ShellRelay } from '../shell-relay.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // The verifier's own server with a shell behind it: a host the shell serves is handed to it before anything of the
 // server's own is looked at, and a read the shell itself made is answered by the server alone.
@@ -48,10 +55,14 @@ relay.setServed(['https://kept.eth'])
 
 let server: Server
 let port: number
+let nymPort: number
 beforeAll(async () => {
-  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate(), undefined, undefined, undefined, undefined, relay)
+  const listeners = new ListenerRoutes()
+  server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), createRunCertificate(), undefined, { direct: DIRECT_ROUTE, tunnel: () => DIRECT_ROUTE, listeners }, undefined, undefined, relay)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
+  listeners.bind(port, 'direct')
+  nymPort = (await listenOnRoutes(server, listeners, { nym: 0 })).nym as number
 })
 afterAll(() => {
   relay.dispose()
@@ -61,10 +72,10 @@ afterAll(() => {
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, body: Buffer }
 
-async function get (path: string, options: { host?: string, method?: string, headers?: Record<string, string> } = {}): Promise<Reply> {
+async function get (path: string, options: { host?: string, method?: string, headers?: Record<string, string>, onPort?: number } = {}): Promise<Reply> {
   const host = options.host ?? 'kept.eth'
   return await new Promise((resolve) => {
-    const req = request({ host: '127.0.0.1', port, path, method: options.method ?? 'GET', servername: host, rejectUnauthorized: false, headers: { host, [PARTITION_HEADER]: `https://${host}`, 'sec-fetch-site': 'same-origin', ...options.headers } }, (res) => {
+    const req = request({ host: '127.0.0.1', port: options.onPort ?? port, path, method: options.method ?? 'GET', servername: host, rejectUnauthorized: false, headers: { host, [PARTITION_HEADER]: `https://${host}`, 'sec-fetch-site': 'same-origin', ...options.headers } }, (res) => {
       const chunks: Buffer[] = []
       res.on('data', (chunk: Buffer) => chunks.push(chunk))
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks) }) })
@@ -155,7 +166,7 @@ describe('the loopback server with a shell behind it', () => {
     for (const pinned of [false, true]) {
       relay.setServed(['https://kept.eth'])
       const before = relayed().length
-      const reply = get(pinned ? '/pinned.js' : '/app.js', { headers: { [ROUTE_HEADER]: 'nym' } })
+      const reply = get(pinned ? '/pinned.js' : '/app.js', { onPort: nymPort })
       await until(() => relayed().length === before + 1, 'the request was relayed')
       const sent = relayed().at(-1)!
       relay.receive({ type: 'relay-head', id: sent.id, status: 204, headers: [] })

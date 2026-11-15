@@ -8,6 +8,9 @@ import { DEFAULT_LOAD_ORDER, setMode } from '../../../protocols/resolution/load-
 import { FRESH_MS } from '../site-data-hold.js'
 import { loadSubsystemGraphOnce } from './subsystem-graph.test-helpers.js'
 
+/** Puts `.eth` on the integration path of the router the subsystem imported next reads: a reset registry holds a router of its own. */
+const routeEth = async (): Promise<void> => { (await import('../../../protocols/tests/name-router.test-helpers.js')).routeDomains('eth') }
+
 const SHIPPED_AT_MS = (MAINNET_GENESIS_SECONDS + shippedCheckpoint.slot * SECONDS_PER_SLOT) * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
 
@@ -42,13 +45,23 @@ vi.mock('../../dev/eth-resolver.js', () => ({ devEthNames: () => ({ names: [], r
 
 await loadSubsystemGraphOnce()
 
-async function launch (ctx: object = {}) {
+/** The routes as far as the stamp reads them: every session's front files its decisions on the host's own road. */
+const OWN_ROAD_ROUTES = { controller: { settled: async () => {}, askRouteOf: () => ({ route: undefined }) }, hub: { isRouted: () => false, front: async () => ({ port: 1, username: 'orivon', secret: 'secret' }), profileFor: () => undefined }, defaultKind: () => 'nym' }
+
+async function launch (ctx: object = { routes: OWN_ROAD_ROUTES }) {
   vi.resetModules()
   vi.useFakeTimers()
   vi.setSystemTime(SHIPPED_AT_MS + DAY_MS)
   const subsystem = await import('../verifier-subsystem.js')
+  await routeEth()
   await subsystem.verifierSubsystem.afterReady?.(ctx as never)
   return subsystem
+}
+
+/** The front of the host's own road decided each host `content`, as a request's connection has it by the time its headers are stamped. */
+async function decidedContent (...hosts: readonly string[]): Promise<void> {
+  const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
+  for (const host of hosts) NAME_ROUTER.record(host, 'content', undefined)
 }
 
 describe("the verifier subsystem and the person's choice of where each site loads from", () => {
@@ -64,6 +77,7 @@ describe("the verifier subsystem and the person's choice of where each site load
     const { announceWebsiteSession } = await import('../../sessions/website-sessions.js')
     announceWebsiteSession({} as never, 'nym')
     expect(stamps.run).toHaveLength(2)
+    await decidedContent('pick.eth', 'plain.eth')
     loadChoices().setFrom('https://pick.eth', 'swarm-node')
     loadChoices().setCrossCheck('https://pick.eth', true)
     const forged = { 'X-Orivon-Load-From': 'http', 'X-Orivon-Cross-Check': '0', accept: '*/*' }
@@ -89,6 +103,7 @@ describe("the verifier subsystem and the person's choice of where each site load
     subsystem.configureVerifier({ lightClientEnabled: () => false, windows: () => [], servedFromCache: () => false, loadOrder: () => order.current, siteKeepsData: async (origin) => { reads.push(origin); return keeps.has(origin) } })
     const stamp = stamps.run[0]
     if (stamp === undefined) throw new Error('no stamp was registered')
+    await decidedContent('kept.eth', 'empty.eth')
     const stamped = async (url: string): Promise<string | undefined> => (await stamp({ url, resourceType: 'mainFrame' }, { requestHeaders: { 'X-Orivon-Site-Data': '1', accept: '*/*' } })).requestHeaders['x-orivon-site-data']
 
     expect(await stamped('https://kept.eth/')).toBeUndefined()
@@ -116,6 +131,7 @@ describe("the verifier subsystem and the person's choice of where each site load
       if (stamp === undefined) throw new Error('no stamp was registered')
       const stamped = async (url: string, resourceType: string): Promise<string | undefined> => (await stamp({ url, resourceType }, { requestHeaders: { accept: '*/*' } })).requestHeaders['x-orivon-site-data']
 
+      await decidedContent('late.eth')
       expect(await stamped('https://late.eth/', 'mainFrame')).toBeUndefined()
       keeps.now = true
       await vi.advanceTimersByTimeAsync(FRESH_MS + 1)
@@ -170,6 +186,7 @@ describe("the verifier subsystem and the person's choice of where each site load
   it('keeps the choice in the profile otherwise, and refuses to hand out the store before the shell is ready', async () => {
     vi.resetModules()
     const early = await import('../verifier-subsystem.js')
+    await routeEth()
     expect(() => early.loadChoices()).toThrow('the verifier has not started')
     const { loadChoices } = await launch()
     expect(loadChoices().persistent).toBe(true)

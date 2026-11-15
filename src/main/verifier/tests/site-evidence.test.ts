@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import type { HostLoadChoice } from '../../../protocols/verifier-host/protocol.js'
 import type { RouteService } from '../../route/route-service.js'
@@ -6,6 +6,10 @@ import type { TabTunnelChoice } from '../../route/tab-tunnel.js'
 import type { HostSupervisor } from '../host-supervisor.js'
 import { protocolScopes } from '../protocol-scopes-store.js'
 import { createSiteEvidence } from '../site-evidence.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 function evidenceWith (choiceOf: (origin: string) => HostLoadChoice) {
   const request = vi.fn(async () => null)

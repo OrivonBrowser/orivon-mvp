@@ -201,7 +201,7 @@ export const libraryNeedsKeptSite = (origin: string): Refusal =>
   refusal('library-source', `${origin} can add a library only while you keep it offline, or once you have added one of its integrations.`)
 
 export const reservedNamespace = (namespace: string): Refusal =>
-  refusal('reserved-namespace', `${namespace} is a name the internet or Orivon already uses, so no name resolver can claim it.`)
+  refusal('reserved-namespace', `${namespace} is a name the network, Orivon or a country's two-letter code already uses, so no name resolver can claim it.`)
 
 export const reservedScheme = (scheme: string): Refusal =>
   refusal('reserved-scheme', `${scheme} is not an address scheme an integration can serve here: the internet or Orivon already uses it.`)

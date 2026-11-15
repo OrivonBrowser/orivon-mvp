@@ -14,6 +14,6 @@ export function mirrorSiteOf (address: string): string | undefined {
   const host = parsed.hostname
   if (host === null || host === '') return undefined
   if (parsed.isIp === true) return host
-  if (BUILTIN_ADDRESSES.routesToVerifier(host)) return host
+  if (BUILTIN_ADDRESSES.namesOfTheVerifier(host)) return host
   return parsed.domain ?? host
 }

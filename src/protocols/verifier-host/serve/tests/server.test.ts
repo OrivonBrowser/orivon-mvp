@@ -25,6 +25,7 @@ import { DEFAULT_LIMITS } from '../../../ipfs/limits.js'
 import { openPath } from '../../../ipfs/unixfs.js'
 import { GatewayPool } from '../../../gateways/gateways.js'
 import { buildDag, fakeGateways } from '../../../ipfs/tests/dag.test-helpers.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const BIG = MAX_BUFFERED_BYTES + 1024
@@ -151,11 +152,12 @@ let server: Server
 let port: number
 
 beforeAll(async () => {
+  routeDomains('eth')
   server = createVerifierServer(registry, new RoutedSites(new Sites(registry), () => new Sites(registry)), certificate)
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   port = (server.address() as AddressInfo).port
 })
-afterAll(() => { server.close() })
+afterAll(() => { server.close(); routeNothing() })
 
 interface Reply { status: number, headers: Record<string, string | string[] | undefined>, body: Buffer, error?: string }
 
@@ -563,8 +565,7 @@ describe('the loopback server, for an address scheme', () => {
 
   it('sends a top-level-domain name written under an address scheme straight to its own origin', async () => {
     const reply = await get('/vitalik.eth/p?q=1', { host: 'ipns.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://vitalik.eth/p?q=1')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://vitalik.eth/p?q=1'])
   })
 
   it.each([
@@ -583,14 +584,12 @@ describe('the loopback server, for an address scheme', () => {
 
   it('sends a name written in capitals to its lowercase origin', async () => {
     const reply = await get('/Vitalik.ETH/p', { host: 'ipfs.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://vitalik.eth/p')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://vitalik.eth/p'])
   })
 
   it('still sends a longer top-level-domain name to its own origin', async () => {
     const reply = await get('/sub.vitalik.eth/', { host: 'ipfs.orivon' })
-    expect(reply.status).toBe(301)
-    expect(reply.headers.location).toBe('https://sub.vitalik.eth/')
+    expect([reply.status, reply.headers.location]).toEqual([301, 'https://sub.vitalik.eth/'])
   })
 })
 

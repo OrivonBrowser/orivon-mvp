@@ -386,15 +386,31 @@ describe('a name resolver', () => {
     expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
-  it.each(['.com', '.org', '.onion', '.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the internet or Orivon already uses', async (namespace) => {
+  it.each(['.onion', '.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the network or Orivon already uses', async (namespace) => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
+  it.each(['.uk', '.bl', '.eu', '.aa', '.xk', '.zz'])('is refused the two-letter namespace %s, which ISO 3166-1 assigns or reserves', async (namespace) => {
+    expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
+  })
+
+  it.each(['.com', '.org', '.dev', '*'])('may claim the namespace %s, which the internet\'s DNS answers, and its row is installed', async (namespace) => {
+    const plan = await planOf([resolverDeclaration('r', [namespace])])
+    expect(plan.items[0]?.refusals).toEqual([])
+    expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual([namespace])
+  })
+
+  it('may claim a two-letter namespace no country has, and its row is installed', async () => {
+    const plan = await planOf([resolverDeclaration('r', ['.ox'])])
+    expect(plan.items[0]?.refusals).toEqual([])
+    expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual(['.ox'])
+  })
+
   it('is refused for one reserved namespace among several, and the words name that one', async () => {
-    const result = await buildInstallPlan(planDeps(manifestRead([resolverDeclaration('r', ['.sol', '.com', '.bonk'])])).deps, { hintedUrl: ORIGIN })
+    const result = await buildInstallPlan(planDeps(manifestRead([resolverDeclaration('r', ['.sol', '.localhost', '.bonk'])])).deps, { hintedUrl: ORIGIN })
     const refusals = result.ok ? result.plan.items[0]?.refusals ?? [] : []
     expect(refusals.map((refusal) => refusal.code)).toEqual(['reserved-namespace'])
-    expect(refusals[0]?.words).toContain('.com')
+    expect(refusals[0]?.words).toContain('.localhost')
     expect(refusals[0]?.words).not.toContain('.sol')
   })
 
@@ -433,7 +449,7 @@ describe('a name resolver', () => {
   it('is checked for its namespaces on the fly and at an update as it is at an install', () => {
     const { deps } = planDeps(manifestRead(undefined))
     const context = { origin: ORIGIN, entries: [], standards: deps.standards, revocationFor: () => undefined }
-    expect(checkDeclaration(resolverDeclaration('r', ['.sol', '.com']), context).map((refusal) => refusal.code)).toEqual(['reserved-namespace'])
+    expect(checkDeclaration(resolverDeclaration('r', ['.sol', '.localhost']), context).map((refusal) => refusal.code)).toEqual(['reserved-namespace'])
   })
 })
 

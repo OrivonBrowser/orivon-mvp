@@ -26,7 +26,6 @@ vi.mock('../../verifier/verifier-subsystem.js', () => ({ forgetCodeFiles: vi.fn(
 vi.mock('../../standards/decoder-host/decoder-host-launch.js', () => ({ createDecoderHost: vi.fn() }))
 vi.mock('../../standards/decoder-runner.js', () => ({ createDecoderRunner: vi.fn() }))
 vi.mock('../../../protocols/builtin.js', () => ({ BUILTIN_ADDRESSES: { routedSuffixes: () => [] } }))
-vi.mock('../../pages/app-domain.js', () => ({ relaunchBrowser: vi.fn() }))
 vi.mock('../../../loader/electron/fetch.js', () => ({ electronFetch: vi.fn() }))
 vi.mock('../../../loader/electron/resolve.js', () => ({ electronResolveHost: vi.fn() }))
 vi.mock('../../verifier/test-seam.js', () => ({ firstLookDelayMs: (ms: number) => ms, updateWatchMs: () => undefined }))

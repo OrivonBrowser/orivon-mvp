@@ -15,6 +15,8 @@ export const MAX_PASSES = 3
 export interface PassDeps {
   readonly pool: GatewayPool
   readonly hedgeDelayMs: number
+  /** What the answer is of, as the pool was told when a gateway forged it (`GatewayPool.refuse`): a read that finds nobody left to answer it ends as that forgery. */
+  readonly resource?: string
 }
 
 /**
@@ -124,7 +126,10 @@ export async function fetchAcrossGateways<T> (
       // own abort reason happens to be.
       throw error instanceof ResolutionError ? error : new ResolutionError('unavailable', error instanceof Error ? error.message : String(error))
     }
-    if (result.kind === 'verified') return result.value
+    if (result.kind === 'verified') {
+      if (deps.resource !== undefined) deps.pool.verified(deps.resource)
+      return result.value
+    }
     if (result.kind === 'fatal') throw result.error
     anyLied = anyLied || result.lied
     reasons.push(...result.reasons)
@@ -135,5 +140,7 @@ export async function fetchAcrossGateways<T> (
   }
 
   if (deps.pool.usable().length === 0) throw new ResolutionError('unverifiable', `${what}: every gateway was dropped this session for sending bytes that failed their hash`, true)
-  throw new ResolutionError(anyLied ? 'unverifiable' : 'unavailable', `${what}: ${reasons.join('; ') || 'no gateway answered'}`, anyLied)
+  const forgedBefore = !anyLied && deps.resource !== undefined && deps.pool.forgedAbout(deps.resource)
+  if (forgedBefore) reasons.push('a gateway that is not asked now sent bytes that failed their hash')
+  throw new ResolutionError(anyLied || forgedBefore ? 'unverifiable' : 'unavailable', `${what}: ${reasons.join('; ') || 'no gateway answered'}`, anyLied || forgedBefore)
 }

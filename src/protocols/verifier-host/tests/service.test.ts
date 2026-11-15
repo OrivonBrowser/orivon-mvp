@@ -7,6 +7,9 @@ import { buildDag, fakeGateways } from '../../ipfs/tests/dag.test-helpers.js'
 import type { FromHost, HostConfig } from '../protocol.js'
 import { schemeOfRow, startHost } from '../service.js'
 import { startProtocols } from '../protocols.js'
+import { NO_WEB3_READS } from '../web3-row.js'
+import type { Web3Reads } from '../web3-row.js'
+import type { NameRecord } from '../../resolution/records.js'
 import { partitionStoreKey } from '../partition-key.js'
 import { chunkStoreKeys } from '../swarm-chunk-sites.js'
 import { DEFAULT_LOAD_ORDER, setMode, withIpfsSource } from '../../resolution/load-order.js'
@@ -15,6 +18,7 @@ import type { HostDeps, RunningHost } from '../service.js'
 import { referenceCid } from '../../swarm/reference.js'
 import { TEST_KEY, TOPIC, fakeSwarm } from '../../swarm/tests/swarm.test-helpers.js'
 import { buildFeedManifest, buildSite, legacyUpdate, ownerOf, signFeedUpdate } from '../../../../test/apps/swarm-gateway/encode.mjs'
+import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const GATEWAY = 'https://a.gateway'
 const dag = await buildDag({ 'index.html': '<h1>fixture</h1>' })
@@ -22,7 +26,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [GATEWAY], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [GATEWAY], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 function deps (overrides: Partial<HostDeps> = {}): HostDeps & { posted: FromHost[] } {
@@ -526,6 +530,17 @@ describe('startHost with the IPFS node, one store for every site', () => {
 describe('startProtocols', () => {
   it('runs exactly the protocols the shell routes and shows, in the same order', () => {
     expect(startProtocols(config(), deps()).protocols.map((p) => p.descriptor)).toEqual(BUILTIN_PROTOCOLS)
+  })
+
+  it('holds the Web3 row once, and asks for what it reads when a contract is opened, not when the protocols start', async () => {
+    let asked = 0
+    const reads = (): Web3Reads => { asked += 1; return NO_WEB3_READS }
+    const rows = startProtocols(config(), deps(), undefined, undefined, undefined, reads).protocols.flatMap((protocol) => protocol.sources).filter((source) => source.row === 'web3')
+    expect(rows).toHaveLength(1)
+    expect(asked).toBe(0)
+    const record: NameRecord = { type: 'web3', key: 'contentcontract', pointer: { kind: 'web3', address: `0x${'ab'.repeat(20)}`, chain: 'eth' }, provenance: { via: 'fixture' } }
+    await expect(rows[0]?.gatherer.mount('x.example', [record])).rejects.toMatchObject({ failure: 'unavailable', message: 'no integration is on for web3:// addresses' })
+    expect(asked).toBe(1)
   })
 })
 

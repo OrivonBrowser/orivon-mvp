@@ -57,6 +57,31 @@ export function routeAnswered (error: unknown): boolean {
   return error instanceof Error && error.message.startsWith('Socks5 proxy rejected connection')
 }
 
+/** The reply codes of RFC 1928 section 6 that refuse a CONNECT, by the names the `socks` package words them with. */
+export const SOCKS5_REPLY = {
+  Failure: 1,
+  NotAllowed: 2,
+  NetworkUnreachable: 3,
+  HostUnreachable: 4,
+  ConnectionRefused: 5,
+  TTLExpired: 6,
+  CommandNotSupported: 7,
+  AddressNotSupported: 8
+} as const
+
+const REFUSAL_WORDS = /^Socks5 proxy rejected connection - (\w+)$/
+
+/**
+ * The reply code of a proxy's refusal of a CONNECT, or undefined for an error that is not one, and for a code the package has no name for.
+ * The package exposes the code only through its message, so it is read from there and nowhere else; `socks5.test.ts` pins every name
+ * against the package itself.
+ */
+export function proxyReplyOf (error: unknown): number | undefined {
+  if (!(error instanceof Error)) return undefined
+  const name = REFUSAL_WORDS.exec(error.message)?.[1]
+  return name !== undefined && Object.hasOwn(SOCKS5_REPLY, name) ? SOCKS5_REPLY[name as keyof typeof SOCKS5_REPLY] : undefined
+}
+
 function abandoned (): Error {
   return fail('revoked', 'the connection was abandoned')
 }

@@ -83,38 +83,47 @@ describe('nodeReachDial over a route', () => {
     expect((await dial(new Request(`https://localhost:${String(port)}/x`), 'localhost', port)).status).toBe(200)
   })
 
-  describe('a host held back', () => {
-    const held = (host: string): boolean => host === 'x.pending' || host.endsWith('.pending')
+  describe('a host on the integration path', () => {
+    const onPath = (host: string): boolean => host === 'shop.orv'
 
-    it('fails before the route is asked or a name is looked up, in a routed reach and in a direct one', async () => {
+    it('is opened by the way main gave for it, with the name as the app wrote it, and never by the app\'s own route or a lookup', async () => {
+      const through: string[] = []
+      const own: string[] = []
+      const integrationRoute = (): RouteProvider => ({
+        connect: async (host, requestedPort) => {
+          through.push(`${host}:${String(requestedPort)}`)
+          return await routeToServer([]).connect(host, requestedPort, new AbortController().signal)
+        }
+      })
+      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(own), integrationHost: onPath, integrationRoute })
+      // The certificate is for localhost, so the name `shop.orv` is refused by TLS after it was carried.
+      await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.toThrow()
+      expect(through).toEqual(['shop.orv:443'])
+      expect(own).toEqual([])
+    })
+
+    it('fails before anything is read, resolved or carried while main has given no way, in a routed reach and in a direct one', async () => {
       const before = connections
       const asked: string[] = []
-      const routed = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), held })
-      await expect(routed(new Request('https://x.pending/a'), 'x.pending', 443)).rejects.toThrow('looked up by no one')
+      for (const dial of [
+        nodeReachDial({ ca, routeProvider: () => routeToServer(asked), integrationHost: onPath }),
+        nodeReachDial({ ca, integrationHost: onPath, integrationRoute: () => undefined })
+      ]) {
+        await expect(dial(new Request('https://shop.orv/a'), 'shop.orv', 443)).rejects.toThrow('no front carries it')
+      }
       expect(asked).toEqual([])
-
-      // A direct dial would end in a lookup failure of the name, which is not this error.
-      const direct = nodeReachDial({ ca, held })
-      await expect(direct(new Request('https://x.pending/a'), 'x.pending', 443)).rejects.toThrow('looked up by no one')
       expect(connections).toBe(before)
     })
 
-    it('still dials a host that is not held, the route or the network carrying it', async () => {
+    it('leaves every other host to the app\'s own route or the network, and reads the table for every request', async () => {
+      let listed = true
       const asked: string[] = []
-      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), held })
+      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), integrationHost: (host) => listed && onPath(host), integrationRoute: () => undefined })
       expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
       expect(asked).toEqual(['localhost:9'])
-
-      const direct = nodeReachDial({ ca, held })
-      expect((await direct(new Request(`https://localhost:${String(port)}/x`), 'localhost', port)).status).toBe(200)
-    })
-
-    it('reads the answer for every request, so a name released is dialled again', async () => {
-      let holding = true
-      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer([]), held: () => holding })
-      await expect(dial(new Request('https://localhost:9/x'), 'localhost', 9)).rejects.toThrow('looked up by no one')
-      holding = false
-      expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
+      await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.toThrow('no front carries it')
+      listed = false
+      await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.not.toThrow('no front carries it')
     })
   })
 })

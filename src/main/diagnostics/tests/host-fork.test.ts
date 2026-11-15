@@ -137,7 +137,9 @@ describe('the forks in src/main', () => {
 
   it('are few enough that every host at its allowance, and what it says of the rest, fill under a third of the ring in a minute', () => {
     const read = (path: string): string => readFileSync(join(root, path), 'utf8')
-    const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && /\bhostForker\(\{/.test(read(path)))
+    // A probe of a test build forks one host that prints nothing and is compiled out of every other build (`scripts/check-dev-grant-absent.mjs`), so it takes no share of the ring a person's report carries.
+    const testBuildOnly = ['verifier/name-router-test-seam.ts']
+    const own = sources.filter((path) => path !== 'verifier/local-node-launch.ts' && path !== 'diagnostics/host-fork.ts' && !testBuildOnly.includes(path) && /\bhostForker\(\{/.test(read(path)))
     // One fork call serves every kind of local node: each kind is a subsystem of its own.
     const nodes = sources.filter((path) => path !== 'verifier/local-node-subsystem.ts' && /\bcreateLocalNodeSubsystem\(\{/.test(read(path)))
     expect([...own, ...nodes].sort()).toEqual(['route/nym-launch.ts', 'standards/decoder-host/decoder-host-launch.ts', 'verifier/ipfs-node-subsystem.ts', 'verifier/swarm-node-subsystem.ts', 'verifier/verifier-subsystem.ts', 'wallet/signer-launch.ts'])
@@ -149,5 +151,20 @@ describe('the forks in src/main', () => {
     const written = (allowance: number): number => allowance + 2 + HOST_TAIL_ENTRIES
     expect(HOST_LINES_PER_MINUTE * talking + QUIET_HOST_LINES_PER_MINUTE * quiet.length).toBeLessThan(LOG_RING_LINES / 4)
     expect(written(HOST_LINES_PER_MINUTE) * talking + written(QUIET_HOST_LINES_PER_MINUTE) * quiet.length).toBeLessThan(LOG_RING_LINES / 3)
+  })
+})
+
+describe('hostForker, for a host whose sign-ins are answered in main', () => {
+  it('asks Electron for the sign-ins of the host\'s requests to be raised in main only when the spec says so, and hands each process it starts to the spec', () => {
+    const forked: unknown[] = []
+    const plain = hostForker(SPEC)()
+    expect(electron.forks[0]?.options).not.toHaveProperty('respondToAuthRequestsFromMainProcess')
+    const answered = hostForker({ ...SPEC, respondToAuthRequestsFromMainProcess: true, onFork: (child) => { forked.push(child) } })
+    const first = answered()
+    const second = answered()
+    expect(electron.forks[1]?.options).toMatchObject({ respondToAuthRequestsFromMainProcess: true, stdio: 'pipe' })
+    expect(electron.forks[2]?.options).toMatchObject({ respondToAuthRequestsFromMainProcess: true })
+    expect(forked).toEqual([first, second])
+    expect(forked).not.toContain(plain)
   })
 })
