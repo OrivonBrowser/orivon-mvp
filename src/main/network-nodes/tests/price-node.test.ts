@@ -176,7 +176,7 @@ describe('the price node as a built-in', () => {
         return { ok: true as const, result: answer(method, params), answeredBy: { provider: 'helios' as const, proven: true } }
       }
     } as unknown as BuiltinVerifier
-    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier, nodes: { fetchFor: () => async () => new Response(''), mayServeTunnelSite: () => true, esplora: ['https://explorer.test'] } })
+    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier, nodes: { fetchFor: () => async () => new Response(''), mayServeTunnelSite: () => true, esplora: ['https://explorer.test'] } })
     const ask = async (codeName: string, ...args: unknown[]): Promise<unknown> => await standards.useRouter.call({ ...topLevel(SITE, Date.now(), 15_000, undefined, sender), code: codeName, fn: 'price', args }, new AbortController().signal)
     return { standards, asked, ask }
   }

@@ -25,7 +25,7 @@ export interface ProviderCheckDeps {
 /** A provider has this long to answer: a name still being proved and a slow route both fit, a dead server does not wait longer. */
 export const ANSWER_MS = 15_000
 
-const SUBJECTS: readonly ScoreSubject[] = ['website', 'operation', 'connection', 'integration']
+const SUBJECTS: readonly ScoreSubject[] = ['website', 'operation', 'integration']
 /** The folder a web3-score-manager build puts its files in, under the site that publishes them. */
 const PUBLISHED_FOLDER = 'score'
 

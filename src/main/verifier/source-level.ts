@@ -1,8 +1,11 @@
 // How well rated the source behind a row of the load order is: the integration that brought it is judged like any other, by the Web3 Score
 // providers the person has on. A page shows no more trust than its source has, so this is the cap on it.
-import type { StandardsService } from '../standards/standards-service.js'
+import type { Principal } from '../../broker/policy/principal.js'
+import type { IntegrationGrant } from '../../integrations/grant-record.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { MixedScoreClient } from '../browsing/mixed-score-client.js'
 import type { SourceLevelFor, SourceRating } from '../browsing/site-trust.js'
+import { identityOfEntry } from '../integrations/integration-verdicts.js'
 import { isConnectionLevel } from '../standards/connection-levels.js'
 import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import { BUILTIN_ROW_IDS, loadEntryId } from '../../protocols/resolution/load-order.js'
@@ -42,18 +45,28 @@ export async function ratingOfIdentity (scores: Scores | undefined, identity: In
   return settledRating(scores, identity)
 }
 
-export function sourceLevelOf (ctx: { readonly standards: Pick<StandardsService, 'connectionLevels'> | undefined }, scores: Scores | undefined, protocolRowOf?: ProtocolRowOf): SourceLevelFor {
-  return async (row, waitMs) => {
-    if ((BUILTIN_ROW_IDS as readonly string[]).includes(row)) return await ratingOfIdentity(scores, { kind: 'builtin', rowId: loadEntryId(row) }, waitMs)
-    // Any other row Orivon ships is the id of its own registry row: the host's own ENS resolver, a standard.
-    if (row.startsWith(REGISTRY_BUILTIN_PREFIX)) return await ratingOfIdentity(scores, { kind: 'builtin', rowId: row }, waitMs)
-    const protocol = protocolRowOf?.(row)
-    if (protocol !== undefined) return await ratingOfIdentity(scores, protocol.identity, waitMs)
-    const levels = ctx.standards?.connectionLevels
-    if (levels === undefined) return 'not rated'
-    const entryId = entryIdOfRow(row)
-    const rating = await levels.refresh(entryId, waitMs)
-    // Nothing yet from a provider that has yet to answer is not the same as nothing from one that did.
-    return rating === 'not rated' && levels.pending(entryId) ? 'pending' : rating
+/** The registry of integrations as a row is read in it: the rows, and what each installed one was accepted as. */
+export interface RowRegistry {
+  readonly entries: () => readonly IntegrationEntry[]
+  readonly grants: { readonly get: (principal: Principal) => IntegrationGrant | undefined }
+}
+
+/** What a provider files the integration behind `row` under: the row's registry id for one Orivon ships, what its install pinned for an installed one, and nothing for a row the registry does not hold. */
+function identityOfRow (registry: RowRegistry | undefined, row: string, protocolRowOf: ProtocolRowOf | undefined): IntegrationIdentity | undefined {
+  if ((BUILTIN_ROW_IDS as readonly string[]).includes(row)) return { kind: 'builtin', rowId: loadEntryId(row) }
+  // Any other row Orivon ships is the id of its own registry row: the host's own ENS resolver, a standard.
+  if (row.startsWith(REGISTRY_BUILTIN_PREFIX)) return { kind: 'builtin', rowId: row }
+  const protocol = protocolRowOf?.(row)
+  if (protocol !== undefined) return protocol.identity
+  const id = entryIdOfRow(row)
+  for (const entry of registry?.entries() ?? []) {
+    const identity = entry.id === id ? identityOfEntry(entry, (principal) => registry?.grants.get(principal)) : undefined
+    if (identity !== undefined) return identity
   }
+  return undefined
+}
+
+/** The rating of the integration behind each row of the load order or of a name resolver's choice: every row, shipped or installed, is judged on the `integration` subject, under its own identity. */
+export function sourceLevelOf (ctx: { readonly integrations: RowRegistry | undefined }, scores: Scores | undefined, protocolRowOf?: ProtocolRowOf): SourceLevelFor {
+  return async (row, waitMs) => await ratingOfIdentity(scores, identityOfRow(ctx.integrations, row, protocolRowOf), waitMs)
 }

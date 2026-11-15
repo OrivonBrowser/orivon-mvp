@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { integrationIdOf } from '../../../trust/integration-subject.js'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { createConnectionLevels } from '../connection-levels.js'
 import type { ConnectionRating, ConnectionSource } from '../connection-levels.js'
+
+/** The integration the installed providers below are, as the score providers file it. */
+const PINNED: IntegrationIdentity = { kind: 'pinned', bundleHash: 'sha256:' + 'ab'.repeat(32), declarationId: 'node' }
+const PINNED_ID = integrationIdOf(PINNED) ?? ''
+const idOf = (identity: IntegrationIdentity): string => integrationIdOf(identity) ?? ''
 
 describe('the connection levels', () => {
   it('rates a provider only when someone rated it, and says "not rated" otherwise', () => {
@@ -47,39 +54,39 @@ describe('the connection levels', () => {
 })
 
 describe('the connection levels of installed providers', () => {
-  const PINNED = 'sha256:' + 'ab'.repeat(32)
   const ATTILA: ConnectionRating = { level: 1, by: 'Attila' }
 
-  /** A score source whose providers rate `rated` once asked, and know `pinned` content for the installed providers. */
-  function sourced (pinned: Record<string, string>, rated: Record<string, ConnectionRating>) {
+  /** A score source whose providers rate `rated` (by the id each integration is filed under) once asked, and know the integration of each installed provider in `pinned`. */
+  function sourced (pinned: Record<string, IntegrationIdentity>, rated: Record<string, ConnectionRating>) {
     const settled = new Map<string, ConnectionRating>()
     const asked: Array<{ id: string, waitMs: number | undefined }> = []
     const source: ConnectionSource = {
-      contentIdOf: (providerId) => Object.hasOwn(pinned, providerId) ? pinned[providerId] : undefined,
-      ask: async (id, waitMs) => {
+      identityOf: (providerId) => Object.hasOwn(pinned, providerId) ? pinned[providerId] : undefined,
+      ask: async (identity, waitMs) => {
+        const id = idOf(identity)
         asked.push({ id, waitMs })
         const answer = rated[id]
         if (answer !== undefined) settled.set(id, answer)
       },
-      known: (id) => settled.get(id)
+      known: (identity) => settled.get(idOf(identity))
     }
     const levels = createConnectionLevels()
     levels.attach(source)
     return { levels, asked, settled }
   }
 
-  it('says "not rated" until the score providers are asked, then names the one that rated the pinned content', async () => {
-    const { levels, asked } = sourced({ node: PINNED }, { [PINNED]: ATTILA })
+  it('says "not rated" until the score providers are asked, then names the one that rated the integration', async () => {
+    const { levels, asked } = sourced({ node: PINNED }, { [PINNED_ID]: ATTILA })
     expect(levels.levelOf('node')).toBe('not rated')
     expect(await levels.refresh('node')).toEqual(ATTILA)
     expect(levels.levelOf('node')).toEqual(ATTILA)
-    expect(asked).toEqual([{ id: PINNED, waitMs: undefined }])
+    expect(asked).toEqual([{ id: PINNED_ID, waitMs: undefined }])
   })
 
   it('passes the wait it was given to the score providers', async () => {
     const { levels, asked } = sourced({ node: PINNED }, {})
     await levels.refresh('node', 1500)
-    expect(asked).toEqual([{ id: PINNED, waitMs: 1500 }])
+    expect(asked).toEqual([{ id: PINNED_ID, waitMs: 1500 }])
   })
 
   it('says "not rated" when the score providers have no rating, never a guess', async () => {
@@ -88,25 +95,25 @@ describe('the connection levels of installed providers', () => {
     expect(levels.levelOf('node')).toBe('not rated')
   })
 
-  it('keeps the level Orivon curated for what it ships, which has no pinned content a provider could rate, and does not ask about it', async () => {
-    const { levels, asked } = sourced({ 'builtin-ipfs': PINNED }, { [PINNED]: ATTILA })
+  it('keeps the level Orivon curated for what it ships, which has no installed row a provider could rate, and does not ask about it', async () => {
+    const { levels, asked } = sourced({ 'builtin-ipfs': PINNED }, { [PINNED_ID]: ATTILA })
     levels.rate('builtin-ipfs', { level: 3, by: 'Orivon' })
     expect(await levels.refresh('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
     expect(levels.levelOf('builtin-ipfs')).toEqual({ level: 3, by: 'Orivon' })
     expect(asked).toEqual([])
   })
 
-  it('asks about nothing for a provider with no pinned content, and for one it knows nothing of', async () => {
-    const { levels, asked } = sourced({}, { [PINNED]: ATTILA })
+  it('asks about nothing for a provider whose row is not installed, and for one it knows nothing of', async () => {
+    const { levels, asked } = sourced({}, { [PINNED_ID]: ATTILA })
     expect(await levels.refresh('node')).toBe('not rated')
     expect(await levels.refresh('constructor')).toBe('not rated')
     expect(await levels.refresh('__proto__')).toBe('not rated')
     expect(asked).toEqual([])
   })
 
-  it('gives a provider only the rating of its own pinned content', async () => {
-    const other = 'sha256:' + 'cd'.repeat(32)
-    const { levels } = sourced({ node: PINNED, rival: other }, { [PINNED]: ATTILA })
+  it('gives a provider only the rating of its own integration', async () => {
+    const other: IntegrationIdentity = { kind: 'pinned', bundleHash: 'sha256:' + 'cd'.repeat(32), declarationId: 'rival' }
+    const { levels } = sourced({ node: PINNED, rival: other }, { [PINNED_ID]: ATTILA })
     await levels.refresh('rival')
     expect(levels.levelOf('rival')).toBe('not rated')
     expect(levels.levelOf('node')).toBe('not rated')
@@ -115,44 +122,43 @@ describe('the connection levels of installed providers', () => {
   it('says "not rated" with no source of ratings, and when the source fails', async () => {
     expect(await createConnectionLevels().refresh('node')).toBe('not rated')
     const levels = createConnectionLevels()
-    levels.attach({ contentIdOf: () => PINNED, ask: async () => { throw new Error('the provider is down') }, known: () => undefined })
+    levels.attach({ identityOf: () => PINNED, ask: async () => { throw new Error('the provider is down') }, known: () => undefined })
     expect(await levels.refresh('node')).toBe('not rated')
   })
 
-  it('rates content that is not installed yet: asks the score providers about it, then answers what they settled', async () => {
-    const { levels, asked } = sourced({}, { [PINNED]: ATTILA })
-    expect(await levels.refreshContent(PINNED, 3000)).toEqual(ATTILA)
-    expect(asked).toEqual([{ id: PINNED, waitMs: 3000 }])
+  it('rates an integration that is not installed yet: asks the score providers about it, then answers what they settled', async () => {
+    const { levels, asked } = sourced({}, { [PINNED_ID]: ATTILA })
+    expect(await levels.refreshIdentity(PINNED, 3000)).toEqual(ATTILA)
+    expect(asked).toEqual([{ id: PINNED_ID, waitMs: 3000 }])
   })
 
-  it('says "not rated" for content nobody rated, with no source, and when the source fails', async () => {
-    expect(await sourced({}, {}).levels.refreshContent(PINNED)).toBe('not rated')
-    expect(await createConnectionLevels().refreshContent(PINNED)).toBe('not rated')
+  it('says "not rated" for an integration nobody rated, with no source, and when the source fails', async () => {
+    expect(await sourced({}, {}).levels.refreshIdentity(PINNED)).toBe('not rated')
+    expect(await createConnectionLevels().refreshIdentity(PINNED)).toBe('not rated')
     const levels = createConnectionLevels()
-    levels.attach({ contentIdOf: () => undefined, ask: async () => { throw new Error('the provider is down') }, known: () => undefined })
-    expect(await levels.refreshContent(PINNED)).toBe('not rated')
+    levels.attach({ identityOf: () => undefined, ask: async () => { throw new Error('the provider is down') }, known: () => undefined })
+    expect(await levels.refreshIdentity(PINNED)).toBe('not rated')
   })
 
-  it('does not let a curated rating of a provider stand in for the rating of content', async () => {
+  it('does not let a curated rating of a provider stand in for the rating of an integration', async () => {
     const { levels } = sourced({ node: PINNED }, {})
     levels.rate('node', { level: 2, by: 'Orivon' })
-    expect(await levels.refreshContent(PINNED)).toBe('not rated')
+    expect(await levels.refreshIdentity(PINNED)).toBe('not rated')
   })
 
   it('forgets a curated rating and leaves what the score providers hold to them, who withdraw it themselves', async () => {
-    const { levels, settled } = sourced({ node: PINNED }, { [PINNED]: ATTILA })
+    const { levels, settled } = sourced({ node: PINNED }, { [PINNED_ID]: ATTILA })
     levels.rate('node', { level: 2, by: 'Orivon' })
     levels.forget('node')
     expect(levels.levelOf('node')).toBe('not rated')
     await levels.refresh('node')
     expect(levels.levelOf('node')).toEqual(ATTILA)
-    settled.delete(PINNED)
+    settled.delete(PINNED_ID)
     expect(levels.levelOf('node')).toBe('not rated')
   })
 })
 
 describe('a provider that shows the level of the one answering beside it', () => {
-  const PINNED = 'sha256:' + 'ab'.repeat(32)
   const ATTILA: ConnectionRating = { level: 1, by: 'Attila' }
 
   it('shows the level of whichever provider `of` names at the time it is read, and "not rated" while it names none', () => {
@@ -175,14 +181,14 @@ describe('a provider that shows the level of the one answering beside it', () =>
     const asked: string[] = []
     const levels = createConnectionLevels()
     levels.attach({
-      contentIdOf: (providerId) => providerId === 'mine' ? PINNED : undefined,
-      ask: async (id) => { asked.push(id); settled.set(id, ATTILA) },
-      known: (id) => settled.get(id)
+      identityOf: (providerId) => providerId === 'mine' ? PINNED : undefined,
+      ask: async (identity) => { asked.push(idOf(identity)); settled.set(idOf(identity), ATTILA) },
+      known: (identity) => settled.get(idOf(identity))
     })
     levels.follow('prices', () => 'mine')
     expect(levels.levelOf('prices')).toBe('not rated')
     expect(await levels.refresh('prices', 1500)).toEqual(ATTILA)
-    expect(asked).toEqual([PINNED])
+    expect(asked).toEqual([PINNED_ID])
     expect(levels.levelOf('prices')).toEqual(ATTILA)
   })
 
@@ -207,14 +213,13 @@ describe('a provider that shows the level of the one answering beside it', () =>
 })
 
 describe('whether the rating of an installed provider is still being asked for', () => {
-  const PINNED = 'sha256:' + 'ab'.repeat(32)
   const ATTILA: ConnectionRating = { level: 1, by: 'Attila' }
 
   /** A source whose first provider has `answered` or not yet, and rated `PINNED` at `rating` once it did. */
   function asking (state: { answered: boolean, rating?: ConnectionRating }) {
     const levels = createConnectionLevels()
     levels.attach({
-      contentIdOf: (providerId) => providerId === 'node' || providerId === 'mine' ? PINNED : undefined,
+      identityOf: (providerId) => providerId === 'node' || providerId === 'mine' ? PINNED : undefined,
       ask: async () => {},
       known: () => state.rating,
       pending: () => !state.answered
@@ -233,7 +238,7 @@ describe('whether the rating of an installed provider is still being asked for',
     expect(levels.pending('node')).toBe(false)
   })
 
-  it('is never pending for a provider Orivon curated, one with no pinned content, one it knows nothing of, or with no source', () => {
+  it('is never pending for a provider Orivon curated, one whose row is not installed, one it knows nothing of, or with no source', () => {
     const levels = asking({ answered: false })
     levels.rate('helios', { level: 2, by: 'Orivon' })
     expect(levels.pending('helios')).toBe(false)
@@ -244,7 +249,7 @@ describe('whether the rating of an installed provider is still being asked for',
 
   it('is never pending for a source that cannot tell', () => {
     const levels = createConnectionLevels()
-    levels.attach({ contentIdOf: () => PINNED, ask: async () => {}, known: () => undefined })
+    levels.attach({ identityOf: () => PINNED, ask: async () => {}, known: () => undefined })
     expect(levels.pending('node')).toBe(false)
   })
 

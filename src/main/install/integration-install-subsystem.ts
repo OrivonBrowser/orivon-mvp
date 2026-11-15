@@ -39,7 +39,6 @@ import { firstLookDelayMs, updateWatchMs } from '../verifier/test-seam.js'
 import { seedWeb3Grant } from '../builtin-web3/grants.js'
 import { dialogCallerFor } from './dialog-caller.js'
 import { siteExtensionsOf } from './site-extensions.js'
-import { connectionIdOf } from '../../trust/score-provider.js'
 import { installIntegrationInstallTestHook } from './integration-install-test-hook.js'
 import { INTEGRATION_CHECK_MS, startUpdateWatch } from './update-watch.js'
 import { seatedCryptoReplace } from '../wallet/crypto-replace-seat.js'
@@ -89,10 +88,7 @@ export const integrationInstallSubsystem: Subsystem = {
       // A page node is tested in a host of its own, over the bundle the install just pinned; both are read when a node is started.
       nodes: createNodeHosting({ host: () => ctx.integrationHost, hub: () => hostedChannelsOf(standards), storage: (origin) => bundles.bundleStorageFor(origin), libraries: (origin) => addedLibraries(integrations, origin), registry: standards.view }),
       // The person is told how well connected the content a node runs from is before they add it: the Web3 Score providers are asked, and a quiet one is waited for only briefly.
-      connectionOf: async (bundleHash) => {
-        const id = connectionIdOf(bundleHash)
-        return id === undefined ? 'not rated' : await standards.connectionLevels.refreshContent(id, CONNECTION_WAIT_MS)
-      },
+      connectionOf: async (identity) => await standards.connectionLevels.refreshIdentity(identity, CONNECTION_WAIT_MS),
       ask: askCaller,
       systemApp,
       agentSwitch: { isOn: agentsOn, turnOn: () => { setAgentsOn(true) } },

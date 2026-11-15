@@ -6,6 +6,7 @@ import type { Integration } from '../../../contracts/index.js'
 import { isVerifiedImplementation } from '../../../integrations/grant-record.js'
 import { appRootDirectoryName } from '../../../loader/index.js'
 import type { ConformanceInvoke } from '../../../standards/conformance.js'
+import type { IntegrationIdentity } from '../../../trust/integration-subject.js'
 import { moduleJson } from '../../../standards/tests/module-fixture.js'
 import { componentLogicFiles } from '../../../../test/apps/integrations/component-logic/site.mjs'
 import { createInstallRunner } from '../install-runner.js'
@@ -80,13 +81,12 @@ function expectUntouched (made: Rig): void {
 describe('what the question says about a node\'s connection', () => {
   const ATTILA = { level: 2 as const, by: 'Attila' }
 
-  it('asks about the content the site published, before the question, and tells the person', async () => {
+  it('asks about the integration under the identity its row will have, before the question, and tells the person', async () => {
     const made = rig({ site: { integrations: [node('a')], files } })
-    const asked: string[] = []
-    const runner = createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, connectionOf: async (bundleHash) => { asked.push(bundleHash); return ATTILA } })
+    const asked: IntegrationIdentity[] = []
+    const runner = createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, connectionOf: async (identity) => { asked.push(identity); return ATTILA } })
     const result = await runner.install({ hintedUrl: ORIGIN })
-    expect(asked).toHaveLength(1)
-    expect(asked[0]).toBe(result.outcome === 'installed' ? result.bundleHash : '')
+    expect(asked).toEqual([{ kind: 'pinned', bundleHash: result.outcome === 'installed' ? result.bundleHash : '', declarationId: 'a' }])
     expect(made.asked[0]?.facts).toContain('Connection: L2 by Attila')
   })
 
@@ -101,8 +101,8 @@ describe('what the question says about a node\'s connection', () => {
   it('does not ask about the content of an integration that is not a node, even when it brings files', async () => {
     const file = tradeFile()
     const made = rig({ site: { integrations: [standardDeclaration(file)], files: { 'trade.json': file } } })
-    const asked: string[] = []
-    await createInstallRunner({ ...made.deps, connectionOf: async (bundleHash) => { asked.push(bundleHash); return ATTILA } }).install({ hintedUrl: ORIGIN })
+    const asked: IntegrationIdentity[] = []
+    await createInstallRunner({ ...made.deps, connectionOf: async (identity) => { asked.push(identity); return ATTILA } }).install({ hintedUrl: ORIGIN })
     expect(asked).toEqual([])
     expect(made.asked[0]?.facts?.some((fact) => fact.startsWith('Connection'))).toBe(false)
   })

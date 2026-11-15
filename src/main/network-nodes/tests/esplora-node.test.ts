@@ -236,7 +236,7 @@ describe('the Bitcoin node as a built-in', () => {
       const standards = createStandardsService()
       publishStandards(subsystem, standards)
       publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
-      installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier: {} as BuiltinVerifier, ...(nodes === undefined ? {} : { nodes }) })
+      installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier: {} as BuiltinVerifier, ...(nodes === undefined ? {} : { nodes }) })
       return standards
     }
     const without = setup()
@@ -255,7 +255,7 @@ describe('the Bitcoin node as a built-in', () => {
     publishStandards(subsystem, standards)
     publishRoutes(subsystem, { hub: { isApp: () => false, isRouted: () => false, profileFor: () => 'direct' } } as unknown as RouteService)
     const fetched = vi.fn(async () => { throw new Error('reset') })
-    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, connectionScores: { connectionFor: async () => await Promise.resolve(mixedVerdict([], true)), connectionKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => fetched, mayServeTunnelSite: () => true, esplora: [FIRST] } })
+    installStandards(subsystem, { websiteScore: { websiteScore: async () => ({ provider: null, level: null }) }, integrationScores: { integrationFor: async () => await Promise.resolve(mixedVerdict([], true)), integrationKnown: () => undefined }, verifier: {} as BuiltinVerifier, nodes: { fetchFor: () => fetched, mayServeTunnelSite: () => true, esplora: [FIRST] } })
     const second = vi.fn(async () => TXID)
     standards.providers.add({ id: 'second', name: 'second', where: 'elsewhere', codes: ['BTC_NET_0_1'], call: second })
     expect(standards.providers.providersFor('BTC_NET_0_1').map((provider) => provider.id)).toEqual([ESPLORA_PROVIDER_ID, 'second'])

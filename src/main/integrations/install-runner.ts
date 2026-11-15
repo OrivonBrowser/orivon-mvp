@@ -8,6 +8,7 @@ import { add } from '../../integrations/registry-edit.js'
 import type { NewEntry, RegistryEdit } from '../../integrations/registry-edit.js'
 import { BROWSER_SCOPE, scopeOfKey } from '../../integrations/registry-model.js'
 import type { EntryRef, IntegrationEntry } from '../../integrations/registry-model.js'
+import type { IntegrationIdentity } from '../../trust/integration-subject.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { DialogCaller } from '../consent/request-grant.js'
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
@@ -27,6 +28,7 @@ import type { InstalledIcons } from './installed-icons.js'
 import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
+import { identityOfDeclared } from './integration-verdicts.js'
 import { checkAll } from './item-run-checks.js'
 import type { Checked, CheckPin } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
@@ -71,8 +73,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
-  /** How well connected the content a node runs from is, by the hash it will be pinned under; absent, the question says "Not rated". Never asked for an integration that is not a node. */
-  readonly connectionOf?: ((bundleHash: string) => Promise<ConnectionRating | 'not rated'>) | undefined
+  /** How well connected a node is, by the identity the Web3 Score providers will file its row under once it is added; absent, the question says "Not rated". Never asked for an integration that is not a node. */
+  readonly connectionOf?: ((identity: IntegrationIdentity) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
   /** Reads who publishes the offering site, to record as the baseline every later check is compared with. Without it none is recorded. */
@@ -292,13 +294,17 @@ async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan:
   return readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal))
 }
 
-/** What the Web3 Score providers say of the content a node runs from, which they file under the hash it is pinned by. A provider that cannot be asked leaves it unrated. */
-async function connectionOf (deps: InstallRunDeps, bundleHash: string): Promise<ConnectionRating | 'not rated'> {
-  try {
-    return await deps.connectionOf?.(bundleHash) ?? 'not rated'
-  } catch {
-    return 'not rated'
-  }
+/** What the Web3 Score providers say of each node an install brings, which they file under the identity its row will have once it is added (`identityOfDeclared`). A provider that cannot be asked, or a node nothing names, leaves it unrated. */
+async function connectionsOf (deps: InstallRunDeps, bundleHash: string | undefined, items: readonly PlanItem[]): Promise<ReadonlyMap<string, ConnectionRating | 'not rated'>> {
+  const rated = await Promise.all(items.filter((item) => item.declaration.type === 'network-node').map(async (item): Promise<readonly [string, ConnectionRating | 'not rated']> => {
+    const identity = identityOfDeclared(item.declaration, item.declarationHash, bundleHash)
+    try {
+      return [item.id, identity === undefined ? 'not rated' : await deps.connectionOf?.(identity) ?? 'not rated']
+    } catch {
+      return [item.id, 'not rated']
+    }
+  }))
+  return new Map(rated)
 }
 
 /** What one turn of an install produced; `items` is what was written, so the replace offer can be asked once the turn is released. */
@@ -369,7 +375,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
   try {
     const checked = await checkAll(deps, plan, items, bundle, pin)
     if ('refusal' in checked) return done(refused(checked.refusal))
-    const connection = bundle !== undefined && items.some((item) => item.declaration.type === 'network-node') ? await connectionOf(deps, bundle.tree.root) : 'not rated'
+    const connections = await connectionsOf(deps, bundle?.tree.root, items)
     const beside = usesBesideStandards(deps.standards, items, checked.modules)
     const asked = beside.items.filter((item) => !item.asksNothing)
     // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.
@@ -383,7 +389,7 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       titles: titlesOf(beside.standards, item.uses),
       conformance: checked.reports.get(item.id),
       ...readsStartOnOf(item.declaration.type),
-      ...(item.declaration.type === 'network-node' ? { connection } : {}),
+      ...(item.declaration.type === 'network-node' ? { connection: connections.get(item.id) ?? 'not rated' } : {}),
       ...(item.declaration.type === 'name-resolution' ? { namespaces: item.declaration.namespaces } : {}),
       ...(icon === undefined ? {} : { icon })
     }))
