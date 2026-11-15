@@ -119,6 +119,54 @@ describe('netFetchJson while the whole browser is on the tunnel', () => {
   })
 })
 
+describe('netFetchJson while the whole browser is on the tunnel, for a provider the verifier serves that no front has decided yet', () => {
+  const OFF_SESSION = { name: 'system' } as unknown as Session
+  const tunnel = vi.fn(async (_url: string, _init?: RequestInit) => new Response('{"through":"tunnel"}', { status: 200 }))
+  const headersOf = (call: number): Record<string, string> => (tunnel.mock.calls[call]?.[1]?.headers ?? {}) as Record<string, string>
+  beforeEach(() => {
+    tunnel.mockClear()
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct: vi.fn(), directSession: () => OFF_SESSION })
+    setDirectLookupSource(() => OFF_SESSION)
+  })
+  afterEach(() => { setOwnReadDecider(undefined) })
+
+  it('has the front of the default session, which is the tunnel\'s, decide the name, and sends the read about no origin with the secret, since the tunnel\'s branch never goes through the read that adds it', async () => {
+    const fronted = vi.fn(() => true)
+    const { decider, asked } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+
+    expect(await netFetchJson('https://scores-tunnelled.eth/provider.json')).toEqual({ kind: 'ok', body: { through: 'tunnel' } })
+
+    expect(fronted).toHaveBeenCalledWith(DEFAULT_SESSION)
+    expect(asked).toEqual(['scores-tunnelled.eth'])
+    expect(tunnel).toHaveBeenCalledTimes(1)
+    expect(headersOf(0)[OWN_READ_HEADER]).toBe(ownReadToken())
+  })
+
+  it.each([['address', 'scores-tunnel-sold.eth'], ['engine', 'scores-tunnel-engine.eth']] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision, host) => {
+    const { decider, asked } = deciderOver(decision)
+    setOwnReadDecider(decider)
+
+    await netFetchJson(`https://${host}/one.json`)
+    await netFetchJson(`https://${host}/two.json`)
+
+    expect(asked).toEqual([host])
+    expect(tunnel).toHaveBeenCalledTimes(2)
+    expect(headersOf(0)).not.toHaveProperty(OWN_READ_HEADER)
+    expect(headersOf(1)).not.toHaveProperty(OWN_READ_HEADER)
+  })
+
+  it('is sent as it was, with no wait and no header of ours, when the host is no name of the verifier', async () => {
+    const { decider, asked } = deciderOver('content')
+    setOwnReadDecider(decider)
+
+    await netFetchJson('https://scores.example/provider.json')
+
+    expect(asked).toEqual([])
+    expect(headersOf(0)).toEqual({})
+  })
+})
+
 describe('netFetchJson, for a provider the verifier serves', () => {
   const resolveProxy = vi.mocked(session.defaultSession.resolveProxy)
   // The session remembers its answers for a few seconds; each test sets its own.

@@ -350,7 +350,13 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
       const sent = { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options?.headers))) }
       return direct !== undefined ? await direct.fetch(target, sent) : await fetchSigningInToNames(async (url, init) => await net.fetch(url, init))(target, sent)
     }
-    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, init) : await ordinary(url, init)
+    // `ownFetch` leaves by the tunnel's own fetch while the browser is on the tunnel, which never calls `ordinary`: a read about no origin is handed the mark in its headers, once the default session's front (the tunnel's then) has decided a name nobody has.
+    const marked = async (target: string, options: RequestInit): Promise<RequestInit> => {
+      if (!servedByVerifier(target)) return options
+      await decideBeforeOwnRead(undefined, target)
+      return { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options.headers))) }
+    }
+    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, await marked(url, init)) : await ordinary(url, init)
     clock.progress()
     if (response.status === 404) return { kind: 'missing' }
     if (!response.ok) {
