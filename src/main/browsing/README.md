@@ -75,26 +75,20 @@ lookup is not made.
 turned off or removed loses what it kept: it is asked afresh when it returns. With `web3.scoreMix` off only the first provider
 is asked at all, so a second one learns nothing about the pages looked up.
 
-**A connection level is read from what the providers settled, not asked for again.** `connectionFor` asks the providers about an
-installed integration's pinned content as `verdictFor` asks about a page, sharing each client's fetch cache but not its settled
-verdicts: the page and the integration made from the same content have one identifier, and the subject keeps their answers apart.
-`connectionKnown` then reads, without a request, the first provider in the order whose last settled verdict rated it, so a prompt
-that draws at once shows a level an earlier ask found, and a provider turned off or forgotten takes its rating with it.
-
-**An integration is judged by its own subject, in a settled map of its own.** `integrationFor` asks the providers for the `integration` bucket of what
+**Every integration is judged by its own subject, in a settled map of its own.** An installed one, a built-in one and a protocol one are asked the same way, 1 to 4, as a website is, and the level an installed provider shows (`../standards/connection-levels.ts`) and the cap a source puts on a page (`../verifier/source-level.ts`) read it. `integrationFor` asks the providers for the `integration` bucket of what
 identifies an integration (`../../trust/integration-subject.ts`), `integrationKnown` reads without a request the first provider in the order whose last
 settled verdict judged it, with that provider's mark, every provider's warnings and the lowest Security level (`integrationKnownOf` in
 `../../trust/score-mix.ts`). While the first provider in the order has yet to answer for an integration (`integrationPending`: its first lookup is under way and
 nothing is settled), `integrationKnown` reads nothing, since a later provider's word may be overturned by what the first is about to say, as a site's mix is
 `pendingFirst`; once the first has answered, settled or not, a later provider's word shows, and an ask again does not hold it back. The client remembers 2048
-integrations' settled verdicts, more than the 1024 rows a profile stores and the built-ins together and apart from the pages' and the connections', so listing integrations
-never evicts a rating a list is about to ask for again and browsing never evicts an integration's. `../integrations/integration-verdicts.ts` is the one caller: it reads
-these settled and asks in the background. `connectionPending(id, origin)` is the same question for the connection rating of an installed integration's content: true until the provider has answered for that content, settled or not, so a page loaded through an integration the provider is still being asked about is held at a pending cap (`../../trust/website-level.ts`'s `SourceCap.pending`) and never at a settled Level 2.
+integrations' settled verdicts, more than the 1024 rows a profile stores and the built-ins together and apart from the pages', so listing integrations
+never evicts a rating a list is about to ask for again and browsing never evicts an integration's. `../integrations/integration-verdicts.ts` reads
+these settled and asks in the background. `integrationPending` is also what holds a page loaded through an integration the provider is still being asked about at a pending cap (`../../trust/website-level.ts`'s `SourceCap.pending`) and never at a settled Level 2.
 
 **No verdict is kept for an operation.** `operation-score.ts` turns the contract an operation
 calls into its `caip10:` identifier (`../../trust/operation-subject.ts`) and asks `mixed-score-client.ts`'s `operationFor`, which asks
 every provider that is on and takes the lowest level (`../../trust/operation-mix.ts`). It waits 1500 ms: a provider that has not
-answered is passed over, and "not rated" is shown, so a slow provider never holds a signature. Unlike a page's or a connection's
+answered is passed over, and "not rated" is shown, so a slow provider never holds a signature. Unlike a page's or an integration's
 verdict, an operation's is not carried over a failed ask, because a confirmation must not read a level the provider has since lowered.
 The files fetched are kept 10 minutes like any provider file, so inside that window a repeat ask reads the same answer, and after it a provider that cannot be asked leaves "not rated", never the level it gave earlier. The lookup carries on, so the next ask for the same contract is answered from the file it fetched. The functions an evaluation lists and this client could not read are logged by `score-provider-client.ts`, once for each provider and reason while its answer is kept, as `[score-functions]` lines holding the provider's name and a fixed reason; the `nameCalls` it could not read are logged the same way as `[score-name-calls]` lines.
 

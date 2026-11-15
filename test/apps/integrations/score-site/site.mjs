@@ -1,7 +1,7 @@
 // The files of a site that offers integrations, and of the second site two of them point at (a provider and a feed). The spec decides which
 // declarations a build makes, so one site can be changed between two installs.
 
-const SUBJECTS = ['website', 'operation', 'connection']
+const SUBJECTS = ['website', 'operation', 'integration']
 
 /**
  * @param {{ version?: string, scoreAddress: string, feedUrl: string, searchUrl?: string, suggestUrl?: string, scoreName?: string, standard?: { code: string, file: string, body: string, hash: string }, declare?: string[] }} options
