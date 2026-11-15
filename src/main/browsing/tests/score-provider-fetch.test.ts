@@ -7,6 +7,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { setNameFrontAnswer } from '../../route/verifier-name-guard.js'
+import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
+import { ownReadToken } from '../../../loader/fetch/own-read.js'
+import { setOwnReadDecider } from '../../route/own-read-decision.js'
+import { DEFAULT_SESSION, deciderOver } from '../../route/tests/own-read-decision.test-helpers.js'
 
 /** What a session's proxy question answers for a name that goes to the name front, which the guard accepts. */
 const FRONT = 'PROXY 127.0.0.1:41000'
@@ -144,5 +148,53 @@ describe('netFetchJson, for a provider the verifier serves', () => {
 
     expect(signedIn).toHaveBeenCalledTimes(1)
     expect(net.fetch).not.toHaveBeenCalled()
+  })
+})
+
+describe('netFetchJson, for a provider the verifier serves that no front has decided yet', () => {
+  const resolveProxy = vi.mocked(session.defaultSession.resolveProxy)
+  const sentHeaders = (): Record<string, string> => (vi.mocked(net.fetch).mock.calls[0]?.[1]?.headers ?? {}) as Record<string, string>
+  afterEach(() => { setOwnReadDecider(undefined) })
+
+  it('waits for the front of the session it is read in to decide the name, and then carries the secret, so the verifier does not hand the read to the shell\'s copy', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    vi.mocked(net.fetch).mockResolvedValueOnce(new Response('{"a":1}', { status: 200 }))
+    const fronted = vi.fn(() => true)
+    const { decider, asked } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+
+    expect(await netFetchJson('https://scores-relaunched.eth/provider.json')).toEqual({ kind: 'ok', body: { a: 1 } })
+
+    expect(fronted).toHaveBeenCalledWith(DEFAULT_SESSION)
+    expect(asked).toEqual(['scores-relaunched.eth'])
+    expect(sentHeaders()[OWN_READ_HEADER]).toBe(ownReadToken())
+  })
+
+  it('waits in the session on the system\'s proxy when the lookup is about a site set to off while the whole browser is on the tunnel', async () => {
+    const system = { resolveProxy: vi.fn(async () => FRONT), fetch: vi.fn(async () => new Response('{"a":3}', { status: 200 })) } as unknown as Session
+    setOwnRequests({ everywhere: () => true, isRouted: (origin) => origin !== 'https://off.example', tunnel: vi.fn(), direct: vi.fn(), directSession: () => system })
+    setDirectLookupSource(() => system)
+    const fronted = vi.fn(() => true)
+    const { decider, asked } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+
+    expect(await netFetchJson('https://scores-off.eth/provider.json', 'https://off.example')).toEqual({ kind: 'ok', body: { a: 3 } })
+
+    expect(fronted).toHaveBeenCalledWith(system)
+    expect(asked).toEqual(['scores-off.eth'])
+    expect((vi.mocked(system.fetch).mock.calls[0]?.[1]?.headers as Record<string, string>)[OWN_READ_HEADER]).toBe(ownReadToken())
+  })
+
+  it.each([['address', 'scores-sold.eth'], ['engine', 'scores-engine.eth']] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision, host) => {
+    resolveProxy.mockResolvedValue(FRONT)
+    vi.mocked(net.fetch).mockImplementation(async () => new Response('{"a":1}', { status: 200 }))
+    const { decider, asked } = deciderOver(decision)
+    setOwnReadDecider(decider)
+
+    await netFetchJson(`https://${host}/one.json`)
+    await netFetchJson(`https://${host}/two.json`)
+
+    expect(asked).toEqual([host])
+    for (const call of vi.mocked(net.fetch).mock.calls) expect((call[1]?.headers ?? {}) as Record<string, string>).not.toHaveProperty(OWN_READ_HEADER)
   })
 })

@@ -15,6 +15,7 @@ import { directLookupSession, lookupSessionFor } from '../route/lookup-session.j
 import { mainRoutePace } from '../route/main-pace.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
+import { decideBeforeOwnRead } from '../route/own-read-decision.js'
 import { fetchSigningInToNames, ownFetch, ownRequestsTunnelled } from '../route/own-requests.js'
 import { fetchThroughRoute } from '../route/routed-fetch.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../route/verifier-name-guard.js'
@@ -340,7 +341,11 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
     const direct = routed === undefined && origin !== undefined ? directLookupSession() : undefined
     // A provider the verifier serves is read on this computer; a proxy that would carry the request is never asked about it.
     const ordinary = async (target: string, options?: RequestInit): Promise<Response> => {
-      if (namesVerifierHost(target)) await refuseWhenProxySees(direct ?? (await import('electron')).session.defaultSession, target)
+      if (namesVerifierHost(target)) {
+        await refuseWhenProxySees(direct ?? (await import('electron')).session.defaultSession, target)
+        // The front of the session decides a name nobody has decided before the mark is given, so that the verifier does not hand the read to the shell's copy of it.
+        await decideBeforeOwnRead(direct, target)
+      }
       // Read from the verifier, as the provider's name is, never answered by the handler of an app that happens to be served at that name.
       const sent = { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options?.headers))) }
       return direct !== undefined ? await direct.fetch(target, sent) : await fetchSigningInToNames(async (url, init) => await net.fetch(url, init))(target, sent)

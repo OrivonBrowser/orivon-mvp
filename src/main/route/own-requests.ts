@@ -140,6 +140,16 @@ export async function ownSiteSession (origin: string): Promise<object | undefine
   return await source?.siteSession?.(origin)
 }
 
+/**
+ * The session an `ownFetch` about the website at `origin` leaves in, once the sessions follow the browser-wide setting: its tunnel's profile session, or the one on the system's proxy
+ * for an origin set to off while the whole browser is on the tunnel; undefined for every other request, which is made in the default session (the tunnel's while it is on).
+ * Rejects as `ownFetch` does when the website's route cannot be had.
+ */
+export async function ownSessionFor (origin: string): Promise<object | undefined> {
+  await ownRequestsSettled()
+  return (await ownSiteSession(origin)) ?? (ownRouteFor(origin) === 'direct' ? ownDirectSession() : undefined)
+}
+
 /** Runs `send` unless the request is for an onion address, which no way out but the person's own SOCKS5 tunnel carries. */
 async function refusingOnion (onion: boolean, send: () => Promise<Response>): Promise<Response> {
   if (onion) throw new Error(ONION_NEEDS_TOR)

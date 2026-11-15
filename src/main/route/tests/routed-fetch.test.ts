@@ -4,12 +4,14 @@ import type { Net, Session } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { setRouteChallengeSource } from '../lookup-session.js'
+import { setOwnReadDecider } from '../own-read-decision.js'
 import { fetchThroughRoute } from '../routed-fetch.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { deciderOver } from './own-read-decision.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
-afterEach(() => { routeNothing() })
+afterEach(() => { routeNothing(); setOwnReadDecider(undefined) })
 
 const SESSION = { name: 'route' } as unknown as Session
 
@@ -112,5 +114,41 @@ describe('a request made by main through an app\'s route', () => {
   it('rejects with the request\'s own error', async () => {
     const { net } = fakeNet((request) => { request.emit('error', new Error('ERR_PROXY_CONNECTION_FAILED')) })
     await expect(fetchThroughRoute(net, SESSION, 'https://score.example/x.json', new AbortController().signal)).rejects.toThrow('ERR_PROXY_CONNECTION_FAILED')
+  })
+})
+
+describe('a read through an app\'s route of a name nobody has decided yet', () => {
+  const read = async (url: string): Promise<Array<Record<string, string>>> => {
+    const seen: Array<Record<string, string>> = []
+    const { net } = fakeNet((request) => { seen.push(request.headers); request.emit('response', answer(200, '{}')) })
+    await fetchThroughRoute(net, SESSION, url, new AbortController().signal)
+    return seen
+  }
+
+  it('waits for the front of the route\'s session to decide it, and then carries the secret, which keeps the verifier from handing the read to the shell', async () => {
+    const fronted = vi.fn(() => true)
+    const { decider, asked } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+    const seen = await read('https://fresh.eth/x.json')
+    expect(fronted).toHaveBeenCalledWith(SESSION)
+    expect(asked).toEqual(['fresh.eth'])
+    expect(seen[0]?.[OWN_READ_HEADER]).toMatch(/^[0-9a-f]{48}$/)
+  })
+
+  it.each(['address', 'engine'] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision) => {
+    const { decider, asked } = deciderOver(decision)
+    setOwnReadDecider(decider)
+    const first = await read('https://fresh.eth/x.json')
+    const second = await read('https://fresh.eth/y.json')
+    expect(asked).toEqual(['fresh.eth'])
+    expect(first[0]?.[OWN_READ_HEADER]).toBeUndefined()
+    expect(second[0]?.[OWN_READ_HEADER]).toBeUndefined()
+  })
+
+  it('is not waited for when the host is no name of the verifier', async () => {
+    const { decider, asked } = deciderOver('content')
+    setOwnReadDecider(decider)
+    await read('https://score.example/x.json')
+    expect(asked).toEqual([])
   })
 })

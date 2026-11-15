@@ -14,6 +14,8 @@ export interface DecisionGateWiring {
   readonly refusalNoted: (host: string) => boolean
   /** Whether a front files decisions for what `session` sends: the sessions a wait for a decision is made for. */
   readonly fronted: (session: object) => boolean
+  /** The session a request made with no session of its own leaves in. */
+  readonly defaultSession: () => object
 }
 
 /**
@@ -31,5 +33,5 @@ export function installDecisionGate (wiring: DecisionGateWiring): void {
     refused: wiring.refusalNoted
   })
   setDecisionGate(gate)
-  setOwnReadDecider(createOwnReadDecider(gate, wiring.fronted))
+  setOwnReadDecider(createOwnReadDecider(gate, wiring.fronted, wiring.defaultSession))
 }

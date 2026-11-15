@@ -24,6 +24,7 @@ import { isOnionHost } from '../../broker/route/onion.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
+import { decideBeforeOwnRead } from '../route/own-read-decision.js'
 import { FaviconCache } from './favicon-cache.js'
 import { MAX_FAVICON_BYTES, toDataUrl } from './favicon-format.js'
 import { faviconTimeoutMs } from './favicon-timeout.js'
@@ -216,6 +217,8 @@ async function requestOnce (url: string, signal: AbortSignal, session: Session |
     } catch {
       return { kind: 'failed' }
     }
+    // The secret goes only to a name a front decided, and the verifier hands a read without it to the shell when the shell serves the name: the front of the session decides it first.
+    if (!answeredByShell) await decideBeforeOwnRead(used, url)
   }
   return await new Promise<HopResult>((resolve) => {
     let settled = false

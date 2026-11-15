@@ -11,6 +11,8 @@ import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { FAVICON_TIMEOUT_MS, faviconTimeoutMs, VERIFIED_FAVICON_TIMEOUT_MS } from '../favicon-timeout.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 import { setNameFrontAnswer } from '../../route/verifier-name-guard.js'
+import { setOwnReadDecider } from '../../route/own-read-decision.js'
+import { DEFAULT_SESSION, deciderOver } from '../../route/tests/own-read-decision.test-helpers.js'
 
 /** What a session's proxy question answers for a name that goes to the name front, which the guard accepts. */
 const FRONT = 'PROXY 127.0.0.1:41000'
@@ -602,6 +604,50 @@ describe('the icon of a page the verifier serves', () => {
       expect(requests[0]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
     } finally {
       retireAppOrigin(fakeAppSession(), 'https://kept.eth')
+    }
+  })
+})
+
+describe('the icon of a name of the verifier that no front has decided yet', () => {
+  const resolveProxy = vi.mocked(session.defaultSession.resolveProxy)
+  afterEach(() => { setOwnReadDecider(undefined) })
+
+  it('waits for the front of the session it is read in to decide the name, and then carries the secret, so the verifier does not hand the read to the shell\'s copy', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    const fronted = vi.fn(() => true)
+    const { decider, asked } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+    mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+    await fetchUncached('https://relaunched.eth/favicon.ico', 'https://relaunched.eth/')
+    expect(fronted).toHaveBeenCalledWith(DEFAULT_SESSION)
+    expect(asked).toEqual(['relaunched.eth'])
+    expect(requests[0]?.setHeader).toHaveBeenCalledWith(OWN_READ_HEADER, ownReadToken())
+  })
+
+  it.each([['address', 'sold.eth'], ['engine', 'sold-to-engine.eth']] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision, host) => {
+    resolveProxy.mockResolvedValue(FRONT)
+    const { decider, asked } = deciderOver(decision)
+    setOwnReadDecider(decider)
+    for (const file of ['one', 'two']) {
+      mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+      await fetchUncached(`https://${host}/${file}.ico`, `https://${host}/`)
+    }
+    expect(asked).toEqual([host])
+    expect(requests[0]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
+    expect(requests[1]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
+  })
+
+  it('is not waited for when the copy the shell keeps of the page\'s own site answers it, which needs no secret', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    const { decider, asked } = deciderOver('content')
+    setOwnReadDecider(decider)
+    registerAppOrigin(fakeAppSession(), 'https://kept-copy.eth', async () => new Response('kept'))
+    try {
+      mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+      await fetchUncached('https://kept-copy.eth/favicon.ico', 'https://kept-copy.eth/')
+      expect(asked).toEqual([])
+    } finally {
+      retireAppOrigin(fakeAppSession(), 'https://kept-copy.eth')
     }
   })
 })
