@@ -1,0 +1,14 @@
+import { NAME_ROUTER } from '../name-router.js'
+
+/** Puts `domains` on the integration path of the process's name router, as a run with an installed name resolver on for each has it. */
+export function routeDomains (...domains: readonly string[]): void {
+  NAME_ROUTER.setGroups(domains.map((key) => ({ key, rows: [{ kind: 'integration' as const, id: `resolver-${key}`, state: 'on' as const }] })))
+}
+
+/** Leaves the process's name router with no group, so that only the domains it always holds are on the integration path. */
+export function routeNothing (): void {
+  NAME_ROUTER.setGroups([])
+}
+
+/** The `namePaths` of a verifier host's config for a run where `.eth` is on the integration path, as main sends them. */
+export const ETH_PATHS = { integration: ['eth'], engine: [], other: 'engine' } as const

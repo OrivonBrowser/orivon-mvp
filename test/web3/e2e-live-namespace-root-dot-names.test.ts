@@ -1,34 +1,42 @@
-// A namespace the browser routes besides `.eth` (the release's own `.orv`, and here `.fixturens`, which a test build is asked to
-// map as the launch maps an installed resolver's) is served and refused exactly as `.eth` is: the name written with the DNS root
-// dot (`name.fixturens.`) is no clause's `MAP *.fixturens` and no bypass rule's `*.fixturens`, so it would be looked up by
-// Chromium's own resolver, or handed to a proxy or a tunnel's far end, unless the resolver rules, every bypass list and the front
-// were made from the namespaces the launch mapped. The proof is Chromium's own record, the net log, as in
-// `e2e-eth-root-dot-names`: no host-resolution event for the name and no proxy asked to tunnel to it, with a dotless control
-// in each run to show the log sees the requests and the mapped namespace answers.
+// A namespace a resolver installed while the browser runs serves (here `.fixturens`) is served and refused exactly as `.eth` is: the name
+// written with the DNS root dot (`name.fixturens.`) is no clause's `*.fixturens` and no bypass rule's, so it would be looked up by Chromium's
+// own resolver, or handed to a proxy or a tunnel's far end, unless every session sent it to a front, which refuses it. The proof is Chromium's
+// own record, the net log, as in `e2e-eth-root-dot-names`: no host-resolution event for the name and no proxy of the computer asked to tunnel
+// to it, with a dotless control in each run to show the log sees the requests and the resolver answers. Every session's answer for the root-dot
+// spelling is the listener that carries the others, never `DIRECT`, whatever carries the traffic.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-live-namespace-root-dot-names.test.ts
 import { createServer as createHttpServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
-import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
+import { findChrome } from '../support/smoke-helpers.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
-import { gnomeProxy, launchShellOn, loadFailures, proxyEnvironment, startLoggingProxy, visitReporting } from './system-proxy-support.js'
+import { stubNativeDialogs } from '../support/question-support.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { installResolver } from '../integrations/resolver-install-support.js'
+import { launchPhase, startRig } from './app-update-support.js'
+import type { Rig } from './app-update-support.js'
+import { withDeclaredTree } from './first-visit-support.js'
+import { bridgePort, exactly, gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Running, Visit } from './system-proxy-support.js'
 import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
 
 const LINUX = process.platform === 'linux'
 const SETUP_TIMEOUT_MS = 300_000
-/** The namespace a test build maps at launch, and the one every release maps. */
+/** The namespace the fixture resolver is installed for. */
 const LIVE = 'fixturens'
-const KNOWN = 'orv'
-const SUFFIXES = [LIVE, KNOWN]
+const SUFFIXES = [LIVE]
+const RESOLVER_SITE = 'fixturens-resolver.eth'
+const CONTROL_TITLE = 'live root dot fixture'
+const CONTROL_PAGE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${CONTROL_TITLE}</title><body>served by the resolver</body>` }
 /** Every root-dot name this run asks for holds one of these, so the net log is searched for a word: one dot, two dots, and two dots with a label and a dot after them (the launch's resolver hides a name that ends in a letter, so the last dot is what lets a leak show). */
 const ONE = 'liveroot-'
 const TWO = 'livedots-'
@@ -37,10 +45,8 @@ const named = (text: string): boolean => text.includes(ONE) || text.includes(TWO
 const ORDINARY_ORIGIN = 'http://ordinary.test:8080'
 const ORDINARY = `${ORDINARY_ORIGIN}/`
 const ORDINARY_TITLE = 'ordinary via the tunnel'
-/** What the verifier shows for a name of a namespace it serves when no resolver names it. */
-const NOTHING_HERE = 'Nothing here'
-const NOT_FOUND = 'ERR_NAME_NOT_RESOLVED'
-const CANCELLED = 'ERR_BLOCKED_BY_CLIENT'
+/** What a front's refusal of a tunnel comes to in Chromium. */
+const REFUSED_TUNNEL = 'ERR_TUNNEL_CONNECTION_FAILED'
 const MAIN_FRAME_NAMES = SUFFIXES.map((suffix) => `https://${ONE}main.${suffix}./`)
 /** The same in a tab for the spellings with two dots, and with two dots and a label after them. */
 const MORE_FRAME_NAMES = SUFFIXES.flatMap((suffix) => [`https://${TWO}main.${suffix}../`, `https://${TAIL}main.${suffix}..x./`])
@@ -57,13 +63,17 @@ ${SUFFIXES.map((suffix) => `  fetch('https://${ONE}fetch.${suffix}./a'), socketE
 </script>`
 
 let scratch = ''
-let gateway: Awaited<ReturnType<typeof startFixtureGateway>>
+let rig: Rig
 let pageServer: Server
 let pageUrl = ''
 
 beforeAll(async () => {
   scratch = mkdtempSync(join(tmpdir(), 'orivon-live-root-dot-'))
-  gateway = await startFixtureGateway({ site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } })
+  const probe = await startFixtureGateway({ page: CONTROL_PAGE }, {})
+  const cid = probe.roots['page']!
+  await probe.close()
+  const resolver = await withDeclaredTree(fixturensResolverFiles({ names: { [`control.${LIVE}`]: { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } } } }))
+  rig = await startRig({ resolver, page: CONTROL_PAGE, site: { 'index.html': '<!doctype html><meta charset="utf-8"><title>verified fixture</title><body>verified</body>' } }, {})
   pageServer = createHttpServer((request, response) => {
     if (request.url === '/favicon.ico') { response.writeHead(404).end(); return }
     response.writeHead(200, { 'content-type': 'text/html' }).end(PAGE)
@@ -74,14 +84,25 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await new Promise<void>((resolve) => { pageServer.close(() => { resolve() }); pageServer.closeAllConnections() })
-  await gateway.close()
+  await rig.close()
   rmSync(scratch, { recursive: true, force: true })
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-/** A shell with the verifier host up and `.fixturens` mapped at launch, under the resolver that hides everything a leak of the root-dot spelling would not use. */
-async function launchShell (env: Record<string, string>, seedProfile?: (dir: string) => void): Promise<Running> {
-  return await launchShellOn(gateway, { ORIVON_TEST_KNOWN_NAMESPACES: `.${LIVE}`, ...env }, seedProfile, ALL_BUT_ROOT_DOT_RESOLVER)
+/** A shell with the verifier host up and the fixture resolver for `.fixturens` installed while it runs, under the resolver that hides everything a leak of the root-dot spelling would not use. */
+async function launchShell (env: Record<string, string>, seed?: (dir: string) => void): Promise<Running> {
+  const app = await launchWithoutDesktop(async () => await launchPhase(rig, { names: { 'fixture.eth': 'site', [RESOLVER_SITE]: 'resolver' }, args: [ALL_BUT_ROOT_DOT_RESOLVER], env, ...(seed === undefined ? {} : { seed }) }))
+  await recordLoadFailures(app)
+  await stubNativeDialogs(app)
+  expect(await installResolver(app)).toBe('installed')
+  return { app, chrome: findChrome(app) }
+}
+
+/** The profile's settings with `values` added: the launch wrote its own first. */
+function addSettings (dir: string, values: Record<string, unknown>): void {
+  const file = join(dir, 'settings.json')
+  const current = JSON.parse(readFileSync(file, 'utf8')) as { version: number, values: Record<string, unknown> }
+  writeFileSync(file, JSON.stringify({ ...current, values: { ...current.values, ...values } }))
 }
 
 interface Probe {
@@ -103,7 +124,7 @@ async function probe (running: Running, rootDot: string, ordinary: string): Prom
       sessions[name] = await one.resolveProxy(target)
       ordinarySessions[name] = await one.resolveProxy(plain)
     }
-    const asked: Array<[string, () => Promise<unknown>]> = [['net.fetch', async () => await net.fetch(target)], ['resolveHost', async () => await session.defaultSession.resolveHost(new URL(target).hostname)]]
+    const asked: Array<[string, () => Promise<unknown>]> = [['net.fetch', async () => await net.fetch(target)]]
     for (const [name, one] of live) asked.push([name, async () => await one.fetch(target)])
     const own: Record<string, string> = {}
     for (const [name, ask] of asked) {
@@ -125,6 +146,8 @@ interface Facts extends Probe {
   readonly two: NetLogFacts
   readonly tail: NetLogFacts
   readonly controlLog: NetLogFacts
+  /** What the composed script answers for a name the name front carries. */
+  readonly front: string
 }
 
 /** Asks for the root-dot spelling every way the shell and a page can, with the net log recording, and reads the log. */
@@ -132,7 +155,7 @@ async function ask (running: Running, name: string): Promise<Facts> {
   const { app, chrome } = running
   const path = join(scratch, `${name}-net.json`)
   await startNetLog(app, path)
-  const control = await visitReporting(app, chrome, `https://control.${LIVE}/`, NOTHING_HERE)
+  const control = await visitReporting(app, chrome, `https://control.${LIVE}/`, CONTROL_TITLE)
   const ethControl = await visitReporting(app, chrome, 'https://fixture.eth/', 'verified fixture')
   const main: Visit[] = []
   for (const url of MAIN_FRAME_NAMES) main.push(await visitReporting(app, chrome, url, 'never shown'))
@@ -143,45 +166,43 @@ async function ask (running: Running, name: string): Promise<Facts> {
   const probed = await probe(running, `https://${ONE}own.${LIVE}./`, ORDINARY)
   await new Promise((resolve) => { setTimeout(resolve, 500) })
   await stopNetLog(app)
-  const facts: Facts = { control, ethControl, main, more, page, ...probed, one: await readNetLog(path, ONE), two: await readNetLog(path, TWO), tail: await readNetLog(path, TAIL), controlLog: await readNetLog(path, `control.${LIVE}`) }
+  const facts: Facts = { control, ethControl, main, more, page, ...probed, one: await readNetLog(path, ONE), two: await readNetLog(path, TWO), tail: await readNetLog(path, TAIL), controlLog: await readNetLog(path, `control.${LIVE}`), front: await nameFrontAnswer(app) }
   console.log(`[live-root-dot] ${name}: ${JSON.stringify({ ...facts, failures: await loadFailures(app) })}`)
   return facts
 }
 
 /**
- * What every launch must show whatever carries the traffic: the dotless names load, no root-dot name is looked up or sent to a
- * proxy, and nothing the shell asks for one is answered. Behind a front (`front`) a name with two dots is sent to the front,
- * which refuses it, so the caller reads the tunnel's own record for it. Under a system proxy that would carry such a name
- * (`guarded`) the request is cancelled before Chromium logs it as started, so the log holds none of them and the tab shows the
- * cancellation.
+ * What every launch must show whatever carries the traffic: the dotless names load, Chromium's resolver is never asked for a root-dot name,
+ * no proxy list lets one go direct, and nothing the shell asks for one is answered. Every session sends each spelling to a front, so the net
+ * log's tunnel lines hold the front's own `CONNECT`; what must stay empty is the computer's side, which each case reads from its proxy's or
+ * its tunnel's record.
  */
-function expectNothingLeft (facts: Facts, mode: 'direct' | 'front' | 'guarded' = 'direct'): void {
+function expectNothingLeft (facts: Facts): void {
   expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
   expect(facts.ethControl.result, JSON.stringify(facts.ethControl)).toBe('page')
   expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
-  expect(facts.one.requests, 'the net log saw the requests for the names with one root dot').toBeGreaterThan(0)
-  expect(facts.one.lookups, 'host-resolution events for a root-dot name').toEqual([])
-  expect(facts.one.tunnelled, 'a proxy asked to tunnel to a root-dot name').toEqual([])
-  if (mode !== 'guarded') {
-    expect(facts.two.requests, 'the net log saw the requests for the names with two dots').toBeGreaterThan(0)
-    expect(facts.tail.requests, 'the net log saw the requests for the names with two dots and a label').toBeGreaterThan(0)
+  expect(facts.controlLog.proxies.length, 'the net log reading finds the proxy list a request resolved to').toBeGreaterThan(0)
+  for (const [label, log] of [['one root dot', facts.one], ['two dots', facts.two], ['two dots and a label', facts.tail]] as const) {
+    expect(log.requests, `the net log saw the requests for the names with ${label}`).toBeGreaterThan(0)
+    expect(log.lookups, `host-resolution events for a name with ${label}`).toEqual([])
+    expect(log.proxies.filter((list) => list.includes('DIRECT')), `a proxy list that lets a name with ${label} go direct`).toEqual([])
   }
-  expect(facts.two.lookups, 'host-resolution events for a name with two dots').toEqual([])
-  expect(facts.tail.lookups, 'host-resolution events for a name with two dots and a label').toEqual([])
-  for (const visit of facts.more) expect(visit, JSON.stringify(visit)).toMatchObject(mode === 'guarded' ? { result: 'error', error: CANCELLED } : { result: 'error' })
-  if (mode !== 'front') {
-    expect(facts.two.tunnelled, 'a proxy asked to tunnel to a name with two dots').toEqual([])
-    expect(facts.tail.tunnelled, 'a proxy asked to tunnel to a name with two dots and a label').toEqual([])
-  }
+  for (const visit of facts.more) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error' })
   expect(facts.page.result, JSON.stringify(facts.page)).toBe('page')
   for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
 }
 
-/** A root-dot name in a tab is not found, never served, and every session sends it direct, where the resolver refuses it. */
-function expectNotFoundDirect (facts: Facts): void {
-  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: NOT_FOUND })
-  for (const [kind, answer] of Object.entries(facts.sessions)) expect(answer, kind).toBe('DIRECT')
+/** Whether `kind` is the session of the resolver's own page, which Orivon shuts with a proxy that reaches nothing: it answers every name the same way, `answer`. */
+const shut = (kind: string, answer: string): boolean => kind.includes(RESOLVER_SITE) && answer === 'PROXY 127.0.0.1:9'
+
+/** A root-dot name in a tab is refused by the front, never served, and every session sends it to the listener that `carries` says. */
+function expectRefusedByFront (facts: Facts, carries: (answer: string) => boolean): void {
+  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
+  for (const [kind, answer] of Object.entries(facts.sessions)) expect(carries(answer) || shut(kind, answer), `${kind} sends it to ${answer}`).toBe(true)
 }
+
+/** Whether `answer` is the name front, or the front of a route. */
+const onAFront = (answer: string, exit?: Socks5Fixture): boolean => /^PROXY 127\.0\.0\.1:\d+$/.test(answer) && answer !== `PROXY 127.0.0.1:${String(exit?.port)}`
 
 async function startOrdinary (): Promise<Server> {
   const server = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>${ORDINARY_TITLE}</title><body>tunnel</body>`) })
@@ -208,12 +229,12 @@ describe('no proxy at all', () => {
 
   afterAll(async () => { await closeElectronApp(running.app) })
 
-  it('no root-dot name of the mapped namespace is looked up, in a tab, a page, or the shell\'s own request; the dotless names still load', () => {
+  it('no root-dot name of the namespace is looked up, in a tab, a page, or the shell\'s own request; the dotless names still load', () => {
     expectNothingLeft(facts)
   })
 
-  it('a root-dot name in a tab is not found, never served, and every session sends it direct', () => {
-    expectNotFoundDirect(facts)
+  it('a root-dot name in a tab is refused by the name front, never served, and every session sends it there', () => {
+    expectRefusedByFront(facts, (answer) => answer === facts.front)
   })
 })
 
@@ -228,7 +249,7 @@ describe('the whole browser on a SOCKS5 tunnel', () => {
     ordinaryServer = await startOrdinary()
     socks = await startTunnel(ordinaryServer)
     running = await launchShell({}, (dir) => {
-      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true } }))
+      addSettings(dir, { 'network.route.proxy': `127.0.0.1:${String(socks.port)}`, 'network.tunnel.everywhere': true })
     })
     ordinary = await visitReporting(running.app, running.chrome, ORDINARY, ORDINARY_TITLE)
     facts = await ask(running, 'socks5 tunnel')
@@ -246,14 +267,14 @@ describe('the whole browser on a SOCKS5 tunnel', () => {
     expect(facts.ordinarySessions['default']).toMatch(/^PROXY /)
   })
 
-  it('no root-dot name of the mapped namespace reaches the tunnel, in the net log or the tunnel\'s own record', () => {
-    expectNothingLeft(facts, 'front')
+  it('no root-dot name of the namespace reaches the tunnel, in the net log or the tunnel\'s own record', () => {
+    expectNothingLeft(facts)
     expect(socks.requests.filter((request) => named(request.destination))).toEqual([])
     expect(socks.datagrams.filter(named)).toEqual([])
   })
 
-  it('a root-dot name in a tab is not found, and every session sends it direct, not to the tunnel\'s front', () => {
-    expectNotFoundDirect(facts)
+  it('a root-dot name in a tab is refused by a front, and every session sends it to one, never to the tunnel\'s exit', () => {
+    expectRefusedByFront(facts, (answer) => onAFront(answer, socks))
   })
 })
 
@@ -268,7 +289,7 @@ describe('a website routed through a SOCKS5 tunnel of its own', () => {
     ordinaryServer = await startOrdinary()
     socks = await startTunnel(ordinaryServer)
     running = await launchShell({}, (dir) => {
-      writeFileSync(join(dir, 'settings.json'), JSON.stringify({ version: 1, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
+      addSettings(dir, { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` })
       writeFileSync(join(dir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [ORDINARY_ORIGIN], via: { [ORDINARY_ORIGIN]: 'socks5' }, off: [], apart: [], apartProxy: [], apartDirect: [] }))
     })
     ordinary = await visitReporting(running.app, running.chrome, ORDINARY, ORDINARY_TITLE)
@@ -287,14 +308,14 @@ describe('a website routed through a SOCKS5 tunnel of its own', () => {
     expect(Object.values(facts.ordinarySessions).some((answer) => /^PROXY /.test(answer)), JSON.stringify(facts.ordinarySessions)).toBe(true)
   })
 
-  it('no root-dot name of the mapped namespace reaches the tunnel, from the session of any profile', () => {
-    expectNothingLeft(facts, 'front')
+  it('no root-dot name of the namespace reaches the tunnel, from the session of any profile', () => {
+    expectNothingLeft(facts)
     expect(socks.requests.filter((request) => named(request.destination))).toEqual([])
     expect(socks.datagrams.filter(named)).toEqual([])
   })
 
-  it('a root-dot name in a tab is not found, and every session sends it direct, not to the tunnel\'s front', () => {
-    expectNotFoundDirect(facts)
+  it('a root-dot name in a tab is refused by a front, and every session sends it to one, never to the tunnel\'s exit', () => {
+    expectRefusedByFront(facts, (answer) => onAFront(answer, socks))
   })
 })
 
@@ -306,7 +327,7 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts t
   beforeAll(async () => {
     proxy = await startLoggingProxy()
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
-    running = await launchShell(gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port, ['localhost', '127.0.0.0/8', '::1', '*.eth', '*.orivon', `*.${KNOWN}`, `*.${LIVE}`]).env)
+    running = await launchShell(gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port, ['localhost', '127.0.0.0/8', '::1', '*.eth', '*.orivon', `*.${LIVE}`]).env)
     facts = await ask(running, 'desktop proxy')
   }, SETUP_TIMEOUT_MS)
 
@@ -315,10 +336,10 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts t
     await proxy.close()
   })
 
-  it('a root-dot name is excepted like the dotless one, goes direct, is refused by the resolver and never reaches the proxy; the spellings that proxy would carry are cancelled', () => {
-    expectNothingLeft(facts, 'guarded')
+  it('a root-dot name is sent to the name front like the dotless one, refused there and never put to the proxy, though the computer excepts its namespace', () => {
+    expectNothingLeft(facts)
     expect(proxy.seen.filter(named)).toEqual([])
-    expectNotFoundDirect(facts)
+    expectRefusedByFront(facts, (answer) => answer === facts.front)
   })
 })
 
@@ -326,11 +347,13 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
   let proxy: LoggingProxy
   let running: Running
   let facts: Facts
+  let bridge = ''
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
-    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell(proxyEnvironment(proxy.url))
+    bridge = `PROXY 127.0.0.1:${String(await bridgePort(running.app))}`
+    await waitForAnswer(running.app, ORDINARY, exactly(bridge), 60_000)
     facts = await ask(running, 'environment proxy')
   }, SETUP_TIMEOUT_MS)
 
@@ -339,15 +362,17 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
     await proxy.close()
   })
 
-  it('a root-dot name is not covered by the exception Orivon adds, and is refused before the proxy is asked about it', () => {
-    expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
+  it('every spelling goes to the bridge, which refuses it as the name front does, and the computer\'s proxy is never asked about one', () => {
+    expect(facts.ethControl.result, JSON.stringify(facts.ethControl)).toBe('page')
     expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
     for (const log of [facts.one, facts.two, facts.tail]) {
+      expect(log.requests).toBeGreaterThan(0)
       expect(log.lookups).toEqual([])
-      expect(log.tunnelled).toEqual([])
     }
     expect(proxy.seen.filter(named)).toEqual([])
-    for (const visit of [...facts.main, ...facts.more]) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: CANCELLED })
+    for (const visit of [...facts.main, ...facts.more]) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
+    expect(facts.own['net.fetch'], 'the shell\'s own request for a root-dot name').toContain(REFUSED_TUNNEL)
     for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
+    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge, or to nothing in the resolver's own page`).toBe(kind.includes(RESOLVER_SITE) ? 'PROXY 127.0.0.1:9' : bridge)
   })
 })

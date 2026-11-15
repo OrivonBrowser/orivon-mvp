@@ -1,6 +1,6 @@
 // The address schemes protocol integrations claim, kept in the address table while the browser runs, and the claims the verifier host is
 // told. A scheme is claimed while a protocol row of it is on and not revoked in a registry this process runs; with none on, it is unknown to
-// the browser again. Chromium never sees a scheme (every address is served under one suffix routed at launch), so a scheme needs no restart.
+// the browser again. Chromium never sees a scheme (every address is served under one suffix on the integration path), so a scheme needs no restart.
 
 import { createHash } from 'node:crypto'
 import { claimedSchemes } from '../../integrations/claimed-schemes.js'
@@ -14,8 +14,7 @@ import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import type { ProtocolSchemesMessage } from '../../protocols/verifier-host/protocol.js'
 import { integrationIdOf } from '../../trust/integration-subject.js'
 import { identityOfEntry } from '../integrations/integration-verdicts.js'
-import { claimNamespacesFrom } from './namespace-claims.js'
-import type { ClaimSource } from './namespace-claims.js'
+import type { ClaimSource } from './claim-source.js'
 import { protocolScopes } from './protocol-scopes-store.js'
 
 /** The scopes a claim reads: the live scopes' claims, and when they change. */
@@ -93,12 +92,11 @@ export function claimSchemesFrom (sources: readonly ClaimSource[]): SchemeClaimF
 }
 
 /**
- * The registry of integrations exists: what it brings the address table is claimed now and at every change, namespaces by its name
- * resolvers and schemes by its protocols. The one call `index.ts` makes. A private session is a process of its own with one registry,
- * which is every registry it runs.
+ * The registry of integrations exists: the schemes its protocols serve are claimed now and at every change. The one call `index.ts` makes. A
+ * private session is a process of its own with one registry, which is every registry it runs. Its namespaces are the name router's, fed by
+ * `name-router-feed.ts`.
  */
 export function claimAddressesFrom (source: ClaimSource): void {
-  claimNamespacesFrom(source)
   claimSchemesFrom([source])
 }
 

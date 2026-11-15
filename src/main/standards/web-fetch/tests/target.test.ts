@@ -1,6 +1,13 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../../protocols/name-router.js'
 import { MAX_URL_LENGTH } from '../limits.js'
 import { checkReach, parseTarget } from '../target.js'
+import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+
+afterEach(() => { NAME_ROUTER.setGroups([]) })
 
 const refusal = (text: unknown, base?: string): string | undefined => {
   const parsed = parseTarget(text, ['443'], base)
@@ -64,6 +71,14 @@ describe('an address as written', () => {
     expect(refusal('https://vitalik.eth/')).toBe('not-public')
     expect(refusal('https://abc.ipfs.orivon/')).toBe('not-public')
     expect(refusal('https://expyuzz4wqqyqhjn.onion/')).toBe('not-public')
+  })
+
+  it('refuses a name of a top-level domain a resolver put on the integration path while the browser runs, and takes it again on the engine path', () => {
+    expect(refusal('https://shop.ox/')).toBeUndefined()
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(refusal('https://shop.ox/')).toBe('not-public')
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(refusal('https://shop.ox/')).toBeUndefined()
   })
 
   it('resolves a redirect against the address it came from, and judges the result', () => {

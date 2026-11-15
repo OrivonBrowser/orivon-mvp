@@ -1,27 +1,16 @@
 import { describe, expect, it } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
 import { exceptionCanaries } from '../canaries.js'
 import { mirroredConfig, mirroredScriptConfig } from '../mirrored-config.js'
-import { routedBypassRules } from '../../verifier-name-guard.js'
 import { runPac } from './pac-vm.test-helpers.js'
 
-describe('the rules that keep a name the verifier serves from a proxy', () => {
-  it('name every routed suffix as the resolver rules map it, and its root-dot spelling, which they refuse', () => {
-    const rules = routedBypassRules()
-    expect(rules).toEqual(BUILTIN_ADDRESSES.routedSuffixes().flatMap((suffix) => [`*.${suffix}`, `*.${suffix}.`]))
-    expect(rules).toContain('*.eth')
-    expect(rules).toContain('*.eth.')
-  })
-})
-
 describe('the mirrored config', () => {
-  it('is the system\'s rules, then its exceptions, then the rules for the names the verifier serves', () => {
+  it('is the system\'s rules, then its exceptions, and no rule for a name on the integration path', () => {
     const config = mirroredConfig({ kind: 'manual', proxyRules: 'http=proxy.test:3128', exceptions: ['localhost', '*.corp.test'] })
-    expect(config).toEqual({ mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128', proxyBypassRules: ['localhost', '*.corp.test', ...routedBypassRules()].join(';') })
+    expect(config).toEqual({ mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128', proxyBypassRules: 'localhost;*.corp.test' })
   })
 
-  it('keeps the routed rules when the system lists no exception', () => {
-    expect(mirroredConfig({ kind: 'manual', proxyRules: 'http=proxy.test:3128', exceptions: [] })?.proxyBypassRules).toBe(routedBypassRules().join(';'))
+  it('has no exception of its own when the system lists none', () => {
+    expect(mirroredConfig({ kind: 'manual', proxyRules: 'http=proxy.test:3128', exceptions: [] })?.proxyBypassRules).toBe('')
   })
 
   it.each(['none', 'detect', 'unsupported', 'unreadable'] as const)('is nothing for settings that are %s, so the sessions stay on the system\'s own', (kind) => {
@@ -50,17 +39,12 @@ describe('the mirrored config of a proxy script', () => {
     expect(sourceOf(config.pacScript)).not.toBe(SCRIPT)
   })
 
-  it('gives the system\'s answer for an ordinary name and DIRECT for every name the verifier serves, with or without a root dot', () => {
+  it('gives the system\'s answer for every name and answers DIRECT for none: a session set to it holds a name on the integration path before it is asked', () => {
     const { answer } = runPac(sourceOf(mirroredScriptConfig(SCRIPT).pacScript))
     expect(answer('https://ordinary.test/')).toBe('PROXY proxy.test:3128')
-    for (const suffix of BUILTIN_ADDRESSES.routedSuffixes()) {
-      for (const dots of ['', '.', '..']) expect(answer(`https://name.${suffix}${dots}/`)).toBe('DIRECT')
+    for (const suffix of ['eth', 'orivon']) {
+      for (const dots of ['', '.', '..']) expect(answer(`https://name.${suffix}${dots}/`)).toBe('PROXY proxy.test:3128')
     }
-  })
-
-  it('names the same suffixes as the rules for a manual proxy', () => {
-    const { answer } = runPac(sourceOf(mirroredScriptConfig(SCRIPT).pacScript))
-    for (const rule of routedBypassRules()) expect(answer(`https://name${rule.slice(1)}/`)).toBe('DIRECT')
   })
 })
 

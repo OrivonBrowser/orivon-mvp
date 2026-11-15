@@ -1,5 +1,5 @@
 import { EventEmitter } from 'node:events'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { WebContents } from 'electron'
 import { setProblemNoter } from '../../diagnostics/problem-hook.js'
 import type { NewProblem } from '../../diagnostics/problem-notes.js'
@@ -9,10 +9,16 @@ import type { SlotAsk } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { REFUSAL_WORDS, refusalSentence } from '../../route/name-relay/relay-failures.js'
 import type { RefusalWord } from '../../route/name-relay/relay-failures.js'
+import { bridgeSentence, bridgeTitle } from '../../route/bridge/bridge-sheet.js'
+import type { BridgeSheetWord } from '../../route/bridge/bridge-sheet.js'
 import { nameRelayStatus, setNameRelayStatusSource } from '../../route/name-relay/relay-status.js'
 import { loadErrorOverlay } from '../load-error-overlay.js'
-import { isErrorName, loadErrorText } from '../load-error-text.js'
+import { isErrorName, isLoadRefusal, loadErrorText } from '../load-error-text.js'
 import { forgetLoadErrors, watchLoadErrors } from '../load-error-watch.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('what the load-error sheet says', () => {
   it('names the usual failures in words, and has a sentence for any other code', () => {
@@ -32,15 +38,6 @@ describe('what the load-error sheet says', () => {
     expect(text.body).toContain('Settings, then Tunnels')
     expect(text.body).not.toMatch(/extension|content filter/)
     expect(loadErrorText(-20)).toEqual({ title: 'This page was blocked', body: 'An extension or a content filter stopped this page from loading.' })
-  })
-
-  it('says a name held for a namespace opens after a restart, in the words of the question an install asks', () => {
-    const text = loadErrorText(-20, undefined, '.orv')
-    expect(text.title).toBe('This name opens after a restart')
-    expect(text.body).toContain('Restart Orivon to open .orv names.')
-    expect(text.body).toContain('a new one works after a restart')
-    expect(text.body).not.toMatch(/extension|content filter|onion/i)
-    expect(loadErrorText(-20, 'onion', '.orv'), 'a name is held or an onion address, never both at once').toEqual(text)
   })
 
   it('says the system proxy would see a name the verifier serves, and when it opens, for a load cancelled for that', () => {
@@ -65,14 +62,36 @@ describe('what the load-error sheet says', () => {
     expect(text.body).toBe('A name like this opens only over a secure connection, so Orivon did not open it over plain http.')
   })
 
+  it('says a name did not open because the computer\'s proxy needs a sign-in Orivon cannot pass on, with no advice that would not help', () => {
+    const text = loadErrorText(-20, 'sign-in')
+    expect(text.title).toBe('This name was not opened')
+    expect(text.body).toBe('This network\'s proxy needs a sign-in Orivon cannot pass on, so names your integrations serve cannot open on it.')
+    expect(text.body).not.toContain('exceptions list')
+  })
+
+  it('knows the sign-in refusal when a payload names it, and no other word', () => {
+    expect(isLoadRefusal('sign-in')).toBe(true)
+    expect(isLoadRefusal('sign in')).toBe(false)
+  })
+
   it('says why the name relay did not carry a connection, in the words for that refusal with the provider named, in place of the tunnel\'s', () => {
     for (const word of REFUSAL_WORDS) {
-      const text = loadErrorText(-111, undefined, undefined, { word, provider: 'Cloudflare' })
+      const text = loadErrorText(-111, undefined, { word, provider: 'Cloudflare' })
       expect(text, word).toEqual({ title: 'This site can\'t be reached', body: refusalSentence(word, 'Cloudflare') })
       expect(text.body, word).not.toContain('tunnel did not carry')
     }
-    expect(loadErrorText(-111, undefined, undefined, { word: 'not-found', provider: 'Quad9' }).body).toContain('Look up site addresses in Orivon')
-    expect(loadErrorText(-111, undefined, undefined, { word: 'no-answer', provider: 'Quad9' }).body).toContain('Quad9')
+    expect(loadErrorText(-111, undefined, { word: 'not-found', provider: 'Quad9' }).body).toContain('Look up site addresses in Orivon')
+    expect(loadErrorText(-111, undefined, { word: 'no-answer', provider: 'Quad9' }).body).toContain('Quad9')
+  })
+
+  it('says why the bridge did not carry a connection of a session that follows the computer\'s proxy, in place of the tunnel\'s words, which are false there', () => {
+    for (const word of [...REFUSAL_WORDS, 'carry'] as const) {
+      const text = loadErrorText(-111, undefined, undefined, word)
+      expect(text, word).toEqual({ title: bridgeTitle(word), body: bridgeSentence(word) })
+      expect(text.body, word).not.toContain('tunnel did not carry')
+    }
+    expect(loadErrorText(-130, undefined, undefined, 'carry').body).toContain('Check your computer\'s proxy settings')
+    expect(loadErrorText(-111, undefined, { word: 'no-answer', provider: 'Quad9' }, 'carry').body, 'the relay\'s word comes first: a session is on one or the other').toBe(refusalSentence('no-answer', 'Quad9'))
   })
 
   it('shows an error name only when it is one of Chromium\'s', () => {
@@ -161,15 +180,20 @@ describe('the load-error watcher', () => {
     ])
   })
 
-  it('marks a load that was held for a namespace that opens after a restart, with the namespace, and only that one', () => {
+  it('marks a failure in a session on the bridge with the bridge\'s word, asks nothing of the bridge for a session the relay carries, and passes the tab\'s contents', () => {
     const s = setup()
-    const held = new Map<string, string>([['7 https://id.orv/', '.orv']])
-    ;(s.deps as { heldNamespace?: (id: number, url: string) => string | undefined }).heldNamespace = (id, url) => held.get(`${String(id)} ${url}`)
+    const asked: Array<[unknown, string, number]> = []
+    const deps = s.deps as { relay?: (url: string, code: number) => RefusalWord | undefined, bridge?: (contents: WebContents, url: string, code: number) => BridgeSheetWord | undefined }
+    deps.relay = (url) => url === 'https://relayed.example/' ? 'not-found' : undefined
+    deps.bridge = (contents, url, code) => { asked.push([contents, url, code]); return url === 'https://refused.example/' ? 'refused' : 'carry' }
     watchLoadErrors(s.contents as unknown as WebContents, s.deps)
-    fail(s, -20, 'https://id.orv/', true, 'ERR_BLOCKED_BY_CLIENT')
-    fail(s, -20, 'https://other.example/', true, 'ERR_BLOCKED_BY_CLIENT')
-    expect(s.asks[0]?.payload).toEqual({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', url: 'https://id.orv/', held: '.orv' })
-    expect(s.asks[1]?.payload).toEqual({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', url: 'https://other.example/' })
+    for (const url of ['https://refused.example/', 'https://silent.example/', 'https://relayed.example/']) fail(s, -111, url, true, 'ERR_TUNNEL_CONNECTION_FAILED')
+    expect(s.asks.map((ask) => ask.payload)).toEqual([
+      { code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', url: 'https://refused.example/', bridge: 'refused' },
+      { code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', url: 'https://silent.example/', bridge: 'carry' },
+      { code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', url: 'https://relayed.example/', relay: 'not-found' }
+    ])
+    expect(asked).toEqual([[s.contents, 'https://refused.example/', -111], [s.contents, 'https://silent.example/', -111]])
   })
 
   it('marks a failed secure connection with the word the name relay noted for it, and only that one', () => {
@@ -265,12 +289,6 @@ describe('the load-error overlay', () => {
     for (const refusal of ['yes', true, 'proxy', 7, null]) expect(s.handler.show?.({ code: -20, name: '', refusal }), String(refusal)).toMatchObject(loadErrorText(-20))
   })
 
-  it('draws the restart words for a held name, offers no report of it, and takes a namespace only in its own spelling', () => {
-    const s = setup()
-    expect(s.handler.show?.({ code: -20, name: 'ERR_BLOCKED_BY_CLIENT', held: '.orv', url: 'https://id.orv/' })).toEqual({ ...loadErrorText(-20, undefined, '.orv'), address: 'unresolvable.invalid', name: 'ERR_BLOCKED_BY_CLIENT', canReport: false })
-    for (const bad of ['orv', '.', '.ORV', '.o rv', '.<b>', `.${'a'.repeat(64)}`, 7, null]) expect(s.handler.show?.({ code: -20, name: '', held: bad, url: 'https://id.orv/' }), String(bad)).toMatchObject(loadErrorText(-20))
-  })
-
   it('draws the sentence of the word the relay noted, naming the provider the lookups ask, and ignores a word that is not one of its own', () => {
     const s = setup()
     setNameRelayStatusSource(() => nameRelayStatus({ enabled: true, heldToNym: false, active: true, listening: true, resolverHeld: true, provider: 'cloudflare', refused: Object.fromEntries(REFUSAL_WORDS.map((word) => [word, 0])) as Record<RefusalWord, number> }))
@@ -284,6 +302,18 @@ describe('the load-error overlay', () => {
     setNameRelayStatusSource(undefined)
     expect(s.handler.show?.({ code: -111, name: '', relay: 'no-answer' })).toMatchObject({ body: refusalSentence('no-answer', 'Quad9') })
     for (const relay of ['onion', 'yes', 3, null]) expect(s.handler.show?.({ code: -111, name: '', relay }), String(relay)).toMatchObject(loadErrorText(-111))
+  })
+
+  it('draws the bridge\'s sentence for the word the watcher gives, and ignores a word that is not one of its own', () => {
+    const s = setup()
+    expect(s.handler.show?.({ code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', bridge: 'sign-in' })).toEqual({
+      title: bridgeTitle('sign-in'),
+      body: bridgeSentence('sign-in'),
+      address: 'unresolvable.invalid',
+      name: 'ERR_TUNNEL_CONNECTION_FAILED',
+      canReport: false
+    })
+    for (const bridge of ['tunnel', 'yes', 3, null]) expect(s.handler.show?.({ code: -111, name: '', bridge }), String(bridge)).toMatchObject(loadErrorText(-111))
   })
 
   it('tries the tab again and closes', () => {
@@ -327,6 +357,15 @@ describe('Report this problem on the load-error sheet', () => {
       expect(s.seen, name).toHaveLength(1)
       expect(s.seen[0], name).toMatchObject({ area: 'load', code: name })
     }
+  })
+
+  it('offers the report for a bridge failure it has no word for, and not for one whose word names a setting', () => {
+    const s = setup()
+    expect(s.handler.show?.({ code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', url: 'https://a.example/', bridge: 'carry' })).toMatchObject({ canReport: true })
+    expect(s.seen).toHaveLength(1)
+    const named = setup()
+    expect(named.handler.show?.({ code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', url: 'https://a.example/', bridge: 'unreachable' })).toMatchObject({ canReport: false })
+    expect(named.seen).toEqual([])
   })
 
   it('notes the sheet\'s own words and the origin and error for the log, with no path, query or app address in the summary', () => {

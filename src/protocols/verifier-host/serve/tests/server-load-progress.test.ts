@@ -1,4 +1,4 @@
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -15,6 +15,10 @@ import { createVerifierServer, REDIRECT_FOLLOWED_WITHIN_MS } from '../server.js'
 import { MAX_BUFFERED_BYTES } from '../buffer-budget.js'
 import { EXPECT_LEAF_HEADER } from '../../../../loader/fetch/content-root.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const CHUNK = 64 * 1024

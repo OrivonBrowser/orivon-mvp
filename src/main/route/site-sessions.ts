@@ -16,8 +16,6 @@ export type SiteSession = RouteSession & {
 export interface SiteSessionsDeps {
   readonly controller: Pick<RouteController, 'prepareSite' | 'confineSite'>
   readonly sessionFor: (partition: string) => SiteSession
-  /** The host rules the session reaches without the proxy besides this machine (the names the verifier answers for). */
-  readonly bypass: () => string
   /**
    * Holds every request of `session` until `current()` resolves, and refuses them all while it rejects. `current` is read
    * again whenever the returned function is called, which is when a new attempt replaced it.
@@ -96,7 +94,7 @@ export function createSiteSessions (deps: SiteSessionsDeps): SiteSessions {
         if (profile === undefined) throw new Error('a view was made in a website session this process did not name')
         const fitted = deps.fit(session, profile, partition)
         deps.prepare?.(session, partition.startsWith('persist:'), partition)
-        await deps.controller.prepareSite(profileOrigin(profile), session, deps.bypass())
+        await deps.controller.prepareSite(profileOrigin(profile), session)
         // What the session must hold before its first request (the cookies the person's normal browsing has, when they asked for the same accounts).
         await fitted
         // The extensions load after the session is held on its route, never before: they make requests of their own. Electron loads none in a session kept in memory only, which is where a plain-http website lives.

@@ -15,7 +15,8 @@ import { directLookupSession, lookupSessionFor } from '../route/lookup-session.j
 import { mainRoutePace } from '../route/main-pace.js'
 import { servedByVerifier } from '../../loader/fetch/verifier-origin.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
-import { ownFetch, ownRequestsTunnelled } from '../route/own-requests.js'
+import { decideBeforeOwnRead } from '../route/own-read-decision.js'
+import { fetchSigningInToNames, ownFetch, ownRequestsTunnelled } from '../route/own-requests.js'
 import { fetchThroughRoute } from '../route/routed-fetch.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../route/verifier-name-guard.js'
 import { readCapped } from './favicon-fetch.js'
@@ -51,6 +52,8 @@ export interface ScoreProviderClient {
   readonly connectionVerdictFor: (id: string | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** What the provider last settled for that connection, without asking; undefined before it did, and after `forget`. */
   readonly connectionSettled: (id: string, origin?: string) => ProviderVerdict | undefined
+  /** The provider has yet to answer for the connection of `id`: its first lookup has not ended and nothing was settled before. False once it answered, with a rating, no score or no answer. Asks no one. */
+  readonly connectionPending: (id: string, origin?: string) => boolean
   /** The verdict on one integration, by what identifies it (`integrationIdOf`; an identity none of whose forms is well formed is `not-assessable`, never asked about), from the provider's `integration/` buckets. Asked, kept and answered as `verdictFor` is. */
   readonly integrationVerdictFor: (identity: IntegrationIdentity | undefined, waitMs?: number, origin?: string) => Promise<ProviderVerdict>
   /** What the provider last settled for that integration, without asking; undefined before it did, and after `forget`. */
@@ -163,6 +166,9 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   const settledOf = (subject: ScoreSubject): Map<string, ProviderVerdict> => subject === 'connection' ? connectionSettled : subject === 'integration' ? integrationSettled : settled
   // Whether the provider has answered for an integration at all: `asking` from its first lookup until that ends, whatever it came to, `answered` after.
   const integrationAsked = new Map<string, 'asking' | 'answered'>()
+  // The same for the connection of an installed integration, which is rated by the content it was pinned from.
+  const connectionAsked = new Map<string, 'asking' | 'answered'>()
+  const askedOf = (subject: ScoreSubject): Map<string, 'asking' | 'answered'> | undefined => subject === 'connection' ? connectionAsked : subject === 'integration' ? integrationAsked : undefined
   // A lookup begun before `forget` must not write its verdict back afterwards.
   let generation = 0
   // When each provider's skipped functions and name calls were last said, by list and reason: every ask parses the file again, and one line per kept answer is enough.
@@ -259,11 +265,12 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     if (id === undefined) return { status: 'not-assessable', address }
     const key = keyOf(subject, origin, address, id)
     const askedIn = generation
-    const firstAsk = subject === 'integration' && !integrationAsked.has(key)
-    if (firstAsk) keepNewest(integrationAsked, key, 'asking', SETTLED_KEPT.integration)
+    const asked = askedOf(subject)
+    const firstAsk = asked !== undefined && !asked.has(key)
+    if (firstAsk) keepNewest(asked, key, 'asking', SETTLED_KEPT[subject])
     // An operation is shown as the provider rates it now or as not rated: a level the provider has since lowered must not be read from memory over a signature.
     const carriesLast = subject !== 'operation'
-    const answer = lookup(subject, address, id, origin).then((verdict) => carriesLast ? remember(subject, key, verdict, askedIn) : verdict).finally(() => { if (firstAsk && askedIn === generation) keepNewest(integrationAsked, key, 'answered', SETTLED_KEPT.integration) })
+    const answer = lookup(subject, address, id, origin).then((verdict) => carriesLast ? remember(subject, key, verdict, askedIn) : verdict).finally(() => { if (firstAsk && askedIn === generation) keepNewest(asked, key, 'answered', SETTLED_KEPT[subject]) })
     const toShow = (verdict: ProviderVerdict): ProviderVerdict => carriesLast ? verdictToShow(verdict, settledOf(subject).get(key)) : verdict
     if (waitMs === undefined) return toShow(await answer)
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -276,7 +283,7 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
   }
 
   return {
-    forget: () => { generation += 1; settled.clear(); connectionSettled.clear(); integrationSettled.clear(); integrationAsked.clear() },
+    forget: () => { generation += 1; settled.clear(); connectionSettled.clear(); integrationSettled.clear(); integrationAsked.clear(); connectionAsked.clear() },
     async providerName (origin) {
       const address = deps.providerAddress().trim()
       if (address === '') return undefined
@@ -291,6 +298,10 @@ export function createScoreProviderClient (deps: ScoreProviderDeps): ScoreProvid
     connectionVerdictFor: async (id, waitMs, origin) => await verdictOf('connection', id, waitMs, origin),
     operationVerdictFor: async (id, waitMs, origin) => await verdictOf('operation', id !== undefined && (isCaip10(id) || isEvmcode(id)) ? id : undefined, waitMs, origin),
     connectionSettled: (id, origin) => connectionSettled.get(keyOf('connection', origin, deps.providerAddress().trim(), id)),
+    connectionPending: (id, origin) => {
+      const key = keyOf('connection', origin, deps.providerAddress().trim(), id)
+      return !connectionSettled.has(key) && connectionAsked.get(key) !== 'answered'
+    },
     integrationVerdictFor: async (identity, waitMs, origin) => await verdictOf('integration', identity === undefined ? undefined : integrationIdOf(identity), waitMs, origin),
     integrationSettled: (identity, origin) => {
       const id = integrationIdOf(identity)
@@ -330,12 +341,22 @@ export async function netFetchJson (url: string, origin?: string): Promise<Fetch
     const direct = routed === undefined && origin !== undefined ? directLookupSession() : undefined
     // A provider the verifier serves is read on this computer; a proxy that would carry the request is never asked about it.
     const ordinary = async (target: string, options?: RequestInit): Promise<Response> => {
-      if (namesVerifierHost(target)) await refuseWhenProxySees(direct ?? (await import('electron')).session.defaultSession, target)
+      if (namesVerifierHost(target)) {
+        await refuseWhenProxySees(direct ?? (await import('electron')).session.defaultSession, target)
+        // The front of the session decides a name nobody has decided before the mark is given, so that the verifier does not hand the read to the shell's copy of it.
+        await decideBeforeOwnRead(direct, target)
+      }
       // Read from the verifier, as the provider's name is, never answered by the handler of an app that happens to be served at that name.
       const sent = { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options?.headers))) }
-      return direct !== undefined ? await direct.fetch(target, sent) : await net.fetch(target, sent)
+      return direct !== undefined ? await direct.fetch(target, sent) : await fetchSigningInToNames(async (url, init) => await net.fetch(url, init))(target, sent)
     }
-    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, init) : await ordinary(url, init)
+    // `ownFetch` leaves by the tunnel's own fetch while the browser is on the tunnel, which never calls `ordinary`: a read about no origin is handed the mark in its headers, once the default session's front (the tunnel's then) has decided a name nobody has.
+    const marked = async (target: string, options: RequestInit): Promise<RequestInit> => {
+      if (!servedByVerifier(target)) return options
+      await decideBeforeOwnRead(undefined, target)
+      return { ...options, headers: asOwnRead(target, Object.fromEntries(new Headers(options.headers))) }
+    }
+    const response = routed !== undefined ? await fetchThroughRoute(net, routed, url, init.signal) : origin === undefined ? await ownFetch(ordinary)(url, await marked(url, init)) : await ordinary(url, init)
     clock.progress()
     if (response.status === 404) return { kind: 'missing' }
     if (!response.ok) {

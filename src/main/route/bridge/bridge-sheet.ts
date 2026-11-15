@@ -1,0 +1,86 @@
+// What the sheet over a tab says when a load in a session that follows the computer fails with Chromium's code for a tunnel or proxy that did not connect. A
+// `CONNECT` answered with a failure drops its body, so a front's own words never reach the page, and "the tunnel did not carry this page" is false
+// there: the session has no tunnel, and the request may have reached the computer's proxy. The bridge notes why it refused each host and port, the fronts that
+// carry names note why they refused a name (`../name-refusals.ts`), and the sheet asks. Pure: no `electron`.
+
+import { isNameRefusalWord, nameRefusalSentence } from '../name-refusals.js'
+import type { NameRefusalWord } from '../name-refusals.js'
+import type { RefusalWord } from '../name-relay/relay-failures.js'
+import { BRIDGE_SIGN_IN } from './bridge-opener.js'
+
+/** Why a front did not carry a connection: one of the relay's words, a name's, or `carry` for a failure of a session on a front that nothing was noted for. */
+export type BridgeSheetWord = RefusalWord | NameRefusalWord | 'carry'
+
+/** Chromium's codes for a `CONNECT` answered with a failure and for a proxy that could not be used. */
+const TUNNEL_FAILED = -111
+const PROXY_FAILED = -130
+
+const COMPUTER_PROXY = 'your computer\'s proxy'
+
+/** What a person is told for `word`; none of it names a site, an address or a proxy. */
+export function bridgeSentence (word: BridgeSheetWord): string {
+  if (isNameRefusalWord(word)) return nameRefusalSentence(word)
+  switch (word) {
+    case 'sign-in':
+      return BRIDGE_SIGN_IN
+    case 'unreachable':
+      return `Orivon could not connect to this site by the road ${COMPUTER_PROXY} settings give for it.`
+    case 'refused':
+      return `Orivon, or ${COMPUTER_PROXY}, would not carry this connection.`
+    case 'not-found':
+      return 'No address was found for this site.'
+    case 'inside':
+      return 'This site\'s address means this computer or its network, so Orivon did not connect to it.'
+    case 'unsure':
+      return 'Orivon could not tell which proxy your computer uses for this site, so it sent nothing. Try again.'
+    case 'no-answer':
+    case 'anonymity':
+    case 'unpinned':
+    case 'carry':
+      return `The connection through ${COMPUTER_PROXY} did not carry this page. Check your computer's proxy settings, or try again.`
+  }
+}
+
+/** The title over the sentence: a sign-in is not a site that cannot be reached. */
+export function bridgeTitle (word: BridgeSheetWord): string {
+  if (isNameRefusalWord(word)) return 'This name was not opened'
+  return word === 'sign-in' ? 'Your proxy asks for a sign-in' : 'This site can\'t be reached'
+}
+
+export interface BridgeSheetSource {
+  /** What the bridge or a front that carries names noted for the host and port, in the last half minute. */
+  readonly reasonFor: (host: string, port: number) => RefusalWord | NameRefusalWord | undefined
+  /** Whether `session` was last set to a front of Orivon's that carries its names: the bridge, the composed script, a copy of the system's rules or the system's script wrapped. */
+  readonly onBridge: (session: object) => boolean
+}
+
+let source: BridgeSheetSource | undefined
+
+/** Called once at start by whoever runs the bridge. */
+export function setBridgeSheetSource (next: BridgeSheetSource | undefined): void {
+  source = next
+}
+
+/** Whether `value` is a word of this sheet. */
+export function isBridgeSheetWord (value: unknown): value is BridgeSheetWord {
+  return value === 'carry' || isNameRefusalWord(value) || value === 'not-found' || value === 'no-answer' || value === 'sign-in' || value === 'refused' || value === 'unreachable' || value === 'inside' || value === 'anonymity' || value === 'unsure' || value === 'unpinned'
+}
+
+/**
+ * Why a front did not carry the load of `url` that failed with `code` in a tab of `session`; undefined for any other failure. A word noted for the host is that word; a
+ * session on a front that failed with no word noted is `carry`; a session that is not on a front gets only a front's word for a name it refused.
+ */
+export function bridgeSheetWordFor (session: object, url: string, code: number): BridgeSheetWord | undefined {
+  if (source === undefined || (code !== TUNNEL_FAILED && code !== PROXY_FAILED)) return undefined
+  const onFront = source.onBridge(session)
+  try {
+    const { protocol, hostname, port } = new URL(url)
+    if (hostname === '') return onFront ? 'carry' : undefined
+    const found = source.reasonFor(hostname.startsWith('[') ? hostname.slice(1, -1) : hostname, port === '' ? (protocol === 'http:' ? 80 : 443) : Number(port))
+    // A session on a tunnel of its own has no `carry` to explain, but a front's own word for a name it refused is true there too.
+    if (!onFront) return isNameRefusalWord(found) ? found : undefined
+    return found ?? 'carry'
+  } catch {
+    return onFront ? 'carry' : undefined
+  }
+}

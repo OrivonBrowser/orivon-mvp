@@ -8,14 +8,14 @@ import type { IntegrationEntry } from './registry-model.js'
 import type { NewBuiltIn, NewEntry, RegistryRefusal } from './registry-edit.js'
 
 /** `builtin:<name>`, or `builtin:std-<CODE>` for the module a standard code is defined by, whose codes are upper case. */
-const BUILT_IN_ID = /^builtin:[a-z0-9][a-z0-9-]{0,63}$|^builtin:std-[A-Z0-9_]{1,96}$/
+const BUILT_IN_ID = /^builtin:[a-z0-9][a-z0-9-]{0,79}$|^builtin:std-[A-Z0-9_]{1,96}$/
 export const SHA256 = /^[0-9a-f]{64}$/
 
 /** A bundled mark's id: lower case words, never a path or an address, so a row can only name a file the build ships. */
 export const MARK_ID = /^[a-z0-9][a-z0-9-]{0,31}$/
 
 type Identity = Pick<IntegrationEntry, 'id' | 'name' | 'builtIn'> &
-Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder' | 'note' | 'icon'>
+Pick<Partial<IntegrationEntry>, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration' | 'provides' | 'uses' | 'library' | 'placeholder' | 'note' | 'icon' | 'engine'>
 
 /** The principal, origin and declaration of a built-in that runs a bundle the browser ships, or why they cannot be a row's. */
 function hostedIdentity (hosted: NonNullable<NewBuiltIn['hosted']>): Pick<Identity, 'principal' | 'origin' | 'declarationHash' | 'bundleHash' | 'declaration'> | RegistryRefusal {
@@ -38,6 +38,7 @@ export function identityOf (input: NewEntry, type: IntegrationType): Identity | 
       name: input.name,
       builtIn: true,
       ...(input.placeholder === true ? { placeholder: true as const } : {}),
+      ...(input.engine === true ? { engine: true as const } : {}),
       ...(input.provides === undefined ? {} : { provides: input.provides }),
       ...(input.uses === undefined ? {} : { uses: input.uses }),
       ...(input.library === undefined ? {} : { library: input.library }),

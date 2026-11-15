@@ -23,7 +23,8 @@ const FUTURE = 'https://site.example#future'
 const SECOND = '{"id":"https://site.example#second","origin":"https://site.example","type":"teleport"}'
 const LAST = '{"id":"https://site.example#last","origin":"https://site.example","type":"teleport"}'
 
-const rowOf = (...inputs: Parameters<typeof seeded>): IntegrationEntry[] => [...seeded(...inputs)]
+/** The installed rows of `inputs`, without the engine row the registry adds beside a name resolver. */
+const rowOf = (...inputs: Parameters<typeof seeded>): IntegrationEntry[] => seeded(...inputs).filter((entry) => !entry.builtIn)
 const monero = installed(cryptoDeclaration('monero'), 'XMR_0_1')
 const sol = installed(resolverDeclaration('sol', ['.sol']), '.sol')
 const eth = installed(resolverDeclaration('eth', ['.eth']), '.eth')

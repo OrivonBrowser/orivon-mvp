@@ -6,6 +6,8 @@ import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/over
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from './sad-tab-text.js'
 import { isErrorName, isLoadRefusal, loadErrorText } from './load-error-text.js'
+import { isBridgeSheetWord } from '../route/bridge/bridge-sheet.js'
+import type { BridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
 import { loadErrorProblem, mayBeOrivonsFailure } from './load-error-report.js'
 import type { RefusalWord } from '../route/name-relay/relay-failures.js'
@@ -22,14 +24,11 @@ export interface LoadErrorView {
   readonly canReport: boolean
 }
 
-/** A namespace as the sheet is told of one: a dot and a label, which is all the words are built from. */
-const NAMESPACE = /^\.[a-z0-9-]{1,63}$/
-
-function asPayload (payload: unknown): { code: number, name: string, refusal: LoadRefusal | undefined, held: string | undefined, url: string, relay: RefusalWord | undefined } | undefined {
+function asPayload (payload: unknown): { code: number, name: string, refusal: LoadRefusal | undefined, url: string, relay: RefusalWord | undefined, bridge: BridgeSheetWord | undefined } | undefined {
   if (typeof payload !== 'object' || payload === null) return undefined
-  const { code, name, refusal, held, url, relay } = payload as { code?: unknown, name?: unknown, refusal?: unknown, held?: unknown, url?: unknown, relay?: unknown }
+  const { code, name, refusal, url, relay, bridge } = payload as { code?: unknown, name?: unknown, refusal?: unknown, url?: unknown, relay?: unknown, bridge?: unknown }
   if (typeof code !== 'number' || !Number.isInteger(code) || code >= 0 || (name !== '' && !isErrorName(name))) return undefined
-  return { code, name, refusal: isLoadRefusal(refusal) ? refusal : undefined, held: typeof held === 'string' && NAMESPACE.test(held) ? held : undefined, url: typeof url === 'string' ? url : '', relay: isRefusalWord(relay) ? relay : undefined }
+  return { code, name, refusal: isLoadRefusal(refusal) ? refusal : undefined, url: typeof url === 'string' ? url : '', relay: isRefusalWord(relay) ? relay : undefined, bridge: isBridgeSheetWord(bridge) ? bridge : undefined }
 }
 
 /** The one command the sheet takes besides Try again. */
@@ -62,7 +61,7 @@ export const loadErrorOverlay: OverlayDef = {
         if (asked === undefined) return undefined
         const address = state.tabs.find((tab) => tab.id === tabId)?.displayUrl ?? ''
         const relay = asked.relay === undefined ? undefined : { word: asked.relay, provider: providerName(currentNameRelayStatus().provider) }
-        const text = loadErrorText(asked.code, asked.refusal, asked.held, relay)
+        const text = loadErrorText(asked.code, asked.refusal, relay, asked.bridge)
         if (mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked)))
         return { ...text, address: address.slice(0, ADDRESS_LIMIT), name: asked.name, canReport: problem !== undefined }
       },

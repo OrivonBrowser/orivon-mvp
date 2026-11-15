@@ -78,6 +78,8 @@ export interface ConnectProxyOptions {
   readonly targets?: Readonly<Record<string, number>>
   /** Answers every CONNECT with this status instead of tunnelling. */
   readonly status?: number
+  /** The `Proxy-Authenticate` lines a refusal carries, one header each: a 407 with none is what a proxy that names no scheme sends. */
+  readonly challenges?: readonly string[]
   /** Written in the same segment as the 200 answer, as a server that speaks first would. */
   readonly firstBytes?: string
   /** Accepts the connection and never answers. */
@@ -88,6 +90,8 @@ export interface ConnectProxyOptions {
   readonly garbage?: boolean
   /** Serves TLS with this key and certificate, as an HTTPS proxy does. */
   readonly tls?: { readonly key: string, readonly cert: string }
+  /** Expects names: a request for one is not a failure of the test, and `targets` is keyed `name:port` for it. */
+  readonly byName?: boolean
 }
 
 export interface ConnectProxy extends Started {
@@ -125,7 +129,7 @@ export async function startConnectProxy (options: ConnectProxyOptions = {}): Pro
       if (options.garbage === true) { socket.end('this is not http\r\n\r\n'); return }
       const local = options.targets?.[target]
       const status = options.status ?? (local === undefined ? 502 : 200)
-      if (status < 200 || status >= 300) { socket.end(`HTTP/1.1 ${String(status)} Refused\r\nContent-Length: 0\r\n\r\n`); return }
+      if (status < 200 || status >= 300) { socket.end(`HTTP/1.1 ${String(status)} Refused\r\n${(options.challenges ?? []).map((value) => `Proxy-Authenticate: ${value}\r\n`).join('')}Content-Length: 0\r\n\r\n`); return }
       if (local === undefined) { socket.end('HTTP/1.1 502 Bad Gateway\r\n\r\n'); return }
       const upstream = netConnect({ host: '127.0.0.1', port: local })
       upstream.on('error', () => { socket.destroy() })
@@ -144,7 +148,7 @@ export async function startConnectProxy (options: ConnectProxyOptions = {}): Pro
     : createTlsServer({ key: options.tls.key, cert: options.tls.cert }, serve)
   const port = await listening(server)
   const proxy = { port, seen, namesSeen }
-  watched.push(proxy)
+  if (options.byName !== true) watched.push(proxy)
   return proxy
 }
 
@@ -178,6 +182,55 @@ export async function startSocks4Proxy (options: { readonly targets?: Readonly<R
       const answer = Buffer.from([0, code, 0, 0, 0, 0, 0, 0])
       if (code !== 90 || target === undefined) { socket.end(answer); return }
       const early = buffered.subarray(nul + 1)
+      const upstream = netConnect({ host: '127.0.0.1', port: target })
+      upstream.on('error', () => { socket.destroy() })
+      socket.on('close', () => upstream.destroy())
+      upstream.once('connect', () => {
+        socket.write(answer)
+        if (early.length > 0) upstream.write(early)
+        socket.pipe(upstream)
+        upstream.pipe(socket)
+      })
+    }
+    socket.on('data', onData)
+  })
+  const port = await listening(server)
+  return { port, seen }
+}
+
+export interface Socks4aSeen {
+  readonly command: number
+  /** The address field as four numbers: 0.0.0.x with x not zero is SOCKS4a's mark that a name follows. */
+  readonly address: string
+  readonly port: number
+  readonly userId: string
+  /** The name that followed the user id; undefined for a request that carried an address. */
+  readonly host?: string
+}
+
+/** A SOCKS4a proxy: it reads the name after the user id when the address says one follows, and a granted request tunnels to `targets` (keyed `host:port`, or `address:port`). */
+export async function startSocks4aProxy (options: { readonly targets?: Readonly<Record<string, number>>, readonly reply?: number } = {}): Promise<{ readonly port: number, readonly seen: Socks4aSeen[] }> {
+  const seen: Socks4aSeen[] = []
+  const server = createServer((socket) => {
+    socket.on('error', () => {})
+    let buffered = Buffer.alloc(0)
+    const onData = (chunk: Buffer): void => {
+      buffered = Buffer.concat([buffered, chunk])
+      const userEnd = buffered.indexOf(0, 8)
+      if (buffered.length < 9 || userEnd === -1) return
+      const address = [...buffered.subarray(4, 8)].join('.')
+      const named = buffered[4] === 0 && buffered[5] === 0 && buffered[6] === 0 && buffered[7] !== 0
+      const hostEnd = named ? buffered.indexOf(0, userEnd + 1) : userEnd
+      if (hostEnd === -1) return
+      socket.off('data', onData)
+      const host = named ? buffered.subarray(userEnd + 1, hostEnd).toString('latin1') : undefined
+      const port = buffered.readUInt16BE(2)
+      seen.push({ command: buffered[1] ?? 0, address, port, userId: buffered.subarray(8, userEnd).toString('latin1'), ...(host === undefined ? {} : { host }) })
+      const target = options.targets?.[`${host ?? address}:${String(port)}`]
+      const code = options.reply ?? (target === undefined ? 91 : 90)
+      const answer = Buffer.from([0, code, 0, 0, 0, 0, 0, 0])
+      if (code !== 90 || target === undefined) { socket.end(answer); return }
+      const early = buffered.subarray(hostEnd + 1)
       const upstream = netConnect({ host: '127.0.0.1', port: target })
       upstream.on('error', () => { socket.destroy() })
       socket.on('close', () => upstream.destroy())

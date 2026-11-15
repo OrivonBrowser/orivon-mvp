@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CHROME_ACTIONS, runChromeAction } from '../../shell/chrome-actions.js'
 import type { ChromeActionContext } from '../../shell/chrome-actions.js'
 import { createOmniboxOverlay } from '../omnibox-overlay.js'
@@ -7,6 +7,10 @@ import { provideVerifierAccess } from '../../verifier/verifier-access.js'
 import { suggestFetchFor } from '../suggest-net.js'
 import { profilePartitionFor } from '../../route/site-partition.js'
 import { setSiteRoutes } from '../../route/site-routes.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 vi.mock('../suggest-net.js', () => ({ suggestFetchFor: vi.fn(() => vi.fn()) }))
 

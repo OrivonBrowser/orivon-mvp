@@ -1,9 +1,8 @@
-// Two name resolvers for one namespace, installed from two fixture .eth names: after the browser starts again on the same profile (the
-// install of a new namespace asks for it once) the name opens from the first resolver, the person moves the second one above it on
+// Two name resolvers for one namespace, installed from two fixture .eth names in one run: the name opens from the first resolver, the person moves the second one above it on
 // orivon://settings/integrations/type/name-resolution, and the next load of the same name opens from the second one, with no restart.
-// The first resolver also claims .eth, where Orivon's own ENS resolver is asked first: a name ENS holds is not answered by the installed
-// resolver, and the page keeps that resolver's row first among the resolvers of .eth, with a pin where the others have a grip and the
-// reason beside it, so a resolver nudged or moved above it lands below it.
+// The first resolver also claims .eth, where Orivon's own ENS resolver is asked first by default: a name ENS holds is not answered by the
+// installed resolver. Nothing pins that row: it has a grip like the others, and the installed resolver can be moved above it and back.
+// Every group also lists Chromium, the built-in engine, below the resolvers the person installed.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-namespace-reorder.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -25,6 +24,7 @@ const NAME = 'site.fixturens'
 const HEADING = 'Names ending .fixturens'
 const ETH_HEADING = 'Names ending .eth'
 const ENS = "Orivon's ENS resolver"
+const ENGINE = 'Chromium'
 const PAGES = {
   first: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Answered by the first resolver</title><body>the first resolver answered</body>' },
   second: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Answered by the second resolver</title><body>the second resolver answered</body>' }
@@ -47,7 +47,7 @@ async function installOutcomes (app: ElectronApplication): Promise<Hook['outcome
   })
 }
 
-/** Installs the resolver offered at `site` the way a person adds it from a site: the install question, then the restart question, answered Later. */
+/** Installs the resolver offered at `site` the way a person adds it from a site: the one install question, answered Add. */
 async function install (app: ElectronApplication, site: string, count: number): Promise<void> {
   await app.evaluate((_, url) => {
     (globalThis as unknown as { __orivonDevIntegrationInstall: { install: (url: string) => void } }).__orivonDevIntegrationInstall.install(url as string)
@@ -56,9 +56,6 @@ async function install (app: ElectronApplication, site: string, count: number): 
   const asking = await waitQuestion(app, 90_000).catch(async (error: unknown) => { throw new Error(`no install question for ${site}: ${JSON.stringify(await installOutcomes(app))} (${String(error)})`) })
   await asking.waitForSelector('.q:not(.arming)')
   await answerQuestion(app, 'Add to browser')
-  const restart = await waitQuestion(app, 90_000)
-  await restart.waitForSelector('.q:not(.arming)')
-  await answerQuestion(app, 'Later')
   expect(await waitFor(async () => (await installOutcomes(app)).length === count, 90_000)).toBe(true)
 }
 
@@ -85,12 +82,11 @@ async function bodyOf (app: ElectronApplication, chrome: Page, title: string): P
 }
 
 const group = (page: Page, heading: string): Locator => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
-const saidTo = async (page: Page): Promise<string> => (await page.locator('p[aria-live="polite"]').textContent()) ?? ''
 
 /** The installed resolvers of .fixturens in the order the profile keeps them. */
 const orderOf = (userData: string): string[] => readInstalledEntries(userData).filter((entry) => entry.type === 'name-resolution' && entry.key === '.fixturens').sort((a, b) => a.order - b.order).map((entry) => entry.id)
 
-it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-first] reordering two resolvers of one namespace changes which one answers the next load of the same name, with no restart, and the page keeps Orivon\'s own ENS resolver first for .eth', async () => {
+it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-first] reordering two resolvers of one namespace changes which one answers the next load of the same name, with no restart, and nothing pins Orivon\'s own ENS resolver: it heads .eth by default and moves like any row', async () => {
   await runPhase('namespace-reorder', async (check) => {
     const cids = await identifiers()
     const answer = (cid: string): { ownerDefault: { type: string, value: string } } => ({ ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } })
@@ -102,19 +98,14 @@ it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-firs
     try {
       check('the rig serves each page at the identifier its resolver names', rig.gateway.roots['first'] === cids.first && rig.gateway.roots['second'] === cids.second)
 
-      // The run that installs both: the namespace is not routed yet, so each install asks for a restart and the profile keeps the rows.
-      let app = await launchPhase(rig, { names })
+      // Both installs in one run: the namespace is routed as soon as the first row is on, so no install asks for a restart.
+      const app = await launchPhase(rig, { names })
       await stubNativeDialogs(app)
       const profile = profileOf(app)
       await install(app, FIRST_SITE, 1)
       await install(app, SECOND_SITE, 2)
       check(`both resolvers are kept, the first installed above the second (${JSON.stringify(orderOf(profile))})`, JSON.stringify(orderOf(profile)) === JSON.stringify([`https://${FIRST_SITE}#fixturens`, `https://${SECOND_SITE}#fixturens`]))
       expect(await noNativeDialogs(app)).toEqual([])
-      await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
-
-      // The one start the new namespace needs; nothing below restarts the browser again.
-      app = await launchPhase(rig, { names, reuse: profile })
-      await stubNativeDialogs(app)
       const chrome = findChrome(app)
       await clickAddressBarRetrying(chrome, `https://${NAME}/`)
       const before = await bodyOf(app, chrome, 'Answered by the first resolver')
@@ -126,23 +117,23 @@ it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-firs
       check(`the name ENS holds opens from ENS, not from the installed resolver of .eth (${ens.text})`, ens.ok)
 
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
-      check('the page lists the two resolvers in the order they were installed', await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify(['First names', 'Second names'])))
+      check('the page lists the two resolvers in the order they were installed', await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify(['First names', 'Second names', ENGINE])))
       const ensRow = group(page, ETH_HEADING).locator('.irow').first()
-      check('Orivon\'s own ENS resolver heads the .eth names with a pin, no grip and the reason beside it', await ensRow.locator('.row-name').textContent() === ENS &&
-        await ensRow.locator('.pin-mark').count() === 1 && await ensRow.locator('.drag-grip').count() === 0 &&
-        (await ensRow.locator('.row-note').textContent())?.includes('Asked first for .eth names') === true)
-      check('the installed resolver of .eth is listed below it', JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify([ENS, 'First names']))
+      check('Orivon\'s own ENS resolver heads the .eth names by default, with a grip like any row and no pin', await ensRow.locator('.row-name').textContent() === ENS &&
+        await ensRow.locator('.drag-grip').count() === 1 && await page.locator('.pin-mark').count() === 0)
+      check('the installed resolver of .eth and Chromium are listed below it', JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify([ENS, 'First names', ENGINE]))
 
-      // Nudged above it, the installed resolver stays where it is and the page says why; asked for the top, main puts it below.
+      // Nothing pins ENS: the installed resolver goes above it, by the keys and by the registry's own command, and back.
       await group(page, ETH_HEADING).locator('.irow', { hasText: 'First names' }).locator('.drag-grip').focus()
       await page.keyboard.press('Alt+ArrowUp')
-      check(`the page says the installed resolver stays below ENS (${await saidTo(page)})`, await waitFor(async () => (await saidTo(page)) === `First names stays below ${ENS}, which is asked first`))
-      const asked = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'move', id: 'https://fixturens-first.eth#fixturens', key: '.eth', toIndex: 0 }))
-      check(`main answers a move to the top and leaves ENS first (${JSON.stringify(asked)})`, JSON.stringify(asked) === JSON.stringify({ ok: true }) && JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify([ENS, 'First names']))
+      check('the installed resolver nudged above ENS stays there', await waitFor(async () => JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify(['First names', ENS, ENGINE])))
+      const request = async (command: unknown): Promise<unknown> => await page.evaluate(async (sent) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', sent), command)
+      const movedBack = await request({ type: 'move', id: 'https://fixturens-first.eth#fixturens', key: '.eth', toIndex: 1 })
+      check(`main moves it below ENS again (${JSON.stringify(movedBack)})`, JSON.stringify(movedBack) === JSON.stringify({ ok: true }) && await waitFor(async () => JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify([ENS, 'First names', ENGINE])))
 
       await group(page, HEADING).locator('.irow', { hasText: 'Second names' }).locator('.drag-grip').focus()
       await page.keyboard.press('Alt+ArrowUp')
-      check('the page moves the second resolver above the first', await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify(['Second names', 'First names'])))
+      check('the page moves the second resolver above the first', await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify(['Second names', 'First names', ENGINE])))
       check(`the registry keeps the new order (${JSON.stringify(orderOf(profile))})`, await waitFor(() => JSON.stringify(orderOf(profile)) === JSON.stringify([`https://${SECOND_SITE}#fixturens`, `https://${FIRST_SITE}#fixturens`])))
 
       // The next load of the same name, in the same run.
@@ -154,7 +145,7 @@ it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-firs
       const back = await openIntegrations(app, chrome, '/type/name-resolution')
       await group(back, HEADING).locator('.irow', { hasText: 'First names' }).locator('.drag-grip').focus()
       await back.keyboard.press('Alt+ArrowUp')
-      check('the page moves the first resolver above the second again', await waitFor(async () => JSON.stringify(await namesUnder(back, HEADING)) === JSON.stringify(['First names', 'Second names'])))
+      check('the page moves the first resolver above the second again', await waitFor(async () => JSON.stringify(await namesUnder(back, HEADING)) === JSON.stringify(['First names', 'Second names', ENGINE])))
       await clickAddressBarRetrying(chrome, `https://${NAME}/?order=first`)
       const again = await bodyOf(app, chrome, 'Answered by the first resolver')
       check(`the first resolver answers again (${again.text})`, again.ok && again.text.includes('the first resolver answered'))

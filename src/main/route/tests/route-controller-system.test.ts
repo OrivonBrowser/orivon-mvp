@@ -1,7 +1,7 @@
 // A session that follows the system is set to the config the controller is given (`systemConfig`) when it is made, when it
 // leaves a front and when that config changes, and never while it is on a front, on the dead end, in a temporary tunnel or
 // setting a proxy of its own: a pointing or a stop that came first is read inside the session's turn and wins (T84). With no
-// config given, nothing is set that a session did not already have.
+// config given, a session is set to the system's own config once.
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { createRouteController } from '../route-controller.js'
@@ -60,7 +60,6 @@ function setup (options: { given?: boolean, everywhere?: boolean, routed?: reado
     allContents: () => [],
     onContentsCreated: () => {},
     onLogin: () => {},
-    sharedBypass: () => '*.eth',
     setAppProxy: async () => {},
     ownProxy: (session) => own.has(session),
     followsSystem: (session) => system.has(session),
@@ -71,7 +70,7 @@ function setup (options: { given?: boolean, everywhere?: boolean, routed?: reado
 }
 
 describe('with no config given', () => {
-  it('sets nothing to a session that was made, and puts a session leaving a front on the system\'s own config', async () => {
+  it('sets a session that was made to the system\'s own config once, and puts a session leaving a front on it', async () => {
     const { controller, sessionFor, flip } = setup({ given: false, everywhere: true })
     const made = sessionFor('made')
     controller.adopt(made)
@@ -84,7 +83,7 @@ describe('with no config given', () => {
     controller.adopt(later)
     await flush()
     await controller.systemChanged()
-    expect(later.proxies, 'a session already on the system\'s config is left as it is').toEqual([])
+    expect(later.proxies, 'a new session is set once, not assumed to be on the system\'s config, and not again').toEqual(['system:'])
   })
 })
 

@@ -36,7 +36,8 @@ describe('the lines of an installed name resolver, sent to the host that asked f
     const answerer = createCodeCallAnswerer({
       router: () => held.router as never,
       providerOf: () => undefined,
-      resolverOf: (handle) => handle === 'r1' ? { provider: RESOLVER, namespace: '.fixturens' } : undefined,
+      resolverOf: (handle) => handle === 'r1' ? { provider: RESOLVER, namespace: '.fixturens', code: 'NAMES_0_1' as const } : undefined,
+      hasGroup: () => false,
       reply: () => {},
       line: (message) => { lines.push(message) }
     })

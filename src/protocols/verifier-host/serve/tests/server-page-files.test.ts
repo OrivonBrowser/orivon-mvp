@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { request } from 'node:https'
 import type { AddressInfo } from 'node:net'
 import type { Server } from 'node:https'
@@ -15,6 +15,10 @@ import { PARTITION_HEADER } from '../../../../loader/fetch/content-root.js'
 import { RoutedSites } from '../routed-sites.js'
 import { Sites } from '../sites.js'
 import type { ServedSites, SiteRecord } from '../sites.js'
+import { routeDomains, routeNothing } from '../../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const ROOT = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const FILE = Buffer.alloc(2048, 0x61)

@@ -17,6 +17,7 @@ import { startHost } from '../service.js'
 import type { HostDeps, LightClient, RunningHost } from '../service.js'
 import { IPFS_NOT_TUNNELLED, SWARM_NOT_TUNNELLED, tunnelCcipDeps } from '../tunnel-protocols.js'
 import { TunnelUnavailable } from '../routed-fetch.js'
+import { ETH_PATHS } from '../../tests/name-router.test-helpers.js'
 
 const DIRECT_PACE = paceOn(DIRECT_ROUTE)
 const TUNNEL_PACE = paceOn(new RouteMeter(TUNNEL_PROFILE))
@@ -27,7 +28,7 @@ const running: RunningHost[] = []
 afterEach(() => { for (const host of running.splice(0)) host.server.close() })
 
 function config (overrides: Partial<HostConfig> = {}): HostConfig {
-  return { port: 0, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
+  return { port: 0, routePorts: { nym: 0, socks5: 0, integration: 0 }, namePaths: ETH_PATHS, lightClient: undefined, gateways: [GATEWAY], unproxiedGateways: [], ccipDirect: false, ipnsNameServices: [], dnsOverHttps: ['https://dns.example/q'], ipnsSequences: {}, swarmEndpoints: [], swarmFeedIndexes: {}, fixtures: { 'fixture.eth': `ipfs://${dag.root.toString()}` }, ...overrides }
 }
 
 interface Spied extends HostDeps {
@@ -60,10 +61,13 @@ function deps (overrides: Partial<HostDeps> = {}): Spied {
   }
 }
 
-/** `document`: asked for as a page is, so a failure is not read again before the error page, as a file of a page would be. */
-async function get (port: number, host: string, tunnel: boolean | TunnelRoute, path = '/', document = false): Promise<{ status: number, body: string }> {
+/** The port a request for a website of `tunnel` (or of none: the own road's) is made on: the front of that route's profile splices its connections to that listener alone. */
+const portOf = (running: RunningHost, tunnel: boolean | TunnelRoute): number => tunnel === false ? running.port : running.routePorts[tunnel === true ? 'nym' : tunnel] as number
+
+/** `document`: asked for as a page is, so a failure is not read again before the error page, as a file of a page would be. `marks` is what the request says of itself, which no route follows. */
+async function get (running: RunningHost, host: string, tunnel: boolean | TunnelRoute, path = '/', document = false, marks: Record<string, string> = {}): Promise<{ status: number, body: string }> {
   return await new Promise((resolve, reject) => {
-    request({ host: '127.0.0.1', port, path, servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, ...(tunnel === false ? {} : { 'x-orivon-route': tunnel === true ? 'nym' : tunnel }), ...(document ? { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } : {}) } }, (res) => {
+    request({ host: '127.0.0.1', port: portOf(running, tunnel), path, servername: host, rejectUnauthorized: false, headers: { host, 'x-orivon-partition': `https://${host}`, ...(document ? { 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } : {}), ...marks } }, (res) => {
       let body = ''
       res.on('data', (c: Buffer) => { body += c.toString() })
       res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
@@ -76,7 +80,7 @@ describe('the route a request takes', () => {
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await get(host.port, 'fixture.eth', true)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(await get(host, 'fixture.eth', true)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(spied.routed.length).toBeGreaterThan(0)
     expect(spied.direct).toEqual([])
   })
@@ -85,7 +89,7 @@ describe('the route a request takes', () => {
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await get(host.port, 'fixture.eth', false)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(await get(host, 'fixture.eth', false)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(spied.direct.length).toBeGreaterThan(0)
     expect(spied.routed).toEqual([])
   })
@@ -94,7 +98,7 @@ describe('the route a request takes', () => {
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    await get(host.port, 'fixture.eth', true)
+    await get(host, 'fixture.eth', true)
     expect(await host.answer({ kind: 'provenance', host: 'fixture.eth', partition: 'https://fixture.eth', route: 'nym' })).not.toBeNull()
     expect(await host.answer({ kind: 'provenance', host: 'fixture.eth', partition: 'https://fixture.eth' })).toBeNull()
     expect(await host.answer({ kind: 'mount', host: 'fixture.eth', partition: 'https://fixture.eth', route: 'nym' })).toMatchObject({ host: 'fixture.eth' })
@@ -104,21 +108,61 @@ describe('the route a request takes', () => {
     const spied = deps({ routedFetch: () => async () => { throw new TunnelUnavailable('the tunnel is down') } })
     const host = await startHost(config(), spied)
     running.push(host)
-    const answer = await get(host.port, 'fixture.eth', true, '/', true)
+    const answer = await get(host, 'fixture.eth', true, '/', true)
     expect(answer.status).toBeGreaterThanOrEqual(500)
     expect(spied.direct).toEqual([])
   }, 40_000)
 
-  it('refuses a mark that is not exactly a tunnel, which a page could have forged, and reads nothing for it, through a tunnel or direct', async () => {
+  it('is the route of the listener the connection arrived on, so a request with no mark on a tunnel\'s port is that tunnel\'s, as one the shell stamped before its host was decided is', async () => {
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    const status = await new Promise<number>((resolve, reject) => {
-      request({ host: '127.0.0.1', port: host.port, path: '/', servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'x-orivon-route': 'Nym' } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) }).on('error', reject).end()
-    })
-    expect(status).toBe(400)
-    expect(spied.routed).toEqual([])
+    for (const tunnel of ['nym', 'socks5', 'integration'] as const) {
+      spied.routed.length = 0
+      expect(await get(host, 'fixture.eth', tunnel), tunnel).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+      expect(spied.routed.length, tunnel).toBeGreaterThan(0)
+    }
     expect(spied.direct).toEqual([])
+  })
+
+  it('does not take the route from the request: a mark naming a tunnel on the own road\'s port is read direct, and one naming another tunnel on a tunnel\'s port is that tunnel\'s', async () => {
+    const spied = deps()
+    const host = await startHost(config(), spied)
+    running.push(host)
+    expect(await get(host, 'fixture.eth', false, '/', false, { 'x-orivon-route': 'nym' })).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(spied.routed).toEqual([])
+    expect(spied.direct.length).toBeGreaterThan(0)
+    spied.direct.length = 0
+    expect(await get(host, 'fixture.eth', 'socks5', '/', false, { 'x-orivon-route': 'nym' })).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(spied.direct).toEqual([])
+  })
+
+  it('serves the own road\'s request for a host only a tunnel\'s front decided as the own road\'s: the connection says whose it is, and a decision does not', async () => {
+    const spied = deps()
+    const host = await startHost(config(), spied)
+    running.push(host)
+    expect(await host.answer({ kind: 'name-outcome', host: 'fixture.eth', route: 'nym' })).toMatchObject({ kind: expect.stringMatching(/content|stop/) })
+    expect(await get(host, 'fixture.eth', false)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(spied.routed).toEqual([])
+    expect(spied.direct.length).toBeGreaterThan(0)
+  })
+
+  it('listens for the tunnels the config names and for no other', async () => {
+    const host = await startHost(config({ routePorts: { nym: 0 } }), deps())
+    running.push(host)
+    expect(Object.keys(host.routePorts)).toEqual(['nym'])
+    expect(new Set([host.port, host.routePorts.nym]).size).toBe(2)
+    const noPorts = config()
+    delete (noPorts as { routePorts?: unknown }).routePorts
+    const bare = await startHost(noPorts, deps())
+    running.push(bare)
+    expect(bare.routePorts).toEqual({})
+  })
+
+  it('stops listening on the tunnels\' ports when the host closes', async () => {
+    const host = await startHost(config(), deps())
+    await new Promise<void>((resolve) => { host.server.close(() => { resolve() }) })
+    await expect(get(host, 'fixture.eth', 'nym')).rejects.toThrow()
   })
 })
 
@@ -141,11 +185,11 @@ describe('two tunnels at once', () => {
     const { spied, through } = perTunnel()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await get(host.port, 'fixture.eth', 'nym')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(await get(host, 'fixture.eth', 'nym')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(through.nym.length).toBeGreaterThan(0)
     expect(through.socks5, 'Nym\'s website never used the proxy\'s fetch').toEqual([])
     const before = through.nym.length
-    expect(await get(host.port, 'fixture.eth', 'socks5')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(await get(host, 'fixture.eth', 'socks5')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(through.socks5.length).toBeGreaterThan(0)
     expect(through.nym.length, 'and the proxy\'s website never used Nym\'s').toBe(before)
     expect(spied.direct).toEqual([])
@@ -155,7 +199,7 @@ describe('two tunnels at once', () => {
     const { spied, through, made } = perTunnel()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await get(host.port, 'fixture.eth', 'integration')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(await get(host, 'fixture.eth', 'integration')).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(through.integration.length).toBeGreaterThan(0)
     expect(through.nym).toEqual([])
     expect(through.socks5).toEqual([])
@@ -168,7 +212,7 @@ describe('two tunnels at once', () => {
     const down = deps({ routedFetch: (tunnel) => tunnel === 'integration' ? async () => { throw new TunnelUnavailable('the tunnel integration is down') } : spied.routedFetch(tunnel) })
     const host = await startHost(config(), down)
     running.push(host)
-    const answer = await get(host.port, 'fixture.eth', 'integration', '/', true)
+    const answer = await get(host, 'fixture.eth', 'integration', '/', true)
     expect(answer.status).toBeGreaterThanOrEqual(500)
     expect(through.nym).toEqual([])
     expect(through.socks5).toEqual([])
@@ -180,8 +224,8 @@ describe('two tunnels at once', () => {
     const host = await startHost(config(), spied)
     running.push(host)
     expect(made, 'nothing for a tunnel nobody uses').toEqual([])
-    await get(host.port, 'fixture.eth', 'socks5')
-    await get(host.port, 'fixture.eth', 'socks5')
+    await get(host, 'fixture.eth', 'socks5')
+    await get(host, 'fixture.eth', 'socks5')
     expect(made).toEqual(['socks5'])
   })
 
@@ -189,7 +233,7 @@ describe('two tunnels at once', () => {
     const { spied } = perTunnel()
     const host = await startHost(config(), spied)
     running.push(host)
-    await get(host.port, 'fixture.eth', 'nym')
+    await get(host, 'fixture.eth', 'nym')
     const asked = (route?: TunnelRoute) => host.answer({ kind: 'provenance', host: 'fixture.eth', partition: 'https://fixture.eth', ...(route === undefined ? {} : { route }) })
     expect(await asked('nym')).not.toBeNull()
     expect(await asked('socks5')).toBeNull()
@@ -201,7 +245,7 @@ describe('two tunnels at once', () => {
     const down = deps({ routedFetch: (tunnel) => tunnel === 'socks5' ? async () => { throw new TunnelUnavailable('the proxy is down') } : spied.routedFetch(tunnel) })
     const host = await startHost(config(), down)
     running.push(host)
-    const answer = await get(host.port, 'fixture.eth', 'socks5', '/', true)
+    const answer = await get(host, 'fixture.eth', 'socks5', '/', true)
     expect(answer.status).toBeGreaterThanOrEqual(500)
     expect(through.nym).toEqual([])
     expect(down.direct).toEqual([])
@@ -213,10 +257,10 @@ describe('two tunnels at once', () => {
     const quiet = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'x') } } })
     const host = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: (_config, _fetch, _report, route) => { starts.push(route); return quiet() } }))
     running.push(host)
-    await get(host.port, 'unknown.eth', 'nym')
-    await get(host.port, 'unknown.eth', 'socks5')
-    await get(host.port, 'other.eth', 'socks5')
-    await get(host.port, 'unknown.eth', 'integration')
+    await get(host, 'unknown.eth', 'nym')
+    await get(host, 'unknown.eth', 'socks5')
+    await get(host, 'other.eth', 'socks5')
+    await get(host, 'unknown.eth', 'integration')
     expect(starts).toEqual([undefined, 'nym', 'socks5', 'integration'])
   })
 })
@@ -237,9 +281,9 @@ describe('the IPFS node for a tunnel-profile website', () => {
     return { host, spied }
   }
 
-  async function tunnelGet (port: number, headers: Record<string, string> = {}): Promise<{ status: number, body: string }> {
+  async function tunnelGet (port: number | undefined, headers: Record<string, string> = {}): Promise<{ status: number, body: string }> {
     return await new Promise((resolve, reject) => {
-      request({ host: '127.0.0.1', port, path: '/', servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'x-orivon-route': 'nym', ...headers } }, (res) => {
+      request({ host: '127.0.0.1', port, path: '/', servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', ...headers } }, (res) => {
         let body = ''
         res.on('data', (c: Buffer) => { body += c.toString() })
         res.on('end', () => { resolve({ status: res.statusCode ?? 0, body }) })
@@ -249,7 +293,7 @@ describe('the IPFS node for a tunnel-profile website', () => {
 
   it('serves the website from the node when the nodes may serve such a website, reading the node on loopback and nothing through the tunnel', async () => {
     const { host, spied } = await started({ tunnelSitesReadNodes: { nym: true } })
-    const page = tunnelGet(host.port)
+    const page = tunnelGet(host.routePorts.nym)
     await vi.waitFor(() => { expect(spied.posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
     host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
     expect(await page).toEqual({ status: 200, body: '<h1>fixture</h1>' })
@@ -260,7 +304,7 @@ describe('the IPFS node for a tunnel-profile website', () => {
 
   it('never asks the node for a website on a tunnel the nodes do not use, though they serve the other tunnel\'s', async () => {
     const { host, spied } = await started({ tunnelSitesReadNodes: { socks5: true } })
-    const answer = await tunnelGet(host.port, DOCUMENT)
+    const answer = await tunnelGet(host.routePorts.nym, DOCUMENT)
     expect(answer.status).toBe(502)
     expect(answer.body).toContain(IPFS_NOT_TUNNELLED.replaceAll('"', '&#34;'))
     expect(spied.posted).not.toContainEqual({ type: 'node-wanted', node: 'ipfs-node' })
@@ -269,7 +313,7 @@ describe('the IPFS node for a tunnel-profile website', () => {
 
   it('never asks the node, and reads no gateway, when the nodes run outside a tunnel they were asked to follow; it offers the gateways instead', async () => {
     const { host, spied } = await started({})
-    const answer = await tunnelGet(host.port, DOCUMENT)
+    const answer = await tunnelGet(host.routePorts.nym, DOCUMENT)
     expect(answer.status).toBe(502)
     expect(answer.body).toContain(IPFS_NOT_TUNNELLED.replaceAll('"', '&#34;'))
     expect(answer.body).toContain('the tunnel&#39;s exit address')
@@ -280,26 +324,26 @@ describe('the IPFS node for a tunnel-profile website', () => {
 
   it('reads the gateways through the tunnel, and only those, after the person\'s yes for this site', async () => {
     const { host, spied } = await started({})
-    const refused = await tunnelGet(host.port, DOCUMENT)
+    const refused = await tunnelGet(host.routePorts.nym, DOCUMENT)
     const href = /id="load-through-gateways" href="([^"]+)"/.exec(refused.body)?.[1]?.replaceAll('&#38;', '&') ?? ''
     const accepted = await new Promise<number>((resolve, reject) => {
-      request({ host: '127.0.0.1', port: host.port, path: href, servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'x-orivon-route': 'nym', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) }).on('error', reject).end()
+      request({ host: '127.0.0.1', port: host.routePorts.nym, path: href, servername: 'fixture.eth', rejectUnauthorized: false, headers: { host: 'fixture.eth', 'x-orivon-partition': 'https://fixture.eth', 'sec-fetch-mode': 'navigate', 'sec-fetch-user': '?1' } }, (res) => { res.resume(); res.on('end', () => { resolve(res.statusCode ?? 0) }) }).on('error', reject).end()
     })
     expect(accepted).toBe(303)
-    expect(await tunnelGet(host.port, DOCUMENT)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(await tunnelGet(host.routePorts.nym, DOCUMENT)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(spied.routed.length).toBeGreaterThan(0)
     expect(spied.direct).toEqual([])
   })
 
   it('follows a new load order in the tunnel\'s websites too: the node is no longer asked once its row is Off', async () => {
     const { host, spied } = await started({ tunnelSitesReadNodes: { nym: true } })
-    const page = tunnelGet(host.port)
+    const page = tunnelGet(host.routePorts.nym)
     await vi.waitFor(() => { expect(spied.posted).toContainEqual({ type: 'node-wanted', node: 'ipfs-node' }) })
     host.node({ type: 'node', node: 'ipfs-node', state: 'ready' })
     expect((await page).status).toBe(200)
     expect(spied.routed).toEqual([])
     host.loadOrder(withIpfsSource(DEFAULT_LOAD_ORDER, 'gateways'))
-    expect((await tunnelGet(host.port)).status).toBe(200)
+    expect((await tunnelGet(host.routePorts.nym)).status).toBe(200)
     expect(spied.routed.length).toBeGreaterThan(0)
   })
 
@@ -307,7 +351,7 @@ describe('the IPFS node for a tunnel-profile website', () => {
     const spied = deps()
     const host = await startHost(config(), spied)
     running.push(host)
-    expect(await get(host.port, 'fixture.eth', true)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
+    expect(await get(host, 'fixture.eth', true)).toEqual({ status: 200, body: '<h1>fixture</h1>' })
     expect(spied.direct).toEqual([])
   })
 })
@@ -325,7 +369,7 @@ describe('Swarm for a tunnel-profile website', () => {
   it('is refused with a plain sentence, for an address and for a name, and nothing is fetched', async () => {
     const { host, spied, cid } = await swarmHost()
     for (const name of [`${cid}.bzz.orivon`, 'swarm.eth']) {
-      const answer = await get(host.port, name, true)
+      const answer = await get(host, name, true)
       expect(answer.status).toBeGreaterThanOrEqual(400)
       expect(answer.body).toContain('cannot send its traffic through the tunnel')
     }
@@ -349,9 +393,9 @@ describe('the light client of a tunnel-profile website', () => {
     running.push(host)
     expect(starts.map((start) => start.route)).toEqual([undefined])
 
-    await get(host.port, 'unknown.eth', true)
+    await get(host, 'unknown.eth', true)
     expect(starts.map((start) => start.route)).toEqual([undefined, 'nym'])
-    await get(host.port, 'other.eth', true)
+    await get(host, 'other.eth', true)
     expect(starts).toHaveLength(2)
 
     const tunnelFetch = starts[1]?.fetch as HostDeps['fetch']
@@ -368,16 +412,16 @@ describe('the light client of a tunnel-profile website', () => {
     const record = (_config: LightClientConfig, _fetch: HostDeps['fetch'], _report: unknown, route?: ClientLane, pace?: { syncWaitMs: number, startAfterMs: number, rpcHedgeMs: number }): LightClient => { waits.push({ route, wait: pace?.syncWaitMs, startAfter: pace?.startAfterMs, hedge: pace?.rpcHedgeMs }); return lightClient() }
     const direct = await startHost(config({ lightClient: CONFIG }), deps({ startLightClient: record }))
     running.push(direct)
-    await get(direct.port, 'unknown.eth', true)
+    await get(direct, 'unknown.eth', true)
     expect(waits).toEqual([{ route: undefined, wait: DIRECT_PACE.syncWaitMs, startAfter: 0, hedge: DIRECT_PACE.rpcHedgeMs }, { route: 'nym', wait: TUNNEL_PACE.syncWaitMs, startAfter: 0, hedge: TUNNEL_PACE.rpcHedgeMs }])
     waits.length = 0
-    const through = await startHost(config({ lightClient: CONFIG, front: { port: 1, username: 'u', password: 'p' } }), deps({ startLightClient: record }))
+    const through = await startHost(config({ lightClient: CONFIG, front: { port: 1 } }), deps({ startLightClient: record }))
     running.push(through)
     expect(waits).toEqual([{ route: undefined, wait: TUNNEL_PACE.syncWaitMs, startAfter: TUNNEL_PACE.lightClientStartAfterMs, hedge: TUNNEL_PACE.rpcHedgeMs }])
   })
 
   describe('when the light client runs outside the tunnel', () => {
-    const FRONT = { port: 1, username: 'u', password: 'p' }
+    const FRONT = { port: 1 }
     const quiet = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'x') } } })
 
     it('leaves through the outside fetch while the whole browser is on the tunnel, never the front, and syncs at the direct pace', async () => {
@@ -402,8 +446,8 @@ describe('the light client of a tunnel-profile website', () => {
       const spied = deps({ startLightClient: (_config, _fetch, _report, route) => { routes.push(route); return quiet() } })
       const host = await startHost(config({ lightClient: CONFIG, ethereumOutside: true }), spied)
       running.push(host)
-      await get(host.port, 'unknown.eth', true)
-      await get(host.port, 'other.eth', true)
+      await get(host, 'unknown.eth', true)
+      await get(host, 'other.eth', true)
       expect(routes).toEqual([undefined])
     })
 
@@ -426,7 +470,7 @@ describe('the light client of a tunnel-profile website', () => {
       localEndpoints: ['http://192.168.1.20:8545/rpc/FAKE-KEY-0123456789', 'http://127.0.0.1:5052'],
       ownServers: { execution: true, consensus: true }
     }
-    const FRONT = { port: 1, username: 'u', password: 'p' }
+    const FRONT = { port: 1 }
     const quiet = (): LightClient => ({ status: () => ({ state: 'off' }), provider: { request: async () => { throw new ResolutionError('not-synced', 'x') } } })
     const local: string[] = []
     const localFetch = async (url: string): Promise<Response> => { local.push(url); return new Response('{}') }
@@ -442,7 +486,7 @@ describe('the light client of a tunnel-profile website', () => {
       const spied = deps({ localFetch, startLightClient: (_config, fetch, _report, route) => { starts.push({ route, fetch }); return quiet() } })
       const host = await startHost(config({ lightClient: OWN }), spied)
       running.push(host)
-      await get(host.port, 'unknown.eth', true)
+      await get(host, 'unknown.eth', true)
       const tunnelFetch = starts.find((start) => start.route === 'nym')?.fetch
       await asked(tunnelFetch)
       await tunnelFetch?.('https://rpc.example/v3/FAKE-KEY-0123456789', { method: 'POST', body: '{}' })
@@ -486,7 +530,7 @@ describe('the light client of a tunnel-profile website', () => {
       const starts = vi.fn(() => quiet())
       const host = await startHost(config({ lightClient: OWN }), deps({ startLightClient: starts }))
       running.push(host)
-      const page = await get(host.port, 'unknown.eth', false, '/', true)
+      const page = await get(host, 'unknown.eth', false, '/', true)
       expect(starts).not.toHaveBeenCalled()
       expect(page.body).toContain('cannot be used')
       expect(page.body).not.toContain('FAKE-KEY')
@@ -514,7 +558,7 @@ describe('the light client of a tunnel-profile website', () => {
       const { localEndpoints: _named, ...unnamed } = OWN
       const host = await startHost(config({ lightClient: unnamed }), deps({ localFetch, startLightClient: starts }))
       running.push(host)
-      await get(host.port, 'unknown.eth', false, '/', true)
+      await get(host, 'unknown.eth', false, '/', true)
       expect(starts).not.toHaveBeenCalled()
     })
   })
@@ -523,7 +567,7 @@ describe('the light client of a tunnel-profile website', () => {
     const starts = vi.fn(() => { throw new Error('unexpected') })
     const host = await startHost(config({ lightClient: undefined }), deps({ startLightClient: starts }))
     running.push(host)
-    await get(host.port, 'fixture.eth', false)
+    await get(host, 'fixture.eth', false)
     expect(starts).not.toHaveBeenCalled()
   })
 })

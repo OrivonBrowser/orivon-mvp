@@ -33,27 +33,36 @@ interface Answer {
   readonly error?: string
 }
 
-/** One request of the shared session, made from main: no page, no partition of an app, so only the network or the shell's own handler can answer. */
+/**
+ * One request of the shared session, made from main: no page, no partition of an app, so only the network or the shell's own handler can answer. It is a
+ * `net.request` that answers the name front's sign-in with the front's own secret: `Session.fetch` raises no `login` event, so a session whose script sends
+ * the name to the front would end it at the front's 407 until a page of that session had signed in.
+ */
 async function fetchShared (app: Running, url: string, init: { readonly method?: string, readonly range?: string } = {}): Promise<Answer> {
-  return await app.evaluate(async ({ session }, [address, method, range]) => {
-    const abort = new AbortController()
-    const timer = setTimeout(() => { abort.abort() }, 20_000)
-    try {
-      const headers: Record<string, string> = range === undefined ? {} : { range }
-      const response = await session.defaultSession.fetch(address as string, { method: method as string, headers, cache: 'no-store', signal: abort.signal })
-      return {
-        status: response.status,
-        type: response.headers.get('content-type'),
-        csp: response.headers.get('content-security-policy'),
-        range: response.headers.get('content-range'),
-        length: response.headers.get('content-length'),
-        text: await response.text()
-      }
-    } catch (error) {
-      return { error: String(error) }
-    } finally {
-      clearTimeout(timer)
-    }
+  return await app.evaluate(async ({ net, session }, [address, method, range]) => {
+    const front = (globalThis as { __orivonDevFrontEndpoints?: { name: () => { port: number, username: string, secret: string } | undefined } }).__orivonDevFrontEndpoints?.name()
+    return await new Promise<Answer>((resolve) => {
+      const request = net.request({ url: address as string, method: method as string, session: session.defaultSession, credentials: 'omit', useSessionCookies: false, redirect: 'follow' })
+      const timer = setTimeout(() => { request.abort(); resolve({ error: 'timed out' }) }, 20_000)
+      const end = (answer: Answer): void => { clearTimeout(timer); resolve(answer) }
+      request.setHeader('Cache-Control', 'no-cache')
+      if (range !== undefined) request.setHeader('Range', range as string)
+      request.on('login', (info, callback) => {
+        if (front !== undefined && info.isProxy && info.host === '127.0.0.1' && info.port === front.port) callback(front.username, front.secret)
+        else callback()
+      })
+      request.on('error', (error) => { end({ error: String(error) }) })
+      request.on('response', (response) => {
+        const chunks: Buffer[] = []
+        const header = (name: string): string | null => { const value = response.headers[name]; return value === undefined ? null : Array.isArray(value) ? value.join(', ') : value }
+        response.on('data', (chunk: Buffer) => { chunks.push(chunk) })
+        response.on('error', (error) => { end({ error: String(error) }) })
+        response.on('end', () => {
+          end({ status: response.statusCode, type: header('content-type'), csp: header('content-security-policy'), range: header('content-range'), length: header('content-length'), text: Buffer.concat(chunks).toString('utf8') })
+        })
+      })
+      request.end()
+    })
   }, [url, init.method ?? 'GET', init.range] as const)
 }
 

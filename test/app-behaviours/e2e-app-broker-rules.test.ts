@@ -16,6 +16,7 @@ import { appManifest, grantApp, pageCall, startAppServer, type AppServer } from 
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { nameFrontPort } from '../web3/system-proxy-support.js'
 
 let server: AppServer
 let echo: TcpServer
@@ -44,17 +45,15 @@ afterAll(async () => {
 
 interface Outcome { readonly ok: boolean, readonly code?: string, readonly platformCode?: string, readonly message?: string, readonly value?: unknown }
 
-it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-loopback] [app:tcp-connect-never-reaches-orivon-own-loopback-ports] [app:reserved-port-needs-exact-pattern] [app:concurrent-sockets-limit-holds] [app:second-listener-gets-eaddrinuse] [app:fs-quota-refuses-past-limit] [app:fs-confined-to-app-root] [app:file-handle-streams] [app:tls-self-signed-refused-unless-opted-out] the rules the broker applies to an app', async () => {
+it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-loopback] [app:tcp-connect-to-an-integration-name-fails-as-a-name-nobody-has] [app:tcp-connect-never-reaches-orivon-own-loopback-ports] [app:reserved-port-needs-exact-pattern] [app:concurrent-sockets-limit-holds] [app:second-listener-gets-eaddrinuse] [app:fs-quota-refuses-past-limit] [app:fs-confined-to-app-root] [app:file-handle-streams] [app:tls-self-signed-refused-unless-opted-out] the rules the broker applies to an app', async () => {
   const echoPort = await listen(echo)
   const busyPort = await listen(busy)
   const tlsPort = await listen(tls)
   // The suite's blackhole resolver maps `localhost` to nothing, and the self-signed certificate names it: without this the default dial below would fail on the name, not on the certificate.
   const { app, chrome } = await launchShell({ args: ['--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1, EXCLUDE localhost'] })
   try {
-    // The loopback port the .eth verifier listens on, which the resolver rules map every name to.
-    const rules = await app.evaluate(({ app: electron }) => electron.commandLine.getSwitchValue('host-resolver-rules'))
-    const ownPort = Number(/127\.0\.0\.1:(\d+)/.exec(rules)?.[1])
-    expect(Number.isInteger(ownPort), `the verifier port is in the resolver rules: ${rules}`).toBe(true)
+    // A loopback port Orivon listens on itself: the name front, which every name on the integration path is asked through.
+    const ownPort = await nameFrontPort(app)
     const manifest = appManifest('broker-rules', {
       net: { tcp: { connect: [`127.0.0.1:${String(echoPort)}`, `127.0.0.1:${String(ownPort)}`, '*:*'], listen: { local: [String(busyPort), '0'] } }, https: { connect: [`localhost:${String(tlsPort)}`] }, concurrentSockets: 2 },
       fs: { quotaBytes: 1024 }
@@ -121,6 +120,9 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
         out['wildcardLoopback'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports.busy })).close() }))
         // A loopback grant that names Orivon's own verifier port still does not reach it.
         out['ownPort'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '127.0.0.1', port: ports.own })).close() }))
+        // A name under a domain the integrations take, and one under a domain nobody holds: the call ends the same way for both, so it tells an app nothing of the person's integrations.
+        out['takenName'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: 'nobody-home.eth', port: 443 })).close() }))
+        out['nobodysName'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: 'nobody-home.nosuchtld', port: 443 })).close() }))
         // A reserved port is reached only by a pattern naming it.
         out['reserved'] = summary(await attempt(async () => { await (await orivon.net.connect({ host: '93.184.216.34', port: 6667 })).close() }))
 
@@ -206,7 +208,9 @@ it('[app:tcp-connect-to-granted-loopback-port] [app:wildcard-host-never-reaches-
       const show = (key: string): string => JSON.stringify(outcomes[key])
       check('[app:tcp-connect-to-granted-loopback-port] a connection to the exact loopback port the manifest names reaches it and the bytes come back', outcomes['exact']?.ok === true && outcomes['exact']?.value === 'round trip', show('exact'))
       check('[app:wildcard-host-never-reaches-loopback] a `*:*` grant does not reach a loopback port something is listening on: denied', codeOf(outcomes['wildcardLoopback']) === 'denied', show('wildcardLoopback'))
-      check('[app:tcp-connect-never-reaches-orivon-own-loopback-ports] a grant that names the port the .eth verifier listens on does not reach it: denied', codeOf(outcomes['ownPort']) === 'denied', show('ownPort'))
+      check('[app:tcp-connect-never-reaches-orivon-own-loopback-ports] a grant that names the port the name front listens on does not reach it: denied', codeOf(outcomes['ownPort']) === 'denied', show('ownPort'))
+      const sameBut = (o: Outcome | undefined, host: string): string => JSON.stringify({ ...o, message: o?.message?.replaceAll(host, 'HOST') })
+      check('[app:tcp-connect-to-an-integration-name-fails-as-a-name-nobody-has] a `*:*` grant that dials a `.eth` name is refused as a name that does not resolve, with the code, platform code and words a name under a domain nobody holds gets, and not for the system\'s proxy', codeOf(outcomes['takenName']) === 'unreachable/net::ERR_NAME_NOT_RESOLVED' && sameBut(outcomes['takenName'], 'nobody-home.eth') === sameBut(outcomes['nobodysName'], 'nobody-home.nosuchtld'), `${show('takenName')} ${show('nobodysName')}`)
       check('[app:reserved-port-needs-exact-pattern] a `*:*` grant does not reach a public address on a reserved port (6667): denied', codeOf(outcomes['reserved']) === 'denied', show('reserved'))
       check('[app:concurrent-sockets-limit-holds] with concurrentSockets 2, a third socket is refused: limit', codeOf(outcomes['third']) === 'limit', show('third'))
       check('[app:concurrent-sockets-limit-holds] and a socket opens again once one is closed', outcomes['afterClose']?.ok === true, show('afterClose'))

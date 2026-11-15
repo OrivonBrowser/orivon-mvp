@@ -7,6 +7,7 @@ import type { Server } from 'node:http'
 import type { ElectronApplication, Page } from 'playwright'
 import { originHash } from '../../src/broker/grants/origin-hash.js'
 import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { connectionIdOf } from '../../src/trust/score-provider.js'
 import { identityOfInstalled, integrationIdOf } from '../../src/trust/integration-subject.js'
 import { shoot } from '../support/auth-support.js'
 import { popoverShown, waitFor } from '../support/smoke-helpers.mjs'
@@ -18,21 +19,22 @@ export const FILES_KEPT_MS = 1_000
 /** How long the provider holds back a file it is told to: longer than the 3 s a page's trust waits for the providers. */
 export const HELD_BACK_MS = 4_500
 
-type Subject = 'website' | 'integration'
+type Subject = 'website' | 'integration' | 'connection'
 
 interface Verdict {
   readonly subject: Subject
   readonly id: string
   readonly name: string
   readonly level: number
+  readonly names?: readonly string[]
 }
 
 export interface TrustProvider {
   readonly address: string
   /** Every path the provider was asked for, in order. */
   readonly asked: string[]
-  /** From now on the provider says `id` is at `level`. */
-  readonly judge: (subject: Subject, id: string, name: string, level: number) => void
+  /** From now on the provider says `id` is at `level`; a website's verdict counts at the `names` it lists, and at the name its manifest binds when it lists none. */
+  readonly judge: (subject: Subject, id: string, name: string, level: number, names?: readonly string[]) => void
   /** From now on the provider says nothing of `id`. */
   readonly withdraw: (subject: Subject, id: string) => void
   /** The file that holds `id` is answered `HELD_BACK_MS` late, until it is released. */
@@ -56,7 +58,7 @@ export async function startTrustProvider (name: string): Promise<TrustProvider> 
         res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ standard: 'orivon-web3-score/1', name, bucketHexChars: 2 }))
         return
       }
-      const found = /^\/score\/(website|integration)\/([0-9a-f]{2})\.json$/.exec(path)
+      const found = /^\/score\/(website|integration|connection)\/([0-9a-f]{2})\.json$/.exec(path)
       const subject = found?.[1] as Subject | undefined
       const entries = subject === undefined ? [] : [...verdicts.values()].filter((verdict) => verdict.subject === subject && pathOf(verdict.subject, verdict.id) === path)
       if (subject === undefined || entries.length === 0) {
@@ -64,7 +66,7 @@ export async function startTrustProvider (name: string): Promise<TrustProvider> 
         return
       }
       res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({
-        standard: 'orivon-web3-score/1', subject, bucket: found?.[2], entries: entries.map(({ id, name: label, level }) => ({ id, name: label, evaluated: '2026-11-13', trustlessity: { level } }))
+        standard: 'orivon-web3-score/1', subject, bucket: found?.[2], entries: entries.map(({ id, name: label, level, names }) => ({ id, name: label, evaluated: '2026-11-13', trustlessity: { level }, ...(names === undefined ? {} : { names }) }))
       }))
     }
     if (held.has(path)) setTimeout(answer, HELD_BACK_MS)
@@ -73,7 +75,7 @@ export async function startTrustProvider (name: string): Promise<TrustProvider> 
   return {
     address: `http://127.0.0.1:${String(port)}/score`,
     asked,
-    judge: (subject, id, label, level) => { verdicts.set(`${subject}:${id}`, { subject, id, name: label, level }) },
+    judge: (subject, id, label, level, names) => { verdicts.set(`${subject}:${id}`, { subject, id, name: label, level, ...(names === undefined ? {} : { names }) }) },
     withdraw: (subject, id) => { verdicts.delete(`${subject}:${id}`) },
     holdBack: (subject, id) => { held.add(pathOf(subject, id)) },
     release: (subject, id) => { held.delete(pathOf(subject, id)) },
@@ -96,6 +98,12 @@ export function installedIntegrationId (userData: string, declarationId: string,
   if (record === undefined) return undefined
   const identity = identityOfInstalled({ type: record.type, declarationId, declarationHash: record.declarationHash, bundleHash: record.bundleHash, fileHash: undefined, codeless: false })
   return identity === undefined ? undefined : integrationIdOf(identity)
+}
+
+/** The identifier a provider files the installed integration `declarationId` under in its `connection` bucket, which is how an installed source or name resolver is rated: the bundle its install pinned, as the record holds it. */
+export function installedConnectionId (userData: string, declarationId: string): string | undefined {
+  const bundleHash = readStoredGrants(userData).find((grant) => grant.declarationId === declarationId)?.bundleHash
+  return bundleHash === undefined ? undefined : connectionIdOf(bundleHash)
 }
 
 /** What the Served by block of a site info page says, and the level its mark was drawn at (null for one that has none). */

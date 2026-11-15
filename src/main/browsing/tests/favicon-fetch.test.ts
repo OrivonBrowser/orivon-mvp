@@ -7,7 +7,20 @@ import { OWN_READ_HEADER } from '../../../loader/fetch/content-root.js'
 import { registerAppOrigin, retireAppOrigin } from '../../../loader/electron/app-partitions.js'
 import { ownReadToken } from '../../../loader/fetch/own-read.js'
 import { MAX_FAVICON_BYTES } from '../favicon-format.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { FAVICON_TIMEOUT_MS, faviconTimeoutMs, VERIFIED_FAVICON_TIMEOUT_MS } from '../favicon-timeout.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { setNameFrontAnswer } from '../../route/verifier-name-guard.js'
+import { setOwnReadDecider } from '../../route/own-read-decision.js'
+import { DEFAULT_SESSION, deciderOver } from '../../route/tests/own-read-decision.test-helpers.js'
+
+/** What a session's proxy question answers for a name that goes to the name front, which the guard accepts. */
+const FRONT = 'PROXY 127.0.0.1:41000'
+beforeEach(() => { setNameFrontAnswer(() => FRONT) })
+afterEach(() => { setNameFrontAnswer(undefined) })
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 beforeEach(() => { systemSettingsAre() })
 afterEach(() => { forgetSystemSettings() })
@@ -280,6 +293,18 @@ describe('faviconTimeoutMs', () => {
   })
 })
 
+describe('faviconTimeoutMs for a name of a top-level domain a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('gives the long budget to a host the chain answers with content, and the short one to a host it answered with an address', () => {
+    expect(faviconTimeoutMs('https://shop.ox/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(faviconTimeoutMs('https://shop.ox/favicon.ico')).toBe(VERIFIED_FAVICON_TIMEOUT_MS)
+    NAME_ROUTER.record('shop.ox', 'address', undefined)
+    expect(faviconTimeoutMs('https://shop.ox/favicon.ico')).toBe(FAVICON_TIMEOUT_MS)
+  })
+})
+
 describe('readCapped', () => {
   it('returns null for a null body', async () => {
     await expect(readCapped(null, 100)).resolves.toBeNull()
@@ -548,22 +573,30 @@ describe('the icon of a page the verifier serves', () => {
     expect(net.request).not.toHaveBeenCalled()
   })
 
-  it('is requested when the session sends the name to the verifier', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+  it('is requested when the session sends the name to the name front', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
     mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
     await expect(fetchUncached('https://page.eth/favicon.ico', PAGE)).resolves.not.toBeNull()
     expect(net.request).toHaveBeenCalledTimes(1)
   })
 
-  it('is read as the shell\'s own when the shell keeps no copy of the site, so it is the verifier that answers', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+  it('is read as the shell\'s own when the shell keeps no copy of the site and a front decided the name, so it is the verifier that answers', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    NAME_ROUTER.record('page.eth', 'content', undefined)
     mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
     await fetchUncached('https://page.eth/favicon.ico', PAGE)
     expect(requests[0]?.setHeader).toHaveBeenCalledWith(OWN_READ_HEADER, ownReadToken())
   })
 
+  it('carries no mark of the shell\'s own reads when no front has decided the name yet, since a third party may still answer it', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+    await fetchUncached('https://undecided.eth/favicon.ico', 'https://undecided.eth/')
+    expect(requests[0]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
+  })
+
   it('is left for the copy the shell keeps of the page\'s own site to answer, in the shared session as in a partition of its own', async () => {
-    resolveProxy.mockResolvedValue('DIRECT')
+    resolveProxy.mockResolvedValue(FRONT)
     registerAppOrigin(fakeAppSession(), 'https://kept.eth', async () => new Response('kept'))
     try {
       mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
@@ -571,6 +604,50 @@ describe('the icon of a page the verifier serves', () => {
       expect(requests[0]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
     } finally {
       retireAppOrigin(fakeAppSession(), 'https://kept.eth')
+    }
+  })
+})
+
+describe('the icon of a name of the verifier that no front has decided yet', () => {
+  const resolveProxy = vi.mocked(session.defaultSession.resolveProxy)
+  afterEach(() => { setOwnReadDecider(undefined) })
+
+  it('waits for the front of the session it is read in to decide the name, and then carries the secret, so the verifier does not hand the read to the shell\'s copy', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    const fronted = vi.fn(() => true)
+    const { decider, asked } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+    mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+    await fetchUncached('https://relaunched.eth/favicon.ico', 'https://relaunched.eth/')
+    expect(fronted).toHaveBeenCalledWith(DEFAULT_SESSION)
+    expect(asked).toEqual(['relaunched.eth'])
+    expect(requests[0]?.setHeader).toHaveBeenCalledWith(OWN_READ_HEADER, ownReadToken())
+  })
+
+  it.each([['address', 'sold.eth'], ['engine', 'sold-to-engine.eth']] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision, host) => {
+    resolveProxy.mockResolvedValue(FRONT)
+    const { decider, asked } = deciderOver(decision)
+    setOwnReadDecider(decider)
+    for (const file of ['one', 'two']) {
+      mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+      await fetchUncached(`https://${host}/${file}.ico`, `https://${host}/`)
+    }
+    expect(asked).toEqual([host])
+    expect(requests[0]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
+    expect(requests[1]?.setHeader).not.toHaveBeenCalledWith(OWN_READ_HEADER, expect.anything())
+  })
+
+  it('is not waited for when the copy the shell keeps of the page\'s own site answers it, which needs no secret', async () => {
+    resolveProxy.mockResolvedValue(FRONT)
+    const { decider, asked } = deciderOver('content')
+    setOwnReadDecider(decider)
+    registerAppOrigin(fakeAppSession(), 'https://kept-copy.eth', async () => new Response('kept'))
+    try {
+      mockRequestOnce((request) => { request.emit('response', respondOk(200, [PNG_BYTES])) })
+      await fetchUncached('https://kept-copy.eth/favicon.ico', 'https://kept-copy.eth/')
+      expect(asked).toEqual([])
+    } finally {
+      retireAppOrigin(fakeAppSession(), 'https://kept-copy.eth')
     }
   })
 })

@@ -20,6 +20,8 @@ import { ipfsProtocol, ipfsProtocolOf } from '../ipfs/protocol.js'
 import type { FeedIndexStore } from '../swarm/feed.js'
 import { swarmProtocol } from '../swarm/protocol.js'
 import { ethfsProtocol } from '../ethfs/protocol.js'
+import { NO_WEB3_READS, web3Row } from './web3-row.js'
+import type { Web3Reads } from './web3-row.js'
 import type { DataGatherer } from '../resolution/providers.js'
 import { dohAddressResolver, dohTxtResolver } from './doh.js'
 import { allowlisted, DEFAULT_CCIP_LIMITS, guardedCcipRequest } from './egress.js'
@@ -333,7 +335,8 @@ function withRecords (config: HostConfig, deps: HostDeps, protocol: Protocol, st
   return withGatherSources(named, gatherRows(config, stores.gather, stores.recordBytes))
 }
 
-export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post)): RunningProtocols {
+/** `web3`: what the Web3 row asks of the integration that serves `web3://` addresses, read each time a contract is opened. */
+export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: NodeLinks, controls: HostControls = { lookupService: config.ipfsNode?.lookupService !== false }, ethNodes: EthNodes = createEthNodes(config.ethProviders, deps.post), web3: () => Web3Reads = () => NO_WEB3_READS): RunningProtocols {
   const route = routeFor(config.front !== undefined)
   const ens = startEns(config, deps, route, ethNodes)
   const ipfsNode = nodes?.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS)
@@ -347,7 +350,7 @@ export function startProtocols (config: HostConfig, deps: HostDeps, nodes?: Node
   }
   const ipfs = startIpfs(config, deps, ipfsNode, controls, stores, route)
   return {
-    protocols: [withRecords(config, deps, ens.protocol, stores), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, ens.lightClient, route)],
+    protocols: [withGatherSources(withRecords(config, deps, ens.protocol, stores), [web3Row(web3)]), ipfs.protocol, startSwarm(config, deps, swarmNode, stores, route), startEthfs(ethNodes, ens.lightClient, route)],
     ens: ens.protocol,
     lightClient: ens.lightClient,
     eth: ens.eth,

@@ -1,5 +1,7 @@
 import { createServer } from 'node:net'
 import { SWARM_NODE_IDENTITY } from '../../protocols/swarm-node/protocol.js'
+import { TUNNEL_KINDS } from '../route/route-state.js'
+import type { TunnelKind } from '../route/route-state.js'
 
 let chosen: number | undefined
 
@@ -56,10 +58,34 @@ export function loopbackPort (): number {
 }
 
 const chosenNodePorts = new Map<string, number>()
+const chosenRoutePorts = new Map<TunnelKind, number>()
 
 /** Every port the verifier or a node holds: the one a new choice must not be. */
 function held (): Set<number> {
-  return new Set([loopbackPort(), ...chosenNodePorts.values()])
+  return new Set([loopbackPort(), ...chosenRoutePorts.values(), ...chosenNodePorts.values()])
+}
+
+/**
+ * A quiet free port for the verifier's listener of `tunnel`, never the own road's, another tunnel's or a node's, and the same for the run. A front on a tunnel splices a connection of
+ * its profile's page to this port and a front on none to `loopbackPort()`, so the verifier knows which route a request travels from the port it arrived on (README.md).
+ */
+export function routePort (tunnel: TunnelKind): number {
+  const known = chosenRoutePorts.get(tunnel)
+  if (known !== undefined) return known
+  const avoided = held()
+  const port = choosePort(Math.random, (candidate) => !avoided.has(candidate) && bindsNow(candidate), anyFreePort)
+  chosenRoutePorts.set(tunnel, port)
+  return port
+}
+
+/** The port a front on `tunnel` (undefined: on none, the own road's) splices a connection for a name the verifier serves to. */
+export function verifierPortFor (tunnel: TunnelKind | undefined): number {
+  return tunnel === undefined ? loopbackPort() : routePort(tunnel)
+}
+
+/** Every port the verifier listens on: the own road's and each tunnel's. */
+export function verifierPorts (): ReadonlySet<number> {
+  return new Set([loopbackPort(), ...TUNNEL_KINDS.map(routePort)])
 }
 
 /** A quiet free port for the API of the local node `name`, never the verifier's or another node's, and the same until `renewNodePort`. */

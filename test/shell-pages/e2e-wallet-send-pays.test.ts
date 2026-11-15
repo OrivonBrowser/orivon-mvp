@@ -105,11 +105,14 @@ async function reportOf (): Promise<{ text: string, sends: Record<string, number
   return { text, sends: shown.diagnostics.browser.walletSends, problems: shown.diagnostics.problems }
 }
 
-/** No line of the report or of the log names a name or an account of a send; the resolver is named by its own start-up lines, which no send wrote. */
+/**
+ * No line of the report or of the log names a name or an account of a send. The resolver's namespace alone is named by the report's name router (a top-level
+ * domain on the integration path, the built-in Chromium row of its group) and by its host's own lines, which no send wrote.
+ */
 function expectNoneNamed (text: string, secrets: readonly string[]): void {
   const hits = (secret: string): string[] => `${text}\n${mainOutput(app)}`.split('\n').filter((line) => line.toLowerCase().includes(secret.toLowerCase())).map((line) => line.trim().slice(0, 160))
   for (const secret of secrets) expect(hits(secret), secret).toEqual([])
-  expect(hits('fixturens').filter((line) => !/namespaces routed at launch|integration-host fixturens/.test(line)), 'fixturens').toEqual([])
+  expect(hits('fixturens').filter((line) => !/^"fixturens",?$|builtin:chromium-fixturens|integration-host fixturens/.test(line)), 'fixturens').toEqual([])
 }
 
 it('sends to a typed address: both sheets name the account, and the chain receives one transaction to it for the form\'s amount', async () => {

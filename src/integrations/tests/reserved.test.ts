@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest'
+import { parse } from 'tldts'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
+import { ISO_3166_CODES } from '../../protocols/iso-3166-codes.js'
 import { SCHEME } from '../../protocols/protocol.js'
 import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES } from '../../protocols/reserved-names.js'
-import { RESERVED_NAMESPACES, isReservedCode, isReservedNamespace, isReservedScheme } from '../reserved.js'
+import { RESERVED_NAMESPACES, isEngineFirstNamespace, isReservedCode, isReservedNamespace, isReservedScheme } from '../reserved.js'
 
 describe('the reserved namespaces', () => {
   it('list the special-use names and the address suffix', () => {
@@ -17,16 +19,27 @@ describe('the reserved namespaces', () => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 
-  it.each(['.com', '.org', '.xyz', '.dev', '.app', '.io', '.net'])('reserve %s, a top-level domain ICANN delegates', (namespace) => {
-    expect(isReservedNamespace(namespace)).toBe(true)
-  })
-
-  it.each(['.bl', '.mf', '.eh', '.bq', '.zz', '.xx', '.qq', '.BL'])('reserve %s, a two-letter label, which ICANN keeps for a country code whether or not it is delegated yet', (namespace) => {
-    expect(isReservedNamespace(namespace)).toBe(true)
-  })
-
-  it.each(['.a1', '.a-', '.x', '.fixturens'])('leave %s, which is not a two-letter label, to the other checks', (namespace) => {
+  it.each(['.com', '.org', '.xyz', '.dev', '.app', '.net'])('leave %s, a top-level domain ICANN delegates, to a resolver: it is installed below the engine row', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(false)
+    expect(isEngineFirstNamespace(namespace)).toBe(true)
+  })
+
+  it.each(['.uk', '.eu', '.bl', '.mf', '.eh', '.bq', '.aa', '.qm', '.qz', '.xk', '.xa', '.zz', '.BL', '.Uk'])('reserve %s, a two-letter label ISO 3166-1 assigns or reserves, whether or not ICANN delegates it yet', (namespace) => {
+    expect(isReservedNamespace(namespace)).toBe(true)
+  })
+
+  it.each(['.ox', '.OX', '.zy', '.vx', '.ww'])('leave %s, a two-letter label no country has, to a resolver', (namespace) => {
+    expect(isReservedNamespace(namespace)).toBe(false)
+  })
+
+  it('reserves a two-letter label exactly when the list of ISO 3166-1 codes holds it, whether or not ICANN delegates it', () => {
+    for (let first = 97; first <= 122; first += 1) {
+      for (let second = 97; second <= 122; second += 1) {
+        const label = String.fromCharCode(first, second)
+        expect(isReservedNamespace(`.${label}`), label).toBe(ISO_3166_CODES.has(label))
+        expect(isEngineFirstNamespace(`.${label}`), label).toBe(parse(`x.${label}`).isIcann === true)
+      }
+    }
   })
 
   it.each(['.eth', '.sol', '.bonk', '.crypto', '.bit', '.fixturens'])('leave %s to a resolver', (namespace) => {
@@ -35,6 +48,17 @@ describe('the reserved namespaces', () => {
 
   it.each(['', 'com', 'localhost', 'ipfs:', '.'])('do not read %j as a namespace', (text) => {
     expect(isReservedNamespace(text)).toBe(false)
+    expect(isEngineFirstNamespace(text)).toBe(false)
+  })
+})
+
+describe('the namespaces the internet\'s DNS answers', () => {
+  it.each(['*', '.com', '.org', '.dev', '.io', '.COM'])('include %s', (namespace) => {
+    expect(isEngineFirstNamespace(namespace)).toBe(true)
+  })
+
+  it.each(['.eth', '.orv', '.ox', '.sol', '.bonk', '.localhost'])('leave out %s, a name no delegated domain uses', (namespace) => {
+    expect(isEngineFirstNamespace(namespace)).toBe(false)
   })
 })
 

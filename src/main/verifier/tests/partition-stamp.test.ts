@@ -1,27 +1,36 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
-type Handler = (details: { url: string, resourceType: string, webContentsId?: number, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string> }>
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
+
+type Handler = (details: { url: string, resourceType: string, webContentsId?: number, frame?: { top: { url: string } } }, current: { requestHeaders: Record<string, string> }) => Promise<{ requestHeaders: Record<string, string>, cancel?: boolean }>
 interface Started { id?: number, resourceType: string, url: string, webContents?: object, fromCache?: boolean, responseHeaders?: Record<string, string[]>, initiatorOrigin?: string }
 type Received = (details: Started, current: { responseHeaders: Record<string, string[]>, cancel?: boolean }) => { responseHeaders: Record<string, string[]>, cancel?: boolean }
-const { captured } = vi.hoisted(() => ({ captured: { handler: undefined as Handler | undefined, started: undefined as ((details: Started) => void) | undefined, received: undefined as Received | undefined } }))
+const { captured } = vi.hoisted(() => ({ captured: { handler: undefined as Handler | undefined, started: undefined as ((details: Started) => void) | undefined, received: undefined as Received | undefined, receivedMatches: undefined as ((url: string) => boolean) | undefined, startedMatches: undefined as ((url: string) => boolean) | undefined } }))
 vi.mock('electron', () => ({ webContents: { fromId: () => undefined } }))
 vi.mock('../../sessions/web-request-owner.js', () => ({
   RUN_LAST: 0,
   webRequestOwnerFor: () => ({
     onBeforeSendHeaders: (_order: number, _filter: unknown, _matches: unknown, handler: Handler) => { captured.handler = handler },
-    onHeadersReceived: (_order: number, _filter: unknown, _matches: unknown, handler: Received) => { captured.received = handler },
+    onHeadersReceived: (_order: number, _filter: unknown, matches: (url: string) => boolean, handler: Received) => { captured.received = handler; captured.receivedMatches = matches },
     onCompleted: () => {},
-    onResponseStarted: (_filter: unknown, _matches: unknown, handler: (details: Started) => void) => { captured.started = handler }
+    onResponseStarted: (_filter: unknown, matches: (url: string) => boolean, handler: (details: Started) => void) => { captured.started = handler; captured.startedMatches = matches }
   })
 }))
 
 const { registerAppOrigin, retireAppOrigin } = await import('../../../loader/electron/app-partitions.js')
-const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard, targetsVerifiedHost } = await import('../partition-stamp.js')
+const { installPartitionStamp, installShellAnswerWatch, installWorkerScriptGuard, setDecisionGate, targetsVerifiedHost, verifiedHostFilter } = await import('../partition-stamp.js')
+const { createDecisionGate } = await import('../decision-gate.js')
+const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { guardWorkerScripts, releaseWorkerScripts } = await import('../../sessions/app-workers.js')
 const { beginSettling, forgetSettling, settleServedOrigin } = await import('../../sessions/worker-settle.js')
 const { takeMainFrameAnswer, forgetShellAnswered } = await import('../../sessions/shell-answered.js')
-const { PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+const { CONTENT_ROOT_HEADER, CROSS_CHECK_HEADER, EXPECT_LEAF_HEADER, LOAD_FROM_HEADER, NAVIGATION_HEADER, NAVIGATION_SECRET, OWN_READ_HEADER, PARTITION_HEADER, SHELL_ANSWERED_HEADER } = await import('../../../loader/fetch/content-root.js')
+/** The header a request once named its route with: nothing sets or reads it now. */
+const ROUTE_HEADER = 'x-orivon-route'
+const { HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER } = await import('../../../protocols/verifier-host/protocol.js')
 const { protocolScopes } = await import('../protocol-scopes-store.js')
 
 const HOST_ORIGIN = 'https://stamped.eth'
@@ -31,8 +40,15 @@ function fakeSession (): Session {
   return { protocol: { isProtocolHandled: (scheme: string) => handled.has(scheme), unhandle: (scheme: string) => { handled.delete(scheme) }, handle: (scheme: string) => { handled.add(scheme) } } } as unknown as Session
 }
 
+/** The session of a front that files its decisions on the host's own road. */
+const OWN_ROAD = (): { readonly route: undefined } => ({ route: undefined })
+
+/** The front of the host's own road decided the host `content` before any request on its connection reaches the stamp. */
+const decidedContent = (url: string): void => { NAME_ROUTER.record(new URL(url).hostname, 'content', undefined) }
+
 async function send (url: string, top: string | undefined, headers: Record<string, string>): Promise<Record<string, string>> {
-  installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }))
+  decidedContent(url)
+  installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
   const answered = await captured.handler?.({ url, resourceType: top === undefined ? 'mainFrame' : 'script', ...(top === undefined ? {} : { frame: { top: { url: top } } }) }, { requestHeaders: headers })
   return answered?.requestHeaders ?? {}
 }
@@ -77,7 +93,8 @@ describe('the scope of a scheme a site serves for the pages it opens', () => {
   const SCOPE = 'x-orivon-protocol-scope'
   const site = { origin: 'https://fixa.eth', declarationId: 'fix', name: 'Fixture protocol', scheme: 'fixproto', followsNames: false, site: 'fixa.eth' }
   const stamp = async (url: string, top: string | undefined, headers: Record<string, string>, webContentsId: number | undefined): Promise<Record<string, string>> => {
-    installPartitionStamp({} as Session, undefined, () => ({ crossCheck: false }))
+    decidedContent(url)
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), OWN_ROAD)
     const answered = await captured.handler?.({ url, resourceType: top === undefined ? 'mainFrame' : 'script', ...(webContentsId === undefined ? {} : { webContentsId }), ...(top === undefined ? {} : { frame: { top: { url: top } } }) }, { requestHeaders: headers })
     return answered?.requestHeaders ?? {}
   }
@@ -240,5 +257,240 @@ describe('the service worker scripts of a served origin', () => {
     guardWorkerScripts(HOST_ORIGIN)
     expect((await answer({ webContents: {} })).cancel).toBeUndefined()
     expect((await answer({ resourceType: 'xhr' })).cancel).toBeUndefined()
+  })
+})
+
+describe('the requests that are the verifier\'s, read from the table when each is made', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('lets every https request into the filter, since Electron fixes a filter when it is registered', () => {
+    expect(verifiedHostFilter()).toEqual({ urls: ['https://*/*'] })
+  })
+
+  it('catches a top-level domain added to the table after the filter was made, and lets an ordinary site and an engine-path name through', () => {
+    NAME_ROUTER.setGroups([{ key: '.com', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }, { key: '.orv', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.orv/')).toBe(false)
+    expect(targetsVerifiedHost('https://example.com/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.orv/')).toBe(true)
+    expect(targetsVerifiedHost('https://a.b.orv./')).toBe(true)
+    expect(targetsVerifiedHost('https://SHOP.ORV/')).toBe(true)
+    expect(targetsVerifiedHost('https://example.com/')).toBe(false)
+  })
+
+  it('never catches a request that is not https', () => {
+    NAME_ROUTER.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('http://shop.orv/')).toBe(false)
+    expect(targetsVerifiedHost('not a url')).toBe(false)
+  })
+})
+
+describe('a tunnel profile\'s page opening a host that only a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  async function sendOn (tunnel: 'nym' | 'socks5' | undefined, url: string, headers: Record<string, string>): Promise<Record<string, string>> {
+    installPartitionStamp({} as Session, () => ({ crossCheck: false }), () => ({ route: tunnel }))
+    const answered = await captured.handler?.({ url, resourceType: 'script', frame: { top: { url: 'https://shop.ox/' } } }, { requestHeaders: headers })
+    return answered?.requestHeaders ?? {}
+  }
+
+  it('puts no route on a request, decided host or not: a request\'s route is the one its connection arrived on, and a mark computed before the connection exists would be missing on the first request to a host', async () => {
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.ox/app.js')).toBe(true)
+    for (const tunnel of ['nym', 'socks5', undefined] as const) {
+      expect(ROUTE_HEADER in await sendOn(tunnel, 'https://shop.ox/app.js', {}), `${String(tunnel)}, undecided`).toBe(false)
+      NAME_ROUTER.record('shop.ox', 'content', tunnel)
+      expect(ROUTE_HEADER in await sendOn(tunnel, 'https://shop.ox/app.js', {}), `${String(tunnel)}, decided`).toBe(false)
+      NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    }
+  })
+
+  it('leaves a route header the page set where it is, unread by anything: the verifier takes its route from the connection', async () => {
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    NAME_ROUTER.record('shop.ox', 'content', 'nym')
+    expect(Object.entries(await sendOn('nym', 'https://shop.ox/app.js', { [ROUTE_HEADER]: 'socks5' }))).toContainEqual([ROUTE_HEADER, 'socks5'])
+  })
+
+  it('stamps nothing of a host on the engine path, so a profile\'s ordinary sites are not touched', async () => {
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'engine', id: 'engine', state: 'on' }] }])
+    expect(targetsVerifiedHost('https://shop.ox/app.js')).toBe(false)
+  })
+})
+
+describe('the verifier\'s marks on a request, which only a host the verifier serves is sent', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  /** Every header the shell reads or sets for the verifier, as a page or the loader could have put it on the request. */
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', [CONTENT_ROOT_HEADER]: 'bafy', [EXPECT_LEAF_HEADER]: 'sha256:00', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER, CONTENT_ROOT_HEADER, EXPECT_LEAF_HEADER]
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
+  const choice = { crossCheck: true, from: 'row', holdUnchecked: ['http'], holdsSiteData: true } as const
+
+  async function stamp (url: string, route: 'nym' | undefined, askedOn: 'nym' | undefined = route, headers: Record<string, string> = MARKED): Promise<Record<string, string>> {
+    installPartitionStamp({} as Session, () => choice, () => ({ route: askedOn }))
+    const answered = await captured.handler?.({ url, resourceType: 'script', frame: { top: { url: `${new URL(url).origin}/` } } }, { requestHeaders: headers })
+    return answered?.requestHeaders ?? {}
+  }
+
+  it.each(MARKS)('never sends %s to a server the chain answered with an address or the engine, and strips what the request carried', async (mark) => {
+    everyName()
+    for (const decision of ['address', 'engine'] as const) {
+      NAME_ROUTER.record('shop.example.com', decision, undefined)
+      const sent = await stamp('https://shop.example.com/app.js', undefined)
+      expect(mark in sent, `${decision}: ${mark}`).toBe(false)
+      expect(sent['accept']).toBe('*/*')
+    }
+  })
+
+  it('stamps nothing on a server of a `.eth` name that was answered with an address, which is a third party\'s too', async () => {
+    everyName()
+    NAME_ROUTER.record('vitalik.eth', 'address', undefined)
+    const sent = await stamp('https://vitalik.eth/', undefined)
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+  })
+
+  it('sends none to a name that no front has decided yet, since a third party may answer it', async () => {
+    everyName()
+    const sent = await stamp('https://shop.example.com/app.js', undefined)
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+  })
+
+  it('stamps a name the front decided content, whatever its domain: the partition, the choice and the navigation mark', async () => {
+    everyName()
+    NAME_ROUTER.record('shop.example.com', 'content', 'nym')
+    const sent = await stamp('https://shop.example.com/app.js', 'nym', 'nym', MARKED)
+    expect(sent[PARTITION_HEADER]).toBe('https://shop.example.com')
+    expect(sent[NAVIGATION_HEADER]).toBe('1')
+    expect(sent[LOAD_FROM_HEADER]).toBe('row')
+    expect(sent[CROSS_CHECK_HEADER]).toBe('1')
+  })
+
+  it('sends none to a `.eth` name no front has decided yet either: no domain is the verifier\'s before a front decides it', async () => {
+    everyName()
+    const sent = await stamp('https://vitalik.eth/', undefined)
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+  })
+
+  it('reads the decision under the route the session\'s front asks on, never the tunnel the profile has: another route\'s answer or the host\'s own road\'s is not this front\'s', async () => {
+    everyName()
+    NAME_ROUTER.record('shop.example.com', 'content', undefined)
+    NAME_ROUTER.record('shop.example.com', 'address', 'nym')
+    expect((await stamp('https://shop.example.com/app.js', undefined, undefined))[PARTITION_HEADER]).toBe('https://shop.example.com')
+    expect(PARTITION_HEADER in await stamp('https://shop.example.com/app.js', 'nym', 'nym')).toBe(false)
+    expect(PARTITION_HEADER in await stamp('https://shop.example.com/app.js', undefined, 'nym')).toBe(false)
+  })
+
+  it('reads none for a session whose front files none, so no name carries a mark there', async () => {
+    everyName()
+    NAME_ROUTER.record('shop.example.com', 'content', undefined)
+    installPartitionStamp({} as Session, () => choice, () => undefined)
+    const answered = await captured.handler?.({ url: 'https://shop.example.com/', resourceType: 'script' }, { requestHeaders: MARKED })
+    for (const mark of MARKS) expect(mark in (answered?.requestHeaders ?? {}), mark).toBe(false)
+  })
+})
+
+describe('the first request of a session for a name nobody has decided yet, which waits in the stamp for its front', () => {
+  const MARKED = { [PARTITION_HEADER]: 'https://evil.example', [NAVIGATION_HEADER]: NAVIGATION_SECRET, [LOAD_FROM_HEADER]: 'row', [CROSS_CHECK_HEADER]: '1', [HOLD_UNCHECKED_HEADER]: 'http', [SITE_DATA_HEADER]: '1', [OWN_READ_HEADER]: 'secret', accept: '*/*' }
+  const MARKS = [PARTITION_HEADER, NAVIGATION_HEADER, LOAD_FROM_HEADER, CROSS_CHECK_HEADER, HOLD_UNCHECKED_HEADER, SITE_DATA_HEADER, OWN_READ_HEADER]
+  const everyName = (): void => { NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }]) }
+  afterEach(() => { NAME_ROUTER.setGroups([]); setDecisionGate(undefined) })
+
+  /** A gate whose front decides `host` as `decision` when asked (none: the front says nothing), over a clock the waits advance, so a give-up takes no time. */
+  function gateOf (decision: 'content' | 'address' | undefined, refused = false): { asked: string[] } {
+    const asked: string[] = []
+    let at = 0
+    setDecisionGate(createDecisionGate({
+      connect: async (_session, host) => { asked.push(host); if (decision !== undefined) NAME_ROUTER.record(host, decision, undefined) },
+      refused: () => refused,
+      now: () => at,
+      sleep: async (ms) => { at += ms }
+    }))
+    return { asked }
+  }
+
+  async function first (url: string, options: { askRouteOf?: () => { readonly route: undefined } | undefined, choice?: { crossCheck: boolean, from?: string, holdUnchecked?: readonly ('https' | 'http' | 'node')[] }, top?: string } = {}): Promise<{ requestHeaders: Record<string, string>, cancel?: boolean }> {
+    installPartitionStamp({} as Session, () => options.choice ?? { crossCheck: true, from: 'row' }, 'askRouteOf' in options ? options.askRouteOf ?? (() => undefined) : OWN_ROAD)
+    const answered = await captured.handler?.({ url, resourceType: options.top === undefined ? 'mainFrame' : 'script', ...(options.top === undefined ? {} : { frame: { top: { url: options.top } } }) }, { requestHeaders: MARKED })
+    return answered ?? { requestHeaders: {} }
+  }
+
+  it('is stamped like any other once its front decided the name content: the partition, the choice and the navigation mark', async () => {
+    everyName()
+    const gate = gateOf('content')
+    const sent = (await first('https://shop.example.com/')).requestHeaders
+    expect(gate.asked).toEqual(['shop.example.com'])
+    expect(sent[PARTITION_HEADER]).toBe('https://shop.example.com')
+    expect(sent[NAVIGATION_HEADER]).toBe('1')
+    expect(sent[LOAD_FROM_HEADER]).toBe('row')
+    expect(sent[CROSS_CHECK_HEADER]).toBe('1')
+  })
+
+  it('has every mark stripped once its front decided the name an address, which is a third party\'s server', async () => {
+    everyName()
+    gateOf('address')
+    const sent = (await first('https://shop.example.com/')).requestHeaders
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+    expect(sent['accept']).toBe('*/*')
+  })
+
+  it('does not ask a front when the session\'s front files no decision: an app\'s or a temporary tab\'s session has none to wait for', async () => {
+    everyName()
+    const gate = gateOf('content')
+    const sent = (await first('https://shop.example.com/', { askRouteOf: () => undefined })).requestHeaders
+    expect(gate.asked).toEqual([])
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+  })
+
+  it.each(['https://shop.example.com./', 'https://sub..example.com/'])('does not ask a front for %s, whose spelling every front refuses', async (url) => {
+    everyName()
+    const gate = gateOf('content')
+    const sent = (await first(url)).requestHeaders
+    expect(gate.asked).toEqual([])
+    for (const mark of MARKS) expect(mark in sent, mark).toBe(false)
+  })
+
+  it('is cancelled when the wait ends with no decision and no refusal for a site the person holds back from a source nothing can check: it never goes out stripped, to be loaded from that source', async () => {
+    everyName()
+    gateOf(undefined)
+    const answered = await first('https://shop.example.com/', { choice: { crossCheck: false, holdUnchecked: ['https'] } })
+    expect(answered.cancel).toBe(true)
+  })
+
+  it('goes out stripped when the wait ends with no decision for a site that holds nothing back', async () => {
+    everyName()
+    gateOf(undefined)
+    const answered = await first('https://shop.example.com/', { choice: { crossCheck: false } })
+    expect(answered.cancel).toBeUndefined()
+    for (const mark of MARKS) expect(mark in answered.requestHeaders, mark).toBe(false)
+  })
+
+  it('goes out stripped, not cancelled, when a front noted a refusal, so Chromium\'s own connection meets it and the sheet says why', async () => {
+    everyName()
+    gateOf(undefined, true)
+    const answered = await first('https://shop.example.com/', { choice: { crossCheck: false, holdUnchecked: ['https'] } })
+    expect(answered.cancel).toBeUndefined()
+    for (const mark of MARKS) expect(mark in answered.requestHeaders, mark).toBe(false)
+  })
+
+  it('goes out stripped when the hold belongs to the page of another site: the stamp reads a choice only for a request of the site\'s own page', async () => {
+    everyName()
+    gateOf(undefined)
+    const answered = await first('https://shop.example.com/app.js', { choice: { crossCheck: false, holdUnchecked: ['https'] }, top: 'https://evil.example/' })
+    expect(answered.cancel).toBeUndefined()
+  })
+})
+
+describe('which responses the shell\'s answer mark and worker script guard read', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('are the names of the verifier alone, whatever a resolver above the engine does for an ordinary domain: the shell serves an app at no other, and a server the chain answered with an address could write the mark itself', () => {
+    NAME_ROUTER.setGroups([{ key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] }])
+    installShellAnswerWatch({} as Session)
+    const watched = [captured.receivedMatches, captured.startedMatches]
+    installWorkerScriptGuard({} as Session)
+    for (const matches of [...watched, captured.receivedMatches]) {
+      for (const url of ['https://app.example.com/', 'https://shop.example.org/sw.js', 'http://vitalik.eth/']) expect(matches?.(url), url).toBe(false)
+      for (const url of ['https://vitalik.eth/', 'https://sub.vitalik.eth/sw.js', 'https://bafy.ipfs.orivon/']) expect(matches?.(url), url).toBe(true)
+    }
   })
 })

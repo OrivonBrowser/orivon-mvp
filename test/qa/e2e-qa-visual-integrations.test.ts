@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { askHeldNameAgain, chipReads } from '../support/integration-chip-support.js'
 import { loadingColumnMasks } from '../support/loading-screen-masks.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { answerQuestion, askDevQuestion, devQuestionResults, noNativeDialogs, panelFits, readQuestion, readSwitches, stubNativeDialogs, switchRow, waitDoubleNote, waitQuestion } from '../support/question-support.js'
@@ -505,10 +506,7 @@ for (const scheme of SCHEMES) {
         check('the verifier host is listening', listening)
         await visit(app, chrome, `${server.origin}/`)
         await clickAddressBarRetrying(chrome, 'https://slow.eth/')
-        const shown = await waitFor(async () => await chrome.evaluate(() => {
-          const button = document.querySelector<HTMLButtonElement>('#integration-chip button')
-          return button !== null && !button.hidden && document.querySelector('#integration-chip .integration-chip-text')?.textContent === 'Asking your Ethereum node...'
-        }), 8_000)
+        const shown = await chipReads(chrome)
         check('the chip reads "Asking your Ethereum node..." after half a second', shown)
         const live = await chrome.evaluate(() => {
           const region = document.getElementById('integration-chip')
@@ -526,6 +524,7 @@ for (const scheme of SCHEMES) {
           ignore: [FIXTURE_ADDRESS, TAB_ICON, ...await loadingColumnMasks(app)]
         })
         // A narrower window: the words are cut short, then the chip is the ring alone, and at the floor it takes the level mark's place.
+        await askHeldNameAgain(chrome, 'https://slow.eth/', check)
         await prepareWindow(app, { width: 700, height: 500 })
         checkState(check, await captureState(app, `toolbar-integration-chip-mid-${scheme}`, {
           expected: 'At 700 by 500 the toolbar is one row and the address pill still shows its address at the start: the shield, the key and the address text, which is cut short. At the right end of the pill, before the orange "Web2" mark and the tunnel button, the chip is there with its ring and its words cut short with an ellipsis ("Asking your..."), level with the mark, which follows it, with nothing overlapping, cut or pushed out of the pill. The loading screen stays centred in the page area, whole, with its title, address, ruler of three marks, step line with its count, dim line and bar.',
@@ -533,6 +532,7 @@ for (const scheme of SCHEMES) {
           audit: { pages: [chrome] },
           ignore: [FIXTURE_ADDRESS, TAB_ICON, ...await loadingColumnMasks(app)]
         }))
+        await askHeldNameAgain(chrome, 'https://slow.eth/', check)
         await prepareWindow(app, { width: 500, height: 400 })
         checkState(check, await captureState(app, `toolbar-integration-chip-narrow-${scheme}`, {
           expected: 'At 500 by 400, the least room a window has, the toolbar is still one row. In the address pill the shield and the key come first, and at its right end the "Web2" mark is gone: the chip, a small rounded plate holding only its ring (held still), stands in its place before the tunnel button, with no words drawn. The pill holds everything inside its border, and the tunnel button, the Extensions button, the side-panel button and the menu button follow it without one covering another. The loading screen is centred in the page area with its title, address, ruler of three marks, step line with its count, dim line and bar all whole.',

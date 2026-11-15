@@ -1,5 +1,9 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { FaviconTarget } from '../favicon.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 // fetchFaviconDataUrlCached dynamically imports 'electron' for net.request (see
 // favicon-fetch.ts's file header for why net.request, not net.fetch) -- mocked

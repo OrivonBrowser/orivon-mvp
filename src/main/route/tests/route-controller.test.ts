@@ -583,18 +583,17 @@ describe('a temporary routed session', () => {
 
 describe('a website\'s session of its own', () => {
   const SITE = 'https://news.example'
-  const VERIFIED = '*.eth;*.orivon'
 
-  it('is pointed at the website\'s front, with this machine and the verifier\'s names reaching it without the proxy, and no direct fallback', async () => {
+  it('is pointed at the website\'s front, with this machine alone reaching its sites without the proxy, no name of the verifier among them, and no direct fallback', async () => {
     const { hub, controller, sessionFor, store } = setup({ isApp: () => false })
     store.setEntry(SITE, 'socks5')
     const session = sessionFor('site')
 
-    await controller.prepareSite(SITE, session, VERIFIED)
+    await controller.prepareSite(SITE, session)
 
     const front = await hub.front(SITE)
     expect(session.proxies).toEqual([`fixed_servers:http://127.0.0.1:${String(front.port)}`])
-    expect(session.bypass[0]).toBe(`<-loopback>;localhost;*.localhost;127.0.0.1/8;[::1];${VERIFIED}`)
+    expect(session.bypass[0]).toBe('<-loopback>;localhost;*.localhost;127.0.0.1/8;[::1]')
     expect(session.proxies.join()).not.toMatch(/direct/)
   })
 
@@ -602,7 +601,7 @@ describe('a website\'s session of its own', () => {
     const { controller, sessionFor, store, created, page } = setup({ isApp: () => false })
     store.setEntry(SITE, 'socks5')
     const session = sessionFor('site')
-    await controller.prepareSite(SITE, session, VERIFIED)
+    await controller.prepareSite(SITE, session)
 
     const one = page(session)
     created(one)
@@ -613,7 +612,7 @@ describe('a website\'s session of its own', () => {
   it('makes no embed session and reloads no page when the website is switched, because its tab moves instead', async () => {
     const { controller, sessionFor, store, page, requested, reloaded, dropped } = setup({ isApp: () => false })
     const session = sessionFor('site')
-    await controller.prepareSite(SITE, session, VERIFIED)
+    await controller.prepareSite(SITE, session)
     page(session)
 
     store.setEntry(SITE, 'socks5')
@@ -629,7 +628,7 @@ describe('a website\'s session of its own', () => {
     const { controller, sessionFor, store } = setup({ isApp: () => false })
     store.setEntry(SITE, 'socks5')
     const session = sessionFor('site')
-    await controller.prepareSite(SITE, session, VERIFIED)
+    await controller.prepareSite(SITE, session)
 
     store.setEntry(SITE, undefined)
     await controller.settled()
@@ -674,7 +673,6 @@ describe('the shared identity, while the whole browser is on the tunnel', () => 
         setAppProxy: async (config) => { appProxies.push(`${config.mode ?? ''}:${config.proxyRules ?? ''}:${config.proxyBypassRules ?? ''}`) },
         ownProxy: (session) => ownProxy.has(session),
         followsSystem: (session) => systemSessions.has(session),
-        sharedBypass: () => '*.eth;*.eth.',
         defaultSession: () => defaultRef as FakeSession
       }
     })
@@ -683,7 +681,7 @@ describe('the shared identity, while the whole browser is on the tunnel', () => 
     return { ...world, defaultSession }
   }
 
-  it('stops a session at once when it is made, and points it at the shared front, with the names the verifier answers for left out of the proxy', async () => {
+  it('stops a session at once when it is made, and points it at the shared front, with no name left out of the proxy but this machine\'s own', async () => {
     const { controller, hub, sessionFor, defaultSession } = shared(true)
     const made = sessionFor('somewhere')
     controller.adopt(made)
@@ -691,7 +689,7 @@ describe('the shared identity, while the whole browser is on the tunnel', () => 
     await controller.settled()
     const front = await hub.front('orivon-shared-tunnel')
     expect(made.proxies).toEqual(['fixed_servers:http://127.0.0.1:9', `fixed_servers:http://127.0.0.1:${String(front.port)}`])
-    expect(made.bypass[1]).toContain('*.eth;*.eth.')
+    expect(made.bypass[1]).toBe('<-loopback>;localhost;*.localhost;127.0.0.1/8;[::1]')
     expect(defaultSession.proxies).toEqual([])
   })
 

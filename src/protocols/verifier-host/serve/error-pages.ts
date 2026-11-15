@@ -100,6 +100,7 @@ function offerWords (offer: SourceOffer, words: RowWords | undefined): string {
     return `${server} can serve this site instead${plain}. Orivon cannot check what a server sends, so it asks first. Nothing has been sent to the server.`
   }
   if (words === undefined) return 'Another source can serve this site instead, so Orivon asks first.'
+  if (offer.row === 'web3') return `${words.source} can load this site instead. The integration that serves web3:// addresses would read the contract, and the Ethereum nodes you use see which contract you open, so Orivon asks first. Nothing has been asked of it yet.`
   if (offer.row === 'ethfs') return `${words.source} can load this site instead. It would ask the Ethereum nodes you use for the file, and they see which file you open, so Orivon asks first. Nothing has been asked of them yet.`
   return `${words.source} can load this site instead. It would ask the ${words.badge} network's peers for it, so Orivon asks first. Nothing has been asked of it yet.`
 }

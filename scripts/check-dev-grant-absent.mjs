@@ -45,9 +45,10 @@ export const DEV_MARKERS = [
   '__orivonDevIntegrationHosting', 'ORIVON_TEST_REVOCATIONS_URL', 'ORIVON_TEST_UPDATE_RELEASE', '__orivonDevUpdateCheckNow', '__orivonDevComponent', '__orivonDevCatalogue',
   '__orivonDevThirdPartyTunnel', '__orivonDevIntegrations', '__orivonDevTabTunnel', '__orivonDevAskConfirmation', 'ORIVON_TEST_INTEGRATION_IDLE_MS', 'ORIVON_TEST_ESPLORA_URL', 'ORIVON_TEST_THORNODE_URL', 'ORIVON_TEST_BOLTZ_URL',
   '__orivonDevWebauthnProbe', '__orivonDevWebauthnShim', 'ORIVON_DEV_WEBAUTHN_PROBE', 'orivon-dev:webauthn-probe',
-  '__orivonDevWallet', 'ORIVON_TEST_WALLET_MNEMONIC', '__orivonDevPayments', 'ORIVON_TEST_PAYMENTS_POLL_MS', 'ORIVON_TEST_KNOWN_NAMESPACES', '__orivonDevModels', '__orivonDevClaudeCode', 'ORIVON_TEST_CLAUDE_CODE', '__orivonDevWebFetch', '__orivonDevPublishGate', '__orivonDevAnnouncer', '__orivonDevNameChanges', '__orivonDevSwarmPublisher',
+  '__orivonDevWallet', 'ORIVON_TEST_WALLET_MNEMONIC', '__orivonDevPayments', 'ORIVON_TEST_PAYMENTS_POLL_MS', '__orivonDevModels', '__orivonDevClaudeCode', 'ORIVON_TEST_CLAUDE_CODE', '__orivonDevWebFetch', '__orivonDevPublishGate', '__orivonDevAnnouncer', '__orivonDevNameChanges', '__orivonDevSwarmPublisher',
   '__orivonDevNetworkService', 'ORIVON_TEST_NETWORK_SERVICE_REAPPLY_DELAY_MS', 'ORIVON_TEST_NETWORK_SERVICE_HOLD_BOUND_MS',
-  'ORIVON_TEST_NAME_RELAY_DOH_URL', 'ORIVON_TEST_SYSTEM_LINK_APPS'
+  'ORIVON_TEST_NAME_RELAY_DOH_URL', '__orivonDevProxySetDelayMs', '__orivonDevBridgePrimingDelayMs', 'ORIVON_TEST_NAME_FRONT_LOOPBACK', 'ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT', '__orivonDevFrontEndpoints', 'ORIVON_TEST_SYSTEM_LINK_APPS',
+  '__orivonDevNameRouterProbe', 'ORIVON_TEST_NAME_ROUTER_FEED_DELAY_MS', 'ORIVON_TEST_NAME_ROUTER_PROBE_HOST', 'ORIVON_TEST_NAME_ROUTER_PROBE_CHILD'
 ]
 
 /** Retained as the single-marker name earlier callers import. */

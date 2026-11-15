@@ -1,0 +1,108 @@
+// Feeds the name router (`../../protocols/name-router.ts`) from the registry of integrations: the rows of type `name-resolution`, grouped by
+// namespace and in the person's order, built-in rows among them as any row, and the engine row of each group as the row of the other kind. The router is the one place
+// that says which path a host takes.
+
+import type { Principal } from '../../broker/policy/principal.js'
+import { isEngineRow } from '../../integrations/registry-model.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
+import { NAME_ROUTER } from '../../protocols/name-router.js'
+import type { NameGroup, NameRouter, NameRow, NameRowState } from '../../protocols/name-router.js'
+import { routableResolverRow } from '../integrations/registry-store.js'
+import type { ClaimSource } from './claim-source.js'
+import { mayAnswerAddress } from './name-row-code.js'
+import { claimAddressesFrom } from './scheme-claims.js'
+import type { RevocationOf } from '../integrations/registry-store.js'
+
+/** What the feed reads of the registry. */
+export interface NameRouterSource {
+  readonly entries: () => readonly IntegrationEntry[]
+  readonly revocationOf: RevocationOf
+  /** The integrations that wait for the person to accept their publisher: the registry reads their rows as off, which would hide that they end the chain. */
+  readonly grants: { readonly stopped: () => ReadonlySet<Principal> }
+  readonly onChange: (listener: () => void) => () => void
+}
+
+/** Why the router leaves the row out, or undefined when it takes part. A row is judged by `routableResolverRow`, a built-in's by its namespace alone. */
+function refusalOf (entry: IntegrationEntry): string | undefined {
+  const verdict = routableResolverRow(entry, () => undefined)
+  return verdict.routable ? undefined : verdict.why ?? 'it is not a name resolver'
+}
+
+/**
+ * How a row takes part: revoked and stopped rows end the chain on a page of their own, an off row is skipped, and an asking row is asked like one
+ * that is on. A row both off and stopped reads as stopped, so that a name never falls through an integration the person has not accepted.
+ */
+function stateOf (entry: IntegrationEntry, source: NameRouterSource): NameRowState {
+  if (source.revocationOf(entry) !== undefined) return 'revoked'
+  if (entry.principal !== undefined && source.grants.stopped().has(entry.principal)) return 'stopped'
+  return entry.state === 'off' ? 'off' : 'on'
+}
+
+/** Whether the row is known to be unable to answer with an address; a row that cannot be read for it is not, so an address answer is attributed to it rather than to no one. */
+function cannotAnswerAddress (entry: IntegrationEntry): boolean {
+  try {
+    return !mayAnswerAddress(entry)
+  } catch {
+    return false
+  }
+}
+
+const idOf = (entry: IntegrationEntry): unknown => {
+  try {
+    return entry.id
+  } catch {
+    return 'an unreadable row'
+  }
+}
+
+/**
+ * The groups of the name resolvers in `source`. A row the router cannot take, or that cannot be read, is left out and said once in `log`
+ * (`told` remembers what was said, so a registry that changes often does not repeat a line); it never keeps the others from the router.
+ */
+export function nameGroupsOf (source: NameRouterSource, told: Set<string>, log: (message: string) => void): NameGroup[] {
+  const said = (id: unknown, why: string): void => {
+    const line = `[name-router] the row ${String(id)} is left out of the table: ${why}`
+    if (told.has(line)) return
+    told.add(line)
+    log(line)
+  }
+  const keyed = new Map<string, Array<{ readonly order: number, readonly row: NameRow }>>()
+  for (const entry of source.entries()) {
+    try {
+      if (entry.type !== 'name-resolution') continue
+      const refused = refusalOf(entry)
+      if (refused !== undefined) {
+        said(entry.id, refused)
+        continue
+      }
+      const rows = keyed.get(entry.key) ?? []
+      const engine = isEngineRow(entry)
+      rows.push({ order: entry.order, row: { kind: engine ? 'engine' : 'integration', id: entry.id, state: stateOf(entry, source), ...(engine || !cannotAnswerAddress(entry) ? {} : { noAddress: true as const }) } })
+      keyed.set(entry.key, rows)
+    } catch (error) {
+      said(idOf(entry), `it could not be read (${error instanceof Error ? error.message : String(error)})`)
+    }
+  }
+  return [...keyed].map(([key, rows]) => ({ key, rows: rows.sort((a, b) => a.order - b.order).map(({ row }) => row) }))
+}
+
+/** Feeds `router` now and at every change of the registry. Returns how to stop. */
+export function followNameRouter (source: NameRouterSource, router: Pick<NameRouter, 'setGroups'>, log: (message: string) => void): () => void {
+  const told = new Set<string>()
+  const feed = (): void => { router.setGroups(nameGroupsOf(source, told, log)) }
+  feed()
+  return source.onChange(feed)
+}
+
+/** The registry of integrations exists: the browser's name router follows it from now on, and a bug report reads the router's table. */
+export function feedNameRouterFrom (source: NameRouterSource): void {
+  setNameRouterReader(() => NAME_ROUTER.snapshot())
+  followNameRouter(source, NAME_ROUTER, (message) => { console.warn(message) })
+}
+
+/** The one call main makes for names and schemes: the registry feeds the namespaces and the address schemes the verifier claims, and the live router. */
+export function followNamesFrom (source: ClaimSource & NameRouterSource): void {
+  claimAddressesFrom(source)
+  feedNameRouterFrom(source)
+}

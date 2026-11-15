@@ -12,7 +12,6 @@ import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
 import { CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
 import { createTurns } from '../turns.js'
-import { LATER, RESTART_NOW } from '../restart-offer.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
@@ -278,68 +277,24 @@ describe('the offering site\'s bundle', () => {
   })
 })
 
-describe('adding a name resolver for a namespace that is not routed yet', () => {
+describe('adding a name resolver', () => {
   const resolver = { type: 'name-resolution', id: 'sol', name: 'Sol names', namespaces: ['.sol'], entry: 'resolver.html' } as const
   const files = { 'resolver.html': '<!doctype html><title>resolver</title>' }
 
-  /** A runner over the rig's own state whose restart question is answered with `answer`. */
-  function withRestart (made: Rig, answer: number, routed: (namespace: string) => boolean = () => false) {
-    const restart = vi.fn()
-    const ask: typeof made.deps.ask = async (caller, spec, signal) => spec.buttons[0] === 'Later' ? pressed(answer) : await made.deps.ask(caller, spec, signal)
-    return { restart, runner: createInstallRunner({ ...made.deps, ask, invokeFor: conformanceStandIn(made.registry.view), restartOffer: { routed, restart } }) }
-  }
-
-  it('adds it, then offers a restart, and restarts when Restart now is pressed', async () => {
-    const made = rig({ site: { integrations: [resolver], files } })
-    const { restart, runner } = withRestart(made, RESTART_NOW)
-    const result = await runner.install({ hintedUrl: ORIGIN })
-    expect(result).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#sol`], restartFor: ['.sol'] })
-    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toMatchObject([{ id: `${ORIGIN}#sol`, key: '.sol', type: 'name-resolution' }])
-    expect(restart).toHaveBeenCalledTimes(1)
-  })
-
-  it('keeps what was added when the person says Later, and restarts nothing', async () => {
-    const made = rig({ site: { integrations: [resolver], files } })
-    const { restart, runner } = withRestart(made, LATER)
-    expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', restartFor: ['.sol'] })
-    expect(made.integrations.entries().some((entry) => entry.id === `${ORIGIN}#sol`)).toBe(true)
-    expect(restart).not.toHaveBeenCalled()
-  })
-
-  it('offers nothing for a namespace this run routes already, nor for an integration of another type, nor when it is cancelled', async () => {
-    const routed = rig({ site: { integrations: [{ ...resolver, namespaces: ['.eth'] }], files } })
-    const first = withRestart(routed, RESTART_NOW, (namespace) => namespace === '.eth')
-    expect(await first.runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'installed', ids: [`${ORIGIN}#sol`], bundleHash: expect.any(String) })
-    expect(routed.asked).toHaveLength(1)
-    const score = rig({ site: { integrations: [scoreDeclaration()] } })
-    expect(await withRestart(score, RESTART_NOW).runner.install({ hintedUrl: ORIGIN })).not.toHaveProperty('restartFor')
-    const cancelled = rig({ site: { integrations: [resolver], files } })
-    cancelled.script.press = CANCEL
-    const last = withRestart(cancelled, RESTART_NOW)
-    expect(await last.runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'cancelled' })
-    expect(last.restart).not.toHaveBeenCalled()
-  })
-
-  it('lets a removal on the same turns run while the restart question is still open', async () => {
-    const made = rig({ site: { integrations: [resolver], files } })
-    let open: (() => void) | undefined
-    const asked: Promise<void> = new Promise((resolve) => { open = resolve })
-    const ask: typeof made.deps.ask = async (caller, spec, signal) => {
-      if (spec.buttons[0] !== 'Later') return await made.deps.ask(caller, spec, signal)
-      open?.()
-      return await new Promise<never>(() => {})
-    }
-    const turns = createTurns()
-    const runner = createInstallRunner({ ...made.deps, ask, invokeFor: conformanceStandIn(made.registry.view), restartOffer: { routed: () => false, restart: vi.fn() } }, turns)
-    void runner.install({ hintedUrl: ORIGIN })
-    await asked
-    expect(await turns(async () => 'ran')).toBe('ran')
-  })
-
-  it('offers nothing in a build that cannot restart', async () => {
-    const made = rig({ site: { integrations: [resolver], files } })
+  it.each([['.sol'], ['.eth'], ['.com'], ['*']])('adds it for %s after the one question, and no question about a restart follows', async (namespace) => {
+    const made = rig({ site: { integrations: [{ ...resolver, namespaces: [namespace] }], files } })
     const runner = createInstallRunner({ ...made.deps, invokeFor: conformanceStandIn(made.registry.view) })
-    expect(await runner.install({ hintedUrl: ORIGIN })).not.toHaveProperty('restartFor')
+    expect(await runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'installed', ids: [`${ORIGIN}#sol`], bundleHash: expect.any(String) })
+    expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toMatchObject([{ id: `${ORIGIN}#sol`, key: namespace, type: 'name-resolution' }])
+    expect(made.asked).toHaveLength(1)
+    expect(made.asked.map((spec) => `${spec.title ?? ''} ${spec.message ?? ''}`).join(' ')).not.toMatch(/restart/i)
+  })
+
+  it('adds nothing and asks nothing more when the person cancels', async () => {
+    const made = rig({ site: { integrations: [resolver], files } })
+    made.script.press = CANCEL
+    const runner = createInstallRunner({ ...made.deps, invokeFor: conformanceStandIn(made.registry.view) })
+    expect(await runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'cancelled' })
     expect(made.asked).toHaveLength(1)
   })
 })
@@ -406,6 +361,20 @@ describe('the question about replacing the AI agent', () => {
     expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed', ids: [`${ORIGIN}#helper`] })
     expect(replaceOffer).toHaveBeenCalledOnce()
     expect(replaceOffer.mock.calls[0]?.[0]).toEqual([{ id: `${ORIGIN}#helper`, key: 'ai-agent' }])
+  })
+
+  it('is asked outside the install\'s turn, so a removal on the same turns runs while it is open', async () => {
+    const made = rig({ site: { integrations: [agent], files } })
+    let open: (() => void) | undefined
+    const asked: Promise<void> = new Promise((resolve) => { open = resolve })
+    const replaceOffer = async (): Promise<void> => {
+      open?.()
+      return await new Promise<never>(() => {})
+    }
+    const turns = createTurns()
+    void createInstallRunner({ ...made.deps, replaceOffer }, turns).install({ hintedUrl: ORIGIN })
+    await asked
+    expect(await turns(async () => 'ran')).toBe('ran')
   })
 
   it('adds the first AI agent as the one in use and any other beside it idle', async () => {

@@ -45,7 +45,7 @@ import type { LibrarySource } from '../serve/library-route.js'
 import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
-import { reachHeld, reachRouteOf } from './reach-route.js'
+import { reachIntegrationHost, reachIntegrationOf, reachRouteOf } from './reach-route.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
 import type { ReachSlotPool } from '../reach/slots.js'
@@ -208,9 +208,9 @@ export async function liveCspHeaderFor (broker: Broker, origin: string, options:
   return cspHeaderValue(await grantedConnectPatternsFor(broker, origin), await secureHeaderPatternsFor(broker, origin), { ...options, ownListenerMedia, appFiles })
 }
 
-/** The dial of `origin`'s third-party reach: through its route when it has one, and never to a host main holds back (`setReachHold`). */
+/** The dial of `origin`'s third-party reach: through its route when it has one, and a host on the integration path only through the opener of its route. */
 function reachDialFor (origin: string): ReachDial {
-  return nodeReachDial({ routeProvider: reachRouteOf(origin), held: reachHeld })
+  return nodeReachDial({ routeProvider: reachRouteOf(origin), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin) })
 }
 
 /**
@@ -230,7 +230,8 @@ function reachDialFor (origin: string): ReachDial {
  * from here those two cases MUST be indistinguishable (A137).
  *
  * A granted host is still refused while a system proxy applies and the app is not routed: this path dials with
- * Node, which never sees the proxy (T20). The question is the broker's own, the one `orivon.net` asks.
+ * Node, which never sees the proxy (T20). The question is the broker's own, the one `orivon.net` asks, except for a host on the
+ * integration path, which is asked about at the dial, about the address the name chain gave.
  */
 function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
   return async (host, port) => {
@@ -238,7 +239,8 @@ function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
       const grants = await broker.app.grants(origin)
       const patterns = grants.find((grant) => grant.capability === 'https.connect')?.patterns ?? []
       const decision = checkConnectSecure(patterns, host, port)
-      if (decision.allowed && await broker.app.reachBypassesProxy(origin, host, port)) return { allowed: false, code: 'denied', reason: 'system-proxy' }
+      // A host on the integration path is never put to the system's proxy by its name, which a script of the system could resolve: the dial asks about the address the chain gave.
+      if (decision.allowed && !reachIntegrationHost(host) && await broker.app.reachBypassesProxy(origin, host, port)) return { allowed: false, code: 'denied', reason: 'system-proxy' }
       return decision
     } catch {
       return { allowed: false, code: 'denied', reason: 'not-declared' }

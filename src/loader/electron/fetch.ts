@@ -7,11 +7,13 @@ import type { Fetch, FetchResponse } from '../fetch/bundle.js'
 import type { RequestHeaders } from '../fetch/budget.js'
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
-import { servedByVerifier } from '../fetch/verifier-origin.js'
+import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
+import { answeredByVerifierNow } from '../fetch/verifier-origin.js'
 import { asOwnRead } from '../fetch/own-read.js'
 import { answerRouteChallenge } from '../../main/route/lookup-session.js'
-import { ownDirectSession, ownRequestsSettled, ownRouteFor, ownSiteSession } from '../../main/route/own-requests.js'
+import { fetchSigningInToNames, ownDirectSession, ownRequestsSettled, ownRouteFor, ownSiteSession } from '../../main/route/own-requests.js'
 import { relayLookup } from '../../main/route/name-relay/pinned-endpoint.js'
+import { decideBeforeOwnRead } from '../../main/route/own-read-decision.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../../main/route/verifier-name-guard.js'
 import { createRequestFetch } from './request-fetch.js'
 
@@ -62,10 +64,12 @@ export const electronFetch: Fetch = async (url, pinnedAddresses, signal, headers
   // would break real installs for no security gain -- the property that
   // matters is "still public", not "still this exact address".
   const hostname = new URL(url).hostname
-  if (servedByVerifier(url)) return await netFetch(url, signal, headers)
+  if (answeredByVerifierNow(url)) return await netFetch(url, signal, headers)
   // Through the tunnel the far end resolves the name: a lookup here would show it to this computer's resolver, and its answer is not what gets dialled.
   if (ownRouteFor(new URL(url).origin) === 'tunnel' && classifyAddress(hostname) === 'unparseable') return await netFetch(url, signal, headers)
   if (classifyAddress(hostname) === 'unparseable') {
+    // A name on the integration path is dialled by a front, which judges its addresses: this computer's resolver is never asked for it.
+    refuseIntegrationHost(hostname)
     // While the name relay runs it carries this request and looks the name up through the proxy: this computer's resolver is not asked, and the addresses judged are the ones the relay dials.
     const relay = relayLookup()
     const addresses = relay === undefined
@@ -156,7 +160,12 @@ export async function netFetch (url: string, signal: AbortSignal, headers?: Requ
   const direct = ownRouteFor(new URL(url).origin) === 'direct' ? ownDirectSession() : undefined
   const used = direct ?? profile
   // A request for a name the verifier serves is refused when the session it is made in would send it to a proxy: that session is asked first.
-  if (namesVerifierHost(url)) await refuseWhenProxySees((used ?? (await import('electron')).session.defaultSession) as Session, url)
+  if (namesVerifierHost(url)) {
+    const own = (used ?? (await import('electron')).session.defaultSession) as Session
+    await refuseWhenProxySees(own, url)
+    // Before the headers are given: a name nobody has decided gets no secret, and the verifier would hand the read to the shell when the shell serves the name.
+    await decideBeforeOwnRead(own, url)
+  }
   return await new Promise<FetchResponse>((resolve, reject) => {
     const request = net.request({ url, method: 'GET', credentials: 'omit', useSessionCookies: false, redirect: 'manual', ...(used === undefined ? {} : { session: used as Session }) })
     request.on('login', (info, callback) => { answerRouteChallenge(info, callback) })
@@ -201,9 +210,13 @@ export async function fetchFromVerifier (url: string, init: { readonly method: s
   const { net, session } = await import('electron')
   await ownRequestsSettled()
   const profile = await ownSiteSession(new URL(url).origin) as Session | undefined
-  if (namesVerifierHost(url)) await refuseWhenProxySees(profile ?? session.defaultSession, url)
+  if (namesVerifierHost(url)) {
+    const own = profile ?? session.defaultSession
+    await refuseWhenProxySees(own, url)
+    await decideBeforeOwnRead(own, url)
+  }
   const headers = asOwnRead(url, init.headers)
   // `net.request`, which answers the front of the profile's tunnel itself: `net.fetch` cannot.
   if (profile !== undefined) return await createRequestFetch({ net, session: profile, answer: answerRouteChallenge })(url, { method: init.method, headers, signal: init.signal, redirect: 'error', cache: 'no-store' })
-  return await net.fetch(url, { method: init.method, headers, signal: init.signal, redirect: 'error', credentials: 'omit', cache: 'no-store', bypassCustomProtocolHandlers: true })
+  return await fetchSigningInToNames(async (target, options) => await net.fetch(target, { ...options, credentials: 'omit', bypassCustomProtocolHandlers: true }))(url, { method: init.method, headers, signal: init.signal, redirect: 'error', cache: 'no-store' })
 }

@@ -37,6 +37,8 @@ export interface MixedScoreClient {
   readonly operationFor: (id: string | undefined, waitMs?: number, origin?: string, copyOf?: () => Promise<CopyRead>) => Promise<OperationMix>
   /** The first provider in the order that has rated that connection, from what the providers last settled; asks no one. Undefined when none has, and after `forget`. */
   readonly connectionKnown: (id: string, origin?: string) => { readonly level: number, readonly by: string } | undefined
+  /** The first provider in the order has yet to answer for the connection of `id`, so `connectionKnown` says nothing for now though a later answer may; false once it has, with none on, and after `forget`. Asks no one. */
+  readonly connectionPending: (id: string, origin?: string) => boolean
   /** The first provider in the order that judged that integration, from what the providers last settled; asks no one. Undefined when none has, while the first provider in the order is still being asked for the first time (what it says may overturn a later one's word, so none is shown yet), and after `forget`. */
   readonly integrationKnown: (identity: IntegrationIdentity, origin?: string) => IntegrationKnown | undefined
   /** The first provider in the order is being asked about that integration for the first time and has not yet answered, so `integrationKnown` says nothing for now though a later answer may; false once it has, with none on, and after `forget`. Asks no one. */
@@ -191,6 +193,9 @@ export function createMixedScoreClient (deps: MixedScoreDeps): MixedScoreClient 
         if (settled.status === 'judged') return { level: settled.evaluation.trustlessity.level, by: settled.provider.name }
       }
       return undefined
+    },
+    connectionPending (id, origin) {
+      return asked(mixOn()).clients[0]?.connectionPending(id, origin) === true
     },
     integrationKnown (identity, origin) {
       const { clients: asking, others } = asked(mixOn())

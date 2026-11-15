@@ -51,8 +51,8 @@ const isIpHost = (host: string): boolean => host.startsWith('[') || ipv4Octets(h
 
 /**
  * The `https:` address for an `http:` one, or null when it stays as it is: not
- * an `http:` address, a local or private host, an onion name, a name a protocol routes to the
- * verifier, or a host `exempt` names (the person's own "continue" answers and
+ * an `http:` address, a local or private host, an onion name, a name the launch maps to the
+ * verifier (not a name a resolver is put above the engine for since: a site there is upgraded, as the front answers its plain http with a refusal or over an address), or a host `exempt` names (the person's own "continue" answers and
  * this run's developer names). A named host with an explicit port is left
  * alone: dropping the port would send the tab to port 443, which is usually a
  * different service from the one the address names. An IP address keeps its
@@ -67,7 +67,7 @@ export function upgradeTarget (url: string, exempt: (host: string) => boolean): 
   }
   if (parsed.protocol !== 'http:') return null
   const host = parsed.hostname.toLowerCase().replace(/\.$/, '')
-  if (host === '' || isLocalOrPrivateHost(host) || BUILTIN_ADDRESSES.routesToVerifier(host) || exempt(host)) return null
+  if (host === '' || isLocalOrPrivateHost(host) || BUILTIN_ADDRESSES.namesOfTheVerifier(host) || exempt(host)) return null
   // An onion service serves plain http, and Tor encrypts the connection end to end, so https adds nothing there.
   if (host.endsWith('.onion')) return null
   // The URL parser reports the default port as none, so an explicit port here is never port 80.

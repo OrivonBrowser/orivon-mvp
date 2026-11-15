@@ -1,8 +1,12 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { EgressRefused, allowlisted, guardedCcipRequest, isInternetHost } from '../egress.js'
 import { RedirectRefused } from '../../gateways/gateways.js'
 import type { CcipDeps, WebFetch } from '../egress.js'
 import type { DirectFetch } from '../direct-fetch.js'
+import { routeDomains, routeNothing } from '../../tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 const SENDER = '0xABCDEF0000000000000000000000000000000001'
 const DATA = '0x1234'

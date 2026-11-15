@@ -13,7 +13,7 @@ export const VERIFIED_FAVICON_TIMEOUT_MS = 60_000
  * bounds how long that one request is held open. */
 export function faviconTimeoutMs (url: string): number {
   try {
-    return BUILTIN_ADDRESSES.routesToVerifier(new URL(url).hostname) ? VERIFIED_FAVICON_TIMEOUT_MS : FAVICON_TIMEOUT_MS
+    return BUILTIN_ADDRESSES.servedByVerifier(new URL(url).hostname) ? VERIFIED_FAVICON_TIMEOUT_MS : FAVICON_TIMEOUT_MS
   } catch {
     return FAVICON_TIMEOUT_MS
   }

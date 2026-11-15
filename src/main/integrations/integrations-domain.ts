@@ -242,7 +242,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const ref = refOf(request)
           if (ref === undefined || !isPosition(request.toIndex)) return INVALID
           const toIndex = request.toIndex
-          return change((entries) => move(entries, ref, toIndex))
+          const confirmed = request.confirmed === true
+          return change((entries) => move(entries, ref, toIndex, { confirmed }))
         }
         case 'moveInList': {
           // The place counts among every row of the type, which is how the load order is one table across record types.

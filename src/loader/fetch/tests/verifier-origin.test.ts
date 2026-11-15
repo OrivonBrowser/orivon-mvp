@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
-import { servedByVerifier } from '../verifier-origin.js'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { answeredByVerifierNow, servedByVerifier } from '../verifier-origin.js'
 import { ensurePublicUnicastOrigin } from '../install-origin.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing() })
 
 describe('servedByVerifier', () => {
   it('is true for an https origin a protocol serves only', () => {
@@ -13,6 +18,51 @@ describe('servedByVerifier', () => {
     expect(servedByVerifier('https://eth.example.com')).toBe(false)
     expect(servedByVerifier('https://example.eth.com')).toBe(false)
     expect(servedByVerifier('not a url')).toBe(false)
+  })
+})
+
+describe('servedByVerifier for a name of a top-level domain a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  it('follows the person\'s order for the name\'s own domain, and no front\'s decision: it keys a partition, a session and the grants of an app, which must not move for any other reason', () => {
+    expect(servedByVerifier('https://shop.ox/')).toBe(false)
+    NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '.com', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }, { key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
+    expect(servedByVerifier('https://shop.ox/')).toBe(true)
+    NAME_ROUTER.record('shop.ox', 'address', undefined)
+    NAME_ROUTER.record('app.example.com', 'content', undefined)
+    expect(servedByVerifier('https://shop.ox/')).toBe(true)
+    for (const url of ['https://app.example.com/', 'https://app.example.org/']) expect(servedByVerifier(url), url).toBe(false)
+    NAME_ROUTER.setGroups([])
+    expect(servedByVerifier('https://shop.ox/')).toBe(false)
+  })
+})
+
+describe('answeredByVerifierNow for a name of a top-level domain a resolver put on the integration path', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+  const resolverFirst = (): void => { NAME_ROUTER.setGroups([{ key: '.ox', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }]) }
+
+  it('is true while the chain answers content, or nothing is known of the host yet', () => {
+    expect(answeredByVerifierNow('https://shop.ox/')).toBe(false)
+    resolverFirst()
+    expect(answeredByVerifierNow('https://shop.ox/')).toBe(true)
+    NAME_ROUTER.record('shop.ox', 'content', undefined)
+    expect(answeredByVerifierNow('https://shop.ox/')).toBe(true)
+    expect(answeredByVerifierNow('http://shop.ox/')).toBe(false)
+  })
+
+  it('is false for a host the chain answered with an address or the engine, which is fetched as any other site and has addresses to check', () => {
+    resolverFirst()
+    NAME_ROUTER.record('shop.ox', 'address', undefined)
+    expect(answeredByVerifierNow('https://shop.ox/')).toBe(false)
+    NAME_ROUTER.record('shop.ox', 'engine', undefined)
+    expect(answeredByVerifierNow('https://shop.ox/')).toBe(false)
+    expect(answeredByVerifierNow('https://other.ox/')).toBe(true)
+  })
+
+  it('reads the decision of the host\'s own road, never a tunnel\'s', () => {
+    resolverFirst()
+    NAME_ROUTER.record('shop.ox', 'address', 'nym')
+    expect(answeredByVerifierNow('https://shop.ox/')).toBe(true)
   })
 })
 

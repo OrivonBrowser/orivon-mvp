@@ -8,7 +8,7 @@ import { createSocket, Socket as DatagramSocket } from 'node:dgram'
 import { createServer as createTcpServer } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createSocks5Provider, isolationCredentials, routeAnswered } from '../socks5.js'
+import { createSocks5Provider, isolationCredentials, proxyReplyOf, routeAnswered, SOCKS5_REPLY } from '../socks5.js'
 import type { RoutedDatagram } from '../provider.js'
 import { startSocks5Fixture } from './socks5-fixture.test-helpers.js'
 import type { Socks5Fixture, Socks5FixtureOptions } from './socks5-fixture.test-helpers.js'
@@ -103,6 +103,31 @@ describe('CONNECT', () => {
     const unreachable = await createSocks5Provider({ host: '127.0.0.1', port }).connect('nowhere.test', 443, NEVER).catch((error: unknown) => error)
     expect(routeAnswered(unreachable)).toBe(false)
     expect(routeAnswered('Socks5 proxy rejected connection')).toBe(false)
+  })
+
+  it.each(Object.entries(SOCKS5_REPLY))('reads the code of a proxy that refused with %s from what the package says', async (_name, code) => {
+    const proxy = await fixture({ connectReply: code })
+    const refusal = await createSocks5Provider({ host: proxy.host, port: proxy.port }).connect('shop.test', 443, NEVER).catch((error: unknown) => error)
+
+    expect(routeAnswered(refusal)).toBe(true)
+    expect(proxyReplyOf(refusal)).toBe(code)
+  })
+
+  it('reads no code from a reply the package has no name for, nor from an error that is not a reply', async () => {
+    const proxy = await fixture({ connectReply: 0x09 })
+    const unnamed = await createSocks5Provider({ host: proxy.host, port: proxy.port }).connect('shop.test', 443, NEVER).catch((error: unknown) => error)
+    expect(routeAnswered(unnamed)).toBe(true)
+    expect(proxyReplyOf(unnamed)).toBeUndefined()
+
+    const server = createTcpServer()
+    await new Promise<void>((resolve) => { server.listen(0, '127.0.0.1', resolve) })
+    const { port } = server.address() as AddressInfo
+    await new Promise<void>((resolve) => { server.close(() => { resolve() }) })
+    const unreachable = await createSocks5Provider({ host: '127.0.0.1', port }).connect('shop.test', 443, NEVER).catch((error: unknown) => error)
+    expect(proxyReplyOf(unreachable)).toBeUndefined()
+    expect(proxyReplyOf(new Error('the proxy did not answer'))).toBeUndefined()
+    expect(proxyReplyOf(new Error('a Socks5 proxy rejected connection - HostUnreachable'))).toBeUndefined()
+    expect(proxyReplyOf('Socks5 proxy rejected connection - HostUnreachable')).toBeUndefined()
   })
 
   it('keeps the first bytes of a server that speaks first', async () => {

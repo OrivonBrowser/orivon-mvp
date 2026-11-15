@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyWords, countOf, dropIndex, firstPlace, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, staysBelowWords, turnedOffWords, typeNoun, withIcons } from '../model.js'
+import { copyWords, countOf, dropIndex, engineMoveWords, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, movesAboveEngine, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun, withIcons } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -21,6 +21,11 @@ describe('the index counts and the groups of a type', () => {
     expect(countOf(SNAPSHOT, 'network-node')).toBe(2)
     expect(countOf(SNAPSHOT, 'tunnel')).toBe(1)
     expect(countOf(SNAPSHOT, 'search')).toBe(0)
+  })
+
+  it('leaves out the engine rows of the name resolvers, which are the browser\'s own networking and no integration', () => {
+    const names = { ...SNAPSHOT, rows: [row('builtin:ens', '.eth', 0, { type: 'name-resolution' }), row('builtin:chromium-eth', '.eth', 1, { type: 'name-resolution', engine: true }), row('builtin:chromium', '*', 0, { type: 'name-resolution', engine: true })] }
+    expect(countOf(names, 'name-resolution')).toBe(1)
   })
 
   it('lists the groups of a type and the rows of a group in the person\'s order', () => {
@@ -337,15 +342,29 @@ describe('where a dragged or nudged row lands', () => {
     expect(movedWords('MINE', 1, 5)).toBe('MINE moved to 2 of 5')
   })
 
-  it('keeps a row below the one its group keeps first: that row heads the list, so the first place is 1', () => {
-    expect(firstPlace(group('k'), rows)).toBe(0)
-    expect(firstPlace({ ...group('k'), pinnedFirst: 'a' }, rows)).toBe(1)
-    expect(firstPlace({ ...group('k'), pinnedFirst: 'c' }, rows)).toBe(0)
-    expect(firstPlace({ ...group('k'), pinnedFirst: 'a' }, [])).toBe(0)
-    expect(nudgedIndex(rows, 'c', -1, 1)).toBe(1)
-    expect(nudgedIndex(rows, 'b', -1, 1)).toBeNull()
-    expect(nudgedIndex(rows, 'd', 1, 1)).toBeNull()
-    expect(staysBelowWords('MINE', 'ENS')).toBe('MINE stays below ENS, which is asked first')
+  it('needs the person\'s yes for a move that puts a row above the engine row of a group the internet\'s DNS answers, and for no other', () => {
+    const names = [row('a', 'k', 0), row('b', 'k', 1), row('engine', 'k', 2, { engine: true }), row('d', 'k', 3)]
+    const dns = { ...group('k'), engineFirst: true as const }
+    expect(movesAboveEngine(dns, names, 'd', 0)).toBe(true)
+    expect(movesAboveEngine(dns, names, 'd', 2)).toBe(true)
+    expect(movesAboveEngine(dns, names, 'd', 3)).toBe(false)
+    expect(movesAboveEngine(dns, names, 'a', 1)).toBe(false)
+    expect(movesAboveEngine(dns, names, 'engine', 3)).toBe(true)
+    expect(movesAboveEngine(dns, names, 'engine', 2)).toBe(false)
+    expect(movesAboveEngine(dns, names, 'engine', 0)).toBe(false)
+    expect(movesAboveEngine(group('k'), names, 'd', 0)).toBe(false)
+    expect(movesAboveEngine(dns, [row('a', 'k', 0), row('d', 'k', 1)], 'd', 0)).toBe(false)
+    expect(movesAboveEngine(dns, names, 'nobody', 0)).toBe(false)
+  })
+
+  it('moving the engine row below a resolver is the same move as the resolver going above it', () => {
+    const dns = { ...group('k'), engineFirst: true as const }
+    expect(movesAboveEngine(dns, [row('engine', 'k', 0, { engine: true }), row('d', 'k', 1)], 'engine', 1)).toBe(true)
+  })
+
+  it('says in plain words what the integration will answer instead of the internet\'s DNS', () => {
+    expect(engineMoveWords('MINE', '.com')).toBe("MINE will answer names ending .com instead of the internet's DNS.")
+    expect(engineMoveWords('MINE', '*')).toBe("MINE will answer every name no other resolver covers, instead of the internet's DNS.")
   })
 })
 

@@ -208,46 +208,6 @@ describe('move', () => {
   })
 })
 
-describe('move in a key that pins a row first', () => {
-  const nameResolver = (id: string, namespace = '.eth'): Integration => ({ type: 'name-resolution', id, name: id.toUpperCase(), namespaces: [namespace] })
-  const entries = seeded(
-    builtIn('ens', 'name-resolution', '.eth'),
-    installed(nameResolver('a'), '.eth'),
-    installed(nameResolver('b'), '.eth')
-  )
-  const eth = (rows: readonly IntegrationEntry[]): string[] => rowsOf(rows, 'name-resolution', '.eth')
-
-  it('keeps Orivon\'s own ENS resolver first: a row asked for the top lands just below it', () => {
-    const top = accepted(move(entries, { id: installedId('b'), key: '.eth' }, 0))
-    expect(eth(top)).toEqual(['ENS:on', 'B:on', 'A:on'])
-    expect(entriesOf(top, 'name-resolution', '.eth').map((entry) => entry.order)).toEqual([0, 1, 2])
-    expect(eth(accepted(move(entries, { id: installedId('a'), key: '.eth' }, 0)))).toEqual(['ENS:on', 'A:on', 'B:on'])
-  })
-
-  it('places the other rows as in any key', () => {
-    expect(eth(accepted(move(entries, { id: installedId('a'), key: '.eth' }, 2)))).toEqual(['ENS:on', 'B:on', 'A:on'])
-    expect(eth(accepted(move(entries, { id: installedId('a'), key: '.eth' }, 99)))).toEqual(['ENS:on', 'B:on', 'A:on'])
-  })
-
-  it('moves the pinned row nowhere but where it is', () => {
-    expect(move(entries, { id: 'builtin:ens', key: '.eth' }, 1)).toEqual({ ok: false, reason: 'invalid-position' })
-    expect(move(entries, { id: 'builtin:ens', key: '.eth' }, 99)).toEqual({ ok: false, reason: 'invalid-position' })
-    expect(accepted(move(entries, { id: 'builtin:ens', key: '.eth' }, 0))).toEqual(entries)
-  })
-
-  it('puts the pinned row first again when the stored order has it lower', () => {
-    const lower = entries.map((entry) => entry.id === 'builtin:ens' ? { ...entry, order: 2 } : entry.id === installedId('b') ? { ...entry, order: 0 } : entry.id === installedId('a') ? { ...entry, order: 1 } : entry)
-    expect(eth(lower)).toEqual(['B:on', 'A:on', 'ENS:on'])
-    expect(eth(accepted(move(lower, { id: installedId('a'), key: '.eth' }, 1)))).toEqual(['ENS:on', 'A:on', 'B:on'])
-    expect(eth(accepted(move(lower, { id: 'builtin:ens', key: '.eth' }, 0)))).toEqual(['ENS:on', 'B:on', 'A:on'])
-  })
-
-  it('pins nothing in another namespace', () => {
-    const sol = seeded(builtIn('sol-names', 'name-resolution', '.sol'), installed(nameResolver('x', '.sol'), '.sol'))
-    expect(rowsOf(accepted(move(sol, { id: installedId('x'), key: '.sol' }, 0)), 'name-resolution', '.sol')).toEqual(['X:on', 'SOL-NAMES:on'])
-  })
-})
-
 describe('setState', () => {
   it('lets an ordered row be on, asking or off, and refuses idle', () => {
     const entries = seeded(builtIn('helios', 'network-node', ETH))

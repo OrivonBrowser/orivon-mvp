@@ -1,101 +1,279 @@
-// The list of installed name resolvers the verifier host is told of: the integrations' rows of `NAMES_0_1` in the person's order, one for each namespace
-// a row serves, under a handle that is not the provider's id, with the name of the row cleaned. The host hears of a change only when the list is different.
+// The rows of the groups of name resolvers the verifier host is told of: every group in the person's order, one row for each row of the router, under a handle
+// that is not the provider's id, with the name of the row cleaned, its state, the names code it is asked over and the mark of the host's own. The host hears of
+// a change only when the list is different, and a handle names its provider only for the list last handed out, and only while its row is on.
 
 import { describe, expect, it, vi } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import type { NewBuiltIn } from '../../../integrations/registry-edit.js'
+import type { IntegrationEntry } from '../../../integrations/registry-model.js'
+import type { NameGroup } from '../../../protocols/name-router.js'
 import { MAX_NAME_RESOLVERS } from '../../../protocols/verifier-host/protocol.js'
+import type { NameResolverEntry } from '../../../protocols/verifier-host/protocol.js'
+import { nameResolutionSource } from '../../integrations/builtins/name-resolution.js'
+import { installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { createNameResolvers } from '../name-resolvers.js'
+import { nameGroupsOf } from '../name-router-feed.js'
 
-const integration = (n: number): string => `integration:https://resolver${n}.example#names`
-const provider = (id: string, name: string, keys: readonly string[] | undefined): { id: string, name: string, keys?: readonly string[] } => ({ id, name, ...(keys === undefined ? {} : { keys }) })
+const [ENS_ROW] = nameResolutionSource() as [NewBuiltIn]
 
-function service (rows: () => ReadonlyArray<ReturnType<typeof provider>>, reaches: (id: string) => boolean = () => false): { readonly sent: Array<readonly unknown[]>, readonly resolvers: ReturnType<typeof createNameResolvers> } {
+const resolver = (id: string, namespace: string, origin = 'https://one.example', declaration: Partial<Integration> = {}): ReturnType<typeof installed> =>
+  installed({ ...resolverDeclaration(id, [namespace]), ...declaration } as Integration, namespace, origin)
+
+interface Registry { entries: readonly IntegrationEntry[], groups?: readonly NameGroup[], state?: (entry: IntegrationEntry) => 'revoked' | 'stopped' | undefined }
+
+function service (registry: Registry, extra: { log?: (message: string) => void } = {}): { readonly sent: Array<readonly unknown[]>, readonly registry: Registry, readonly resolvers: ReturnType<typeof createNameResolvers> } {
   const sent: Array<readonly unknown[]> = []
-  const resolvers = createNameResolvers({ providers: () => ({ providersFor: () => rows() as never }), reaches, send: (list) => sent.push(list), log: () => undefined })
-  return { sent, resolvers }
+  const source = (): Parameters<typeof nameGroupsOf>[0] => ({
+    entries: () => registry.entries,
+    revocationOf: (entry) => registry.state?.(entry) === 'revoked' ? 'revoked' : undefined,
+    grants: { stopped: () => new Set(registry.entries.filter((entry) => registry.state?.(entry) === 'stopped' && entry.principal !== undefined).map((entry) => entry.principal as never)) },
+    onChange: () => () => {}
+  })
+  const told = new Set<string>()
+  const resolvers = createNameResolvers({
+    groups: () => registry.groups ?? nameGroupsOf(source(), told, () => {}),
+    entryOf: (id, key) => registry.entries.find((entry) => entry.id === id && entry.key === key),
+    send: (list) => sent.push(list),
+    ...(extra.log === undefined ? {} : { log: extra.log })
+  })
+  return { sent, registry, resolvers }
 }
 
-describe('the installed name resolvers handed to the verifier host', () => {
-  it('lists an integration\'s row once for each namespace it serves, in the order of the table', () => {
-    const { resolvers } = service(() => [provider(integration(1), 'Fixture names', ['.fixturens', '.eth']), provider(integration(2), 'Second', ['.fixturens'])])
-    const list = resolvers.entries()
-    expect(list.map((entry) => [entry.namespace, entry.name])).toEqual([['.fixturens', 'Fixture names'], ['.eth', 'Fixture names'], ['.fixturens', 'Second']])
-    expect(new Set(list.map((entry) => entry.handle)).size).toBe(3)
+const resolverRows = (list: readonly unknown[]): NameResolverEntry[] => list.filter((entry) => !('kind' in (entry as object))) as NameResolverEntry[]
+
+/** The row of the registry `seeded` made for the resolver named `name`: the registry also holds each group's engine row, which comes first. */
+const rowNamed = (entries: readonly IntegrationEntry[], name: string): IntegrationEntry => {
+  const row = entries.find((entry) => entry.engine !== true && entry.name === name)
+  if (row === undefined) throw new Error(`no row named ${name}`)
+  return row
+}
+
+describe('the rows of the groups handed to the verifier host', () => {
+  it('lists each row of each group once, in the order of the group, the engine row among them, with its namespace', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('b', '.orv', 'https://two.example'), resolver('c', '.sol'))
+    const list = service({ entries }).resolvers.entries()
+    expect(list.map((entry) => [entry.namespace, 'kind' in entry ? entry.kind : entry.name])).toEqual([['.orv', 'A'], ['.orv', 'B'], ['.orv', 'engine'], ['.sol', 'C'], ['.sol', 'engine']])
+    expect(new Set(resolverRows(list).map((entry) => entry.handle)).size).toBe(3)
   })
 
-  it('never hands out the id of a provider, and a handle names its provider and namespace only for the list last handed out', () => {
-    const id = integration(1)
-    const { resolvers } = service(() => [provider(id, 'Fixture names', ['.fixturens'])])
-    const [entry] = resolvers.entries()
-    expect(JSON.stringify(entry)).not.toContain(id)
+  it('never hands out the id or the principal of a provider, and a handle names its provider only for the list last handed out', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const { resolvers } = service({ entries })
+    const [entry] = resolverRows(resolvers.entries())
+    expect(JSON.stringify(entry)).not.toContain('https://one.example')
     expect(entry?.handle).toMatch(/^[a-z0-9]{1,32}$/)
-    expect(resolvers.routeOf(entry?.handle ?? '')).toEqual({ provider: id, namespace: '.fixturens' })
+    expect(resolvers.routeOf(entry?.handle ?? '')).toEqual({ provider: rowNamed(entries, 'A').principal, namespace: '.orv', code: 'NAMES_0_1' })
     expect(resolvers.routeOf('r000000000000')).toBeUndefined()
   })
 
-  it('gives the names of the list last handed out, and only those', () => {
-    let rows = [provider(integration(1), 'Fixture names', ['.fixturens'])]
-    const { resolvers } = service(() => rows)
-    expect([...resolvers.names()]).toEqual([])
-    resolvers.entries()
-    expect([...resolvers.names()]).toEqual(['Fixture names'])
-    rows = [provider(integration(2), 'Second', ['.fixturens'])]
-    resolvers.changed()
-    expect([...resolvers.names()]).toEqual(['Second'])
+  it('carries the state of a row, and gives a handle back only for a row that is on', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('b', '.orv', 'https://two.example'), resolver('c', '.orv', 'https://three.example'), resolver('d', '.orv', 'https://four.example'))
+    const [off, stopped, revoked] = ['B', 'C', 'D'].map((name) => rowNamed(entries, name)) as [IntegrationEntry, IntegrationEntry, IntegrationEntry]
+    const { resolvers } = service({ entries: entries.map((entry) => entry === off ? { ...off, state: 'off' } : entry), state: (entry) => entry === stopped ? 'stopped' : entry === revoked ? 'revoked' : undefined })
+    const list = resolvers.entries()
+    expect(resolverRows(list).map((entry) => entry.state)).toEqual(['on', 'off', 'stopped', 'revoked'])
+    expect(resolverRows(list).map((entry) => resolvers.routeOf(entry.handle) !== undefined)).toEqual([true, false, false, false])
+    expect(list.at(-1)).toEqual({ namespace: '.orv', kind: 'engine', state: 'on' })
   })
 
-  it('keeps the browser\'s own providers and a provider with no namespace out of the list', () => {
-    const { resolvers } = service(() => [provider('internal:verifier', 'The verifier', ['.eth']), provider('internal:fixture', 'Fixture', ['.fixturens']), provider(integration(3), 'No keys', undefined)])
-    expect(resolvers.entries()).toEqual([])
+  it('names the highest names code a row provides, and NAMES_0_1 for a row that lists none', () => {
+    const entries = seeded(
+      resolver('a', '.orv', 'https://one.example', { codes: ['NAMES_0_1', 'NAMES_0_3'] } as never),
+      resolver('b', '.orv', 'https://two.example', { codes: ['NAMES_0_2', 'NAMES_0_1'] } as never),
+      resolver('c', '.orv', 'https://three.example')
+    )
+    const { resolvers } = service({ entries })
+    const list = resolverRows(resolvers.entries())
+    expect(list.map((entry) => entry.code)).toEqual(['NAMES_0_3', 'NAMES_0_2', 'NAMES_0_1'])
+    expect(list.map((entry) => resolvers.routeOf(entry.handle)?.code)).toEqual(['NAMES_0_3', 'NAMES_0_2', 'NAMES_0_1'])
   })
 
-  it('keeps the installed resolvers of .eth in the person\'s order wherever the browser\'s own ENS resolver stands in it, since the host asks that one first itself', () => {
-    const rows = [provider(integration(1), 'First', ['.eth']), provider('internal:ens', 'Orivon\'s ENS resolver', ['.eth']), provider(integration(2), 'Second', ['.eth'])]
-    const { resolvers } = service(() => rows)
-    expect(resolvers.entries().map((entry) => [entry.namespace, entry.name])).toEqual([['.eth', 'First'], ['.eth', 'Second']])
-    expect(resolvers.entries().map((entry) => entry.name)).not.toContain('Orivon\'s ENS resolver')
+  it('marks the row of the browser\'s own ENS resolver, by the identity of its provider, and gives it no route', () => {
+    const entries = seeded(resolver('a', '.eth', 'https://one.example'), ENS_ROW, resolver('b', '.eth', 'https://two.example'))
+    const { resolvers } = service({ entries })
+    const list = resolverRows(resolvers.entries())
+    expect(list.map((entry) => entry.own === true)).toEqual([false, true, false])
+    const own = list.find((entry) => entry.own === true)
+    expect(resolvers.routeOf(own?.handle ?? '')).toBeUndefined()
+    expect([...resolvers.names()]).toEqual(['A', 'B'])
+  })
+
+  it('does not mark a resolver as the host\'s own because the browser ships it: another built-in row is sent as a row that cannot be asked, in its place', () => {
+    const shipped = { ...ENS_ROW, id: 'builtin:other', key: '.orv', name: 'Shipped' }
+    const entries = seeded(resolver('a', '.orv'), shipped, resolver('b', '.orv', 'https://two.example'))
+    const { resolvers } = service({ entries })
+    const list = resolverRows(resolvers.entries())
+    expect(list.map((entry) => entry.name)).toEqual(['A', 'Shipped', 'B'])
+    expect(list.map((entry) => entry.unaskable === true)).toEqual([false, true, false])
+    expect(list.map((entry) => entry.own === true)).toEqual([false, false, false])
+    expect(list.map((entry) => resolvers.routeOf(entry.handle) !== undefined)).toEqual([true, false, true])
+    expect([...resolvers.names()]).toEqual(['A', 'B'])
+  })
+
+  it('lists the engine row of a group as its own kind with its state, and the engine row is no resolver to credit or ask', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const row = rowNamed(entries, 'A')
+    const groups: NameGroup[] = [{ key: '.orv', rows: [{ kind: 'integration', id: row.id, state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] }, { key: '.sol', rows: [{ kind: 'engine', id: 'engine', state: 'off' }] }, { key: '*', rows: [{ kind: 'engine', id: 'engine', state: 'stopped' }] }]
+    const { resolvers } = service({ entries, groups })
+    expect(resolvers.entries().filter((entry) => 'kind' in entry)).toEqual([{ namespace: '.orv', kind: 'engine', state: 'on' }, { namespace: '.sol', kind: 'engine', state: 'off' }, { namespace: '*', kind: 'engine', state: 'on' }])
+    expect([...resolvers.names()]).toEqual(['A'])
+  })
+
+  it('lists the rows of `*` as any other group, asked for any name with a dot', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const row = { ...rowNamed(entries, 'A'), key: '*' }
+    const { resolvers } = service({ entries: [row], groups: [{ key: '*', rows: [{ kind: 'integration', id: row.id, state: 'on' }] }] })
+    const [listed] = resolverRows(resolvers.entries())
+    expect(listed?.namespace).toBe('*')
+    expect(resolvers.routeOf(listed?.handle ?? '')).toMatchObject({ namespace: '*' })
+  })
+
+  it('sends a row the registry no longer holds, and a row that provides no names code, as rows that cannot be asked, saying so once: the group keeps every row the router counts', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('b', '.sol'))
+    const log = vi.fn()
+    const gone: NameGroup[] = [{ key: '.orv', rows: [{ kind: 'integration', id: 'integration:missing', state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] }]
+    const missing = service({ entries, groups: gone }, { log }).resolvers.entries()
+    expect(missing.map((entry) => ('kind' in entry ? entry.kind : entry.unaskable))).toEqual([true, 'engine'])
+    expect(resolverRows(missing).map((entry) => [entry.namespace, entry.state, entry.reaches])).toEqual([['.orv', 'on', false]])
+    const unusable = rowNamed(entries, 'B')
+    const other = service({ entries: [{ ...unusable, declaration: { ...unusable.declaration, codes: ['ETH_NET_0_1_READONLY'] } as never }], groups: [{ key: '.sol', rows: [{ kind: 'integration', id: unusable.id, state: 'on' }, { kind: 'engine', id: 'engine', state: 'on' }] }] }, { log })
+    const [sent] = resolverRows(other.resolvers.entries())
+    other.resolvers.entries()
+    expect(sent).toMatchObject({ namespace: '.sol', name: 'B', unaskable: true, state: 'on' })
+    expect(sent?.code).toBeUndefined()
+    expect(other.resolvers.routeOf(sent?.handle ?? '')).toBeUndefined()
+    expect(log).toHaveBeenCalledTimes(2)
+  })
+
+  it('keeps the state of a row that cannot be asked, so a stopped or revoked one still ends the chain on its own page', () => {
+    const entries = seeded({ ...ENS_ROW, id: 'builtin:other', key: '.xyz', name: 'Shipped' })
+    const row = entries[0] as IntegrationEntry
+    for (const state of ['off', 'stopped', 'revoked'] as const) {
+      const { resolvers } = service({ entries, groups: [{ key: '.xyz', rows: [{ kind: 'integration', id: row.id, state }] }] })
+      expect(resolverRows(resolvers.entries()).map((entry) => [entry.state, entry.unaskable])).toEqual([[state, true]])
+    }
   })
 
   it('names a row as the person sees it, never as one of Orivon\'s own sources', () => {
-    const { resolvers } = service(() => [provider(integration(1), 'Helios', ['.fixturens']), provider(integration(2), 'Bad‮Name', ['.fixturens'])])
-    expect(resolvers.entries().map((entry) => entry.name)).toEqual(['Helios (installed resolver)', 'BadName'])
+    const entries = seeded(
+      installed({ ...resolverDeclaration('a', ['.orv']), name: 'Helios' } as Integration, '.orv'),
+      installed({ ...resolverDeclaration('b', ['.orv']), name: 'Bad‮Name' } as Integration, '.orv', 'https://two.example')
+    )
+    expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.name)).toEqual(['Helios (installed resolver)', 'BadName'])
   })
 
   it('says whether the row uses other codes, from the registry', () => {
-    const { resolvers } = service(() => [provider(integration(1), 'A', ['.a']), provider(integration(2), 'B', ['.b'])], (id) => id === integration(2))
-    expect(resolvers.entries().map((entry) => entry.reaches)).toEqual([false, true])
+    const entries = seeded(
+      resolver('a', '.a'),
+      installed({ ...resolverDeclaration('b', ['.b']), uses: [{ code: 'ETH_NET_0_1_READONLY', why: 'it reads names from Ethereum' }] } as Integration, '.b', 'https://two.example')
+    )
+    expect(resolverRows(service({ entries }).resolvers.entries()).map((entry) => entry.reaches)).toEqual([false, true])
   })
 
-  it('stops at the most the host takes, saying so', () => {
+  it('stops at the most the host takes, saying so once', () => {
     const log = vi.fn()
-    const rows = Array.from({ length: MAX_NAME_RESOLVERS + 5 }, (_, n) => provider(integration(n + 1), `Resolver ${n}`, ['.fixturens']))
-    const resolvers = createNameResolvers({ providers: () => ({ providersFor: () => rows as never }), reaches: () => false, send: () => undefined, log })
+    const entries = seeded(resolver('a', '.orv'))
+    const row = entries[0] as IntegrationEntry
+    const groups: NameGroup[] = [{ key: '.orv', rows: Array.from({ length: MAX_NAME_RESOLVERS + 5 }, () => ({ kind: 'engine' as const, id: 'engine', state: 'on' as const })) }, { key: '.sol', rows: [{ kind: 'integration', id: row.id, state: 'on' }] }]
+    const { resolvers } = service({ entries, groups }, { log })
     expect(resolvers.entries()).toHaveLength(MAX_NAME_RESOLVERS)
-    expect(log).toHaveBeenCalledOnce()
+    resolvers.entries()
+    expect(log).toHaveBeenCalledTimes(1)
   })
 
-  it('tells the host of a change once, and says nothing for a change that is not one', () => {
-    let rows = [provider(integration(1), 'Fixture names', ['.fixturens'])]
-    const { resolvers, sent } = service(() => rows)
+  it('gives the names of the list last handed out, and only those', () => {
+    const state: Registry = { entries: seeded(resolver('a', '.orv')) }
+    const { resolvers } = service(state)
+    expect([...resolvers.names()]).toEqual([])
+    resolvers.entries()
+    expect([...resolvers.names()]).toEqual(['A'])
+    state.entries = seeded(resolver('b', '.orv'))
+    resolvers.changed()
+    expect([...resolvers.names()]).toEqual(['B'])
+  })
+
+  it('tells the host of a change once, and says nothing for a change that is not one, a row\'s state included', () => {
+    const state: Registry = { entries: seeded(resolver('a', '.orv')) }
+    const { resolvers, sent } = service(state)
     resolvers.entries()
     resolvers.changed()
     expect(sent).toHaveLength(0)
-    rows = [...rows, provider(integration(2), 'Second', ['.fixturens'])]
+    state.entries = seeded(resolver('a', '.orv'), resolver('b', '.orv', 'https://two.example'))
     resolvers.changed()
     resolvers.changed()
     expect(sent).toHaveLength(1)
-    expect(sent[0]).toHaveLength(2)
-    rows = []
+    expect(sent[0]).toHaveLength(3)
+    state.entries = state.entries.map((entry) => entry.name === 'A' ? { ...entry, state: 'off' } : entry)
     resolvers.changed()
     expect(sent).toHaveLength(2)
-    expect(sent[1]).toEqual([])
+    expect((sent[1] as NameResolverEntry[])[0]?.state).toBe('off')
+    state.entries = []
+    resolvers.changed()
+    expect(sent[2]).toEqual([])
   })
 
   it('maps the handles of a list the host was last told, and none of one it was not', () => {
-    let rows = [provider(integration(1), 'Fixture names', ['.fixturens'])]
-    const { resolvers } = service(() => rows)
-    const first = resolvers.entries()[0]?.handle ?? ''
-    rows = []
+    const state: Registry = { entries: seeded(resolver('a', '.orv')) }
+    const { resolvers } = service(state)
+    const first = resolverRows(resolvers.entries())[0]?.handle ?? ''
+    state.entries = []
     resolvers.changed()
     expect(resolvers.routeOf(first)).toBeUndefined()
+  })
+})
+
+describe('the rows of a registry that holds the browser\'s own ENS resolver beside installed ones', () => {
+  it('hands the host the whole group of `.eth` in the person\'s order, ENS wherever it stands', () => {
+    const entries = seeded(ENS_ROW, resolver('a', '.eth', 'https://one.example'))
+    const above = entries.map((entry) => entry.builtIn ? { ...entry, order: 1 } : { ...entry, order: 0 })
+    const list = service({ entries: above }).resolvers.entries()
+    expect(resolverRows(list).map((entry) => entry.own === true)).toEqual([false, true])
+  })
+})
+
+describe('the row a handle stands for, as main names it to the trust of a page', () => {
+  it('is the registry id of the row and the name the person reads it under, for an installed row and for the host\'s own, and none for a handle never handed out', () => {
+    const entries = seeded(ENS_ROW, resolver('a', '.eth', 'https://one.example'))
+    const { resolvers } = service({ entries })
+    const rows = resolverRows(resolvers.entries())
+    const own = rows.find((entry) => entry.own === true)
+    const installedRow = rows.find((entry) => entry.own !== true)
+    expect(resolvers.rowOf(own?.handle ?? '')).toEqual({ row: ENS_ROW.id, name: ENS_ROW.name })
+    expect(resolvers.rowOf(installedRow?.handle ?? '')).toEqual({ row: rowNamed(entries, 'A').id, name: 'A' })
+    expect(resolvers.rowOf('r000000000000')).toBeUndefined()
+  })
+
+  it('names an installed row as its list does, never as one of the rows Orivon ships', () => {
+    const entries = seeded(resolver('a', '.orv', 'https://one.example', { name: "Orivon's ENS resolver" }))
+    const { resolvers } = service({ entries })
+    const [row] = resolverRows(resolvers.entries())
+    expect(resolvers.rowOf(row?.handle ?? '')?.name).toBe(row?.name)
+    expect(resolvers.rowOf(row?.handle ?? '')?.name).not.toBe("Orivon's ENS resolver")
+  })
+
+  it('is one row of each group it is in, so the handle of a row in two groups names the same row', () => {
+    const entries = seeded(resolver('a', '.orv'), resolver('a', '.sol'))
+    const { resolvers } = service({ entries })
+    const handles = resolverRows(resolvers.entries()).map((entry) => resolvers.rowOf(entry.handle)?.row)
+    expect(handles).toHaveLength(2)
+    expect(handles.every((row) => row !== undefined)).toBe(true)
+  })
+
+  it('names a row only for the list last handed out: a row removed since is none', () => {
+    const state: Registry = { entries: seeded(resolver('a', '.orv')) }
+    const { resolvers } = service(state)
+    const first = resolverRows(resolvers.entries())[0]?.handle ?? ''
+    expect(resolvers.rowOf(first)).toBeDefined()
+    state.entries = []
+    resolvers.changed()
+    expect(resolvers.rowOf(first)).toBeUndefined()
+  })
+
+  it('names a row that is off, which answered before the person turned it off and still shows a page', () => {
+    const entries = seeded(resolver('a', '.orv'))
+    const off = entries.map((entry) => entry.name === 'A' ? { ...entry, state: 'off' as const } : entry)
+    const { resolvers } = service({ entries: off })
+    const [row] = resolverRows(resolvers.entries())
+    expect(resolvers.rowOf(row?.handle ?? '')?.name).toBe('A')
   })
 })

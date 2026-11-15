@@ -1,4 +1,12 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
+import { setOwnReadDecider } from '../../route/own-read-decision.js'
+import { setOwnRequests } from '../../route/own-requests.js'
+import { DEFAULT_SESSION, deciderOver } from '../../route/tests/own-read-decision.test-helpers.js'
+
+beforeEach(() => { routeDomains('eth') })
+afterEach(() => { routeNothing(); setOwnReadDecider(undefined); setOwnRequests(undefined) })
 
 // The consent prompts ask through askQuestion; nothing here opens a question,
 // so it is replaced outright. `session.defaultSession` is touched
@@ -126,11 +134,19 @@ describe('readCapped', () => {
 })
 
 describe('fetchGrantManifest', () => {
-  it('marks a read of a host the verifier serves as the shell\'s own, so the handler of an app at that name is never asked for it', async () => {
+  it('marks a read of a host the verifier serves and a front decided as the shell\'s own, so the handler of an app at that name is never asked for it', async () => {
     fetched.calls.length = 0
+    NAME_ROUTER.record('kept.eth', 'content', undefined)
     await fetchGrantManifest('https://kept.eth/orivon.json')
     expect(fetched.calls).toHaveLength(1)
     expect(Object.keys(fetched.calls[0]?.headers ?? {})).toContain(OWN_READ_HEADER)
+  })
+
+  it('sends no mark to a host nobody has decided yet: a third party may still answer it', async () => {
+    fetched.calls.length = 0
+    await fetchGrantManifest('https://fresh.eth/orivon.json')
+    expect(fetched.calls).toHaveLength(1)
+    expect(Object.keys(fetched.calls[0]?.headers ?? {})).not.toContain(OWN_READ_HEADER)
   })
 
   it('sends the mark to no other host: the secret reaches only the verifier', async () => {
@@ -138,5 +154,58 @@ describe('fetchGrantManifest', () => {
     await fetchGrantManifest('https://example.com/orivon.json')
     expect(fetched.calls).toHaveLength(1)
     expect(Object.keys(fetched.calls[0]?.headers ?? {})).not.toContain(OWN_READ_HEADER)
+  })
+})
+
+describe('fetchGrantManifest, for a name of the verifier that no front has decided yet', () => {
+  const markedCalls = (): boolean[] => fetched.calls.map((call) => Object.keys(call.headers).includes(OWN_READ_HEADER))
+
+  it('waits for the front of the session the read leaves in to decide the name, and then carries the secret, so the verifier does not answer with the copy the shell keeps', async () => {
+    fetched.calls.length = 0
+    const fronted = vi.fn(() => true)
+    const { decider, asked } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+    await fetchGrantManifest('https://relaunched.eth/orivon.json')
+    expect(fronted).toHaveBeenCalledWith(DEFAULT_SESSION)
+    expect(asked).toEqual(['relaunched.eth'])
+    expect(markedCalls()).toEqual([true])
+  })
+
+  it('waits in the website\'s own tunnel profile when it has one, where the read leaves', async () => {
+    const profile = { name: 'tunnel profile' }
+    const routed: Array<Record<string, string>> = []
+    setOwnRequests({
+      everywhere: () => false,
+      isRouted: () => true,
+      tunnel: async () => new Response('{}'),
+      direct: async () => new Response('{}'),
+      directSession: () => ({}),
+      siteSession: async () => profile,
+      through: async () => async (_url, init) => { routed.push((init?.headers ?? {}) as Record<string, string>); return new Response('{}') }
+    })
+    const fronted = vi.fn(() => true)
+    const { decider } = deciderOver('content', fronted)
+    setOwnReadDecider(decider)
+    await fetchGrantManifest('https://tunnelled.eth/orivon.json')
+    expect(fronted).toHaveBeenCalledWith(profile)
+    expect(Object.keys(routed[0] ?? {})).toContain(OWN_READ_HEADER)
+  })
+
+  it.each([['address', 'sold.eth'], ['engine', 'sold-to-engine.eth']] as const)('carries no secret when a front decided it %s, and a second read does not wait again', async (decision, host) => {
+    fetched.calls.length = 0
+    const { decider, asked } = deciderOver(decision)
+    setOwnReadDecider(decider)
+    await fetchGrantManifest(`https://${host}/orivon.json`)
+    await fetchGrantManifest(`https://${host}/orivon.json`)
+    expect(asked).toEqual([host])
+    expect(markedCalls()).toEqual([false, false])
+  })
+
+  it('is not waited for when the host is no name of the verifier', async () => {
+    fetched.calls.length = 0
+    const { decider, asked } = deciderOver('content')
+    setOwnReadDecider(decider)
+    await fetchGrantManifest('https://example.com/orivon.json')
+    expect(asked).toEqual([])
   })
 })

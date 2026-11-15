@@ -5,7 +5,10 @@
 // name and no proxy asked to tunnel to it never sent it anywhere. The launch hides every name that does not end in a dot
 // (`ALL_BUT_ROOT_DOT_RESOLVER`), because the usual hermetic rule would turn the root-dot spelling into "not found" before a
 // leak could show; a control in each run proves the log sees the requests and the dotless name still loads. A host with two
-// trailing dots (`vitalik.eth..`) is no rule's to list: Chromium makes no lookup for it, and a front refuses it.
+// trailing dots (`vitalik.eth..`) is no rule's to list: Chromium makes no lookup for it, and a front refuses it. A session that
+// follows the computer sends every root-dot spelling to the name front, the only proxy the name is asked of, and the front
+// refuses it: a tab ends in the tunnel's refusal. A session on a tunnel of its own sends it to that tunnel's front, which refuses it too. The
+// shell's own `resolveHost` is not probed: it is a host-resolution call that no proxy, script or front sees, and Orivon makes none for such a name.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/web3/e2e-eth-root-dot-names.test.ts
 import { createServer as createHttpServer, type Server } from 'node:http'
@@ -21,7 +24,7 @@ import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, launchElectron } from '../support/launch-electron.mjs'
 import { closeElectronApp } from '../support/e2e-helpers.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { gnomeProxy, launchWithoutDesktop, loadFailures, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting } from './system-proxy-support.js'
+import { bridgePort, exactly, gnomeProxy, launchWithoutDesktop, loadFailures, nameFrontAnswer, proxyEnvironment, recordLoadFailures, startLoggingProxy, visitReporting, waitForAnswer } from './system-proxy-support.js'
 import type { LoggingProxy, Visit } from './system-proxy-support.js'
 import { ALL_BUT_ROOT_DOT_RESOLVER, readNetLog, startNetLog, stopNetLog } from './root-dot-support.js'
 import type { NetLogFacts } from './root-dot-support.js'
@@ -38,9 +41,9 @@ const ORDINARY = `${ORDINARY_ORIGIN}/`
 const ORDINARY_TITLE = 'ordinary via the tunnel'
 /** The root-dot spelling under each suffix a protocol serves: a top-level domain, and the suffix every address scheme shares. */
 const MAIN_FRAME_NAMES = [`https://${MARK}main.eth./`, `https://${MARK}main.ipfs.orivon./`]
-/** Chromium's name for a request that failed to resolve, and for one Orivon cancelled before it was sent. */
-const NOT_FOUND = 'ERR_NAME_NOT_RESOLVED'
-const CANCELLED = 'ERR_BLOCKED_BY_CLIENT'
+/** Chromium's name for a request that failed to resolve. */
+/** What the name front's refusal of a tunnel to a root-dot name comes to in Chromium. */
+const REFUSED_TUNNEL = 'ERR_TUNNEL_CONNECTION_FAILED'
 
 /**
  * A page that asks for the root-dot spelling in every way a page can: a picture, a script's `fetch` and WebSocket, and a hint
@@ -120,7 +123,7 @@ async function probe (app: ElectronApplication, rootDot: string, ordinary: strin
       sessions[name] = await one.resolveProxy(target)
       ordinarySessions[name] = await one.resolveProxy(plain)
     }
-    const asked: Array<[string, () => Promise<unknown>]> = [['net.fetch', async () => await net.fetch(target)], ['resolveHost', async () => await session.defaultSession.resolveHost(new URL(target).hostname)]]
+    const asked: Array<[string, () => Promise<unknown>]> = [['net.fetch', async () => await net.fetch(target)]]
     for (const [name, one] of live) asked.push([name, async () => await one.fetch(target)])
     const own: Record<string, string> = {}
     for (const [name, ask] of asked) {
@@ -163,26 +166,49 @@ async function ask ({ app, chrome }: Running, name: string): Promise<Facts> {
 }
 
 /**
- * What every launch must show whatever carries the traffic: the dotless name loads, no root-dot name is looked up or sent to
- * a proxy, and nothing the shell asks for it is answered. Behind a front (`front`) the name with two dots is sent to the
- * front, which refuses it, so the caller reads the tunnel's own record for it.
+ * What a launch on a tunnel of its own must show: the dotless name loads, no root-dot name is looked up, the tunnel's front is asked
+ * for each root-dot name and refuses it, and nothing the shell asks for it is answered. The caller reads the tunnel's own record to
+ * show that none of them went further.
  */
-function expectNothingLeft (facts: Facts, front = false): void {
+function expectNothingLeft (facts: Facts): void {
   expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
   expect(facts.log.requests, 'the net log saw the requests for the root-dot names').toBeGreaterThan(0)
   expect(facts.log.lookups, 'host-resolution events for a root-dot name').toEqual([])
-  expect(facts.log.tunnelled, 'a proxy asked to tunnel to a root-dot name').toEqual([])
+  expect(facts.log.tunnelled.length, 'the tunnel\'s front was asked to tunnel to the root-dot names, and refused').toBeGreaterThan(0)
   expect(facts.double.requests, 'the net log saw the request for the name with two dots').toBeGreaterThan(0)
   expect(facts.double.lookups, 'host-resolution events for the name with two dots').toEqual([])
-  if (!front) expect(facts.double.tunnelled, 'a proxy asked to tunnel to the name with two dots').toEqual([])
   expect(facts.page.result, JSON.stringify(facts.page)).toBe('page')
   for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
 }
 
-/** A root-dot name in a tab is not found, never served, and every session sends it direct, where the resolver refuses it. */
-function expectNotFoundDirect (facts: Facts): void {
-  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: NOT_FOUND })
-  for (const [kind, answer] of Object.entries(facts.sessions)) expect(answer, kind).toBe('DIRECT')
+/** A root-dot name in a tab ends in the refusal of the front of the tunnel its session is on, never served, and no session answers it with anything but a front of Orivon's, never `DIRECT`. */
+function expectRefusedByTheTunnelsFront (facts: Facts): void {
+  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
+  for (const [kind, answer] of Object.entries(facts.sessions)) expect(answer, kind).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
+}
+
+/**
+ * What a launch whose default session follows the computer must show: the dotless name loads, no root-dot name is looked up,
+ * and the name front is asked to tunnel to them, the one proxy that is, and refuses; so nothing the shell asks for a root-dot
+ * name is answered. What a proxy or a tunnel beyond the front heard is the caller's to read from its own record.
+ */
+function expectOnlyTheNameFrontAsked (facts: Facts): void {
+  expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
+  expect(facts.log.requests, 'the net log saw the requests for the root-dot names').toBeGreaterThan(0)
+  expect(facts.log.lookups, 'host-resolution events for a root-dot name').toEqual([])
+  expect(facts.log.tunnelled.length, 'the name front was asked to tunnel to the root-dot names').toBeGreaterThan(0)
+  expect(facts.double.requests, 'the net log saw the request for the name with two dots').toBeGreaterThan(0)
+  expect(facts.double.lookups, 'host-resolution events for the name with two dots').toEqual([])
+  expect(facts.page.result, JSON.stringify(facts.page)).toBe('page')
+  expect(facts.own['net.fetch'], 'the shell\'s own request for a root-dot name').toContain(REFUSED_TUNNEL)
+  for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
+}
+
+/** A root-dot name in a tab ends in the name front's refusal, never served; the default session answers the name front, and every session answers a front of Orivon's, never `DIRECT`. */
+function expectRefusedByTheNameFront (facts: Facts, nameFront: string): void {
+  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: REFUSED_TUNNEL })
+  expect(facts.sessions['default'], 'the default session').toBe(nameFront)
+  for (const [kind, answer] of Object.entries(facts.sessions)) expect(answer, kind).toMatch(/^PROXY 127\.0\.0\.1:\d+$/)
 }
 
 /** A server that answers for `ordinary.test`, which a SOCKS5 fixture maps to. */
@@ -199,20 +225,22 @@ async function stopOrdinary (server: Server): Promise<void> {
 describe('no proxy at all', () => {
   let running: Running
   let facts: Facts
+  let nameFront = ''
 
   beforeAll(async () => {
     running = await launchShell({})
+    nameFront = await nameFrontAnswer(running.app)
     facts = await ask(running, 'no proxy')
   }, SETUP_TIMEOUT_MS)
 
   afterAll(async () => { await closeElectronApp(running.app) })
 
-  it('no root-dot name is looked up, in a tab, a page, or the shell\'s own request; the dotless name still loads', () => {
-    expectNothingLeft(facts)
+  it('no root-dot name is looked up, in a tab, a page, or the shell\'s own request, and only the name front is asked for one; the dotless name still loads', () => {
+    expectOnlyTheNameFrontAsked(facts)
   })
 
-  it('a root-dot name in a tab is not found, never served, and every session sends it direct', () => {
-    expectNotFoundDirect(facts)
+  it('a root-dot name in a tab is refused by the name front, never served, and the session answers the front', () => {
+    expectRefusedByTheNameFront(facts, nameFront)
   })
 })
 
@@ -246,13 +274,13 @@ describe('the whole browser on a SOCKS5 tunnel', () => {
   })
 
   it('no root-dot name reaches the tunnel, in the net log or the tunnel\'s own record', () => {
-    expectNothingLeft(facts, true)
+    expectNothingLeft(facts)
     expect(socks.requests.filter((request) => named(request.destination))).toEqual([])
     expect(socks.datagrams.filter(named)).toEqual([])
   })
 
-  it('a root-dot name in a tab is not found, and every session sends it direct, not to the tunnel\'s front', () => {
-    expectNotFoundDirect(facts)
+  it('a root-dot name in a tab is refused by the tunnel\'s front, which never sends it on, and every session answers a front', () => {
+    expectRefusedByTheTunnelsFront(facts)
   })
 })
 
@@ -262,6 +290,7 @@ describe('a website routed through a SOCKS5 tunnel of its own', () => {
   let ordinaryServer: Server
   let facts: Facts
   let ordinary: Visit
+  let nameFront = ''
 
   beforeAll(async () => {
     ordinaryServer = await startOrdinary()
@@ -271,6 +300,7 @@ describe('a website routed through a SOCKS5 tunnel of its own', () => {
       writeFileSync(join(dir, 'routes.json'), JSON.stringify({ version: 1, profiles: 1, kinds: 1, origins: [ORDINARY_ORIGIN], via: { [ORDINARY_ORIGIN]: 'socks5' }, off: [], apart: [], apartProxy: [], apartDirect: [] }))
     })
     ordinary = await visitReporting(running.app, running.chrome, ORDINARY, ORDINARY_TITLE)
+    nameFront = await nameFrontAnswer(running.app)
     facts = await ask(running, 'website tunnel')
   }, SETUP_TIMEOUT_MS)
 
@@ -286,58 +316,42 @@ describe('a website routed through a SOCKS5 tunnel of its own', () => {
     expect(Object.values(facts.ordinarySessions).some((answer) => /^PROXY /.test(answer)), JSON.stringify(facts.ordinarySessions)).toBe(true)
   })
 
-  it('no root-dot name reaches the tunnel, from the session of any profile', () => {
-    expectNothingLeft(facts, true)
+  it('no root-dot name reaches the tunnel, from the session of any profile: only the name front is asked for one', () => {
+    expectOnlyTheNameFrontAsked(facts)
     expect(socks.requests.filter((request) => named(request.destination))).toEqual([])
     expect(socks.datagrams.filter(named)).toEqual([])
   })
 
-  it('a root-dot name in a tab is not found, and every session sends it direct, not to the tunnel\'s front', () => {
-    expectNotFoundDirect(facts)
+  it('a root-dot name in a tab is refused by the name front, and the session of the tunnelled website answers its own front for it, never DIRECT', () => {
+    expectRefusedByTheNameFront(facts, nameFront)
+    expect(Object.values(facts.sessions).filter((answer) => answer !== nameFront).length, JSON.stringify(facts.sessions)).toBeGreaterThan(0)
   })
 })
 
 /**
- * Behind a proxy Orivon copied, the root-dot name is excepted as the dotless one is, so every session sends it direct and the
- * resolver refuses it. The spelling with two dots, which no exception covers, is cancelled before the proxy is asked.
+ * Behind a proxy Orivon copied, the root-dot name and the one with two dots go to the name front, as the dotless one does, and
+ * the front refuses them: the copied proxy is never asked, and an ordinary site still follows it.
  */
-function expectDirectBehindACopiedProxy (facts: Facts, proxy: LoggingProxy): void {
-  expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
+function expectRefusedByTheFrontBehindACopiedProxy (facts: Facts, proxy: LoggingProxy, nameFront: string): void {
   expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
-  expect(facts.log.requests, 'the net log saw the requests for the root-dot names').toBeGreaterThan(0)
-  expect(facts.log.lookups, 'host-resolution events for a root-dot name').toEqual([])
-  expect(facts.log.tunnelled, 'a proxy asked to tunnel to a root-dot name').toEqual([])
-  expect(facts.double.lookups, 'host-resolution events for the name with two dots').toEqual([])
-  expect(facts.double.tunnelled, 'a proxy asked to tunnel to the name with two dots').toEqual([])
-  expect(proxy.seen.filter(named)).toEqual([])
-  expectNotFoundDirect(facts)
+  expectOnlyTheNameFrontAsked(facts)
+  expect(proxy.seen.filter(named), 'the copied proxy heard a root-dot name').toEqual([])
+  expectRefusedByTheNameFront(facts, nameFront)
   expect(Object.values(facts.ordinarySessions).length, 'sessions asked about an ordinary site').toBeGreaterThan(0)
   for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} follows the copied proxy for an ordinary site`).toMatch(/^PROXY /)
-  for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
-}
-
-/** A root-dot name is cancelled before it is sent where the system's proxy would carry it, so a tab shows the refusal and the proxy hears nothing. */
-function expectRefusedBeforeTheProxy (facts: Facts, proxy: LoggingProxy): void {
-  expect(facts.control.result, JSON.stringify(facts.control)).toBe('page')
-  expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
-  expect(facts.log.lookups).toEqual([])
-  expect(facts.log.tunnelled).toEqual([])
-  expect(facts.double.lookups).toEqual([])
-  expect(facts.double.tunnelled).toEqual([])
-  expect(proxy.seen.filter(named)).toEqual([])
-  for (const visit of facts.main) expect(visit, JSON.stringify(visit)).toMatchObject({ result: 'error', error: CANCELLED })
-  for (const [asked, outcome] of Object.entries(facts.own)) expect(outcome, `the shell's own request: ${asked}`).not.toBe('answered')
 }
 
 describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts the names', () => {
   let proxy: LoggingProxy
   let running: Running
   let facts: Facts
+  let nameFront = ''
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
     proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell(gnomeProxy(mkdtempSync(join(scratch, 'desktop-')), proxy.port, ['localhost', '127.0.0.0/8', '::1', '*.eth', '*.orivon']).env)
+    nameFront = await nameFrontAnswer(running.app)
     facts = await ask(running, 'desktop proxy')
   }, SETUP_TIMEOUT_MS)
 
@@ -346,8 +360,8 @@ describe.skipIf(!LINUX)('a computer whose desktop carries a proxy that excepts t
     await proxy.close()
   })
 
-  it('a root-dot name is excepted like the dotless one, goes direct, is refused by the resolver and never reaches the proxy', () => {
-    expectDirectBehindACopiedProxy(facts, proxy)
+  it('a root-dot name goes to the name front like the dotless one, is refused there, and never reaches the proxy', () => {
+    expectRefusedByTheFrontBehindACopiedProxy(facts, proxy, nameFront)
   })
 })
 
@@ -355,11 +369,13 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
   let proxy: LoggingProxy
   let running: Running
   let facts: Facts
+  let bridge = ''
 
   beforeAll(async () => {
     proxy = await startLoggingProxy()
-    proxy.serve('ordinary.test:8080', 'ordinary via the proxy')
     running = await launchShell(proxyEnvironment(proxy.url))
+    bridge = `PROXY 127.0.0.1:${String(await bridgePort(running.app))}`
+    await waitForAnswer(running.app, ORDINARY, exactly(bridge), 60_000)
     facts = await ask(running, 'environment proxy')
   }, SETUP_TIMEOUT_MS)
 
@@ -368,7 +384,11 @@ describe.skipIf(!LINUX)('a computer whose environment carries a proxy', () => {
     await proxy.close()
   })
 
-  it('a root-dot name is not covered by the exception Orivon adds, and is refused before the proxy is asked about it', () => {
-    expectRefusedBeforeTheProxy(facts, proxy)
+  it('a root-dot name goes to the bridge, which refuses it as the name front does, and the computer\'s proxy is never asked about it', () => {
+    expect(facts.controlLog.requests, 'the net log covers the run').toBeGreaterThan(0)
+    expectOnlyTheNameFrontAsked(facts)
+    expect(proxy.seen.filter(named), 'the computer\'s proxy heard a root-dot name').toEqual([])
+    expectRefusedByTheNameFront(facts, bridge)
+    for (const [kind, answer] of Object.entries(facts.ordinarySessions)) expect(answer, `${kind} sends an ordinary site to the bridge`).toBe(bridge)
   })
 })

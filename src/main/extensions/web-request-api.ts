@@ -43,7 +43,7 @@ export const webRequestApi: ExtensionApiModule = {
       isTab: isExtensionTab,
       hostPermissionsOf,
       hostAccess: hostAccessForPatterns,
-      servesHost: (hostname) => BUILTIN_ADDRESSES.routesToVerifier(hostname),
+      servesHost: (hostname) => BUILTIN_ADDRESSES.onIntegrationPath(hostname),
       pageUrlOf,
       held: ctx.held,
       installedAt: (id) => ctx.extensions()?.list().find((entry) => entry.id === id)?.installedAt ?? 0

@@ -9,7 +9,6 @@ import { startRouteFront } from '../front.js'
 import type { FrontTarget } from '../front.js'
 import type { RouteChallengeSource } from '../lookup-session.js'
 import type { SystemProxyConfig } from '../system-follow.js'
-import { routedBypassRules } from '../verifier-name-guard.js'
 import { RelayRefusal } from './relay-failures.js'
 import type { RefusalWord, RelayFailures } from './relay-failures.js'
 import type { RelayHostLookup } from './relay-lookup.js'
@@ -24,7 +23,7 @@ export interface ConnectedReport {
 }
 
 export interface PinnedEndpoint {
-  /** What the caller's session takes: every scheme to this endpoint, the names the verifier serves bypassed. */
+  /** What the caller's session takes: every scheme to this endpoint, and no exception: nothing is sent past it. */
   readonly config: SystemProxyConfig
   /** What a proxy challenge from this endpoint's own port is answered with, and undefined for a challenge from anywhere else. */
   readonly credentials: RouteChallengeSource
@@ -111,7 +110,7 @@ export async function pinnedEndpoint (options: PinnedEndpointOptions): Promise<P
   })
 
   const endpoint: PinnedEndpoint = {
-    config: { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(front.port)}`, proxyBypassRules: routedBypassRules().join(';') },
+    config: { mode: 'fixed_servers', proxyRules: `http://127.0.0.1:${String(front.port)}` },
     credentials: (info) => info.isProxy && info.host === '127.0.0.1' && info.port === front.port ? { username: front.username, password: front.secret } : undefined,
     pin: (host, port, address, untilMs) => {
       if (isIP(address) === 0) throw new TypeError('a pin is an IP address')

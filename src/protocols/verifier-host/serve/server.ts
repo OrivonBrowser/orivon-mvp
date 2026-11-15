@@ -9,7 +9,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { TLSSocket } from 'node:tls'
 import { isDnsLabel } from '../../resolution/dns-name.js'
 import { loadedUnderOf } from '../../resolution/loaded-under.js'
-import { rowNameOf } from '../../resolution/load-order.js'
+import { ROW_SCHEME, rowNameOf } from '../../resolution/load-order.js'
 import type { InstalledRows } from '../../resolution/load-order.js'
 import { MAX_STEP_BY, openFile, openStep } from '../../resolution/progress.js'
 import type { FileHandle, LoadProgress, LoadStep, StepHandle, StepReport } from '../../resolution/progress.js'
@@ -85,7 +85,7 @@ const HOST = /^([\x21-\x39\x3b-\x7e]+)(?::443)?$/
 
 function hostOf (req: IncomingMessage, addresses: ProtocolAddresses): string | undefined {
   const host = HOST.exec(req.headers.host?.toLowerCase() ?? '')?.[1]
-  if (host === undefined || !addresses.routesToVerifier(host)) return undefined
+  if (host === undefined || !addresses.onIntegrationPath(host)) return undefined
   // The name the TLS handshake was for must be the name the request is for.
   const servername = (req.socket as TLSSocket).servername
   if (typeof servername === 'string' && servername.toLowerCase() !== host) return undefined
@@ -250,6 +250,12 @@ async function redirectToClaimedAddress (registry: ProtocolRegistry, claim: Sche
 }
 
 async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: ServeRoutes, consent: SourceConsent, onHeld: (notice: Omit<SourceHeldNotice, 'type'>) => void, shell: ShellRelay | undefined, canonical: CanonicalOf | undefined, req: IncomingMessage, res: ServerResponse, budget: BufferBudget, bufferedResponseDeadlineMs: number): Promise<void> {
+  // Before anything of the request is read: the route is the one its connection arrived on, which no request can name (`route-of.ts`).
+  const route = routeOf(req, routes.listeners)
+  if (route === undefined) {
+    res.writeHead(400, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('this connection did not arrive on a route this verifier listens for')
+    return
+  }
   const host = hostOf(req, registry.addresses)
   const integration = host === undefined ? undefined : registry.addresses.integrationHost(host)
   if (host === undefined || (integration === undefined && registry.addresses.servedName(host) === undefined && registry.addresses.schemeEndpoint(host) === undefined)) {
@@ -302,11 +308,6 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     res.writeHead(400, { 'content-type': 'text/plain' }).end('the expected leaf is not a leaf')
     return
   }
-  const route = routeOf(req)
-  if (route === undefined) {
-    res.writeHead(400, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end('the route this request was marked with is not one this verifier knows')
-    return
-  }
   const shown = registry.addresses.displayOrigin(`https://${host}`)
   // Whatever this request set going stops when its client leaves.
   const left = new AbortController()
@@ -355,7 +356,11 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A page a row served is only ever answered from a mount of the row that is the scheme's now, and its tag names that row: a tag one row gave validates nothing another serves.
     const claim = integration?.claim
     if (claim !== undefined && site.servedFrom?.source !== claim.by.row) throw new ResolutionError('unavailable', `${host} is now served by another integration: reload the page`)
-    const etag = root === undefined ? undefined : entityTagOf(root, claim?.by.row)
+    // The Web3 row of a name's page reads it through an integration too: that integration names the tag, so its answer's policy is not widened by a 304, and it must still be the one the scheme is claimed by.
+    const via = site.servedFrom?.via
+    if (via !== undefined && !registry.addresses.claimedSchemes().some((now) => now.scheme === ROW_SCHEME.web3 && now.by.row === via.id)) throw new ResolutionError('unavailable', `${host} is now read through another integration: reload the page`)
+    const servedBy = claim?.by.row ?? via?.id
+    const etag = root === undefined ? undefined : entityTagOf(root, servedBy)
     if (typeof expected === 'string' && expected !== root) {
       res.writeHead(409, { 'content-type': 'text/plain', 'cache-control': 'no-store' }).end(root === undefined ? `${host} now loads from a source that names no content root, not ${expected}` : `${host} now points to ${root}, not ${expected}`)
       return
@@ -365,7 +370,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     // A site being compared with a second source is sent a file whole the first time, even to a browser that has it, since only a file sent is compared.
     const forComparison = unchanged && crossCheck?.wants(url.pathname) === true && req.method === 'GET' && req.headers.range === undefined && expectedLeaf === undefined && typeof expected !== 'string'
     if (unchanged && !forComparison) {
-      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, servedBy !== undefined, loadedUnder)).end()
       return
     }
     // A page's file is read again when nothing answered. The page itself is not, since its error page offers Try again and the person's own request starts anew; nor is an install's read, which has its own way to try again.
@@ -390,7 +395,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     if (forComparison && (file.listing === true || file.size > MAX_BUFFERED_BYTES)) {
       crossCheck?.passOver(url.pathname)
       await release(file)
-      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, claim !== undefined, loadedUnder)).end()
+      res.writeHead(304, notModifiedHeaders(etag, SERVED_CONTENT_CSP, servedBy !== undefined, loadedUnder)).end()
       return
     }
     // A protocol's page may answer with a status of its own (a 404 page, a redirect): it is served whole, as the answer to this request alone, with no range and nothing to revalidate.

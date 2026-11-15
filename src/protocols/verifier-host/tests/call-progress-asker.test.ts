@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createGatherAsker } from '../gather-asker.js'
 import type { GatherAsk } from '../gather-asker.js'
-import { createIntegrationResolver } from '../integration-resolver.js'
+import { createRowAsker } from '../integration-resolver.js'
 import { createNodeAsker } from '../node-asker.js'
 import type { NodeCall } from '../node-asker.js'
 import type { FromHost, NameResolverEntry } from '../protocol.js'
@@ -118,15 +118,16 @@ describe('the host\'s asker of a source that runs as a page', () => {
   })
 })
 
-describe('the resolver of an installed name resolver', () => {
+describe('the row of an installed name resolver', () => {
   const entry: NameResolverEntry = { namespace: '.fixturens', handle: 'r1', name: 'Fixture names', reaches: false }
 
-  it('hands the report of its step to the call it makes to each installed resolver', async () => {
+  it('hands the report of its step to the call it makes to the installed resolver', async () => {
     const asked: Array<NodeCall> = []
-    const resolver = createIntegrationResolver({ namespace: '.fixturens', entries: () => [entry], asker: { ask: async (call) => { asked.push(call); return { records: [] } } }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000 })
+    const ask = createRowAsker({ asker: { ask: async (call: NodeCall) => { asked.push(call); return { records: [] } } }, tunnelled: false, allowLoopback: false, budgetMs: () => 45_000, log: () => {} })(entry)
     const report = reportInto([])
-    await resolver.resolve('bisq.fixturens', undefined, report)
-    await resolver.resolve('bisq.fixturens')
+    const signal = new AbortController().signal
+    await ask('bisq.fixturens', signal, report, undefined)
+    await ask('bisq.fixturens', signal, undefined, undefined)
     expect(asked[0]?.report).toBe(report)
     expect(asked[1]).not.toHaveProperty('report')
   })

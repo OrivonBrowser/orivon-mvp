@@ -8,6 +8,7 @@ import { accountSource, addressListSource, cryptoSource } from '../../wallet/bui
 import { aiAgentSource } from './ai-agent.js'
 import { catalogueSource } from './catalogue.js'
 import { dashboardSource } from './dashboard.js'
+import { engineRowsSource } from './engine.js'
 import { extensionsSource } from './extensions.js'
 import { linkSchemesSource } from './link-schemes.js'
 import { loadingGapsSource, loadingSource } from './loading.js'
@@ -29,6 +30,8 @@ export interface BuiltinEnv {
   readonly modules: readonly Pick<StandardModule, 'code' | 'title'>[]
   /** The schemes the registry holds a row for besides the ones this build routes; read when the rows are described. */
   readonly linkSchemes?: () => readonly string[]
+  /** The namespaces the registry holds a name resolver row for besides the ones this build routes; read when the rows are described. */
+  readonly nameKeys?: () => readonly string[]
 }
 
 /** The rows one feature ships. Pure: it reads `env` and nothing else. */
@@ -38,6 +41,7 @@ export const BUILTIN_SOURCES: readonly BuiltinSource[] = [
   networkNodesSource,
   networkNodeRows,
   nameResolutionSource,
+  engineRowsSource,
   tunnelsSource,
   loadingSource,
   loadingGapsSource,

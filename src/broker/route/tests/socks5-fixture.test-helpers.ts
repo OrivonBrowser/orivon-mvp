@@ -39,6 +39,8 @@ export interface Socks5FixtureOptions {
   readonly refuseUnmapped?: boolean
   /** Send the target's first bytes in the same write as the CONNECT reply, as a proxy relaying a server that speaks first can. */
   readonly coalesceFirstBytes?: boolean
+  /** Answer every CONNECT with this reply code (RFC 1928 section 6) and close, whatever the name; the request is still recorded. */
+  readonly connectReply?: number
 }
 
 export interface Socks5Fixture {
@@ -193,6 +195,7 @@ export async function startSocks5Fixture (options: Socks5FixtureOptions = {}): P
 
     if (head[1] === 0x01) {
       record('connect')
+      if (options.connectReply !== undefined) { socket.write(reply(options.connectReply)); socket.end(); return }
       const target = names[`${destination.host}:${String(destination.port)}`] ?? (destination.type === 'domain' || options.refuseUnmapped === true ? undefined : { host: destination.host, port: destination.port })
       if (target === undefined) { socket.write(reply(0x04)); socket.end(); return }
       const upstream = netConnect(target)

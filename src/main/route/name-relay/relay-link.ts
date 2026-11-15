@@ -9,4 +9,8 @@ export interface NameRelayLink {
   readonly config: () => SystemProxyConfig | undefined
   /** What a proxy challenge from the relay's listener is answered with; undefined for a challenge from anything else. */
   readonly credentials: RouteChallengeSource
+  /** The port of the listener a session is pointed at while one is up, which carries a host on the integration path through the integration opener as the name front does; undefined while there is none. */
+  readonly port: () => number | undefined
+  /** Whether a session last set to `config` is pointed at one of the relay's listeners, which carries every host it is sent. */
+  readonly carries: (config: SystemProxyConfig) => boolean
 }

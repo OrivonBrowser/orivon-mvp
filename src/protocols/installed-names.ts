@@ -1,8 +1,8 @@
-// The protocol that serves the namespaces installed resolvers claim, built from a list a person's files can hold anything in.
+// The check of a namespace an installed resolver claims, against the grammar a protocol's top-level domains follow: a list a person's files can hold anything in.
 
 import { BUILTIN_PROTOCOLS } from './builtin.js'
-import { defineProtocol, describeProtocol } from './protocol.js'
-import type { Protocol, ProtocolDescriptor } from './protocol.js'
+import { describeProtocol } from './protocol.js'
+import type { ProtocolDescriptor } from './protocol.js'
 
 export const INSTALLED_NAMES_ID = 'installed-names'
 
@@ -30,14 +30,4 @@ export function installedNamesDescriptor (namespaces: readonly string[], builtin
     }
   }
   return kept.size === 0 ? undefined : describeProtocol({ id: INSTALLED_NAMES_ID, schemes: [], topLevelDomains: [...kept] })
-}
-
-/**
- * `protocols` and the protocol that serves `namespaces`, built from the same list main learned at launch, so that a host
- * reads a name of an installed namespace as main routes it. The protocol has no resolver of its own: the registry answers
- * such a name as one nothing resolves until a resolver is attached to it.
- */
-export function withInstalledNames (protocols: readonly Protocol[], namespaces: readonly string[] | undefined): readonly Protocol[] {
-  const descriptor = installedNamesDescriptor(namespaces ?? [], protocols.map((protocol) => protocol.descriptor))
-  return descriptor === undefined ? protocols : [...protocols, defineProtocol(descriptor, {})]
 }

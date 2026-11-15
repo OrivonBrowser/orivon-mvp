@@ -1,5 +1,5 @@
 // What the specs of the wallet page's Send view share: a rig whose Orivon's ENS answers `pay.eth` and `nobody.eth` from the test build's fixture names and whose installed name resolver answers
-// `shop.fixturens` (installed from a fixture `.eth` name and restarted once, as the payment-account specs do), the Ethereum fixture chain a payment needs, and the readers of the form and its card.
+// `shop.fixturens` (installed from a fixture `.eth` name in a run of its own, as the payment-account specs do), the Ethereum fixture chain a payment needs, and the readers of the form and its card.
 import type { ElectronApplication, Page } from 'playwright'
 import { expect } from 'vitest'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -54,9 +54,6 @@ export async function startSendRig (rpcUrl: string, accounts: Record<string, Rec
       const asking = await waitQuestion(app, 90_000)
       await asking.waitForSelector('.q:not(.arming)')
       await answerQuestion(app, 'Add to browser')
-      const restart = await waitQuestion(app, 90_000)
-      await restart.waitForSelector('.q:not(.arming)')
-      await answerQuestion(app, 'Later')
       expect(await waitFor(async () => (await app.evaluate(() => (globalThis as unknown as { __orivonDevIntegrationInstall: { outcomes: Array<{ outcome: string }> } }).__orivonDevIntegrationInstall.outcomes.some((outcome) => outcome.outcome === 'installed'))) === true, 90_000)).toBe(true)
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
       return profile

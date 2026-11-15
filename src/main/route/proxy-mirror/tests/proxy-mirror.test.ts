@@ -3,13 +3,12 @@
 // is kept through a read that failed or a check that got no answer. Driven on a fake clock over a model of the two sessions' answers.
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { BUILTIN_ADDRESSES } from '../../../../protocols/builtin.js'
-import { installedNamesDescriptor } from '../../../../protocols/installed-names.js'
+import { NAME_ROUTER } from '../../../../protocols/name-router.js'
 import type { SystemProxyConfig } from '../../system-follow.js'
 import { ANSWER_EVERY_MS, createProxyMirror, PROBE_FRESH_MS, READ_EVERY_MS, START_BOUND_MS } from '../proxy-mirror.js'
 import type { MirrorPass, ProxyMirror, ProxyMirrorDeps } from '../proxy-mirror.js'
 import type { SystemSettings } from '../settings-source.js'
-import { namesVerifierHost, routedBypassRules } from '../../verifier-name-guard.js'
+import { namesVerifierHost } from '../../verifier-name-guard.js'
 
 const MANUAL: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128', exceptions: ['localhost', '*.corp.test'] }
 const MOVED: SystemSettings = { kind: 'manual', proxyRules: 'http=proxy.test:3129;https=proxy.test:3129', exceptions: ['localhost', '*.corp.test'] }
@@ -123,6 +122,9 @@ describe('a computer whose settings cannot be read yet, or a window held to a tu
 })
 
 describe('a manual proxy', () => {
+  beforeEach(() => { NAME_ROUTER.setGroups([{ key: 'eth', rows: [{ kind: 'integration', id: 'ens', state: 'on' }] }]) })
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
   it('asks neither session about a name the verifier serves, though the system\'s exceptions cover it: the system\'s own session would hand the name to a script', async () => {
     const covering: SystemSettings = { ...MANUAL, exceptions: ['localhost', '*.eth', '.eth.', '*.ipfs.orivon', 'name.eth', '*.corp.test'] }
     const { mirror, world } = setup({ settings: covering })
@@ -134,13 +136,12 @@ describe('a manual proxy', () => {
     mirror.stop()
   })
 
-  it('is copied, with the exceptions and the routed names, once the copy answers as Chromium does', async () => {
+  it('is copied, with the exceptions and no rule for a name on the integration path, once the copy answers as Chromium does', async () => {
     const { mirror, world } = setup()
     await mirror.start()
     expect(mirror.config()).toMatchObject({ mode: 'fixed_servers', proxyRules: 'http=proxy.test:3128;https=proxy.test:3128' })
     expect(mirror.config().proxyBypassRules).toContain('*.corp.test')
-    expect(mirror.config().proxyBypassRules).toContain('*.eth')
-    expect(mirror.config().proxyBypassRules).toContain('*.eth.')
+    expect(mirror.config().proxyBypassRules).not.toContain('eth')
     expect(world.applied).toBe(1)
     expect(mirror.status()).toEqual({ source: 'gnome', mode: 'manual', state: 'mirrored', reason: 'copied' })
     mirror.stop()
@@ -690,19 +691,19 @@ describe('a listener of the passes', () => {
   })
 })
 
-describe('a namespace an installed resolver claims while the browser runs', () => {
-  afterEach(() => { BUILTIN_ADDRESSES.claimNamespaces(undefined) })
+describe('a name resolver installed while the browser runs', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-  it('leaves the copy excepting every name the address table routes, whichever claims come and go', async () => {
+  it('leaves the copy excepting no name on the integration path, whichever groups come and go', async () => {
     const { mirror } = setup()
     await mirror.start()
-    for (const claims of [['.pendingns'], ['.pendingns', '.otherns'], ['.otherns'], []]) {
-      BUILTIN_ADDRESSES.claimNamespaces(installedNamesDescriptor(claims))
+    for (const domains of [['fixturens'], ['fixturens', 'otherns'], ['otherns'], []]) {
+      NAME_ROUTER.setGroups([{ key: 'eth', rows: [{ kind: 'integration', id: 'ens', state: 'on' }] }, ...domains.map((key) => ({ key, rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] }))])
       await mirror.refresh()
       await vi.advanceTimersByTimeAsync(READ_EVERY_MS)
       expect(mirror.status().reason).toBe('copied')
       const excepted = (mirror.config().proxyBypassRules ?? '').split(';')
-      for (const rule of routedBypassRules()) expect(excepted, `after claiming ${JSON.stringify(claims)}`).toContain(rule)
+      for (const domain of ['eth', 'orivon', ...domains]) expect(excepted.filter((rule) => rule.includes(domain)), `after installing for ${JSON.stringify(domains)}`).toEqual([])
     }
     mirror.stop()
   })

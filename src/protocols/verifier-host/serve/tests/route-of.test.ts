@@ -2,22 +2,60 @@ import type { IncomingMessage } from 'node:http'
 import { describe, expect, it } from 'vitest'
 import { DIRECT_ROUTE } from '../../../route-pace.js'
 import type { RoutePace } from '../../../route-pace.js'
-import { paceOf, routeOf } from '../route-of.js'
+import { ListenerRoutes, paceOf, routeOf, TUNNEL_ROUTES } from '../route-of.js'
 
-const request = (headers: Record<string, string>): IncomingMessage => ({ headers } as unknown as IncomingMessage)
+/** A request that arrived on the connection accepted at `port` (undefined: a socket that is already gone). */
+const arrivingOn = (port: number | undefined, headers: Record<string, string> = {}): IncomingMessage => ({ headers, socket: { localPort: port } } as unknown as IncomingMessage)
+
+function bound (): ListenerRoutes {
+  const listeners = new ListenerRoutes()
+  listeners.bind(4000, 'direct')
+  listeners.bind(4001, 'nym')
+  listeners.bind(4002, 'socks5')
+  listeners.bind(4003, 'integration')
+  return listeners
+}
 
 describe('the route a request travels', () => {
-  it('is the tunnel the shell marked it with, and the direct route otherwise', () => {
-    expect(routeOf(request({ 'x-orivon-route': 'nym' }))).toBe('nym')
-    expect(routeOf(request({ 'x-orivon-route': 'socks5' }))).toBe('socks5')
-    expect(routeOf(request({ 'x-orivon-route': 'integration' }))).toBe('integration')
-    expect(routeOf(request({}))).toBe('direct')
-    expect(routeOf(request({ 'x-orivon-route': '' }))).toBe('direct')
+  it('is the route of the listener its connection arrived on, which the front of that route alone dials', () => {
+    const listeners = bound()
+    expect(routeOf(arrivingOn(4000), listeners)).toBe('direct')
+    expect(routeOf(arrivingOn(4001), listeners)).toBe('nym')
+    expect(routeOf(arrivingOn(4002), listeners)).toBe('socks5')
+    expect(routeOf(arrivingOn(4003), listeners)).toBe('integration')
   })
 
-  it('is refused for a mark that is not exactly a tunnel, which a page could have forged or a newer shell could have stamped, and is never read as direct', () => {
-    for (const unknown of ['Nym', 'tunnel', 'direct', 'nym,socks5', 'SOCKS5', 'Integration', 'tor', 'integration ', '__proto__', 'constructor', 'toString']) expect(routeOf(request({ 'x-orivon-route': unknown })), unknown).toBeUndefined()
-    expect(routeOf({ headers: { 'x-orivon-route': ['nym', 'nym'] } } as unknown as IncomingMessage)).toBeUndefined()
+  it('is read from nothing the request says: a header naming another route, or none, changes nothing, so a request sent before its host was decided is the connection\'s all the same', () => {
+    const listeners = bound()
+    expect(routeOf(arrivingOn(4001, {}), listeners)).toBe('nym')
+    expect(routeOf(arrivingOn(4001, { 'x-orivon-route': 'socks5' }), listeners)).toBe('nym')
+    expect(routeOf(arrivingOn(4000, { 'x-orivon-route': 'nym' }), listeners)).toBe('direct')
+    expect(routeOf(arrivingOn(4000, { 'x-orivon-route': '' }), listeners)).toBe('direct')
+  })
+
+  it('is refused for a connection on a port no route was bound to, or from a socket that is gone, and is never read as direct', () => {
+    const listeners = bound()
+    expect(routeOf(arrivingOn(4004), listeners)).toBeUndefined()
+    expect(routeOf(arrivingOn(0), listeners)).toBeUndefined()
+    expect(routeOf(arrivingOn(undefined), listeners)).toBeUndefined()
+    expect(routeOf(arrivingOn(4001), new ListenerRoutes())).toBeUndefined()
+  })
+
+  it('is the direct route for a server that was given no listeners, which has the one road', () => {
+    expect(routeOf(arrivingOn(4001), undefined)).toBe('direct')
+    expect(routeOf(arrivingOn(undefined), undefined)).toBe('direct')
+  })
+
+  it('binds a port to one route: another route cannot take it over', () => {
+    const listeners = new ListenerRoutes()
+    listeners.bind(4001, 'nym')
+    expect(() => { listeners.bind(4001, 'socks5') }).toThrow()
+    expect(() => { listeners.bind(4001, 'nym') }).not.toThrow()
+    expect(routeOf(arrivingOn(4001), listeners)).toBe('nym')
+  })
+
+  it('lists every tunnel a front can be on', () => {
+    expect([...TUNNEL_ROUTES].sort()).toEqual(['integration', 'nym', 'socks5'])
   })
 })
 

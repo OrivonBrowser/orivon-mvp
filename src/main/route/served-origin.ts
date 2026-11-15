@@ -13,6 +13,6 @@ export function servedOrigin (url: string): string | undefined {
   } catch {
     return undefined
   }
-  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !BUILTIN_ADDRESSES.routesToVerifier(parsed.hostname)) return undefined
+  if ((parsed.protocol !== 'https:' && parsed.protocol !== 'http:') || !BUILTIN_ADDRESSES.onIntegrationPath(parsed.hostname)) return undefined
   return HOST_PART.exec(BUILTIN_ADDRESSES.displayUrl(target))?.[0]
 }

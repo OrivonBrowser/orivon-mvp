@@ -95,14 +95,29 @@ export function refusalSentence (word: RefusalWord, provider = 'your Secure DNS 
   }
 }
 
+/** The schemes of a proxy's challenge that authenticate a connection, not a client: once the connection is made the proxy has no memory of who signed in. */
+const PER_CONNECTION_SCHEME = /(?:^|,)\s*(?:negotiate|ntlm)(?=[\s,]|$)/i
+const QUOTED_STRING = /"(?:[^"\\]|\\.)*"/g
+
+/**
+ * Whether a proxy's 407 asks for a sign-in that only the connection it came on can answer (NTLM or Negotiate, whatever else the proxy offers beside them: Chromium takes the strongest).
+ * `challenges` are the values of the `Proxy-Authenticate` headers it carried. A realm is skipped, so a word inside one names no scheme.
+ */
+export function answersPerConnection (challenges: readonly string[]): boolean {
+  return challenges.some((challenge) => PER_CONNECTION_SCHEME.test(challenge.replace(QUOTED_STRING, '""')))
+}
+
 type RefusalStatus = ConstructorParameters<typeof FrontRefusal>[0]
 
 /** A listener refusal that says why in a word, for the sheet, the report and a wrapper that counts. */
 export class RelayRefusal extends FrontRefusal {
   readonly word: RefusalWord
+  /** For a `sign-in`: whether the proxy's challenge is one only a connection can answer (`answersPerConnection`). */
+  readonly connectionBased: boolean
   /** `status` is 403 for a host that is not carried at all (`refused`, `anonymity`, `unpinned`), else 502; `reason` defaults to the word's sentence. */
-  constructor (word: RefusalWord, status?: RefusalStatus, reason?: string) {
+  constructor (word: RefusalWord, status?: RefusalStatus, reason?: string, connectionBased = false) {
     super(status ?? (word === 'refused' || word === 'anonymity' || word === 'unpinned' ? 403 : 502), reason ?? refusalSentence(word))
     this.word = word
+    this.connectionBased = connectionBased
   }
 }

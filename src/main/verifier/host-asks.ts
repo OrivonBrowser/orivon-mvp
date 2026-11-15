@@ -3,8 +3,6 @@
 // main reaches, the calls to the sources that run as pages and to the active row of an address scheme, which main answers through the standards, and the checkpoint a test network's
 // light client asks for when it starts. Each is forgotten when the host that made it is gone.
 
-import { entryUses } from '../../integrations/dependency-graph.js'
-import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { EthNodeState, EthTestNetwork, FromHost, ToHost } from '../../protocols/verifier-host/protocol.js'
 import type { StandardsService } from '../standards/standards-service.js'
 import { createCodeCallAnswerer } from './code-call-answerer.js'
@@ -15,8 +13,11 @@ import { createEthereumNodes } from './ethereum-nodes.js'
 import type { EthereumNodes } from './ethereum-nodes.js'
 import { createGatherAnswerer } from './gather-answerer.js'
 import type { GatherSourceFacts } from './gather-answerer.js'
+import { nameResolversMoved } from './name-outcome-asker.js'
 import { createNameResolvers } from './name-resolvers.js'
 import type { NameResolvers } from './name-resolvers.js'
+import { nameGroupsOf } from './name-router-feed.js'
+import type { NameRouterSource } from './name-router-feed.js'
 import { createProtocolAnswerer } from './protocol-answerer.js'
 
 /** Where the installed source behind a row of the load order is read from; until it is set, no row is one. */
@@ -53,8 +54,8 @@ export interface HostAsks {
   standardsFrom: (standards: () => StandardsService | undefined) => void
   /** Why a node of the registry cannot answer yet, read from its row's health once the registry exists. */
   nodeStateFrom: (stateOf: (providerId: string) => EthNodeState | undefined) => void
-  /** The rows of the registry of integrations, read when the name resolvers are listed. */
-  integrationsFrom: (entries: () => readonly IntegrationEntry[]) => void
+  /** The registry of integrations the groups of name resolvers are read from, once it exists. */
+  integrationsFrom: (source: () => NameRouterSource | undefined) => void
   sourcesFrom: (sourceOf: SourceOf) => void
   /** Which provider answers for the row of a claimed scheme, read at each call. */
   protocolRowsFrom: (providerOf: ProtocolProviderOf) => void
@@ -71,7 +72,7 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
   let sourceOf: SourceOf = () => undefined
   let protocolProviderOf: ProtocolProviderOf = () => undefined
   let nodeState: (providerId: string) => EthNodeState | undefined = () => undefined
-  let integrations: () => readonly IntegrationEntry[] = () => []
+  let integrations: () => NameRouterSource | undefined = () => undefined
   const waits = createCodeWaits({ tracker: () => standards()?.tracker, waitWords: (code) => standards()?.view.lookup(code)?.waitWords })
   const ethereumNodes = createEthereumNodes({
     standards: () => {
@@ -81,13 +82,15 @@ export function createHostAsks (options: HostAsksOptions = {}): HostAsks {
     send: (providers) => { send({ type: 'eth-providers', providers }) },
     stateOf: (id) => nodeState(id)
   })
+  const toldRows = new Set<string>()
   const nameResolvers = createNameResolvers({
-    providers: () => standards()?.providers,
-    // A resolver whose declaration uses other codes leaves by routes that are not a tunnel's.
-    reaches: (providerId) => integrations().some((row) => row.principal === providerId && entryUses(row).length > 0),
-    send: (resolvers) => { send({ type: 'name-resolvers', resolvers }) }
+    // The groups the name router holds, read from the same registry, so the host asks the rows in the order the router decided a path from.
+    groups: () => { const source = integrations(); return source === undefined ? [] : nameGroupsOf(source, toldRows, (line) => { console.warn(line) }) },
+    entryOf: (id, key) => integrations()?.entries().find((entry) => entry.id === id && entry.key === key),
+    // A question the fronts ask after the host is told the list never joins a walk begun before it.
+    send: (resolvers) => { send({ type: 'name-resolvers', resolvers }); nameResolversMoved() }
   })
-  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, reply: send, line: send })
+  const calls = createCodeCallAnswerer({ router: () => standards()?.router, providerOf: ethereumNodes.providerOf, resolverOf: nameResolvers.routeOf, hasGroup: nameResolvers.hasGroup, reply: send, line: send })
   let generation = 0
   const gathers = createGatherAnswerer({
     call: async (principal, code, fn, args, options) => {

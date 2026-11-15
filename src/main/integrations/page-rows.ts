@@ -7,6 +7,7 @@ import { formatStandardCode, parseStandardCode } from '../../broker/policy/stand
 import { claimedSchemes, listedName } from '../../integrations/claimed-schemes.js'
 import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dependency-graph.js'
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
+import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
@@ -14,7 +15,7 @@ import { accountKeyWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, ENS_FIRST_WORDS, KEY_KIND_BY_TYPE, entriesOf, allowedInPrivateWindows, groupOf as kindOf, pinnedFirstId, withPinnedFirst } from '../../integrations/registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
@@ -59,6 +60,8 @@ export interface PageRow {
   readonly type: IntegrationType
   readonly name: string
   readonly builtIn: boolean
+  /** Set on the engine row of a group of name resolvers: Chromium, the browser's own networking, which no integration is. It has no Remove and no page of its own. */
+  readonly engine?: true
   /** The site that offered an installed row, as the address bar would show it; absent for a built-in. */
   readonly site?: string
   /** The server an installed row of a data-gathering declaration asks for its records, when the declaration names one. */
@@ -141,8 +144,8 @@ export interface PageGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
-  /** The id of the row this group keeps first whatever the person does (`pinnedFirstId`): it has no grip, and no row can be placed above it. Absent for a group that pins none. */
-  readonly pinnedFirst?: string
+  /** Set on a group of name resolvers whose names the internet's DNS answers (`.com`, every other name): a move above the engine row needs the person's confirmation (`move`). */
+  readonly engineFirst?: true
   /** What the group's heading is followed by, for a scheme whose links never reach an app. Absent for any other group. */
   readonly note?: string
 }
@@ -237,7 +240,7 @@ export function headingFor (type: IntegrationType, key: string, modules: readonl
       const title = code === undefined ? undefined : modules.find((module) => module.code === code)?.title
       return title === undefined ? key : `${title} · ${key}`
     }
-    case 'namespace': return `Names ending ${key}`
+    case 'namespace': return key === OTHER_NAMES_KEY ? 'Every other name' : `Names ending ${key}`
     case 'record-type': return `Records of type ${key}`
     case 'scheme': return type === 'protocol' ? `${key}:// addresses` : `${key}: links`
     case 'scope': return key === BROWSER_SCOPE ? 'The whole browser' : `Only ${siteOf(key)}`
@@ -267,7 +270,6 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
   const servedBy = onePerIntegration(servingRows(entries.filter((row) => row.type === type), key, { revoked })).filter((row) => !own.has(row.id))
   const back = backToBuiltIn(entries, type, key)
   const changes = back.ok && JSON.stringify(entriesOf(back.entries, type, key)) !== JSON.stringify(rows)
-  const pinned = pinnedFirstId(type, key)
   // A link scheme goes back to asking each time unless a built-in app of the browser's own comes before that row; any
   // other group with no built-in has nothing to go back to.
   const asks = type === 'link-scheme' && (firstBuiltIn === undefined || firstBuiltIn.id === askEachTimeId(key))
@@ -282,7 +284,7 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in',
-    ...(pinned !== undefined && rows.some((row) => row.id === pinned) ? { pinnedFirst: pinned } : {}),
+    ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {}),
     ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {})
   }
 }
@@ -304,10 +306,10 @@ export function pageList (
   const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
   const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
   const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
-  const rows = groups.flatMap((group) => withPinnedFirst(entriesOf(entries, group.type, group.key), group.type, group.key)).map((entry): PageRow => {
+  const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
-    const note = entry.note ?? accountKeyWords(entry.declaration) ?? (pinnedFirstId(entry.type, entry.key) === entry.id ? ENS_FIRST_WORDS : undefined)
+    const note = entry.note ?? accountKeyWords(entry.declaration)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
       optional: fact.optional,
@@ -322,6 +324,7 @@ export function pageList (
       type: entry.type,
       name: listedName(entry, entries),
       builtIn: entry.builtIn,
+      ...(entry.engine === true ? { engine: true as const } : {}),
       ...(entry.origin === undefined ? {} : { site: siteOf(entry.origin) }),
       ...(entry.declaration?.type === 'data-gathering' && entry.declaration.endpoint !== undefined && { endpoint: entry.declaration.endpoint }),
       state: entry.state,

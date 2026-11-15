@@ -53,6 +53,13 @@ kernel, not in this process. A client that closes before it asks for anything gi
 a connect measured once did not return within 90 seconds, so the server does not rely on it. A stream that opens after
 the refusal is closed.
 
+**Only a name no resolver knows is answered "host unreachable".** A client may act on that reply as on a name that does not exist (the
+route's fronts hand such a name to the verifier, which words it), so the server gives it for that alone: a lookup the resolver answered
+with no such name (or no address). A stream that never opened is answered "TTL expired", and every other failure (both resolvers failed,
+the destination refused, the module's own connect limit, a tunnel that closed) "general failure"; the route ends those in an error of the
+tunnel, never in "Nothing here". A tunnel integration shares this server and has no lookup of its own to report, so every failure of its
+streams is "general failure".
+
 **A client's end is not passed on at once.** The module cannot half-close: closing the write side of a Nym stream ends its
 reading too (measured against a plain HTTP server: the request was sent, the stream closed, and nothing came back). So the
 server accepts half-open connections (`allowHalfOpen`) and, when a client has sent all it will send, keeps reading the

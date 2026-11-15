@@ -8,7 +8,7 @@ tabs (`ADR-0041`). `internal-pages.ts` names them and reads an `orivon://<page>[
 from the built renderer or the dev server; both are pure. The same two files serve the shell's own renderer
 entries on `orivon-shell://renderer/...` (`routeShell`, `createShellHandler`, `shellRequestAllowed`), which
 `shell-scheme.ts` installs in the shell session and in the default session, behind a `webRequest` gate. `internal-session.ts` is the one
-in-memory session that serves the scheme, and registers it before the app is ready. `internal-registry.ts`
+in-memory session that serves the scheme, and registers it before the app is ready; `dev-fs-roots.ts` names the directories the dev server may be read from through it. `internal-registry.ts`
 records which webContents the shell opened as which page, `internal-tab.ts` keeps such a tab on its page,
 and `internal-ipc.ts` is the single channel pages speak on, checked per call, `pages-domain.ts` lets one page take the person to another,
 `app-domain.ts` starts the browser again for a setting read at start, `build-domain.ts` answers the About section with the versions and platform of this build, and `telemetry-domain.ts` is the usage statistics choice. The other
@@ -40,9 +40,10 @@ on disk, so it refuses by default and is tested against traversal in every spell
 and percent-encoding allow: a page is one of a fixed few, a file is a plain file under `assets/` of a
 listed type, and the dev server's `/@fs/` (which reads any file it can see) is proxied only when the
 path, resolved, sits inside one of the roots `internal-session.ts` passes in -- the project's own
-`src/` and `node_modules/`, given already resolved to their real paths since a symlinked
-`node_modules` (this project's own parallel-worktree pattern) would otherwise never textually match
-what Vite itself reports.
+`src/` and `node_modules/`, which `dev-fs-roots.ts` names by their real paths and by the project's own
+path to them, since a symlinked `node_modules` (this project's own parallel-worktree pattern) would
+otherwise never textually match both what Vite reports for a module (the real path) and what it reports
+for its dependency cache (the project's own).
 
 **A page is reached at many paths, and its assets are not.** `orivon://settings/privacy` is the
 Settings page at a place inside it, so any path outside `assets/` returns the page, and `serve.ts`

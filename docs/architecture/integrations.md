@@ -265,7 +265,7 @@ asks a server provide none.
 The order a name's content is loaded in is the data-gathering rows of the registry, and nothing else holds it. The rows
 are one list across every record type: a data-gathering row's key is the record type it loads (`contenthash`, `ipfs`,
 `bzz`, `https`, `http`, or the type an installed source declares), but its order counts over all the rows of the type, so the
-table the person edits (owner record, IPFS node, Swarm node, EthFS, gateways, HTTPS, HTTP, and any installed source among them)
+table the person edits (owner record, IPFS node, Swarm node, EthFS, gateways, Web3, HTTPS, HTTP, and any installed source among them)
 is the registry's order. The order inside one record type is the relative order of its rows.
 
 | Edit | What it does to the list |
@@ -275,7 +275,7 @@ is the registry's order. The order inside one record type is the relative order 
 | Arrange (`arrangeLoading`) | Puts the rows it names in the modes and the order it gives, in the places those rows held; a row it does not name keeps its place |
 | A move inside one key, or a new row | A key's rows refill the places the key held; a new installed row lands below the last |
 
-The EthFS row loads an `ethfs` record (an `eth://` address, an `eth://` contenthash or `content.ethfs`) through the Ethereum nodes the person chose, so it uses `ETH_NET_0_1_READONLY`, as the `.eth` resolver does, and reads as needing setup while no Ethereum node is on. The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
+The EthFS row loads an `ethfs` record (an `eth://` address, an `eth://` contenthash or `content.ethfs`) through the Ethereum nodes the person chose, so it uses `ETH_NET_0_1_READONLY`, as the `.eth` resolver does, and reads as needing setup while no Ethereum node is on. The Web3 row loads a `web3` record (a contract on an Ethereum chain, for a name that answers one) through the protocol row the `web3` scheme is claimed by, so it too uses `ETH_NET_0_1_READONLY`, and reads as needing setup while no integration serves `web3://` addresses or the one that does is not running. It asks that row about the record's own address and does not look the name up again, and serves the page at the name's own address only when the spelling the row gives the address and the identity of its mount both name the record's own contract on Ethereum mainnet, the one chain this build verifies; a refusal of the row's own is said under its name. It limits the page's level by the rating of the integration that read the contract as well as by its own (`LoadedFrom.via`). It stands below the public gateways because they check what they serve and it serves the integration's word, so a source whose bytes are checked is tried first. A change of the scheme's claim, or the integration turned off, forgets every mount read through the row that left, and a page that row served is not answered from it. The page is held before it loads like one from a server nothing can check, and the hold is not lifted when the integration is judged (*provisional*: the hold would have to carry the row that serves the integration, which the host learns before the walk). The built-in rows start in the recommended order and modes. The text form of the table (`id:mode`, space separated)
 accepts a built-in id once, and an installed row as `<origin>#<declarationId>`. The words of a built-in row come from the
 browser; the words of an installed row come from the registry. A row the walk does not know is not walked.
 
@@ -355,7 +355,7 @@ person gave it, and a row can be switched off but never removed.
 | `builtin:boltz-swap` | Payment (additive), `payment` | provides nothing, uses `BTC_NET_0_1_READONLY`, `BTC_NET_0_1`, `BTC_0_1` and `BOLTZ_NET_0_1` | its row in the registry |
 | `builtin:thorchain` | Payment (additive), `payment` | provides nothing, uses the Ethereum and Bitcoin codes of the direct transfer and `THORNODE_NET_0_1` | its row in the registry |
 | `builtin:nym`, `builtin:socks5` | Tunnel (exclusive), `browser` | none | `network.route.kind`, which Settings under Tunnels alone writes |
-| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs`, which uses `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
+| `builtin:load-<source>`, one for each source of 'Load sites from' | Data gathering (ordered), the record type the source loads | none, except `builtin:load-ethfs` and `builtin:load-web3`, which use `ETH_NET_0_1_READONLY` | its row in the registry, written by the Loading view, the IPFS switch of Available networks and the migration of `web3.loadOrder` |
 | `builtin:newtab` | Dashboard (exclusive), `dashboard` | none | its row in the registry |
 | `builtin:ublock` | Extension (additive), `extension` | none | the extension: on while it is installed and enabled, off otherwise. Its switch in Integrations is the extension's own, and turning it on after the person removed the extension installs it again from the copy a new profile gets |
 | `builtin:std-<CODE>`, one for each official module | Standard (additive), `standard` | none: a standard defines a code | its row in the registry |
@@ -537,9 +537,11 @@ Each entry point refuses a private window before it reads an address, with the i
 ## Name resolution
 
 A `name-resolution` integration claims namespaces, each a dot and a label (`.sol`), and answers the names codes it lists in `codes`
-(`NAMES_0_1` when it lists none) for the names under them. Chromium maps the names a protocol serves to the verifier once, when the browser starts
-(`--host-resolver-rules`). A resolver added for a namespace that was mapped at that start works at once, and so do its
-reordering, its switch and its removal; a resolver added for any other namespace opens it from the next start.
+(`NAMES_0_1` when it lists none) for the names under them. Nothing is mapped when the browser starts: the name router decides, at every
+load, which of the hosts a session asks for go to the verifier (the integration path) and which take Chromium's own way, from the order of the
+rows of the name's group. A resolver added for any namespace works at once, and so do its reordering, its switch and its removal, with no
+restart. A name the internet answers (`.com`, `*`) is the engine's until the person moves a resolver above the engine row (section Placement
+and the confirmation).
 
 **What a protocol may claim.** The install checks refuse each scheme that cannot be the label of a host (the manifest reader skips
 such an entry; a declaration pinned elsewhere or run on the fly meets the same words) and each scheme that is reserved
@@ -607,12 +609,14 @@ provider is still asked about the integration the shield shows Level 2 and "stil
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
 `.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
-`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every top-level domain ICANN delegates (`.com`), every
-two-letter label (ICANN keeps those for country codes, delegated or not) and `.orivon`. They also
-refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and hyphens, and does not end in
-a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the certificate check. A
-namespace a built-in serves (`.eth`) may be claimed; the resolver's row lands below the built-in's in the person's order, and stays
-there (section The order of resolvers). The checks run for an install.
+`.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every two-letter label that ISO 3166-1 assigns or reserves,
+delegated by ICANN or not (`.bl`, `.eu`, `.xk`, `.zz`) and `.orivon`. A two-letter label no country has (`.ox`) may be claimed until
+ICANN delegates it. They also refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and
+hyphens, and does not end in a hyphen, so `.123` is refused, since a host such as `10.0.0.123` would then be a routed name and fail the
+certificate check. A top-level domain ICANN delegates (`.com`) and `*` may be claimed: the internet's DNS answers those names, so the
+row is installed below the engine row of its group (section The engine row) and waits for the person to move it above. A namespace a
+built-in serves (`.eth`) may be claimed too; the resolver's row lands under the built-in's, above the engine row (section The order of
+resolvers). The checks run for an install.
 
 **Address records and every other name.** A namespace in a declaration is a dot and a label, or `*`, which stands for every top-level domain no other
 group of resolvers claims; the label may be a top-level domain ICANN delegates. A resolver may answer a name with the address of a server as well as
@@ -622,8 +626,27 @@ connected to an address only from a resolver that provides that code, which it d
 four decimal numbers with no leading zero, or RFC 4291 text with no zone, at most sixteen records) and is dialled only when it passes `isPublicAddress`,
 the check a DNS answer passes (`isPublicUnicast`, security model T12): no loopback, private, link-local or shared address and no range set aside for
 documentation, benchmarks or multicast, in either family or written inside an IPv6 address. The connection keeps the name, so the site's own certificate is
-checked as for any site. In this build the manifest reads `*` and a delegated label, and the install checks above still refuse both: the routing of a name to a
-resolver's address answer follows in this build.
+checked as for any site.
+
+**The engine row.** Every group of name resolvers holds a built-in row for the browser's own engine, shown as "Chromium" with the tag "Built in
+engine" (`engine: true` on the entry, id `builtin:chromium-<label>`, `builtin:chromium` for `*`; `src/main/integrations/builtins/engine.ts`). It is
+the one row that is not an integration: it has no publisher and no page, so a row's menu offers neither Details nor Remove for it, and nothing
+branches on a row being built in to tell it from the others (`isEngineRow` does). It stands for Chromium's own resolution: a name no row above it
+answered goes to the internet's DNS through the computer's setting. The rows above it are asked first, in the person's order. Switched off, it
+keeps that group's names off DNS, so a name no row above answers does not open; in the group of every other name it stays on while no row above it
+is on, since the group would answer nothing (`engine-needed`). The group `*` is titled "Every other name" and is always listed, with the engine
+row alone when no resolver claims it.
+
+**Placement and the confirmation.** An installed resolver lands directly above the engine row of its group, under the rows already above it, so a
+name the internet does not use (`.orv`, `.ox`) works as soon as it is installed. A namespace the internet's DNS answers (`*` and every top-level
+domain ICANN delegates, `isEngineFirstNamespace`) lands below the engine row, where it is never asked. Moving a row above the engine row of such a
+group is refused by the registry (`needs-confirmation`) unless the call says the person confirmed it, and the page asks first with a sheet that
+says "<Integration> will answer names ending .com instead of the internet's DNS." (for `*`: "<Integration> will answer every name no other resolver
+covers, instead of the internet's DNS."). A confirmed move records on the entry that the person placed it (`enginePlaced`), so the next start keeps it
+there. At each start a row that stands above the engine row without that record, in a group whose namespace the internet answers (a label ICANN
+delegated after the row was installed), moves below the engine row once and records it, so the person may move it back up
+(`settleEngineFirst`). A move among the rows above the engine row, or below it, needs no confirmation, and neither does any move in a group the
+internet does not answer.
 
 **The account a name is paid to.** The names standard `NAMES_PAY_0_1` (`src/standards/official/names-pay-0-1.json`) holds one function, `payTo(name, coinType)`,
 which answers the account the name is paid to on one coin: a `recipient`, an account of that coin or `null`, with the provenance of `resolve`. It is a code of its own and
@@ -679,65 +702,64 @@ The shapes are the browser's: a name system with a call outside them waits for a
 `contracts` as a member of a name-resolution entry and skips an entry that carries one, listing why: the install checks, the provider
 confirmation and the sheet that read a declaration follow.
 
-**The order of resolvers.** The resolvers of one namespace are asked in the order the person sees them in the list, the first that
-holds records for the name answering it. Main hands the host the list again whenever the registry changes it (`name-resolvers`), and
-the host reads it for each name, so installing, switching, removing or moving a resolver of a namespace the browser already routes
-applies to the next load of a name with no restart. `.eth` is the one namespace with a resolver of the browser's own, and Orivon's ENS
-resolver is asked first for a `.eth` name whatever the person did, an installed resolver of `.eth` only when ENS found nothing
-(`afterBuiltIn`): a name another resolver serves under `.eth` could otherwise stand in for a real ENS name. The list therefore keeps
-ENS's row first in its group: it has a pin where the others have a grip, the sentence 'Asked first for .eth names, so a resolver you add
-cannot answer in place of the real ENS name.' beside it, and no menu entry that moves it; a resolver nudged, dragged or moved to the top
-of the group lands just below it, and a request to move ENS's row anywhere but first is refused (`pinnedFirstId`, `move`). A group
-read from a file that holds it lower is drawn with it first.
+**The order of resolvers.** The rows of one namespace are asked in the order the person sees them in the list: installed name
+resolvers, Orivon's own ENS resolver for `.eth`, and the browser's own engine as a row among them. Main hands the
+host every group again whenever the registry changes it (`name-resolvers`), and the host reads it for each name, so installing,
+switching, removing or moving a row applies to the next load of a name with no restart.
+A name is walked through the rows of its last label's group (the group of `*` when it has none) by these rules, which are the same
+for every row, built in or installed (`src/protocols/verifier-host/name-chain.ts`):
 
-**At launch.** Before Electron is ready, the browser maps the namespaces of three sources, once, into the address table
-(`ProtocolAddresses.mapNamespaces`): the release's known list (`src/protocols/known-namespaces.ts`, `.orv` the one entry, the
-namespace of the Orivon ID site's resolver), the one a test build names (`ORIVON_TEST_KNOWN_NAMESPACES`, absent from an ordinary
-build), and the profile's installed resolver rows (`readInstalledNamespacesBeforeReady`) in any state, off included. A namespace
-is listed when an integration Orivon's own catalogue offers serves it; each entry is neither reserved nor a top-level domain
-ICANN delegates, and fits the namespace grammar, which a unit test checks over every entry. The installed file is a person's, and
-its value ends up in a command-line switch where one stray `EXCLUDE` clause would unmap every host, so each row is read again: a row that
-the revocation list in force names, or whose namespace is reserved or not routable, is left out on its own, never the list
-(`routableResolverRow`, the one check the live claim below uses too). A row that is off is mapped, because Chromium reads the
-rules once: switching it on later works at once only if its namespace was mapped while it was off. A row of a stopped integration
-(the person has yet to accept its new publisher) reads as off and is mapped like any off row: it answers nothing, so a name under its
-namespace is answered 'Nothing here' and never goes to DNS. So a namespace is taken from
-DNS for the whole run when it is on the known list or a resolver is installed for it, and goes back to DNS at the first start
-after its last row is removed or revoked.
-`--host-resolver-rules` is composed from the table's routed suffixes: the developer names first, then every routed suffix to the
-verifier's loopback port, `.localhost` to IPv4, and last the rules the command line already carried. The omnibox, the partition
-stamp, the certificate check and the names the verifier serves all read the table, so a mapped namespace is treated as `.eth` is.
-A second `mapNamespaces` is refused: Chromium reads the rules once, so a namespace outside the map is not mapped while the browser
-runs, whatever else happens. The table also keeps the namespaces the installed resolvers claim now (`claimNamespaces`, again at
-every change of the registry): a claimed namespace that was not mapped is pending and opens at the next start, and the
-certificate check accepts for a host under it, as for a mapped host, only this run's certificate (`claimedByVerifier`, which ignores
-one trailing dot, since Chromium does not map that spelling). No new request that Chromium's web-request events see is looked up for a
-pending name meanwhile: the pending-name guard cancels every http, https, ws and wss request for a host under it, with or without root dots,
-before the cache, the pool and the certificate check are consulted, on every session (`src/main/route/pending-namespace-guard.ts`), so a
-verdict Chromium cached for the host before the claim, which Electron cannot forget, is never used for a new request; an app's reach, which
-dials from main, refuses the host in its dial; the tab says to restart, in the words of the install's question; the loopback front refuses
-the host to a tunnel; and the verifier host claims the namespaces main sends it, so its URL fence refuses them too. A connection already
-open when a claim is made, a page restored from the back-forward cache and a tab already open are not touched, and what the network
-service fetches on its own account (Reporting and NEL uploads, AIA certificate fetches) and a service worker registered for the host
-before the claim are not audited. A host under a mapped
-namespace has no cached verdict to guard against, since Chromium has sent it to the verifier since the start. A private
-window starts with the copies of the integrations allowed in it already in its folder and reads them the same way; one it adds to
-its own folder after it started is mapped from its next start.
+- **Off:** the row is skipped, and the next one is asked.
+- **Stopped or revoked:** the chain ends on a page that names the resolver that waits for the person (stopped) or is on the
+  revocation list (revoked). The name never falls to the row below it or to the engine, because an integration the person has not
+  accepted must not be walked around.
+- **Records:** the row answers, and the rows below are not asked. A row is asked over the highest names code it provides
+  (`NAMES_0_3`, then `NAMES_0_2`, then `NAMES_0_1`), and `ipv4` and `ipv6` records from a `NAMES_0_3` row answer with an address
+  instead; an answer with content and addresses is content. A reply that held records and kept none (a URL the fence refused, a
+  type nobody has, addresses from a row that may not say them) is a failure of the row, not a nothing.
+- **Nothing:** the next row is asked, unless the row could not prove it: an empty answer by the word of an Ethereum node that
+  proves nothing ends the chain as not found, so no resolver below it can take a name the light client never saw.
+- **A failure** that is not a plain not-found (a proof that failed, a resolver that could not answer, one that took too long) ends
+  the chain with that failure. It never falls to the next row or to the engine, so a failed proof of Orivon's own ENS resolver
+  is final wherever its row stands.
+- **The engine row:** the chain ends and the browser's own networking takes the name. When the engine row is off and the rows
+  are spent, the name is not found.
+- **A row that cannot be asked** (a provider that answers no names code, or none of Orivon's own resolvers available) is a row
+  that fails: the chain ends there, never at the next row or the engine.
 
-**In the verifier host.** `HostConfig.namespaces` carries the list main mapped, the host reads each entry again, and every
-protocol registry it makes (the direct one and each tunnel's) adds the `installed-names` protocol built from it, so main and the
-host name the same hosts. The protocol has no resolver of its own: a name under a namespace nothing resolves answers 'Nothing
-here'.
+Names under `.orivon` are the protocols' own addresses, not names of a group: no name resolver is asked about one, and the
+engine never takes it.
 
-**After an install.** A resolver added for a namespace outside the launch map draws a second question after the rows are
-written: 'Restart Orivon to open .sol names.' with Later and Restart now. A resolver for a namespace in the map draws none: its
-names are answered by it from the moment its row is written. The rows are kept whatever the answer. Restart now
-starts the browser again with the switches it started with (the profile, the data directory) and without the addresses and files
-it was started with, and closes this run the way a quit does, so the stores flush. A private window adds no integrations and so
-asks nothing.
+Orivon's own ENS resolver is a row like any other. It heads the `.eth` group by default and a resolver installed for `.eth` lands
+below it, but nothing pins it: its row has a grip like the others, and the person may move any row above or below it, Chromium's
+included. An installed resolver of `.eth` moved above it answers a name ENS also holds, and one below it is asked only when ENS
+found nothing. What a front does with the end of
+the chain (serve the content, connect to an address, hand the name to the engine, or show the page of a stop) is in
+[the verifier host's README](../../src/protocols/verifier-host/README.md).
 
-**After a removal.** The row, the record and the grants go at once, and a name under the namespace answers 'Nothing here'
-unless another resolver is on for it. The namespace stays mapped to the verifier until the next start.
+**How a name reaches the verifier.** Nothing is mapped at launch: Chromium's resolver rules hide no namespace (the developer names, `.localhost` and
+the `.onion` rule are the only ones the launch composes), and no session's setting names a namespace or ends in `DIRECT` for one. The name router
+(`src/protocols/name-router.ts`) is fed with the registry's rows whenever it changes (`src/main/verifier/name-router-feed.ts`) and puts a domain
+on the integration path when an integration row of any state stands above the engine row, or the engine row is off, and on the engine path
+otherwise; `orivon`, the protocols' own suffix, is always on the integration path, and a host no group names takes the path of `*`. A request for a
+host on the integration path reaches a front in every session: a session that follows the computer is set to a script of Orivon's own that answers
+the name front for it (or to the bridge, or to the name relay's listener), and a route's sessions are set to the route's front, which carries every
+host and refuses or opens each name itself ([the route README](../../src/main/route/README.md)). The front asks the name chain on the route it
+travels; a name nobody answers is 'Nothing here', whichever way the chain ended, and never a lookup by DNS. The omnibox, the partition stamp, the
+listening gate and the names the verifier serves read the router, and the certificate check reads the decision the front made for the host
+(`src/main/verifier/certificate-check.ts`). A change of the registry's rows closes the idle connections of the sessions that follow the computer or
+a route, so a connection made under the old answer does not carry the next load. The installed file is a person's, and a row that the revocation
+list in force names, or whose namespace is reserved or not routable, is left out on its own, never the list (`routableResolverRow`).
+
+**In the verifier host.** The host holds the rows main sends it (`HostConfig.nameResolvers`, then `name-resolvers` while it runs) and the table's
+paths as sets of labels (`HostConfig.namePaths`), so main and the host name the same hosts. A name under a namespace nothing resolves answers
+'Nothing here'.
+
+**After an install.** A resolver added for any namespace draws the install's one question and no restart: its names are answered by it from the
+moment its row is written, on every kind of computer. A private window adds no integrations and so asks nothing.
+
+**After a removal.** The row, the record and the grants go at once, and a name under the namespace is the engine's again unless another resolver
+is on for it.
 
 ## The page
 
@@ -750,8 +772,7 @@ index (the Back button does too). Every place is below the
 section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`), the bare address is the index, and `orivon://integrations/...` and
 `orivon://extensions/...` open the matching place there. The `integrations` and `extensions` domains answer the Settings page, so
 the Settings document can call them; main checks every field of each call again. A row shows its place, the mark of the service it is (a letter tile for a row with none), name, the Web3 mark the providers gave it, who offered it (or 'Built in'), how it is doing, and the control its group asks for: a
-switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a group that keeps one row first, as `.eth` keeps Orivon's own ENS resolver, draws a pin
-where that row's grip would be and puts no row above it), and each
+switch, or Default and Make default. Rows of an ordered group are moved by their grip or by Alt+Up and Alt+Down (a move above the engine row of a group the internet answers asks first), and each
 exclusive or ordered key can go back to its built-in. A built-in can be switched off and never removed.
 
 A group lists every row that serves its code, not only the rows stored under it. The rule is the router's (`satisfiesCode`,
@@ -867,8 +888,9 @@ A private window fetches nothing. It starts on the newer of the build's list and
 beside the integrations allowed there.
 
 `RESERVED_NAMESPACES` and `isReservedCode` (`src/integrations/reserved.ts`) say what an integration cannot claim: every ICANN
-top-level domain, the special-use names, the names networks use inside themselves and `.orivon` as a namespace, and any code only
-Orivon may define. They are built on
+top-level domain, every two-letter label ISO 3166-1 holds (`ISO_3166_CODES` of `src/protocols/iso-3166-codes.ts`: the assigned
+codes, the reserved and user-assigned ones, and the withdrawn ones), the special-use names, the names networks use inside themselves
+and `.orivon` as a namespace, and any code only Orivon may define. They are built on
 `RESERVED_TOP_LEVEL_DOMAINS` of `src/protocols/reserved-names.ts`, the one special-use list of the protocol layer.
 
 ## Hosting shapes

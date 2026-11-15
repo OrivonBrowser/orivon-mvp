@@ -186,7 +186,10 @@ export function createResolver (options: ResolverOptions): Resolver {
     if (channel === undefined) {
       const bound = options.bind()
       channel = bound
-      bound.then((udp) => { active = udp; void receive(udp) }, () => { if (channel === bound) channel = undefined })
+      bound.then((udp) => {
+        active = udp
+        receive(udp).catch((error: unknown) => { console.error('[nym-dns] the receive loop failed:', error) })
+      }, () => { if (channel === bound) channel = undefined })
     }
     return await channel
   }

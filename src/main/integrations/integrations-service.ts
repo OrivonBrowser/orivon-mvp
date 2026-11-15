@@ -7,7 +7,8 @@ import type { IntegrationType } from '../../contracts/index.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { add, removeIntegration, setPrivateWindows } from '../../integrations/registry-edit.js'
 import type { NewBuiltIn, NewInstalled, RegistryEdit, RegistryRefusal, RegistryReplacement } from '../../integrations/registry-edit.js'
-import { findEntry, providersFor } from '../../integrations/registry-model.js'
+import { settleEngineFirst } from '../../integrations/engine-order.js'
+import { findEntry, isEngineRow, providersFor } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { EMPTY_REVOCATIONS, indexRevocations } from '../../integrations/revocations.js'
 import type { RevocationList, RevocationSubject } from '../../integrations/revocations.js'
@@ -260,7 +261,8 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
     if (unusable && !edit.ok) return { reason: 'list-unreadable' }
     if (!edit.ok) return { reason: edit.reason }
     const next = edit.entries
-    if (rows.some((entry) => entry.builtIn && findEntry(next, entry) === undefined)) return { reason: 'built-in' }
+    // The engine row of a group goes with the group's last integration; no other built-in is ever removed.
+    if (rows.some((entry) => entry.builtIn && !isEngineRow(entry) && findEntry(next, entry) === undefined)) return { reason: 'built-in' }
     if (leavesRevokedRowRunning(next, revoked)) return { reason: 'not-switchable' }
     if (privateSession && !sameRows(rows, next)) return { reason: 'private-session' }
     const heldBack = next.find((entry) => !entry.builtIn && !rows.some((row) => row.id === entry.id) && holdsId(entry.id))
@@ -351,7 +353,7 @@ export function createIntegrationsService (options: IntegrationsOptions): Integr
       return () => { listeners.delete(listener) }
     },
     seedBuiltIns: (builtIns) => {
-      const seeded = withBuiltIns(rows, builtIns, remembered, log)
+      const seeded = settleEngineFirst(withBuiltIns(rows, builtIns, remembered, log))
       const next = privateSession ? privateView(seeded, stored.handBack) : seeded
       if (JSON.stringify(next) === JSON.stringify(rows)) return
       rows = next
