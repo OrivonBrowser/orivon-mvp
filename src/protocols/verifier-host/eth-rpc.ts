@@ -12,6 +12,7 @@ import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLooku
 import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, readLogs, rangeTooLarge } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
+import { displayEndpoint } from './light-client/endpoint-mask.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
 
@@ -117,6 +118,27 @@ function failed (error: unknown): EthRpcReply {
 
 const refused = (reason: string): EthRpcReply => ({ ok: false, failure: 'refused', reason: clipMessage(reason) })
 
+const LOGGED_REASON_CHARS = 300
+/** An address inside a sentence: it runs to a space, a quote or a closing bracket, less the mark that ends the sentence. */
+const URL_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"'<>)\]]*[^\s"'<>)\].,;:]/gi
+/** An account, a hash or the data of a call: forty hex digits or more, which an error may quote from the person's read. */
+const LONG_HEX = /\b(?:0x)?[0-9a-f]{40,}\b/gi
+
+/**
+ * A failure's reason as a log line may carry it. The light client has cleaned its own errors; what is left to hide is what a gateway or a server may quote: an address with
+ * a key in it, shown as a server is everywhere else, and the accounts and data of the read. One line, cut at `LOGGED_REASON_CHARS`.
+ */
+function loggedReason (reason: string): string {
+  const masked = reason.replace(URL_IN_TEXT, (address) => displayEndpoint(address)).replace(LONG_HEX, '0x…').replace(/[\s\p{Cc}]+/gu, ' ').trim()
+  return masked.length > LOGGED_REASON_CHARS ? `${masked.slice(0, LOGGED_REASON_CHARS - 1)}…` : masked
+}
+
+/** The one line a read that failed leaves in the log, which main's reworded reason for the page does not keep. A revert is the contract's answer, and a read the shell cancelled ended as it asked. */
+function noteFailure (method: string, reply: EthRpcReply, cancelled: AbortSignal | undefined): void {
+  if (reply.ok || reply.failure === 'reverted' || cancelled?.aborted === true) return
+  console.error(`[verifier] an Ethereum read (${method}) failed: ${reply.failure}: ${loggedReason(reply.reason)}`)
+}
+
 /** The parameters with the block a page left out filled in as `latest`, so what the client is asked is what `answeredBy` reports. */
 function withBlock (method: string, params: readonly unknown[]): readonly unknown[] {
   const index = BLOCK_PARAMETER[method]
@@ -216,7 +238,9 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
       result = await followedCall(params, source, cancelled)
     }
   } catch (error) {
-    return failed(error)
+    const reply = failed(error)
+    noteFailure(request.method, reply, cancelled)
+    return reply
   }
   try {
     return { ok: true, result: toJson(result, { nodes: 0 }), answeredBy: by }
