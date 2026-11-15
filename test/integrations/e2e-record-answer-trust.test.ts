@@ -3,8 +3,8 @@
 // content Level 4 at that name and rates every integration Orivon ships Level 4 gives:
 //   - Level 2 while no provider rates the resolver that chose the record: the shield says the page is capped by its source and names the resolver, and
 //     the Web3 Score page says the name was resolved by the resolver and that the page is capped at Level 2;
-//   - Level 3 once the resolver is rated Level 3, though everything else the page rests on is rated Level 4 (an installed resolver is rated on the
-//     connection scale, as an installed source is, so Level 3 is the most it lends);
+//   - Level 3 once the resolver is rated Level 3, though everything else the page rests on is rated Level 4, and Level 4 once it is rated Level 4 (an installed
+//     resolver is judged on the integration subject, as a built-in one and an installed source are, so it can lend any of the four levels);
 //   - for a name of the built-in `.eth` resolver, Level 2 while that resolver is not rated, and Level 4 once it is: the rule holds a built-in row as it
 //     holds an installed one.
 //
@@ -27,7 +27,7 @@ import { integrationIdOf } from '../../src/trust/integration-subject.js'
 import { readScore, shippedSourceIds } from '../web3/score-provider-support.js'
 import { startInstall } from './install-seam-support.js'
 import { installedOutcomes } from './protocol-support.js'
-import { FILES_KEPT_MS, installedConnectionId, startTrustProvider } from './protocol-trust-support.js'
+import { FILES_KEPT_MS, installedIntegrationId, startTrustProvider } from './protocol-trust-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + LOAD_TIMEOUT_MS * 8 + 300_000
 const RESOLVER_SITE = 'fixturens-resolver.eth'
@@ -92,9 +92,9 @@ it('holds a page opened from a record to the lower of its source and the name re
       await waitQuestion(live, 90_000)
       await answerQuestion(live, 'Add to browser')
       expect(await waitFor(async () => (await installedOutcomes(live)).length === 1, 90_000)).toBe(true)
-      const connection = installedConnectionId(profileOf(live), 'fixturens')
-      check(`the install left a record the resolver is rated under (${String(connection)})`, connection !== undefined)
-      if (connection === undefined) return
+      const resolverId = installedIntegrationId(profileOf(live), 'fixturens')
+      check(`the install left a record the resolver is rated under (${String(resolverId)})`, resolverId !== undefined)
+      if (resolverId === undefined) return
       check('the page the resolver named opens', await visit(ADDRESS, 'record answer fixture'))
       const unrated = await readUntil(live, '2', 'Capped at Level 2')
       check(`the page shows Level 2 though its content was judged Level 4 and its source is rated Level 4 (${unrated.level}, ${unrated.label})`, unrated.level === '2')
@@ -103,12 +103,18 @@ it('holds a page opened from a record to the lower of its source and the name re
       check(`and that the page is capped at Level 2 through the resolver, which no provider rates (${unrated.text.slice(0, 600)})`, /Capped at Level 2: loaded through [^.]*Fixture names/.test(unrated.text) && unrated.text.includes('not rated by any Web3 Score provider'))
 
       // ---- 2. rated Level 3: the lowest of what the page rests on ----
-      provider.judge('connection', connection, RESOLVER_NAME, 3)
+      provider.judge('integration', resolverId, RESOLVER_NAME, 3)
       check('the page opens again', await visit(ADDRESS, 'record answer fixture'))
       const third = await readUntil(live, '3', 'Capped at Level 3')
       check(`the page shows Level 3 once the resolver is rated Level 3 (${third.level}, ${third.label})`, third.level === '3')
       check(`the shield names the resolver as the cap (${third.label})`, third.label.includes('capped by its source') && third.label.includes(RESOLVER_NAME))
       check(`the Web3 Score page still says which resolver the name was resolved by (${third.text.slice(0, 600)})`, third.text.includes(`was resolved by ${RESOLVER_NAME}`))
+
+      // ---- 2b. rated Level 4: the resolver puts no cap on the page ----
+      provider.judge('integration', resolverId, RESOLVER_NAME, 4)
+      check('the page opens once more', await visit(ADDRESS, 'record answer fixture'))
+      const fourth = await readUntil(live, '4', 'was resolved by')
+      check(`the page shows Level 4 once the resolver is rated Level 4 (${fourth.level}, ${fourth.label})`, fourth.level === '4' && !fourth.label.includes('capped by its source'))
 
       // ---- 3. a built-in resolver is held to the same rule ----
       check('a name of the built-in .eth resolver opens', await visit(`https://${ENS_NAME}/`, 'ens record fixture'))
