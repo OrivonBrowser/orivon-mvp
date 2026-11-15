@@ -70,7 +70,7 @@ describe('providesOf', () => {
     const resolver = { type: 'name-resolution', id: 'alt', name: 'Alt', namespaces: ['.alt'] } as const
     expect(providesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
     expect(providesOf({ ...resolver, codes: ['NAMES_PAY_0_1', 'NAMES_0_2'] })).toEqual(['NAMES_PAY_0_1', 'NAMES_0_2'])
-    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.alt'))[0] as IntegrationEntry)
+    const providedBy = (declaration: Integration): readonly string[] => entryProvides(seeded(installed(declaration, '.alt')).find((entry) => !entry.builtIn) as IntegrationEntry)
     expect(providedBy({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
     expect(hostCodesOf({ ...resolver, codes: ['NAMES_0_1', 'NAMES_PAY_0_1'] })).toEqual([NAMES_CODE, 'NAMES_PAY_0_1'])
   })
