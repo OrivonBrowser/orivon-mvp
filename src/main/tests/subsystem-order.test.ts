@@ -34,14 +34,16 @@ describe('the order subsystems start in', () => {
     expect(at('codeGrantSubsystem')).toBeGreaterThan(at('standardsSubsystem'))
   })
 
-  it('has the registry of integrations below the loader, which the packages that install through both read', () => {
+  it('has the registry of integrations high in the list, where it reads neither the broker nor the loader, and the name router fed from it right below', () => {
     expect(at('integrationsSubsystem')).toBeGreaterThan(-1)
-    expect(at('integrationsSubsystem')).toBeGreaterThan(at('loaderSubsystem'))
+    expect(at('nameRouterSubsystem')).toBeGreaterThan(at('integrationsSubsystem'))
   })
 
-  it('feeds the name router right below the registry of integrations, above the install that serves an app allowed before a restart again at start, which reads it', () => {
-    expect(at('nameRouterSubsystem')).toBeGreaterThan(at('integrationsSubsystem'))
-    expect(at('nameRouterSubsystem')).toBeLessThan(at('appInstallSubsystem'))
+  it('feeds the name router before anything that applies a route, starts the verifier host or serves an app allowed before a restart again reads it: each asks which path a name takes, and an unfed router answers the engine\'s for every name', () => {
+    for (const reader of ['permissionGateSubsystem', 'verifierSubsystem', 'nameOutcomeSubsystem', 'routeSubsystem', 'extensionsSubsystem', 'loaderSubsystem', 'appInstallSubsystem']) {
+      expect(at(reader), reader).toBeGreaterThan(-1)
+      expect(at('nameRouterSubsystem'), reader).toBeLessThan(at(reader))
+    }
   })
 
   it('has the wallet below the broker, which the packages that sign through it read', () => {

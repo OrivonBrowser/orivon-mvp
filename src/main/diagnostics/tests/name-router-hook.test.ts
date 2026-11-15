@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { MAX_REPORTED_DOMAINS, nameRouterReading, nameRouterStated, setNameFrontsReader, setNameRouterReader } from '../name-router-hook.js'
 
-const NONE = { integration: [], engine: [], other: 'engine', decisions: 0, fronts: [] }
+const NONE = { integration: [], engine: [], other: 'engine', decisions: 0, table: 'waiting', fronts: [] }
 
 afterEach(() => {
   setNameRouterReader(() => NONE as ReturnType<typeof nameRouterReading>)
@@ -17,8 +17,8 @@ describe('reading the name router before the verifier folder has filled the hook
 describe('reading the name router once the verifier folder has filled the hook', () => {
   it('gives what the reader says, as it is now', () => {
     let decisions = 1
-    setNameRouterReader(() => ({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions }))
-    expect(nameRouterReading()).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1, fronts: [] })
+    setNameRouterReader(() => ({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions, table: 'fed' }))
+    expect(nameRouterReading()).toEqual({ integration: ['orivon', 'orv'], engine: ['com'], other: 'integration', decisions: 1, table: 'fed', fronts: [] })
     decisions = 4
     expect(nameRouterReading().decisions).toBe(4)
   })
@@ -41,9 +41,14 @@ describe('stating the reading', () => {
   it('restates it field by field, so a reader that knows more cannot put a host in a report', () => {
     const wider = { integration: ['orv'], engine: ['com'], other: 'integration', decisions: 2, hosts: ['secret.orv'], decided: { 'secret.orv': 'content' } }
     const stated = nameRouterStated({ ...wider, fronts: [{ label: 'name', content: 1, address: 0, engine: 0, refused: 0, lastRefusal: null, host: 'secret.orv' }] } as unknown as ReturnType<typeof nameRouterReading>)
-    expect(Object.keys(stated)).toEqual(['integration', 'engine', 'other', 'decisions', 'fronts'])
+    expect(Object.keys(stated)).toEqual(['integration', 'engine', 'other', 'decisions', 'table', 'fronts'])
     expect(Object.keys(stated.fronts[0] ?? {})).toEqual(['label', 'content', 'address', 'engine', 'refused', 'lastRefusal'])
     expect(JSON.stringify(stated)).not.toContain('secret')
+  })
+
+  it('says which table the router holds: given by the registry, closed, or not given yet, which is also what a word it does not know reads as', () => {
+    const of = (table: unknown) => nameRouterStated({ integration: [], engine: [], other: 'engine', decisions: 0, table, fronts: [] } as unknown as ReturnType<typeof nameRouterReading>).table
+    expect([of('fed'), of('closed'), of('waiting'), of('registry'), of(undefined)]).toEqual(['fed', 'closed', 'waiting', 'waiting', 'waiting'])
   })
 
   it('keeps each front\'s own label, and reads one it does not know as the name front\'s', () => {

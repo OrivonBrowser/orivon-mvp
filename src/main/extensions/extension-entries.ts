@@ -38,7 +38,7 @@ export interface ExtensionEntries {
   setEnabled (id: string, enabled: boolean): void
 }
 
-/** `service` is read at each change: the registry is published after the extensions start, so an install before that finds none and the start puts every row back. */
+/** `service` is read at each change: a start where the registry was not published (it starts before the extensions) finds none, and the start puts every row back. */
 export function createExtensionEntries (service: () => Pick<IntegrationsService, 'change' | 'privateSession' | 'revocationFor'> | undefined, log: (message: string) => void = (message) => { console.warn(message) }): ExtensionEntries {
   /** A row that is not there is nothing to log: only a row that exists and could not change is. */
   const apply = (what: string, edit: RegistryChange): void => {
