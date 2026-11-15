@@ -13,7 +13,7 @@ import { explainBlock } from './explain-view.js'
 import { paymentBody, paymentFoot } from './payment-view.js'
 import type { PaymentActions, PaymentPageState } from './payment-view.js'
 import { seriesBody } from './series-view.js'
-import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, isConfirmView, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE } from './view.js'
+import { AGENT_CAPTION, AGENT_NO_REASON, againButtonText, answerNote, askerScoreText, asStrip, confirmButtonText, failureWords, isConfirmView, isFailureKind, isRoom, moreParamsText, operationScoreText, REJECT_LABEL, saysLabel, shownByParts, shownByText, stripLine, TIGHT_ROOM_PX, UNPROTECTED_LINE, waitingWords } from './view.js'
 import type { StripView } from './view.js'
 import './confirm-sheet.css'
 
@@ -243,11 +243,11 @@ export const confirmSheetPage: OverlayPage = {
         return h('div', { className: 'cs-foot' }, h('p', { className: 'cs-note' }, SETUP_NOTE), h('div', { className: 'btn-row' }, close))
       }
       if (phase === 'waiting') {
-        return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, view.body.kind === 'payment' ? 'Getting your payment ready...' : 'Waiting for your account...'))
+        return h('div', { className: 'cs-foot cs-waiting', role: 'status' }, h('span', { className: 'cs-spinner', ariaHidden: 'true' }), h('span', null, waitingWords(view)))
       }
       if (phase === 'failed') {
         const close = h('button', { type: 'button', className: 'btn primary cs-close', onclick: () => { void overlay.request({ type: 'close', id: view.id }) } }, 'Close')
-        return h('div', { className: 'cs-foot cs-failed', role: 'alert' }, h('p', { className: 'cs-failure' }, `Your account could not sign: ${failure ?? 'it gave no reason'}`), h('div', { className: 'btn-row' }, close))
+        return h('div', { className: 'cs-foot cs-failed', role: 'alert' }, h('p', { className: 'cs-failure' }, failureWords(failure, view.failureKind)), h('div', { className: 'btn-row' }, close))
       }
       if (view.body.kind === 'payment') return paymentFoot(view, view.body, payState, paymentActions, PAYMENT_NOTE)
       const reject = h('button', { type: 'button', className: 'btn cs-reject', onclick: () => { press(view.id, 'reject') } }, REJECT_LABEL)
@@ -376,8 +376,8 @@ export const confirmSheetPage: OverlayPage = {
         if (isConfirmView(view) && view.id === showing.id) draw(view)
       }
       if (type === 'phase') {
-        const { phase, failure } = event as { phase?: unknown, failure?: unknown }
-        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string')) draw({ ...showing, phase, failure })
+        const { phase, failure, failureKind, note } = event as { phase?: unknown, failure?: unknown, failureKind?: unknown, note?: unknown }
+        if ((phase === 'waiting' || phase === 'failed') && (failure === undefined || typeof failure === 'string') && isFailureKind(failureKind) && (note === undefined || typeof note === 'string')) draw({ ...showing, phase, failure, failureKind, note })
       }
     })
 

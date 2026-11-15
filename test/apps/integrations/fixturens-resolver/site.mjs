@@ -18,8 +18,9 @@ function walk (directory) {
 }
 
 /**
- * @param {{ contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean }} [options]
+ * @param {{ contracts?: unknown[], version?: string, uses?: Array<{ code: string, why: string, optional?: boolean }>, names?: Record<string, { ownerDefault?: { type: string, value: string } | null, records?: Array<{ type: string, value: string }> }>, namespaces?: string[], accounts?: Record<string, Record<string, string>>, title?: string, hosting?: string, codes?: string[], claim?: { by: string, proven: boolean, block?: number }, delayMs?: number, hold?: boolean, serial?: boolean }} [options]
  *   `names`: the table, by full name (`site.fixturens`); `namespaces`: what the declaration claims, `.fixturens` unless a spec says otherwise;
+ *   `accounts`: what `NAMES_PAY_0_1` answers, by full name and then coin type (`{ 'shop.fixturens': { 60: '0xabc...' } }`), written as given;
  *   `title`: what the integration is called on the Integrations page, so two copies of the site installed from two addresses can be told apart;
  *   `codes`: the names codes the declaration lists and the page provides, none listed (so `NAMES_0_1`) unless a spec says otherwise;
  *   `claim`: the provenance the page writes in every answer, `{ by: 'Fixture names', proven: false }` unless a spec says otherwise;
@@ -30,7 +31,7 @@ function walk (directory) {
  *   `uses`: the codes the resolver declares it may ask for, which make it a resolver that reaches other codes (a tunnel does not carry such a resolver)
  * @returns {Record<string, string>} path (no leading slash) -> content
  */
-export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], title = 'Fixture names', codes, claim, delayMs, hold, serial, contracts, uses = undefined } = {}) {
+export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespaces = [FIXTURE_NAMESPACE], accounts, title = 'Fixture names', codes, claim, delayMs, hold, serial, contracts, uses = undefined } = {}) {
   const files = Object.fromEntries(walk(ROOT).map((path) => [relative(ROOT, path).split('\\').join('/'), readFileSync(path, 'utf8')]))
   const assets = [...Object.keys(files), 'records.js'].filter((path) => path !== 'index.html')
   return {
@@ -38,6 +39,7 @@ export function fixturensResolverFiles ({ version = '1.0.0', names = {}, namespa
     'records.js': [
       `window.fixtureRecords = ${JSON.stringify(names)}`,
       ...(codes === undefined ? [] : [`window.fixtureCodes = ${JSON.stringify(codes)}`]),
+      ...(accounts === undefined ? [] : [`window.fixtureAccounts = ${JSON.stringify(accounts)}`]),
       ...(claim === undefined ? [] : [`window.fixtureClaim = ${JSON.stringify(claim)}`]),
       ...(delayMs === undefined ? [] : [`window.fixtureDelayMs = ${JSON.stringify(delayMs)}`]),
       ...(hold === true ? ['window.fixtureHold = true'] : []),

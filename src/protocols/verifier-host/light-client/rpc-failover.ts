@@ -1,22 +1,26 @@
 // Helios takes one execution RPC; this gives it several. A JSON-RPC request
 // that fails, or answers with an error, is sent to the next endpoint; one that
 // is slow is hedged by the next, and one that hangs is given up on when
-// another is left to ask. An endpoint that failed is asked after the others
-// until its cooldown ends. Which endpoint answers changes nothing about trust:
+// another is left to ask. When every endpoint has failed, and one of them with
+// an answer it may give differently a moment later, the endpoints are asked
+// once more. An endpoint that failed is asked after the others until its
+// cooldown ends. Which endpoint answers changes nothing about trust:
 // the light client checks every answer against its proofs, and never sends
 // eth_call, so an error is never an execution revert worth keeping.
 
 import { GatewayHealth, retryAfterMs } from '../../gateways/gateway-health.js'
 import type { GatewayOutcome } from '../../gateways/gateway-health.js'
 import { Outrun, racePass } from '../../gateways/race.js'
-import type { AttemptOutcome } from '../../gateways/race.js'
-import { unlessAborted } from '../../resolution/timing.js'
+import type { AttemptOutcome, PassResult } from '../../gateways/race.js'
+import { sleepOrAbort, unlessAborted } from '../../resolution/timing.js'
 import type { WebFetch } from '../egress.js'
-import { RPC_ATTEMPT_TIMEOUT_MS, RPC_HEDGE_MS } from '../pace.js'
+import { RPC_AGAIN_MS, RPC_ATTEMPT_TIMEOUT_MS, RPC_HEDGE_MS } from '../pace.js'
 
 export interface FailoverTiming {
   readonly hedgeAfterMs: number
   readonly attemptTimeoutMs: number
+  /** The pause before the second pass; `RPC_AGAIN_MS` when absent. */
+  readonly againAfterMs?: number
 }
 
 /** What `note` hears of an endpoint that was asked and did not answer within the time given. */
@@ -25,7 +29,7 @@ export const NO_ANSWER = 'did not answer in time'
 /** Heard when an endpoint goes from being asked in order to being asked last: why, in words that follow "an execution server", and for how long. */
 export type CoolingNote = (endpoint: string, why: string, forMs: number) => void
 
-/** Why an outcome that sets an endpoint aside did so. `ok` and `miss` never do. */
+/** Why an outcome that sets an endpoint aside did so, unless the caller has words that say more. `ok` and `miss` never do. */
 const COOLING_WHY: Partial<Record<GatewayOutcome['kind'], string>> = {
   timeout: NO_ANSWER,
   unreachable: 'could not be reached',
@@ -75,6 +79,11 @@ function badAnswer (response: Response): GatewayOutcome {
   return response.status >= 500 ? { kind: 'server-error' } : { kind: 'miss' }
 }
 
+/** Whether a server may answer differently when asked again at once: a rate limit, an outage, or an error inside an answer it did send (a load-balanced server answers from another backend). A refusal by status is the same each time. */
+function mayAnswerDifferently (response: Response, outcome: GatewayOutcome): boolean {
+  return outcome.kind === 'rate-limited' || outcome.kind === 'server-error' || (outcome.kind === 'miss' && response.ok)
+}
+
 /** What a failed connection says about itself that is safe to show: its code, never its message, which may quote the address. */
 export function problemOf (error: unknown): string {
   const named = error as { code?: unknown, name?: unknown, message?: unknown } | null
@@ -92,8 +101,14 @@ export function problemOf (error: unknown): string {
  * asked only when another is still to be asked in its place; the last ones
  * asked are waited on, bounded by the caller's signal. When every one fails,
  * the last answer to arrive is returned, so the light client reports that
- * error rather than a made-up one. A request that carries a broadcast is
- * tried at the first endpoint alone and its outcome is final: a second send
+ * error rather than a made-up one. A pass that ends so, with at least one
+ * endpoint failing in a way it may not repeat (a JSON-RPC error answer, a
+ * rate limit, a server error), is followed by one more pass over the
+ * endpoints, in the order then current, after `RPC_AGAIN_MS`; a pass in which
+ * every endpoint was unreachable or silent is not, since asking again would
+ * only wait twice. The caller's signal bounds the pause and the second pass as
+ * it bounds the first. A request that carries a broadcast is tried at the
+ * first endpoint alone, in one pass, and its outcome is final: a second send
  * of a signed transaction is never made here.
  *
  * Each endpoint keeps a `GatewayHealth` for as long as this fetch lives, and
@@ -109,18 +124,18 @@ export function problemOf (error: unknown): string {
 export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note: (endpoint: string, problem: string | undefined) => void = () => {}, timing: FailoverTiming = { hedgeAfterMs: RPC_HEDGE_MS, attemptTimeoutMs: RPC_ATTEMPT_TIMEOUT_MS }, cooled?: CoolingNote): WebFetch {
   const now = (): number => Date.now()
   const health = new Map(endpoints.map((endpoint) => [endpoint, new GatewayHealth(now)]))
-  const record = (endpoint: string, outcome: GatewayOutcome): void => {
+  const record = (endpoint: string, outcome: GatewayOutcome, why = COOLING_WHY[outcome.kind]): void => {
     const own = health.get(endpoint)!
     const wasCooling = own.cooling()
     own.note(outcome)
-    const why = COOLING_WHY[outcome.kind]
     if (!wasCooling && own.cooling() && why !== undefined) cooled?.(endpoint, why, own.readyAt() - now())
   }
 
   return async (url, init) => {
     const callerSignal = init?.signal ?? new AbortController().signal
-    const order = carriesBroadcast(init) ? endpoints.slice(0, 1) : [...endpoints.filter((endpoint) => !health.get(endpoint)!.cooling()), ...endpoints.filter((endpoint) => health.get(endpoint)!.cooling())]
+    let order: string[] = []
     let started = 0
+    let mayDiffer = false
     let last: Response | undefined
     let lastError: unknown
     const failed = (reason: string): AttemptOutcome<Response> => ({ kind: 'failed', retryable: false, reason })
@@ -160,7 +175,9 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
         Object.defineProperty(answer, 'url', { value: url })
         last = answer
         const problem = answerProblem(response, text)
-        record(endpoint, problem === undefined ? { kind: 'ok', latencyMs: now() - askedAt } : badAnswer(response))
+        const outcome: GatewayOutcome = problem === undefined ? { kind: 'ok', latencyMs: now() - askedAt } : badAnswer(response)
+        record(endpoint, outcome)
+        mayDiffer = mayDiffer || mayAnswerDifferently(response, outcome)
         note(endpoint, problem)
         return problem === undefined ? { kind: 'verified', value: answer } : failed(problem)
       } catch (error) {
@@ -172,7 +189,7 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
         lastError = error
         const problem = problemOf(error)
         if (problem === NO_ANSWER) return noAnswer()
-        record(endpoint, { kind: 'unreachable' })
+        record(endpoint, { kind: 'unreachable' }, problem)
         note(endpoint, problem)
         return failed(problem)
       } finally {
@@ -180,7 +197,20 @@ export function failoverRpc (endpoints: readonly string[], fetch: WebFetch, note
       }
     }
 
-    const result = await racePass(order, attempt, timing.hedgeAfterMs, callerSignal)
+    const pass = async (): Promise<PassResult<Response>> => {
+      order = carriesBroadcast(init) ? endpoints.slice(0, 1) : [...endpoints.filter((endpoint) => !health.get(endpoint)!.cooling()), ...endpoints.filter((endpoint) => health.get(endpoint)!.cooling())]
+      started = 0
+      return await racePass(order, attempt, timing.hedgeAfterMs, callerSignal)
+    }
+
+    let result = await pass()
+    // The one condition under which a request is sent a second time: a request that must never be sent twice is ruled out here.
+    const again = result.kind === 'exhausted' && mayDiffer && !callerSignal.aborted && !carriesBroadcast(init)
+    if (again) {
+      await sleepOrAbort(timing.againAfterMs ?? RPC_AGAIN_MS, callerSignal)
+      callerSignal.throwIfAborted()
+      result = await pass()
+    }
     if (result.kind === 'verified') return result.value
     if (result.kind === 'fatal') throw result.error
     if (last !== undefined) return last

@@ -372,12 +372,14 @@ describe('recent activity', () => {
 })
 
 describe('where a button leads', () => {
-  it('opens the wallet page, the import view, and the backup page of the shown built-in account', async () => {
+  it('opens the wallet page, the import view, the Send view, and the backup page of the shown built-in account', async () => {
     const fixture = await walletFixture()
     const { summary } = await summaryOf(fixture)
     const built = await summary.build({})
     expect(summary.addressOf('wallet', built.shown)).toBe('orivon://wallet')
     expect(summary.addressOf('import', built.shown)).toBe('orivon://wallet/import')
+    expect(summary.addressOf('send', built.shown)).toBe('orivon://wallet/send')
+    expect(summary.addressOf('send', undefined)).toBe('orivon://wallet/send')
     expect(summary.addressOf('backup', built.shown)).toBe(`orivon://wallet/accounts/${encodeURIComponent(fixture.accountId)}`)
     expect(summary.addressOf('backup', undefined)).toBe('orivon://wallet/accounts')
   })

@@ -111,3 +111,36 @@ describe('waiting for a change', () => {
     await Promise.all([...waiting, elsewhere])
   })
 })
+
+describe('waiting on the record alone', () => {
+  it('takes no part of the origin\'s polls: more waits than the most polls fit, each woken when the record moves', async () => {
+    const r = records()
+    const record = r.open(SITE)
+    const stop = new AbortController()
+    const polling = Array.from({ length: MAX_POLLS_PER_ORIGIN }, () => r.changed(record, 'asking', 60_000, stop.signal))
+    const waiting = Array.from({ length: MAX_POLLS_PER_ORIGIN + 4 }, () => r.wait(record, 'asking', new AbortController().signal))
+    // The origin's polls are all taken, and a wait is not one of them.
+    await expect(r.changed(record, 'asking', 60_000, stop.signal)).rejects.toMatchObject({ code: 'limit' })
+    r.move(record, 'paying')
+    await Promise.all(waiting)
+    stop.abort()
+    await Promise.all(polling)
+    expect(record.listeners.size).toBe(0)
+  })
+
+  it('returns at once when `since` is absent or is not the status, or the call is already over, and ends when its signal aborts', async () => {
+    const r = records()
+    const record = r.open(SITE)
+    await r.wait(record, undefined, new AbortController().signal)
+    await r.wait(record, 'paying', new AbortController().signal)
+    const over = new AbortController()
+    over.abort()
+    await r.wait(record, 'asking', over.signal)
+    const gone = new AbortController()
+    const waiting = r.wait(record, 'asking', gone.signal)
+    expect(record.listeners.size).toBe(1)
+    gone.abort()
+    await waiting
+    expect(record.listeners.size).toBe(0)
+  })
+})

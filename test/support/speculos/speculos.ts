@@ -166,6 +166,9 @@ export interface EmulatedNanoX {
   stop: () => Promise<void>
 }
 
+/** What `EmulatedNanoX.stop` may take: the device's container and Speculos' are each given 30 s to go. A hook that stops one needs this, past vitest's default 10 s. */
+export const NANO_STOP_MS = 60_000
+
 /**
  * A Nano X on this machine's USB bus: a virtual device whose every report goes to the Ethereum app in Speculos, so a browser sees the
  * hardware it would see with a real one. `serial` tells two of them apart. Stop it in a `finally`.

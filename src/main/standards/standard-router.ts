@@ -12,7 +12,8 @@ import { streamChecker } from '../../standards/call-shape.js'
 import { isStreamResult, type FunctionSpec, type StandardModule } from '../../standards/module-format.js'
 import type { RoutedStream, UseCall } from '../../broker/use-contracts.js'
 import type { LineSink } from '../../integrations/progress-line.js'
-import { noteWrongForm } from './answer-form-notes.js'
+import { noteRefusedCall, noteWrongForm } from './answer-form-notes.js'
+import { answersAlone, checkedAnswer, refusedArguments } from './call-rules.js'
 import { pageLimitWords, pageUnavailableWords } from './page-words.js'
 import { BUCKET_CAPACITY, REFILL_PER_SECOND, createRateBuckets } from './rate-buckets.js'
 import { createProviderWork, type TrackedCall } from './provider-work.js'
@@ -212,6 +213,8 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     if (found.streams !== streaming) throw fail('invalid', `${fn} ${streaming ? 'does not stream its result' : 'streams its result: ask for it as a stream'}`)
     const shape = registry.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
+    const refused = refusedArguments(found.moduleCode, fn, args)
+    if (refused !== null) throw fail('invalid', `${fn}: ${refused}`)
     if (!internal && registry.isBrowserOnly(code, found.group)) throw fail('denied', wordsFor('denied'))
     // A page is metered by who it is; the browser's own call by the request it serves, so one page cannot drive unmetered work
     // to the person's node and the browser's other work does not share its bucket. A call that serves no request is not metered.
@@ -282,13 +285,14 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
       waitWords: module.waitWords
     })
     const payment = paymentWalk(() => fallbackToPerRequest?.() === true)
+    const alone = answersAlone(found.moduleCode, fn)
     let words: string | undefined
     let crashed = false
     try {
       for (const provider of list) {
         if (context.deadlineAt <= now()) throw fail('timeout', wordsFor('timeout'))
         if (running(heldKey) >= heldLimit) throw fail('limit', wordsFor('limit'))
-        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) continue
+        if (!payment.passes(provider) || outcomes?.()?.asked(provider.id) === false) { if (alone) break; continue }
         const asked = now()
         metered?.begin(provider.meterOverhead)
         const { handed, controller } = handOut(context, context.deadlineAt, internal)
@@ -305,16 +309,19 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
           words = afterMiss(error, provider, asked, context.deadlineAt, abandoned, false)
           metered?.unspent()
           payment.missed(provider)
+          if (alone) break
           continue
         }
-        if (!answered(code, found.moduleCode, fn, value)) {
+        const checked = answered(code, found.moduleCode, fn, args, value)
+        if (checked === undefined) {
           noteWrongForm(found.moduleCode, fn)
           throw unreadableAnswer(fail('invalid', wordsFor('invalid')))
         }
         outcomes?.()?.answered(provider.id)
-        metered?.value(value)
-        return value
+        metered?.value(checked.value)
+        return checked.value
       }
+      if (alone && list.length > 1) noteRefusedCall(found.moduleCode, fn, 'sole-answerer')
       const unanswered = fail('unavailable', words ?? wordsFor('unavailable'))
       throw crashed ? providerCrashed(unanswered) : unanswered
     } catch (error) {
@@ -409,12 +416,13 @@ export function createStandardRouter ({ registry, providers, now, tracker, outco
     return fail(kind, wordsFor(kind))
   }
 
-  function answered (code: string, moduleCode: string, fn: string, value: unknown): boolean {
-    if (!registry.checkResult(code, fn, value).ok) return false
+  /** The answer the router passes on (an account rewritten to its canonical text, `call-rules.ts`), or undefined when it breaks the shape or a rule of its function. */
+  function answered (code: string, moduleCode: string, fn: string, args: readonly unknown[], value: unknown): { readonly value: unknown } | undefined {
+    if (!registry.checkResult(code, fn, value).ok) return undefined
     const fields = EXACTLY_ONE[moduleCode]?.[fn]
-    if (fields === undefined) return true
     const record = value as Record<string, unknown>
-    return fields.filter((field) => record[field] !== null && record[field] !== undefined).length === 1
+    if (fields !== undefined && fields.filter((field) => record[field] !== null && record[field] !== undefined).length !== 1) return undefined
+    return checkedAnswer(moduleCode, fn, args, value)
   }
 
   /** `caller` is whoever asks, for a table that answers a caller in the scope of an entry of its own (a site's integration, for that site alone). */

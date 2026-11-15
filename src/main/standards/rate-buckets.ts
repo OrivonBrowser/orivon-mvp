@@ -23,8 +23,10 @@ const INTERNAL_BY_CODE: Readonly<Record<string, Allowance>> = {
   DATA_GATHERING_0_1: { burst: 1024 },
   // The browser reads a page of an address scheme from the row that serves it one 1 MiB chunk at a time, as it reads a source that runs as a page.
   PROTOCOL_0_1: { burst: 1024 },
-  // A payment reads the coins at each address it may spend from (the paying address, its change address and at most 100 the wallet took for refunds, 102) on the paying
-  // site's bucket: once for the sheet, once more when Pay plans the routes again because the quote ran short, and once for the executor, 3 x 102 reads and some to spare.
+  // A payment reads the coins at each address it may spend from (the paying address, its change address and at most 100 the wallet took for refunds, 102) on the bucket of the
+  // origin it serves (standard-router.ts, `meter`): the paying site's. A send made in the wallet page reads for its sheet and for planning again, when the quote ran short, on the
+  // wallet page's origin, shared by the sends of the page, and for its executor on the origin its payer carries, which holds the send's token, so a send has a bucket of its
+  // own for what it runs. 3 x 102 reads and some to spare.
   // The calls in flight are limited apart, to `USE_LIMITS.inFlightPerCode` for each internal principal and code, whichever site they serve.
   // The code of the module, which its `BTC_NET_0_1_READONLY` profile shares.
   BTC_NET_0_1: { burst: 384 }

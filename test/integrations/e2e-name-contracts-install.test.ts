@@ -54,7 +54,7 @@ async function startInstall (app: ElectronApplication, url: string): Promise<voi
   }, `${url}/`)
 }
 
-it('[app:integration-install-asks-once] a name resolver\'s declared contracts are listed in the install question, and a declaration that claims a function the wallet reads itself, or a contract another resolver declared, is refused with nothing asked', async () => {
+it('[app:integration-install-asks-once] [app:name-resolver-declared-contracts-checked-at-install] a name resolver\'s declared contracts are listed in the install question, and a declaration that claims a function the wallet reads itself, or a contract another resolver declared, is refused with nothing asked', async () => {
   await runPhase('name-contracts-install', async (check) => {
     const honest = await withDeclaredTree(fixturensResolverFiles({ contracts: [contractOf('.fixturens', [CLAIM])] }))
     const forged = await withDeclaredTree(fixturensResolverFiles({ namespaces: ['.forgedns'], title: 'Forged names', contracts: [contractOf('.forgedns', [CLAIM, TRANSFER], '22')] }))

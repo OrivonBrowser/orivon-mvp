@@ -5,6 +5,7 @@ import { allowedInPrivateWindows } from '../../integrations/registry-model.js'
 import { emptyTriageState } from '../../wallet/address-groups.js'
 import type { SubsystemContext } from '../registry.js'
 import { paymentsFeed, privatePaymentsFeed } from './payments-feed.js'
+import { seriesViewOf } from './series-item.js'
 import { walletReaders } from './wallet-readers.js'
 import { walletHealth } from './wallet-health.js'
 import type { WalletPopoverSource } from './wallet-popover.js'
@@ -18,6 +19,9 @@ export interface WindowFacts {
   /** Puts text on the clipboard. */
   readonly copy: (text: string) => void
 }
+
+/** What a private window is given of the series: none. It lists no site the normal windows are sending for, and has no Stop to offer. */
+const NO_SERIES: WalletPopoverSource['series'] = { view: () => seriesViewOf([]), stop: () => false, onChange: () => () => {} }
 
 export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, now: () => number = Date.now): WalletPopoverSource {
   const summary = createWalletSummary({
@@ -53,6 +57,20 @@ export function walletPopoverSource (ctx: SubsystemContext, facts: WindowFacts, 
     },
     copy: facts.copy,
     // A private window moves no file aside: its payments keep none, and its list does not offer the button.
-    payments: facts.isPrivate ? privatePaymentsFeed(paymentsFeed) : paymentsFeed
+    payments: facts.isPrivate ? privatePaymentsFeed(paymentsFeed) : paymentsFeed,
+    series: facts.isPrivate ? NO_SERIES : {
+      view: () => seriesViewOf(walletServices()?.series.list() ?? []),
+      stop: (id) => walletServices()?.series.stop(id) ?? false,
+      onChange: (listener) => {
+        // A popover opened before the wallet started has no records to listen to yet: it listens, and redraws, when the wallet's state changes.
+        let stopSeries = walletServices()?.series.onChange(listener)
+        const stopHealth = walletHealth.onChange(() => {
+          if (stopSeries !== undefined) return
+          stopSeries = walletServices()?.series.onChange(listener)
+          listener()
+        })
+        return () => { stopSeries?.(); stopHealth() }
+      }
+    }
   }
 }

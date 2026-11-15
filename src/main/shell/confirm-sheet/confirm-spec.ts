@@ -114,6 +114,12 @@ export interface ConfirmSpec {
 /** Where the sheet is in its life: asking, or after Confirm waiting for the Account, or told the Account could not sign. */
 export type ConfirmPhase = 'ask' | 'waiting' | 'failed'
 
+/**
+ * Whose refusal a failed sheet reports. `browser` is Orivon's own, made before the Account was asked to sign, in a sentence that stands alone; a failure
+ * with no kind is the Account's, and the sheet says so ahead of its reason. A fixed word main chooses, never a part of the text.
+ */
+export type FailureKind = 'browser'
+
 /** What the page draws when an Account's panel goes in the body: the words over it, and the fixed rows main computed (see panel-layout.ts). */
 export interface PanelFrame extends PanelBands {
   readonly name: string
@@ -141,6 +147,10 @@ export interface ConfirmView {
   readonly minSecondPressMs: number
   readonly phase: ConfirmPhase
   readonly failure: string | undefined
+  /** Set on a failure that is the browser's own refusal; absent on an Account's. */
+  readonly failureKind?: FailureKind | undefined
+  /** A line the sheet shows in its waiting phase in place of its usual wait words, for what the browser does between Confirm and the Account. */
+  readonly note?: string | undefined
   /** Set only when `body` is an integration's and its panel will be placed over the body. */
   readonly panel?: PanelFrame
   /** The most CSS pixels tall the sheet may be in this window (`roomForSheet`): a sheet with no panel is bounded to it, so only its rows scroll (the sheet with a panel has a height of its own). Absent when main does not know the window's size. */
@@ -441,7 +451,7 @@ export const cleanFailure = (reason: unknown): string => cleanLine(reason, MAX_F
 export const cleanPanelName = (name: unknown): string => cleanLine(name, MAX_PANEL_NAME)
 
 /** The view the page is drawn from: the spec's words plus where the sheet is in its life, and the frame of the panel when one goes in the body. */
-export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean, room?: number): ConfirmView {
+export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, failure?: string, panel?: PanelFrame, noRoom?: boolean, room?: number, note?: string, failureKind?: FailureKind): ConfirmView {
   return {
     id,
     asker: spec.asker,
@@ -462,6 +472,8 @@ export function viewOf (id: string, spec: ConfirmSpec, phase: ConfirmPhase, fail
     minSecondPressMs: MIN_SECOND_PRESS_MS,
     phase,
     failure,
+    ...(failureKind === undefined ? {} : { failureKind }),
+    ...(note === undefined ? {} : { note }),
     ...(panel === undefined ? {} : { panel }),
     ...(room === undefined ? {} : { room }),
     ...(noRoom === true ? { noRoom: true as const } : {}),

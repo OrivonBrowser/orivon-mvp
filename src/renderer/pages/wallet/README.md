@@ -2,20 +2,24 @@
 
 **What lives here.** The page's renderer side: a sidebar of places and the view the address names. `main.ts` draws the
 heading, the sidebar and the current view, `router.ts` turns an address (`/`, `/accounts`, `/accounts/<id>`, `/import`,
-`/addresses`, `/connections`, `/activity`) into a place and back, `state.ts` holds what main last sent and sends a request, and `types.ts` says what a view and a
+`/send`, `/addresses`, `/connections`, `/activity`) into a place and back, `state.ts` holds what main last sent and sends a request, and `types.ts` says what a view and a
 sidebar line are. `registry.ts` lists them, one line each: `SIDEBAR` and `WALLET_VIEWS`. `views/` holds the accounts list
 (`accounts.ts`, one `card.ts` for each account and the Saved passwords card), one account selected (`account-detail.ts`),
 the two flows a card starts, create (`create.ts`) and import (`import.ts`), and the panel that shows a recovery phrase
 (`reveal.ts`). The addresses sites are given have three more: the Addresses view (`addresses.ts`, with the address groups in
 `groups.ts`), the Connections view (`connections.ts`) and the Activity view (`activity.ts`, the address a confirmation with no
 tab is asked over); `loaded.ts` keeps what a view fetched until main announces a change, and `copy-text.ts` puts an address on the
-clipboard. `words.ts` is every sentence the page puts around what main sends, among them the reason a request was
+clipboard. The Send view is `send.ts` (the form, its lookups and the reading of how a send goes), `send-result.ts` (the card that shows what a lookup found) and `send-words.ts` (every sentence of the
+view, pure). `words.ts` is every sentence the page puts around what main sends, among them the reason a request was
 refused. The main side is [`../../../main/wallet/`](../../../main/wallet/)'s `wallet-domain.ts`.
 
 **Tied to Electron, entirely.** A sandboxed page; it reaches main only through the internal bridge.
 
 **What it depends on.** [`../shared/`](../shared/) (the DOM helpers, focus keeping and the kit styles). The row type in
-`types.ts` is main's `AccountRow` from `wallet-domain.ts`, imported as a type only.
+`types.ts` is main's `AccountRow` from `wallet-domain.ts`, imported as a type only. `views/send-words.ts` imports three pure files
+for string work: [`standards/decoders/hidden-characters.ts`](../../../standards/decoders/hidden-characters.ts) to spell a character that draws as blank,
+[`payments/units.ts`](../../../payments/units.ts) to read an amount as the payment gate reads it, and
+[`wallet/eth/tokens.ts`](../../../wallet/eth/tokens.ts) to name the token whose contract was typed as a recipient.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
 
@@ -39,7 +43,14 @@ listed above the card for as long as they stand. A change that could not be writ
 
 **An address only shows.** Nothing in the query or the hash of an address is read, so a link can neither fill a form in
 nor start a flow: a recovery phrase is shown after the person pressed twice on a question main asks, and a new phrase is
-made by main.
+made by main. The same holds for `/send`: `/send?to=alice.eth` opens an empty form at `/send`.
+
+**The Send view names a lookup, never an account.** The page asks main to look the recipient up (`send.lookup`), draws what main answers, and starts the send with the id of
+that answer, the asset and the amount (`send.begin`); the account the payment pays, the rows of both sheets and the second reading of a name before signing are main's. The
+card is drawn only while the text and the asset in the fields are the ones it was asked for, so editing either clears it and Continue goes off until the next answer. A refusal
+is a sentence for each code main gives, and a typed address's sentences are the ones main's reading writes (a unit test holds the two equal). A private window draws one
+notice and main refuses every `send.*` request there. The form is one set of nodes kept across redraws, so a redraw never moves the caret or loses what is typed; a view left
+drops it, with its pending timers.
 
 **The page holds a phrase only while it is on screen.** The words a reveal returns live in `views/reveal.ts` and nowhere
 else, and go when the person presses Hide, when the time main named runs out, when the view is left, and when the page is

@@ -114,6 +114,8 @@ export interface VerifierRequests {
   verifierRecordFetch: (principal: string, recordType: GatherRecordType, value: string, path: string | undefined, maxBytes: number, deadlineMs: number, origin?: string, signal?: AbortSignal, webContentsId?: number) => Promise<HostReplies['record-fetch']>
   verifierEthRpc: (origin: string, method: string, params: readonly unknown[], deadlineMs: number, ccipRead?: boolean, signal?: AbortSignal, network?: LightClientNetwork, webContentsId?: number) => Promise<EthRpcReply>
   verifierNameRecords: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-records']>
+  /** The account the name `name` is paid to on the coin `coinType`, read for the page at `origin` by the route its requests travel, at a block the light client has verified or from the nodes the person ordered. `ccipRead` false follows no offchain gateway, as `verifierNameRecords` does. */
+  verifierNamePayTo: (origin: string, name: string, coinType: number, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean) => Promise<HostReplies['name-pay-to']>
   /** Who controls the name `name` and the IPNS key its contenthash names, read through the light client of the route `origin` travels at a block it has verified. */
   verifierNameOwner: (origin: string, name: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['name-owner']>
   verifierDnslinkValues: (origin: string, domain: string, deadlineMs: number, signal?: AbortSignal) => Promise<HostReplies['dnslink-values']>
@@ -245,6 +247,12 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
       throw new Error('the verifier host answered name-outcome with something that is not one')
     }
     return outcome
+  }
+
+  /** The account `name` is paid to on `coinType` for the page at `origin`: a reply that says `proven` was read through the light client at the block it names. */
+  async function verifierNamePayTo (origin: string, name: string, coinType: number, deadlineMs: number, signal?: AbortSignal, webContentsId?: number, ccipRead?: boolean): Promise<HostReplies['name-pay-to']> {
+    const supervisor = await readySupervisor()
+    return await supervisor.request({ kind: 'name-pay-to', name, coinType, ...routeForProfile(profileFor(origin, webContentsId)), ...(ccipRead === false && { ccipRead }) }, deadlineMs, signal)
   }
 
   /** Who controls `name` for the integrations of the site at `origin`; a reply that says `proven` was checked against the consensus the light client follows. */
@@ -381,5 +389,5 @@ export function createVerifierRequests (inputs: VerifierRequestInputs): Verifier
     return await supervisor.request({ kind: 'name-forget', host }, deadlineMs)
   }
 
-  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
+  return { requestHost, verifierContentAddress, verifierEthContentCid, verifierEthRpc, verifierNameRecords, verifierNamePayTo, verifierNameOwner, verifierDnslinkValues, verifierIpfsGet, verifierIpfsFolder, verifierIpfsAdd, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPinsIn, verifierIpfsPublish, verifierIpfsPublishIn, verifierIpfsPublishing, verifierHostAwake, verifierIpfsUnpinIn, verifierSwarmGet, verifierSwarmForget, verifierNameForget, verifierRecordFetch, askOutcome }
 }

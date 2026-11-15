@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest'
 import { INTEGRATION_LIMITS, INTEGRATION_TYPES, LIMITS } from '../../../contracts/index.js'
 import type { Integration } from '../../../contracts/index.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { declarationHashOf, effectiveHosting } from '../integrations.js'
+import { declarationHashOf, effectiveHosting, readIntegrations } from '../integrations.js'
 import { NAMES_CODES } from '../integration-types.js'
 import { parseManifest } from '../manifest.js'
 
@@ -81,13 +81,32 @@ describe('manifest.integrations: one valid declaration of every type', () => {
     }
   })
 
-  it.each([[['NAMES_0_3']], [['NAMES_0_2']], [['NAMES_0_1']], [['NAMES_0_1', 'NAMES_0_3']], [['NAMES_0_3', 'NAMES_0_1']], [['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']]])('reads the names codes %j a resolver answers, in the order written', (codes) => {
+  it.each([[['NAMES_0_3']], [['NAMES_0_2']], [['NAMES_0_1']], [['NAMES_0_1', 'NAMES_0_3']], [['NAMES_0_3', 'NAMES_0_1']], [['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']],
+    [['NAMES_0_1', 'NAMES_PAY_0_1']], [['NAMES_PAY_0_1', 'NAMES_0_1']], [['NAMES_0_2', 'NAMES_PAY_0_1']], [['NAMES_PAY_0_1', 'NAMES_0_3']], [['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3', 'NAMES_PAY_0_1']]])('reads the names codes %j a resolver answers, in the order written', (codes) => {
     const sample = { ...SAMPLES['name-resolution'], codes }
     expect(read([sample])).toEqual({ integrations: [sample], ignored: [] })
   })
 
   it('lets a resolver list every official names standard and no code that is not one', () => {
     expect([...NAMES_CODES]).toEqual(OFFICIAL_MODULES.filter((module) => module.kind === 'name-resolution').map((module) => module.code))
+  })
+
+  it('holds a resolver that lists the payment code to a code beside it that looks a name up, so no row of a namespace answers payments and loads nothing', () => {
+    const lookups = NAMES_CODES.filter((code) => code !== 'NAMES_PAY_0_1')
+    expect(lookups).toEqual(['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3'])
+    for (const lookup of lookups) {
+      const sample = { ...SAMPLES['name-resolution'], codes: ['NAMES_PAY_0_1', lookup] }
+      expect(read([sample]), lookup).toEqual({ integrations: [sample], ignored: [] })
+    }
+    expect(rejection([{ ...SAMPLES['name-resolution'], codes: ['NAMES_PAY_0_1'] }])).toContain('lists NAMES_PAY_0_1 without NAMES_0_1, NAMES_0_2 or NAMES_0_3')
+    expect(rejection([{ ...SAMPLES['name-resolution'], codes: ['NAMES_PAY_0_1'] }])).toContain('beside it')
+  })
+
+  it('refuses the payment code alone wherever the declaration is read again, so an entry kept in the registry cannot answer payments for a namespace and load none of its names', () => {
+    const alone = { ...SAMPLES['name-resolution'], codes: ['NAMES_PAY_0_1'] }
+    const pinned = readIntegrations({ integrations: [alone] }, true)
+    expect(pinned.integrations ?? []).toEqual([])
+    expect(pinned.ignored.join('\n')).toContain('NAMES_PAY_0_1 without NAMES_0_1')
   })
 
   it('reads a resolver that lists no codes as one that lists none, so it answers NAMES_0_1 alone', () => {
@@ -146,12 +165,17 @@ describe('manifest.integrations: what is refused', () => {
     ['a standard with an invalid code', [{ ...SAMPLES.standard, code: 'trade' }], 'integrations[0].code is not a standard code'],
     ['a namespace without its dot', [{ ...SAMPLES['name-resolution'], namespaces: ['sol'] }], 'integrations[0].namespaces[0] must be a dot'],
     ['a namespace in capitals', [{ ...SAMPLES['name-resolution'], namespaces: ['.SOL'] }], 'integrations[0].namespaces[0] must be a dot'],
-    ['a names code a later version defines', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_4'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got "NAMES_0_4"'],
-    ['a code that is not a names code', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3', 'BTC_NET_0_1'] }], 'integrations[0].codes[1] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got "BTC_NET_0_1"'],
-    ['a names code with a profile', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3_READONLY'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3'],
-    ['a names code with a definer', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3@site.example'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3'],
-    ['a names code in lower case', [{ ...SAMPLES['name-resolution'], codes: ['names_0_3'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2 or NAMES_0_3'],
+    ['a names code a later version defines', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_4'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2, NAMES_0_3 or NAMES_PAY_0_1, got "NAMES_0_4"'],
+    ['a code that is not a names code', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3', 'BTC_NET_0_1'] }], 'integrations[0].codes[1] must be NAMES_0_1, NAMES_0_2, NAMES_0_3 or NAMES_PAY_0_1, got "BTC_NET_0_1"'],
+    ['a names code with a profile', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3_READONLY'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2, NAMES_0_3 or NAMES_PAY_0_1'],
+    ['a names code with a definer', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3@site.example'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2, NAMES_0_3 or NAMES_PAY_0_1'],
+    ['a names code in lower case', [{ ...SAMPLES['name-resolution'], codes: ['names_0_3'] }], 'integrations[0].codes[0] must be NAMES_0_1, NAMES_0_2, NAMES_0_3 or NAMES_PAY_0_1'],
     ['a names code listed twice', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_3', 'NAMES_0_3'] }], 'integrations[0].codes lists "NAMES_0_3" twice'],
+    ['the payment code listed twice', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_1', 'NAMES_PAY_0_1', 'NAMES_PAY_0_1'] }], 'integrations[0].codes lists "NAMES_PAY_0_1" twice'],
+    ['the payment code alone', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_PAY_0_1'] }], 'integrations[0].codes lists NAMES_PAY_0_1 without NAMES_0_1, NAMES_0_2 or NAMES_0_3'],
+    ['the payment code with a profile', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_1', 'NAMES_PAY_0_1_READONLY'] }], 'integrations[0].codes[1] must be NAMES_0_1'],
+    ['the payment code with a definer', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_1', 'NAMES_PAY_0_1@site.example'] }], 'integrations[0].codes[1] must be NAMES_0_1'],
+    ['the payment code in lower case', [{ ...SAMPLES['name-resolution'], codes: ['NAMES_0_1', 'names_pay_0_1'] }], 'integrations[0].codes[1] must be NAMES_0_1'],
     ['an empty list of names codes', [{ ...SAMPLES['name-resolution'], codes: [] }], 'integrations[0].codes must not be empty when present'],
     ['names codes that are not a list', [{ ...SAMPLES['name-resolution'], codes: 'NAMES_0_3' }], 'integrations[0].codes must be an array'],
     ['a names code that is not text', [{ ...SAMPLES['name-resolution'], codes: [3] }], 'integrations[0].codes[0] must be a string'],

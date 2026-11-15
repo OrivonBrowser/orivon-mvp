@@ -23,6 +23,8 @@ import { nameLookupsStated } from './name-lookup-hook.js'
 import { nameRouterStated } from './name-router-hook.js'
 import type { NameRouterReading } from './name-router-hook.js'
 import type { NameLookups } from './name-lookup-hook.js'
+import { sendsStated } from './send-lookup-hook.js'
+import type { SendCounts } from './send-lookup-hook.js'
 import type { ProblemNote } from './problem-notes.js'
 import { gpuDevicesOf, gpuFeaturesOf } from './gpu-reading.js'
 import type { AppSocketReading, BudgetChangeReading, MeteredReading } from './metered-readings.js'
@@ -344,6 +346,8 @@ export interface DiagnosticsFacts {
     readonly nameJudgements: NameJudgements
     /** How the lookups of a name ended in this run: counts only, never a name, a record or a gateway. */
     readonly nameLookups: NameLookups
+    /** How the wallet's send form did in this run: lookups, typed addresses and rechecks by how each ended, counts only, never a name, an account or an answerer. */
+    readonly walletSends: SendCounts
     /** What sites did through `LanguageModel` in this run: sessions made and prompts by how they ended, counts only, never a site, a model or content. */
     readonly promptApi: PromptApiReading
   }
@@ -459,7 +463,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     },
     displays: facts.displays.map((display) => ({ width: display.width, height: display.height, scale: display.scaleFactor })),
     processes: groupProcesses(facts.processes),
-    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter) },
+    browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
     models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused }, sessionsRefused: { ...program.sessionsRefused } } }) })),

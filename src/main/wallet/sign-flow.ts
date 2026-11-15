@@ -19,12 +19,14 @@ import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import type { ProviderContext } from '../standards/standard-router.js'
 import { askingFor, originOf, placeOf } from './asking-place.js'
 import type { Place, PlaceDeps, SiteScore } from './asking-place.js'
-import { factsFromLine, UNREADABLE_FACTS, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
+import { factsFromLine, UNREADABLE_FACTS, withCautions, withNotes, withRows, withSpenderNamed, withWarnings } from './confirm-facts.js'
 import type { FactsStyle } from './confirm-facts.js'
 import { applyWords, readCall, sayWords } from './explained-sheet.js'
+import { readNamedCall, withChangedCodeDanger } from './name-call-sheet.js'
 import { rateOperationFully } from './operation-rating.js'
 import type { ScoreOf } from './operation-rating.js'
 import type { DecodeRequest } from './wallet-decode.js'
+import type { NameCallStart } from './name-call-context.js'
 import { heldKeyState, mustBeWanted } from './wallet-session.js'
 import type { Session } from './wallet-session.js'
 
@@ -46,6 +48,9 @@ export interface SignFlowDeps {
   readonly now: () => number
 }
 
+/** The last question a send asks before its key is used: the words the sheet shows when the call must stop, or nothing when it may go on. */
+export type Recheck = (signal: AbortSignal) => Promise<string | undefined>
+
 export interface Common {
   readonly session: Session
   readonly context: ProviderContext
@@ -62,12 +67,22 @@ export interface SignJob extends Common {
   readonly btc?: BtcDecoderContext
   /** What only the wallet knows about an Ethereum request: the name a resolver call changes. */
   readonly eth?: EthDecoderContext
+  /** A call to a contract a name system's integration declared, found in the bytes being signed. */
+  readonly nameCall?: NameCallStart
   /** The facts shown when the code's decoder gives none, in place of the wallet's own: a code the wallet does not read at all words its own refusal to. */
   readonly unreadable?: ConfirmFacts
   /** Rows the shell itself adds about the request, such as where it stands among the transactions of its address; drawn as the shell's, not as the request's. */
   readonly rows?: readonly ConfirmRow[]
   /** Words that came with the request and are no part of its bytes (a payment link's label), drawn after the facts as the request's own. */
   readonly notes?: readonly ConfirmRow[]
+  /** Cautions the shell adds, drawn as caution chips after any danger chip: what only the shell knows and the bytes do not say. */
+  readonly cautions?: readonly string[]
+  /** Asked after the person's last Confirm and the key check, and before the key is used; words from it stop the call, `denied`. */
+  readonly recheck?: Recheck
+  /** What the sheet says while `recheck` runs; the wording of `READING_AGAIN` when left out. */
+  readonly rechecking?: string
+  /** Whether the send this signature is for is still the one the wallet holds; asked after `recheck`, and the call ends `denied` once it is not. */
+  readonly stillHeld?: () => boolean
 }
 
 export interface CipherJob extends Common {
@@ -106,6 +121,45 @@ export interface Work<T> {
   readonly entry: LogHeader | readonly LogHeader[]
   /** What the Account does once the person confirmed. */
   readonly act: () => Promise<{ readonly ok: true, readonly value: T } | { readonly ok: false, readonly reason: AccountRefusal }>
+  /** Asked once after Confirm and the key check, before `act`. */
+  readonly recheck?: Recheck
+  /** What the sheet says while `recheck` runs. */
+  readonly rechecking?: string
+  /** Asked after `recheck` (or on its own when there is none), before `act`: false ends the call `denied`. */
+  readonly stillHeld?: () => boolean
+}
+
+const RECHECK_FAILED = 'Orivon could not check this send again, so nothing was sent. Try again.'
+const RECHECK_THREW = 'wallet: the check that reads a send\'s name again failed, so the send was not signed'
+const SEND_ENDED = 'This send ended before it was signed, so nothing was sent. Start it again.'
+const SEND_ENDED_LINE = 'wallet: a send the person confirmed had ended before its signature, so it was not signed'
+/** What the sheet says by default while a send's name is read again, which can take as long as a lookup. */
+export const READING_AGAIN = 'Reading the name again...'
+
+const saying = (deps: Pick<SignFlowDeps, 'say'>): ((line: string) => void) => deps.say ?? ((line) => { console.warn(line) })
+
+const ENDED = Symbol('the call ended')
+
+/**
+ * What `recheck` says, a failure of the question itself being words as well. The call ending ends the wait, so a recheck that ignores its signal
+ * cannot keep the call, and the entry of the send it holds, alive; a call that ended meanwhile signs nothing.
+ */
+async function askedAgain (deps: Pick<SignFlowDeps, 'say'>, recheck: Recheck, context: ProviderContext): Promise<string | undefined> {
+  const { signal } = context
+  const ended = new Promise<typeof ENDED>((resolve) => {
+    if (signal.aborted) resolve(ENDED)
+    else signal.addEventListener('abort', () => { resolve(ENDED) }, { once: true })
+  })
+  let words: string | undefined
+  try {
+    const answer = await Promise.race([recheck(signal), ended])
+    words = answer === ENDED ? undefined : answer
+  } catch {
+    saying(deps)(RECHECK_THREW)
+    words = RECHECK_FAILED
+  }
+  mustBeWanted(context)
+  return words
 }
 
 /** Asks, and acts on Confirm alone, as long as the call is still wanted at each step. */
@@ -139,6 +193,24 @@ export async function confirmed<T> (deps: SignFlowDeps, work: Work<T>): Promise<
       throw fail('unavailable', 'no provider can answer this call now')
     }
     if (held !== 'same') throw fail('unavailable', 'no provider can answer this call now')
+    let words: string | undefined
+    if (work.recheck !== undefined) {
+      sheet.note?.(work.rechecking ?? READING_AGAIN)
+      words = await askedAgain(deps, work.recheck, context)
+      // The lookup can take a while: the page that asked is looked at again before anything it answers is used.
+      if (place.kind === 'tab' && !place.stillOn()) throw fail('closed', 'the page that asked has left')
+    }
+    if (words !== undefined) {
+      record('failed')
+      await sheet.failed(words, 'browser')
+      throw fail('denied', 'the send no longer holds what the person confirmed')
+    }
+    if (work.stillHeld?.() === false) {
+      saying(deps)(SEND_ENDED_LINE)
+      record('failed')
+      await sheet.failed(SEND_ENDED, 'browser')
+      throw fail('denied', 'the send ended before it was signed')
+    }
     // The last look before the key is used: whatever was awaited since Confirm may have been the deadline.
     mustBeWanted(context)
     const result = await work.act()
@@ -188,22 +260,26 @@ export interface RequestReading {
 }
 
 /** Reads a prepared request from its own bytes: the decoder, the screening and the contract's score, each falling back as it must when it cannot answer. */
-export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'unreadable' | 'rows' | 'notes'>): Promise<RequestReading> {
+export async function readRequest (deps: SignFlowDeps, job: Pick<SignJob, 'session' | 'context' | 'code' | 'request' | 'style' | 'btc' | 'eth' | 'nameCall' | 'unreadable' | 'rows' | 'notes' | 'cautions'>): Promise<RequestReading> {
   const { session, context, request } = job
-  const outcome = await deps.decode(job.code, request.payload, job.btc, job.eth)
-  mustBeWanted(context)
+  const say = saying(deps)
   const screening = screenPayload({ payloadType: request.payloadType, payload: request.payload, origin: originOf(session.principal), ...(job.btc === undefined ? {} : { btc: job.btc }) })
-  const read = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
-  const asRead = withNotes(withRows(read, job.rows ?? []), job.notes ?? [])
-  const rating = await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
+  // A call to a declared name-system contract is rated and read together with the node's look at it; every other call is decoded and rated as it was.
+  const named = job.nameCall === undefined ? undefined : await readNamedCall({ start: job.nameCall, screening, scoreOf: deps.scoreOf, session, context, say, now: deps.now })
+  const outcome = await deps.decode(job.code, request.payload, job.btc, named?.nameCall === undefined ? job.eth : { ...job.eth, nameCall: named.nameCall })
+  mustBeWanted(context)
+  const decoded = outcome.ok ? withWarnings(factsFromLine(outcome.facts, job.style), screening.warnings) : job.unreadable ?? UNREADABLE_FACTS
+  const read = named?.changed === true ? withChangedCodeDanger(decoded) : decoded
+  const asRead = withNotes(withRows(withCautions(read, job.cautions ?? []), [...job.rows ?? [], ...named?.rows ?? []]), job.notes ?? [])
+  const rating = named?.rating ?? await rateOperationFully(screening, deps.scoreOf, originOf(session.root))
   // Only a call no reader of the wallet's own claimed is explained by a provider; the others keep the words and the risk the wallet gave them.
   const called = outcome.ok && screening.call !== undefined && screening.contract !== undefined
     ? readCall({ rating, contract: screening.contract.address, call: screening.call, signer: session.text, base: screening.risk })
     : undefined
-  if (called !== undefined) (deps.say ?? ((line) => { console.warn(line) }))(sayWords(called.words, called.risk, rating.code))
+  if (called !== undefined) say(sayWords(called.words, called.risk, rating.code))
   const words = called?.words
   return {
-    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words), rating.spender),
+    facts: withSpenderNamed(words === undefined ? asRead : applyWords(asRead, words, named?.used === true), rating.spender),
     risk: !outcome.ok ? 'severe' : called?.risk.risk ?? screening.risk,
     score: rating.score,
     ...(words?.kind === 'explained' ? { explained: words.explained } : {})
@@ -221,6 +297,9 @@ export async function confirmAndSign (deps: SignFlowDeps, job: SignJob): Promise
     spec,
     place,
     entry: { kind: 'sign', operation: request.payloadType, scheme: request.scheme, path: request.path, headline: reading.facts.headline },
+    ...(job.recheck === undefined ? {} : { recheck: job.recheck }),
+    ...(job.rechecking === undefined ? {} : { rechecking: job.rechecking }),
+    ...(job.stillHeld === undefined ? {} : { stillHeld: job.stillHeld }),
     act: async () => {
       const result = await session.account.accountOperate(session.address.accountId, request, { serving: context })
       return result.ok ? { ok: true, value: result.signature } : result

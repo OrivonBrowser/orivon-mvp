@@ -8,7 +8,7 @@ import { requestSlot } from '../../overlays/tab-slots.js'
 import type { ShellWindow } from '../window-registry.js'
 import { CONFIRM_COVER_OVERLAY } from './confirm-cover-overlay.js'
 import { CONFIRM_SHEET_OVERLAY, holdConfirmation, releaseConfirmation, setConfirmationPhase } from './confirm-sheet-overlay.js'
-import { cleanConfirmSpec, cleanFailure, type ConfirmAnswer, type ConfirmSpec } from './confirm-spec.js'
+import { cleanConfirmSpec, cleanFailure, type ConfirmAnswer, type ConfirmSpec, type FailureKind } from './confirm-spec.js'
 import type { PaymentControl } from './payment-body.js'
 
 export interface ConfirmOptions {
@@ -43,8 +43,10 @@ interface HeldTab extends PaymentHoldOptions {
 export interface Confirmation {
   /** What the person did. `confirm` leaves the sheet up, saying it waits for the Account, until `finish` or `failed`. */
   readonly answer: Promise<ConfirmAnswer>
-  /** The Account could not sign: the sheet says why, with a Close; resolves when it has closed, however it did. */
-  readonly failed: (reason: string) => Promise<void>
+  /** The send failed: the sheet says why, with a Close; resolves when it has closed, however it did. With no `kind` it is the Account that could not sign, and the sheet says so ahead of the reason; `browser` is Orivon's own refusal, which the sheet words alone. */
+  readonly failed: (reason: string, kind?: FailureKind) => Promise<void>
+  /** After Confirm, says one line under the waiting sheet in place of its usual wait words, for what the caller does before it asks the Account. Nothing once the sheet ended; a sheet that cannot say it leaves it out. */
+  readonly note?: (words: string) => void
   /** The confirmation is over: the sheet closes. Does nothing once it has. */
   readonly finish: () => void
 }
@@ -284,10 +286,13 @@ export function openConfirmation (window: ShellWindow, tabId: string, rawSpec: C
 
   return {
     answer,
-    failed: async (reason) => {
+    failed: async (reason, kind) => {
       if (ended) return
-      if (id !== undefined) setConfirmationPhase(id, 'failed', cleanFailure(reason))
+      if (id !== undefined) setConfirmationPhase(id, 'failed', cleanFailure(reason), undefined, kind)
       await new Promise<void>((resolve) => { whenEnded.push(resolve) })
+    },
+    note: (words) => {
+      if (!ended && id !== undefined) setConfirmationPhase(id, 'waiting', undefined, cleanFailure(words))
     },
     finish: () => {
       if (ended) return

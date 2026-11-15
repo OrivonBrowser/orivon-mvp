@@ -1,6 +1,7 @@
 // What the payment sheet says of the earlier payments that may still arrive (`./pending-payments.ts`): the ones to the same payee or for the same site, whatever pays
 // the new payment, and the ones the new payment is built on. Words only: Orivon builds a Bitcoin payment on the coins of a send it holds (`./executors/unresolved-sends.ts`),
 // and cannot bind coins it does not hold, so a payment paid from other funds is told it could arrive beside the earlier one. The person decides; nothing here refuses.
+import { OWN_SEND_ORIGIN } from '../wallet/own-send-origin.js'
 import type { PendingPayment } from './pending-payments.js'
 
 /** The most earlier payments the sheet names; the rest are counted. */
@@ -32,7 +33,8 @@ const site = (origin: string): string => {
   return host.length <= MAX_SITE ? host : `${host.slice(0, 40)}...${host.slice(-21)}`
 }
 const shortened = (value: string): string => value.length <= 24 ? value : `${value.slice(0, 12)}...${value.slice(-8)}`
-const named = (payment: PendingPayment): string => `${payment.amount} ${payment.unit} for ${site(payment.origin)}, to ${shortened(payment.payee)}`
+/** A send made in the wallet page is named by who sent it: no site's name, even `wallet`, reads the same. */
+const named = (payment: PendingPayment): string => `${payment.amount} ${payment.unit} ${payment.origin === OWN_SEND_ORIGIN ? 'sent from your wallet' : `for ${site(payment.origin)}`}, to ${shortened(payment.payee)}`
 
 /** Why an earlier payment matters to the new one: it paid a payee the page accepts, it was made for the same site, or the new payment is built on its coins. */
 type Concern = 'payee' | 'site' | 'coins'

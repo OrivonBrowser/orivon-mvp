@@ -24,7 +24,7 @@ describe('the verdict on every official function', () => {
 
   it('sends out through the reads whose argument picks the party it reaches, through the model call, which carries a whole conversation to a provider, and through the address of a page', () => {
     const sends = Object.entries(OFFICIAL_FUNCTION_REACH).filter(([, reach]) => reach === 'sends').map(([key]) => key).sort()
-    expect(sends).toEqual(['IPFS_0_1.get', 'IPFS_0_1.stat', 'IPFS_0_2.get', 'IPFS_0_2.stat', 'LLM_0_1.respond', 'NAMES_0_1.resolve', 'NAMES_0_2.resolve', 'NAMES_0_3.resolve', 'SWARM_0_1.get', 'SWARM_0_2.get', 'WEB_FETCH_0_1.fetchText'])
+    expect(sends).toEqual(['IPFS_0_1.get', 'IPFS_0_1.stat', 'IPFS_0_2.get', 'IPFS_0_2.stat', 'LLM_0_1.respond', 'NAMES_0_1.resolve', 'NAMES_0_2.resolve', 'NAMES_0_3.resolve', 'NAMES_PAY_0_1.payTo', 'SWARM_0_1.get', 'SWARM_0_2.get', 'WEB_FETCH_0_1.fetchText'])
   })
 
   it('has the prompt\'s words for every group that is not free, and for no other', () => {
@@ -33,6 +33,12 @@ describe('the verdict on every official function', () => {
       .map(([, fn]) => `${module.code}.${fn.group}`))
     expect(Object.keys(CHANNEL_WORDS).sort()).toEqual([...new Set(channels)].sort())
     for (const words of Object.values(CHANNEL_WORDS)) expect(words).toMatch(/^Can send /)
+  })
+
+  it('says of the account a name is paid to that a name picks the party it reaches, as a lookup does, in the words of the lookups', () => {
+    expect(OFFICIAL_FUNCTION_REACH['NAMES_PAY_0_1.payTo']).toBe('sends')
+    expect(CHANNEL_WORDS['NAMES_PAY_0_1.pay-to']).toBe('Can send what it sees out through name lookups')
+    expect(CHANNEL_WORDS['NAMES_PAY_0_1.pay-to']).toBe(CHANNEL_WORDS['NAMES_0_1.resolve'])
   })
 
   it('states to a site, beside its group, only a group that has words, and the address of a page is one', () => {

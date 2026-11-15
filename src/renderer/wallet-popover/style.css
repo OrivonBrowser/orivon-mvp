@@ -67,6 +67,9 @@ h2 { font-size: 12px; font-weight: 600; color: var(--wink-dim); margin-bottom: 6
 
 .head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 10px; margin-bottom: 10px; }
 .title { min-width: 0; }
+.head-links { flex: none; display: flex; align-items: center; gap: 10px; }
+.send { padding: 2px 10px; border-radius: 6px; border: 1px solid var(--wborder); font-size: 12px; font-weight: 600; color: var(--waccent); }
+.send:hover { background: color-mix(in srgb, var(--waccent) 10%, transparent); }
 .switcher { display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .switcher::after { content: ''; border: solid currentColor; border-width: 0 1.5px 1.5px 0; padding: 2.5px; transform: rotate(45deg) translateY(-2px); }
 .accounts { flex: 0 0 100%; margin: 0; padding: 4px; list-style: none; background: var(--wsurface); border: 1px solid var(--wborder); border-radius: 8px; }
@@ -146,3 +149,19 @@ h2 { font-size: 12px; font-weight: 600; color: var(--wink-dim); margin-bottom: 6
 .payment-risk { margin: 0 0 6px; color: var(--wbad); font-size: 12px; }
 .payment-risk[hidden] { display: none; }
 .payment-actions { display: flex; gap: 8px; }
+
+.series { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 10px; }
+.series-row { background: var(--wsurface); border: 1px solid var(--wborder); border-radius: 8px; padding: 8px 10px; }
+.series-row[data-status='failed'] { border-color: color-mix(in srgb, var(--wbad) 45%, var(--wborder)); }
+.series-row[data-status='stopping'] { border-color: color-mix(in srgb, var(--wbusy) 45%, var(--wborder)); }
+.series-title { display: flex; gap: 8px; align-items: baseline; margin-bottom: 4px; font-weight: 600; }
+.series-site { min-width: 0; overflow-wrap: anywhere; }
+.series-mark { flex: none; width: 1.2em; text-align: center; color: var(--wink-dim); }
+.series-mark[data-status='sending'] { color: var(--waccent); }
+.series-mark[data-status='stopping'] { color: var(--wbusy); }
+.series-mark[data-status='done'] { color: var(--wok); }
+.series-mark[data-status='failed'] { color: var(--wbad); }
+.series-now { margin: 0 0 2px; overflow-wrap: anywhere; }
+.series-then { margin: 0 0 6px; color: var(--wink-dim); font-size: 12px; overflow-wrap: anywhere; }
+.series-actions { display: flex; gap: 8px; margin-top: 6px; }
+.series-hidden { margin: 8px 0 0; color: var(--wink-dim); font-size: 12px; }

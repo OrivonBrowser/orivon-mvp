@@ -23,6 +23,7 @@ import { isContentPointer } from './content-pointer-check.js'
 import { isHeldAtClaimedPage } from './claimed-page.js'
 import { isProtocolAsk } from './protocol-call-check.js'
 import { isCount, isDecimal, isReadonlyArray, isRecord, isShortString } from './host-message-guards.js'
+import { isNamePayToAnswer } from './name-pay-to-reply.js'
 import { isPublished } from './publish-reply.js'
 import { isLoadProgress } from './load-steps-check.js'
 import { isNameOutcome } from './name-outcome-check.js'
@@ -423,6 +424,7 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'name-records': return isCodeReply(value, isNameRecordsAnswer)
     case 'name-outcome': return isNameOutcome(value)
     case 'name-owner': return isCodeReply(value, isNameOwnerAnswer)
+    case 'name-pay-to': return isCodeReply(value, isNamePayToAnswer)
     case 'dnslink-values': return isCodeReply(value, isDnslinkValuesAnswer)
     default: return false
   }

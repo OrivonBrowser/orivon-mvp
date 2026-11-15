@@ -87,6 +87,14 @@ export function withWarnings (facts: ConfirmFacts, warnings: readonly string[]):
   return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
 }
 
+/** `cautions` the shell adds, as caution chips after every danger chip and before the decoder's own cautions, so a full strip cuts the decoder's last chips and never these. */
+export function withCautions (facts: ConfirmFacts, cautions: readonly string[]): ConfirmFacts {
+  if (cautions.length === 0) return facts
+  const own = cautions.map((text): ConfirmChip => ({ kind: 'caution', text }))
+  const chips = [...facts.chips.filter((chip) => chip.kind === 'danger'), ...own, ...facts.chips.filter((chip) => chip.kind !== 'danger')]
+  return { ...facts, chips: chips.slice(0, MAX_CHIPS) }
+}
+
 /** `rows` the shell wrote about the request, after the rows the decoder read: the shell's own words, which are not in the bytes and not the page's, so the sheet draws them as its facts under any label. They never give way: when the strip is full it is the decoder's last rows that do. */
 export function withRows (facts: ConfirmFacts, rows: readonly ConfirmRow[]): ConfirmFacts {
   if (rows.length === 0) return facts

@@ -1,4 +1,4 @@
-import type { PopoverView } from '../../main/wallet/wallet-popover-view.js'
+import type { PopoverView, WalletTarget } from '../../main/wallet/wallet-popover-view.js'
 import { closeOnEscape } from '../pages/shared/escape-closes.js'
 import { viewNodes } from './view.js'
 
@@ -12,9 +12,11 @@ interface OrivonWallet {
   copyAddress: (account: string, chain: 'ethereum' | 'bitcoin' | 'nostr') => Promise<boolean>
   switchAccount: (account: string) => Promise<PopoverView | null>
   setNetwork: (network: string) => Promise<PopoverView | null>
-  openWallet: (to: 'wallet' | 'backup' | 'import') => void
+  openWallet: (to: WalletTarget) => void
   openSettings: () => void
   payments: () => Promise<PopoverView | null>
+  series: () => Promise<PopoverView | null>
+  stopSeries: (series: string) => Promise<PopoverView | null>
   back: () => Promise<PopoverView | null>
   askAgain: (payment: string) => Promise<PopoverView | null>
   dismiss: (payment: string) => Promise<PopoverView | null>
@@ -72,6 +74,8 @@ function show (view: PopoverView): void {
     openWallet: (to) => { wallet.openWallet(to) },
     openSettings: () => { wallet.openSettings() },
     openPayments: () => { void wallet.payments().then(showIf) },
+    openSeries: () => { void wallet.series().then(showIf) },
+    stopSeries: (series) => { void wallet.stopSeries(series).then(showIf) },
     backToWallet: () => { void wallet.back().then(showIf) },
     askAgain: (payment) => { void wallet.askAgain(payment).then(showIf) },
     dismiss: (payment) => { void wallet.dismiss(payment).then(showIf) },

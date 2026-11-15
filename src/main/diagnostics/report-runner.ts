@@ -30,6 +30,7 @@ import { loadReadings } from './load-hook.js'
 import { nameChangeReading, nameJudgementReading } from './name-change-hook.js'
 import { nameLookupReading } from './name-lookup-hook.js'
 import { nameRouterReading } from './name-router-hook.js'
+import { sendReading } from './send-lookup-hook.js'
 import { networkReadings } from './network-hook.js'
 import { modelReadings } from './model-hook.js'
 import { webFetchReading } from './web-fetch-hook.js'
@@ -140,6 +141,7 @@ async function readFacts (services: ShellServices, ctx: SubsystemContext): Promi
       nameChanges: nameChangeReading(),
       nameJudgements: nameJudgementReading(),
       nameLookups: nameLookupReading(),
+      walletSends: sendReading(),
       promptApi: promptApiReading()
     },
     networks: networkReadings(),

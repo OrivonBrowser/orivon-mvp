@@ -15,6 +15,7 @@ import type { ConfirmChip, ConfirmSpec, OperationScore } from '../shell/confirm-
 import { MAX_SERIES_STEPS, MAX_STEP_CHECKS } from '../shell/confirm-sheet/series-body.js'
 import type { SeriesBody, SeriesStepView } from '../shell/confirm-sheet/series-body.js'
 import type { ProviderContext } from '../standards/standard-router.js'
+import type { NameCalls } from './name-call-context.js'
 import type { SeriesCheck } from './series-checks.js'
 import { confirmed, frame, readRequest } from './sign-flow.js'
 import type { RequestReading, SignFlowDeps } from './sign-flow.js'
@@ -142,6 +143,10 @@ export interface SeriesJob {
   /** The series as the site asked for it. */
   readonly ask: unknown
   readonly place: PlanJob['place']
+  /** The caller a step's declared call is looked up for: the one that asked for the series. */
+  readonly caller: string
+  /** Where a step to a contract a name system declared is found; a build with none reads every step as it was always read. */
+  readonly nameCalls?: NameCalls
 }
 
 /** A series the person confirmed and the Account signed, whose places the caller still holds until the record that sends it has taken it over. */
@@ -209,8 +214,11 @@ async function signPlaced (deps: SignFlowDeps, job: SeriesJob, ask: Ask, placed:
   const totals = readSeriesTotals(members.map(({ ready }) => ready.request.payload), session.text)
   if (totals === null) return refused()
 
-  const readings: RequestReading[] = await Promise.all(members.map(async ({ ready }, at) =>
-    await readRequest(deps, { session, context, code: CODE, request: ready.request, style: 'parts', rows: placed[at]?.rows ?? [] })))
+  // Each step is read as the same call sent alone is: a step to a contract a name system declared is read with its name, the others as they always were. The reads run together, so the sheet waits for the slowest of them and no longer.
+  const readings: RequestReading[] = await Promise.all(members.map(async ({ ready }, at) => {
+    const nameCall = job.nameCalls?.start({ payload: ready.request.payload, caller: job.caller, signer: session.text })
+    return await readRequest(deps, { session, context, code: CODE, request: ready.request, style: 'parts', rows: placed[at]?.rows ?? [], ...(nameCall === undefined ? {} : { nameCall }) })
+  }))
   const balance = await balanceOf(net, session.text)
   mustBeWanted(context)
 

@@ -14,8 +14,12 @@ import { readNameCallContracts } from './name-call-contracts.js'
 
 /** A dot and a label (`.sol`, `.com`), or `*`, every top-level domain no other resolver names. */
 const NAMESPACE = /^(?:\.[a-z0-9-]{1,63}|\*)$/
+/** The code of the account a name is paid to. It looks no name up, so a resolver lists it beside a code that does. */
+const PAYMENT_CODE = 'NAMES_PAY_0_1'
 /** The names codes a resolver may list: every official standard of kind `name-resolution`, which a test reads against the official modules. */
-export const NAMES_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3']
+export const NAMES_CODES: readonly string[] = ['NAMES_0_1', 'NAMES_0_2', 'NAMES_0_3', PAYMENT_CODE]
+const LOOKUP_CODES: readonly string[] = NAMES_CODES.filter((code) => code !== PAYMENT_CODE)
+const orList = (items: readonly string[]): string => `${items.slice(0, -1).join(', ')} or ${items.at(-1) ?? ''}`
 const LEG = /^[a-z][a-z0-9-]{0,31}:[A-Za-z0-9_.>-]{1,64}$/
 const OUTPUT_KIND = /^[a-z][a-z0-9-]{0,31}$/
 const MAX_OUTPUTS = 16
@@ -85,12 +89,12 @@ export const TYPE_READERS: Readonly<Record<Exclude<IntegrationType, 'account'>, 
     kinds: stringList(raw, path, 'kinds', (kind, at) => { if (kind !== 'tcp' && kind !== 'udp') skip(`${at} must be "tcp" or "udp", got ${describeValue(kind)}`) }, true)
   }),
   'name-resolution': (raw, path) => {
-    const own = compact({
-      namespaces: stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true),
-      codes: stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be NAMES_0_1, NAMES_0_2 or NAMES_0_3, got ${describeValue(item)}`) })
-    })
+    const namespaces = stringList(raw, path, 'namespaces', (item, at) => { if (!NAMESPACE.test(item)) reject(`${at} must be a dot and a lower-case label such as ".sol", or "*" for every other name, got ${describeValue(item)}`) }, true)
+    const codes = stringList(raw, path, 'codes', (item, at) => { if (!NAMES_CODES.includes(item)) reject(`${at} must be ${orList(NAMES_CODES)}, got ${describeValue(item)}`) })
+    // The names of a namespace load through its resolver's lookup code, so a row that answers payments alone would answer nothing else for the whole group.
+    if (codes?.includes(PAYMENT_CODE) === true && !codes.some((code) => LOOKUP_CODES.includes(code))) reject(`${path}.codes lists ${PAYMENT_CODE} without ${orList(LOOKUP_CODES)}: list one beside it, so the resolver answers the pages of its names as well as their payments`)
     // Only the form is read here; the install vets what a declaration claims and bears it out against the chain.
-    return compact({ ...own, contracts: readNameCallContracts(raw, path) })
+    return compact({ namespaces, codes, contracts: readNameCallContracts(raw, path) })
   },
   'data-gathering': (raw, path) => {
     const records = stringList(raw, path, 'records', (item, at) => { if (recordTypeDefinition(item) === undefined) skip(`${at} is not a record type this Orivon defines: ${describeValue(item)}`) }, true)

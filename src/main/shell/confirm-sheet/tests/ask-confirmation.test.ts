@@ -260,6 +260,30 @@ describe('openConfirmation: after Confirm', () => {
     expect(closed).toBe(true)
   })
 
+  it('tells the sheet a failure is the browser\'s own refusal, as a fixed word, and an Account\'s failure with none', async () => {
+    const fake = fakeWindow()
+    const asked = openConfirmation(fake.window, 'a', SPEC)
+    heldConfirmation(idOf(sheets()[0]))?.settle('confirm')
+    await expect(asked.answer).resolves.toBe('confirm')
+    void asked.failed('Nothing was sent.', 'browser')
+    expect(fake.sent).toEqual([{ type: 'phase', phase: 'failed', failure: 'Nothing was sent.', failureKind: 'browser' }])
+    void asked.failed('No device')
+    expect(fake.sent.at(-1)).toMatchObject({ phase: 'failed', failure: 'No device', failureKind: undefined })
+    slots.end(sheets()[0] as never, 'request')
+  })
+
+  it('puts a line under the waiting sheet, cleaned as a failure is, and says nothing once the sheet has ended', async () => {
+    const fake = fakeWindow()
+    const asked = openConfirmation(fake.window, 'a', SPEC)
+    heldConfirmation(idOf(sheets()[0]))?.settle('confirm')
+    await expect(asked.answer).resolves.toBe('confirm')
+    asked.note?.('Reading alice.eth\nagain...')
+    expect(fake.sent).toEqual([{ type: 'phase', phase: 'waiting', note: 'Reading alice.eth again...' }])
+    asked.finish()
+    asked.note?.('too late')
+    expect(fake.sent).toHaveLength(1)
+  })
+
   it('closes the sheet on finish, once, and does nothing after it', () => {
     const fake = fakeWindow()
     const asked = openConfirmation(fake.window, 'a', SPEC)
