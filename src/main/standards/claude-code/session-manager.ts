@@ -7,7 +7,7 @@ import type { ModelMessage, ModelRequest } from '../model-providers/model-types.
 import type { StartupRefusal } from './cli-events.js'
 import { ClaudeSession, openSession } from './claude-session.js'
 import type { OpenParams } from './claude-session.js'
-import { answerSignature, fingerprintOf, replayText, signaturesOf, startsWith, turnText, userLine } from './conversation.js'
+import { answerSignature, fingerprintOf, picturesOf, replayOf, signaturesOf, startsWith, textOf, turnOf, userLine } from './conversation.js'
 import { MAX_SESSIONS, SESSION_IDLE_MS } from './limits.js'
 import type { Program } from './program-finder.js'
 import type { ModelItem } from '../model-providers/model-types.js'
@@ -46,8 +46,8 @@ const isToolResultFor = (message: ModelMessage, pending: ReadonlyMap<string, unk
 
 function answerWaiting (session: ClaudeSession, results: readonly ModelMessage[]): void {
   for (const message of results) {
-    const text = message.parts.map((part) => part.text ?? '').join('\n')
-    session.pending.get(message.toolCallId ?? '')?.answer({ text, isError: false })
+    const images = picturesOf(message)
+    session.pending.get(message.toolCallId ?? '')?.answer({ text: textOf(message), isError: false, ...(images.length === 0 ? {} : { images }) })
   }
   for (const [id, call] of session.pending) if (!results.some((message) => message.toolCallId === id)) call.answer({ text: 'no result was returned for this call', isError: true })
   session.pending.clear()
@@ -82,7 +82,7 @@ export function createSessionManager (deps: ManagerDeps): SessionManager {
       return true
     }
     if (!added.every((message) => message.role === 'user')) return false
-    session.send(userLine(turnText(request.input, session.signatures.length)))
+    session.send(userLine(turnOf(request.input, session.signatures.length)))
     return true
   }
 
@@ -117,7 +117,7 @@ export function createSessionManager (deps: ManagerDeps): SessionManager {
       session.busy = true
       all.add(session)
       if (key !== undefined) byKey.set(key, session)
-      session.send(userLine(replayText(request.input)))
+      session.send(userLine(replayOf(request.input)))
       return { session, signatures }
     },
     async finish (lease, items, keep) {

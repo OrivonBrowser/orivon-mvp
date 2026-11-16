@@ -9,7 +9,7 @@ import { createCredentialVault } from '../credential-vault.js'
 import type { FailureKind } from '../failure-kinds.js'
 import { createModelHealth } from '../model-health.js'
 import { createModelProvider } from '../model-provider.js'
-import { createPiRunner } from '../pi-bridge.js'
+import { conversationOf, createPiRunner } from '../pi-bridge.js'
 import type { ModelRequest } from '../model-types.js'
 import { createFakeKeyring } from '../../../passwords/dev-password-storage.js'
 import { mkdtempSync } from 'node:fs'
@@ -29,13 +29,13 @@ beforeAll(async () => {
 afterAll(async () => { await server.close() })
 beforeEach(() => { server.requests.length = 0 })
 
-async function provider () {
+async function provider (held: ModelConnection = connection) {
   const vault = createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-pi-bridge-')), 'credentials.json'), storage: createFakeKeyring() })
-  await vault.put(connection.id, KEY)
+  await vault.put(held.id, KEY)
   const ledger = createCallLedger({ now: Date.now })
   const health = createModelHealth(Date.now)
   const runner = createPiRunner()
-  const made = createModelProvider({ connection, vault, ledger, health, runner, fetchFor: () => globalThis.fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), now: Date.now })
+  const made = createModelProvider({ connection: held, vault, ledger, health, runner, fetchFor: () => globalThis.fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), now: Date.now })
   return { made, ledger, health, runner }
 }
 
@@ -87,6 +87,37 @@ describe('the answer, read from a server', () => {
     expect(runner.providers()).toEqual([connection.id])
     runner.forget(connection.id)
     expect(runner.providers()).toEqual([])
+  })
+})
+
+describe('a picture in the result of a tool', () => {
+  const PICTURE = Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10, 1, 2, 3, 250)
+  const base64 = Buffer.from(PICTURE).toString('base64')
+  const shot = (model: string): ModelRequest => ({ model, input: [
+    { role: 'user', parts: [{ type: 'text', text: 'How does the page look?' }] },
+    { role: 'assistant', parts: [{ type: 'toolCall', id: 'call_1', name: 'screenshot', arguments: '{}' }] },
+    { role: 'tool', toolCallId: 'call_1', parts: [{ type: 'text', text: 'the page' }, { type: 'image', mediaType: 'image/png', data: PICTURE }] }
+  ] })
+  const seeing = (): ModelConnection => ({ ...connection, models: [{ id: 'fixture-eyes', name: 'Fixture eyes', contextTokens: 8192, outputTokens: 1024, tools: true, images: true }] })
+
+  it('is the image content of the library\'s tool result, beside its text, named for the call it answers', () => {
+    expect(conversationOf(shot('fixture-eyes')).messages[2]).toMatchObject({ role: 'toolResult', toolCallId: 'call_1', toolName: 'screenshot', content: [{ type: 'text', text: 'the page' }, { type: 'image', data: base64, mimeType: 'image/png' }] })
+  })
+
+  it('is sent to the service by a model that reads pictures', async () => {
+    const { made } = await provider(seeing())
+    const answer = await read(await made.call('LLM_0_1', 'respond', [shot('fixture-eyes')], live()))
+    expect(answer.error).toBeUndefined()
+    expect(server.requests).toHaveLength(1)
+    expect(server.requests[0]?.body, 'the bytes of the picture are in the request the service got').toContain(base64)
+  })
+
+  it('is refused, in the words of the rules of the code, for a model that reads none, and nothing is sent', async () => {
+    const { made, ledger } = await provider()
+    const answer = await read(await made.call('LLM_0_1', 'respond', [shot('fixture-small')], live()))
+    expect(answer.error).toMatchObject({ code: 'invalid', message: 'this model reads no images' })
+    expect(server.requests).toHaveLength(0)
+    expect(ledger.entries()[0]).toMatchObject({ outcome: 'invalid' })
   })
 })
 
