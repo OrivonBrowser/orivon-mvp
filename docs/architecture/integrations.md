@@ -638,7 +638,7 @@ question naming the integration where it names a server; once a provider rates t
 provider is still asked about the integration the shield shows Level 2 and "still checking", and asks again.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
-`.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
+`.local`, `.test` and the rest of RFC 6761, 6762, 8375 and 9476), the names networks use inside themselves (`.lan`,
 `.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every two-letter label that ISO 3166-1 assigns or reserves,
 delegated by ICANN or not (`.bl`, `.eu`, `.xk`, `.zz`) and `.orivon`. A two-letter label no country has (`.ox`) may be claimed until
 ICANN delegates it. They also refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and

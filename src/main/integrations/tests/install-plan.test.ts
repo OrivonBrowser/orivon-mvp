@@ -386,7 +386,7 @@ describe('a name resolver', () => {
     expect(await codesOf({ ...resolverDeclaration('r', ['.sol']), hosting: 'data' })).toEqual(['not-runnable'])
   })
 
-  it.each(['.onion', '.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the network or Orivon already uses', async (namespace) => {
+  it.each(['.localhost', '.orivon', '.local', '.localdomain', '.arpa', '.lan', '.home', '.corp', '.mail', '.intranet', '.private'])('is refused the namespace %s, which the network or Orivon already uses', async (namespace) => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
@@ -394,7 +394,7 @@ describe('a name resolver', () => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
-  it.each(['.com', '.org', '.dev', '*'])('may claim the namespace %s, which the internet\'s DNS answers, and its row is installed', async (namespace) => {
+  it.each(['.com', '.org', '.dev', '.onion', '*'])('may claim the namespace %s, which the internet\'s DNS answers, and its row is installed', async (namespace) => {
     const plan = await planOf([resolverDeclaration('r', [namespace])])
     expect(plan.items[0]?.refusals).toEqual([])
     expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual([namespace])
