@@ -4,7 +4,8 @@
 // Discovery only watches, so what is found is what a site answered:
 //   - a name under a domain the root zone holds loads and records nothing, and so does a picture or a frame under a domain no DNS holds (only the page itself counts);
 //   - a name the proxy did not know is answered by Orivon's own page ("the tunnel did not carry this page"), which is an HTTP answer too and records nothing;
-//   - a tab on no proxy opens the same kind of name, fails on the computer's DNS as any name does, asks the proxy nothing and records nothing.
+//   - a tab on no proxy opens the same kind of name, fails on the computer's DNS as any name does, asks the proxy nothing and records nothing, and so does a name the
+//     computer's DNS does answer (the launch maps it, as a resolver would): only a tab that goes through the proxy finds a domain for it.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-through-own-proxy.test.ts
 import { writeFileSync } from 'node:fs'
@@ -34,6 +35,8 @@ const FRAME = 'frame.tunnelledframe'
 /** A name the proxy was not told, so it refuses it. */
 const UNKNOWN = 'other.tunnelled2'
 const NOT_CARRIED_TITLE = 'The tunnel did not carry this page'
+/** A name under a domain no DNS holds that the launch's resolver rules do answer, standing for a computer whose DNS knows it. */
+const BY_DNS = 'answered.tunnelleddns'
 
 const EMBEDDING = `<!doctype html><title>loading</title><body>
 <img src="http://${PICTURE}/a.png"><iframe src="http://${FRAME}/"></iframe>
@@ -129,6 +132,7 @@ describe('with a proxy set and a tab that does not go through it', () => {
     const port = await startPages()
     socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { [`${SITE}:80`]: { host: '127.0.0.1', port } } })
     const launched = await launchShell({
+      args: [`--host-resolver-rules=MAP ${BY_DNS} 127.0.0.1:${String(port)}, MAP * ~NOTFOUND, EXCLUDE 127.0.0.1`],
       seedProfile: async (userDataDir) => {
         writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
       }
@@ -153,5 +157,13 @@ describe('with a proxy set and a tab that does not go through it', () => {
     expect(socks.requests, 'the proxy was not asked').toEqual([])
     expect(pageHosts, 'nothing reached the page').toEqual([])
     expect((await foundDomainsList(app)).map((record) => record.domain)).toEqual([])
+  }, 4 * QA_TEST_TIMEOUT_MS)
+
+  it('[app:found-domain-through-own-proxy] a tab with no proxy that opens a name the computer\'s DNS answers loads it and finds nothing: only a tab on the proxy finds a domain', async () => {
+    await clickAddressBarRetrying(chrome, `http://${BY_DNS}/`)
+    expect((await waitForTab(chrome, { address: `http://${BY_DNS}/`, title: BY_DNS }, 60_000)).ok, 'the page loaded, the name resolved by the computer').toBe(true)
+    expect(pageHosts, 'the page was asked for by the name').toContain(BY_DNS)
+    expect(socks.requests, 'the proxy was not asked').toEqual([])
+    expect((await foundDomainsList(app)).map((record) => record.domain), 'a domain DNS answers is nobody\'s to find').toEqual([])
   }, 4 * QA_TEST_TIMEOUT_MS)
 })
