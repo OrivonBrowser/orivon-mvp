@@ -69,11 +69,14 @@ const named = (text: string): string => clipped(text, LOGGED_NAME)
 const askedOf = (params: UseCallParams): string => `${named(params.code)}.${named(params.fn)}`
 
 /**
- * Who a log line names as the asker: one of Orivon's own callers by its name, and every other origin as `site`. The origin of a page is a site the
- * person visited, which a report names to nobody, and the report's address pass keeps a loopback address and its port whole, so a line that carried
- * the origin would name a site on this computer.
+ * Who a log line names as the asker: one of Orivon's own callers by its name, any other by its kind alone (`site`, `extension`, `integration`). The
+ * origin of a page is a site the person visited, which a report names to nobody, and the report's address pass keeps a loopback address and its port
+ * whole, so a line that carried the origin would name a site on this computer.
  */
-const askerOf = (origin: string): string => principalKind(origin) === 'internal' ? origin : 'site'
+const askerOf = (origin: string): string => {
+  const kind = principalKind(origin)
+  return kind === 'internal' ? origin : kind ?? 'site'
+}
 
 /**
  * Runs one `use.request`, `use.call` or `use.stream` of a page. When it fails, main's log gets one line naming who asked (`askerOf`), the method, what

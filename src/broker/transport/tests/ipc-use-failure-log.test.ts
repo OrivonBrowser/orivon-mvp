@@ -151,6 +151,18 @@ describe('a failed call names no site', () => {
     expect(lines().join('\n')).not.toContain('127.0.0.1')
   })
 
+  it.each([
+    ['chrome-extension://abcdefghijklmnopabcdefghijklmnop', 'extension'],
+    ['integration:https://resolver.example#names', 'integration']
+  ])('says only the kind of %s', async (origin, kind) => {
+    const w = world(refusing, { origin })
+    await outcome(w, 'use.call', lookup, { origin })
+
+    expect(lines()).toHaveLength(1)
+    expect(lines().join('\n')).toMatch(new RegExp(`^\\[use\\] ${kind} use\\.call `))
+    for (const part of ['abcdefghijklmnop', 'resolver', 'example', 'names']) expect(lines().join('\n')).not.toContain(part)
+  })
+
   it('names one of Orivon\'s own callers', async () => {
     const origin = 'internal:browser'
     const w = world(refusing, { origin, granted: false })
