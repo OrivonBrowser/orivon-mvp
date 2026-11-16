@@ -5,6 +5,7 @@ import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { currentDefault, resolveCurrent } from '../browsing/search-current.js'
 import { fillTemplate, suggestUrlFor } from '../browsing/search-engines.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
+import { isFoundHost } from '../route/found-domains-subsystem.js'
 import { aliasToInternal, viewSourceTarget } from '../pages/internal-aliases.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import type { WindowContext } from '../shell/window-context.js'
@@ -41,7 +42,7 @@ function depsFor (ctx: WindowContext): OmniboxDeps {
   /** A file on this computer first: only a person typing here may name one (`../browsing/local-file-input.ts`). */
   const classify = (text: string): ReturnType<typeof parseOmniboxInput> => {
     const file = parseLocalFileInput(text)
-    return file === null ? parseOmniboxInput(text, isDevEthName, searchUrl) : { kind: 'url', url: file }
+    return file === null ? parseOmniboxInput(text, isDevEthName, searchUrl, isFoundHost) : { kind: 'url', url: file }
   }
   const isInternal = (candidate: string): boolean => parseInternalUrl(candidate) !== null || aliasToInternal(candidate) !== null || viewSourceTarget(candidate) !== null
   /** The text Enter would send to the default engine as typed: no address, no page of the shell, no keyword, no `?`. */

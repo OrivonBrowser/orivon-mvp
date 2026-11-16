@@ -10,6 +10,7 @@ import type { WindowContext } from '../shell/window-context.js'
 import { parseLocalFileInput } from '../browsing/local-file-input.js'
 import { parseOmniboxInput } from '../browsing/omnibox.js'
 import { isEmptyNewTab, navigateFromBrowser, openFromBrowser } from '../shell/open-from-browser.js'
+import { isFoundHost } from '../route/found-domains-subsystem.js'
 import { prewarmVerifier } from '../verifier/verifier-access.js'
 import { OMNIBOX_MODULE, OMNIBOX_OVERLAY } from './omnibox-names.js'
 import { existingOmnibox, omniboxFor } from './omnibox-window.js'
@@ -88,7 +89,7 @@ export const omniboxClose: ChromeAction = (payload, ctx) => {
   const typed = isRecord(payload) ? payload['typed'] : undefined
   if (typeof typed === 'string' && typed.length <= MAX_QUERY_LENGTH) {
     const file = parseLocalFileInput(typed)
-    const result = file === null ? parseOmniboxInput(typed) : { kind: 'url', url: file }
+    const result = file === null ? parseOmniboxInput(typed, undefined, undefined, isFoundHost) : { kind: 'url', url: file }
     if (result.kind === 'url') ctx.services.history.markTyped(result.url)
   }
   return undefined

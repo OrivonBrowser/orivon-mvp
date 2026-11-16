@@ -69,11 +69,15 @@ function looksLikeHost (input: string): boolean {
   return !/^\d+$/.test(labels[labels.length - 1] ?? '')
 }
 
-/** `searchUrl` turns a query into the URL that searches for it. */
+/**
+ * `searchUrl` turns a query into the URL that searches for it. `isFoundHost` says whether a host is a name under a domain found for a proxy
+ * (`../route/found-domains-service.ts`); with none handed in, none is.
+ */
 export function parseOmniboxInput (
   raw: string,
   isDevEthName: (host: string) => boolean = () => false,
-  searchUrl: (query: string) => string = (query) => searchUrlFor(DEFAULT_SEARCH_ENGINE, '', query)
+  searchUrl: (query: string) => string = (query) => searchUrlFor(DEFAULT_SEARCH_ENGINE, '', query),
+  isFoundHost: (host: string) => boolean = () => false
 ): OmniboxResult {
   const trimmed = raw.trim()
 
@@ -113,16 +117,16 @@ export function parseOmniboxInput (
   // and except a developer-mode `.eth` name from orivon-ports' names file,
   // which is a plain http server on loopback with no certificate to present.
   // Every other `.eth` name stays https: the verifier serves it (../verifier/).
-  // A `.onion` name defaults to http too: an onion service almost always
-  // serves plain http on port 80, its address is its own public key and Tor
-  // encrypts the connection end to end, so https adds nothing there.
+  // A name under a domain found for a proxy defaults to http too: no public
+  // certificate can cover a name outside the root zone, so https could never
+  // load there. A site that serves https redirects there itself.
   // Checked on the host portion only, so a path that happens to end in
-  // `.eth` or `.onion` (`example.com/x.onion`) is unaffected.
+  // `.eth` or in a found domain (`example.com/x.tunnelled`) is unaffected.
   if (looksLikeHost(trimmed)) {
     const isBareHostPort =
       /^\[[0-9a-fA-F:]+\]:\d+$/.test(trimmed) || /^[^/?#]+:\d+([/?#].*)?$/.test(trimmed)
     const host = (trimmed.split(/[/?#]/)[0] ?? '').replace(/:\d+$/, '').toLowerCase()
-    const isPlainHttpName = host.endsWith('.onion') || (host.endsWith('.eth') && isDevEthName(host))
+    const isPlainHttpName = isFoundHost(host) || (host.endsWith('.eth') && isDevEthName(host))
     const scheme = (isBareHostPort || isPlainHttpName) ? 'http://' : 'https://'
     try {
       return { kind: 'url', url: new URL(scheme + trimmed).toString() }

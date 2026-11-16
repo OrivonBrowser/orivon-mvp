@@ -15,7 +15,7 @@ const OWN_SCHEMES: ReadonlySet<string> = new Set([INTERNAL_SCHEME, SHELL_SCHEME]
 /** A name this computer answers for, kept whole with its port: which local service failed is what a report is read for. */
 const LOOPBACK = /^(?:localhost|127(?:\.\d{1,3}){3}|\[::1\])$/i
 const ADDRESS_LITERAL = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[.*\])$/
-/** What may stand as the last label of a host and be kept: short and made of a name's characters, so `.eth`, `.onion` and `.com` stay and a content identifier or a key does not. */
+/** What may stand as the last label of a host and be kept: short and made of a name's characters, so `.eth` and `.com` stay and a content identifier or a key does not. A domain found for a proxy stays whatever its length (`isFoundHost`). */
 const KIND_LABEL = /^[A-Za-z][A-Za-z0-9-]{0,23}$/
 
 const count = (text: string, char: string): number => text.split(char).length - 1
@@ -42,8 +42,12 @@ function hostAndPort (authority: string): { host: string, port: string } {
   return colon !== -1 && /^\d*$/.test(hostPort.slice(colon + 1)) ? { host: hostPort.slice(0, colon), port: hostPort.slice(colon + 1) } : { host: hostPort, port: '' }
 }
 
-/** What stands for the site: nothing for a file, whose host is a share's server or the `~` a home directory became; this computer's own host as it is, one of Orivon's own pages by its name, otherwise `••••` with the last label of the name (`••••.eth`), or `••••` alone for an address, a single label such as a content identifier, and a last label that is no kind. */
-function shownSite (scheme: string, authority: string): string {
+/**
+ * What stands for the site: nothing for a file, whose host is a share's server or the `~` a home directory became; this computer's own host as it is, one of Orivon's own pages by its name,
+ * otherwise `••••` with the last label of the name (`••••.eth`), or `••••` alone for an address, a single label such as a content identifier, and a last label that is no kind. A name under a
+ * domain found for a proxy keeps that domain, which the report's own lines already name, even when it is longer than a kind of site is: the hidden part is the name before it, which can be a key.
+ */
+function shownSite (scheme: string, authority: string, isFoundHost: (host: string) => boolean): string {
   if (scheme.toLowerCase() === 'file') return ''
   const { host, port } = hostAndPort(authority)
   if (host === '') return ''
@@ -52,23 +56,25 @@ function shownSite (scheme: string, authority: string): string {
   if (ADDRESS_LITERAL.test(host)) return MASK
   const labels = host.split('.')
   const last = labels.at(-1) ?? ''
-  return labels.length > 1 && KIND_LABEL.test(last) ? `${MASK}.${last}` : MASK
+  if (labels.length > 1 && KIND_LABEL.test(last)) return `${MASK}.${last}`
+  const named = host.replace(/\.$/, '').split('.')
+  return named.length > 1 && isFoundHost(host) ? `${MASK}.${named.at(-1) ?? ''}` : MASK
 }
 
 /**
  * `text` with every `scheme://` address cut to its scheme and the kind of its site: `https://example.org/a?b=1` is
- * `https://••••.org/••••`, an onion address is `http://••••.onion/••••`, and a file address, which has no site, is
+ * `https://••••.org/••••`, an address under a domain found for a proxy is `http://••••.tunnelled/••••`, and a file address, which has no site, is
  * `file:///••••`. Credentials, port, path, query and fragment are gone, except a loopback address's host and port. An address
  * with nothing after its site is cut the same way, and one already cut is left as it is, so a second pass changes nothing. A
  * name or path that is not written as an address is not found.
  */
-export function redactAddresses (text: string): string {
+export function redactAddresses (text: string, isFoundHost: (host: string) => boolean = () => false): string {
   return text.replace(ADDRESS, (_whole: string, scheme: string, body: string) => {
     const tail = trailing(body)
     const address = body.slice(0, body.length - tail.length)
     const end = address.search(/[/?#]/)
     const rest = end === -1 ? '' : address.slice(end)
-    const site = shownSite(scheme, end === -1 ? address : address.slice(0, end))
+    const site = shownSite(scheme, end === -1 ? address : address.slice(0, end), isFoundHost)
     return `${scheme}://${site}${rest === '' || rest === '/' ? rest : `/${MASK}`}${tail}`
   })
 }
