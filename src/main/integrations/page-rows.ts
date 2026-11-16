@@ -54,6 +54,9 @@ export interface PageUse {
   readonly notAnswering?: string
 }
 
+/** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
+export type PageFoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
+
 export interface PageRow {
   readonly id: string
   readonly key: string
@@ -81,6 +84,8 @@ export interface PageRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name; never set on an installed row. */
   readonly icon?: string
+  /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration (`found-rows.ts`). It has no grip and no page, and its switch and Forget act on the record of found domains, not on the registry. */
+  readonly found?: { readonly carrier: PageFoundCarrier }
   /** The codes the row uses, each with who answers it for the row; absent for a row that uses none. */
   readonly uses?: readonly PageUse[]
   /** A Web3 Score provider's block list, when this build has the switch: whether it is used, and what the browser holds of it. Set by the domain, not by `pageList`. */
