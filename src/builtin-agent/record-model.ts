@@ -35,7 +35,7 @@ export interface RecordTask {
 function recordCall (call: StoredCall): RecordCall {
   if (call.name === PLAN_TOOL) {
     const plan = (call.plan ?? []).map((each) => `${each.code} ${each.fn}`)
-    return { text: `${call.plan === undefined ? 'Plan' : `Plan of ${plural(plan.length, 'call')}`}: ${call.outcome === 'pending' ? 'waiting for your answer' : call.summary}`, outcome: call.outcome, answer: '', plan }
+    return { text: `${call.plan === undefined ? 'Plan' : `Plan of ${plural(plan.length, 'call')}`}: ${call.outcome === 'pending' ? 'waiting for your answer' : call.summary === '' ? CALL_WORDS[call.outcome] : call.summary}`, outcome: call.outcome, answer: '', plan }
   }
   return {
     text: `${callLabel(call.name).slice(0, MAX_TOOL_NAME_CHARS)}: ${CALL_WORDS[call.outcome]}`,
