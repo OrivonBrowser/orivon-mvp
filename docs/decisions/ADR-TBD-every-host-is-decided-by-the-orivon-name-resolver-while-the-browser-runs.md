@@ -118,13 +118,16 @@ changes how a host is reached, never which path it takes.
 
 - No restart is ever needed for a name resolver. Nothing about name resolution is mapped at launch. The launch keeps only
   rules that refuse: `.onion` and malformed spellings, and the developer's own names in a test build.
-- The bytes of a page the verifier serves pass through main's front, as a relayed session's already do. Measured on Linux
-  with a 20 MB page of 200 files served on loopback, against the same page with no front: main's CPU for the load rises by
-  about a fifth, the load time by 6 to 9% (inside the spread between runs), and the p99 and maximum of main's event-loop delay
-  do not move. Both read about 75 ms at p99 during such a load with or without the front, so that delay is not the
-  front's. The bound is *provisional*: when the front's own share of main's p99 event-loop delay during a load passes 20 ms,
-  the verifier host takes the connection itself for a group whose engine row is off, where no name can fall through. A
-  measurement on Windows and macOS settles it.
+- The bytes of a page the verifier serves pass through main's front, as a relayed session's already do. Measured on one
+  Linux machine of 8 cores with a 20 MB page of 200 files served on loopback, against the same page with no front: main's
+  CPU for the load rises by 12% (about 4 ms per MB of page: 0.72 to 0.81 s for one tab, 1.23 to 1.38 s for two), and the
+  load time moves by +4% for one tab and -3% for two, inside the spread between runs (about 1.0 s and 1.7 s). Main's
+  event-loop delay does not move: p99 reads 20 to 27 ms and the maximum 30 to 41 ms during such a load with the front and
+  without it, against 11 ms idle, and the two readings differ by less than their spread between runs. A page carried through
+  a tunnel's route front as well costs 41% more CPU than the same page without the tunnel (about 15 ms per MB of page) and 9
+  to 12% more load time, with p99 at 18 to 23 ms. The bound is *provisional*: when the front's own share of main's p99
+  event-loop delay during a load passes 20 ms, the verifier host takes the connection itself for a group whose engine row is
+  off, where no name can fall through. A measurement on Windows and macOS settles it.
 - About two seconds after the computer's proxy changes, a session may still carry its old copy, as ADR-0107 already accepts;
   hosts on the integration path never reach the computer's proxy or DNS meanwhile.
 - A bridged session gives up HTTP/3 and passes every connection through main. A bridge behind a proxy that asks for a sign-in
