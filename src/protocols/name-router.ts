@@ -159,6 +159,12 @@ export function pathInSets (paths: PathSets, host: string): NamePath {
   return pathIn({ integration: new Set(paths.integration), engine: new Set(paths.engine), other: paths.other }, spell(host))
 }
 
+/** The top-level domain `host` is a name under, without its dot and spelled as the table reads it (any case, the full stops of other scripts, a trailing dot and an empty label read as the domain they hide); undefined for an address, a single label and anything that is no name. */
+export function topLevelDomainOf (host: string): string | undefined {
+  const spelling = spell(host)
+  return spelling.kind === 'name' ? spelling.labels[spelling.labels.length - 1] : undefined
+}
+
 /** A decision is held under the host and the route it was made on; a host's key holds no line break, so the two never run together. */
 const decisionKey = (spelling: Extract<Spelling, { readonly key: string }>, route: DecisionRoute): string => `${route ?? ''}\n${spelling.key}`
 

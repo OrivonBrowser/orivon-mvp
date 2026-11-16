@@ -1,12 +1,16 @@
 // The name router is fed before the route and the other readers of it start, from the registry of integrations, so that no reader finds the table empty (every name
 // the engine's); a registry that cannot be read closes the router instead of leaving it empty.
 
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { answeredByVerifierNow, servedByVerifier } from '../../../loader/fetch/verifier-origin.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
 import type { ClaimSource } from '../claim-source.js'
+import { foundDomains, foundDomainsSubsystem } from '../../route/found-domains-subsystem.js'
 import { nameRouterSubsystem } from '../name-router-subsystem.js'
 import type { NameRouterSource } from '../name-router-feed.js'
 
@@ -19,7 +23,7 @@ function registry (entries: readonly IntegrationEntry[]): ClaimSource & NameRout
   return { entries: () => entries, revocationOf: () => undefined, grants: { stopped: () => new Set(), get: () => undefined, onChange: () => () => {} }, onChange: () => () => {} }
 }
 
-afterEach(() => { NAME_ROUTER.setGroups([]); vi.restoreAllMocks() })
+afterEach(async () => { NAME_ROUTER.setGroups([]); vi.restoreAllMocks(); await foundDomainsSubsystem.beforeQuit?.() })
 
 describe('the subsystem that feeds the name router', () => {
   it('leaves every name on the engine path until it starts', () => {
@@ -64,5 +68,45 @@ describe('the subsystem that feeds the name router', () => {
     expect(NAME_ROUTER.snapshot().table).toBe('fed')
     expect(NAME_ROUTER.pathOf('example.com')).toBe('engine')
     expect(NAME_ROUTER.pathOf('shop.eth')).toBe('integration')
+  })
+})
+
+describe('the name router and the domains found for a proxy', () => {
+  const record = { domain: '.tunnelled', carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1, state: 'on' }
+
+  async function start (found: readonly unknown[], privateSession = false): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), 'found-subsystem-'))
+    writeFileSync(join(dir, 'found-domains.json'), JSON.stringify({ version: 1, found }))
+    const ctx = { app: { getPath: () => dir }, privateSession, integrations: { ...registry(seeded(ENS)), blockedFiles: () => [], holdsUnreadable: () => false } } as never
+    await foundDomainsSubsystem.afterReady?.(ctx)
+    await nameRouterSubsystem.afterReady?.(ctx)
+  }
+
+  it('gives the router a group for each domain the profile found for a proxy, on the engine path', async () => {
+    await start([record])
+    expect(NAME_ROUTER.engineDomains()).toEqual(['tunnelled'])
+    expect(NAME_ROUTER.pathOf('shop.tunnelled')).toBe('engine')
+    expect(NAME_ROUTER.pathOf('shop.eth')).toBe('integration')
+  })
+
+  it('feeds it again when the record changes, and a switched-off domain opens nowhere', async () => {
+    await start([record])
+    foundDomains()?.setState('.tunnelled', 'off')
+    expect(NAME_ROUTER.pathOf('shop.tunnelled')).toBe('integration')
+    foundDomains()?.forget('.tunnelled')
+    expect(NAME_ROUTER.integrationDomains()).toEqual(['eth', 'orivon'])
+  })
+
+  it('keeps no record on disk in a private session, whatever the profile holds', async () => {
+    await start([record], true)
+    expect(foundDomains()?.list()).toEqual([])
+    expect(NAME_ROUTER.engineDomains()).toEqual([])
+  })
+
+  it('is not open once the browser quits', async () => {
+    await start([record])
+    expect(foundDomains()).toBeDefined()
+    await foundDomainsSubsystem.beforeQuit?.()
+    expect(foundDomains()).toBeUndefined()
   })
 })

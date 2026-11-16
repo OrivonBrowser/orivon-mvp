@@ -28,6 +28,7 @@ import { localFilesSubsystem } from './local-files/local-files-subsystem.js'
 import { verifierSubsystem } from './verifier/verifier-subsystem.js'
 import { nameOutcomeSubsystem } from './verifier/name-outcome-subsystem.js'
 import { nameRouterSubsystem } from './verifier/name-router-subsystem.js'
+import { foundDomainsSubsystem } from './route/found-domains-subsystem.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
@@ -74,6 +75,8 @@ export const subsystems: Subsystem[] = [
   networkServiceSubsystem, // sends the settings Chromium's network service starts without to every session again, and holds requests until then -> src/main/sessions/network-service-runner.ts. Listed ahead of the other subsystems so it hears of every session. Reads neither ctx.broker nor ctx.loader.
   // The registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader. Listed this high on purpose, with the name router's feed below it: every subsystem after them, the route first, reads a name router that has its table.
   integrationsSubsystem,
+  // The domains a proxy or a tunnel integration is found to resolve, kept across runs -> src/main/route/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above nameRouterSubsystem, which feeds the router from it. Reads neither ctx.broker nor ctx.loader.
+  foundDomainsSubsystem,
   // The name router and the address schemes' claims follow the registry of integrations; a registry that cannot be read closes the router -> src/main/verifier/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every subsystem that applies a route, starts the verifier host or serves an app allowed before a restart again: each reads which path a name takes.
   nameRouterSubsystem,
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
