@@ -2,6 +2,7 @@
 // types are a copy of the ones main sends (`src/main/integrations/page-rows.ts`): a page imports types, never values,
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import type { NodeKind } from '../../../standards/module-format.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { Place } from './router.js'
@@ -92,6 +93,8 @@ export interface IntegrationGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+  /** The kind of node the group's code is, sent on every group of a network node: the list puts a heading over the groups of each kind. */
+  readonly nodeKind?: NodeKind
   /** A group of name resolvers whose names the internet's DNS answers: a move above its engine row is confirmed first. */
   readonly engineFirst?: true
   /** A line under the heading, for a scheme whose links open in the browser. */

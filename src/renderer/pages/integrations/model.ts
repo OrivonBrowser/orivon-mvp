@@ -1,6 +1,7 @@
 // What the page works out from the registry's rows, with no DOM: the counts in the index, the groups of a type, where
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
+import type { NodeKind } from '../../../standards/module-format.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
@@ -41,6 +42,32 @@ export function countOf (snapshot: Snapshot, type: IntegrationType): number {
 /** The groups of a type, in the order main listed them. */
 export function groupsOf (snapshot: Snapshot, type: IntegrationType): readonly IntegrationGroup[] {
   return snapshot.groups.filter((group) => group.type === type)
+}
+
+/** The words over the groups of one kind of node, in the casing of the page's other headings. */
+export const NODE_KIND_HEADINGS: Readonly<Record<NodeKind, string>> = {
+  price: 'Price nodes',
+  network: 'Network nodes',
+  chain: 'Chain nodes',
+  other: 'Other nodes'
+}
+
+/** Groups a list draws together: under a heading when they are of one kind of node, under none for a type that has no kinds. */
+export interface GroupRun {
+  readonly heading: string | null
+  readonly groups: readonly IntegrationGroup[]
+}
+
+/** `groups`, as main ordered them, in runs of one kind of node: a group that names no kind joins the run before it that names none. */
+export function runsOf (groups: readonly IntegrationGroup[]): readonly GroupRun[] {
+  const runs: Array<{ heading: string | null, groups: IntegrationGroup[] }> = []
+  for (const group of groups) {
+    const heading = group.nodeKind === undefined ? null : NODE_KIND_HEADINGS[group.nodeKind]
+    const last = runs.at(-1)
+    if (last?.heading === heading) last.groups.push(group)
+    else runs.push({ heading, groups: [group] })
+  }
+  return runs
 }
 
 /** A data-gathering row as the load order reads it: a source, or the place of a record type no source gathers yet. */

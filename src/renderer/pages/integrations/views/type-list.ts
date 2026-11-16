@@ -5,7 +5,7 @@
 // Another view for a type replaces this one (`TYPE_VIEWS`).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
-import { dropIndex, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, servedRowsOf } from '../model.js'
+import { dropIndex, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, runsOf, servedRowsOf } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
 import { endEngineAsk, engineSheet, moveRow } from './engine-sheet.js'
@@ -134,6 +134,11 @@ function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowPart
     group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
 }
 
+/** The heading over the groups of one kind of node, set apart from the group before it as a group is. */
+function kindHeading (words: string): HTMLElement {
+  return h('div', { className: 'group' }, h('h3', { className: 'group-head', textContent: words }))
+}
+
 /** The list of a type, its rows changed as `parts` say; the generic list changes none. */
 export function typeList (parts: RowParts = {}): TypeView {
   return {
@@ -149,7 +154,10 @@ export function typeList (parts: RowParts = {}): TypeView {
         lead,
         groups.length === 0
           ? (lead === null ? h('div', { className: 'empty-state compact' }, h('strong', { textContent: 'Nothing here yet' })) : null)
-          : h('div', { className: 'groups' }, ...groups.map((group) => groupSection(group, ctx, parts))))
+          : h('div', { className: 'groups' }, ...runsOf(groups).flatMap((run) => [
+            run.heading === null ? null : kindHeading(run.heading),
+            ...run.groups.map((group) => groupSection(group, ctx, parts))
+          ])))
     },
     leave: () => {
       endDrags()
