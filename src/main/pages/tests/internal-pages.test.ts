@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { extensionsPath, INTERNAL_PAGES, internalUrl, isInternalPageId, MOVED_PAGES, movedAddress, parseInternalUrl } from '../internal-pages.js'
+import { BUILTIN_GUI_PLACES, canonicalAddress, extensionsPath, hostOf, INTERNAL_PAGES, internalUrl, isInternalPageId, isPageHost, MOVED_PAGES, movedAddress, pageAt, parseInternalUrl } from '../internal-pages.js'
+import { UBLOCK_EXTENSION_ID } from '../../integrations/builtins/extensions.js'
 
 describe('parseInternalUrl', () => {
   it.each([
@@ -60,7 +61,70 @@ describe('parseInternalUrl', () => {
   })
 
   it('names every page it can parse', () => {
-    for (const page of INTERNAL_PAGES) expect(parseInternalUrl(internalUrl(page))?.page).toBe(page)
+    // The package page has no root of its own: a package's name is its place.
+    for (const page of INTERNAL_PAGES) expect(parseInternalUrl(internalUrl(page, page === 'package-gui' ? '/GUI/com.example.app' : '/'))?.page).toBe(page)
+  })
+})
+
+describe('the package page, orivon://integrations/GUI/<name>', () => {
+  it.each([
+    ['orivon://integrations/GUI/com.example.app', '/GUI/com.example.app'],
+    ['orivon://integrations/GUI/com.example.app/', '/GUI/com.example.app'],
+    ['  ORIVON://Integrations/gui/com.example.app  ', '/GUI/com.example.app'],
+    ['orivon://integrations/GUI/com.example.app?x=1#top', '/GUI/com.example.app'],
+    ['orivon://integrations/GUI/Not%20A%20Name', '/GUI/Not%20A%20Name'],
+    ['orivon://integrations/GUI/org.example..bad', '/GUI/org.example..bad']
+  ])('reads %s as the page of the name it carries, whatever the name is', (input, path) => {
+    expect(parseInternalUrl(input)).toEqual({ page: 'package-gui', path })
+  })
+
+  it.each([
+    ['orivon://integrations/GUI', '/integrations/GUI'],
+    ['orivon://integrations/GUI/', '/integrations/GUI/'],
+    ['orivon://integrations/GUI/a/b', '/integrations/GUI/a/b'],
+    ['orivon://integrations/GUIDE/a', '/integrations/GUIDE/a'],
+    ['orivon://integrations/type/web3-score', '/integrations/type/web3-score'],
+    ['orivon://integrations/health', '/integrations/health']
+  ])('leaves %s to Settings, as every other place under integrations is', (input, path) => {
+    expect(parseInternalUrl(input)).toEqual({ page: 'settings', path })
+  })
+
+  it('refuses the page by its own id, which is no address, and an address with a port or a user', () => {
+    for (const input of ['orivon://package-gui/', 'orivon://package-gui/GUI/com.example.app', 'orivon://integrations:80/GUI/a.b', 'orivon://user@integrations/GUI/a.b']) expect(parseInternalUrl(input)).toBeNull()
+  })
+
+  it('opens a built-in package whose page the browser already has as that page', () => {
+    expect(parseInternalUrl('orivon://integrations/GUI/orivon.wallet')).toEqual({ page: 'wallet', path: '/' })
+    expect(parseInternalUrl('orivon://integrations/GUI/orivon.agent')).toEqual({ page: 'settings', path: '/integrations/type/ai-agent' })
+    expect(BUILTIN_GUI_PLACES['orivon.ublock']?.path).toBe(`/integrations/type/extension/details?id=${UBLOCK_EXTENSION_ID}`)
+    // The two built-in packages whose page is drawn here are not in the table.
+    for (const name of ['orivon.ipfs', 'orivon.swarm']) expect(parseInternalUrl(`orivon://integrations/GUI/${name}`)).toEqual({ page: 'package-gui', path: `/GUI/${name}` })
+  })
+
+  it('is served at the host integrations under /GUI and nowhere else, and its assets under the same host', () => {
+    expect(hostOf('package-gui')).toBe('integrations')
+    expect(hostOf('settings')).toBe('settings')
+    expect(pageAt('integrations', '/GUI/a.b')).toBe('package-gui')
+    expect(pageAt('integrations', '/gui')).toBe('package-gui')
+    for (const path of ['/', '/type/extension', '/GUIDE', '/x/GUI/a']) expect(pageAt('integrations', path)).toBeUndefined()
+    expect(pageAt('settings', '/anything')).toBe('settings')
+    expect(pageAt('package-gui', '/GUI/a.b')).toBeUndefined()
+    expect(isPageHost('integrations')).toBe(true)
+    expect(isPageHost('package-gui')).toBe(false)
+    expect(isPageHost('history')).toBe(true)
+    for (const host of ['extensions', 'nope', '']) expect(isPageHost(host)).toBe(false)
+  })
+
+  it('builds the address of the page from its place, and gives any other place the page\'s root', () => {
+    expect(internalUrl('package-gui', '/GUI/com.example.app')).toBe('orivon://integrations/GUI/com.example.app')
+    expect(internalUrl('package-gui', '/anything')).toBe('orivon://integrations/GUI/')
+    expect(internalUrl('package-gui')).toBe('orivon://integrations/GUI/')
+  })
+
+  it('answers a page asked for by the name of a built-in package as the page that package already has', () => {
+    expect(canonicalAddress('package-gui', '/GUI/orivon.wallet')).toEqual({ page: 'wallet', path: '/' })
+    expect(canonicalAddress('package-gui', '/GUI/com.example.app')).toEqual({ page: 'package-gui', path: '/GUI/com.example.app' })
+    expect(canonicalAddress('settings', '/privacy')).toEqual({ page: 'settings', path: '/privacy' })
   })
 })
 

@@ -437,3 +437,23 @@ export type PackagesAnswer =
 export type PackageAnswer =
   | { readonly ok: true, readonly package: PackageDetail, readonly level?: LevelFact, readonly icons?: Readonly<Record<string, string>> }
   | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' | 'not-installed' }
+
+/** A catalogue entry that offers a package this browser does not have. A copy of `PackageCandidate` in `src/main/integrations/package-commands.ts`; every field is the catalogue's word. */
+export interface PackageCandidate {
+  readonly name: string
+  readonly summary: string
+  /** The entry's address as the feed wrote it. */
+  readonly address: string
+  /** The name of the catalogue's row. */
+  readonly catalogue: string
+  /** Whether Install can add it: only a site at a name can be added. */
+  readonly installable: boolean
+  /** The Web3 Score level of its address; absent when it could not be asked, null when no provider rates it. */
+  readonly level?: 1 | 2 | 3 | 4 | null
+}
+
+/** The answer to the `findPackage` request: the package a name stands for, or the catalogue entries that offer it. A copy of `FindPackageReply` in `src/main/integrations/package-commands.ts`. */
+export type FindPackageAnswer =
+  | { readonly ok: true, readonly state: 'installed', readonly package: PackageCard, readonly icons?: Readonly<Record<string, string>> }
+  | { readonly ok: true, readonly state: 'missing', readonly candidates: readonly PackageCandidate[] }
+  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }

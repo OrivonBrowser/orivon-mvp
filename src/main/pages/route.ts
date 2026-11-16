@@ -4,7 +4,7 @@
 // `assets/`. `routeShell` below does the same for the shell's own renderer
 // entries on `orivon-shell:`.
 import { isAbsolute, relative, resolve } from 'node:path'
-import { INTERNAL_SCHEME, isInternalPageId } from './internal-pages.js'
+import { INTERNAL_SCHEME, isPageHost, pageAt } from './internal-pages.js'
 import type { InternalPageId } from './internal-pages.js'
 import { DEFAULT_SESSION_ENTRIES, SHELL_HOST, SHELL_SCHEME, SHELL_SESSION_ENTRIES, shellEntryFile, shellEntryUrl } from '../shell/shell-session.js'
 
@@ -68,12 +68,13 @@ export function routeInternalRequest (requestUrl: string, dev = false, devFsRoot
   } catch {
     return { kind: 'not-found' }
   }
-  if (url.protocol !== `${INTERNAL_SCHEME}:` || !isInternalPageId(url.hostname)) return { kind: 'not-found' }
+  if (url.protocol !== `${INTERNAL_SCHEME}:` || !isPageHost(url.hostname)) return { kind: 'not-found' }
 
   const isAsset = url.pathname.startsWith('/assets/')
   if (!isAsset && !(dev && url.pathname !== '/' && /^\/(@|pages\/|node_modules\/|src\/)/.test(url.pathname))) {
-    // Any other path is a place inside the page: the page routes it itself.
-    return { kind: 'page', page: url.hostname }
+    // Any other path is a place inside the page: the page routes it itself. A host that serves a page only under one path refuses the rest.
+    const page = pageAt(url.hostname, url.pathname)
+    return page === undefined ? { kind: 'not-found' } : { kind: 'page', page }
   }
 
   const segments = safeSegments(url.pathname)

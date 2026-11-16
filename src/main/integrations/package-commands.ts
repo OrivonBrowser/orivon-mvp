@@ -1,7 +1,9 @@
-// What the Integrations page asks of the packages: every package as a card for the shelf, and one package's Info page. The grouping is `packages.ts`; this adds
+// What the Integrations page asks of the packages: every package as a card for the shelf, one package's Info page, and what a package page shows for a name: the
+// package, or the catalogue entries that offer it. The grouping is `packages.ts`; this adds
 // what only main can read (the pictures vetted from the files a site pinned, the icons of its integrations, the Web3 Score of its site) and checks the request,
 // which is data from a document. Nothing here changes anything.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { addableUrl } from '../../integrations/catalogue-feed.js'
 import { isPackageName } from '../../integrations/package-name.js'
 import { PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
@@ -12,6 +14,7 @@ import { liveOriginsOf } from './package-names.js'
 import type { PackageNames } from './package-names.js'
 import { packagesOf, toCard } from './packages.js'
 import type { PackageCard, PackageDetail } from './packages.js'
+import type { OfferedCandidate, ScoreLevel } from './catalogue-service.js'
 import type { Request } from './request-fields.js'
 
 /** What the shelf and the Info page read of the browser; without it they have none. */
@@ -21,6 +24,8 @@ export interface PackageFacts {
   readonly protocols: readonly Pick<ProtocolDescriptor, 'id' | 'schemes' | 'topLevelDomains'>[]
   /** The pictures of the installed packages, vetted from the files their sites pinned. Without it a package is drawn with its tile. */
   readonly picturesFor?: InstalledIcons['picturesFor']
+  /** The catalogue entries that offer the package `name`, from the feeds already read. Without it a package nothing installed holds has no candidates. */
+  readonly candidatesFor?: (name: string) => Promise<readonly OfferedCandidate[]>
 }
 
 /** The facts that are the page's own to give: the Web3 Score of a site, and the icons the sites gave their integrations. */
@@ -37,9 +42,28 @@ export type PackageReply =
   | { readonly ok: true, readonly package: PackageDetail, readonly level?: LevelFact, readonly icons?: Readonly<Record<string, string>> }
   | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' | 'not-installed' }
 
+/** A catalogue entry that offers a package this browser does not have: what the person reads before pressing Install. Every field is the catalogue's word. */
+export interface PackageCandidate {
+  readonly name: string
+  readonly summary: string
+  /** The entry's address as the feed wrote it: the site's name or a content address. */
+  readonly address: string
+  /** The name of the catalogue's row, as the person saw it when it was added. */
+  readonly catalogue: string
+  /** Whether Install can add it: only a site at a name can be added in this build. */
+  readonly installable: boolean
+  /** The Web3 Score level of its address; absent when it could not be asked, null when no provider rates it. */
+  readonly level?: ScoreLevel | null
+}
+
+export type FindPackageReply =
+  | { readonly ok: true, readonly state: 'installed', readonly package: PackageCard, readonly icons?: Readonly<Record<string, string>> }
+  | { readonly ok: true, readonly state: 'missing', readonly candidates: readonly PackageCandidate[] }
+  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
+
 export interface PackageCommands {
-  /** Answers `packages` and `package`; any other request: undefined. */
-  readonly handle: (request: Request) => Promise<PackagesReply | PackageReply | undefined>
+  /** Answers `packages`, `package` and `findPackage`; any other request: undefined. */
+  readonly handle: (request: Request) => Promise<PackagesReply | PackageReply | FindPackageReply | undefined>
 }
 
 const UNAVAILABLE = { ok: false, reason: 'unavailable' } as const
@@ -87,8 +111,33 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     return await readOrNothing(async () => await read(origin), 'the score of the site that offers a package')
   }
 
+  /** The candidates for a name nothing installed holds: none, with no lookup, for a name that is not a package name. */
+  async function candidatesOf (name: string): Promise<readonly PackageCandidate[]> {
+    if (facts?.candidatesFor === undefined || name.length > PACKAGE_LIMITS.nameLength || !isPackageName(name)) return []
+    const { candidatesFor } = facts
+    const offered = await readOrNothing(async () => await candidatesFor(name), 'the catalogue entries that offer a package')
+    return (offered ?? []).map(({ entry, catalogue, level }): PackageCandidate => ({
+      name: entry.name,
+      summary: entry.summary,
+      address: entry.address,
+      catalogue: catalogue.name,
+      installable: addableUrl(entry.address) !== undefined,
+      ...(level === undefined ? {} : { level })
+    }))
+  }
+
   return {
     handle: async (request) => {
+      if (request.type === 'findPackage') {
+        if (typeof request.name !== 'string') return { ok: false, reason: 'invalid-request' }
+        const { name } = request
+        const all = await detailsOf()
+        if (all === undefined) return UNAVAILABLE
+        const held = all.find((each) => each.name === name)
+        if (held === undefined) return { ok: true, state: 'missing', candidates: await candidatesOf(name) }
+        const icons = await iconsOf([held])
+        return { ok: true, state: 'installed', package: toCard(held), ...(icons === undefined ? {} : { icons }) }
+      }
       if (request.type !== 'packages' && request.type !== 'package') return undefined
       if (request.type === 'package' && (typeof request.name !== 'string' || request.name.length > PACKAGE_LIMITS.nameLength || !isPackageName(request.name))) return { ok: false, reason: 'invalid-request' }
       const details = await detailsOf()
