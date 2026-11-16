@@ -1375,8 +1375,8 @@ PT-S2-07a-1  Helios's detail page reads right while syncing, after sync, and wit
   Why here:  the specs pin the words for a given health; only the real light client shows how long each state lasts, whether the page keeps up with it, and whether the connection line is still on screen when the rating comes back late
   Setup:     the ordinary build with ORIVON_ETH_LIGHT_CLIENT=on, a profile that has never run the light client; the Integrations page open on the entry for the Ethereum light client
   Steps:     1. Open orivon://integrations, choose Network nodes and open the Ethereum light client. Read Health at once. 2. Wait until the client has synced and read it again, and the connection line. 3. Turn the switch in Health off and read the page. 4. Turn it on again. 5. Open the page in a private window and read the Private windows part
-  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the connection line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
-  Failure:   the page keeps saying starting after the client is ready, the connection line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
+  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the integration line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
+  Failure:   the page keeps saying starting after the client is ready, the integration line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
   Evidence:  a screenshot of the page in each state
   Status:    open
 ```
@@ -1462,27 +1462,27 @@ PT-S2-08a-2  A profile that held its own provider keeps it, alone, after the upd
   Status:    open
 ```
 
-### S2-08b Connection levels from the score provider's connection subject; 'not rated' otherwise
+### S2-08b Integration levels from the score provider's integration subject; 'not rated' otherwise
 
 ```
-PT-S2-08b-1  A real provider's connection rating shows, named, for an installed integration, and goes when the provider is turned off
+PT-S2-08b-1  A real provider's integration rating shows, named, for an installed integration, and goes when the provider is turned off
   Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
   Check:     an integration installed from a real Web3site reads "Integration L1 · <provider>" in the code-grant prompt of a site that asks for the integration's code, and "Integration not rated" once that provider is off
-  Why here:  the unit and end-to-end tests serve the provider from this machine; whether a provider on a public host, with its connection bucket filed under the identifier the install pinned, is found by a real install is only seen on the network
-  Setup:     the branch's build; a Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1; that provider installed and on, the official one on after it
-  Steps:     1. Install the integration from its Web3site. 2. Open a site that asks for the integration's code and read the connection line in the code-grant prompt. 3. Turn the provider off and ask again. 4. Read the Ethereum light client's line in the same kind of prompt.
+  Why here:  the unit and end-to-end tests serve the provider from this machine; whether a provider on a public host, with its integration bucket filed under the identifier the install pinned, is found by a real install is only seen on the network
+  Setup:     the branch's build; a Web3 Score provider on a public https host whose integration bucket rates the bundle hash of a real Web3site's integration at Level 1; that provider installed and on, the official one on after it
+  Steps:     1. Install the integration from its Web3site. 2. Open a site that asks for the integration's code and read the integration line in the code-grant prompt. 3. Turn the provider off and ask again. 4. Read the Ethereum light client's line in the same kind of prompt.
   Expected:  step 2 reads "Integration L1 · " and the provider's name; step 3 reads "Integration not rated"; step 4 reads "Integration L2 · Orivon"
   Failure:   a level shown that no provider published, the integration's own wording of a level, a level that stays after the provider is off, or a built-in's line changed by the provider
-  Evidence:  a screenshot of the prompt for steps 2 to 4, and the Network list of the report page after step 2 (one description file and one connection bucket per provider on)
+  Evidence:  a screenshot of the prompt for steps 2 to 4, and the Network list of the report page after step 2 (one description file and one integration bucket per provider on)
   Status:    open
 
-PT-S2-08b-2  The official provider publishes no connection subject: a third-party integration reads "not rated", and nothing breaks
+PT-S2-08b-2  The official provider has no verdict on a third-party integration: it reads "not rated", and nothing breaks
   Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
-  Check:     with only the official provider on, an installed third-party integration reads "Integration not rated", and the request for its connection bucket that the provider does not have is no error
-  Why here:  the official provider is read from IPFS through an ENS name; whether its missing connection folder answers quickly as "no rating" rather than hanging the prompt is only seen with the real name
+  Check:     with only the official provider on, an installed third-party integration reads "Integration not rated", and the request for its integration bucket that the provider does not have is no error
+  Why here:  the official provider is read from IPFS through an ENS name; whether its missing integration bucket answers quickly as "no rating" rather than hanging the prompt is only seen with the real name
   Setup:     the branch's build on a profile that never chose a provider; an integration installed from a real Web3site
-  Steps:     1. Open a site that asks for the integration's code. 2. Read the connection line in the code-grant prompt. 3. Read the Network list of the report page.
-  Expected:  the line reads "Integration not rated" within a few seconds of the page drawing; the Network list shows the description file and one connection bucket asked of the official provider, and no error
+  Steps:     1. Open a site that asks for the integration's code. 2. Read the integration line in the code-grant prompt. 3. Read the Network list of the report page.
+  Expected:  the line reads "Integration not rated" within a few seconds of the page drawing; the Network list shows the description file and one integration bucket asked of the official provider, and no error
   Failure:   the prompt waits on the lookup, a level appears with no provider behind it, or the missing bucket is reported as a provider that did not answer
   Evidence:  a screenshot of the line, and the Network list
   Status:    open
@@ -2079,9 +2079,9 @@ PT-S4-08a-3  A node page that never provides its code, or hangs a call: the inst
 ````
 PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question shows that level and who gave it
   Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
-  Check:     With a Web3 Score provider on that files a connection evaluation under the hash of the node's bundle, the question for the node says 'Connection: L<n> by <provider>', and the row of the added node shows the same level in the Integrations page
+  Check:     With a Web3 Score provider on that files an integration evaluation under the hash of the node's bundle, the question for the node says 'Integration: L<n> by <provider>', and the row of the added node shows the same level in the Integrations page
   Why here:  The unit tests hand the runner a rating. Only a real provider, asked over the network while the files are fetched, shows whether the three-second wait is enough and whether the level comes back for the hash the files are pinned under
-  Setup:     A score provider whose connection bucket holds an entry for the sha256 hash of test/apps/integrations/eth-node-page/ as published, switched on in Settings; the eth-node-page site
+  Setup:     A score provider whose integration bucket holds an entry for the sha256 hash of test/apps/integrations/eth-node-page/ as published, switched on in Settings; the eth-node-page site
   Steps:     1. Add the node and read the question's facts. 2. Add it and open its row in the Integrations page
   Expected:  The fact reads the provider's level and name in the question, and the row reads the same level. With the provider off, both read 'Not rated'
   Failure:   'Not rated' with the provider on: the ask is made under another identifier than the one the provider files the content under, or the wait is shorter than the provider's answer
@@ -4123,18 +4123,18 @@ PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on 
   Status:    open
 ````
 
-### FX-29 Every question that draws a connection line waits for the providers' rating first
+### FX-29 Every question that draws an integration line waits for the providers' rating first
 
 ````
 PT-FX-29-1  The first visit's question for a code the site declares reads a provider's connection rating, named, on the first draw
   Added:     2026-10-28, FX-29, branch wip/int-FX-29
   Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Integration L1 · <provider>" the first time it opens, not "Integration not rated" until a later one
   Why here:  The unit tests give the question a rating that arrives when asked; whether a provider on a public host answers inside the wait the question allows (1.5 seconds), with the question in a real tab, is only seen on the network
-  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
+  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose integration bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
   Steps:     1. Open the test page for the first time. 2. Read the row the question draws for that code
   Expected:  Step 2 reads "Answered by <the integration> (<where>) · Integration L1 · <provider>"
   Failure:   Step 2 reads "Integration not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
-  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
+  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one integration bucket per provider on)
   Status:    open
 ````
 
