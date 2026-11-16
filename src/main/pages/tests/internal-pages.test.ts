@@ -89,6 +89,22 @@ describe('the package page, orivon://integrations/GUI/<name>', () => {
     expect(parseInternalUrl(input)).toEqual({ page: 'settings', path })
   })
 
+  it('is the same place for every caller: the moved-name lookup an alias is answered with, and the address a page\'s link carries', () => {
+    for (const [rest, expected] of [
+      ['/GUI/com.example.app', { page: 'package-gui', path: '/GUI/com.example.app' }],
+      ['/GUI/com.example.app?x=1#top', { page: 'package-gui', path: '/GUI/com.example.app' }],
+      ['/GUI/orivon.wallet', { page: 'wallet', path: '/' }],
+      ['/GUI/orivon.agent', { page: 'settings', path: '/integrations/type/ai-agent' }],
+      ['/GUI/a/b', { page: 'settings', path: '/integrations/GUI/a/b' }],
+      ['/GUI', { page: 'settings', path: '/integrations/GUI' }],
+      ['/health', { page: 'settings', path: '/integrations/health' }]
+    ] as const) {
+      expect(movedAddress('integrations', rest), rest).toEqual(expected)
+      expect(parseInternalUrl(`orivon://integrations${rest}`), rest).toEqual(expected)
+    }
+    expect(movedAddress('extensions', '/GUI/com.example.app')).toEqual({ page: 'settings', path: '/integrations/type/extension/GUI/com.example.app' })
+  })
+
   it('refuses the page by its own id, which is no address, and an address with a port or a user', () => {
     for (const input of ['orivon://package-gui/', 'orivon://package-gui/GUI/com.example.app', 'orivon://integrations:80/GUI/a.b', 'orivon://user@integrations/GUI/a.b']) expect(parseInternalUrl(input)).toBeNull()
   })

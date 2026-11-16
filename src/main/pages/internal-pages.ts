@@ -99,8 +99,13 @@ export function extensionsPath (rest = '/'): string {
   return under(EXTENSIONS_PATH, rest)
 }
 
-/** `orivon://<name>/<rest>` for a name in `MOVED_PAGES`, answered as the place it moved to; null for any other name. */
+/**
+ * `orivon://<name>/<rest>` for a name in `MOVED_PAGES`, answered as the place it moved to; null for any other name. `/GUI/<name>` of `integrations` is the exception, answered here so that every caller
+ * (the address bar, a link a page carries, an `orvint://` address) gets the package's page and never Settings: it is the page of the package, or the page a built-in package already has.
+ */
 export function movedAddress (name: string, rest: string): InternalAddress | null {
+  const gui = name === GUI_HOST ? guiAddress(rest.split(/[?#]/u, 1)[0] ?? '') : null
+  if (gui !== null) return gui
   const moved = Object.hasOwn(MOVED_PAGES, name) ? MOVED_PAGES[name] : undefined
   return moved === undefined ? null : { page: moved.page, path: under(moved.path, rest) }
 }
@@ -121,8 +126,6 @@ export function parseInternalUrl (input: string): InternalAddress | null {
   const name = url.hostname.toLowerCase()
   // Not a scheme the URL parser treats as special, so a bare address has no path at all.
   const rest = `${url.pathname === '' ? '/' : url.pathname}${url.search}${url.hash}`
-  const gui = name === GUI_HOST ? guiAddress(url.pathname) : null
-  if (gui !== null) return gui
   if (!isInternalPageId(name) || Object.hasOwn(PAGE_HOSTS, name)) return movedAddress(name, rest)
   return { page: name, path: rest }
 }
