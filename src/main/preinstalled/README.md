@@ -2,7 +2,7 @@
 
 **What lives here.** The browser can carry the files of a site and the ids of the integrations it adds from them. At the first start of a
 profile the install runner adds those integrations from the files as it adds them from the network, with the question answered as it is drawn,
-and writes the site down: a site that was added is not tried again, and one that was not is tried at the next start, up to three tries. After
+and writes the site down: a site that was added, or whose integrations the profile already holds, is not tried again, and one that was not added is tried at the next start, up to three tries. After
 that the row is an added copy like any other: it follows the site's name to new versions, is judged under the same identity, is removed by Remove, and is added back by "Add from a site...". The list a build carries is
 [`sites.ts`](sites.ts); the files are under [`../../../resources/preinstalled-sites/`](../../../resources/preinstalled-sites/README.md).
 

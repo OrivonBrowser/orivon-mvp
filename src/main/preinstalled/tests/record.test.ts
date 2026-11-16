@@ -40,6 +40,15 @@ describe('the sites a profile has tried to add', () => {
     expect(restarted.mayTry(SITE)).toBe(false)
   })
 
+  it('never tries a site again whose integrations the profile already held, across a restart', () => {
+    const userData = profile()
+    tryOnce(userData, SITE, 'present')
+    const restarted = open(userData)
+    expect(restarted.outcomeOf(SITE)).toBe('present')
+    expect(restarted.triesOf(SITE)).toBe(1)
+    expect(restarted.mayTry(SITE)).toBe(false)
+  })
+
   it('tries a site again after a refusal, a cancel or a try a crash left as started, and keeps the last outcome', () => {
     const userData = profile()
     tryOnce(userData, SITE, 'refused-already-added')

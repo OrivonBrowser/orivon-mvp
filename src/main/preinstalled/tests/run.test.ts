@@ -59,10 +59,10 @@ describe('adding the sites a build lists', () => {
   })
 
   it('does not try it a fourth time, and the third try says in its report that it will not be tried again', async () => {
-    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Trade is added already.' }] }
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }
     const { base, requests, problems, record } = setup(refusal)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
-    for (const _ of [1, 2, 3]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
+    for (const _ of [1, 2, 3]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-bundle-unavailable' }])
     expect(await preinstaller.run()).toEqual([])
     expect(requests).toHaveLength(3)
     expect(record.triesOf(ORIGIN)).toBe(3)
@@ -83,6 +83,29 @@ describe('adding the sites a build lists', () => {
     expect(await preinstaller.run()).toEqual([])
     expect(requests).toHaveLength(2)
     expect(record.outcomeOf(ORIGIN)).toBe('installed')
+  })
+
+  it('counts a site whose integrations the profile already holds as added: nothing is reported, and it is not tried again', async () => {
+    const held: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Trade is added already.' }] }
+    const { base, requests, problems, record } = setup(held)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'present' }])
+    expect(problems).toEqual([])
+    expect(record.outcomeOf(ORIGIN)).toBe('present')
+    expect(record.mayTry(ORIGIN)).toBe(false)
+    expect(await preinstaller.run()).toEqual([])
+    expect(requests).toHaveLength(1)
+  })
+
+  it('still refuses a site when the install says something besides that it is added already, and tries it again', async () => {
+    const mixed: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Trade is added already.' }, { code: 'declared-differently', words: 'Quote is added already, as an older version.' }] }
+    const { base, requests, problems, record } = setup(mixed)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:already-added'])
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
+    expect(requests).toHaveLength(2)
   })
 
   it('is reported when the install was stopped, and tried again', async () => {
@@ -125,13 +148,13 @@ describe('adding the sites a build lists', () => {
 
 describe('a site that is not added', () => {
   it('is reported with the site and the reason, and recorded with that reason', async () => {
-    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Trade is added already.' }] }
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }
     const { base, problems, record } = setup(refusal)
     const results = await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
-    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
-    expect(problems).toEqual([expect.objectContaining({ area: 'integration', code: 'preinstall-refused:already-added', summary: expect.stringContaining('app.example.com') as string, detail: `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts` })])
-    expect(problems[0]?.summary).toContain('Trade is added already.')
-    expect(record.outcomeOf(ORIGIN)).toBe('refused-already-added')
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-bundle-unavailable' }])
+    expect(problems).toEqual([expect.objectContaining({ area: 'integration', code: 'preinstall-refused:bundle-unavailable', summary: expect.stringContaining('app.example.com') as string, detail: `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts` })])
+    expect(problems[0]?.summary).toContain('Not now.')
+    expect(record.outcomeOf(ORIGIN)).toBe('refused-bundle-unavailable')
     expect(record.mayTry(ORIGIN)).toBe(true)
   })
 
