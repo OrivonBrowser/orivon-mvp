@@ -60,7 +60,7 @@ export interface PageRow {
   readonly type: IntegrationType
   readonly name: string
   readonly builtIn: boolean
-  /** Set on the engine row of a group of name resolvers: Chromium, the browser's own networking, which no integration is. It has no Remove and no page of its own. */
+  /** Set on the engine row of a group of name resolvers (shown as Orivon): the browser's own networking, which no integration is. It has no Remove and no page of its own. */
   readonly engine?: true
   /** The site that offered an installed row, as the address bar would show it; absent for a built-in. */
   readonly site?: string

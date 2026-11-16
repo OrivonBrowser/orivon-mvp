@@ -1,7 +1,7 @@
-// The Chromium row of the name-resolution groups on orivon://settings/integrations/type/name-resolution: the browser's own engine is a row of
+// The Orivon row of the name-resolution groups on orivon://settings/integrations/type/name-resolution: the browser's own engine is a row of
 // every group, tagged "Built in engine", and "Every other name" is always listed. A resolver for a name the internet does not use lands above
 // the engine row; one for a delegated top-level domain (`.com`) or for every other name lands below it, and moving it above asks first, in words
-// that say the integration will answer those names instead of the internet's DNS. Cancel moves nothing; the confirmation moves it and the
+// that say the integration will answer those names in place of the built-in engine, which looks them up on the internet's DNS or lets the proxy or tunnel do it. Cancel moves nothing; the confirmation moves it and the
 // profile keeps that the person placed it there.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-engine-row.test.ts
@@ -17,7 +17,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
 
-const ENGINE = 'Chromium'
+const ENGINE = 'Orivon'
 const ENS = "Orivon's ENS resolver"
 const TEST_TIMEOUT_MS = DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + 360_000
 
@@ -64,7 +64,7 @@ const refusedWith = async (page: Page): Promise<string> => (await page.locator('
 /** The `enginePlaced` mark of the installed resolver of `key` that the profile keeps: a row the person placed above the engine row stays there at the next start. */
 const placedOf = (userData: string, key: string): boolean | undefined => readInstalledEntries(userData).find((entry) => entry.type === 'name-resolution' && entry.key === key)?.enginePlaced
 
-it('[app:integration-engine-row] every group of name resolvers shows Chromium, the built-in engine, as a row with the tag Built in engine and no page of its own, and Every other name is always listed with its engine row kept on', async () => {
+it('[app:integration-engine-row] every group of name resolvers shows Orivon, the built-in engine, as a row with the tag Built in engine and no page of its own, and Every other name is always listed with its engine row kept on', async () => {
   await runPhase('engine-row-listed', async (check) => {
     const rig = await startRig({}, {})
     try {
@@ -73,14 +73,14 @@ it('[app:integration-engine-row] every group of name resolvers shows Chromium, t
       const chrome = findChrome(app)
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
 
-      check('the .eth names list Orivon\'s ENS resolver first, with a grip, and Chromium after it', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .eth')) === JSON.stringify([ENS, ENGINE])))
+      check('the .eth names list Orivon\'s ENS resolver first, with a grip, and Orivon after it', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .eth')) === JSON.stringify([ENS, ENGINE])))
       check('no row pins the ENS resolver: it has a grip and no pin', await rowOf(page, 'Names ending .eth', ENS).locator('.drag-grip').count() === 1 && await page.locator('.pin-mark').count() === 0)
       const engine = rowOf(page, 'Names ending .eth', ENGINE)
-      check('the Chromium row is tagged Built in engine, and its name is not a link to a page', (await engine.locator('.row-origin').textContent()) === 'Built in engine' && await engine.locator('a.row-name').count() === 0)
+      check('the Orivon row is tagged Built in engine, and its name is not a link to a page', (await engine.locator('.row-origin').textContent()) === 'Built in engine' && await engine.locator('a.row-name').count() === 0)
 
-      check('Every other name is listed with Chromium alone', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Every other name')) === JSON.stringify([ENGINE])))
+      check('Every other name is listed with Orivon alone', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Every other name')) === JSON.stringify([ENGINE])))
       const other = rowOf(page, 'Every other name', ENGINE).locator('.switch input')
-      check('its Chromium switch is on and cannot be switched off while no integration row above it is on', await other.isChecked() && await other.isDisabled())
+      check('its Orivon switch is on and cannot be switched off while no integration row above it is on', await other.isChecked() && await other.isDisabled())
       expect(await noNativeDialogs(app)).toEqual([])
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     } finally {
@@ -89,7 +89,7 @@ it('[app:integration-engine-row] every group of name resolvers shows Chromium, t
   })
 }, TEST_TIMEOUT_MS)
 
-it('[app:integration-engine-move-confirmation] a resolver for .com or for every other name lands below Chromium and moves above it only after a confirmation that says it will answer those names instead of the internet\'s DNS; one for a name the internet does not use lands above Chromium and moves freely', async () => {
+it('[app:integration-engine-move-confirmation] a resolver for .com or for every other name lands below Orivon and moves above it only after a confirmation that says it will answer those names in place of the built-in engine; one for a name the internet does not use lands above Orivon and moves freely', async () => {
   await runPhase('engine-row-confirmation', async (check) => {
     const com = await withDeclaredTree(fixturensResolverFiles({ title: 'Com names', namespaces: ['.com'] }))
     const star = await withDeclaredTree(fixturensResolverFiles({ title: 'Star names', namespaces: ['*'] }))
@@ -106,43 +106,43 @@ it('[app:integration-engine-move-confirmation] a resolver for .com or for every 
       const chrome = findChrome(app)
       const page = await openIntegrations(app, chrome, '/type/name-resolution')
 
-      check('a name the internet does not use lands above Chromium', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .fixturens')) === JSON.stringify(['Own names', ENGINE])))
-      check('.com lands below Chromium', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .com')) === JSON.stringify([ENGINE, 'Com names'])))
-      check('every other name lands below Chromium', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Every other name')) === JSON.stringify([ENGINE, 'Star names'])))
+      check('a name the internet does not use lands above Orivon', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .fixturens')) === JSON.stringify(['Own names', ENGINE])))
+      check('.com lands below Orivon', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .com')) === JSON.stringify([ENGINE, 'Com names'])))
+      check('every other name lands below Orivon', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Every other name')) === JSON.stringify([ENGINE, 'Star names'])))
 
       // Free where the internet does not answer the name: no sheet either way.
       await nudge(page, 'Names ending .fixturens', 'Own names', 'Alt+ArrowDown')
-      check('the resolver of a name the internet does not use moves below Chromium with no question', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .fixturens')) === JSON.stringify([ENGINE, 'Own names'])) && await sheet(page).count() === 0)
+      check('the resolver of a name the internet does not use moves below Orivon with no question', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .fixturens')) === JSON.stringify([ENGINE, 'Own names'])) && await sheet(page).count() === 0)
       await nudge(page, 'Names ending .fixturens', 'Own names', 'Alt+ArrowUp')
       check('and above it again with none', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .fixturens')) === JSON.stringify(['Own names', ENGINE])) && await sheet(page).count() === 0)
 
       // .com: the sheet, Cancel, then the confirmation.
       await nudge(page, 'Names ending .com', 'Com names', 'Alt+ArrowUp')
       await sheet(page).waitFor({ state: 'visible' })
-      check('the sheet names the resolver and says it will answer names ending .com instead of the internet\'s DNS', (await sheet(page).locator('.engine-sheet-words').textContent()) === 'Com names will answer names ending .com instead of the internet\'s DNS.')
+      check('the sheet names the resolver and says it will answer names ending .com in place of the built-in engine, and names the lookups it does', (await sheet(page).locator('.engine-sheet-words').textContent()) === 'Com names will answer names ending .com, in place of the built-in engine, which looks them up on the internet\'s DNS or lets your proxy or tunnel do it.')
       await sheet(page).getByRole('button', { name: 'Cancel' }).click()
       await sheet(page).waitFor({ state: 'detached' })
       check('Cancel moves nothing', JSON.stringify(await namesUnder(page, 'Names ending .com')) === JSON.stringify([ENGINE, 'Com names']) && placedOf(profile, '.com') === undefined)
 
       await nudge(page, 'Names ending .com', 'Com names', 'Alt+ArrowUp')
       await sheet(page).waitFor({ state: 'visible' })
-      await sheet(page).getByRole('button', { name: 'Move above Chromium' }).click()
-      check('the confirmation moves the resolver above Chromium', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .com')) === JSON.stringify(['Com names', ENGINE])))
+      await sheet(page).getByRole('button', { name: 'Move above the built-in engine' }).click()
+      check('the confirmation moves the resolver above Orivon', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Names ending .com')) === JSON.stringify(['Com names', ENGINE])))
       check('and the profile keeps that the person placed it there', await waitFor(() => placedOf(profile, '.com') === true))
 
-      // Every other name: the same words for every name, and Chromium may be switched off once something above it answers.
+      // Every other name: the same words for every name, and Orivon may be switched off once something above it answers.
       await nudge(page, 'Every other name', 'Star names', 'Alt+ArrowUp')
       await sheet(page).waitFor({ state: 'visible' })
-      check('for every other name the sheet says it will answer every name no other resolver covers', (await sheet(page).locator('.engine-sheet-words').textContent()) === 'Star names will answer every name no other resolver covers, instead of the internet\'s DNS.')
-      await sheet(page).getByRole('button', { name: 'Move above Chromium' }).click()
-      check('the resolver of every other name moves above Chromium', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Every other name')) === JSON.stringify(['Star names', ENGINE])))
+      check('for every other name the sheet says it will answer every name no other resolver covers', (await sheet(page).locator('.engine-sheet-words').textContent()) === 'Star names will answer every name no other resolver covers, in place of the built-in engine, which looks them up on the internet\'s DNS or lets your proxy or tunnel do it.')
+      await sheet(page).getByRole('button', { name: 'Move above the built-in engine' }).click()
+      check('the resolver of every other name moves above Orivon', await waitFor(async () => JSON.stringify(await namesUnder(page, 'Every other name')) === JSON.stringify(['Star names', ENGINE])))
       const engineSwitch = rowOf(page, 'Every other name', ENGINE).locator('.switch input')
-      check('Chromium of every other name can be switched off once a resolver above it is on', await waitFor(async () => await engineSwitch.isEnabled()))
+      check('Orivon of every other name can be switched off once a resolver above it is on', await waitFor(async () => await engineSwitch.isEnabled()))
       await rowOf(page, 'Every other name', ENGINE).locator('.switch').click()
       check('and it is then off', await waitFor(async () => await rowOf(page, 'Every other name', ENGINE).evaluate((row) => row.classList.contains('off'))))
       await rowOf(page, 'Every other name', 'Star names').locator('.switch').click()
-      check(`the page says why the resolver above it stays on (${await refusedWith(page)})`, await waitFor(async () => (await refusedWith(page)).includes('Chromium answers every name no other resolver covers')))
-      check('the resolver above it stays on: Chromium is off and nothing else would answer', await waitFor(async () => await rowOf(page, 'Every other name', 'Star names').locator('.switch input').isChecked()))
+      check(`the page says why the resolver above it stays on (${await refusedWith(page)})`, await waitFor(async () => (await refusedWith(page)).includes('Orivon answers every name no other resolver covers')))
+      check('the resolver above it stays on: Orivon is off and nothing else would answer', await waitFor(async () => await rowOf(page, 'Every other name', 'Star names').locator('.switch input').isChecked()))
       expect(await noNativeDialogs(app)).toEqual([])
       await closeElectronApp(app, APP_CLOSE_RACE_MS)
     } finally {
