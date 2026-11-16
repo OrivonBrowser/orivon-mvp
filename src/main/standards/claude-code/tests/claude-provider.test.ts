@@ -10,7 +10,7 @@ import { launchArguments } from '../launch-args.js'
 import { CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, CLAUDE_MODELS, KILL_GRACE_MS, MAX_INSTRUCTIONS_CHARS } from '../limits.js'
 import { createSessionManager } from '../session-manager.js'
 import type { SessionManager } from '../session-manager.js'
-import { TIME_TOOL, alive, assistant, context, fixtureRun, read, request, toolResult, until, user } from './fixture-support.js'
+import { TIME_TOOL, alive, assistant, context, fixtureRun, picture, read, request, toolResult, until, user, withPictures } from './fixture-support.js'
 import type { FixtureRun } from './fixture-support.js'
 
 let run: FixtureRun
@@ -110,19 +110,21 @@ describe('an answer', () => {
     expect(answer.items.filter((item) => item.type === 'text').length).toBeLessThan(3000)
   })
 
-  it('lists the models it offers, each able to call tools', async () => {
+  it('lists the models it offers, each able to call tools and to read pictures', async () => {
     expect(await provider.call('LLM_0_1', 'models', [], context())).toEqual(CLAUDE_MODELS)
+    expect(CLAUDE_MODELS.every((model) => model.tools && model.images)).toBe(true)
     expect(provider).toMatchObject({ id: CLAUDE_CODE_ID, billing: 'subscription', codes: ['LLM_0_1'] })
   })
 })
 
 describe('a request that breaks the rules of the code', () => {
-  it('is invalid before any program is started: an empty conversation, one that ends on the assistant, instructions too long, an image, a model it does not list', async () => {
+  it('is invalid before any program is started: an empty conversation, one that ends on the assistant, instructions too long, a part its message has no place for, a model it does not list', async () => {
     const cases: Array<[ReturnType<typeof request>, string]> = [
       [request([]), 'invalid'],
       [request([user('hi'), assistant({ type: 'text', text: 'hello' })]), 'invalid'],
       [request([user('hi')], { instructions: 'x'.repeat(MAX_INSTRUCTIONS_CHARS + 1) }), 'invalid'],
-      [request([{ role: 'user', parts: [{ type: 'image', mediaType: 'image/png', data: new Uint8Array([1]) }] }]), 'invalid'],
+      [request([{ role: 'assistant', parts: [picture(1)] }, user('hi')]), 'invalid'],
+      [request([user('hi'), { role: 'user', parts: [{ type: 'image', mediaType: 'image/png' }] }]), 'invalid'],
       [request([user('hi')], { model: 'gpt-9' }), 'unavailable']
     ]
     for (const [req, code] of cases) expect((await respond(req)).error?.code).toBe(code)
@@ -187,6 +189,58 @@ describe('a tool call across two calls of respond', () => {
     await respond(request([user('hello'), assistant({ type: 'text', text: 'You said: hello' }), user('again')], { conversationId: 'same' }))
     expect(run.starts()).toHaveLength(2)
     expect(manager.open()).toBe(2)
+  })
+})
+
+describe('a picture', () => {
+  const say = (answer: Awaited<ReturnType<typeof respond>>): string => answer.items.filter((item) => item.type === 'text').map((item) => item.text).join('')
+
+  it('in a tool\'s result reaches the program as an image item of the bridge\'s reply, after the text, in the program that waited for it', async () => {
+    const first = await respond(request([user('script:tool')], { conversationId: 'shot', tools: [TIME_TOOL] }))
+    const id = first.items.find((item) => item.type === 'toolCall')?.id ?? ''
+    const second = await respond(request([user('script:tool'), assistant({ type: 'text', text: 'Calling the tool.' }, { type: 'toolCall', id, name: 'get_time', arguments: '{}' }), withPictures(toolResult(id, 'the page'), picture(300), picture(40, 'image/jpeg'))], { conversationId: 'shot', tools: [TIME_TOOL] }))
+    expect(second.error).toBeUndefined()
+    expect(say(second)).toBe('The tools said: the page<picture image/png 300 bytes><picture image/jpeg 40 bytes>')
+    expect(run.starts(), 'the same program that waited').toHaveLength(1)
+  })
+
+  it('in the result of one of two calls made together reaches the program with the result of its own call, and the other result stays text', async () => {
+    const first = await respond(request([user('script:two-tools')], { conversationId: 'shots', tools: [TIME_TOOL] }))
+    const calls = first.items.filter((item) => item.type === 'toolCall')
+    const second = await respond(request([user('script:two-tools'), assistant(...calls.map((item) => ({ type: 'toolCall' as const, id: item.id ?? '', name: 'get_time', arguments: '{}' }))), withPictures(toolResult(calls[0]?.id ?? '', 'one'), picture(8)), toolResult(calls[1]?.id ?? '', 'two')], { conversationId: 'shots', tools: [TIME_TOOL] }))
+    expect(say(second)).toBe('The tools said: one<picture image/png 8 bytes> | two')
+  })
+
+  it('in a user\'s turn reaches the program as an image block after the text, in the first turn and in a turn that goes on', async () => {
+    const first = await respond(request([withPictures(user('what is this'), picture(64))], { conversationId: 'look' }))
+    expect(say(first)).toBe('You said: what is this <picture image/png 64 bytes>')
+    const second = await respond(request([withPictures(user('what is this'), picture(64)), assistant({ type: 'text', text: say(first) }), withPictures(user('and this'), picture(5, 'image/webp'))], { conversationId: 'look' }))
+    expect(say(second)).toBe('You said: and this <picture image/webp 5 bytes>')
+    expect(run.starts(), 'the second turn went on in the same program').toHaveLength(1)
+    expect(run.turns().map((turn) => turn.pictures)).toEqual([[{ mediaType: 'image/png', bytes: 64 }], [{ mediaType: 'image/webp', bytes: 5 }]])
+  })
+
+  it('is told apart by its bytes: a call that holds a different picture in the same message does not go on in a session that holds another', async () => {
+    const asked = [withPictures(user('same words'), picture(9))]
+    const first = await respond(request(asked, { conversationId: 'swap' }))
+    const next = [withPictures(user('same words'), picture(10)), assistant({ type: 'text', text: say(first) }), user('more')]
+    expect(say(await respond(request(next, { conversationId: 'swap' }))), 'the earlier message differs, so the program starts again from a transcript').toContain('was here and is not carried into this restarted conversation')
+    expect(run.starts()).toHaveLength(2)
+  })
+
+  it('of an earlier message is named and not carried when the conversation starts again, and that of the last message is carried', async () => {
+    const input = [withPictures(user('first'), picture(2048)), assistant({ type: 'text', text: 'seen' }), withPictures(user('and now this'), picture(33))]
+    const answer = await respond(request(input, { conversationId: 'again' }))
+    const turn = run.turns()[0]
+    expect(turn?.text).toContain('User: first [a picture (image/png, 2 KiB) was here and is not carried into this restarted conversation]')
+    expect(turn?.pictures, 'only the picture of the last message is given').toEqual([{ mediaType: 'image/png', bytes: 33 }])
+    expect(say(answer)).toContain('<picture image/png 33 bytes>')
+  })
+
+  it('alone in a turn with no words is written as an image block with no empty text block, which the fixture refuses as the service does', async () => {
+    const answer = await respond(request([{ role: 'user', parts: [{ type: 'text', text: '' }, picture(4)] }]))
+    expect(answer.error).toBeUndefined()
+    expect(say(answer)).toBe('You said:  <picture image/png 4 bytes>')
   })
 })
 

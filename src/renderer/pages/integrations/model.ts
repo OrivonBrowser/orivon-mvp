@@ -162,8 +162,8 @@ export function movesAboveEngine (group: Pick<IntegrationGroup, 'engineFirst'>, 
 /** What the sheet before a move above the engine row says the integration will do, in plain words. */
 export function engineMoveWords (name: string, groupKey: string): string {
   return groupKey === '*'
-    ? `${name} will answer every name no other resolver covers, instead of the internet's DNS.`
-    : `${name} will answer names ending ${groupKey} instead of the internet's DNS.`
+    ? `${name} will answer every name no other resolver covers, in place of the built-in engine, which looks them up on the internet's DNS or lets your proxy or tunnel do it.`
+    : `${name} will answer names ending ${groupKey}, in place of the built-in engine, which looks them up on the internet's DNS or lets your proxy or tunnel do it.`
 }
 
 /** What a screen reader hears after a move: 'MINE moved to 2 of 5'. */
@@ -204,8 +204,8 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'
-    case 'needs-confirmation': return 'Confirm the move first: it changes which names the internet\'s DNS answers.'
-    case 'engine-needed': return 'Chromium answers every name no other resolver covers, so it stays on while no resolver above it is on.'
+    case 'needs-confirmation': return 'Confirm the move first: it changes which names the built-in engine answers.'
+    case 'engine-needed': return 'Orivon answers every name no other resolver covers, so it stays on while no resolver above it is on.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'no-room': return 'Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list.'

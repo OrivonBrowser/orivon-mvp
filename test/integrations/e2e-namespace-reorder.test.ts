@@ -2,7 +2,7 @@
 // orivon://settings/integrations/type/name-resolution, and the next load of the same name opens from the second one, with no restart.
 // The first resolver also claims .eth, where Orivon's own ENS resolver is asked first by default: a name ENS holds is not answered by the
 // installed resolver. Nothing pins that row: it has a grip like the others, and the installed resolver can be moved above it and back.
-// Every group also lists Chromium, the built-in engine, below the resolvers the person installed.
+// Every group also lists Orivon, the built-in engine, below the resolvers the person installed.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-namespace-reorder.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -24,7 +24,7 @@ const NAME = 'site.fixturens'
 const HEADING = 'Names ending .fixturens'
 const ETH_HEADING = 'Names ending .eth'
 const ENS = "Orivon's ENS resolver"
-const ENGINE = 'Chromium'
+const ENGINE = 'Orivon'
 const PAGES = {
   first: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Answered by the first resolver</title><body>the first resolver answered</body>' },
   second: { 'index.html': '<!doctype html><meta charset="utf-8"><title>Answered by the second resolver</title><body>the second resolver answered</body>' }
@@ -127,7 +127,7 @@ it('[app:integration-name-resolver-order-live][app:integration-ens-resolver-firs
       const ensRow = group(page, ETH_HEADING).locator('.irow').first()
       check('Orivon\'s own ENS resolver heads the .eth names by default, with a grip like any row and no pin', await ensRow.locator('.row-name').textContent() === ENS &&
         await ensRow.locator('.drag-grip').count() === 1 && await page.locator('.pin-mark').count() === 0)
-      check('the installed resolver of .eth and Chromium are listed below it', JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify([ENS, 'First names', ENGINE]))
+      check('the installed resolver of .eth and Orivon are listed below it', JSON.stringify(await namesUnder(page, ETH_HEADING)) === JSON.stringify([ENS, 'First names', ENGINE]))
 
       // Nothing pins ENS: the installed resolver goes above it, by the keys and by the registry's own command, and back.
       await group(page, ETH_HEADING).locator('.irow', { hasText: 'First names' }).locator('.drag-grip').focus()

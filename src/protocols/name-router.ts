@@ -1,5 +1,5 @@
 // The one answer to "which path does this host take": the integration path (the name resolvers the person put above the
-// built-in engine, asked in their order) or the engine path (Chromium's own networking). A table of top-level domains
+// built-in engine, asked in their order) or the engine path (the built-in engine, Chromium's own networking, by the site's route). A table of top-level domains
 // computed from the ordered groups of name resolvers, and the per-host decision a front records before TLS. Pure: the
 // registry feeds it (`src/main/verifier/name-router-feed.ts`) and every reader asks it. Rationale: README.md.
 

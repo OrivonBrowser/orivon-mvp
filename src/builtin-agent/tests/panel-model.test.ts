@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
@@ -308,5 +308,34 @@ describe('what the panel shows of the workspace', () => {
     const state = run([host({ type: 'conversation', conversation: { ...conversation([{ role: 'user', text: 'hi' }]), tasks: [task] }, streaming: '' })])
     const item = shownItems(state).find((each) => each.kind === 'task')
     expect(item?.kind === 'task' ? item.task.steps : []).toEqual([{ kind: 'restore', label: 'You restored', text: restore.text }])
+  })
+})
+
+describe('what the built-in agent panel shows of a task whose older steps keep no words', () => {
+  const bare = (name: string, outcome: StoredCall['outcome'] = 'ok'): StoredStep => ({ kind: 'model', text: '', calls: [{ id: '', name, outcome, summary: '' }], tokens: 10 })
+  const compacted = taskOf('done', [bare('read_file'), { kind: 'steer', text: '' }, bare('IPFS_0_2__add', 'declined'), call('write_file', 'ok', 'Created.')], { compacted: 3 })
+
+  it('draws every step, the older ones with what they called and how it ended and none of their words', () => {
+    const card = shownItems(run([host({ type: 'conversation', conversation: withTask(compacted), streaming: '' })])).find((item) => item.kind === 'task')
+    expect(card?.kind === 'task' ? card.task : null).toMatchObject({ heading: 'Done in 3 steps', compacted: 3 })
+    const steps = card?.kind === 'task' ? card.task.steps : []
+    expect(steps.map((step) => step.label)).toEqual(['Step 1', 'You added', 'Step 2', 'Step 3'])
+    expect(steps[0]).toEqual({ kind: 'model', label: 'Step 1', text: '', calls: [{ name: 'read_file', outcome: 'ok', summary: '' }] })
+    expect(steps[2]).toEqual({ kind: 'model', label: 'Step 2', text: '', calls: [{ name: 'IPFS_0_2 add', outcome: 'declined', summary: '' }] })
+    expect(steps[3]).toMatchObject({ calls: [{ name: 'write_file', summary: 'Created.' }] })
+  })
+
+  it('says how many steps no longer hold their words, and nothing for a task that holds all of them', () => {
+    expect(compactedWords(1)).toBe('The words of the first step are not kept, only the calls they made.')
+    expect(compactedWords(80)).toBe('The words of the first 80 steps are not kept, only the calls they made.')
+    const whole = shownItems(run([host({ type: 'conversation', conversation: withTask(taskOf('done', [call('read_file'), plain])), streaming: '' })])).find((item) => item.kind === 'task')
+    expect(whole?.kind === 'task' ? whole.task.compacted : -1).toBe(0)
+  })
+
+  it('counts the added words that no step has read by the steps the record still holds', () => {
+    const running = taskOf('running', [{ kind: 'steer', text: '' }, call('read_file')], { compacted: 1 })
+    const state = run([{ kind: 'sent' }, host({ type: 'conversation', conversation: withTask(running), streaming: '' }), { kind: 'steered' }, { kind: 'steered' }])
+    const card = shownItems(state).find((item) => item.kind === 'task')
+    expect(card?.kind === 'task' ? card.task.unread : -1).toBe(1)
   })
 })

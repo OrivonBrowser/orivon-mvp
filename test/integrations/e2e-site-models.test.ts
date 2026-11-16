@@ -87,7 +87,7 @@ async function idsOfAsker (): Promise<string[]> {
 
 it('[app:llm-0-1-site-is-offered-the-browsers-model-ids] a site granted LLM_0_1 reads one entry for a model that two connections offer, under the id of the browser\'s catalogue and the least limits of the two, an id of its own and no model name for a model the catalogue does not know, and none of the ids a connection lists', async () => {
   const entries = await listed()
-  expect(entries.filter((entry) => entry.id === SHARED), 'one entry, though two connections offer it').toEqual([{ id: SHARED, name: 'Claude Sonnet 5.5', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: false }])
+  expect(entries.filter((entry) => entry.id === SHARED), 'one entry, though two connections offer it').toEqual([{ id: SHARED, name: 'Claude Sonnet 5.5', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true }])
   const ids = entries.map((entry) => entry.id)
   expect(new Set(ids).size, 'every id once').toBe(ids.length)
   for (const raw of ['sonnet', 'opus', 'haiku', 'scripted-small', 'scripted-large']) expect(ids, `${raw} is the id a connection lists, not the browser's`).not.toContain(raw)
