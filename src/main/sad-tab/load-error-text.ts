@@ -1,6 +1,9 @@
 // What the sheet over a page that failed to load says, as a fixed table by Chromium's network error code. The only
 // other text on it is the tab's own address and the error's short name, which is checked to be one.
-import type { LoadRefusal } from '../route/load-refusals.js'
+import type { FoundRefusal, LoadRefusal } from '../route/load-refusals.js'
+import { namespaceOf } from '../../protocols/found-domains.js'
+import { topLevelDomainOf } from '../../protocols/name-router.js'
+import { tunnelNameOf } from '../../protocols/verifier-host/tunnel-words.js'
 import { bridgeSentence, bridgeTitle, isBridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import type { BridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import { refusalSentence } from '../route/name-relay/relay-failures.js'
@@ -47,8 +50,6 @@ const BY_CODE: ReadonlyMap<number, LoadErrorText> = new Map([
   [-324, { title: NOT_WORKING, body: 'The server sent no data.' }]
 ])
 
-const ONION_NEEDS_TOR: LoadErrorText = { title: UNREACHABLE, body: 'An onion address can be reached only through a Tor tunnel, so it was not looked up. To open it, set Tor\'s SOCKS5 address in Settings, then Tunnels, and send this site through it.' }
-
 const NAME_NOT_OPENED: LoadErrorText = { title: 'This name was not opened', body: `${PROXY_WOULD_SEE_NAME} ${PROXY_REFUSAL_ADVICE}` }
 const NAME_NOT_KNOWN: LoadErrorText = { title: 'This name was not opened', body: `${PROXY_NOT_KNOWN} Trying again may help. ${PROXY_REFUSAL_ADVICE}` }
 const NAME_NOT_PLAIN: LoadErrorText = { title: 'This name opens only over https', body: PLAIN_NAME_REFUSED }
@@ -58,10 +59,27 @@ const DEFAULT_TEXT: LoadErrorText = { title: 'This page couldn\'t be loaded', bo
 
 /** Whether `value` is one of the reasons Orivon cancels a load before sending it (`../route/load-refusals.ts`). */
 export function isLoadRefusal (value: unknown): value is LoadRefusal {
-  return value === 'onion' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'sign-in'
+  return value === 'found-proxy' || value === 'found-tunnel' || value === 'found-off' || value === 'would-see' || value === 'unsure' || value === 'plain' || value === 'sign-in'
 }
 
-const BY_REFUSAL: Readonly<Record<LoadRefusal, LoadErrorText>> = { onion: ONION_NEEDS_TOR, 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN, 'sign-in': NAME_NEEDS_SIGN_IN }
+const BY_REFUSAL: Readonly<Record<Exclude<LoadRefusal, FoundRefusal>, LoadErrorText>> = { 'would-see': NAME_NOT_OPENED, unsure: NAME_NOT_KNOWN, plain: NAME_NOT_PLAIN, 'sign-in': NAME_NEEDS_SIGN_IN }
+
+/** The found domain `url`'s host is a name under, as a namespace (`.tunnelled`): the one the sheet names, never text a page could have written beyond a top-level label; undefined for an address that is no name. */
+export function foundDomainOfUrl (url: string): string | undefined {
+  try {
+    const label = topLevelDomainOf(new URL(url).hostname)
+    return label === undefined ? undefined : namespaceOf(label)
+  } catch {
+    return undefined
+  }
+}
+
+/** The sheet of a load cancelled for a name under a found domain: where the domain's names open, and that this tab does not use it, or that the domain is switched off. */
+function foundText (refusal: FoundRefusal, domain: string | undefined): LoadErrorText {
+  const names = domain === undefined ? 'Names under this domain' : `Names ending ${domain}`
+  if (refusal === 'found-off') return { title: 'This name was not opened', body: `${names} are switched off in Name resolution.` }
+  return { title: 'This name was not opened', body: `${names} open through ${tunnelNameOf(refusal === 'found-proxy' ? 'socks5' : 'integration')}, which this tab does not use. Choose it from the tunnel button to open this site.` }
+}
 
 /** Why the name relay did not carry a connection, and the provider its lookups ask, in words. */
 export interface RelaySheet {
@@ -73,10 +91,12 @@ export interface RelaySheet {
  * `refusal`: why Orivon cancelled the load before anything was sent, when it did; the sheet then says that instead of naming an extension.
  * `relay`: why the name relay did not carry the connection, which the sheet says in place of the tunnel's words.
  * `bridge`: why the bridge a session that follows the computer's proxy is set to did not carry the connection, in place of them: that session has no tunnel.
+ * `domain`: the found domain a `found-*` refusal names (`foundDomainOfUrl`), which the sheet says in full.
  */
-export function loadErrorText (code: number, refusal?: LoadRefusal, relay?: RelaySheet, bridge?: BridgeSheetWord): LoadErrorText {
+export function loadErrorText (code: number, refusal?: LoadRefusal, relay?: RelaySheet, bridge?: BridgeSheetWord, domain?: string): LoadErrorText {
   if (relay !== undefined) return { title: UNREACHABLE, body: refusalSentence(relay.word, relay.provider) }
   if (bridge !== undefined) return { title: bridgeTitle(bridge), body: bridgeSentence(bridge) }
+  if (refusal === 'found-proxy' || refusal === 'found-tunnel' || refusal === 'found-off') return foundText(refusal, domain)
   if (refusal !== undefined) return BY_REFUSAL[refusal]
   return BY_CODE.get(code) ?? DEFAULT_TEXT
 }
