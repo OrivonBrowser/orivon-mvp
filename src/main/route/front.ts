@@ -82,8 +82,15 @@ export const EARLY_LIMIT_BYTES = 64 * 1024
 
 const USERNAME = 'orivon'
 const PROXY_AUTHENTICATE = 'Basic realm="orivon-route"'
-/** Hop-by-hop headers and the credentials of this hop: none reaches the target. */
-const NOT_FORWARDED = new Set(['proxy-authorization', 'proxy-connection', 'proxy-authenticate', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade'])
+/**
+ * Set on every answer the front makes itself to a plain http request: a refusal, a caller without the secret, a route that failed. A listener on the session sees
+ * the front's answer as it sees a site's, so this is how the two are told apart (`found-discovery.ts`). An answer forwarded from the route never carries it: the
+ * front drops it from what it forwards, in either direction.
+ */
+export const FRONT_ANSWER_HEADER = 'x-orivon-front'
+const OWN_ANSWER = { [FRONT_ANSWER_HEADER]: 'answer' }
+/** Hop-by-hop headers and the credentials of this hop, and the front's own mark: none reaches the target or the page. */
+const NOT_FORWARDED = new Set(['proxy-authorization', 'proxy-connection', 'proxy-authenticate', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade', FRONT_ANSWER_HEADER])
 
 function same (a: string, b: string): boolean {
   const left = Buffer.from(a)
@@ -169,7 +176,7 @@ export const ROUTED_NAME_NOT_CARRIED = 'Orivon opens this name itself, so it is 
 /** The page a plain http request is answered with when it was not carried: the reason as text, or the tunnel's own page where none was given. */
 function showRefusal (res: ServerResponse, status: number, reason: string | undefined): void {
   const page = reason === undefined ? NOT_CARRIED_PAGE : refusalPage(reason)
-  res.writeHead(status, { Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
+  res.writeHead(status, { ...OWN_ANSWER, Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
 }
 
 function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
@@ -238,7 +245,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
   }
 
   const server: Server = createServer((req, res) => {
-    forward(req, res).catch(() => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy() })
+    forward(req, res).catch(() => { if (!res.headersSent) res.writeHead(502, OWN_ANSWER).end(); else res.destroy() })
   })
 
   server.on('connection', (socket) => {
@@ -290,12 +297,12 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
 
   async function forward (req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!authorised(req)) {
-      res.writeHead(407, { 'Proxy-Authenticate': PROXY_AUTHENTICATE, Connection: 'close', 'Content-Length': 0 }).end()
+      res.writeHead(407, { ...OWN_ANSWER, 'Proxy-Authenticate': PROXY_AUTHENTICATE, Connection: 'close', 'Content-Length': 0 }).end()
       return
     }
     const target = absoluteHttpTarget(req.url ?? '')
     if (target === undefined) {
-      res.writeHead(400, { Connection: 'close', 'Content-Length': 0 }).end()
+      res.writeHead(400, { ...OWN_ANSWER, Connection: 'close', 'Content-Length': 0 }).end()
       return
     }
     const abandoned = new AbortController()
@@ -342,7 +349,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     })
     upstream.on('error', () => {
       if (res.headersSent) res.destroy()
-      else res.writeHead(502, { Connection: 'close', 'Content-Length': 0 }).end()
+      else res.writeHead(502, { ...OWN_ANSWER, Connection: 'close', 'Content-Length': 0 }).end()
     })
     // A route hands its stream over paused (the provider's contract); the request reads it from here on.
     upstream.on('socket', (socket) => { socket.resume() })
