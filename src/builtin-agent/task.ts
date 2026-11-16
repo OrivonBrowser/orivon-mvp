@@ -24,6 +24,8 @@ export interface TaskDeps {
   readonly streamFn: StreamFn
   /** What the model is told it is; the standing instructions when absent. */
   readonly instructions?: string
+  /** Whether the model reads the pictures tools return: it decides how large each request counts, as the stream function decides what it carries. */
+  readonly images?: boolean
   /** The tools the loop is handed; the model is offered these and no others. */
   readonly tools: readonly AgentTool<any>[]
   readonly now: () => number
@@ -94,7 +96,7 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     initialState: { systemPrompt: deps.instructions ?? INSTRUCTIONS, model: AGENT_MODEL, tools: [...deps.tools], messages: earlier },
     streamFn: deps.streamFn,
     // The loop keeps every message of the task; each request is made of them cut to fit (context.ts).
-    transformContext: async (messages) => boundContext(messages, earlier.length),
+    transformContext: async (messages) => boundContext(messages, earlier.length, deps.images === true),
     toolExecution: 'sequential',
     finishTurn: async ({ message }, signal) => {
       if (message.role !== 'assistant' || message.stopReason === 'error' || message.stopReason === 'aborted') return undefined
