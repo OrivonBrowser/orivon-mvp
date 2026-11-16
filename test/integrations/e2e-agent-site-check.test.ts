@@ -51,8 +51,8 @@ it('[app:builtin-ai-agent-checks-a-built-site-running-and-reads-what-it-shows] a
       check('and was told to check a site after a build, read the report and the picture, fix and check again, and never to call a site working without a clean check',
         (first[0]?.instructionsFull ?? '').includes('call check_site') && (first[0]?.instructionsFull ?? '').includes('Never say that a site works unless a check of it came back clean'))
       const report = await lastRequestOf(journey, 5)
-      check(`the report is data the page produced, names the folder and the page it came to, and says there was nothing to fix (${report.slice(0, 600)})`,
-        report.startsWith('Looked at garden/dist running') && report.includes('Title: Garden notes') && report.includes('Tomatoes in May, beans in June.') && report.includes('No error, no console warning or error and no failed load.'))
+      check(`the report is handed over as data, names the folder and the page it came to, and says there was nothing to fix (${report.slice(-900)})`,
+        report.startsWith('UNTRUSTED DATA.') && report.includes('Looked at garden/dist running') && report.includes('Title: Garden notes') && report.includes('Tomatoes in May, beans in June.') && report.includes('No error, no console warning or error and no failed load.'))
       check('and says what the check cannot see', report.includes('cannot click, type or scroll') && report.includes('anything that needs the network'))
       check(`a model that reads no pictures is sent none, and told one was made (${String(first[4]?.images)})`, first[4]?.images === 0 && report.includes('a picture was returned and could not be shown to this model'))
 
@@ -72,7 +72,7 @@ it('[app:builtin-ai-agent-checks-a-built-site-running-and-reads-what-it-shows] a
       check(`the second task is done in two steps (${JSON.stringify(again?.heading)})`, again?.heading === 'Done in 2 steps')
       const second = (await modelWhen(run, 'b', (state) => state.requests.length >= 2)).requests
       check(`the request after the check carries the picture, one image part, which the model accepted (${JSON.stringify(second.map((request) => request.images))})`, second[1]?.images === 1 && second[0]?.images === 0)
-      check('and its text is the same report', (second[1]?.lastFull ?? '').startsWith('Looked at garden/dist running') && !(second[1]?.lastFull ?? '').includes('could not be shown'))
+      check('and its text is the same report', (second[1]?.lastFull ?? '').includes('Looked at garden/dist running, with no network.') && !(second[1]?.lastFull ?? '').includes('could not be shown'))
 
       // ---- 4. the report counts the call and nothing of the site; no native box opened ----
       check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
