@@ -2,7 +2,7 @@
 // the model reads passes through `wrapUntrusted`, and nothing else builds the text of a tool message (request.ts is its one caller).
 
 /** The most bytes of a tool's result the model is shown; the rest is cut before the result is wrapped. */
-export const MAX_RESULT_BYTES = 8 * 1024
+export const MAX_RESULT_BYTES = 32 * 1024
 /** A tool name and a call id are cut to the length the code allows. */
 export const MAX_NAME_CHARS = 64
 /** What the words and the markers around a result add, at the most: the bound on a wrapped result is `MAX_RESULT_BYTES` plus this. */

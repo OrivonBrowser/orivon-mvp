@@ -7,7 +7,7 @@ import type { ModelInput, ModelPart, ModelRequest, ModelTool } from './answer.js
 import { wrapUntrusted } from './untrusted.js'
 
 /** What the code allows in a request. */
-const MAX_INPUT_MESSAGES = 1024
+export const MAX_INPUT_MESSAGES = 1024
 const MAX_INSTRUCTION_CHARS = 65_536
 const MAX_ARGUMENT_CHARS = 65_000
 export const MAX_TOOLS = 128
@@ -54,6 +54,22 @@ function inputOf (message: Message): ModelInput | null {
     case 'toolResult':
       return { role: 'tool', toolCallId: message.toolCallId, parts: [{ type: 'text', text: wrapUntrusted(message.toolName, message.toolCallId, resultText(message.content)) }] }
   }
+}
+
+const encoder = new TextEncoder()
+const bytesOf = (text: string): number => encoder.encode(text).length
+/** What the structure of one input adds to its words: the role, the part types, the keys. */
+const INPUT_OVERHEAD_BYTES = 64
+
+/**
+ * The bytes `message` adds to the request made of the transcript: the words of the input it becomes (a result as it is wrapped, a call's name, id and
+ * arguments as they are sent), or for a system message its instructions and the tools it declares. Zero for a message that makes no input.
+ */
+export function requestBytes (message: Message): number {
+  if (message.role === 'system') return bytesOf(JSON.stringify(message))
+  const input = inputOf(message)
+  if (input === null) return 0
+  return INPUT_OVERHEAD_BYTES + input.parts.reduce((sum, part) => sum + (part.type === 'text' ? bytesOf(part.text) : bytesOf(part.id) + bytesOf(part.name) + bytesOf(part.arguments)), 0)
 }
 
 /** The request for the next step of a task: its instructions and tools as the transcript declares them now, and the newest messages that fit. */
