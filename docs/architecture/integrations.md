@@ -578,7 +578,7 @@ and the confirmation).
 such an entry; a declaration pinned elsewhere or run on the fly meets the same words) and each scheme that is reserved
 (`isReservedScheme` in `src/integrations/reserved.ts`, over the lists of `src/protocols/reserved-names.ts`): the schemes the
 browser already means something by (`http`, `https`, `file`, `data`, `blob`, `about`, `mailto`, `javascript` and the rest of the
-protocol layer's own list), every scheme starting `orivon`, Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
+protocol layer's own list), every scheme starting `orivon` or `orvint` (the scheme a website links into a package's GUI by, section Packages), Chromium's own (`chrome`, `chrome-*`, `devtools`, `view-source`), the
 schemes the external-link gate never hands to the system, the link schemes read with a grammar of their own (`magnet`,
 `bitcoin`, `nostr`), every scheme IANA lists as permanent (a pinned snapshot, `src/protocols/iana-uri-schemes.json`, refreshed from the
 registry's CSV as the list of top-level domains is), the schemes Orivon registers itself (`crx`), and the schemes of the built-in
@@ -1006,6 +1006,15 @@ name, or that starts `orivon.` (the browser's own packages), is replaced by the 
 (`org.uniswap.app`), as [`capability-api.md`](capability-api.md), section `id` and `package`, says. On one browser a
 name belongs to the first origin that installs it, and only that origin installs or updates it. A name equal to the
 origin's reversed host or under it is shown as verified, and every page that shows a package shows its origin.
+
+**A website links into a package's GUI by `orvint://GUI/<name>`, and by nothing else.** A website cannot navigate to an `orivon://` page, and
+this is the one door it has instead: a click on a link, a script's `window.open` or the typed address opens the GUI page of the package it
+names, in front and beside the tab, with nothing passed but the name. The link is read as exactly `orvint://GUI/<name>` (the scheme and the
+word GUI in any case, one trailing slash, a name that is a package name); any other link of the scheme, with a query, a fragment, an escape
+or another place, does nothing and leaves a line in the report. A page opens one only for a press of the person (the input the browser
+process saw in that tab, in the last five seconds, once for each press), so a script that fires the link opens nothing. No integration
+claims `orvint`: a protocol or a link scheme that lists it, or a scheme that starts with it, is refused at install, and no program or app is
+offered a link of it. The page the link opens acts on nothing without a press of its own.
 
 `package.picture` is vetted as `icon` is, with the size cap `PACKAGE_LIMITS.pictureBytes` (512 KiB). `package.gui` is a page of
 the bundle, shown at `orivon://integrations/GUI/<name>` and linked from a website as `orvint://GUI/<name>`, a scheme

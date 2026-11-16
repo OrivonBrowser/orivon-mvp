@@ -9,11 +9,15 @@
 // sheet reads a `bitcoin:` label or message that holds a control character. An app
 // that declares the scheme can be chosen instead (`LinkRouting`): the link
 // then goes to that app's page and the OS is never asked. A scheme whose
-// active row is a built-in with a handler goes to the handler first.
+// active row is a built-in with a handler goes to the handler first. An
+// `orvint:` link is neither: it is the browser's own door into a package's
+// page (`gui-links.ts`), and no program or app is ever offered it.
 import { originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { isPlainBitcoinUri, isWellFormedBitcoinUri } from '../../protocols/links/bip321.js'
 import { isWellFormedNostrUri } from '../../protocols/links/nip21.js'
+import { isOrvintLink } from '../../protocols/links/orvint.js'
+import { ORVINT_SCHEME } from '../../protocols/reserved-names.js'
 import { tabPromptState, type PromptingTab } from './tab-prompts.js'
 
 /** What the confirm dialog names. */
@@ -42,8 +46,8 @@ export const NEVER_EXTERNAL: ReadonlySet<string> = new Set([
   'ms-msdt', 'search-ms'
 ])
 
-/** Every scheme this browser might ever serve itself starts with this. */
-const INTERNAL_SCHEME_PREFIX = 'orivon'
+/** Every scheme this browser might ever serve itself starts with one of these: its own pages, and the link a page may give into a package's page. */
+const INTERNAL_SCHEME_PREFIXES: readonly string[] = ['orivon', ORVINT_SCHEME]
 
 /**
  * RFC 3986's `scheme` production, `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." )`.
@@ -92,7 +96,7 @@ function isWellFormedMagnetLink (parsed: URL): boolean {
 export function isHandableScheme (scheme: string): boolean {
   if (!SCHEME_GRAMMAR.test(scheme)) return false
   // A protocol's address loads in the browser (../shell/tab-view.ts), never in whatever app claims the scheme.
-  return !(NEVER_EXTERNAL.has(scheme) || scheme.startsWith(INTERNAL_SCHEME_PREFIX) || BUILTIN_ADDRESSES.servesScheme(scheme))
+  return !(NEVER_EXTERNAL.has(scheme) || INTERNAL_SCHEME_PREFIXES.some((prefix) => scheme.startsWith(prefix)) || BUILTIN_ADDRESSES.servesScheme(scheme))
 }
 
 function schemeOfLink (url: string, bitcoinAllowed: (uri: string) => boolean): string | null {
@@ -176,6 +180,11 @@ export interface ExternalLinkDeps<W> {
    * the link, whatever the person answered, and then neither an app nor the OS is asked. False for a site that offers none.
    */
   offered?: () => ((scheme: string, url: string, from: BuiltInLinkSource) => Promise<boolean>) | undefined
+  /**
+   * Takes every link of the `orvint` scheme, whatever it says, with the origin of the page it came from (null when the page has none). It decides, and it
+   * need not answer: the link never reaches the OS, an app, a built-in or the question. Absent in a test, and before the shell exists: such a link is then dropped.
+   */
+  guiLink?: (tab: PromptingTab, url: string, from: string | null) => void
 }
 
 /** The `openExternal` request handler's decision: true launches the URL in the OS's app. A link the person sent to an app answers false: the OS is not asked, and the app's page gets it. */
@@ -183,6 +192,15 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
   return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined }): Promise<boolean> {
     const url = details.externalURL
     if (url === undefined) return false
+    // Ahead of the one question a tab may ask and of everything below: the door has its own rule (a press, once), and the link goes nowhere else.
+    if (isOrvintLink(url)) {
+      try {
+        deps.guiLink?.(tab, url, originFromUrl(details.requestingUrl ?? ''))
+      } catch (error) {
+        console.error('[links] an orvint link failed:', error)
+      }
+      return false
+    }
     const scheme = readableScheme(url)
     const origin = originFromUrl(details.requestingUrl ?? '')
     if (scheme === null || origin === null) return false

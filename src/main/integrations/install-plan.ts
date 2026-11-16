@@ -21,6 +21,7 @@ import type { FirstManifestApp, Loader } from '../../loader/index.js'
 import { entryCanonicalPath } from '../../loader/fetch/bundle.js'
 import { declarationHashOf, effectiveHosting } from '../../loader/manifest/integrations.js'
 import { SCHEME } from '../../protocols/protocol.js'
+import { hasReservedSchemePrefix } from '../../protocols/reserved-names.js'
 import { PAGE_SOURCE_RECORD_TYPES } from '../../protocols/verifier-host/protocol.js'
 import { installedNamesDescriptor } from '../../protocols/installed-names.js'
 import { SHARE_GROUP } from '../../standards/floors.js'
@@ -32,7 +33,7 @@ import { blockedWords } from './blocked-lists.js'
 import { onTheFlyWalletRefusals, walletCodeRefusals } from './wallet-code-checks.js'
 import { governanceRefusals, redefinitionRefusals } from './code-governance.js'
 import { cycleRefusal, registryIdOf } from './cycle-check.js'
-import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, claimedScheme, tooManySchemes } from './install-refusals.js'
+import { agentPanelOutside, libraryNeedsKeptSite, listUnreadable, noAgentPanel, noDashboardPage, noIntegrations, noPage, notRunnable, pageHostedContentRecords, onlyDatagrams, privateWindow, reservedNamespace, revoked, unknownIntegration, unreadable, unroutableNamespace, unsafeOrigin, heldEntryRefusal, tooManyRows, badScheme, reservedScheme, reservedLinkScheme, claimedScheme, tooManySchemes } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
@@ -120,14 +121,15 @@ function schemeRefusals (declaration: Integration): readonly Refusal[] {
 }
 
 /**
- * Each scheme a link scheme lists that a protocol serves as an address, in the registry now or in the same install: a link of it opens in
- * the browser, so no app may take it.
+ * Each scheme a link scheme lists that the browser keeps for its own pages and links (`orivon`, `orvint`), or that a protocol serves as an
+ * address, in the registry now or in the same install: a link of it opens in the browser, so no app may take it.
  */
 function linkSchemeRefusals (declaration: Integration, context: DeclarationContext): readonly Refusal[] {
   if (declaration.type !== 'link-scheme') return []
   const served = claimedSchemes(context.entries, (entry) => { const subject = subjectOfEntry(entry); return subject === undefined ? undefined : context.revocationFor(subject) })
   const alongside = (context.alongside ?? []).filter((other): other is ProtocolIntegration => other.type === 'protocol')
   return declaration.schemes.flatMap((scheme): Refusal[] => {
+    if (hasReservedSchemePrefix(scheme)) return [reservedLinkScheme(scheme)]
     const by = served.find((claim) => claim.scheme === scheme)?.name ?? alongside.find((other) => other.schemes.includes(scheme) && !isReservedScheme(scheme))?.name
     return by === undefined ? [] : [claimedScheme(scheme, by)]
   })
