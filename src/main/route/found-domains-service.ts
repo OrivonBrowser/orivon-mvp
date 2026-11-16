@@ -109,10 +109,20 @@ export function createFoundDomains (options: FoundDomainsOptions): FoundDomainsS
     changed()
   }
 
-  /** A record of a tunnel integration the registry no longer holds goes, unless the registry cannot say: a file it set aside, a record it kept that may be the integration's, or a registry that cannot be read. */
+  /**
+   * A domain an installed name resolver now claims goes: its group decides those names, so the record would keep them from every other route for nothing.
+   * A record of a tunnel integration the registry no longer holds goes, unless the registry cannot say: a file it set aside, a record it kept that may be
+   * the integration's, or a registry that cannot be read.
+   */
   const pruneIntegrations = (): void => {
     if (integrations === undefined) return
     try {
+      const claimed = list.filter((entry) => facts.claimed(entry.domain))
+      if (claimed.length > 0) {
+        for (const entry of claimed) list = forgetFound(list, entry.domain)
+        log(`[route] ${claimed.map((entry) => entry.domain).join(' ')} forgotten: a name resolver now answers it`)
+        changed()
+      }
       if (integrations.blockedFiles().length > 0) return
       const installed = tunnelPrincipals(integrations.entries())
       forgetWhere((carrier) => {

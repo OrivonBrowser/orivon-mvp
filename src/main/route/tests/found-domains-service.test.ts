@@ -81,6 +81,16 @@ describe('recording a found domain', () => {
     expect(service.record('.claimed', PROXY).ok).toBe(true)
   })
 
+  it('is forgotten once a name resolver is installed for it, which then decides those names, and said once', () => {
+    const { service, rows, path, lines } = setup()
+    service.record('.claimed', PROXY)
+    service.record('.tunnelled', PROXY)
+    rows.set([tunnelRow(), ...seeded(installed(resolverDeclaration('a', ['.claimed']), '.claimed'))])
+    expect(service.list().map((entry) => entry.domain)).toEqual(['.tunnelled'])
+    expect(onDisk(path)).toEqual(['.tunnelled'])
+    expect(lines.filter((line) => line.includes('a name resolver now answers it'))).toEqual(['[route] .claimed forgotten: a name resolver now answers it'])
+  })
+
   it('is refused for a domain a built-in resolver holds a group for', () => {
     const { service } = setup({ entries: seeded(builtIn('ens', 'name-resolution', '.eth', { provides: ['NAMES_0_1'] })) })
     expect(service.record('.eth', PROXY)).toEqual({ ok: false, reason: 'unfit' })
