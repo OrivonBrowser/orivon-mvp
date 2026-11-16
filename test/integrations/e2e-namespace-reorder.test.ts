@@ -69,13 +69,19 @@ async function identifiers (): Promise<Record<keyof typeof PAGES, string>> {
   }
 }
 
-/** The text of the page the active tab shows once its title is `title`: of the newest tab view with that title, since each load opens a view of its own. */
+/**
+ * The text of the page the active tab shows once its title is `title`: of the newest tab view with that title, since each load opens a view of its own.
+ * The title is parsed before the body, so the read waits for the document to be parsed.
+ */
 async function bodyOf (app: ElectronApplication, chrome: Page, title: string): Promise<{ readonly ok: boolean, readonly text: string }> {
   const opened = await waitForTab(chrome, { title }, 60_000)
   let text = ''
   for (const view of tabViews(app, chrome).reverse()) {
     if (await view.title().catch(() => '') !== title) continue
-    text = await evaluateRetrying(view, () => document.body.innerText)
+    text = await evaluateRetrying(view, async () => {
+      if (document.readyState === 'loading') await new Promise((resolve) => { document.addEventListener('DOMContentLoaded', resolve, { once: true }) })
+      return document.body.innerText
+    })
     break
   }
   return { ok: opened.ok, text }
