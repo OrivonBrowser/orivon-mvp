@@ -30,7 +30,7 @@ import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
-import { createFoundDomainFence } from './found-domain-fence.js'
+import { createFoundDomainFence, foundRefusal } from './found-domain-fence.js'
 import { foundDomains } from './found-domains-subsystem.js'
 import { createNameFence } from './name-fence.js'
 import { createSignInHold } from './sign-in-hold.js'
@@ -361,7 +361,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, carriesOnion: (origin) => lookupKind(origin) === 'socks5' })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record) => foundRefusal(record, lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,

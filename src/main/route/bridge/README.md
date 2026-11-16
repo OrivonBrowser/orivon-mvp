@@ -4,13 +4,13 @@
 ([`../proxy-mirror/`](../proxy-mirror/README.md)) cannot write as a script of its own, or whose copy Chromium's answers rejected, are set to it
 (`fixed_servers` to its loopback port, bypassing `<-loopback>` and the names of a developer run, which the launch's own rules carry to loopback), so that it decides every other host they ask for, as the computer's own setting
 would. A host the name table puts on the integration path goes to the opener the name front uses (`createNameFrontOpen`), so the name chain is asked
-on the route the bridge travels and the computer's proxy is never asked about it; an onion name and every other name the verifier serves or is to
+on the route the bridge travels and the computer's proxy is never asked about it; a found name and every other name the verifier serves or is to
 serve are refused before anything is asked; every other host is carried as the system says for its URL: through the proxy it names, handed the name as
 Chromium would hand it, or straight to an address Chromium's resolver gave.
 
 | File | Job | Durable or tied to Electron |
 |---|---|---|
-| `bridge-opener.ts` | The whole per-host decision, over the calls it is handed: onion refused, integration-path host to the chain's opener, held name refused, any other host to the computer's road; a 407 from the computer's proxy is counted, told to `onSignIn` (with whether its challenge is NTLM or Negotiate) and refused with the sentence for it | Durable: pure |
+| `bridge-opener.ts` | The whole per-host decision, over the calls it is handed: found name refused, integration-path host to the chain's opener, held name refused, any other host to the computer's road; a 407 from the computer's proxy is counted, told to `onSignIn` (with whether its challenge is NTLM or Negotiate) and refused with its sentence | Durable: pure |
 | `direct-addresses.ts` | Which addresses a straight connection may be made to: public ones, and for a host the computer itself treats as local, any | Durable: pure |
 | `bridge-counts.ts` | What `orivon://report` says of the bridge: whether it listens, the name front's words for the integration-path hosts, the ordinary connections carried and made straight, each refusal word, the sign-ins met, and how many sessions were given the bridge's sign-in in advance and how many were not | Durable: pure |
 | `bridge-sheet.ts` | What the sheet over a tab says when a load in a session on the bridge fails with Chromium's tunnel or proxy code: the word the bridge noted for the host and port, or `carry` when it noted none, as a fixed sentence | Durable: pure |

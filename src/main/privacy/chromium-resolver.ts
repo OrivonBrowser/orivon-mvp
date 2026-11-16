@@ -6,12 +6,13 @@
 // direct dial has no session of its own. Tied to Electron only through the `resolveHost` it is given.
 import { isIP } from 'node:net'
 import { fail } from '../../broker/errors.js'
-import { isOnionHost, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import type { LookupAddress, OrivonError } from '../../contracts/index.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
+import { isFoundName } from '../route/found-names.js'
+import type { IsFoundName } from '../route/found-names.js'
 
 /** What Chromium says of a name it cannot resolve: an app reads it as the platform code of the refusal, so a name refused unasked says it too. */
 const NOT_RESOLVED = 'net::ERR_NAME_NOT_RESOLVED'
@@ -22,6 +23,8 @@ export const REFUSED_NAMES_LOGGED_PER_MINUTE = 5
 export interface ChromiumResolversOptions {
   /** Where the line for a refused name goes; main's log by default, which `orivon://report` reads. */
   readonly log?: (line: string) => void
+  /** Whether a name is under a domain found for a proxy or a tunnel integration, which only its carrier looks up; the browser's record unless given. */
+  readonly found?: IsFoundName
   /** Testing only. */
   readonly clock?: Pick<MinuteCapOptions, 'now' | 'setTimer'>
 }
@@ -49,20 +52,25 @@ function answersOf (endpoints: Awaited<ReturnType<ChromiumResolveHost>>['endpoin
 }
 
 /**
- * A failure to resolve is 'unreachable' (handle-contracts.md), never a broker fault, whether Chromium failed or found nothing. A name on the integration path and an onion name are not put to Chromium at all.
- * Each name refused for being the verifier's leaves a line in the log, never the name, at most `REFUSED_NAMES_LOGGED_PER_MINUTE` a minute.
+ * A failure to resolve is 'unreachable' (handle-contracts.md), never a broker fault, whether Chromium failed or found nothing. A name on the integration path and a name under a found domain are not put to Chromium at all.
+ * Each name refused for being the verifier's, or for being under a found domain, leaves a line in the log, never the name, at most `REFUSED_NAMES_LOGGED_PER_MINUTE` a minute of each.
  */
 export function chromiumResolvers (resolveHost: ChromiumResolveHost, options: ChromiumResolversOptions = {}): ChromiumResolvers {
   const log = options.log ?? ((line: string) => { console.warn(line) })
-  const cap = new MinuteCap({ ...options.clock, limit: REFUSED_NAMES_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[net] ${String(count)} more names the verifier serves were refused to calls of apps in the last minute`) } })
-  const refuseServed = (host: string): OrivonError => {
-    if (cap.admit()) log('[net] refused to look up a name the verifier serves, for a call of an app, and answered it as a name that does not resolve')
-    // The words and the platform code of a name Chromium cannot resolve, so the refusal tells an app nothing about which namespaces are installed.
-    return fail('unreachable', `could not resolve ${host}`, undefined, NOT_RESOLVED)
+  const found = options.found ?? isFoundName
+  /** Refuses a name the browser decides elsewhere, with a line in the log that says what was refused and never which name, in the words and with the platform code of a name Chromium cannot resolve: an app learns nothing of which domains the person has installed resolvers or proxies for. */
+  const refusing = (what: string, many: string): ((host: string) => OrivonError) => {
+    const cap = new MinuteCap({ ...options.clock, limit: REFUSED_NAMES_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[net] ${String(count)} more ${many} were refused to calls of apps in the last minute`) } })
+    return (host) => {
+      if (cap.admit()) log(`[net] refused to look up ${what}, for a call of an app, and answered it as a name that does not resolve`)
+      return fail('unreachable', `could not resolve ${host}`, undefined, NOT_RESOLVED)
+    }
   }
+  const refuseServed = refusing('a name the verifier serves', 'names the verifier serves')
+  const refuseFound = refusing('a name under a found domain', 'names under found domains')
   const resolve = async (host: string): Promise<LookupAddress[]> => {
-    // Asking Chromium would tell its resolver which hidden service the app means.
-    if (isOnionHost(host)) throw fail('unreachable', ONION_NEEDS_TOR)
+    // Asking Chromium would tell its resolver which name the person's proxy or tunnel integration was found to resolve the app means.
+    if (found(host)) throw refuseFound(host)
     // A name on the integration path is dialled by a front, which judges its addresses, never by an app's own connection from here.
     if (BUILTIN_ADDRESSES.onIntegrationPath(host)) throw refuseServed(host)
     let answers: LookupAddress[]

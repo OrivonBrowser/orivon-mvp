@@ -120,10 +120,10 @@ describe('what is looked up, and in which order', () => {
     }
   })
 
-  it('refuses a routed name and an onion name before any session, any resolver or any request', async () => {
+  it('refuses a routed name and a name under a found domain before any session, any resolver or any request', async () => {
     routeDomains('eth')
-    const { lookup, made, sent, calls } = lookupWith(SITE)
-    for (const name of ['site.eth', 'Site.ETH.', 'x.ipfs.orivon', 'hidden.onion', 'hidden.onion.']) {
+    const { lookup, made, sent, calls } = lookupWith(SITE, { found: (host) => host.endsWith('.tunnelled') })
+    for (const name of ['site.eth', 'Site.ETH.', 'x.ipfs.orivon', 'hidden.tunnelled', 'Hidden.TUNNELLED.']) {
       expect(await refusalWord(lookup(name, http))).toBe('refused')
     }
     expect(made).toEqual([])
