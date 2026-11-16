@@ -207,7 +207,7 @@ describe('what a session that follows the computer holds back', () => {
       expect(w.fence(await w.composedSession(), 'x.newtld'), 'once set to the new script').toBeUndefined()
     })
 
-    it('holds every other name once `*` moves above Chromium, until the session takes the script made for it', async () => {
+    it('holds every other name once `*` moves above the built-in engine, until the session takes the script made for it', async () => {
       const w = world(false)
       const old = await w.composedSession()
       expect(w.fence(old, OTHER)).toBeUndefined()
@@ -278,7 +278,7 @@ describe('what a session that follows the computer holds back', () => {
   })
 })
 
-describe('a computer with no group above Chromium for the other names', () => {
+describe('a computer with no group above the built-in engine for the other names', () => {
   it('holds nothing that is not claimed: every other name is the engine\'s', async () => {
     const w = world(false)
     expect(w.fence(await w.session({ mode: 'system' }), OTHER)).toBeUndefined()

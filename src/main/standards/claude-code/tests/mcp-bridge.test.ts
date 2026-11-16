@@ -1,6 +1,8 @@
 import { request } from 'node:http'
 import type { IncomingHttpHeaders } from 'node:http'
 import { afterEach, describe, expect, it } from 'vitest'
+import { USE_LIMITS } from '../../../../contracts/index.js'
+import { MAX_BRIDGE_BODY_BYTES, MAX_LINE_BYTES } from '../limits.js'
 import { startBridge } from '../mcp-bridge.js'
 import type { Bridge, BridgeCall, Refusal } from '../mcp-bridge.js'
 
@@ -123,6 +125,40 @@ describe('a tool call', () => {
     expect(calls[0]?.answer({ text: 'noon', isError: false })).toBe(true)
     expect(calls[0]?.answer({ text: 'again', isError: false }), 'a call is answered once').toBe(false)
     expect(JSON.parse((await waiting).body)).toEqual({ jsonrpc: '2.0', id: 9, result: { content: [{ type: 'text', text: 'noon' }], isError: false } })
+  })
+
+  it('returns the pictures of a result as image items after its text, in order, each as base64 with its media type', async () => {
+    const one = await start()
+    const waiting = send(one, { body: rpc('tools/call', { name: 'get_time' }, 3) })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    calls[0]?.answer({ text: 'the page', isError: false, images: [{ mediaType: 'image/png', data: Uint8Array.of(1, 2, 3) }, { mediaType: 'image/jpeg', data: Uint8Array.of(255, 216) }] })
+    expect(JSON.parse((await waiting).body)).toEqual({ jsonrpc: '2.0', id: 3, result: { content: [
+      { type: 'text', text: 'the page' },
+      { type: 'image', data: 'AQID', mimeType: 'image/png' },
+      { type: 'image', data: '/9g=', mimeType: 'image/jpeg' }
+    ], isError: false } })
+  })
+
+  it('returns a result of pictures alone with no text item, and reads the bytes of a view, not the buffer behind it', async () => {
+    const one = await start()
+    const waiting = send(one, { body: rpc('tools/call', { name: 'get_time' }) })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    const window = new Uint8Array([9, 9, 1, 2, 3, 9]).subarray(2, 5)
+    calls[0]?.answer({ text: '', isError: false, images: [{ mediaType: 'image/png', data: window }] })
+    expect(JSON.parse((await waiting).body).result.content).toEqual([{ type: 'image', data: 'AQID', mimeType: 'image/png' }])
+  })
+
+  it('serves the largest picture a request may carry whole, though the body it reads from the program is bound lower, and the program\'s echo of it fits its line', async () => {
+    const one = await start()
+    const biggest = new Uint8Array(USE_LIMITS.callPayloadBytes).map((_, at) => at % 251)
+    const waiting = send(one, { body: rpc('tools/call', { name: 'get_time' }) })
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    calls[0]?.answer({ text: 'big', isError: false, images: [{ mediaType: 'image/png', data: biggest }] })
+    const reply = JSON.parse((await waiting).body) as { result: { content: Array<{ type: string, data?: string }> } }
+    expect(Buffer.from(reply.result.content[1]?.data ?? '', 'base64').equals(Buffer.from(biggest))).toBe(true)
+    // The program prints the result twice on one line of its output (as the tool's content and as its own copy of it).
+    expect(2 * (reply.result.content[1]?.data?.length ?? 0) + 4096).toBeLessThan(MAX_LINE_BYTES)
+    expect(MAX_BRIDGE_BODY_BYTES).toBeLessThan((reply.result.content[1]?.data?.length ?? 0))
   })
 
   it('carries an error answer as an error result', async () => {

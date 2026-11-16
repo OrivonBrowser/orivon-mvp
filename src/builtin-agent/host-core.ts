@@ -4,7 +4,7 @@
 import type { AgentTool } from '@earendil-works/pi-agent-core'
 import { describeFailure, instructionsFor } from './answer.js'
 import type { ModelHandle } from './answer.js'
-import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, titleOf, withTask } from './bounds.js'
+import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
 import type { StoredConversation, StoredTask } from './bounds.js'
 import { outputLimit } from './budget.js'
 import type { CodeAccess } from './codes/access.js'
@@ -58,6 +58,9 @@ const MIB = 1024 * 1024
 
 export const droppedNotice = (dropped: number): string =>
   `${String(dropped)} of the oldest conversations ${dropped === 1 ? 'was' : 'were'} deleted: the agent keeps at most ${String(MAX_CONVERSATIONS)} conversations or ${String(MAX_STORED_BYTES / MIB)} MiB.`
+
+export const tasksDroppedNotice = (dropped: number): string =>
+  `${String(dropped)} of the oldest ${dropped === 1 ? 'task record was' : 'task records were'} removed to make room: the messages of the conversation stay.`
 
 const plural = (count: number, word: string): string => `${String(count)} ${word}${count === 1 ? '' : 's'}`
 
@@ -114,12 +117,16 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     running = turn
     try {
       const now = deps.now()
-      const held = given === null ? undefined : await store.get(given)
-      if (given !== null && held === undefined) { failed(given, 'unavailable', 'That conversation is gone.'); return }
+      const stored = given === null ? undefined : await store.get(given)
+      if (given !== null && stored === undefined) { failed(given, 'unavailable', 'That conversation is gone.'); return }
+      // A conversation that its task records fill gives them up, older first, before it refuses the person's words.
+      const held = stored === undefined ? undefined : makeRoom(stored)
       if (held !== undefined && !hasRoom(held)) { failed(given, 'full', 'This conversation is full. Start a new one.'); return }
       const base = held ?? { id: turn.id, title: titleOf(text), createdAt: now, updatedAt: now, messages: [] }
       const conversation: StoredConversation = { ...base, updatedAt: now, messages: [...base.messages, { role: 'user', text }] }
       await keep(conversation)
+      const removed = (stored?.tasks?.length ?? 0) - (held?.tasks?.length ?? 0)
+      if (removed > 0) post({ type: 'notice', text: tasksDroppedNotice(removed) })
       post({ type: 'conversation', conversation, streaming: '' })
       await postList()
       const model = await deps.model().catch(() => null)

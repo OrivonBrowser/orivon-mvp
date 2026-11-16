@@ -56,9 +56,9 @@ export const DEFAULT_INSTRUCTIONS = 'You are a helpful assistant.'
 /** Where a login by the plan sends its requests; Orivon does not see them, and records this as the call's destination. */
 export const CLAUDE_API_ORIGIN = 'https://api.anthropic.com'
 
-/** The models the program is asked for by alias. The program has no flag that caps an answer, so the output bound is the program's own. */
+/** The models the program is asked for by alias. The program has no flag that caps an answer, so the output bound is the program's own. Each reads pictures: a user turn carries them as content blocks of its input, and a tool's result as image items of the bridge's reply. */
 export const CLAUDE_MODELS: readonly ModelEntry[] = [
-  { id: 'sonnet', name: 'Claude Sonnet', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: false },
-  { id: 'opus', name: 'Claude Opus', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: false },
-  { id: 'haiku', name: 'Claude Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: false }
+  { id: 'sonnet', name: 'Claude Sonnet', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true },
+  { id: 'opus', name: 'Claude Opus', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true },
+  { id: 'haiku', name: 'Claude Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true }
 ]

@@ -175,12 +175,12 @@ export function entriesOf (entries: readonly IntegrationEntry[], type: Integrati
 export const ENS_RESOLVER_ID = 'builtin:ens'
 
 /** What the engine row of a group of name resolvers is called. */
-export const ENGINE_NAME = 'Chromium'
+export const ENGINE_NAME = 'Orivon'
 
 /** The key of the group of name resolvers that stands for every top-level domain no other group claims; the page calls it "Every other name". */
 export const OTHER_NAMES_KEY = '*'
 
-/** `builtin:chromium-<label>` for the group of `.<label>`, `builtin:chromium` for `*`: the id of the engine row of a group of name resolvers. */
+/** `builtin:chromium-<label>` for the group of `.<label>`, `builtin:chromium` for `*`: the id of the engine row of a group of name resolvers. The id is saved with the profile's order and settings and is never shown, so it is not the row's name (`ENGINE_NAME`). */
 export function engineRowId (key: string): string {
   return key === OTHER_NAMES_KEY ? 'builtin:chromium' : `builtin:chromium-${key.replace(/^\./, '').toLowerCase()}`
 }

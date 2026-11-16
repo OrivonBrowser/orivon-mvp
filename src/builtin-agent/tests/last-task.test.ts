@@ -61,6 +61,27 @@ describe('the most recent task, as the person may include it', () => {
   })
 })
 
+describe('a task whose older steps keep no words', () => {
+  const bare = (tokens: number, name: string, outcome: CallEnd): StoredStep => ({ kind: 'model', text: '', tokens, calls: [{ id: '', name, outcome, summary: '' }] })
+
+  it('is read as the steps it holds: the tokens of each and its calls by code, function and outcome', () => {
+    const compacted = task({ compacted: 2, steps: [bare(100, 'IPFS_0_2__get', 'ok'), bare(200, 'write_file', 'declined'), model(400, ['read_file', 'ok', 'the note says secret things'])] })
+    expect(lastTaskOf([conversation({ tasks: [compacted] })])?.steps).toEqual([
+      { tokens: 100, calls: [{ label: 'IPFS_0_2 get', outcome: 'ok' }] },
+      { tokens: 200, calls: [{ label: 'write_file', outcome: 'declined' }] },
+      { tokens: 400, calls: [{ label: 'read_file', outcome: 'ok' }] }
+    ])
+  })
+
+  it('is written and read back whole, however long the task was', () => {
+    const steps = Array.from({ length: 100 }, (_, index) => index < 80 ? bare(300, 'read_file', 'ok') : model(300, ['read_file', 'ok']))
+    const found = lastTaskOf([conversation({ tasks: [task({ compacted: 80, steps, tokens: 30_000 })] })])
+    expect(found?.tokens).toBe(30_000)
+    expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
+    expect(parseLastTask(lastTaskValues(found))).toEqual(found)
+  })
+})
+
 describe('cutting words', () => {
   it('leaves words that fit as they are, and cuts the others to the limit with three dots', () => {
     expect(cutChars('short', 10)).toBe('short')

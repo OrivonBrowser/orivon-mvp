@@ -89,3 +89,21 @@ describe('the record of what the built-in agent did', () => {
     expect(recordTitle(3)).toBe('3 tasks')
   })
 })
+
+describe('the record of a task whose older steps keep no words', () => {
+  const bare = (name: string, outcome: StoredCall['outcome'] = 'ok'): StoredStep => ({ kind: 'model', text: '', calls: [{ id: '', name, outcome, summary: '' }], tokens: 50 })
+
+  it('shows each older step by what it called, how it ended and its tokens, as it shows a step that holds its words', () => {
+    const [shown] = recordOf(conversation([task('t1', 'done', [bare('IPFS_0_2__add'), bare('NAMES_0_2__setRecord', 'declined'), bare('IPFS_0_2__get', 'error'), { kind: 'steer', text: '' }, model([call('write_file')])], { compacted: 4 })]))
+    expect(shown?.heading).toBe('Done in 4 steps')
+    expect(shown?.steps.map((step) => step.text)).toEqual(['Step 1: asked your AI model, 50 tokens', 'Step 2: asked your AI model, 50 tokens', 'Step 3: asked your AI model, 50 tokens', 'You added words to the task', 'Step 4: asked your AI model, 120 tokens'])
+    expect(shown?.steps.flatMap((step) => step.calls.map((each) => [each.text, each.outcome, each.answer]))).toEqual([
+      ['IPFS_0_2 add: done', 'ok', ''], ['NAMES_0_2 setRecord: declined', 'declined', ''], ['IPFS_0_2 get: failed', 'error', ''], ['write_file: done', 'ok', '']
+    ])
+  })
+
+  it('shows a plan whose words are no longer kept by how it ended', () => {
+    const [shown] = recordOf(conversation([task('t1', 'done', [bare('plan'), bare('plan', 'declined'), model([call('plan', 'ok', 'the person allowed it', [{ code: 'IPFS_0_2', fn: 'add' }])])], { compacted: 2 })]))
+    expect(shown?.steps.flatMap((step) => step.calls.map((each) => each.text))).toEqual(['Plan: done', 'Plan: declined', 'Plan of 1 call: the person allowed it'])
+  })
+})

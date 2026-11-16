@@ -90,7 +90,7 @@ it, and nothing in the browser tells its scheme from a built-in one:
 ## The name router
 
 [`name-router.ts`](name-router.ts) is the one source of "which path does this host take": the **integration path** (the name
-resolvers the person put above the built-in engine, asked in their order) or the **engine path** (Chromium's own networking).
+resolvers the person put above the built-in engine, asked in their order) or the **engine path** (the built-in engine, Chromium's own networking, by the site's route).
 Nothing else decides it.
 
 - **Input.** `setGroups` takes, for each namespace (`.orv`) and for `*` (every other name), the rows of the person's group in

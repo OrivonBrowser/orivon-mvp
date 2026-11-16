@@ -66,6 +66,8 @@ export interface Card {
   readonly heading: string
   readonly tokens: string
   readonly wait: string
+  /** The line that says how many of the first steps keep no words, or ''. */
+  readonly kept: string
   readonly steps: ReadonlyArray<{ readonly kind: string, readonly label: string, readonly text: string, readonly calls: readonly string[] }>
 }
 
@@ -76,6 +78,7 @@ export const cardsOf = async (panel: Page): Promise<Card[]> =>
     heading: item.querySelector('.task-heading')?.textContent ?? '',
     tokens: item.querySelector('.task-tokens')?.textContent ?? '',
     wait: item.querySelector('.task-wait')?.textContent ?? '',
+    kept: item.querySelector('.task-kept')?.textContent ?? '',
     steps: [...item.querySelectorAll(':scope > .task-steps > .step')].map((step) => ({
       kind: (step as HTMLElement).dataset.kind ?? '',
       label: step.querySelector('.step-label')?.textContent ?? '',

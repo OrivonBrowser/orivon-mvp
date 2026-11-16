@@ -8,7 +8,9 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-tasks.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
+import { MAX_WORDED_STEPS } from '../../src/builtin-agent/bounds.js'
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from '../../src/builtin-agent/budget.js'
+import { compactedWords } from '../../src/builtin-agent/panel-model.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS, killProcessTree } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -80,6 +82,7 @@ it('[app:builtin-ai-agent-works-a-task-in-steps-within-its-limits] a message is 
       const limited = await cardIn(panel, 'step-limit', 180_000)
       check(`the card says which limit ended it (${limited?.heading ?? ''})`, limited?.heading === `Stopped at the step limit of ${String(MAX_TASK_STEPS)} after ${String(MAX_TASK_STEPS)} steps` && limited.steps.length === MAX_TASK_STEPS)
       check('and the conversation says it, and what was done', await waitFor(async () => { const last = await lastAnswer(panel); return last.includes('step limit') && last.includes(`${String(MAX_TASK_STEPS)} steps`) && last.includes('get_time') }, 20_000))
+      check(`and the card says that only its newest ${String(MAX_WORDED_STEPS)} steps keep their words (${limited?.kept ?? ''})`, limited?.kept === compactedWords(MAX_TASK_STEPS - MAX_WORDED_STEPS) && limited.steps.slice(0, MAX_TASK_STEPS - MAX_WORDED_STEPS).every((step) => step.text === '' && step.calls.every((call) => call === 'get_time: failed')) && limited.steps.slice(-MAX_WORDED_STEPS).every((step) => step.text === 'Working.'))
       await delay(ABSENCE_SETTLE_MS)
       check('no request was made after the last step the limit allows', (await run.state('a')).requests.length === MAX_TASK_STEPS)
       check('and the box takes a message again', await panel.locator('#send').isVisible() && !(await panel.locator('#stop').isVisible()))

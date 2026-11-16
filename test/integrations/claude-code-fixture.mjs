@@ -6,7 +6,10 @@
 //     reads is appended to>, ignoreTerm (outlive the end of its input and a polite stop), grandchildFile, apiKeySource, bridgeFails, slashCommands and
 //     skills (what its init lists, whatever the flags say) }
 // Like the real one, it lists no slash command and no skill when started with `--disable-slash-commands`, answers a turn that begins with a slash
-// as the command it names unless that flag is given, and reads its system prompt from the file `--system-prompt-file` names.
+// as the command it names unless that flag is given, and reads its system prompt from the file `--system-prompt-file` names. A user turn is a string or
+// the content blocks the real program's stream-json input takes: text, and `{ type: 'image', source: { type: 'base64', media_type, data } }` for a picture; any
+// other shape of a block, or an empty text block, is answered with the 400 the service gives. A tool's reply may hold `{ type: 'image', data, mimeType }` items
+// beside its text, as MCP has them; the fixture says each picture it was given (`<picture image/png 12 bytes>`) where the answer names what a tool said or what the user wrote.
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`, `script:plan-limit`,
 // `script:signed-out`, `script:crash`; any other text is answered `You said: <text>`.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
@@ -49,6 +52,9 @@ if (config.record !== undefined) {
   const instructionsMode = promptFile === undefined ? null : statSync(promptFile).mode & 0o777
   appendFileSync(config.record, `${JSON.stringify({ pid: process.pid, args, envNames: Object.keys(process.env).sort(), cwd: process.cwd(), configMode: statSync(configFile).mode & 0o777, instructionsFile: promptFile ?? null, instructions, instructionsMode, bridge: { url: bridge.url, authorized: typeof bridge.headers?.Authorization === 'string' } })}\n`)
 }
+
+/** How the fixture says it was given a picture: its kind and the length of what the base64 decodes to. */
+const saw = (mediaType, data) => `<picture ${mediaType} ${Buffer.from(data, 'base64').byteLength} bytes>`
 
 let rpcId = 0
 async function rpc (method, params, notify = false) {
@@ -96,12 +102,12 @@ async function callTools (id, count) {
   emit({ type: 'assistant', message: { id, role: 'assistant', content: uses.map((use) => ({ type: 'tool_use', id: use.id, name: use.name, input: { query: 'time' } })), usage: usage(1), stop_reason: 'tool_use' } })
   emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: 'tool_use' }, usage: usage(6, 7) } })
   const answers = await Promise.all(uses.map(async (use) => (await rpc('tools/call', { name: use.name.slice('mcp__orivon__'.length), arguments: { query: 'time' }, _meta: { 'claudecode/toolUseId': use.id } })).result))
-  return answers.map((answer) => answer.content.map((block) => block.text).join(''))
+  return answers.map((answer) => answer.content.map((block) => block.type === 'image' ? saw(block.mimeType, block.data) : block.text).join(''))
 }
 
-async function answer (prompt) {
+async function answer (prompt, pictures = []) {
   const command = prompt.trimStart().startsWith('/')
-  if (config.turns !== undefined) appendFileSync(config.turns, `${JSON.stringify({ pid: process.pid, text: prompt, command })}\n`)
+  if (config.turns !== undefined) appendFileSync(config.turns, `${JSON.stringify({ pid: process.pid, text: prompt, command, ...(pictures.length === 0 ? {} : { pictures }) })}\n`)
   if (command) {
     const name = prompt.trim().split(/\s/)[0]
     const said = slashDisabled ? `${name} isn't available in this environment.` : `Ran the local command ${name}`
@@ -141,9 +147,22 @@ async function answer (prompt) {
     text(second, [`The tools said: ${results.join(' | ')}`])
     return end(second, 'done')
   }
-  const said = `You said: ${prompt}`
+  const said = `You said: ${prompt}${pictures.map((picture) => ` <picture ${picture.mediaType} ${picture.bytes} bytes>`).join('')}`
   text(id, [said])
   end(id, said)
+}
+
+/** The text of a turn and its pictures, or why the service would refuse it: only the blocks the real program takes pass. */
+function readTurn (content) {
+  if (typeof content === 'string') return { prompt: content, pictures: [] }
+  const pictures = []
+  let prompt = ''
+  for (const block of content) {
+    if (block?.type === 'text' && typeof block.text === 'string' && block.text !== '') prompt += block.text
+    else if (block?.type === 'image' && block.source?.type === 'base64' && typeof block.source.media_type === 'string' && typeof block.source.data === 'string') pictures.push({ mediaType: block.source.media_type, bytes: Buffer.from(block.source.data, 'base64').byteLength })
+    else return { refused: 'messages: content blocks must be text with some text in it, or base64 images' }
+  }
+  return { prompt, pictures }
 }
 
 const lines = createInterface({ input: process.stdin })
@@ -152,15 +171,15 @@ lines.on('line', (line) => {
   if (line.trim() === '') return
   chain = chain.then(async () => {
     const parsed = JSON.parse(line)
-    const content = parsed.message.content
-    const prompt = typeof content === 'string' ? content : content.map((block) => block.text ?? '').join('')
+    const turn = readTurn(parsed.message.content)
     if (!initialised) {
       initialised = true
       await connect()
       const missing = allowed.filter((name) => !tools.includes(name.slice('mcp__orivon__'.length)))
       emit({ type: 'system', subtype: 'init', session_id: 'fixture', tools: allowed.filter((name) => !missing.includes(name)), mcp_servers: [{ name: 'orivon', status: config.bridgeFails === true ? 'failed' : 'connected' }], slash_commands: config.slashCommands ?? (slashDisabled ? [] : COMMANDS), skills: config.skills ?? (slashDisabled ? [] : SKILLS), model: flag('--model') ?? 'unknown', permissionMode: flag('--permission-mode'), apiKeySource: config.apiKeySource ?? 'none', claude_code_version: version })
     }
-    await answer(prompt)
+    if (turn.refused !== undefined) return failure(400, turn.refused)
+    await answer(turn.prompt, turn.pictures)
   })
 })
 lines.on('close', () => { if (config.ignoreTerm !== true) process.exit(0) })
