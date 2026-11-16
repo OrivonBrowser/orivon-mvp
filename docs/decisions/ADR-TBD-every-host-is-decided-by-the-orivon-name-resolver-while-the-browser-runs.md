@@ -165,8 +165,8 @@ changes how a host is reached, never which path it takes.
   a server named by a host under a namespace a resolver took is found by the front and never looked up on this computer. Main answers
   the front's sign-in for the host's process alone and for the port its requests are pointed at, so the host holds no secret. The
   host refuses such a name only while no front is on its road, and always a root dot or an empty label. The consequence for the
-  person: with Chromium off in the group a server's name falls under, the chain stops there for the verifier as for a page, and
-  `.eth` and IPFS names stop opening until Chromium is on again or a resolver answers the server's name
+  person: with Orivon (the built-in engine) off in the group a server's name falls under, the chain stops there for the verifier as for a page, and
+  `.eth` and IPFS names stop opening until Orivon is on again or a resolver answers the server's name
   (`test/integrations/e2e-verifier-gateway-by-name.test.ts`).
 - The certificate check, the tab guards, the reach path, the URL fence, the partition stamp and every web-request filter read
   the live table or the per-host decision instead of a fixed list. A filter that listed suffixes when it was registered

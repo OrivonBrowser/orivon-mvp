@@ -2,9 +2,9 @@
 // gateway is a hostname, `gateway.hostnamed.test`, which no DNS knows: only a name resolver for every other name can say where it is. The computer's
 // desktop names a manual proxy, a logging proxy that carries the gateway's name to the fixture server, so a request that left by the computer's setting
 // is in its log, and one that did not is not.
-//   (1) The resolver installed below Chromium (where a resolver for a name the internet answers lands): the gateway's name is Chromium's, the
+//   (1) The resolver installed below Orivon (where a resolver for a name the internet answers lands): the gateway's name is Chromium's, the
 //       host's requests follow the computer's setting for it, the proxy carries it, and a `.eth` page loads.
-//   (2) Moved above Chromium: the gateway's name is decided by the chain. The host's requests go to the name front, which asks the verifier host
+//   (2) Moved above Orivon: the gateway's name is decided by the chain. The host's requests go to the name front, which asks the verifier host
 //       for the name's outcome (an address, the one the resolver gave) and dials it with the name kept; a `.eth` page loads from that gateway, and
 //       so does one named by a DNSLink, read through the DNS-over-HTTPS server at the same name. The computer's proxy hears nothing of the name.
 // A gateway on this computer's own loopback address is no test of this: nothing in the chain decides an address.
@@ -30,13 +30,13 @@ import { gnomeProxy, launchWithoutDesktop, recordLoadFailures, report, startLogg
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
 
-const ENGINE = 'Chromium'
+const ENGINE = 'Orivon'
 const RESOLVER = 'Web2 names'
 const RESOLVER_SITE = 'gateway-resolver.eth'
 const GATEWAY_HOST = 'gateway.hostnamed.test'
 const GATEWAY_URL = `https://${GATEWAY_HOST}/`
 const DNSLINK_DOMAIN = 'docs.hostnamed.test'
-const TITLES = { below: 'page below Chromium', above: 'page above Chromium', named: 'page named by a DNSLink' } as const
+const TITLES = { below: 'page below Orivon', above: 'page above Orivon', named: 'page named by a DNSLink' } as const
 const TEST_TIMEOUT_MS = DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 2 + 600_000
 
 afterAll(async () => {
@@ -69,7 +69,7 @@ const outcomesOf = async (app: ElectronApplication, host: string): Promise<strin
 /** What the application's own network context, which the verifier host's requests use, says carries `url`. */
 const roadOf = async (app: ElectronApplication, url: string): Promise<string> => await app.evaluate(async ({ app: electron }, target) => await electron.resolveProxy(target), url)
 
-it.skipIf(process.platform !== 'linux')('the verifier host reads a gateway and a DNS-over-HTTPS server that are named by a host a resolver for every other name answers: from below Chromium by the computer\'s proxy, from above it by the name front, and the computer hears nothing of the name', async () => {
+it.skipIf(process.platform !== 'linux')('the verifier host reads a gateway and a DNS-over-HTTPS server that are named by a host a resolver for every other name answers: from below Orivon by the computer\'s proxy, from above it by the name front, and the computer hears nothing of the name', async () => {
   await runPhase('verifier-gateway-by-name', async (check) => {
     const scratch = mkdtempSync(join(tmpdir(), 'orivon-gateway-by-name-'))
     const tls = selfSigned(scratch, [GATEWAY_HOST])
@@ -78,7 +78,7 @@ it.skipIf(process.platform !== 'linux')('the verifier host reads a gateway and a
     const rig = await startRig({ resolver, below: sitePage(TITLES.below), above: sitePage(TITLES.above), named: sitePage(TITLES.named) }, {}, {}, tls)
     rig.dnslinks[DNSLINK_DOMAIN] = 'named'
     const gatewayPort = Number(new URL(rig.gateway.url).port)
-    // Until the resolver is above Chromium the gateway's name is Chromium's: the computer's proxy takes it to the fixture server, as a proxy that knows the name would.
+    // Until the resolver is above Orivon the gateway's name is Chromium's: the computer's proxy takes it to the fixture server, as a proxy that knows the name would.
     proxy.tunnelTo(GATEWAY_HOST, gatewayPort)
     let running: ElectronApplication | undefined
     try {
@@ -101,28 +101,28 @@ it.skipIf(process.platform !== 'linux')('the verifier host reads a gateway and a
 
       await install(app, RESOLVER_SITE)
 
-      // (1) Below Chromium.
-      check('the resolver is listed below Chromium in its group', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([ENGINE, RESOLVER]), 30_000))
+      // (1) Below Orivon.
+      check('the resolver is listed below Orivon in its group', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([ENGINE, RESOLVER]), 30_000))
       check('the host\'s requests follow the computer\'s setting for the gateway\'s name', await waitFor(async () => computers.test(await roadOf(app, GATEWAY_URL)), 30_000))
       const below = await visitReporting(app, chrome, 'https://below.eth/', TITLES.below, 60_000)
-      report('below Chromium', { below, road: await roadOf(app, GATEWAY_URL), seen: proxy.seen.slice(-12) })
+      report('below Orivon', { below, road: await roadOf(app, GATEWAY_URL), seen: proxy.seen.slice(-12) })
       check(`a .eth page loads from the gateway the computer's proxy carried (${JSON.stringify(below)})`, below.result === 'page')
       // The tunnel the proxy opened for the install's reads may carry this visit's too, so what counts is that the proxy was asked at all while the name was Chromium's.
       check(`the computer's proxy was asked for the gateway's name (${String(proxied())} times)`, proxied() > 0)
       check('the name front was never asked about the gateway: it is Chromium\'s name', (await outcomesOf(app, GATEWAY_HOST)).length === 0)
 
-      // (2) Above Chromium.
+      // (2) Above Orivon.
       const listing = await openIntegrations(app, chrome, '/type/name-resolution')
       await group(listing).locator('.irow', { hasText: RESOLVER }).locator('.drag-grip').focus()
       await listing.keyboard.press('Alt+ArrowUp')
       await sheet(listing).waitFor({ state: 'visible' })
-      await sheet(listing).getByRole('button', { name: 'Move above Chromium' }).click()
-      check('the resolver moves above Chromium after the confirmation', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([RESOLVER, ENGINE]), 30_000))
+      await sheet(listing).getByRole('button', { name: 'Move above the built-in engine' }).click()
+      check('the resolver moves above Orivon after the confirmation', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([RESOLVER, ENGINE]), 30_000))
       check('the host\'s requests now go to the name front for the gateway\'s name', await waitFor(async () => frontRoad.test(await roadOf(app, GATEWAY_URL)), 30_000))
       const proxiedAbove = proxied()
       const requestsAbove = gatewayRequests().length
       const above = await visitReporting(app, chrome, 'https://above.eth/', TITLES.above, 60_000)
-      report('above Chromium', { above, road: await roadOf(app, GATEWAY_URL), outcomes: await outcomesOf(app, GATEWAY_HOST) })
+      report('above Orivon', { above, road: await roadOf(app, GATEWAY_URL), outcomes: await outcomesOf(app, GATEWAY_HOST) })
       check(`a .eth page loads from the gateway the name front reached (${JSON.stringify(above)})`, above.result === 'page')
       check('the gateway served that page\'s root', gatewayRequests().slice(requestsAbove).some((line) => line.includes(rig.gateway.roots['above']!)))
       check('the verifier host answered the front the address the resolver gave', (await outcomesOf(app, GATEWAY_HOST)).at(-1) === 'address')

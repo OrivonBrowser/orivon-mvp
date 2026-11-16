@@ -126,14 +126,14 @@ describe('the rows of the list across a draw for a change main announced', () =>
 describe('the engine row of a group of name resolvers', () => {
   const NAMES: IntegrationGroup = { ...GROUP, type: 'name-resolution', key: '*', heading: 'Every other name', engineFirst: true }
   const resolver = (id: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow => row(id, order, { type: 'name-resolution', key: '*', builtIn: false, site: 'site.example', ...extra })
-  const chromium = (order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow => row('builtin:chromium', order, { type: 'name-resolution', key: '*', name: 'Chromium', engine: true, ...extra })
+  const chromium = (order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow => row('builtin:chromium', order, { type: 'name-resolution', key: '*', name: 'Orivon', engine: true, ...extra })
   const NAMES_INFO: TypeInfo = { type: 'name-resolution', label: 'Name resolvers', blurb: 'Names.' }
   const drawNames = (rows: IntegrationRow[]): FakeNode[] => draw(new FakeNode('div'), { rows, groups: [NAMES], gaps: [] }, false, typeListView, NAMES_INFO)
 
   it('is drawn as plain text with the tag Built in engine, has a grip like any row, and offers no Details', () => {
     const [first, second] = drawNames([resolver('a', 0), chromium(1)])
     expect(second?.querySelector('.row-name')?.tag).toBe('span')
-    expect(second?.querySelector('.row-name')?.textContent).toBe('Chromium')
+    expect(second?.querySelector('.row-name')?.textContent).toBe('Orivon')
     expect(second?.querySelector('.engine-tag')?.textContent).toBe('Built in engine')
     expect(second?.querySelectorAll('.drag-grip')).toHaveLength(1)
     expect(first?.querySelector('.row-name')?.tag).toBe('a')
@@ -142,7 +142,7 @@ describe('the engine row of a group of name resolvers', () => {
   })
 
   it('has its switch disabled in Every other name while no row above it is on, and enabled once one is', () => {
-    const locked = (rows: IntegrationRow[]): boolean => (drawNames(rows).find((element) => element.querySelector('.row-name')?.textContent === 'Chromium')?.querySelector('.switch')?.kids[0] as { disabled?: boolean } | undefined)?.disabled === true
+    const locked = (rows: IntegrationRow[]): boolean => (drawNames(rows).find((element) => element.querySelector('.row-name')?.textContent === 'Orivon')?.querySelector('.switch')?.kids[0] as { disabled?: boolean } | undefined)?.disabled === true
     expect(locked([chromium(0)])).toBe(true)
     expect(locked([resolver('a', 0, { state: 'off' }), chromium(1)])).toBe(true)
     expect(locked([resolver('a', 0), chromium(1)])).toBe(false)

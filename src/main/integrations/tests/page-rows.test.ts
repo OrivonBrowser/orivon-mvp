@@ -79,7 +79,7 @@ describe('pageList', () => {
       expect(groups.find((group) => group.type === 'name-resolution' && group.key === '.eth')).not.toHaveProperty('pinnedFirst')
       expect(rows.every((row) => row.note === undefined)).toBe(true)
       const lower = stored.map((entry) => entry.id === 'builtin:ens' ? { ...entry, order: 3 } : entry.key === '.eth' ? { ...entry, order: entry.order - 1 } : entry)
-      expect(pageList(lower, MODULES).rows.filter((row) => row.key === '.eth').map((row) => [row.name, row.order])).toEqual([['A', 0], ['B', 1], ['Chromium', 2], ["Orivon's ENS resolver", 3]])
+      expect(pageList(lower, MODULES).rows.filter((row) => row.key === '.eth').map((row) => [row.name, row.order])).toEqual([['A', 0], ['B', 1], ['Orivon', 2], ["Orivon's ENS resolver", 3]])
     })
   })
 
@@ -102,8 +102,8 @@ describe('pageList', () => {
     it('puts the integration above the engine in a group of a namespace DNS does not answer, and below it in one it does', () => {
       const { rows } = pageList(stored, MODULES)
       const order = (key: string): string[] => rows.filter((row) => row.key === key).sort((a, b) => a.order - b.order).map((row) => row.name)
-      expect(order('.orv')).toEqual(['A', 'Chromium'])
-      expect(order('.com')).toEqual(['Chromium', 'COM'])
+      expect(order('.orv')).toEqual(['A', 'Orivon'])
+      expect(order('.com')).toEqual(['Orivon', 'COM'])
     })
   })
 

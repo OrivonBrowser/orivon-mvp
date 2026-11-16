@@ -46,7 +46,7 @@ export interface IntegrationRow {
   readonly type: IntegrationType
   readonly name: string
   readonly builtIn: boolean
-  /** The engine row of a group of name resolvers (Chromium): no Remove, no page of its own, and it wears the tag 'Built in engine'. */
+  /** The engine row of a group of name resolvers (shown as Orivon): no Remove, no page of its own, and it wears the tag 'Built in engine'. */
   readonly engine?: true
   readonly site?: string
   readonly endpoint?: string

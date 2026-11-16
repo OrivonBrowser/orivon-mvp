@@ -99,7 +99,7 @@ describe('an app pinned at an ordinary website\'s origin while a resolver is put
   const own = (): readonly boolean[] => [runsAsWebsite(ORIGIN), couldRunAsWebsite(ORIGIN), hasOwnPartition(ORIGIN), appSessionPartition(ORIGIN) === partitionFor(ORIGIN)]
   afterEach(() => { NAME_ROUTER.setGroups([]) })
 
-  it.each(['*', '.com'])('keeps its own partition, and with it its session and its grants, when %s moves above Chromium, whatever the front decides, and after the decision expires', (key) => {
+  it.each(['*', '.com'])('keeps its own partition, and with it its session and its grants, when %s moves above the built-in engine, whatever the front decides, and after the decision expires', (key) => {
     served.add(ORIGIN)
     expect(own()).toEqual([false, false, true, true])
     above(key)
