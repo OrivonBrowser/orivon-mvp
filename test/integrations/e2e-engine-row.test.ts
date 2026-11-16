@@ -12,7 +12,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS } from '../support
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -48,8 +48,7 @@ async function install (app: ElectronApplication, site: string, count: number): 
   expect(await waitFor(async () => (await installOutcomes(app)).length === count, 90_000)).toBe(true)
 }
 
-const group = (page: Page, heading: string): Locator => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
-const rowOf = (page: Page, heading: string, name: string): Locator => group(page, heading).locator('.irow', { hasText: name })
+const rowOf = rowWhoseNameIs
 
 /** Nudges the row `name` of `heading` one place up or down from its grip, the keys a person without a mouse uses. */
 async function nudge (page: Page, heading: string, name: string, key: 'Alt+ArrowUp' | 'Alt+ArrowDown'): Promise<void> {

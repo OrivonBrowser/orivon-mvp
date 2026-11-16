@@ -23,7 +23,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -304,7 +304,7 @@ describe('a name no resolver answers, above Orivon', () => {
         check(`with Orivon on, a name no DNS has and no resolver answers reads "${NOTHING_HERE}", never a tunnel error (${JSON.stringify(withEngine)})`, withEngine.result === 'page')
 
         const page = await openIntegrations(app, chrome, '/type/name-resolution')
-        const engineRow = group(page).locator('.irow', { hasText: ENGINE })
+        const engineRow = rowWhoseNameIs(page, HEADING, ENGINE)
         check('Orivon\'s switch can be moved once the resolver above it is on', await waitFor(async () => await engineRow.locator('.switch input').isEnabled()))
         await engineRow.locator('.switch').click()
         check('Orivon is then off', await waitFor(async () => await engineRow.evaluate((row) => row.classList.contains('off'))))

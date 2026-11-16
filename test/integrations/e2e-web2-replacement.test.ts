@@ -29,7 +29,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -66,8 +66,7 @@ interface Group {
 const STAR: Group = { label: 'every other name', heading: 'Every other name', namespace: '*', answered: 'www.example-web2.test', lacking: 'www.unknown-web2.test', site: 'web2-star.eth', engineNeeded: true }
 const COM: Group = { label: '.com', heading: 'Names ending .com', namespace: '.com', answered: 'www.web2-fixture.com', lacking: 'www.unknown-web2-fixture.com', site: 'web2-com.eth', engineNeeded: false }
 
-const group = (page: Page, heading: string): Locator => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
-const rowOf = (page: Page, heading: string, name: string): Locator => group(page, heading).locator('.irow', { hasText: name })
+const rowOf = rowWhoseNameIs
 const sheet = (page: Page): Locator => page.locator('.engine-sheet')
 /** What the page says when main refused a change: the red notice above the list. */
 const refusedWith = async (page: Page): Promise<string> => (await page.locator('.banner.error:not(.blocked)').textContent()) ?? ''
