@@ -8,10 +8,10 @@ import { RESERVED_NAMESPACES, isEngineFirstNamespace, isReservedCode, isReserved
 
 describe('the reserved namespaces', () => {
   it('list the special-use names and the address suffix', () => {
-    expect(RESERVED_NAMESPACES).toEqual(['.alt', '.arpa', '.corp', '.example', '.home', '.home.arpa', '.internal', '.intranet', '.invalid', '.lan', '.local', '.localdomain', '.localhost', '.mail', '.onion', '.orivon', '.private', '.test'])
+    expect(RESERVED_NAMESPACES).toEqual(['.alt', '.arpa', '.corp', '.example', '.home', '.home.arpa', '.internal', '.intranet', '.invalid', '.lan', '.local', '.localdomain', '.localhost', '.mail', '.orivon', '.private', '.test'])
   })
 
-  it.each(['.localhost', '.local', '.test', '.example', '.invalid', '.arpa', '.internal', '.onion', '.alt', '.home.arpa', '.orivon'])('reserve %s', (namespace) => {
+  it.each(['.localhost', '.local', '.test', '.example', '.invalid', '.arpa', '.internal', '.alt', '.home.arpa', '.orivon'])('reserve %s', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 
@@ -26,6 +26,11 @@ describe('the reserved namespaces', () => {
 
   it.each(['.uk', '.eu', '.bl', '.mf', '.eh', '.bq', '.aa', '.qm', '.qz', '.xk', '.xa', '.zz', '.BL', '.Uk'])('reserve %s, a two-letter label ISO 3166-1 assigns or reserves, whether or not ICANN delegates it yet', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(true)
+  })
+
+  it('leaves .onion to a resolver, which the public suffix list reads as a delegated domain: its row is installed below the engine row', () => {
+    expect(isReservedNamespace('.onion')).toBe(false)
+    expect(isEngineFirstNamespace('.onion')).toBe(true)
   })
 
   it.each(['.ox', '.OX', '.zy', '.vx', '.ww'])('leave %s, a two-letter label no country has, to a resolver', (namespace) => {
