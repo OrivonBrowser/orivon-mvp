@@ -26,6 +26,9 @@ export const INSPECT_LIMITS = {
   /** The page is cut past this many CSS pixels on a side and this many in all when the whole page is asked for. */
   fullPageSide: 4096,
   fullPageArea: 8_000_000,
+  /** A folder handed in as a CAR: the most bytes (what one chunk of an import holds) and blocks it may have. */
+  carBytes: 983_040,
+  carBlocks: 4096,
   /** The time an inspection takes at most, whatever the call has left: load, wait and picture together. */
   totalMs: 24_000,
   /** What is left of the call's time for the answer to travel in. */
@@ -95,7 +98,6 @@ export interface InspectedError { readonly message: string, readonly source: str
 export interface InspectedConsole { readonly level: 'warning' | 'error', readonly message: string, readonly source: string, readonly line: number }
 export interface InspectedLoad { readonly path: string, readonly reason: string }
 
-/** What `previewInspect` answers. The picture is absent when none could be made. */
 /** The picture of the page as it goes in the answer. */
 export interface InspectedPicture {
   readonly bytes: Uint8Array
@@ -105,6 +107,7 @@ export interface InspectedPicture {
   readonly cut: boolean
 }
 
+/** What `previewInspect` and `previewInspectFolder` answer. The picture is absent when none could be made. */
 export interface InspectionResult {
   readonly status: InspectionStatus
   readonly title: string

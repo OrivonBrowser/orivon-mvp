@@ -1,6 +1,7 @@
 // What a preview's address answers. A request is for one file of the content the preview shows, read from the space of the site that
-// asked for the preview and from nowhere else; a request for any other address, host or method gets a page that says so. Pure over
-// the two things a preview needs from the browser (read a file, ask whether the content is still kept), so every refusal is a unit test.
+// asked for the preview (or, for an inspection of a folder handed in, from that folder's blocks in memory) and from nowhere else; a
+// request for any other address, host or method gets a page that says so. Pure over the two things a preview needs from the browser
+// (read a file, ask whether the content is still kept), so every refusal is a unit test.
 
 import { contentTypeFor } from '../../loader/serve/content-type.js'
 import type { CodeFailure } from '../../protocols/verifier-host/protocol.js'
