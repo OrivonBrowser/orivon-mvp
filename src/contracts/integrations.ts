@@ -62,6 +62,8 @@ export const INTEGRATION_LIMITS = {
   nameLength: 60,
   /** Codes in `Manifest.standards`. */
   standards: 16,
+  /** Top-level domains in `TunnelIntegration.names`. */
+  tunnelNames: 16,
   /** Entries in `Manifest.widgets`. */
   widgets: 8
 } as const
@@ -205,6 +207,19 @@ export interface NetworkNodeIntegration extends IntegrationBase {
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
+  /**
+   * The top-level domains whose names this tunnel resolves itself, each a dot and one label (`.mesh`), at most
+   * `INTEGRATION_LIMITS.tunnelNames`. The browser hands a name under one of them to this tunnel unresolved, never looks it up and
+   * sends it by no other route. A domain the internet's root zone holds, one Orivon or the network keeps for itself, a country's
+   * two-letter code and one an installed name resolver answers cannot be declared: the install is refused.
+   */
+  readonly names?: readonly string[]
+  /**
+   * `true` when the tunnel authenticates and encrypts every connection to a name under `names` from end to end, so the browser
+   * opens such a name typed bare over http and does not upgrade it to https. Only meaningful with `names`: the install refuses it
+   * alone.
+   */
+  readonly endToEnd?: true
 }
 
 /**
