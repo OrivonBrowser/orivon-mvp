@@ -17,6 +17,10 @@ export const CHECK_FUNCTION = 'previewInspectFolder'
 /** The functions of the code that the tool replaces: with the tool made, the model has one way to look at a site, so neither is offered as a tool of its own. */
 export const CHECKED_FUNCTIONS: readonly string[] = ['previewInspect', CHECK_FUNCTION]
 
+/** What the browser takes of a folder besides its bytes: the blocks of its CAR, which the code's definition states in words and not as a bound, and the levels of folders. */
+const INSPECTED_BLOCKS = 4096
+const INSPECTED_LEVELS = 64
+
 const CHECK_WORDS: FolderWords = { to: 'check', done: 'checked', unit: 'check', article: 'a check', hint: ' Make the built folder smaller.' }
 
 /** The most lines of each kind the report lists, the characters kept of each line, and the characters of the page's own words it quotes. */
@@ -102,7 +106,7 @@ const STATUS_WORDS: Readonly<Record<string, string>> = {
 }
 
 const NO_NETWORK = 'The check has no network, so a request for an address outside the folder is always turned away: that is a limit of the check, not necessarily a bug of the site. A file the folder lacks is a bug.'
-const LIMITS_OF_THE_CHECK = 'This check only shows the page as it loads: it cannot click, type or scroll, and it cannot see anything that needs the network.'
+const LIMITS_OF_THE_CHECK = 'This check only shows the page as it loads: it cannot click, type or scroll, it cannot show a dialog (a call to alert, confirm or prompt is ignored and only shows in the console), and it cannot see anything that needs the network.'
 
 const pictureOf = (value: Record<string, unknown>): { readonly bytes: Uint8Array, readonly mediaType: 'image/png' | 'image/jpeg', readonly width: number, readonly height: number, readonly cut: boolean } | null => {
   const { screenshot, mediaType } = value
@@ -167,7 +171,7 @@ function reportOf (answer: unknown, folder: string, page: string | undefined): L
 export function checkSiteTool (handle: CodeHandle, module: StandardModule, deps: CheckSiteDeps): AgentTool<any> | null {
   const bounds = boundsOf(module)
   if (bounds === null || typeof handle[CHECK_FUNCTION] !== 'function') return null
-  const limits: FolderLimits = { files: deps.limits?.files ?? MAX_WORKSPACE_FILES, carBytes: deps.limits?.carBytes ?? bounds.carBytes }
+  const limits: FolderLimits = { files: deps.limits?.files ?? MAX_WORKSPACE_FILES, carBytes: deps.limits?.carBytes ?? bounds.carBytes, blocks: deps.limits?.blocks ?? INSPECTED_BLOCKS }
 
   const maxPath = bounds.pathChars
   async function look (params: Record<string, unknown>, signal: AbortSignal | undefined): Promise<Ended | { readonly looked: Looked }> {
@@ -187,7 +191,7 @@ export function checkSiteTool (handle: CodeHandle, module: StandardModule, deps:
       const refusal = refusalOf(error)
       deps.counted(module.code, refusal.outcome)
       const code = isRecord(error) && typeof error['code'] === 'string' ? error['code'] : ''
-      const words = code === 'invalid' ? 'The browser did not take the folder, or an option of the check, as it was sent.' : refusal.words
+      const words = code === 'invalid' ? `The browser did not take the folder as one it can run, or did not take an option of the check as it was sent. It takes one folder of at most ${sizeWords(limits.carBytes)}, ${plural(INSPECTED_BLOCKS, 'block')} and ${plural(INSPECTED_LEVELS, 'level')} of folders.${CHECK_WORDS.hint}` : refusal.words
       return failed(`Nothing was checked. ${words}`, `not checked: ${refusal.card}`, refusal.declined === true)
     }
     const looked = reportOf(answer, made.folder, page)

@@ -35,7 +35,7 @@ function node (answer: (call: Recorded) => unknown = () => LOOKED): { readonly h
   return { handle: { ...handle, code: 'IPFS_0_2' } as unknown as CodeHandle, calls }
 }
 
-async function looking (store: FolderSource, handle: CodeHandle, args: Record<string, unknown> = {}, options: { signal?: AbortSignal, counted?: (outcome: CallOutcome) => void, limits?: { files?: number, carBytes?: number } } = {}): Promise<Looked> {
+async function looking (store: FolderSource, handle: CodeHandle, args: Record<string, unknown> = {}, options: { signal?: AbortSignal, counted?: (outcome: CallOutcome) => void, limits?: { files?: number, carBytes?: number, blocks?: number } } = {}): Promise<Looked> {
   const tool = checkSiteTool(handle, ipfsModule(), { files: store, counted: (_code, outcome) => { options.counted?.(outcome) }, ...(options.limits === undefined ? {} : { limits: options.limits }) })
   if (tool === null) throw new Error('no tool')
   const valid = validateToolArguments(tool, { type: 'toolCall', id: 'c1', name: CHECK_SITE_TOOL, arguments: args as never })
@@ -132,6 +132,7 @@ describe('the tool that looks at a site of the workspace', () => {
       expect(looked.text).toContain('Tomatoes in May, beans in June.')
       expect(looked.text).toContain('Picture: 1280 by 800 pixels, PNG, 1 KiB.')
       expect(looked.text).toContain('it cannot click, type or scroll')
+      expect(looked.text).toContain('it cannot show a dialog (a call to alert, confirm or prompt is ignored and only shows in the console)')
       expect(looked.pictures).toEqual([{ data: Buffer.from(PICTURE).toString('base64'), mimeType: 'image/png' }])
       expect(looked.card).toBe('checked: loaded, no problems')
       expect(counted).toEqual(['ok'])
@@ -238,6 +239,10 @@ describe('the tool that looks at a site of the workspace', () => {
       // The files fit the bound and the CAR made of them does not.
       const car = await looking(await workspace(inFolder('garden/dist', { 'index.html': 'y'.repeat(900) })), handle, {}, { limits: { carBytes: 1000 } })
       expect(car.text).toMatch(/^"garden\/dist" comes to \d+ bytes as one check, more than the 1000 bytes a check takes\. Nothing was checked\. Make the built folder smaller\.$/)
+      const blocks = await looking(await workspace(inFolder('garden/dist', SITE)), handle, {}, { limits: { blocks: 3 } })
+      expect(blocks.isError).toBe(true)
+      expect(blocks.text).toMatch(/^"garden\/dist" comes to \d+ blocks as one check, more than the 3 a check takes\. Nothing was checked\. Make the built folder smaller\.$/)
+      expect(blocks.card).toBe('not checked: too many blocks')
       const files = await looking(await workspace(inFolder('garden/dist', SITE)), handle, {}, { limits: { files: 2 } })
       expect(files.text).toContain('holds 3 files, and a folder is checked with at most 2 files. Nothing was checked.')
       expect(calls).toEqual([])
@@ -285,7 +290,7 @@ describe('the tool that looks at a site of the workspace', () => {
 
   describe('what the browser refuses', () => {
     const cases: ReadonlyArray<readonly [string, string, string, CallOutcome]> = [
-      ['invalid', 'The browser did not take the folder, or an option of the check, as it was sent.', 'not checked: failed: not valid for this code', 'failed'],
+      ['invalid', 'The browser did not take the folder as one it can run, or did not take an option of the check as it was sent. It takes one folder of at most 983040 bytes, 4096 blocks and 64 levels of folders. Make the built folder smaller.', 'not checked: failed: not valid for this code', 'failed'],
       ['limit', 'a limit was reached', 'not checked: failed: a limit was reached', 'failed'],
       ['timeout', 'it took too long', 'not checked: failed: took too long', 'failed'],
       ['unavailable', 'nothing could answer it just now', 'not checked: failed: nothing could answer', 'failed'],

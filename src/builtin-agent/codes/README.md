@@ -124,13 +124,13 @@ any other call of it, and the node's answer is held to what was sent (the bytes 
 **`check_site` looks at a site without keeping it, so the person is asked nothing, and the picture goes to the model only if the model can read one.** A
 look that kept the folder first would be three calls that write, each its own sheet, every time the model looked again after a fix; so the tool
 hands the CAR it made to `previewInspectFolder`, which takes the folder inline, runs it with no network in a view that is never shown, and keeps,
-pins and writes nothing. Its bound on the CAR is read from the code's own definition, and a folder past it is refused in words that give its size and
-the bound and say to make the built folder smaller, never by falling back to keeping it. The tool is offered only beside that function, and in
+pins and writes nothing. Its bound on the CAR's bytes is read from the code's own definition, and its bound on the CAR's blocks is the one the browser applies; a folder past either is refused before any call, in
+words that give its size and the bound and say to make the built folder smaller, never by falling back to keeping it. An answer of `invalid` for a folder the page built names those bounds too. The tool is offered only beside that function, and in
 its place the model is not given the code's own `previewInspect` and `previewInspectFolder`: one way to look at a site, whose picture reaches the model
 as a picture and not as the count of the bytes it is made of. The model reads a short report: what the page threw, the console's warnings and errors and
 the loads that failed or were turned away (each list bounded, each line cut, and a count of what was left out), the title, an excerpt of the visible text, the
-size of the picture, and a closing sentence that the check shows the page as it loads and cannot click, type or scroll or see anything that needs the
-network. A load turned away because the view has no network is said to be a limit of the check, so the model does not chase it, and a file the folder lacks is
+size of the picture, and a closing sentence that the check shows the page as it loads and cannot click, type or scroll, show a dialog (a call to `alert`, `confirm`
+or `prompt` is ignored and only shows in the console) or see anything that needs the network. A load turned away because the view has no network is said to be a limit of the check, so the model does not chase it, and a file the folder lacks is
 said to be a bug. The report and the picture are data the page produced, so the loop wraps them like any other result. The picture is passed on only when it
 is a PNG or JPEG of at most the bound the code states; anything else is left out and the report says so. The card is one line, `checked: loaded, 2 errors, 1
 console error`, or `checked: loaded, no problems`; the Record and the stored task keep that line and never a byte of the picture.

@@ -16,6 +16,8 @@ export interface FolderLimits {
   readonly files: number
   /** Bytes of the CAR the folder makes. */
   readonly carBytes: number
+  /** Blocks of the CAR, for a tool whose browser counts them; none for one that does not. */
+  readonly blocks?: number
 }
 
 /** How a call ended, before it is turned into the result the loop reads. */
@@ -110,5 +112,6 @@ export async function carOfWorkspaceFolder (source: FolderSource, given: unknown
   if (texts.some((each) => each.text === undefined)) return failed(`A file of the folder changed while it was read. Nothing was ${words.done}; try again.`, `not ${words.done}: the folder changed`)
   const made = await carOfFolder(texts.map(({ file, text }) => ({ path: file.path.slice(folder.length + 1), bytes: new TextEncoder().encode(text) })))
   if (made.car.length > limits.carBytes) return failed(`"${folder}" comes to ${plural(made.car.length, 'byte')} as one ${words.unit}, more than the ${sizeWords(limits.carBytes)} ${words.article} takes. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too large`)
+  if (limits.blocks !== undefined && made.blocks > limits.blocks) return failed(`"${folder}" comes to ${plural(made.blocks, 'block')} as one ${words.unit}, more than the ${String(limits.blocks)} ${words.article} takes. Nothing was ${words.done}.${words.hint}`, `not ${words.done}: too many blocks`)
   return { folder, files: inside.length, bytes, cid: made.cid, car: made.car }
 }
