@@ -5,6 +5,7 @@
 import type { SchemeClaim } from '../../protocols/scheme-claims.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
+import { foundDomains } from '../route/found-domains-subsystem.js'
 import { hostRoadCarried, onHostRoad } from '../route/host-road.js'
 import type { NamePaths, ToHost } from '../../protocols/verifier-host/protocol.js'
 import { followNamePaths, namePathsOf } from './name-paths.js'
@@ -16,8 +17,8 @@ export interface AddressFeeds {
   readonly protocolSchemes: () => readonly SchemeClaim[]
   readonly namePaths: () => NamePaths
   readonly requestsCarried: () => boolean
-  /** Reads the domains found for a proxy from `found` from now on: in the config of a host that starts, and in a message to the host at each change of it. The record opens after this module is loaded, so it is given here. Returns how to stop. */
-  readonly followFound: (found: FoundSource) => () => void
+  /** Reads the domains found for a proxy from `found` from now on, the browser's record when none is given: in the config of a host that starts, and in a message to the host at each change of it. The record opens after this module is loaded, so this is called once it has. Returns how to stop; nothing to stop when there is no record. */
+  readonly followFound: (found?: FoundSource) => () => void
 }
 
 /** Starts telling the running host at every change of the address table's scheme claims, of the name router, of the domains found for a proxy and of the road of its requests. `send` says nothing when no host runs. */
@@ -33,7 +34,8 @@ export function followAddressFeeds (send: (message: ToHost) => void): AddressFee
     protocolSchemes: () => schemes.entries(),
     namePaths: () => namePathsOf(NAME_ROUTER, found),
     requestsCarried: hostRoadCarried,
-    followFound: (source) => {
+    followFound: (source = foundDomains()) => {
+      if (source === undefined) return () => {}
       record = source
       const stop = source.onChange(() => { for (const listener of [...heard]) listener() })
       return () => {

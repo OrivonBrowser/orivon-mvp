@@ -59,4 +59,10 @@ describe('the domains found for a proxy, as the host is told', () => {
     expect(found.listening()).toBe(false)
     expect(feeds.namePaths().found).toEqual([])
   })
+
+  it('has nothing to follow, and nothing to stop, when the browser has no record yet', () => {
+    const feeds = followAddressFeeds(() => {})
+    expect(feeds.followFound()()).toBeUndefined()
+    expect(feeds.namePaths().found).toEqual([])
+  })
 })

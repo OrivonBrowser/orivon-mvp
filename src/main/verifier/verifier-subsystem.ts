@@ -70,7 +70,6 @@ import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-
 import { installIpfsNodeKey } from './ipfs-node-key-launch.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
-import { foundDomains } from '../route/found-domains-subsystem.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node-subsystem.js'
 import { forgetEvents } from './forget-events.js'
 import { forgetStats } from './forgotten-stats.js'
@@ -373,9 +372,7 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
-    // The host never looks a name up under a domain found for a proxy; the record opens before this subsystem, and a host starts only after this.
-    const found = foundDomains()
-    if (found !== undefined) followFound(found)
+    followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions, guardsWorkerScripts, { take: takeUncheckedAnswer, restore: noteUncheckedAnswer })

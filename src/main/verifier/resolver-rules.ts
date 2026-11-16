@@ -11,16 +11,10 @@
 // clause anywhere on the command line beats every `MAP`, whatever the order,
 // so a command line that excludes `.localhost` names switches this off.
 //
-// The last clauses refuse every name under a domain found for a proxy when the
-// browser starts (`../route/found-domains-store.ts`): a name Chromium would
-// resolve itself goes to no resolver, whichever session, process or code path
-// asks. This is a second line: the proxy's own tab reaches such a name through
-// Orivon's front, which Chromium never resolves for, and every other session is
-// stopped before it asks (`../route/found-domain-fence.ts`). A request that goes
-// through a proxy is not resolved here at all, so a name sent on to the person's
-// own SOCKS5 tunnel is unaffected. They come after the rules already given, so a
-// test run's own mapping of such a name to a local server wins. A domain found
-// after the start has none until the next one.
+// The last clauses refuse every name under a domain found for a proxy when the browser starts (`../route/found-domains-store.ts`): a name Chromium would resolve
+// itself goes to no resolver. A second line: the proxy's own tab reaches such a name through Orivon's front, which Chromium never resolves for, and every other
+// session is stopped before it asks (`../route/found-domain-fence.ts`). A request through a proxy is not resolved here at all. The clauses come after the rules
+// already given, so a test run's own mapping wins. A domain found after the start has none until the next one.
 //
 // No name a protocol or an installed resolver serves is mapped here: those
 // reach the verifier through a front (`../route/`), decided by the name router
