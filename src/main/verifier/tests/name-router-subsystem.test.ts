@@ -10,7 +10,7 @@ import { answeredByVerifierNow, servedByVerifier } from '../../../loader/fetch/v
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
 import type { ClaimSource } from '../claim-source.js'
-import { foundDomains, foundDomainsSubsystem } from '../../route/found-domains-subsystem.js'
+import { foundDomains, foundDomainsSubsystem, isFoundHost } from '../../route/found-domains-subsystem.js'
 import { nameRouterSubsystem } from '../name-router-subsystem.js'
 import type { NameRouterSource } from '../name-router-feed.js'
 
@@ -95,6 +95,17 @@ describe('the name router and the domains found for a proxy', () => {
     expect(NAME_ROUTER.pathOf('shop.tunnelled')).toBe('integration')
     foundDomains()?.forget('.tunnelled')
     expect(NAME_ROUTER.integrationDomains()).toEqual(['eth', 'orivon'])
+  })
+
+  it('tells the address bar, the https upgrade and a report which hosts are under a found domain, switched on or off, and none before the record opens or after it goes', async () => {
+    expect(isFoundHost('shop.tunnelled')).toBe(false)
+    await start([record])
+    for (const host of ['shop.tunnelled', 'SHOP.Tunnelled.', 'a.b.tunnelled']) expect(isFoundHost(host), host).toBe(true)
+    for (const host of ['tunnelled', 'shop.example.com', '127.0.0.1', '[::1]', 'tunnelled.example.com']) expect(isFoundHost(host), host).toBe(false)
+    foundDomains()?.setState('.tunnelled', 'off')
+    expect(isFoundHost('shop.tunnelled')).toBe(true)
+    foundDomains()?.forget('.tunnelled')
+    expect(isFoundHost('shop.tunnelled')).toBe(false)
   })
 
   it('keeps no record on disk in a private session, whatever the profile holds', async () => {

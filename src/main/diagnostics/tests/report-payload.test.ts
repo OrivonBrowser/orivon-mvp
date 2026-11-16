@@ -87,12 +87,12 @@ describe('buildPayload', () => {
       const payload = buildPayload(sources({ log: [
         '2026-11-10T23:46:51.000Z WARN [verifier] refused a service worker script the shell did not serve: https://app.example/sw.js?id=9',
         '2026-11-10T23:46:52.000Z LOG [loader] ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/notes?x=1 opened from /home/ann/x',
-        '2026-11-10T23:46:53.000Z LOG [orivon] http://exampleonionaddressexampleonionaddressexampleonionaddre.onion/forum and file:///home/ann/Documents/tax.html'
-      ] }))
+        '2026-11-10T23:46:53.000Z LOG [orivon] http://exampleaddressexampleaddressexampleaddressexampl.a-found-domain-longer-than-any-kind-of-site/forum and file:///home/ann/Documents/tax.html'
+      ], isFoundHost: (host) => host.endsWith('.a-found-domain-longer-than-any-kind-of-site') }))
       expect(payload.log).toEqual([
         '2026-11-10T23:46:51.000Z WARN [verifier] refused a service worker script the shell did not serve: https://••••.example/••••',
         '2026-11-10T23:46:52.000Z LOG [loader] ipfs://••••/•••• opened from ~/x',
-        '2026-11-10T23:46:53.000Z LOG [orivon] http://••••.onion/•••• and file:///••••'
+        '2026-11-10T23:46:53.000Z LOG [orivon] http://••••.a-found-domain-longer-than-any-kind-of-site/•••• and file:///••••'
       ])
     })
 

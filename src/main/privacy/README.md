@@ -23,7 +23,7 @@ page may ask about it. The site-info popover uses the first two through
 **What it depends on.** `electron` (types: the sessions cleared; the installer and the runner use it directly);
 [`../sessions/`](../sessions/) (the web-request owner and the site-asker registry, and `network-service-runner.ts`, to which `install-privacy-net.ts` registers secure DNS so a restarted network service is given it again), [`../overlays/`](../overlays/)
 (`tab-slots.ts`, the overlay types), [`../../protocols/`](../../protocols/) (which names the verifier routes) and [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts)
-(this run's developer names);
+(this run's developer names); [`../route/found-domains-subsystem.ts`](../route/found-domains-subsystem.ts) (`isFoundHost`, whether a host is under a domain found for a proxy: such a name is never upgraded to https);
 [`../history/`](../history/) and [`../zoom/`](../zoom/) (what is forgotten through them);
 [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`local-files-domain.ts` names a file by its hash);
 [`../../broker/errors.ts`](../../broker/errors.ts) and the `Resolver` type of [`../../broker/policy/connect.ts`](../../broker/policy/connect.ts) (`chromium-resolver.ts`);
@@ -103,7 +103,7 @@ depends on it, and the answer comes with those rules.
 
 **HTTPS-only upgrades main-frame navigations only.** Mixed content is Chromium's own rule. What is left alone:
 loopback, private and link-local addresses, single-label names and a network's own suffixes (`.local`, `.localdomain`, `.lan`,
-`.internal`, `.home.arpa`, and the never-delegated `.home`, `.corp`, `.intranet`, `.private`, the list the reserved names and the check that a server could be on the internet read as well), `.localhost`, `.onion` names (an onion service serves plain http and Tor encrypts the connection end to end), the
+`.internal`, `.home.arpa`, and the never-delegated `.home`, `.corp`, `.intranet`, `.private`, the list the reserved names and the check that a server could be on the internet read as well), `.localhost`, names under a domain found for a proxy (no public certificate can cover a name outside the root zone), the
 names a protocol routes to the verifier (which includes the developer `.eth` names), a named host with an explicit
 port (port 443 is usually another service there), and a host the person chose to continue to, until Orivon exits.
 An IP address is upgraded with its own port. A load of the
