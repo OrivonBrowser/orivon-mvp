@@ -105,6 +105,24 @@ describe('the list of Nodes', () => {
     expect(root.querySelectorAll('.irow')).toHaveLength(4)
   })
 
+  it('puts a kind\'s heading in the first group of the kind, over that group\'s own heading, and no other group has one', () => {
+    const sections = draw(SNAPSHOT).querySelectorAll('.group')
+    expect(sections.map((section) => section.querySelectorAll('.group-head').map((head) => head.textContent))).toEqual([
+      ['Price nodes', 'Bitcoin price · BTC_PRICE_0_1'],
+      ['Network nodes', 'IPFS · IPFS_0_1'],
+      ['Chain nodes', 'Ethereum network · ETH_NET_0_1'],
+      ['Other nodes', 'MYCOIN_0_1@x.eth']
+    ])
+    const [price, network, chain, other] = SNAPSHOT.groups as [IntegrationGroup, IntegrationGroup, IntegrationGroup, IntegrationGroup]
+    const twoOfAKind: Snapshot = { ...SNAPSHOT, groups: [price, network, group('SWARM_0_1', { nodeKind: 'network', heading: 'Swarm · SWARM_0_1' }), chain, other] }
+    expect(draw(twoOfAKind).querySelectorAll('.group-head').map((head) => head.textContent)).toEqual([
+      'Price nodes', 'Bitcoin price · BTC_PRICE_0_1',
+      'Network nodes', 'IPFS · IPFS_0_1', 'Swarm · SWARM_0_1',
+      'Chain nodes', 'Ethereum network · ETH_NET_0_1',
+      'Other nodes', 'MYCOIN_0_1@x.eth'
+    ])
+  })
+
   it('draws no heading for a kind none of the groups has', () => {
     const shown: Snapshot = { ...SNAPSHOT, groups: SNAPSHOT.groups.filter((each) => each.nodeKind === 'network' || each.nodeKind === 'other') }
     expect(draw(shown).querySelectorAll('.group-head').map((head) => head.textContent)).toEqual(['Network nodes', 'IPFS · IPFS_0_1', 'Other nodes', 'MYCOIN_0_1@x.eth'])
