@@ -65,6 +65,7 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
 
       const page = await openIntegrations(running, findChrome(running), '/')
       const listed = await request(page, { type: 'packages' }) as Listed
+      const listedJson = JSON.stringify(listed)
       const shelf = listed.packages.filter((card) => card.origin === ORIGIN_A)
       check(`the packages request lists one card for the site, named by its manifest (${JSON.stringify(shelf)})`, shelf.length === 1 && shelf[0]?.name === PACKAGE_NAME && shelf[0].title === 'Shelf' && !shelf[0].builtIn)
       const members = shelf[0]?.members ?? []
@@ -85,7 +86,7 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
       check(`the words name the site that holds the name (${words})`, words.includes(ORIGIN_A) && words.includes(PACKAGE_NAME))
       check('nothing of the refused site was written and no question was asked about it', rowIds(userData).length === 2 && rowIds(userData).every((id) => id.startsWith(`${ORIGIN_A}#`)))
       const after = await request(page, { type: 'packages' }) as Listed
-      check('the shelf is as it was', after.packages.filter((card) => card.origin !== undefined).length === 1)
+      check(`the shelf is as it was (${after.packages.map((card) => `${card.name}@${card.origin ?? '-'}`).join(', ')})`, JSON.stringify(after) === listedJson)
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)
