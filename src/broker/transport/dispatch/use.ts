@@ -69,9 +69,16 @@ const named = (text: string): string => clipped(text, LOGGED_NAME)
 const askedOf = (params: UseCallParams): string => `${named(params.code)}.${named(params.fn)}`
 
 /**
- * Runs one `use.request`, `use.call` or `use.stream` of a page. When it fails, main's log gets one line naming the origin, the method, what was asked
- * and the error, so a report of a call that failed can say which one and why; nothing the page passed beyond the names, and no result. A failure of a
- * request the page withdrew or ran out of time on (`ends`) is not written, and the error goes on unchanged.
+ * Who a log line names as the asker: one of Orivon's own callers by its name, and every other origin as `site`. The origin of a page is a site the
+ * person visited, which a report names to nobody, and the report's address pass keeps a loopback address and its port whole, so a line that carried
+ * the origin would name a site on this computer.
+ */
+const askerOf = (origin: string): string => principalKind(origin) === 'internal' ? origin : 'site'
+
+/**
+ * Runs one `use.request`, `use.call` or `use.stream` of a page. When it fails, main's log gets one line naming who asked (`askerOf`), the method, what
+ * was asked and the error, so a report of a call that failed can say which one and why; nothing the page passed beyond the names, no address and no
+ * result. A failure of a request the page withdrew or ran out of time on (`ends`) is not written, and the error goes on unchanged.
  */
 async function logged<T> (origin: string, method: UseControlMethod, asked: string, ends: ReadonlyArray<AbortSignal | undefined>, work: () => Promise<T>): Promise<T> {
   try {
@@ -80,7 +87,7 @@ async function logged<T> (origin: string, method: UseControlMethod, asked: strin
     if (!ends.some((signal) => signal?.aborted === true)) {
       const code = isOrivonErrorLike(error) ? error.code : 'internal'
       const message = error instanceof Error ? error.message.replace(/[\p{Cc}\s]+/gu, ' ') : 'not an error'
-      console.error(`[use] ${origin} ${method} ${asked} failed: ${code}: ${clipped(message, LOGGED_MESSAGE)}`)
+      console.error(`[use] ${askerOf(origin)} ${method} ${asked} failed: ${code}: ${clipped(message, LOGGED_MESSAGE)}`)
     }
     throw error
   }

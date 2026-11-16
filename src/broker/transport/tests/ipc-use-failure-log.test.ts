@@ -1,6 +1,6 @@
-// A use.request, use.call or use.stream that fails leaves one line in main's log: the origin, the method, what was asked and how it failed, so a
-// report of a call that fails can say which one. The line never carries an argument or a result, a call that only the page withdrew is not
-// written, and what the page receives is the error itself.
+// A use.request, use.call or use.stream that fails leaves one line in main's log: who asked (`site`, or the name of one of Orivon's own callers),
+// the method, what was asked and how it failed, so a report of a call that fails can say which one. The line never carries an argument, a result or
+// the address of a site, a call that only the page withdrew is not written, and what the page receives is the error itself.
 
 import { format } from 'node:util'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -37,23 +37,25 @@ function lookupModule (): StandardModule {
   return module as StandardModule
 }
 
-function world (router: UseRouter, options: { granted?: boolean, ask?: UseCtx['askCodeGrant'] } = {}) {
+function world (router: UseRouter, options: { granted?: boolean, ask?: UseCtx['askCodeGrant'], origin?: string } = {}) {
   const real = createUseCapability({
     ledger: new CodeGrantLedger({ now: Date.now }),
     standards: createStandardRegistry([lookupModule()]),
     now: Date.now,
     canonical: (origin) => origin
   })
-  if (options.granted !== false) real.grant(APP, real.plan(APP, [NET]), answer)
+  const asker = options.origin ?? APP
+  if (options.granted !== false) real.grant(asker, real.plan(asker, [NET]), answer)
   const ctx: UseCtx = { standards: { useRouter: router }, ...(options.ask === undefined ? {} : { askCodeGrant: options.ask }) }
   return { ctx, broker: stubBroker([], { use: real }) }
 }
 
 /** What the page receives: the error `dispatchUse` threw, or the answer it returned. */
-async function outcome (w: ReturnType<typeof world>, method: UseControlMethod, payload: unknown, ends: { abandoned?: AbortSignal, cancelled?: AbortSignal } = {}): Promise<unknown> {
+async function outcome (w: ReturnType<typeof world>, method: UseControlMethod, payload: unknown, ends: { abandoned?: AbortSignal, cancelled?: AbortSignal, origin?: string } = {}): Promise<unknown> {
   const signal = ends.abandoned ?? new AbortController().signal
+  const asker = ends.origin ?? APP
   try {
-    return await dispatchUse(w.broker, APP, method, 'req-1', payload, w.ctx, frameFor(APP), undefined, signal, ends.cancelled)
+    return await dispatchUse(w.broker, asker, method, 'req-1', payload, w.ctx, frameFor(asker), undefined, signal, ends.cancelled)
   } catch (error) {
     return error
   }
@@ -67,12 +69,12 @@ const waiting: UseRouter = {
 }
 
 describe('a failed use.call', () => {
-  it('writes one line with the origin, the code and function, the error code and its message, and throws the error itself', async () => {
+  it('writes one line with who asked, the code and function, the error code and its message, and throws the error itself', async () => {
     const failure = fail('unavailable', refusal)
     const w = world({ hasProvider: () => true, call: async () => { throw failure } })
 
     expect(await outcome(w, 'use.call', lookup)).toBe(failure)
-    expect(lines()).toEqual([`[use] ${APP} use.call ${NET}.lookup failed: unavailable: ${refusal}`])
+    expect(lines()).toEqual([`[use] site use.call ${NET}.lookup failed: unavailable: ${refusal}`])
   })
 
   it('never writes an argument the page passed', async () => {
@@ -84,7 +86,7 @@ describe('a failed use.call', () => {
   it('names an error the broker did not make as internal', async () => {
     const w = world({ hasProvider: () => true, call: async () => { throw new Error('socket hang up') } })
     await outcome(w, 'use.call', lookup)
-    expect(lines()).toEqual([`[use] ${APP} use.call ${NET}.lookup failed: internal: socket hang up`])
+    expect(lines()).toEqual([`[use] site use.call ${NET}.lookup failed: internal: socket hang up`])
   })
 
   it('cuts a long message to one line of about 300 characters', async () => {
@@ -125,13 +127,57 @@ describe('a failed use.call', () => {
   })
 })
 
+describe('a failed call names no site', () => {
+  /** A site of the internet, a site on this computer, which the report's address pass keeps whole, and a document opened from this computer. */
+  const sites = ['https://example.org', 'http://127.0.0.1:41234', 'file:///home/person/notes/page.html']
+
+  it.each(sites)('says site, and holds no part of the address, for a call from %s', async (origin) => {
+    const w = world(refusing, { origin })
+    await outcome(w, 'use.call', lookup, { origin })
+
+    expect(lines()).toEqual([`[use] site use.call ${NET}.lookup failed: unavailable: ${refusal}`])
+    const parts = origin.replace(/^[a-z]+:\/\//, '').split(/[/:]/).filter((part) => part !== '')
+    for (const part of parts) expect(lines().join('\n')).not.toContain(part)
+  })
+
+  it.each(['use.call', 'use.stream', 'use.request'] as const)('says site for a failed %s', async (method) => {
+    const origin = 'http://127.0.0.1:41234'
+    const w = world(refusing, { origin, granted: false })
+    const payload = method === 'use.request' ? { codes: [NET] } : { code: NET, fn: 'lookup', args: [] }
+    await outcome(w, method, payload, { origin })
+
+    expect(lines()).toHaveLength(1)
+    expect(lines().join('\n')).toMatch(/^\[use\] site use\./)
+    expect(lines().join('\n')).not.toContain('127.0.0.1')
+  })
+
+  it('names one of Orivon\'s own callers', async () => {
+    const origin = 'internal:browser'
+    const w = world(refusing, { origin, granted: false })
+    const refused = await outcome(w, 'use.call', lookup, { origin }) as Error
+
+    expect(lines()).toEqual([`[use] ${origin} use.call ${NET}.lookup failed: denied: ${refused.message}`])
+  })
+
+  it('writes nothing for a site\'s call that the page withdrew', async () => {
+    const origin = 'http://127.0.0.1:41234'
+    const cancelled = new AbortController()
+    const w = world(waiting, { origin })
+    const pending = outcome(w, 'use.call', lookup, { origin, cancelled: cancelled.signal })
+    cancelled.abort()
+
+    expect(await pending).toMatchObject({ code: 'closed' })
+    expect(lines()).toEqual([])
+  })
+})
+
 describe('a failed use.stream', () => {
   it('writes one line naming the code and function, and throws the error itself', async () => {
     const failure = fail('unavailable', refusal)
     const w = world({ hasProvider: () => true, call: async () => 1, stream: async () => { throw failure } })
 
     expect(await outcome(w, 'use.stream', { code: NET, fn: 'watchBlocks', args: [1] })).toBe(failure)
-    expect(lines()).toEqual([`[use] ${APP} use.stream ${NET}.watchBlocks failed: unavailable: ${refusal}`])
+    expect(lines()).toEqual([`[use] site use.stream ${NET}.watchBlocks failed: unavailable: ${refusal}`])
   })
 
   it('writes nothing for a stream that opens', async () => {
@@ -148,7 +194,7 @@ describe('a failed use.request', () => {
     const w = world(refusing, { granted: false })
 
     expect(await outcome(w, 'use.request', { codes: [NET, 'XMR_0_1'] })).toMatchObject({ code: 'unavailable' })
-    expect(lines()).toEqual([`[use] ${APP} use.request ${NET},XMR_0_1 failed: unavailable: this browser cannot ask for a standard right now`])
+    expect(lines()).toEqual([`[use] site use.request ${NET},XMR_0_1 failed: unavailable: this browser cannot ask for a standard right now`])
   })
 
   it('writes nothing for a request that is answered', async () => {
@@ -175,6 +221,6 @@ describe('a use call that is refused before it is routed', () => {
     const refused = await outcome(w, 'use.call', { code: NET, fn: 'getBlockHeight', args: [] }) as Error
 
     expect(refused).toMatchObject({ code: 'denied' })
-    expect(lines()).toEqual([`[use] ${APP} use.call ${NET}.getBlockHeight failed: denied: ${refused.message}`])
+    expect(lines()).toEqual([`[use] site use.call ${NET}.getBlockHeight failed: denied: ${refused.message}`])
   })
 })
