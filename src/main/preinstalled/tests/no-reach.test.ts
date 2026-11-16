@@ -1,0 +1,57 @@
+// test:changed reads src/main/ src/preload/ src/renderer/ src/shared/ src/shim/
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, it } from 'vitest'
+
+const ROOT = fileURLToPath(new URL('../../../../', import.meta.url))
+
+/** The one file outside the folder that starts the pre-install, and hands it the install's own parts. */
+const WIRING = 'src/main/install/integration-install-subsystem.ts'
+
+/** What carries a request from a page, a message, the developer route or a test into the install. */
+const REQUEST_PATH = ['src/main/integrations/install-runner.ts', 'src/main/integrations/install-plan.ts', 'src/main/integrations/install-entry-points.ts', 'src/main/install/integration-install-test-hook.ts', 'src/main/dev/dev-integration-install.ts']
+
+const NAMES_THE_PATH = /preinstall|answerAsDrawn|snapshotFetch|SNAPSHOT_RESOLVER|embeddedSnapshots/i
+
+function sourcesUnder (folder: string): string[] {
+  return readdirSync(join(ROOT, folder)).flatMap((name) => {
+    const path = `${folder}/${name}`
+    if (name === 'node_modules' || name === 'tests') return []
+    if (statSync(join(ROOT, path)).isDirectory()) return sourcesUnder(path)
+    return name.endsWith('.ts') && !name.endsWith('.test.ts') ? [path] : []
+  })
+}
+
+/** The names of the fields an interface declares at its top level. */
+function fieldsOf (text: string, name: string): string[] {
+  const start = text.indexOf(`export interface ${name}`)
+  const body = text.slice(text.indexOf('{', start) + 1, text.indexOf('\n}', start))
+  return [...body.matchAll(/^ {2}readonly (\w+)\??:/gm)].map((match) => match[1] ?? '')
+}
+
+describe('the pre-install of the sites a build lists cannot be asked for from outside', () => {
+  it('is imported by one file of the browser, the one that starts it with the install\'s own parts', () => {
+    const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/shim', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
+    expect(files.length).toBeGreaterThan(500)
+    const importers = files.filter((path) => !path.startsWith('src/main/preinstalled/') && /from '[^']*\/preinstalled\//.test(readFileSync(join(ROOT, path), 'utf8')))
+    expect(importers).toEqual([WIRING])
+  })
+
+  it('is named by no file a request travels through into the install', () => {
+    const offending = REQUEST_PATH.flatMap((path) => readFileSync(join(ROOT, path), 'utf8').split('\n').filter((line) => NAMES_THE_PATH.test(line)).map((line) => `${path}: ${line.trim()}`))
+    expect(offending).toEqual([])
+  })
+
+  it('has no field of an install request to carry it: a request names a site, the ids, the tab, a wait and a way to stop, and nothing else', () => {
+    const runner = readFileSync(join(ROOT, 'src/main/integrations/install-runner.ts'), 'utf8')
+    const plan = readFileSync(join(ROOT, 'src/main/integrations/install-plan.ts'), 'utf8')
+    expect([...fieldsOf(plan, 'InstallPlanRequest'), ...fieldsOf(runner, 'InstallRunRequest')].sort()).toEqual(['boundMs', 'caller', 'hintedUrl', 'ids', 'signal'])
+  })
+
+  it('reads its test sites only where the compiled-in developer flag is set', () => {
+    const text = readFileSync(join(ROOT, 'src/main/preinstalled/listed.ts'), 'utf8')
+    expect(text).toContain('if (!SEAM_ENABLED) return compiled()')
+    expect(text.indexOf("env['ORIVON_TEST_PREINSTALLED_SITES']")).toBeGreaterThan(text.indexOf('if (!SEAM_ENABLED) return compiled()'))
+  })
+})

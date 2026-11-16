@@ -1,0 +1,113 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setProblemNoter } from '../../diagnostics/problem-hook.js'
+import type { NewProblem } from '../../diagnostics/problem-notes.js'
+import type { InstallRunner, InstallRunResult } from '../../integrations/install-runner.js'
+import { createRig, standardDeclaration, tradeFile } from '../../integrations/tests/install-rig.js'
+import type { Rig } from '../../integrations/tests/install-rig.js'
+import { createPreinstallRecord } from '../record.js'
+import { createPreinstaller } from '../run.js'
+import type { PreinstallDeps } from '../run.js'
+import { listedFrom } from './site-fixture.js'
+
+const rigs: Rig[] = []
+afterEach(() => {
+  for (const made of rigs.splice(0)) made.dispose()
+  setProblemNoter(() => undefined)
+})
+const rig = (): Rig => { const made = createRig({ site: { integrations: [standardDeclaration()], files: { 'trade.json': tradeFile() } } }); rigs.push(made); return made }
+
+const ORIGIN = 'https://app.example.com'
+const installed: InstallRunResult = { outcome: 'installed', ids: [`${ORIGIN}#trade`], bundleHash: undefined }
+
+function setup (result: InstallRunResult | Error = installed) {
+  const problems: NewProblem[] = []
+  setProblemNoter((problem) => { problems.push(problem); return 'note' })
+  const requests: unknown[] = []
+  const runner: InstallRunner = { install: async (request) => { requests.push(request); if (result instanceof Error) throw result; return result } }
+  const record = createPreinstallRecord({ userData: undefined, log: () => {} })
+  const base = { record, privateSession: false, runnerFor: vi.fn(() => runner), log: () => {} }
+  return { problems, requests, record, base }
+}
+const withSites = (base: ReturnType<typeof setup>['base'], sites: PreinstallDeps['sites']): PreinstallDeps => ({ ...base, sites })
+
+describe('adding the sites a build lists', () => {
+  it('adds a listed site once, asking the install for the ids the list names from the site\'s own address, and writes how it ended', async () => {
+    const { base, requests, record } = setup()
+    const listed = await listedFrom(rig(), ['trade'])
+    const preinstaller = createPreinstaller(withSites(base, [listed]))
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(requests).toEqual([{ hintedUrl: `${ORIGIN}/`, ids: ['trade'] }])
+    expect(record.outcomeOf(ORIGIN)).toBe('installed')
+  })
+
+  it('never tries a site again, so what the person removed stays removed', async () => {
+    const { base, requests } = setup()
+    const listed = await listedFrom(rig(), ['trade'])
+    const preinstaller = createPreinstaller(withSites(base, [listed]))
+    await preinstaller.run()
+    expect(await preinstaller.run()).toEqual([])
+    expect(requests).toHaveLength(1)
+  })
+
+  it('does not try a site that was only started when the browser went away', async () => {
+    const { base, requests, record } = setup()
+    record.start(ORIGIN)
+    expect(await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()).toEqual([])
+    expect(requests).toEqual([])
+  })
+
+  it('adds nothing in a private session and writes nothing', async () => {
+    const { base, requests, record } = setup()
+    expect(await createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), privateSession: true }).run()).toEqual([])
+    expect(requests).toEqual([])
+    expect(record.tried(ORIGIN)).toBe(false)
+  })
+
+  it('adds nothing when the list of sites tried cannot be written, and says so in a report', async () => {
+    const { base, requests, problems } = setup()
+    const refusing = { ...base.record, start: () => false }
+    await createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), record: refusing }).run()
+    expect(requests).toEqual([])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-not-recorded'])
+  })
+})
+
+describe('a site that is not added', () => {
+  it('is reported with the site and the reason, and recorded as tried with that reason', async () => {
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Trade is added already.' }] }
+    const { base, problems, record } = setup(refusal)
+    const results = await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
+    expect(problems).toEqual([expect.objectContaining({ area: 'integration', code: 'preinstall-refused:already-added', summary: expect.stringContaining('app.example.com') as string, detail: ORIGIN })])
+    expect(problems[0]?.summary).toContain('Trade is added already.')
+    expect(record.tried(ORIGIN)).toBe(true)
+  })
+
+  it('is reported when the build carried none of its files', async () => {
+    const { base, problems, requests } = setup()
+    const listed = await listedFrom(rig(), ['trade'])
+    const results = await createPreinstaller(withSites(base, [{ site: listed.site, snapshot: undefined }])).run()
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-no-files' }])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:no-files'])
+    expect(requests).toEqual([])
+  })
+
+  it('is reported when the files are not the ones the list records, and nothing is installed from them', async () => {
+    const { base, problems, requests } = setup()
+    const listed = await listedFrom(rig(), ['trade'])
+    const results = await createPreinstaller(withSites(base, [{ ...listed, site: { ...listed.site, bundleHash: `sha256:${'0'.repeat(64)}` } }])).run()
+    expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-other-files' }])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:other-files'])
+    expect(requests).toEqual([])
+  })
+
+  it('is reported when the install fails, and the next site is still tried', async () => {
+    const { base, problems, requests } = setup(new Error('disk full'))
+    const first = await listedFrom(rig(), ['trade'])
+    const second = { ...first, site: { ...first.site, address: 'second.example', folder: 'second' } }
+    const results = await createPreinstaller(withSites(base, [first, second])).run()
+    expect(results.map((result) => result.outcome)).toEqual(['refused-error', 'refused-error'])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:error', 'preinstall-refused:error'])
+    expect(requests).toHaveLength(2)
+  })
+})

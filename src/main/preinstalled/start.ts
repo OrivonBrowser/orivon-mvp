@@ -1,0 +1,60 @@
+// Wires the pre-install to the browser: for each listed site, an install runner made of the install's own parts with three things changed.
+// The manifest and the files come from the site's snapshot and not the network; the question is answered as it is drawn; and the publisher
+// recorded is the one the build read. Every check the runner makes is the one a person's install meets. The runner and its parts are handed
+// in here and never to the install request, so no page, no IPC message and no test hook can ask for this path.
+import { originFromUrl } from '../../broker/policy/origin.js'
+import { fetchManifestAtRoot } from '../../loader/fetch/manifest-at-root.js'
+import { bundlesNamedBy, createIntegrationBundles } from '../integrations/integration-bundles.js'
+import { createInstallRunner } from '../integrations/install-runner.js'
+import type { InstallRunDeps } from '../integrations/install-runner.js'
+import type { Turns } from '../integrations/turns.js'
+import { answerAsDrawn } from './as-drawn.js'
+import type { ListedSite } from './listed.js'
+import { createPreinstallRecord } from './record.js'
+import { createPreinstaller } from './run.js'
+import type { PreinstallResult } from './run.js'
+import { SNAPSHOT_RESOLVER, snapshotFetch } from './snapshot.js'
+
+export interface StartPreinstallsDeps {
+  /** The install's own deps. The parts a person's install uses and a first start must not (replace offers, the AI agents switch, a site's extensions, updates) are left out here. */
+  readonly install: InstallRunDeps
+  /** The turns the install and the removals share, so a pre-install never overlaps either. */
+  readonly turns: Turns
+  readonly userData: string
+  readonly privateSession: boolean
+  /** The sites to add, from `listedSites`. */
+  readonly sites: readonly ListedSite[]
+}
+
+/** Starts the pre-install and returns at once; what happened to each site comes back through the promise. */
+export function startPreinstalls (deps: StartPreinstallsDeps): Promise<readonly PreinstallResult[]> {
+  const { updates: _updates, replaceOffer: _replaceOffer, agentSwitch: _agentSwitch, siteExtensions: _siteExtensions, icons: _icons, ...base } = deps.install
+  const preinstaller = createPreinstaller({
+    sites: deps.sites,
+    record: createPreinstallRecord({ userData: deps.privateSession ? undefined : deps.userData, log: (message) => { console.warn(message) } }),
+    privateSession: deps.privateSession,
+    log: (message) => { console.warn(message) },
+    runnerFor: (site, origin, files, notices) => {
+      const fetch = snapshotFetch(origin, files)
+      const bundles = createIntegrationBundles({ userData: deps.userData, fetch, resolve: SNAPSHOT_RESOLVER, now: base.now, named: () => bundlesNamedBy(base.integrations.grants) })
+      return createInstallRunner({
+        ...base,
+        loader: {
+          ...(base.loader.pinFor === undefined ? {} : { pinFor: base.loader.pinFor }),
+          readManifest: async (hintedUrl) => {
+            if (originFromUrl(hintedUrl) !== origin) return { kind: 'unread', reason: `${hintedUrl} is not the site this snapshot holds` }
+            const read = await fetchManifestAtRoot(fetch, SNAPSHOT_RESOLVER, origin, undefined)
+            return read.kind === 'app' ? { kind: 'app', canonicalOrigin: origin, manifest: read.manifest, bytes: read.bytes, content: undefined } : read
+          }
+        },
+        bundles,
+        ask: async (_caller, spec) => {
+          if (spec.kind === 'notice') notices.push(spec.message)
+          return answerAsDrawn(spec)
+        },
+        publisher: async () => ({ ok: true, publisher: site.publisher })
+      }, deps.turns)
+    }
+  })
+  return preinstaller.run()
+}

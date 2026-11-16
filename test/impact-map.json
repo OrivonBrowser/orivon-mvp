@@ -96,6 +96,7 @@
     { "prefix": "src/main/builtin-agent", "run": ["@core", "integrations"] },
     { "prefix": "src/main/builtin-web3", "run": ["@core", "web3", "integrations"] },
     { "prefix": "src/main/shipped-bundle", "run": ["@core", "integrations"] },
+    { "prefix": "src/main/preinstalled", "run": ["@core", "integrations"] },
     { "prefix": "src/main/integration-host", "run": ["@core", "integrations"] },
     { "prefix": "src/main/integrations", "run": ["@core", "integrations", "shell-pages"] },
     { "prefix": "src/main/libraries", "run": ["integrations", "@core"] },
