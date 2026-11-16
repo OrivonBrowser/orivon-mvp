@@ -19,9 +19,7 @@ export const inFolder = (folder: string, files: Record<string, string>): Record<
 export function ipfsModule (): StandardModule {
   const module = moduleOf('IPFS_0_2')
   if (module === undefined) throw new Error('the IPFS code has no definition')
-  if (Object.hasOwn(module.functions, 'previewInspectFolder')) return module
-  const inspect = module.functions['previewInspect'] as FunctionSpec
-  return { ...module, functions: { ...module.functions, previewInspectFolder: { ...inspect, args: [{ name: 'car', type: { kind: 'bytes', maxBytes: 983_040 } }, ...inspect.args.slice(1)] } } }
+  return module
 }
 
 /** The IPFS code with its call that looks at a folder removed, as a code that does not define it. */

@@ -1,10 +1,13 @@
 import { validateToolArguments } from '@earendil-works/pi-ai'
 import type { AgentTool } from '@earendil-works/pi-agent-core'
+import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
 import type { CodeHandle } from '../../../contracts/index.js'
 import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
+import { createCodeAccess } from '../access.js'
 import { CHECK_SITE_TOOL, checkSiteTool } from '../check-site.js'
+import { idbCountStorage, openCodeCounter } from '../counts.js'
 import type { CallOutcome } from '../results.js'
 import { recordingHandle, refusedWith } from './fixture.js'
 import type { Recorded } from './fixture.js'
@@ -319,3 +322,46 @@ describe('the tool that looks at a site of the workspace', () => {
     })
   })
 })
+
+describe('among the tools of a task', () => {
+  const begin = async (granted: CodeHandle | null, files: FolderSource | undefined) => {
+    const counter = await openCodeCounter(idbCountStorage(new IDBFactory()))
+    const access = createCodeAccess({ use: async (codes) => codes.map((code) => code === 'IPFS_0_2' ? granted : null), plan: async () => {} }, counter, undefined, files)
+    return { tools: (await access.tools()).tools, counter }
+  }
+
+  it('is offered in place of the two calls of the code that look at a site, after the others of the code and before the plan tool, and only with a workspace to read', async () => {
+    const store = await workspace()
+    const { handle } = node()
+    const names = (await begin(handle, store)).tools.map((tool) => tool.name)
+    expect(names).toEqual(['IPFS_0_2__importBegin', 'IPFS_0_2__importChunk', 'IPFS_0_2__importEnd', 'keep_site', 'check_site', 'plan'])
+    expect(names).not.toContain('IPFS_0_2__previewInspect')
+    expect(names).not.toContain('IPFS_0_2__previewInspectFolder')
+    const without = (await begin(handle, undefined)).tools.map((tool) => tool.name)
+    expect(without).toEqual(['IPFS_0_2__previewInspect', 'IPFS_0_2__previewInspectFolder', 'IPFS_0_2__importBegin', 'IPFS_0_2__importChunk', 'IPFS_0_2__importEnd', 'plan'])
+  })
+
+  it('is offered to a person who allowed only the group that looks, which is not a group that keeps', async () => {
+    const store = await workspace()
+    const { handle } = recordingHandle(['get', 'previewInspect', 'previewInspectFolder'])
+    const names = (await begin({ ...handle, code: 'IPFS_0_2' } as unknown as CodeHandle, store)).tools.map((tool) => tool.name)
+    expect(names).toEqual(['IPFS_0_2__get', 'check_site', 'plan'])
+  })
+
+  it('is not offered when the person left the group that looks off, and the calls of the code that reach a content id stay', async () => {
+    const store = await workspace()
+    const { handle } = recordingHandle(['get', 'previewInspect'])
+    const names = (await begin({ ...handle, code: 'IPFS_0_2' } as unknown as CodeHandle, store)).tools.map((tool) => tool.name)
+    expect(names).toEqual(['IPFS_0_2__get', 'IPFS_0_2__previewInspect', 'plan'])
+  })
+
+  it('counts the calls it makes under the code, beside the calls a model makes of the same functions', async () => {
+    const store = await workspace(inFolder('site/dist', SITE))
+    const { handle } = node()
+    const { tools, counter } = await begin(handle, store)
+    const looked = await tools.find((tool) => tool.name === 'check_site')?.execute('c1', { folder: 'site/dist' })
+    expect(looked?.isError).toBeUndefined()
+    expect(counter.usage().calls['IPFS_0_2']).toMatchObject({ ok: 1 })
+  })
+})
+
