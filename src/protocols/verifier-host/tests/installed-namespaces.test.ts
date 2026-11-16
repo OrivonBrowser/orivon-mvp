@@ -45,7 +45,7 @@ async function status (running: Pick<RunningHost, 'port' | 'routePorts'>, host: 
 
 const NOT_SERVED = 421
 
-const pathsOf = (...integration: string[]): Pick<HostConfig, 'namePaths'> => ({ namePaths: { integration, engine: [], other: 'engine' } })
+const pathsOf = (...integration: string[]): Pick<HostConfig, 'namePaths'> => ({ namePaths: { integration, engine: [], other: 'engine', found: [] } })
 
 describe('the domains on the integration path an installed resolver brought', () => {
   it('are served by the direct registry and by each tunnel set alike, as names nothing resolves yet', async () => {

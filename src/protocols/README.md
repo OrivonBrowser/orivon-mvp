@@ -119,9 +119,9 @@ Nothing else decides it.
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 
-The verifier host holds the same sets, replaced whole by the `name-paths` message and given in its config at start
+The verifier host holds the same sets and found domains, replaced whole by the `name-paths` message and given in its config
 ([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)), and mirrors them into its own router (`setPaths`), so the readers of that process (`url-fence.ts`, `server-address.ts`, the
-server's check of a host) ask the table the browser's readers ask.
+server's check of a host) ask the browser's table.
 
 `ProtocolAddresses.onIntegrationPath(host)` is the one check the rest of the code asks of the router: "this host, in any spelling, is on the integration path". Nothing maps a top-level domain at launch, so the table is the whole answer. `servedByVerifier(host)` is that, unless the front
 decided the host as an address or for the engine, which Orivon fetches as an ordinary site.

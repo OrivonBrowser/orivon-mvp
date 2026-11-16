@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter, topLevelDomainOf } from '../name-router.js'
+import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter, foundDomainIn, topLevelDomainOf } from '../name-router.js'
 import type { NameGroup, NameRow } from '../name-router.js'
 
 const integration = (id: string, state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id, state })
@@ -559,6 +559,40 @@ describe('the paths another process computed', () => {
     router.setPaths({ integration: ['ox'], engine: ['orv'], other: 'engine' })
     expect(router.decisionOf('id.orv', undefined)).toBeUndefined()
     expect(router.decisionOf('shop.ox', undefined)).toBe('address')
+  })
+})
+
+describe('the domains found for a proxy a process was told of', () => {
+  it('are the ones the last paths named, read as the table reads a host, and none before any were', () => {
+    const router = new NameRouter()
+    expect(router.foundDomainOf('shop.tunnelled')).toBeUndefined()
+    router.setPaths({ integration: [], engine: ['tunnelled'], other: 'engine', found: ['tunnelled', 'alt'] })
+    for (const host of ['shop.tunnelled', 'SHOP.Tunnelled', 'shop.tunnelled.', 'a.b.tunnelled..', 'shop.tunnelled\u3002', 'a..tunnelled']) expect(router.foundDomainOf(host), host).toBe('.tunnelled')
+    expect(router.foundDomainOf('x.alt')).toBe('.alt')
+    for (const host of ['shop.example', 'tunnelled', 'tunnelled.example', 'nottunnelled', '10.0.0.1', '[::1]', '', 'shop.tunnelled.example']) expect(router.foundDomainOf(host), host).toBeUndefined()
+  })
+
+  it('are replaced whole by the next paths, which tell no listener when only they changed, and are dropped by a table computed from groups', () => {
+    const router = new NameRouter()
+    const heard = vi.fn()
+    router.onChange(heard)
+    router.setPaths({ integration: [], engine: ['tunnelled'], other: 'engine', found: ['tunnelled'] })
+    heard.mockClear()
+    router.setPaths({ integration: [], engine: ['tunnelled'], other: 'engine', found: ['alt'] })
+    expect(heard).not.toHaveBeenCalled()
+    expect(router.foundDomainOf('shop.tunnelled')).toBeUndefined()
+    expect(router.foundDomainOf('shop.alt')).toBe('.alt')
+    router.setPaths({ integration: [], engine: [], other: 'engine' })
+    expect(router.foundDomainOf('shop.alt')).toBeUndefined()
+    router.setPaths({ integration: [], engine: [], other: 'engine', found: ['alt'] })
+    router.setGroups([])
+    expect(router.foundDomainOf('shop.alt')).toBeUndefined()
+  })
+
+  it('give the same answer through foundDomainIn for a list held elsewhere', () => {
+    expect(foundDomainIn(['tunnelled'], 'x.Tunnelled.')).toBe('.tunnelled')
+    expect(foundDomainIn(['tunnelled'], 'x.other')).toBeUndefined()
+    expect(foundDomainIn([], 'x.tunnelled')).toBeUndefined()
   })
 })
 

@@ -136,10 +136,10 @@ export function createIpfsGatherer (options: IpfsGathererOptions): DataGatherer 
     },
     resolveTxt: report === undefined
       ? options.resolveTxt
-      : async (name, signal) => {
+      : Object.assign(async (name: string, signal: AbortSignal) => {
         if (DNSLINK_LABEL.test(name)) report(`Reading the DNSLink of ${name.replace(DNSLINK_LABEL, '')}`)
         return await options.resolveTxt(name, signal)
-      },
+      }, options.resolveTxt.refuses === undefined ? {} : { refuses: options.resolveTxt.refuses }),
     maxHops: limits.maxPointerHops
   })
 
