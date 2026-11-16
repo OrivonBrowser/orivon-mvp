@@ -4,6 +4,7 @@
 // Discovery only watches, so what is found is what a site answered:
 //   - a name under a domain the root zone holds loads and records nothing, and so does a picture or a frame under a domain no DNS holds (only the page itself counts);
 //   - a name the proxy did not know is answered by Orivon's own page ("the tunnel did not carry this page"), which is an HTTP answer too and records nothing;
+//   - once found, the domain opens through the proxy and by no other route: with the whole browser taken off the proxy the same address is refused before anything looks it up;
 //   - a tab on no proxy opens the same kind of name, fails on the computer's DNS as any name does, asks the proxy nothing and records nothing, and so does a name the
 //     computer's DNS does answer (the launch maps it, as a resolver would): only a tab that goes through the proxy finds a domain for it.
 //
@@ -22,6 +23,7 @@ import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { foundDomainsList, foundDomainsOnDisk, foundDomainsSeamReady, foundTable } from '../support/found-domains-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { openSettings } from '../support/web3sites-kept-support.js'
 
 /** The domain no DNS holds that the proxy resolves, and the name under it a tab opens. */
 const DOMAIN = '.tunnelled'
@@ -121,6 +123,21 @@ describe('with the whole browser on the person\'s own SOCKS5 proxy', () => {
     expect(table.paths).toEqual({ [SITE]: 'engine', [`other.${DOMAIN.slice(1)}`]: 'engine' })
     expect(foundDomainsOnDisk(userData), 'the profile keeps it').toEqual([DOMAIN])
   }, 4 * QA_TEST_TIMEOUT_MS)
+
+  it('[app:found-domain-through-own-proxy] once found, the domain opens through the proxy and by no other route: a tab that is no longer on the proxy is refused before the name is looked up', async () => {
+    const settings = await openSettings(app, chrome, '/tunnels')
+    const answer = await settings.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('settings', { type: 'set', key: 'network.tunnel.everywhere', value: false }))
+    expect(answer).toMatchObject({ ok: true })
+    await settings.close()
+    // The sessions follow the setting a moment later: a load that still goes through the proxy is tried again until the refusal shows.
+    expect(await waitFor(async () => {
+      await clickAddressBarRetrying(chrome, `http://${SITE}/`)
+      return await waitFor(async () => await popoverShown(app, 'overlay=load-error'), 10_000)
+    }, 90_000), 'the sheet over the tab appeared').toBe(true)
+    const overlay = app.windows().find((window) => window.url().includes('overlay=load-error') && !window.isClosed())
+    expect(await waitFor(async () => /\.tunnelled open through your proxy/.test((await overlay?.locator('.load-error').innerText().catch(() => '')) ?? ''), 15_000), 'the sheet says the proxy opens the domain').toBe(true)
+    expect(await found(), 'the record is still the proxy\'s').toEqual([DOMAIN])
+  }, 8 * QA_TEST_TIMEOUT_MS)
 })
 
 describe('with a proxy set and a tab that does not go through it', () => {
