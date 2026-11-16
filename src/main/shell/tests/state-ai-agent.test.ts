@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_ENTRY, setAgentOffered } from '../../agent-panel/agent-entry.js'
+import { AGENT_ENTRY } from '../../agent-panel/agent-entry.js'
 import { SHELL_STATE_PARTS } from '../shell-state-parts.js'
 import { aiAgentStatePart } from '../state/ai-agent.js'
 import type { WindowContext } from '../window-context.js'
@@ -14,7 +14,6 @@ const ctx = { window: {} } as unknown as WindowContext
 const tabs = { tabs: [], activeTabId: null }
 
 afterEach(() => {
-  setAgentOffered(false)
   panel.open = false
   panel.view = 'bookmarks'
   panel.listeners.clear()
@@ -25,27 +24,23 @@ describe('the AI agent state part', () => {
     expect(SHELL_STATE_PARTS).toContain(aiAgentStatePart)
   })
 
-  it('offers the button only while an agent is chosen, and calls it open only while this window\'s side panel shows the agent', () => {
-    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { offered: false, open: false } })
-    setAgentOffered(true)
+  it('calls it open only while this window\'s side panel shows the agent', () => {
+    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { open: false } })
     panel.open = true
-    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { offered: true, open: false } })
+    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { open: false } })
     panel.view = AGENT_ENTRY
-    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { offered: true, open: true } })
+    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { open: true } })
     panel.open = false
-    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { offered: true, open: false } })
+    expect(aiAgentStatePart.read(ctx, tabs)).toEqual({ aiAgent: { open: false } })
   })
 
-  it('pushes when an agent is chosen or removed and when the side panel changes, and stops with the window', () => {
+  it('pushes when the side panel changes, and stops with the window', () => {
     const push = vi.fn()
     const stop = aiAgentStatePart.watch?.(ctx, push)
-    setAgentOffered(true)
+    for (const listener of panel.listeners) listener()
     expect(push).toHaveBeenCalledTimes(1)
-    for (const listener of panel.listeners) listener()
-    expect(push).toHaveBeenCalledTimes(2)
     stop?.()
-    setAgentOffered(false)
     for (const listener of panel.listeners) listener()
-    expect(push).toHaveBeenCalledTimes(2)
+    expect(push).toHaveBeenCalledTimes(1)
   })
 })

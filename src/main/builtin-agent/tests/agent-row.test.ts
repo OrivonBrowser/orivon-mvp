@@ -65,7 +65,7 @@ describe('which agent the panel asks, when it is the built-in one', () => {
 
   it('is off while the switch is off, none in a private window, and none while the row is only idle', () => {
     expect(agentStateOf(source(onlyOwn()), false)).toEqual({ kind: 'off', name: 'Orivon AI agent' })
-    expect(agentStateOf(source(onlyOwn(), true), true)).toEqual({ kind: 'none' })
+    expect(agentStateOf(source(onlyOwn(), true), true)).toEqual({ kind: 'none', privateWindow: true })
     expect(agentStateOf(source(onlyOwn().map((row) => ({ ...row, state: 'idle' as const }))), true)).toEqual({ kind: 'none' })
   })
 
