@@ -37,7 +37,7 @@ import { createSignInHold } from './sign-in-hold.js'
 import { createNameHoldGuard } from './name-hold-guard.js'
 import { installDecisionGate } from './decision-gate-wiring.js'
 import { setSpellingNote } from './front.js'
-import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
+import { lastProxyConfig, proxySetInFlight, proxySetOverran, proxySettled, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
 import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
 import { holdNewSession } from './session-hold.js'
@@ -53,7 +53,7 @@ import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
-import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
+import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, VERIFIER_NAME_GUARD_ORDER, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
 import { createSiteSessions } from './site-sessions.js'
 import { mergeOf } from './cookie-mirror/session-ready.js'
@@ -93,9 +93,6 @@ import { setBridgeSheetSource } from './bridge/bridge-sheet.js'
 import { createRelaySwitch } from './name-relay/relay-switch.js'
 import type { RelaySwitch } from './name-relay/relay-switch.js'
 import type { DeadEnd } from './dead-end.js'
-
-/** Where the guard for names the verifier serves runs: after the hold on a session not yet pointed (-1), ahead of the verifier's listening gate (0), so a refused request wakes nothing. */
-const VERIFIER_NAME_GUARD_ORDER = -0.5
 
 /** Sessions created before the controller exists, and after: each is adopted by the shared identity (`route-controller.ts`). */
 const created: object[] = []
@@ -207,13 +204,14 @@ export const routeSubsystem: Subsystem = {
     const signInHold = createSignInHold({ status: () => proxyMirror?.status() ?? { reason: 'starting' }, pathOf: (host) => NAME_ROUTER.pathOf(host) })
     const holdGuard = createNameHoldGuard<Session>(createNameFence({ pathOf: (host) => NAME_ROUTER.pathOf(host), developerHost: isDevEthName, tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config), isBridge: (config) => proxyMirror?.isBridge(config) === true, isRelay: (config) => nameRelay?.carries(config) === true, signedIn: signInHold.standing }), webRequestOwnerFor)
     // A name under a domain found for the proxy or a tunnel integration is looked up by that carrier alone.
-    const foundFence = createFoundDomainFence<Session>({ found: foundDomains, viaOf: routes.controller.tunnelOf, principal: () => routes.activeTunnel()?.principal, ownerOf: webRequestOwnerFor })
+    // A session whose proxy is being set, or was set by a call that outlasted the wait for it, is not the controller's to describe (the guard for names the verifier serves reads it the same way).
+    const foundFence = createFoundDomainFence<Session>({ found: foundDomains, viaOf: routes.controller.tunnelOf, principal: () => routes.activeTunnel()?.principal, changing: (target) => proxySetInFlight(target) || proxySetOverran(target), settled: async (target) => { await proxySettled(target) }, ownerOf: webRequestOwnerFor })
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
       guarded.add(target)
       webRequestOwnerFor(target).onBeforeRequest(-2, { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] }, () => true, (details, current) =>
         details.resourceType === 'mainFrame' && mustLeaveSession(details.url, { shared: target === session.defaultSession, via: routes.controller.tunnelOf(target), temporary: isTemporary(target) }, hasOwnPartition, routes.hub.kindOf, details.webContentsId === undefined ? undefined : tabChoiceOfContents(details.webContentsId)) ? { cancel: true } : current)
-      // Ahead of the hold on a name on the integration path, and after the hold on a profile session that is not yet pointed.
+      // Between the hold on a profile session that is not yet pointed (-1) and the guard for names the verifier serves (-0.5), so a domain switched off is refused in the words of a domain switched off.
       foundFence.attach(target)
       holdGuard.attach(target)
     }

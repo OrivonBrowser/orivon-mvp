@@ -28,6 +28,7 @@ import { popoverShown, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 const PLAIN = 'shop.tunnelled'
 const SECURE = 'secure.tunnelled'
 const SUBRESOURCE = 'assets.tunnelled'
+const SWITCHED_OFF = 'closed.tunnelled'
 const ON_NYM = 'on-nym.tunnelled'
 
 /** A server standing for whatever answers when a name is looked up: it counts every connection made to it. */
@@ -84,7 +85,7 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
     socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { [`${PLAIN}:80`]: { host: '127.0.0.1', port: (carried.address() as AddressInfo).port } } })
     const address = `127.0.0.1:${String(socks.port)}`
     const launched = await launchShell({
-      args: [resolverRules(resolved, PLAIN, SECURE, SUBRESOURCE)],
+      args: [resolverRules(resolved, PLAIN, SECURE, SUBRESOURCE, SWITCHED_OFF)],
       seedProfile: async (userDataDir) => {
         // The proxy is set, and no site uses it yet; the domain was found for it.
         writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.route.proxy': address } }))
@@ -146,11 +147,33 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
     }
   }, 4 * QA_TEST_TIMEOUT_MS)
 
+  it('[app:found-domain-opens-only-through-its-proxy] a domain switched off, asked for over plain http in a tab with no tunnel, says it is switched off in Name resolution and not that the name opens only over https', async () => {
+    // A domain switched off is on the integration path, and a tab that follows the system refuses such a name over plain http in words of its own: the fence speaks first.
+    expect(await setFoundDomainState(app, '.tunnelled', 'off')).toBe(true)
+    try {
+      await clickAddressBarRetrying(chrome, `http://${SWITCHED_OFF}/`)
+      expect(await waitFor(async () => resolved.connections() > 0 || await sheetShown(app), 60_000), 'the load ended one way or the other').toBe(true)
+      expect(resolved.connections(), 'the name was looked up').toBe(0)
+      expect(socks.requests, 'the proxy was asked for the name though it is switched off').toEqual([])
+      // The sheet of an earlier load may still be up while this one is cancelled: it is read until it is about this address.
+      let text = ''
+      expect(await waitFor(async () => { text = await sheetText(app); return text.includes(SWITCHED_OFF) }, 15_000), 'the sheet is about this address').toBe(true)
+      expect(text, 'the sheet says the domain is switched off in Name resolution').toMatch(/Names ending \.tunnelled are switched off in Name resolution/)
+      expect(text, 'and does not say the name opens only over https').not.toMatch(/only over https|secure connection/i)
+      expect(text, 'or send the person to a tunnel that would not open it').not.toMatch(/tunnel button/)
+    } finally {
+      expect(await setFoundDomainState(app, '.tunnelled', 'on')).toBe(true)
+    }
+  }, 4 * QA_TEST_TIMEOUT_MS)
+
   it('[app:found-domain-opens-only-through-its-proxy] a tab sent through the proxy from the tunnel button opens the name, which reaches the proxy unresolved', async () => {
     await clickAddressBarRetrying(chrome, `http://${PLAIN}/`)
     expect(await waitFor(async () => await sheetShown(app), 30_000), 'the name opens nowhere outside the proxy, and the sheet says so').toBe(true)
+    // The sheet is shown before its words are filled in, and the tunnel button is pressed only once it is drawn, as the spec for a page that failed first does.
+    expect(await sheetText(app), 'the sheet over the tab is drawn').toMatch(/Choose it from the tunnel button/)
     await chrome.click('#tunnel-btn')
-    expect(await waitFor(() => windowShowing(app, '/site-info/') !== undefined)).toBe(true)
+    // Under the load of a gate the popover takes longer than the default wait of 8 s, which is what the other specs that open it use.
+    expect(await waitFor(async () => await popoverShown(app, '/site-info/'), 30_000), 'the tunnel button opened the site info popover').toBe(true)
     const popover = windowShowing(app, '/site-info/') as Page
     await popover.waitForSelector('#tunnel-switch-socks5')
     await popover.click('#tunnel-switch-socks5')
