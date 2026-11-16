@@ -66,9 +66,9 @@ for (const scheme of SCHEMES) {
         check('its health is Working', await page.locator('.health-words').textContent() === 'Working', String(await page.locator('.health-words').textContent()))
         // The back link pushes the page down, so the first row of "Uses from your browser" would stand under the window's foot: the column is scrolled just far enough to bring that row's first line in whole, and not so far that the page heading leaves the pane.
         const scrolled = await page.locator('.content').evaluate((column) => {
-          const line = document.querySelector('#section-uses .use-row')
+          const line = document.querySelector('#section-uses .use-row .use-head')
           if (line === null) return null
-          column.scrollBy(0, Math.max(0, Math.ceil(line.getBoundingClientRect().bottom - (window.innerHeight - 12))))
+          column.scrollBy(0, Math.max(0, Math.ceil(line.getBoundingClientRect().bottom - (window.innerHeight - 8))))
           return { lineBottom: line.getBoundingClientRect().bottom, windowBottom: window.innerHeight, headTop: document.querySelector('.integrations-head h2')?.getBoundingClientRect().top ?? 0, columnTop: column.getBoundingClientRect().top }
         })
         check('the first line of the first row of "Uses from your browser" is whole inside the window and the page heading is still in the pane', scrolled !== null && scrolled.lineBottom <= scrolled.windowBottom && scrolled.headTop >= scrolled.columnTop, JSON.stringify(scrolled))
