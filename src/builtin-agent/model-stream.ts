@@ -6,7 +6,7 @@ import type { Api, AssistantMessage, AssistantMessageEventStream, JsonObject, Mo
 import type { StreamFn } from '@earendil-works/pi-agent-core'
 import { MODEL_CODE } from './answer.js'
 import type { ModelHandle, ModelStream } from './answer.js'
-import { MAX_ANSWER_CHARS } from './bounds.js'
+import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS } from './bounds.js'
 import { MAX_CALLS_PER_STEP } from './budget.js'
 import type { TokenUsage } from './budget.js'
 import { requestFromTranscript } from './request.js'
@@ -27,7 +27,7 @@ export const AGENT_MODEL: Model<Api> = {
   input: ['text'],
   cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
   contextWindow: 200_000,
-  maxTokens: 8192
+  maxTokens: MAX_OUTPUT_TOKENS
 }
 
 export interface StreamDeps {

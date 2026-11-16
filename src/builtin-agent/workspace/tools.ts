@@ -64,13 +64,13 @@ export function createWorkspaceTools (store: WorkspaceStore, scope: ToolScope): 
     {
       name: 'read_file',
       label: 'Read a file',
-      description: 'Read lines of one file of your workspace. It shows at most about 6000 bytes and says where to go on from.',
+      description: 'Read lines of one file of your workspace. It shows at most about 24000 bytes and says where to go on from.',
       parameters: {
         type: 'object',
         properties: {
           path: { ...TEXT, description: 'A path such as site/index.html: relative, with / between names.' },
           from_line: { type: 'integer', description: 'The first line to show; the first line is 1. Default 1.' },
-          lines: { type: 'integer', description: 'How many lines to show, at most 400. Default 200.' }
+          lines: { type: 'integer', description: 'How many lines to show, at most 1000. Default 500.' }
         },
         required: ['path']
       },

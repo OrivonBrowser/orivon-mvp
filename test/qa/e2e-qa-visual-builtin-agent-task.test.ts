@@ -1,5 +1,5 @@
 // Visual QA of the task states in the panel of the AI agent that comes with the browser: a task at work with its first step on the card and
-// its second being written, the same task stopped, a task paused between steps, and a task ended at its step limit, each in light and in dark,
+// its second being written, the same task stopped, a task paused between steps, and a task ended at its token limit, each in light and in dark,
 // audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -10,6 +10,7 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { MAX_TASK_TOKENS } from '../../src/builtin-agent/budget.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { lastAnswer, say } from '../integrations/builtin-agent-support.js'
@@ -36,7 +37,7 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 for (const scheme of SCHEMES) {
-  it(`the panel of the agent that comes with the browser shows a task at work, stopped, paused and ended at its step limit (${scheme})`, async () => {
+  it(`the panel of the agent that comes with the browser shows a task at work, stopped, paused and ended at its token limit (${scheme})`, async () => {
     let run: ModelRun | undefined
     try {
       run = await launchModels({ scheme })
@@ -51,7 +52,7 @@ for (const scheme of SCHEMES) {
         check('the second step is being written, with the first on the card', await waitFor(async () => (await lastAnswer(panel)) === 'Starting' && (await lastCard(panel))?.heading === 'Working: 1 step so far' && await panel.locator('#stop').isVisible(), 30_000))
         check('Pause and Stop are offered, and the box takes words for the task', await panel.locator('#pause').isVisible() && await panel.locator('#stop').isVisible() && await panel.locator('#steer').isVisible() && !(await panel.locator('#send').isVisible()))
         await state(check, app, `builtin-agent-task-running-${scheme}`, {
-          expected: `The agent's page in the side panel shows the message "Summarise the page" in an outlined bubble. Under it a card with a blue bar at its left edge reads "Working: 1 step so far" in bold, then "110 of 100,000 tokens" dimmer, then one step "Step 1" with the words "Reading the page." and under them the line "get_time: failed" with the dimmer words "Tool get_time not found". Under the card a shaded bubble reads "Starting". At the bottom the text box shows the hint "Add words for the next step" above three buttons: "Add to the task" filled, "Pause" and "Stop". No "Send" button is shown. Nothing overlaps and nothing is cut.`,
+          expected: `The agent's page in the side panel shows the message "Summarise the page" in an outlined bubble. Under it a card with a blue bar at its left edge reads "Working: 1 step so far" in bold, then "110 of 3,000,000 tokens" dimmer, then one step "Step 1" with the words "Reading the page." and under them the line "get_time: failed" with the dimmer words "Tool get_time not found". Under the card a shaded bubble reads "Starting". At the bottom the text box shows the hint "Add words for the next step" above three buttons: "Add to the task" filled, "Pause" and "Stop". No "Send" button is shown. Nothing overlaps and nothing is cut.`,
           action: 'Sent "Summarise the page" and waited for the second step of the scripted task to start writing.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
@@ -61,7 +62,7 @@ for (const scheme of SCHEMES) {
         const stopped = await cardIn(panel, 'stopped')
         check(`Stop ends the task and the card says how far it got (${stopped?.heading ?? ''})`, stopped?.heading === 'Stopped after 2 steps')
         await state(check, app, `builtin-agent-task-stopped-${scheme}`, {
-          expected: `The agent's page shows the same message, and under it the card now has a grey bar at its left edge and reads "Stopped after 2 steps" with "110 of 100,000 tokens"; its two steps are listed, "Step 1" with "Reading the page." and the failed call, "Step 2" with "Starting". Under the card a shaded bubble labelled "Agent (stopped)" reads "Starting". The text box is back to the hint "Write a message" with a filled "Send" button only; "Pause", "Stop" and "Add to the task" are gone. Nothing overlaps and nothing is cut.`,
+          expected: `The agent's page shows the same message, and under it the card now has a grey bar at its left edge and reads "Stopped after 2 steps" with "110 of 3,000,000 tokens"; its two steps are listed, "Step 1" with "Reading the page." and the failed call, "Step 2" with "Starting". Under the card a shaded bubble labelled "Agent (stopped)" reads "Starting". The text box is back to the hint "Write a message" with a filled "Send" button only; "Pause", "Stop" and "Add to the task" are gone. Nothing overlaps and nothing is cut.`,
           action: 'Pressed Stop in the agent\'s page while the second step was being written.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
@@ -75,7 +76,7 @@ for (const scheme of SCHEMES) {
         await panel.locator('#pause').click()
         check('the step under way ends and the task waits', await waitFor(async () => (await lastCard(panel))?.heading === 'Paused after 1 step' && await panel.locator('#resume').isVisible(), 30_000))
         await state(check, app, `builtin-agent-task-paused-${scheme}`, {
-          expected: `The agent's page shows a new conversation: the message "Look at the page and wait for me" and under it a card with an amber bar at its left edge that reads "Paused after 1 step", "110 of 100,000 tokens", and one step "Step 1" with "Looking at the page." and the failed call line. No answer bubble follows the card. At the bottom the hint "Add words for the next step" sits above "Add to the task" filled, "Resume" and "Stop"; "Pause" is not shown. Nothing overlaps and nothing is cut.`,
+          expected: `The agent's page shows a new conversation: the message "Look at the page and wait for me" and under it a card with an amber bar at its left edge that reads "Paused after 1 step", "110 of 3,000,000 tokens", and one step "Step 1" with "Looking at the page." and the failed call line. No answer bubble follows the card. At the bottom the hint "Add words for the next step" sits above "Add to the task" filled, "Resume" and "Stop"; "Pause" is not shown. Nothing overlaps and nothing is cut.`,
           action: 'Started a new conversation, sent a message and pressed Pause while the first step was being written.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
@@ -83,16 +84,17 @@ for (const scheme of SCHEMES) {
         await panel.locator('#resume').click()
         check('Resume lets it finish', await waitFor(async () => (await lastCard(panel))?.state === 'done' && !(await panel.locator('#stop').isVisible()), 30_000))
 
-        // ---- a task that reaches its step limit ----
+        // ---- a task that reaches its token limit ----
         await panel.locator('#new').click()
-        await queueScripts(run!, Array.from({ length: 12 }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Still going.')))
+        const half = MAX_TASK_TOKENS / 2
+        await queueScripts(run!, Array.from({ length: 4 }, (_, index) => ({ ...toolStep(`call-${String(index + 1)}`, 'Still going.'), usage: { inputTokens: half - 10, outputTokens: 10 } })))
         await say(panel, 'Keep going')
-        const limited = await cardIn(panel, 'step-limit')
-        check(`the step limit ends it and the card says so (${limited?.heading ?? ''})`, limited?.heading === 'Stopped at the step limit of 10 after 10 steps')
-        check('and the conversation says which limit it was', await waitFor(async () => (await lastAnswer(panel)).includes('step limit'), 20_000))
+        const limited = await cardIn(panel, 'token-limit')
+        check(`the token limit ends it and the card says so (${limited?.heading ?? ''})`, limited?.heading === 'Stopped at the token limit of 3,000,000 after 2 steps')
+        check('and the conversation says which limit it was', await waitFor(async () => (await lastAnswer(panel)).includes('token limit'), 20_000))
         await state(check, app, `builtin-agent-task-limit-${scheme}`, {
-          expected: `The agent's page shows the message "Keep going" and under it a card with a red bar at its left edge that reads "Stopped at the step limit of 10 after 10 steps" with "1,100 of 100,000 tokens", and a list of steps "Step 1" to "Step 10", each with "Still going." and the failed call line (the list scrolls inside the conversation, so the last steps and the answer are in view). Under the card a bubble labelled "Agent (stopped)" says the task stopped at the step limit, that one task may take at most 10 steps, and what was done. The text box shows the hint "Write a message" and a filled "Send" button only. Nothing overlaps and nothing is cut.`,
-          action: 'Started a new conversation and sent a message the scripted model answered with a tool call every time, until the limit.',
+          expected: `The agent's page shows the message "Keep going" and under it a card with a red bar at its left edge that reads "Stopped at the token limit of 3,000,000 after 2 steps" with "3,000,000 of 3,000,000 tokens", and a list of two steps, "Step 1" and "Step 2", each with "Still going." and the failed call line. Under the card a bubble labelled "Agent (stopped)" says the task stopped at the token limit, that one task may use at most 3000000 tokens, and what was done. The text box shows the hint "Write a message" and a filled "Send" button only. Nothing overlaps and nothing is cut.`,
+          action: 'Started a new conversation and sent a message the scripted model answered with a tool call that used half the task\'s tokens, twice, until the limit.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
         })

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CONVERSATION_BYTES } from '../bounds.js'
+import { MAX_OUTPUT_TOKENS } from '../bounds.js'
 import { MAX_CALLS_PER_STEP, MAX_TASK_STEPS, MAX_TASK_TOKENS, endWords, limitReached, outputLimit, tokensOf } from '../budget.js'
-import { MAX_WRAPPED_BYTES } from '../untrusted.js'
+import { MAX_CONTEXT_BYTES, boundContext } from '../context.js'
+import { requestBytes, requestFromTranscript } from '../request.js'
+import { worstCase } from './transcripts.js'
 
 describe('the budget of one task', () => {
-  it('names its two limits, which are provisional', () => {
-    expect([MAX_TASK_STEPS, MAX_TASK_TOKENS]).toEqual([10, 100_000])
+  it('names its two limits and the output of a step, which are provisional', () => {
+    expect([MAX_TASK_STEPS, MAX_TASK_TOKENS, MAX_OUTPUT_TOKENS]).toEqual([100, 3_000_000, 32_000])
   })
 
   it('counts a step\'s tokens the way the router meters a call: the input and the output', () => {
@@ -28,16 +30,19 @@ describe('the budget of one task', () => {
     expect(limitReached(MAX_TASK_STEPS, MAX_TASK_TOKENS + 1)).toBe('token-limit')
   })
 
-  it('asks the model for no more output than the task has left, and never more than one answer may be', () => {
-    expect(outputLimit(0)).toBe(2048)
+  it('asks the model for no more output than the task has left, and never more than one step may be', () => {
+    expect(outputLimit(0)).toBe(MAX_OUTPUT_TOKENS)
     expect(outputLimit(MAX_TASK_TOKENS - 500)).toBe(500)
     expect(outputLimit(MAX_TASK_TOKENS - 1)).toBe(1)
     expect(outputLimit(MAX_TASK_TOKENS * 2)).toBe(1)
   })
 
-  it('keeps the largest request a task can make under the one MiB a call may carry', () => {
-    const results = MAX_TASK_STEPS * MAX_CALLS_PER_STEP * MAX_WRAPPED_BYTES
-    expect(results + MAX_CONVERSATION_BYTES).toBeLessThan(1024 * 1024)
+  it('keeps the largest request a task can make within the bound of a request, which is under the one MiB a call may carry', () => {
+    const { messages, history } = worstCase()
+    const request = requestFromTranscript(boundContext(messages, history), 'conversation', MAX_OUTPUT_TOKENS)
+    expect(messages.reduce((sum, message) => sum + requestBytes(message), 0)).toBeGreaterThan(20 * 1024 * 1024)
+    expect(JSON.stringify(request).length).toBeLessThan(MAX_CONTEXT_BYTES + 64 * 1024)
+    expect(JSON.stringify(request).length).toBeLessThan(1024 * 1024)
   })
 })
 
@@ -60,7 +65,7 @@ describe('the words a task ends with at a limit', () => {
   it('name the token limit when that is the one reached', () => {
     const words = endWords('token-limit', steps, MAX_TASK_TOKENS + 5)
     expect(words).toContain('token limit')
-    expect(words).toContain('100000')
+    expect(words).toContain(String(MAX_TASK_TOKENS))
     expect(words).not.toContain('step limit')
   })
 
@@ -68,8 +73,18 @@ describe('the words a task ends with at a limit', () => {
     expect(endWords('token-limit', [], 100_000)).toContain('Nothing was done')
   })
 
-  it('stay short however many steps there were', () => {
-    const many = Array.from({ length: 100 }, () => steps[0]!)
-    expect(endWords('step-limit', many, 5).length).toBeLessThan(2000)
+  it('stay short however many steps there were, by listing the last ones and saying how many came before', () => {
+    const many = Array.from({ length: MAX_TASK_STEPS }, () => steps[0]!)
+    const words = endWords('step-limit', many, 5)
+    expect(words.length).toBeLessThan(1000)
+    expect(words).toContain(`The first ${String(MAX_TASK_STEPS - 10)} steps are not listed.`)
+    expect(words).toContain(`Step ${String(MAX_TASK_STEPS)}: called read_page.`)
+    expect(words).not.toContain(`Step ${String(MAX_TASK_STEPS - 10)}:`)
+    expect(words).toContain(`Step ${String(MAX_TASK_STEPS - 9)}:`)
+  })
+
+  it('list every step of a task of ten or fewer, and say nothing of earlier ones', () => {
+    expect(endWords('step-limit', steps, 5)).not.toContain('not listed')
+    expect(endWords('step-limit', Array.from({ length: 11 }, () => steps[0]!), 5)).toContain('The first step is not listed.')
   })
 })

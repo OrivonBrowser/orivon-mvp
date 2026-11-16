@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_LISTED_FILES, MAX_READ_BYTES, MAX_READ_LINES } from '../bounds.js'
+import { DEFAULT_READ_LINES, MAX_LISTED_FILES, MAX_READ_BYTES, MAX_READ_LINES } from '../bounds.js'
 import { listFiles, readRange } from '../read.js'
 
 const numbered = (count: number, text = 'line'): string => Array.from({ length: count }, (_, index) => `${text} ${String(index + 1)}`).join('\n')
@@ -16,31 +16,32 @@ describe('read_file: a range of a file, bounded', () => {
     expect(result).toEqual({ ok: true, words: 'a.txt (10 lines, 70 bytes), lines 3-4:\nline 3\nline 4\n[more: go on from line 5]' })
   })
 
-  it('shows 200 lines when it is not told how many', () => {
-    const result = readRange('a.txt', numbered(500), undefined, undefined)
-    expect(result.words).toContain('lines 1-200:')
-    expect(result.words).toContain('[more: go on from line 201]')
+  it('shows the default number of lines when it is not told how many', () => {
+    const result = readRange('a.txt', numbered(DEFAULT_READ_LINES * 2), undefined, undefined)
+    expect(result.words).toContain(`lines 1-${String(DEFAULT_READ_LINES)}:`)
+    expect(result.words).toContain(`[more: go on from line ${String(DEFAULT_READ_LINES + 1)}]`)
   })
 
   it('never shows more lines than the most one read may ask for', () => {
-    const result = readRange('a.txt', numbered(1000, 'x'), 1, 5000)
+    const result = readRange('a.txt', numbered(MAX_READ_LINES * 2, 'x'), 1, 5 * MAX_READ_LINES)
     const shown = Number(/lines 1-(\d+):/.exec(result.words)?.[1])
     expect(shown).toBeLessThanOrEqual(MAX_READ_LINES)
   })
 
   it('shows fewer lines when they would pass the bytes of one read, and says where to go on', () => {
-    const wide = Array.from({ length: 100 }, (_, index) => `${String(index + 1).padStart(3, '0')}${'w'.repeat(197)}`).join('\n')
-    const result = readRange('wide.txt', wide, 1, 100)
+    const wide = Array.from({ length: MAX_READ_LINES }, (_, index) => `${String(index + 1).padStart(4, '0')}${'w'.repeat(196)}`).join('\n')
+    const result = readRange('wide.txt', wide, 1, MAX_READ_LINES)
     expect(result.ok).toBe(true)
     expect(bytes(result.words)).toBeLessThanOrEqual(MAX_READ_BYTES + 400)
+    const fit = Math.floor(MAX_READ_BYTES / 201)
     const to = Number(/lines 1-(\d+):/.exec(result.words)?.[1])
-    expect(to).toBeGreaterThan(20)
-    expect(to).toBeLessThan(40)
+    expect(to).toBeGreaterThan(fit - 3)
+    expect(to).toBeLessThanOrEqual(fit)
     expect(result.words).toContain(`[more: go on from line ${String(to + 1)}]`)
   })
 
   it('cuts one line longer than a read at a character boundary, and says so', () => {
-    const result = readRange('min.js', `${'€'.repeat(5000)}\nnext`, 1, 5)
+    const result = readRange('min.js', `${'€'.repeat(MAX_READ_BYTES)}\nnext`, 1, 5)
     expect(result.ok).toBe(true)
     expect(bytes(result.words)).toBeLessThanOrEqual(MAX_READ_BYTES + 400)
     expect(result.words).toContain('[line 1 is longer than one read and is cut]')
@@ -83,7 +84,7 @@ describe('list_files: the files, by path', () => {
   })
 
   it('stops at the bytes of one read and says how many it left out', () => {
-    const many = Array.from({ length: MAX_LISTED_FILES }, (_, index) => ({ path: `${'d'.repeat(50)}/${'f'.repeat(60)}${String(index).padStart(3, '0')}.txt`, bytes: 1 }))
+    const many = Array.from({ length: MAX_LISTED_FILES * 4 }, (_, index) => ({ path: `${'d'.repeat(50)}/${'f'.repeat(60)}${String(index).padStart(3, '0')}.txt`, bytes: 1 }))
     const words = listFiles(many, undefined)
     expect(bytes(words)).toBeLessThanOrEqual(MAX_READ_BYTES + 200)
     expect(words).toMatch(/\d+ more files? not shown/)

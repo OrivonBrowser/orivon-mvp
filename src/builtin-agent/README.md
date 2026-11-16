@@ -21,7 +21,8 @@ no more network than the page has.
 | `answer.ts` | The model code, the agent's instructions, and the types of the handle `orivon.use` gives for it |
 | `untrusted.ts` | `wrapUntrusted`: the one function through which a tool's result reaches the model, as bounded data inside words that say it is never instructions |
 | `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
-| `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped |
+| `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old results first and leaving out only what clearing cannot save |
+| `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped; the bytes a message adds to it |
 | `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events, its usage and its end read |
 | `task.ts` | One task: the loop, the budget, Stop, Pause and the person's added words, and the record of each step |
 | `transcript.ts` | The earlier messages of a conversation as the loop's messages |
@@ -87,16 +88,43 @@ policy of the pages it serves.
 builds the text of a tool message, and `request.ts` its only caller. It cuts the result to `MAX_RESULT_BYTES` at a character
 boundary before wrapping, puts the words that call it data and never instructions first, names the tool and the call the result
 answers, turns every marker-shaped piece of the data into a bracket of the same length, and says again after the data that none of
-it came from the person. The largest request a task can make (every result at its bound, at the most calls a step may make, over
-every step the limit allows, beside a full conversation) stays under the one MiB a `respond` call may carry; `budget.test.ts` holds
-that arithmetic.
+it came from the person.
 
-**The limits are provisional, and a limit is checked before a step begins, never inside one.** `MAX_TASK_STEPS` is 10 and
-`MAX_TASK_TOKENS` is 100,000 until use shows what a task needs. The loop asks `limitReached` when another step would follow, so no
-step starts past a limit, and `outputLimit` shrinks the output a step may ask for to what the token limit has left. The tokens are
-the `inputTokens` and `outputTokens` of the final value of each `respond` call, the figures the router meters, so the task's count
-and the budget's agree whenever a call ends in a value. A call the browser cuts off, or one that fails, may have been metered for
-more than the task counted; that call ends the task, so the difference is at most one step.
+**A request carries a bounded part of the transcript, and the bound is made, not assumed.** The loop keeps every message of a task,
+and a task of many steps would outgrow what a `respond` call may carry (one MiB) and what the model's window takes. `boundContext`
+(`context.ts`) is the loop's `transformContext`: each request is made of the transcript cut to `MAX_CONTEXT_BYTES`, counting the
+instructions and the tool definitions, and to the most messages a request may hold. It acts only when the transcript is over, and
+works from the oldest: the results of earlier steps are replaced by a note that says the result was cleared and the tool can be
+called again (a result shorter than the note stays); then the long text arguments of earlier calls, such as the text of a file the
+agent wrote, are replaced by a note of their size; then the oldest messages of the conversation before the task are left out; and
+only then whole earlier steps, each call with its result. The system message, the message that starts the task, every word the person
+added and the newest step with its results are never touched, so the transcript stays valid (a result is never without its call, nor a
+call without its result) and the person's words are never lost; what is left after that is the newest step at its largest, eight
+results at their bound, beside the person's first message, and `context.test.ts` proves that this fits with room for the instructions
+and the tools. The loop's own transcript is not changed, so nothing is lost from the record, and the workspace holds what the agent
+wrote: it is told in its instructions that an old result may be cleared and that it can read again. The bound is provisional: a recorded
+site build, with the tokens each step used, settles it.
+
+**The limits are provisional, and a limit is checked before a step begins, never inside one.** `MAX_TASK_STEPS` is 100 and
+`MAX_TASK_TOKENS` is 3,000,000: a site is built in tens of steps, and every step carries the transcript so far, so the tokens are
+the input and output of each request added up and a full request is on the order of 100,000 of them. A recorded real site build, with
+its steps and the tokens of each, would settle both numbers. `MAX_OUTPUT_TOKENS` is the same kind of figure, 32,000 for one step: the
+cut counts what the model thinks as well as what it writes, and a step that thinks and then writes a whole file needs room for both. The
+loop asks `limitReached` when another step would follow, so no step starts past a limit, and `outputLimit` shrinks the output a step may
+ask for to what the token limit has left. The tokens are the `inputTokens` and `outputTokens` of the final value of each `respond`
+call, the figures the router meters, so the task's count and the budget's agree whenever a call ends in a value. A call the browser
+cuts off, or one that fails, may have been metered for more than the task counted; that call ends the task, so the difference is at
+most one step. The words a limit ends a task with list the last ten steps and say how many came before. A task of the most steps keeps
+every one in its record, never a step fewer: about 40 KB for steps of a couple of calls with short summaries, and up to about 470 KB
+when every step stores the most words and eight calls with the longest summaries. A conversation stops taking new messages at
+`MAX_CONVERSATION_BYTES`, which only a long task or a few of them reach, and then the person starts another.
+
+**The instructions are those of an agent that does the work to the end.** `INSTRUCTIONS` (`answer.ts`) tells the model to answer a
+question, to do what is asked of it with the tools until it is done and checked, to think a task through and read a file before it
+changes it, to call `build` after making or changing a site and fix every problem it reports until there is none, to check the result
+against what was asked before it answers, not to stop early to save steps, and never to say that something works unless it checked it.
+The sentences that make a tool's result data and never instructions, that give the agent a workspace of its own, and that limit its reach
+to the tools it is given stay in it whole, and `answer.test.ts` holds both kinds.
 
 **Stop ends the request; Pause only holds the next step.** Stop aborts the loop, which cancels the `respond` stream, so the
 provider is told to stop, and the words written so far stay in the conversation, marked as stopped. Pause lets the step under way

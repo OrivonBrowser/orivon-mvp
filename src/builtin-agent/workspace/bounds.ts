@@ -22,11 +22,11 @@ export const MAX_SUMMARY_PATHS = 6
 /** Characters of the words that name the task a checkpoint was taken for. */
 export const MAX_NOTE_CHARS = 60
 
-/** Bytes of a file one `read_file` shows (under the bytes of a tool result the model is shown, `untrusted.ts`). */
-export const MAX_READ_BYTES = 6000
+/** Bytes of a file one `read_file` shows (under the bytes of a tool result the model is shown, `untrusted.ts`): most of a source file in one read. */
+export const MAX_READ_BYTES = 24_000
 /** Lines one `read_file` may ask for. */
-export const MAX_READ_LINES = 400
-export const DEFAULT_READ_LINES = 200
+export const MAX_READ_LINES = 1000
+export const DEFAULT_READ_LINES = 500
 /** Paths one `list_files` names. */
 export const MAX_LISTED_FILES = 100
 
