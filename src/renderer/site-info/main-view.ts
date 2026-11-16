@@ -1,11 +1,10 @@
 import type { SiteInfo, SiteCapabilityRow } from '../../main/permissions/site-info.js'
 import type { SiteTrust } from '../../main/browsing/site-trust.js'
-import { createSwitch } from './switch.js'
+import { createSwitch, grantRow } from '../pages/shared/grant-rows.js'
 import { plainPath } from '../pages/shared/plain-path.js'
 import { chevronIcon } from './icons.js'
 import { paintShield, web3Shield } from '../web3-shield.js'
 import { providerMarks } from './marks-view.js'
-import { grantIcon } from '../grant-icons.js'
 import { renderSitePermissions } from './permissions-view.js'
 import type { PermissionsCallbacks, PermissionsModel } from './permissions-view.js'
 import { homeLine, originHost } from '../../trust/home-line.js'
@@ -97,19 +96,6 @@ export function trustGlance (trust: SiteTrust | null): readonly GlancePart[] {
 /** The red line under the glance when any provider warns about the page: the first warning, named by its provider, and how many more follow. Never softened by a level, a developer override or a mix that agrees. */
 export function warningGlance (trust: SiteTrust | null): string | undefined {
   return trust === null ? undefined : warningLine(trust.mix.warnings)
-}
-
-/** `kind` is a sibling appended BEFORE `.row-message`, never inside it --
- * matching `../settings/permissions-view.ts`'s own row icon. */
-function row (kind: Parameters<typeof grantIcon>[0], message: string, warning: boolean, control: HTMLElement): HTMLElement {
-  const li = document.createElement('li')
-  li.className = 'row'
-  li.classList.toggle('warning', warning)
-  const text = document.createElement('span')
-  text.className = 'row-message'
-  text.textContent = message
-  li.append(grantIcon(kind), text, control)
-  return li
 }
 
 /** A Web3site that asked for permissions and was never let in: what that means for the page, and the way back to the question. */
@@ -288,7 +274,7 @@ export function renderMainPage (
     for (const capRow of info.capabilityRows) {
       const on = staged.get(capRow.capability) ?? capRow.on
       const control = createSwitch(on, !capRow.on && !capRow.canTurnOn, (next) => { callbacks.onToggle(capRow.capability, next) })
-      const li = row(capRow.capability, capRow.message, capRow.warning, control)
+      const li = grantRow(capRow.capability, capRow.message, capRow.warning, control)
       if (pendingStaleCapabilities.has(capRow.capability)) {
         const note = document.createElement('span')
         note.className = 'row-note'
@@ -374,7 +360,7 @@ export function renderMainPage (
     picks.className = 'row-list'
     for (const pick of info.pickedPathRows) {
       const control = createSwitch(true, false, () => { callbacks.onRevokePickedPath(pick.pickId) })
-      picks.append(row(pick.kind, pick.message, pick.warning, control))
+      picks.append(grantRow(pick.kind, pick.message, pick.warning, control))
     }
     container.append(picks)
   }

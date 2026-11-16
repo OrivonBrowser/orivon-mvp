@@ -19,7 +19,7 @@ import type { ModelRun } from './model-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-const LIMIT = '#section-budgets li.budget'
+const LIMIT = '#section-uses li.budget'
 
 /** The messages the agent has written so far. */
 const answersOf = async (panel: Page): Promise<number> => (await messagesOf(panel)).filter((message) => message.who.startsWith('Agent')).length

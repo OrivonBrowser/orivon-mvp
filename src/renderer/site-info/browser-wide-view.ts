@@ -1,6 +1,6 @@
 import { h } from '../pages/shared/dom.js'
 import type { Panel } from './browser-wide-model.js'
-import { createSwitch } from './switch.js'
+import { createSwitch } from '../pages/shared/grant-rows.js'
 import type { NodesModel, PromptModel } from './tunnels-model.js'
 
 // The drawing of what the tunnels popup adds for its two panels: the control that chooses between them, the nodes switch and the
