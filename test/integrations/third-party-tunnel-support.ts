@@ -14,7 +14,7 @@ export const TUNNEL_SITE = 'https://tunnels.long-named-site.example'
 /** The site the tunnel came from as the pages write it. */
 export const TUNNEL_FROM = formatOriginForDisplay(TUNNEL_SITE)
 /** A name of the full 60 characters a declaration may carry, long enough to wrap in a row, a list option and a sentence. */
-export const LONG_TUNNEL_NAME = 'Onion relay that gives every tab a circuit of its own, wider'
+export const LONG_TUNNEL_NAME = 'Mixer relay that gives every tab a circuit of its own, wider'
 export const TUNNEL_PRINCIPAL = integrationPrincipal(TUNNEL_SITE, 'tunnel') ?? ''
 
 const DECLARATION = { type: 'tunnel', id: 'tunnel', name: LONG_TUNNEL_NAME, kinds: ['tcp'] } as Integration

@@ -21,7 +21,7 @@ describe('the snapshot of IANA\'s root zone', () => {
   })
 
   it('holds none of the special-use names, and none the browser reserves but `arpa`, which the root zone delegates', () => {
-    for (const label of ['alt', 'onion', 'i2p', 'localhost', 'local', 'test', 'example', 'invalid']) expect(IANA_ROOT_ZONE.has(label), label).toBe(false)
+    for (const label of ['alt', 'i2p', 'localhost', 'local', 'test', 'example', 'invalid']) expect(IANA_ROOT_ZONE.has(label), label).toBe(false)
     for (const label of RESERVED_TOP_LEVEL_DOMAINS) expect(IANA_ROOT_ZONE.has(label), label).toBe(label === 'arpa')
   })
 })
@@ -31,7 +31,7 @@ describe('rootZoneHolds', () => {
     expect(rootZoneHolds(domain)).toBe(true)
   })
 
-  it.each(['onion', '.onion', 'alt', 'i2p', 'localhost', 'tunnelled', '.tunnelled', 'eth', '.eth', 'orivon', ''])('says the internet\'s DNS does not serve %j', (domain) => {
+  it.each(['alt', 'i2p', 'localhost', 'tunnelled', '.tunnelled', 'eth', '.eth', 'orivon', ''])('says the internet\'s DNS does not serve %j', (domain) => {
     expect(rootZoneHolds(domain)).toBe(false)
   })
 

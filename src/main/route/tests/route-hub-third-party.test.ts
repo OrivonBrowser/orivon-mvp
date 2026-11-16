@@ -11,7 +11,7 @@ import type { RouteHub, RouteHubOptions } from '../route-hub.js'
 import { RouteStore } from '../route-store.js'
 import type { TunnelKind } from '../route-state.js'
 
-const SITE = 'https://onion-lover.example'
+const SITE = 'https://tunnel-lover.example'
 const OTHER = 'https://plain.example'
 const APP = 'https://app.example'
 const TOR = 'integration:https://tor.example#tunnel'

@@ -394,7 +394,7 @@ describe('a name resolver', () => {
     expect(await codesOf(resolverDeclaration('r', [namespace]))).toEqual(['reserved-namespace'])
   })
 
-  it.each(['.com', '.org', '.dev', '.onion', '*'])('may claim the namespace %s, which the internet\'s DNS answers, and its row is installed', async (namespace) => {
+  it.each(['.com', '.org', '.dev', '.xyz', '*'])('may claim the namespace %s, which the internet\'s DNS answers, and its row is installed', async (namespace) => {
     const plan = await planOf([resolverDeclaration('r', [namespace])])
     expect(plan.items[0]?.refusals).toEqual([])
     expect(plan.items[0]?.entries.map((entry) => entry.key)).toEqual([namespace])

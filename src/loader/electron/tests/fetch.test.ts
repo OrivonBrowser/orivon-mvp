@@ -202,10 +202,10 @@ describe('electronFetch', () => {
   })
 
   it('does not look the host of a website with a tunnel of its own up here, with the whole browser off the tunnel', async () => {
-    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel: async () => new Response(''), direct: async () => new Response(''), directSession: () => ({}), siteTunnelled: (origin) => origin === 'https://hidden.onion.example' })
+    setOwnRequests({ everywhere: () => false, isRouted: () => true, tunnel: async () => new Response(''), direct: async () => new Response(''), directSession: () => ({}), siteTunnelled: (origin) => origin === 'https://hidden.tunnelled.example' })
     try {
       requestMock.mockReturnValue(fakeRequest([]) as never)
-      await electronFetch('https://hidden.onion.example/a.js', [], new AbortController().signal)
+      await electronFetch('https://hidden.tunnelled.example/a.js', [], new AbortController().signal)
       expect(resolveHostMock).not.toHaveBeenCalled()
       expect(requestMock).toHaveBeenCalledOnce()
     } finally {

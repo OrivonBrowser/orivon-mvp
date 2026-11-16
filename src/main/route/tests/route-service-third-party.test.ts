@@ -15,7 +15,7 @@ import type { TunnelKind } from '../route-state.js'
 import { RouteStore } from '../route-store.js'
 import type { ActiveTunnel, ThirdPartyTunnels } from '../third-party-tunnels.js'
 
-const SITE = 'https://onion-lover.example'
+const SITE = 'https://tunnel-lover.example'
 const TOR: ActiveTunnel = { principal: 'integration:https://tor.example#tunnel', name: 'Tor' }
 const OTHER: ActiveTunnel = { principal: 'integration:https://other.example#tunnel', name: 'Other' }
 const SECRET = new Uint8Array(32).fill(7)
@@ -87,10 +87,10 @@ describe('where the third-party tunnel leaves', () => {
     routes.followThirdPartyTunnels(asked.source)
     store.setEntry(SITE, 'integration')
 
-    await expect(routes.hub.routeFor(SITE)?.provider.connect('onion-lover.example', 443, new AbortController().signal)).rejects.toBeDefined()
+    await expect(routes.hub.routeFor(SITE)?.provider.connect('tunnel-lover.example', 443, new AbortController().signal)).rejects.toBeDefined()
 
     expect(asked.asked).toEqual([TOR.principal])
-    expect(fixture.requests.at(-1)).toMatchObject({ destination: 'onion-lover.example', userId: isolationCredentials(undefined, SECRET)(THIRD_PARTY_PROFILE_ORIGIN).userId, password: 'run-secret' })
+    expect(fixture.requests.at(-1)).toMatchObject({ destination: 'tunnel-lover.example', userId: isolationCredentials(undefined, SECRET)(THIRD_PARTY_PROFILE_ORIGIN).userId, password: 'run-secret' })
   })
 
   it('refuses a connection, as a stopped tunnel does, when the integration cannot carry it', async () => {
@@ -98,7 +98,7 @@ describe('where the third-party tunnel leaves', () => {
     routes.followThirdPartyTunnels(tunnels(TOR).source)
     store.setEntry(SITE, 'integration')
 
-    await expect(routes.hub.routeFor(SITE)?.provider.connect('onion-lover.example', 443, new AbortController().signal)).rejects.toMatchObject({ code: 'unreachable' })
+    await expect(routes.hub.routeFor(SITE)?.provider.connect('tunnel-lover.example', 443, new AbortController().signal)).rejects.toMatchObject({ code: 'unreachable' })
   })
 })
 

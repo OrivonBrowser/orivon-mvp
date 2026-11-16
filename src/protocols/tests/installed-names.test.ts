@@ -19,8 +19,8 @@ describe('installedNamesDescriptor', () => {
   })
 
   it('drops a reserved or malformed entry on its own and keeps the rest', () => {
-    const descriptor = installedNamesDescriptor(['.localhost', '.sol', '.123', '.a.b', 'sol', '.-x', '.SOL', '', '.onion', '.orivon', '.bonk'])
-    expect(namespacesOf(descriptor ?? { id: 'x', schemes: [], topLevelDomains: [] })).toEqual(['.sol', '.onion', '.bonk'])
+    const descriptor = installedNamesDescriptor(['.localhost', '.sol', '.123', '.a.b', 'sol', '.-x', '.SOL', '', '.tunnelled', '.orivon', '.bonk'])
+    expect(namespacesOf(descriptor ?? { id: 'x', schemes: [], topLevelDomains: [] })).toEqual(['.sol', '.tunnelled', '.bonk'])
   })
 
   it('names a namespace once however often it is listed', () => {
