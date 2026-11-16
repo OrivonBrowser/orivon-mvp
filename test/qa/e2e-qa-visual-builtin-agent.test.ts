@@ -138,7 +138,7 @@ for (const scheme of SCHEMES) {
         })
 
         const detail = await openIntegrations(app, chrome, entryPath(AGENT_ROW))
-        check('its entry states the day\'s use with no limit and an empty box', /^[\d,]+ tokens used today \(no limit\)$/.test((await detail.locator('#section-budgets li.budget .budget-use').textContent()) ?? '') && await detail.locator('#section-budgets .budget-input').inputValue() === '', String(await detail.locator('#section-budgets li.budget .budget-use').textContent()))
+        check('its entry states the day\'s use with no limit and an empty box', /^[\d,]+ tokens used today \(no limit\)$/.test((await detail.locator('#section-uses li.budget .budget-use').textContent()) ?? '') && await detail.locator('#section-uses .budget-input').inputValue() === '', String(await detail.locator('#section-uses li.budget .budget-use').textContent()))
         await detail.getByRole('button', { name: 'Delete its data' }).click()
         await detail.getByRole('button', { name: 'Press again to delete its data' }).click()
         const overlay = await waitOverlay(app, 'side-panel')
