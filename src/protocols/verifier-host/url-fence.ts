@@ -2,8 +2,8 @@
 // URL a resolver contract picked, or a record that names a web server.
 
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
-import { isOnionHost } from '../../broker/route/onion.js'
 import { BUILTIN_ADDRESSES } from '../builtin.js'
+import { foundDomainOfHost, foundNameWords } from './found-names.js'
 import { LOCAL_NAME } from './light-client/server-address.js'
 
 /** What the fence needs of the route a request travels. */
@@ -62,10 +62,11 @@ export async function checkUrl (raw: string, host: FenceHost, policy: FencePolic
     if (onThisComputer || isPublicUnicast(name)) return { ok: true, addresses: [name] }
     return { ok: false, refusal: `${name} is not a public address` }
   }
+  // A name under a domain found for a proxy opens only through that proxy: the host has no tab route, so it never resolves one, here or at the far end of a tunnel, and no resolver learns the name.
+  const found = foundDomainOfHost(url.hostname)
+  if (found !== undefined) return { ok: false, refusal: foundNameWords(name, found) }
   // A name on the integration path is dialled by a front, never resolved here: the name resolvers the person put above the engine decide it, and one of them may answer with the verifier itself. A name on the engine path is an ordinary name to this fence. In any spelling: the root dot, however many, is a host of its own to a resolver or a far end, and the verifier's name for it.
   if (BUILTIN_ADDRESSES.onIntegrationPath(url.hostname)) return { ok: false, refusal: `${name} is not a public name` }
-  // No resolver is asked about an onion name, here or at the far end of a tunnel: its answer would tell it which hidden service a name points at.
-  if (isOnionHost(name)) return { ok: false, refusal: `${name} is an onion address, which no resolver is asked about` }
   if (onThisComputer) return { ok: true, addresses: ['127.0.0.1'] }
   if (isLocalhostName(name)) return { ok: false, refusal: `${name} is not a public name` }
   // Through the tunnel the far end resolves the name: resolving it here as well would be a lookup from this computer that the tunnel was set to hide, and its answer is not the address that gets dialled. Any other proxy keeps the check on what this computer resolves, or on what the name relay's lookup gives while it runs (`resolveHost` is then main's answer, `relayed-addresses.ts`).

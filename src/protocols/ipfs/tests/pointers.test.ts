@@ -7,6 +7,7 @@ import { base58btc } from 'multiformats/bases/base58'
 import * as Digest from 'multiformats/hashes/digest'
 import type { Refusal } from '../../resolution/providers.js'
 import { ddocTxtOf, dnslinkValues, MAX_DNSLINK_VALUES, resolveDnslink } from '../dnslink.js'
+import type { ResolveTxt } from '../dnslink.js'
 import { GatewayPool } from '../../gateways/gateways.js'
 import type { Fetch } from '../../gateways/gateways.js'
 import { IPNS_SETTLE_GRACE_MS, memorySequenceStore, resolveIpnsKey } from '../ipns.js'
@@ -70,19 +71,34 @@ const cidAt = (i: number): string => CID.createV1(0x55, Digest.create(0x00, new 
 const ipfsAt = (i: number): string => `/ipfs/${cidAt(i)}`
 const [V1, V2, V3] = [ipfsAt(1), ipfsAt(2), ipfsAt(3)].sort() as [string, string, string]
 
-describe('an onion name', () => {
-  it('is refused by resolveDnslink and dnslinkValues before any resolver is asked for its record', async () => {
+describe('a domain the lookup refuses', () => {
+  /** A lookup that is never asked about a name ending `.tunnelled`, as the verifier host's is while that domain is found for a proxy; `asked` is what reached it. */
+  function refusing (answer: string[][] = [['dnslink=/ipfs/a']]): { readonly txt: ResolveTxt, readonly asked: string[] } {
     const asked: string[] = []
-    const txt = async (name: string): Promise<string[][]> => { asked.push(name); return [['dnslink=/ipfs/a']] }
-    await expect(resolveDnslink('abc.onion', txt, new AbortController().signal)).rejects.toMatchObject({ failure: 'invalid-name' })
-    await expect(dnslinkValues('ABC.onion.', txt, signal)).rejects.toMatchObject({ failure: 'invalid-name' })
+    const txt = Object.assign(async (name: string): Promise<string[][]> => { asked.push(name); return answer }, { refuses: (domain: string) => domain.toLowerCase().replace(/\.$/, '').endsWith('.tunnelled') })
+    return { txt, asked }
+  }
+
+  it('is refused by resolveDnslink and dnslinkValues before any resolver is asked for its record', async () => {
+    const { txt, asked } = refusing()
+    await expect(resolveDnslink('shop.tunnelled', txt, new AbortController().signal)).rejects.toMatchObject({ failure: 'invalid-name' })
+    await expect(dnslinkValues('SHOP.tunnelled.', txt, signal)).rejects.toMatchObject({ failure: 'invalid-name' })
     expect(asked).toEqual([])
   })
 
   it('has no DDOC record asked for either', async () => {
-    const asked: string[] = []
-    expect(await ddocTxtOf('abc.onion', async (name) => { asked.push(name); return [[`DDOC=0/${'a'.repeat(64)}`]] }, signal)).toBeUndefined()
+    const { txt, asked } = refusing([[`DDOC=0/${'a'.repeat(64)}`]])
+    expect(await ddocTxtOf('shop.tunnelled', txt, signal)).toBeUndefined()
     expect(asked).toEqual([])
+  })
+
+  it('leaves every other domain to the lookup, and a lookup that names no refusal refuses none', async () => {
+    const { txt, asked } = refusing([[`dnslink=${V1}`]])
+    expect(await dnslinkValues('shop.example', txt, signal)).toEqual([V1])
+    expect(asked).toEqual(['_dnslink.shop.example'])
+    const plain: string[] = []
+    expect(await dnslinkValues('shop.tunnelled', async (name) => { plain.push(name); return [[`dnslink=${V1}`]] }, signal)).toEqual([V1])
+    expect(plain).toEqual(['_dnslink.shop.tunnelled'])
   })
 })
 

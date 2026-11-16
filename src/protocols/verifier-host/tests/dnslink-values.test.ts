@@ -34,9 +34,10 @@ describe('the DNSLink values of a domain, for the shell', () => {
     expect(resolveTxt).not.toHaveBeenCalled()
   })
 
-  it('refuses an onion name, which has no DNSLink and must not be named to a resolver', async () => {
-    const resolveTxt = answering(`dnslink=/ipns/${KEY}`)
-    expect(await dnslinkValuesOf(request('abcdefghijklmnop.onion'), resolveTxt)).toMatchObject({ ok: false, failure: 'refused' })
+  it('refuses a name under a domain the lookup refuses, which must not be named to a resolver, and answers in words that say why', async () => {
+    const resolveTxt = Object.assign(answering(`dnslink=/ipns/${KEY}`), { refuses: (domain: string) => domain.endsWith('.tunnelled') })
+    const reply = await dnslinkValuesOf(request('shop.tunnelled'), resolveTxt)
+    expect(reply).toMatchObject({ ok: false, failure: 'refused', reason: expect.stringMatching(/found for a proxy/) })
     expect(resolveTxt).not.toHaveBeenCalled()
   })
 })

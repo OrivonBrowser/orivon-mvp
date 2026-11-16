@@ -119,7 +119,7 @@ Nothing else decides it.
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 
-The verifier host holds the same sets, replaced whole by the `name-paths` message and given in its config at start
+The verifier host holds the same sets, and the domains found for a proxy (`found`, the one thing it holds that is no path), replaced whole by the `name-paths` message and given in its config at start
 ([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)), and mirrors them into its own router (`setPaths`), so the readers of that process (`url-fence.ts`, `server-address.ts`, the
 server's check of a host) ask the table the browser's readers ask.
 

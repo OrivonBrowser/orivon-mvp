@@ -67,6 +67,16 @@ describe('the IPFS gatherer', () => {
     expect(site.pointers.at(-1)).toMatchObject({ step: 'dnslink', domain: 'app.example' })
   })
 
+  it('never reads the DNSLink of a domain its lookup refuses, with or without a loading report, so no resolver is asked for the name', async () => {
+    const asked: string[] = []
+    const resolveTxt = Object.assign(async (name: string): Promise<string[][]> => { asked.push(name); return [[`dnslink=/ipfs/${dag.root.toString()}`]] }, { refuses: (domain: string) => domain.endsWith('.tunnelled') })
+    const refusing = createIpfsGatherer({ fetch: fakeGateways(dag.blocks).fetch, gateways: [A, B], resolveTxt, ipnsSequences: memorySequenceStore() })
+    const records = [onChain({ kind: 'dnslink', domain: 'shop.tunnelled' })]
+    await expect(refusing.mount('shop.eth', records)).rejects.toMatchObject({ failure: 'invalid-name' })
+    await expect(refusing.mount('shop.eth', records, undefined, undefined, { report: () => {} })).rejects.toMatchObject({ failure: 'invalid-name' })
+    expect(asked).toEqual([])
+  })
+
   it('still meets DDOC when a gateway lied and another served verified bytes, and names the refusal', async () => {
     const gw = fakeGateways(dag.blocks)
     for (const key of dag.blocks.keys()) gw.tamper(key, [A])

@@ -70,6 +70,7 @@ import { configureSwarmNode, configureSwarmNodeChain, swarmNode } from './swarm-
 import { installIpfsNodeKey } from './ipfs-node-key-launch.js'
 import { installSwarmNodeKey } from './swarm-node-key-launch.js'
 import { followAddressFeeds } from './address-feeds.js'
+import { foundDomains } from '../route/found-domains-subsystem.js'
 import { configureIpfsNode, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNode, ipfsOpenPort, ipfsPublishRelaySet, ipfsPublishingNode, publishPort } from './ipfs-node-subsystem.js'
 import { forgetEvents } from './forget-events.js'
 import { forgetStats } from './forgotten-stats.js'
@@ -112,7 +113,7 @@ const hostAsks = createHostAsks({
 })
 
 /** The address schemes integrations claim and the paths of the top-level domains, as the host is told them: in its config at each start, and when they change while it runs. */
-const addressFeeds = followAddressFeeds((message) => { supervisor?.send(message) })
+const { followFound, ...addressInputs } = followAddressFeeds((message) => { supervisor?.send(message) })
 
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
@@ -299,7 +300,7 @@ const hostConfigInputs: HostConfigInputs = {
   routesOf: () => routesOf(),
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
-  ...addressFeeds,
+  ...addressInputs,
   renewal,
   ethServers,
   gnosis: gnosis.hostInputs,
@@ -372,6 +373,9 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
+    // The host never looks a name up under a domain found for a proxy; the record opens before this subsystem, and a host starts only after this.
+    const found = foundDomains()
+    if (found !== undefined) followFound(found)
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions, guardsWorkerScripts, { take: takeUncheckedAnswer, restore: noteUncheckedAnswer })

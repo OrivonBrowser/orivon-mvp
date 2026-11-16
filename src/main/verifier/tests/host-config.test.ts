@@ -75,7 +75,7 @@ describe('buildHostConfig', () => {
     ipfsLookupServiceChoice: () => true,
     routesOf: () => undefined,
     nameResolvers: () => [],
-    namePaths: () => ({ integration: ['orivon'], engine: [], other: 'engine' }),
+    namePaths: () => ({ integration: ['orivon'], engine: [], other: 'engine', found: [] }),
     requestsCarried: () => false,
     protocolSchemes: () => [],
     renewal: { start: () => undefined } as unknown as CheckpointRenewal,
@@ -122,7 +122,7 @@ describe('buildHostConfig', () => {
   })
 
   it('hands the host the paths of the top-level domains as the name router holds them, read once for each start', async () => {
-    const paths = { integration: ['eth', 'orivon', 'orv'], engine: ['com'], other: 'integration' } as const
+    const paths = { integration: ['eth', 'orivon', 'orv'], engine: ['com'], other: 'integration', found: ['tunnelled'] } as const
     const namePaths = vi.fn(() => paths)
     expect((await buildHostConfig({ ...inputs('node'), namePaths })).namePaths).toEqual(paths)
     expect(namePaths).toHaveBeenCalledTimes(1)
