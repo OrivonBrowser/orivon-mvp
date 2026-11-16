@@ -66,7 +66,7 @@ group or anyone, and no folder is writable by anyone unless sticky; a folder wri
 is checked there. Refused sessions are counted in the report by a fixed word.
 
 The login check refuses a plan it cannot name: only the personal plans (Pro, Max and Ultra) pass, and a value it does not know is refused, not allowed.
-The models are asked for by alias (`sonnet`, `opus`, `haiku`), are stated as reading no pictures, and the program has no flag that caps
+The models are asked for by alias (`sonnet`, `opus`, `haiku`), are stated as reading pictures (a user's turn carries them as image blocks of the program's input, and a tool's result as image items of the bridge's reply), and the program has no flag that caps
 an answer, so the provider cuts one itself: it ends the answer with the stop `length` once its output reaches the request's `maxOutputTokens` (else 8,192) and
 ends the program, because a budget counts a call that nothing reports at that bound and the program could write more. Where to cut is decided by the bytes
 streamed while a message is under way, at three bytes to a token, a provisional figure; what is reported is an upper bound, the larger of the program's latest count of the message and the bytes seen
