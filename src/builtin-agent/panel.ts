@@ -87,7 +87,7 @@ function drawTask (task: ShownTask): HTMLElement {
     }
     steps.append(row)
   }
-  item.append(element('span', 'task-heading', task.heading), element('span', 'task-tokens', task.tokens), ...(task.compacted === 0 ? [] : [element('span', 'task-wait', compactedWords(task.compacted))]), steps)
+  item.append(element('span', 'task-heading', task.heading), element('span', 'task-tokens', task.tokens), ...(task.compacted === 0 ? [] : [element('span', 'task-kept', compactedWords(task.compacted))]), steps)
   if (task.unread > 0) item.append(element('span', 'task-wait', `${String(task.unread)} of your messages will be read at the next step.`))
   return item
 }
