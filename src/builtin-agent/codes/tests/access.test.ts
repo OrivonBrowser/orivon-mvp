@@ -83,6 +83,7 @@ describe('the groups of a code that are off', () => {
     const { off } = await access.tools()
     expect(off.filter((each) => each.code === 'IPFS_0_2')).toEqual([
       { code: 'IPFS_0_2', group: 'store', words: 'Keep files on this computer through IPFS' },
+      { code: 'IPFS_0_2', group: 'inspect', words: 'Look at how a site it keeps on this computer runs: what it shows and the errors it reports' },
       { code: 'IPFS_0_2', group: 'publish', words: 'Publish files from this computer to the IPFS network' },
       { code: 'IPFS_0_2', group: 'address', words: 'Keep a lasting IPFS address for your site' }
     ])
@@ -117,7 +118,7 @@ describe('the groups of a code that are off', () => {
     const counter = await openCodeCounter(idbCountStorage(new IDBFactory()))
     const access = createCodeAccess({ use: async (codes) => codes.map((code) => granted[code] ?? null) }, counter)
     expect((await access.tools()).off).toEqual([])
-    granted['IPFS_0_2'] = handleFor('IPFS_0_2', ['get', 'previewOpen', 'add', 'keyCreate'])
+    granted['IPFS_0_2'] = handleFor('IPFS_0_2', ['get', 'previewOpen', 'previewInspect', 'add', 'keyCreate'])
     expect((await access.tools()).off).toEqual([{ code: 'IPFS_0_2', group: 'publish', words: 'Publish files from this computer to the IPFS network' }])
   })
 

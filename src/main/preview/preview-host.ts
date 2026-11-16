@@ -5,8 +5,9 @@
 
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { MAX_CODE_READ_BYTES, type HostReplies } from '../../protocols/verifier-host/protocol.js'
+import { createInspector } from './preview-inspect-host.js'
 import { createKeptCheck } from './preview-kept.js'
-import type { PreviewAsk, PreviewHooks, PreviewOutcome, PreviewOpener, PreviewSurface } from './preview-ports.js'
+import type { PreviewAsk, PreviewHooks, PreviewInspector, PreviewOutcome, PreviewOpener, PreviewSurface } from './preview-ports.js'
 import { PreviewBook, requestStaysInside, type OpenPreview, type PreviewOwner } from './preview-rules.js'
 import { servePreview, type ServedContent } from './preview-serve.js'
 
@@ -27,7 +28,7 @@ export interface PreviewHostInputs {
 
 const refusal = (): Response => new Response('Orivon: this preview is closed', { status: 403, headers: { 'content-type': 'text/plain; charset=utf-8' } })
 
-export function createPreviewHost (inputs: PreviewHostInputs): { readonly open: PreviewOpener, readonly book: PreviewBook } {
+export function createPreviewHost (inputs: PreviewHostInputs): { readonly open: PreviewOpener, readonly inspect: PreviewInspector, readonly book: PreviewBook } {
   const now = inputs.now ?? Date.now
   const book = new PreviewBook({ log: inputs.log ?? ((line) => { console.log(line) }), now })
   const hooksBySlot = new Map<number, PreviewHooks>()
@@ -63,13 +64,17 @@ export function createPreviewHost (inputs: PreviewHostInputs): { readonly open: 
           const held = book.occupant(slot)
           return held !== undefined && requestStaysInside(url, held.cid)
         },
-        blocked: () => { book.noteBlocked(slot) },
+        blocked: (url) => {
+          book.noteBlocked(slot)
+          if (url !== undefined) book.occupant(slot)?.watcher?.blockedRequest(url)
+        },
         answer: async (request) => {
           const held = book.occupant(slot)
           if (held === undefined) return refusal()
           const reply = await servePreview({ url: request.url, method: request.method }, contentOf(held), request.signal)
           if (reply.outcome === 'served') book.noteServed(slot)
           else if (reply.outcome === 'refused') book.noteBlocked(slot)
+          held.watcher?.answered(request.url, reply.status)
           return new Response(reply.body as BodyInit, { status: reply.status, headers: reply.headers })
         }
       }
@@ -129,5 +134,6 @@ export function createPreviewHost (inputs: PreviewHostInputs): { readonly open: 
     return { ok: true }
   }
 
-  return { open, book }
+  const inspect = createInspector({ book, keeps, hooksFor, surface: inputs.surface, now })
+  return { open, inspect, book }
 }

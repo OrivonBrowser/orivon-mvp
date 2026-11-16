@@ -34,7 +34,7 @@ export async function configurePreviewSession (slot: number, hooks: PreviewHooks
       callback({})
       return
     }
-    hooks.blocked()
+    hooks.blocked(details.url)
     callback({ cancel: true })
   })
   // Awaited before anything loads: the belt for what the handlers do not see must be live from the first request.
@@ -42,8 +42,8 @@ export async function configurePreviewSession (slot: number, hooks: PreviewHooks
   if (target.protocol.isProtocolHandled('https')) target.protocol.unhandle('https')
   target.protocol.handle('https', async (request) => await hooks.answer(request))
   if (target.protocol.isProtocolHandled('http')) target.protocol.unhandle('http')
-  target.protocol.handle('http', () => {
-    hooks.blocked()
+  target.protocol.handle('http', (request) => {
+    hooks.blocked(request.url)
     return refusal()
   })
   return target
@@ -55,31 +55,40 @@ export async function wipePreviewSession (target: Session): Promise<void> {
   await target.clearData()
 }
 
+const PREVIEW_PREFERENCES = {
+  contextIsolation: true,
+  sandbox: true,
+  nodeIntegration: false,
+  webSecurity: true,
+  webviewTag: false,
+  navigateOnDragDrop: false
+} as const
+
 /** The view a preview is shown in: no preload, so the page has no `orivon` object and nothing of the shell's, and the same web preferences as every tab otherwise. */
 export function makePreviewView (target: Session): WebContentsView {
+  return new WebContentsView({ webPreferences: { session: target, ...PREVIEW_PREFERENCES } })
+}
+
+/**
+ * The view an inspection runs a page in: the preferences of a preview's view, drawn off screen into memory and never attached to a window,
+ * so it cannot be seen or heard. No one answers a dialog of an unseen page, so none is raised, and its timers keep their pace.
+ */
+export function makeInspectionView (target: Session): WebContentsView {
   return new WebContentsView({
-    webPreferences: {
-      session: target,
-      contextIsolation: true,
-      sandbox: true,
-      nodeIntegration: false,
-      webSecurity: true,
-      webviewTag: false,
-      navigateOnDragDrop: false
-    }
+    webPreferences: { session: target, ...PREVIEW_PREFERENCES, offscreen: true, backgroundThrottling: false, disableDialogs: true, spellcheck: false }
   })
 }
 
 /** Keeps a preview's view on its own files: a navigation, a redirect or a frame that leaves them is stopped, no window opens, and no connection of the page's goes through a WebRTC policy that would let it use UDP. */
-export function lockPreview (contents: WebContents, cid: string, blocked: () => void): void {
-  contents.setWindowOpenHandler(() => {
-    blocked()
+export function lockPreview (contents: WebContents, cid: string, blocked: (url?: string) => void): void {
+  contents.setWindowOpenHandler((details) => {
+    blocked(details.url)
     return { action: 'deny' }
   })
   contents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp')
   const refuse = (event: { preventDefault: () => void, url: string }, mainFrame: boolean): void => {
     if (navigationStaysInside(event.url, cid, mainFrame)) return
-    blocked()
+    blocked(event.url)
     event.preventDefault()
   }
   contents.on('will-navigate', (event) => { refuse(event, true) })

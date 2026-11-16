@@ -11550,3 +11550,18 @@ PT-AGENT-DEPTH-1  A real model builds a small site, reads the build's problems, 
   Evidence:  The card and the Files view of both tasks, the steps and tokens of each, and the answer of each
   Status:    open
 ````
+
+### SHOT-1 A site that keeps a folder reads how it runs through the browser, with nothing on the person's screen
+
+````
+PT-SHOT-1-1  A folder a site kept is run in a view nobody sees on Windows and macOS: its picture, errors and text come back and nothing appears or plays
+  Added:     2026-11-16, SHOT-1, branch wip/shot-1
+  Check:     That previewInspect, on each system's own engine and compositor, answers a record whose picture has the colour and size of the page, whose errors, console, loads and text are the page's, and that no window, tab, dialog, sound or taskbar entry appears while it runs
+  Why here:  The end-to-end spec proves the record on the system it runs on, with a virtual display. Only a real Windows and a real macOS desktop show whether a view drawn off screen paints and can be captured there, whether any window flashes, whether a page that plays sound stays silent, and whether the renderer of a page that never answers is ended
+  Setup:     A test build of this branch on a Windows and a macOS computer, each with a fresh profile and a bare site holding the read, store, preview and inspect groups of IPFS_0_2 with buttons for importing a folder and for previewInspect. The folder holds a page with a coloured background, a heading, a warning and an error written to the console, an uncaught error thrown by a timer, a missing image, a fetch to an address on the computer's own network, and a sound that starts by itself; a second page of the folder runs a loop that never ends
+  Steps:     1. Import the folder and press previewInspect for its first page while watching the screen, the taskbar or Dock and the speakers. 2. Read the record the page prints and save its picture. 3. Press previewInspect for the second page and time it. 4. Press previewInspect twice at once from the one site. 5. Read orivon://report
+  Expected:  Step 1: nothing appears or sounds, no window, tab, Dock bounce or taskbar entry. Step 2: status loaded, the heading and no hidden text, the error naming the timer, the warning and the error in the console and no plain log line, the missing image and the blocked fetch in loads (the fetch reading that the preview has no network), and a picture of the page's colour in the size of the view. Step 3: status timeout with no picture in under half a minute, and the machine's process list holds no renderer of it afterwards. Step 4: the second call is a limit and the first answers. Step 5: one line for each inspection with how it ended, the bytes of its picture and its time, and no content id, path or page text
+  Failure:   A flash of a window, an entry in the taskbar or Dock, or a sound: the view is not off screen there. A picture that is blank, black or the wrong size: the view does not paint or is not sized off screen on that system. A renderer left running after the timeout. A report line naming the folder or the page
+  Evidence:  A screen recording of step 1 on each system, the printed record and the saved picture of step 2, the process list after step 3, and the report's lines
+  Status:    open
+````

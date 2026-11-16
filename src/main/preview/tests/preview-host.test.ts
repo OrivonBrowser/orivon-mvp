@@ -19,6 +19,7 @@ function surfaceOf (): { surface: PreviewSurface, shown: Array<{ slot: number, h
   const next: Array<'no-window' | 'no-room' | 'throws'> = []
   const surface: PreviewSurface = {
     reveal: (slot) => { revealed.push(slot) },
+    inspect: async () => { throw new Error('this surface runs no inspection') },
     show: async (slot, _owner, hooks) => {
       const refusal = next.shift()
       if (refusal === 'throws') throw new Error('the session could not be set up')
