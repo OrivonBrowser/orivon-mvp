@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { createPreviewHost } from '../preview-host.js'
+import { INSPECT_SANDBOX } from '../preview-inspect-rules.js'
 import type { InspectWatcher } from '../preview-inspect-rules.js'
 import type { InspectAsk, InspectionReading, PreviewHooks, PreviewSurface } from '../preview-ports.js'
 import { MAX_PREVIEWS } from '../preview-rules.js'
@@ -138,6 +139,8 @@ describe('what an inspection\'s session is told', () => {
     const run = await begun(runs)
     const missing = await run.hooks.answer(new Request(`https://${CID}.ipfs.orivon/missing.png`))
     expect(missing.status).toBe(404)
+    expect(missing.headers.get('content-security-policy')).toContain("connect-src 'none'")
+    expect(missing.headers.get('content-security-policy')).toContain(INSPECT_SANDBOX)
     expect(get).toHaveBeenCalledTimes(1)
     run.hooks.blocked('http://127.0.0.1:8080/data?k=1')
     run.hooks.blocked()

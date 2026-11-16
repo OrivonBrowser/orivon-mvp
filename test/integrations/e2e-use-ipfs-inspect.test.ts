@@ -72,6 +72,8 @@ const folderOf = (script: string): Record<string, string> => ({
   'app.js': script,
   'about.html': '<!doctype html><title>About the greenhouse</title><body style="background: rgb(10, 120, 40)"><p>Three beds, one hose.</p>',
   'tall.html': '<!doctype html><title>Tall</title><body style="margin:0;background:rgb(10,120,40)"><div style="height:6000px">tall page</div>',
+  // Speech is told as a title, whichever order the browser tells it in: the refusal arrives as an error event of the utterance, and what is speaking is read at once.
+  'modal.html': '<!doctype html><title>start</title><body><p>modal page</p><script>window.print(); alert("x"); confirm("x"); document.title = "done"; var u = new SpeechSynthesisUtterance("x"); u.onerror = function (e) { document.title += " speech:" + e.error }; speechSynthesis.speak(u); document.title += " speaking:" + speechSynthesis.speaking</script>',
   'spin.html': '<!doctype html><title>Spinning</title><body style="background:rgb(10,120,40)"><p>never finishes</p><script>setTimeout(function () { for (;;) {} }, 50)</script>'
 })
 
@@ -236,6 +238,18 @@ it('[app:ipfs-code-preview-inspect] runs a folder the site kept in a view nobody
   const missing = inspected(await run(first.site, first.view, CODE, [{ fn: 'previewInspect', args: [root, { path: 'nope.html', settleMs: 0 }] }]))
   expect(missing.status).toBe('failed')
   expect(missing.loads).toContainEqual({ path: '/nope.html', reason: 'no such file in this folder' })
+
+  // A page that tries to print, to raise modal dialogs and to speak is answered like any other: nothing blocks the view, and nothing is shown or said.
+  const modal = inspected(await run(first.site, first.view, CODE, [{ fn: 'previewInspect', args: [root, { path: 'modal.html', settleMs: 300 }] }]))
+  expect(modal.status).toBe('loaded')
+  expect(modal.title).toContain('speech:not-allowed')
+  expect(modal.title).toContain('speaking:false')
+  expect(modal.console.map((line) => line.message)).toEqual(expect.arrayContaining([
+    "Ignored call to 'print()'. The document is sandboxed, and the 'allow-modals' keyword is not set.",
+    "Ignored call to 'alert()'. The document is sandboxed, and the 'allow-modals' keyword is not set.",
+    "Ignored call to 'confirm()'. The document is sandboxed, and the 'allow-modals' keyword is not set."
+  ]))
+  expect(await noNativeDialogs(app)).toEqual([])
 
   // A page that never answers is stopped and said so, with no picture, in the time the standard states. It starts spinning 50 ms after it loads, so the wait after the load is longer than that on any machine.
   const began = Date.now()

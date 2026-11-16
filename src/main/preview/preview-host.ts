@@ -6,6 +6,7 @@
 import { canonicalCid } from '../../protocols/ipfs/names.js'
 import { MAX_CODE_READ_BYTES, type HostReplies } from '../../protocols/verifier-host/protocol.js'
 import { createInspector } from './preview-inspect-host.js'
+import { inspectionHeaders } from './preview-inspect-rules.js'
 import { createKeptCheck } from './preview-kept.js'
 import type { PreviewAsk, PreviewHooks, PreviewInspector, PreviewOutcome, PreviewOpener, PreviewSurface } from './preview-ports.js'
 import { PreviewBook, requestStaysInside, type OpenPreview, type PreviewOwner } from './preview-rules.js'
@@ -75,7 +76,8 @@ export function createPreviewHost (inputs: PreviewHostInputs): { readonly open: 
           if (reply.outcome === 'served') book.noteServed(slot)
           else if (reply.outcome === 'refused') book.noteBlocked(slot)
           held.watcher?.answered(request.url, reply.status)
-          return new Response(reply.body as BodyInit, { status: reply.status, headers: reply.headers })
+          // An inspection's page is sandboxed as well: no modal dialog, popup or download, of a view nobody sees (`INSPECT_SANDBOX`).
+          return new Response(reply.body as BodyInit, { status: reply.status, headers: held.watcher === undefined ? reply.headers : inspectionHeaders(reply.headers) })
         }
       }
       hooksBySlot.set(slot, hooks)

@@ -71,11 +71,15 @@ export function makePreviewView (target: Session): WebContentsView {
 
 /**
  * The view an inspection runs a page in: the preferences of a preview's view, drawn off screen into memory and never attached to a window,
- * so it cannot be seen or heard. No one answers a dialog of an unseen page, so none is raised, and its timers keep their pace.
+ * so it cannot be seen or heard. No one answers a dialog of an unseen page, so none is raised, and its timers keep their pace. Its sound is
+ * muted by the view (`preview-inspect-view.ts`), which does not reach speech: on Windows and macOS `speechSynthesis` goes through the
+ * system's voice service, outside the page's own audio. Blink lets a page speak only under the autoplay policy, so an inspection, which never
+ * has a user's activation, is given the policy that asks for one. Autoplay of media with sound fails in it too, a small loss of fidelity
+ * against a page that nobody hears. What a page may do with a print dialog or a modal is stopped in the page's own policy (`INSPECT_SANDBOX`).
  */
 export function makeInspectionView (target: Session): WebContentsView {
   return new WebContentsView({
-    webPreferences: { session: target, ...PREVIEW_PREFERENCES, offscreen: true, backgroundThrottling: false, disableDialogs: true, spellcheck: false }
+    webPreferences: { session: target, ...PREVIEW_PREFERENCES, offscreen: true, backgroundThrottling: false, disableDialogs: true, spellcheck: false, autoplayPolicy: 'document-user-activation-required' }
   })
 }
 
