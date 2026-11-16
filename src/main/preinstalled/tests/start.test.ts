@@ -61,14 +61,18 @@ describe('a site added from the build\'s snapshot', () => {
     expect(await made.bundles.pinnedHash(ORIGIN)).toBe(await network.bundles.pinnedHash(ORIGIN))
   })
 
-  it('is refused by the checks a person\'s add meets, is reported, and is never tried again', async () => {
+  it('is refused by the checks a person\'s add meets, reported at each try, and tried again at the next start until it has had three', async () => {
     const problems: NewProblem[] = []
     setProblemNoter((problem) => { problems.push(problem); return 'note' })
     const made = rig({ site: served })
     await made.runner.install({ hintedUrl: `${ORIGIN}/` })
     const listed = await listedFrom(made, ['trade'])
-    expect(await preinstall(made, listed)).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
-    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:already-added'])
+    const refused = [{ origin: ORIGIN, outcome: 'refused-already-added' }]
+    expect(await preinstall(made, listed)).toEqual(refused)
+    expect(await preinstall(made, listed)).toEqual(refused)
+    expect(await preinstall(made, listed)).toEqual(refused)
+    expect(problems.map((problem) => problem.code)).toEqual(Array(3).fill('preinstall-refused:already-added') as string[])
+    expect(problems.at(-1)?.detail).toContain('will not be tried again')
     expect(made.asked).toHaveLength(1)
     expect(await preinstall(made, listed)).toEqual([])
   })

@@ -9,10 +9,11 @@
 ## Decision
 
 The browser can carry a pinned snapshot of a site's files, and the ids of the integrations to add from it. At the first start of a profile it
-runs the install's own runner for each site the profile has not tried, with three things changed: the manifest and the files come from the
+runs the install's own runner for each listed site, with three things changed: the manifest and the files come from the
 snapshot and not the network, the question is answered as pressing Add to browser answers it, and the publisher recorded is the one the build
-read. Every other check of an install still runs. The profile writes each site down before adding it, with how the try ended, and never tries a
-recorded site again. After the first start the row is an ordinary added copy: it follows the site's name, is judged under the identity of the
+read. Every other check of an install still runs. The profile writes each site down before adding it, with how the try ended and how many tries
+there were. A site that was added is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as
+started) is tried at the next start, up to three tries in all, and then it stops. After the first start the row is an ordinary added copy: it follows the site's name, is judged under the identity of the
 same files added over the network, and Remove removes it for good until "Add from a site..." adds it back. A build that lists no site embeds
 nothing and starts as before.
 
@@ -45,7 +46,9 @@ the person did not ask for.
   hash listed or a listed id is not declared in the manifest, and the browser checks the same again before it adds.
 - The first start adds with a few things left out that a person's install has: no offer to replace a provider of a code already held, no turn-on
   of the AI agents switch, none of the extensions a site carries, and no update run. The first copy's pin holds no content root.
-- A refusal at the first start is reported through diagnostics, not shown, and the site is not tried again; the person adds it from the site.
+- A try that does not add the site is reported through diagnostics, not shown, and the site is tried again at the next start, so one failure
+  under start load, on a disk write or at a shutdown does not leave it out of the profile for good. The report of the third try says it will not be
+  tried again; the person adds the site from its address after that. A record this build cannot read tries no site.
 - The path is reachable only from the subsystem that starts the browser: the install request has no field that selects it, and a unit test
   fails when a file of the request path names it.
 - A test build adds no site unless a spec hands it a list through a variable that exists only in that build.
