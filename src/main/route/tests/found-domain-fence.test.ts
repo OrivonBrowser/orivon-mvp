@@ -94,7 +94,7 @@ function fenceWith (world: World, present = true) {
 const worldOf = (...list: FoundDomain[]): World => ({ list, via: new Map(), principal: PRINCIPAL, lines: [], reads: 0 })
 
 describe('the guard on a session', () => {
-  it('registers one handler, at the order the onion guard held, for every page scheme and any host', () => {
+  it('registers one handler, ahead of the hold on a name on the integration path, for every page scheme and any host', () => {
     const world = worldOf(viaProxy)
     const { fence, rec } = fenceWith(world)
     const session = {}
