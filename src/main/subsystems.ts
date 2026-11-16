@@ -32,6 +32,7 @@ import { foundDomainsSubsystem } from './route/found-domains-subsystem.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
+import { foundDiscoverySubsystem } from './route/found-discovery-subsystem.js'
 import { standardsSubsystem } from './standards/standards-subsystem.js'
 import { brokerIpcSubsystem } from '../broker/transport/ipc-subsystem.js'
 import { devGrantSubsystem } from './dev/dev-grant.js'
@@ -97,6 +98,8 @@ export const subsystems: Subsystem[] = [
   signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.
   // The network route an app can have: its store, fronts and Chromium sessions -> src/main/route/. Critical. Publishes ctx.routes, which brokerIpcSubsystem reads -- must stay above it. Reads ctx.broker only when a route changes. Listed ahead of the extensions on purpose: with the whole browser on the tunnel, the default session is stopped and pointed at the front before the first extension loads into it.
   routeSubsystem,
+  // The domains a proxy or a tunnel integration is found to resolve, recorded from the pages a tab on it loads -> src/main/route/. Reads ctx.routes AND the record foundDomainsSubsystem opens -- must stay below both. Reads neither ctx.broker nor ctx.loader.
+  foundDiscoverySubsystem,
   // The standards: the live registry checked against the pins of the official modules, the router, tracker and providers -> src/main/standards/. Critical. Publishes ctx.standards, for the broker to be given -- must stay above brokerIpcSubsystem. Reads neither ctx.broker nor ctx.loader.
   standardsSubsystem,
   // extensions -> src/main/extensions/. Listed here, before anything else
