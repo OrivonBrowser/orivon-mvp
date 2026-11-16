@@ -17,11 +17,12 @@ import { needsKeptFiles } from './kept-files.js'
 import { defaultHealth } from './page-rows.js'
 
 /** What the packages read of the running browser: the names the sites hold, the protocols it serves and the pictures, each read when the page asks, as the install is published once the pages start. */
-function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {
+export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {
   return {
     names: { of: (origin) => ctx.integrationInstall?.packageNames.of(origin), list: () => ctx.integrationInstall?.packageNames.list() ?? [] },
     protocols: BUILTIN_PROTOCOLS,
-    picturesFor: async (pictures, entries) => await ctx.integrationInstall?.icons.picturesFor(pictures, entries) ?? new Map()
+    picturesFor: async (pictures, entries) => await ctx.integrationInstall?.icons.picturesFor(pictures, entries) ?? new Map(),
+    candidatesFor: async (name) => await ctx.catalogue?.candidates({ package: name }) ?? []
   }
 }
 

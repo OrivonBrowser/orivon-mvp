@@ -20,7 +20,7 @@ function fieldsOf (command: unknown): { type?: unknown, url?: unknown, gateway?:
 
 export function pinningDomain ({ setup, changed }: PinningDomainDeps): InternalDomain {
   return {
-    pages: ['settings'],
+    pages: ['settings', 'package-gui'],
     handle: async (command) => {
       const { type, url, gateway, token } = fieldsOf(command)
       if (type !== 'view' && type !== 'connect' && type !== 'forget') return undefined

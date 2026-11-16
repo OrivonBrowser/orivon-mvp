@@ -18,7 +18,7 @@ const fieldsOf = (command: unknown): Fields => typeof command === 'object' && co
 
 export function swarmOwnNodeDomain (deps: OwnNodeDomainDeps): InternalDomain {
   return {
-    pages: ['settings'],
+    pages: ['settings', 'package-gui'],
     handle: async (command) => {
       const { type, url, token, node } = fieldsOf(command)
       if (type !== 'view' && type !== 'check' && type !== 'choose' && type !== 'forget') return undefined

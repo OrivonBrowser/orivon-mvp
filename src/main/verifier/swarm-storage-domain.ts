@@ -35,7 +35,7 @@ function fieldsOf (command: unknown): { type?: unknown, size?: unknown, days?: u
 
 export function swarmStorageDomain (deps: StorageDomainDeps): InternalDomain {
   return {
-    pages: ['settings'],
+    pages: ['settings', 'package-gui'],
     handle: async (command, caller) => {
       const { type, size, days } = fieldsOf(command)
       if (type !== 'view' && type !== 'read' && type !== 'start' && type !== 'quote' && type !== 'buy') return undefined
