@@ -18,7 +18,9 @@ import type { PublisherReader } from './publisher-reader.js'
 import type { PlanItem, Refusal } from './install-plan.js'
 import { nameNotProven } from './install-refusals.js'
 import { keptBundleOf } from './kept-bundle.js'
+import { liveOriginsOf } from './package-names.js'
 import { offerReplace } from './replace-offer.js'
+import { notSaved } from './run-refusals.js'
 import { noteRefusedAdds } from './unread-problems.js'
 import type { Turns } from './turns.js'
 import type { UpdateKept } from './update-kept.js'
@@ -181,11 +183,15 @@ export function createIntegrationUpdates (deps: IntegrationUpdatesDeps, turns: T
   }
 
   async function moveTo (update: UpdatePlan, answers: ReadonlyMap<string, ItemAnswer>, hintedUrl: string, caller: DialogCaller | undefined, signal: AbortSignal | undefined): Promise<UpdateOutcome> {
-    const applied = await applyUpdate(deps, update, answers, hintedUrl, signal)
+    // The package's record moves with its rows: the title and description the new version gives, and the name when the site changed it.
+    const { package: made } = update.offered
+    const restoreNames = made === undefined ? undefined : deps.packageNames.keep(made.record, liveOriginsOf(deps.integrations).has)
+    const applied = restoreNames === undefined ? { ok: false, refusal: notSaved() } as const : await applyUpdate(deps, update, answers, hintedUrl, signal)
     if (applied.ok) {
       deps.kept.forget(update.origin)
       return { outcome: 'updated', ids: update.items.map((item) => item.id), bundleHash: applied.bundleHash }
     }
+    restoreNames?.()
     console.warn(`[integrations] ${update.origin} was not updated: ${applied.refusal.words}`)
     await deps.ask(caller, notice('Not updated', applied.refusal.words), signal).catch(() => undefined)
     return { outcome: 'refused', words: [applied.refusal.words] }

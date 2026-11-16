@@ -17,7 +17,8 @@ carries one, a page of its own.
   (a title, upper case) is replaced by the origin's reversed host (`org.uniswap.app` for `app.uniswap.org`; an origin
   that is an address, a host without a dot or a port that is not the scheme's own starts with its port).
 - **A name belongs to the first origin that installs it on a browser.** Only that origin installs or updates a package
-  of that name; another origin that declares it is refused, with words that name the holder.
+  of that name; another origin that declares it is refused, with words that name the holder. The hold lasts while the
+  origin holds an integration on the browser: removing the last integration of a package frees its name.
 - **Names that start `orivon.` are the browser's own.** An installed manifest never takes one, and an `id` under the
   prefix is replaced by the reversed host. An `id` whose first label is a number is replaced too: only an address or a
   port derives such a name, so no manifest can take what an origin's own name would be.
@@ -66,7 +67,7 @@ reads as another origin's.
 - A name is held per browser, not globally: two browsers may hold one name for two origins. Nothing in a name's
   meaning crosses browsers.
 - A publisher that moves origin cannot update the package under its old name from the new one: it is a new package.
-- Deleting a package releases its name.
+- Removing the last integration of a package releases its name; nothing else does.
 - Official network-node modules are re-pinned (`nodeKind` is in the file they are hashed as).
 
 ## Reversibility

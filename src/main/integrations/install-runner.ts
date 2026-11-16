@@ -32,6 +32,7 @@ import { identityOfDeclared } from './integration-verdicts.js'
 import { checkAll } from './item-run-checks.js'
 import type { Checked, CheckPin } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
+import { liveOriginsOf } from './package-names.js'
 import { offerReplace } from './replace-offer.js'
 import type { ReplaceOffer } from './replace-offer.js'
 import { heldSchemes, readSystemApps } from './scheme-holder.js'
@@ -183,6 +184,10 @@ interface Writing {
   readonly publisher: PublisherRead | undefined
 }
 
+/** Keeps the name the plan's site holds for its package, and answers what puts the list back; undefined when it cannot be kept, which refuses the install. */
+const keepPackage = (deps: InstallRunDeps, plan: InstallPlan): (() => void) | undefined =>
+  plan.package === undefined ? undefined : deps.packageNames.keep(plan.package.record, liveOriginsOf(deps.integrations).has)
+
 /** Writes in the order that leaves the least to take back: files, standards, code grants, records, and the rows last. `undo` holds what to take back, newest first. */
 async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | Promise<void>)[]): Promise<InstallRunResult> {
   const { plan, items, answers, bundle, pin, checked, publisher } = work
@@ -243,6 +248,10 @@ async function write (deps: InstallRunDeps, work: Writing, undo: (() => void | P
     deps.integrations.grants.put(record)
     undo.push(() => { deps.integrations.grants.delete(principal) })
   }
+  // The package's record goes with the rows: the name the site holds is kept as the rows are, and put back with them.
+  const restoreNames = keepPackage(deps, plan)
+  if (restoreNames === undefined) return refused(notSaved())
+  undo.push(restoreNames)
   // The person chose to keep something from this site, a library alone included, so nothing it was owed before may be released by what they
   // kept. It comes off the list before the rows are written, so a crash between the two leaves no library beside an entry; the entry is
   // written again if the rows are not. A site that cannot come off the list refuses the install, whatever it adds: a start releases every
@@ -328,8 +337,17 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
   }
   const carried = plan.items.filter(isCarried)
   if (carried.length === 0) return await installPlanned(deps, request, plan)
-  // An extension is installed by the extension subsystem under its own question. What asks nothing waits for its yes, so a no leaves
-  // nothing behind; what asks its own question goes first, the usual way.
+  // An extension is added by the extension subsystem, which keeps no name of its own, so the site's package is kept first. It is put back
+  // only when the site holds nothing afterwards: an extension that was added stays in the package.
+  const restoreNames = keepPackage(deps, plan)
+  if (restoreNames === undefined) return { result: refused(notSaved()), items: [], updated: [] }
+  const done = await installWithCarried(deps, request, plan, carried)
+  if (done.result.outcome !== 'installed' && !liveOriginsOf(deps.integrations).has(plan.origin)) restoreNames()
+  return done
+}
+
+/** The install of a plan that carries extensions: what asks nothing waits for the extension's yes, and what asks a question of its own goes first. */
+async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, carried: readonly PlanItem[]): Promise<Done> {
   const rest = { ...plan, items: plan.items.filter((item) => !isCarried(item)) }
   const quiet = rest.items.length > 0 && rest.items.every((item) => item.asksNothing)
   if (quiet) {

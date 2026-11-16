@@ -1,0 +1,174 @@
+// Which origin holds which package name on this profile. A package is the one origin that offers a manifest and its name is the manifest's `id`
+// (`src/integrations/package-name.ts`), so the first origin to install a name keeps it until it holds nothing here any more. The record of each
+// origin (its name, the manifest's own name for it and the `package` block it served) is kept beside the registry in `package-names.json`, since an
+// origin whose integrations all run from their declaration pins no manifest to read it from. A record is read against the registry: it counts only
+// while its origin still holds a row, so removing the last integration of a package frees its name with no step of its own. A file this build cannot
+// use as a whole, or an entry of it that it cannot read, makes the store unusable (`usable`): the name an entry held would be forgotten otherwise, so
+// no package is added until the person has dealt with the file. Only bytes that are not JSON start an empty list, once their copy is kept.
+import { mkdirSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
+import { originFromUrl } from '../../broker/policy/origin.js'
+import type { PackageInfo } from '../../contracts/index.js'
+import { isPackageName, isReservedPackageName, reversedHost } from '../../integrations/package-name.js'
+import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import { readPackage } from '../../loader/manifest/package-info.js'
+import { noteProblem } from '../diagnostics/problem-hook.js'
+import { MAX_ROWS } from './entry-codec.js'
+import type { IntegrationsService } from './integrations-service.js'
+import { noteStore, prefixed } from './kept-stores.js'
+import { INTEGRATIONS_DIR, isRecord, readStoredFile, startsEmpty } from './stored-file.js'
+import type { Log } from './stored-file.js'
+
+export const PACKAGE_NAMES_FILE = 'package-names.json'
+
+const VERSION = 1
+const LIST_KEY = 'packages'
+/** The longest `Manifest.name` the loader reads. */
+const MAX_TITLE = 200
+const AREA = 'package-names'
+
+/** What one origin offers as a package, as the manifest it served said so when the person added it or updated it. */
+export interface PackageRecord {
+  readonly origin: string
+  readonly name: string
+  /** The manifest's own name for the package: self-asserted, so a page shows it as claimed. */
+  readonly title: string
+  readonly info?: PackageInfo
+}
+
+export interface PackageNames {
+  /** False while the file is there and cannot be used: nothing is kept, and an install that would name a package is refused. */
+  readonly usable: () => boolean
+  /** The records held, oldest first, whether or not their origin holds anything now. */
+  readonly list: () => readonly PackageRecord[]
+  /** The record of `origin`. */
+  readonly of: (origin: string) => PackageRecord | undefined
+  /**
+   * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. Returns what puts the
+   * list back as it was, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is not one a package may
+   * have, or another origin that holds something has its name.
+   */
+  readonly keep: (record: PackageRecord, live: (origin: string) => boolean) => (() => void) | undefined
+}
+
+export interface PackageNamesOptions {
+  /** The profile folder; absent, the list is held in memory only. */
+  readonly userData: string | undefined
+  /** False for a private session: it adds no package, so it writes nothing. Default true. */
+  readonly writable?: boolean
+  readonly log?: Log
+}
+
+/** The `package` block of a record, read as a manifest's is: a block that does not read makes the record unreadable. */
+function infoOf (value: unknown): { readonly ok: boolean, readonly info?: PackageInfo } {
+  if (value === undefined) return { ok: true }
+  try {
+    const read = readPackage({ package: value })
+    return read.info === undefined || read.ignored.length > 0 ? { ok: false } : { ok: true, info: read.info }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/** The record an entry of the file says, or undefined when it is not one a package may have. */
+function readRecord (value: unknown): PackageRecord | undefined {
+  if (!isRecord(value)) return undefined
+  const { origin, name, title } = value
+  if (typeof origin !== 'string' || originFromUrl(origin) !== origin) return undefined
+  if (typeof name !== 'string' || !isPackageName(name) || isReservedPackageName(name)) return undefined
+  if (typeof title !== 'string' || title.length === 0 || title.length > MAX_TITLE) return undefined
+  const info = infoOf(value.info)
+  return info.ok ? { origin, name, title, ...(info.info === undefined ? {} : { info: info.info }) } : undefined
+}
+
+interface Opened {
+  readonly records: readonly PackageRecord[]
+  readonly usable: boolean
+}
+
+function open (path: string, log: Log): Opened {
+  const read = readStoredFile(path, VERSION, log, { list: LIST_KEY, ownNote: true })
+  const noted = { area: AREA, what: 'The names of packages' }
+  if (read.kind === 'absent') return { records: [], usable: true }
+  if (read.kind === 'unreadable') {
+    noteStore(noted, read, 0, PACKAGE_NAMES_FILE)
+    return { records: [], usable: startsEmpty(read) }
+  }
+  const items = read.file[LIST_KEY] as unknown[]
+  const records = items.map(readRecord)
+  const names = new Set<string>()
+  const origins = new Set<string>()
+  const usable = items.length <= MAX_ROWS && records.every((record) => {
+    if (record === undefined || names.has(record.name) || origins.has(record.origin)) return false
+    names.add(record.name)
+    origins.add(record.origin)
+    return true
+  })
+  if (!usable) {
+    log(`[${AREA}] ${PACKAGE_NAMES_FILE} holds an entry this build cannot read, a name twice or too many entries, so no package is added until it is moved out of the profile folder`)
+    noteProblem({ area: AREA, summary: 'The names of packages: an entry of the file cannot be read, repeats a name or an origin, or the file holds more than Orivon keeps, so no package is added until the file is moved out of the profile folder and Orivon is restarted.', code: 'blocked', detail: PACKAGE_NAMES_FILE })
+    return { records: [], usable: false }
+  }
+  return { records: records as PackageRecord[], usable: true }
+}
+
+export function createPackageNames (options: PackageNamesOptions): PackageNames {
+  const log = prefixed(options.log ?? ((message: string) => { console.warn(message) }), AREA)
+  const path = options.userData === undefined ? undefined : join(options.userData, INTEGRATIONS_DIR, PACKAGE_NAMES_FILE)
+  const opened = path === undefined ? { records: [], usable: true } : open(path, log)
+  const writable = options.writable !== false
+  const { usable } = opened
+  let held: readonly PackageRecord[] = opened.records
+
+  const save = (next: readonly PackageRecord[]): boolean => {
+    if (path !== undefined) {
+      try {
+        mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+        writeFileAtomic(path, JSON.stringify({ version: VERSION, [LIST_KEY]: next }))
+      } catch (error) {
+        log(`[${AREA}] the names of packages could not be saved: ${String(error)}`)
+        return false
+      }
+    }
+    held = next
+    return true
+  }
+
+  return {
+    usable: () => usable,
+    list: () => held,
+    of: (origin) => held.find((record) => record.origin === origin),
+    keep: (record, live) => {
+      if (!usable || !writable) return undefined
+      const checked = readRecord(record)
+      if (checked === undefined || held.some((other) => other.origin !== checked.origin && other.name === checked.name && live(other.origin))) return undefined
+      const before = held
+      if (!save([...held.filter((other) => other.origin !== checked.origin && live(other.origin)), checked])) return undefined
+      return () => { save(before) }
+    }
+  }
+}
+
+/** Every origin that holds something in the registry now: a row of an installed integration, a copy of an extension it carried, or one a row this build cannot read may be the origin's. */
+export interface LiveOrigins {
+  readonly has: (origin: string) => boolean
+  /** The origins the readable rows name. */
+  readonly list: () => readonly string[]
+}
+
+const originOfRow = (entry: IntegrationEntry): string | undefined => entry.builtIn || entry.widget !== undefined ? undefined : entry.origin ?? entry.carrier?.origin
+
+export function liveOriginsOf (integrations: Pick<IntegrationsService, 'entries' | 'holdsUnreadable'>): LiveOrigins {
+  const origins = (): readonly string[] => [...new Set(integrations.entries().flatMap((entry) => originOfRow(entry) ?? []))]
+  return { has: (origin) => origins().includes(origin) || integrations.holdsUnreadable(origin), list: origins }
+}
+
+/** The name `origin` offers on this profile: the one it was added under, or, for an origin added before names were kept, its reversed host. */
+export const nameOfOrigin = (names: Pick<PackageNames, 'of'>, origin: string): string | undefined => names.of(origin)?.name ?? reversedHost(origin)
+
+/** The origin that holds `name`: the first origin that holds something now and offers it. */
+export function holderOfName (names: Pick<PackageNames, 'of' | 'list'>, live: LiveOrigins, name: string): string | undefined {
+  const candidates = [...new Set([...names.list().map((record) => record.origin), ...live.list()])]
+  return candidates.find((origin) => live.has(origin) && nameOfOrigin(names, origin) === name)
+}
