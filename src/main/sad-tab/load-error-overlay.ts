@@ -5,7 +5,7 @@ import { BoundedNotes, noteProblem, problemReportPath } from '../diagnostics/pro
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { slotClosed } from '../overlays/tab-slots.js'
 import { ADDRESS_LIMIT } from './sad-tab-text.js'
-import { isErrorName, isLoadRefusal, loadErrorText } from './load-error-text.js'
+import { foundDomainOfUrl, isErrorName, isLoadRefusal, loadErrorText } from './load-error-text.js'
 import { isBridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import type { BridgeSheetWord } from '../route/bridge/bridge-sheet.js'
 import type { LoadRefusal } from '../route/load-refusals.js'
@@ -61,7 +61,7 @@ export const loadErrorOverlay: OverlayDef = {
         if (asked === undefined) return undefined
         const address = state.tabs.find((tab) => tab.id === tabId)?.displayUrl ?? ''
         const relay = asked.relay === undefined ? undefined : { word: asked.relay, provider: providerName(currentNameRelayStatus().provider) }
-        const text = loadErrorText(asked.code, asked.refusal, relay, asked.bridge)
+        const text = loadErrorText(asked.code, asked.refusal, relay, asked.bridge, foundDomainOfUrl(asked.url))
         if (mayBeOrivonsFailure(asked)) problem = noted.once(`${tabId ?? ''} ${String(asked.code)} ${asked.url}`, () => noteProblem(loadErrorProblem(text, asked)))
         return { ...text, address: address.slice(0, ADDRESS_LIMIT), name: asked.name, canReport: problem !== undefined }
       },

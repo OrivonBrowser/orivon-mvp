@@ -5,7 +5,6 @@
 // would, which only the route knows how. Electron-free over the calls it is handed; README.md says which front passes which.
 
 import type { Socket } from 'node:net'
-import { isOnionHost, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
 import type { NameOutcome } from '../../protocols/name-outcome.js'
 import type { NameDecision, NameRouter } from '../../protocols/name-router.js'
 import type { RoutePace } from '../../protocols/route-pace.js'
@@ -143,8 +142,6 @@ export function createIntegrationOpener (shared: IntegrationShared): Integration
     }
     const host = hostOf(target)
     if (host === undefined || shared.router.pathOf(host) !== 'integration') return refuse(403, NAME_NOT_HERE, 'not-integration')
-    // A group of every other name puts an onion name on the path too; asking the chain would tell it which hidden service this front was asked for.
-    if (isOnionHost(host)) return refuse(403, ONION_NEEDS_TOR, 'onion')
     if (hasEmptyLabel(host)) return refuse(403, ROUTED_NAME_NOT_CARRIED, 'spelling')
     // What the route dials is the host as Chromium reads it, the one every decision here was made on, not the text of the request line.
     const read: FrontTarget = { ...target, host }
