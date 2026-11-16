@@ -43,6 +43,9 @@ function loadRefusalOf (refusal: NameRefusal): LoadRefusal {
   return refusal.kind === 'unasked' ? 'unsure' : refusal.kind
 }
 
+/** Where the guard for names the verifier serves runs among a session's `onBeforeRequest` handlers: after the hold on a session not yet pointed (-1) and the found-domain fence (`FENCE_ORDER` in `found-domain-fence.ts`), ahead of the verifier's listening gate (0), so a refused request wakes nothing. */
+export const VERIFIER_NAME_GUARD_ORDER = -0.5
+
 /** Every scheme a request that can go to a proxy can use. */
 const SCHEMES = ['http', 'https', 'ws', 'wss']
 

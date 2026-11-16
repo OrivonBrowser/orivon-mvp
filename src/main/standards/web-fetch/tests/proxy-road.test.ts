@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { foundFor } from '../../../../protocols/found-domains.js'
+import type { FoundDomain } from '../../../../protocols/found-domains.js'
 import { parseProxyAnswer, readRoadOf, roadOf, type ProxyResolver } from '../proxy-road.js'
 
 const PUBLIC = '93.184.216.34'
@@ -73,6 +75,18 @@ describe('the road a read leaves by, from the proxy the session has for its addr
       expect(await roadOf(`PROXY ${name}:8080`, resolveHost), name).toBe('inside-proxy')
     }
     expect(asked).toEqual(['lan.proxy.example', 'mixed.proxy.example', 'empty.proxy.example', 'gone.proxy.example', 'proxy'])
+  })
+
+  it('refuses a proxy whose host is under a domain found for a proxy, without asking any resolver for it', async () => {
+    // Chromium's launch rules refuse such a lookup only for a domain found before the browser started, so the proxy's host is judged by the record, which is live.
+    const { resolveHost, asked } = resolver()
+    const list: FoundDomain[] = [{ domain: '.tunnelled', carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1, state: 'on' }]
+    const found = (host: string): boolean => foundFor(list, host) !== undefined
+    for (const answer of ['PROXY hop.tunnelled:8080', 'SOCKS5 a.b.tunnelled:1080', 'HTTPS HOP.Tunnelled:443', 'DIRECT; PROXY hop.tunnelled:8080', 'PROXY proxy.example.net:8080; PROXY hop.tunnelled:8080']) {
+      expect(await roadOf(answer, resolveHost, false, found), answer).toBe('inside-proxy')
+    }
+    expect(asked, 'the name is not looked up here, by Chromium or by anything else').not.toContain('hop.tunnelled')
+    expect(await roadOf('PROXY proxy.example.net:8080', resolveHost, false, found), 'a proxy that is under no found domain is judged as before').toBe('proxied')
   })
 
   it('lets a proxy on a public host through, by name or by address, and names the road as the proxy\'s', async () => {

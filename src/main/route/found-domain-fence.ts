@@ -6,7 +6,7 @@
 import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 import type { FoundDomain } from '../../protocols/found-domains.js'
-import type { WebRequestOwner } from '../sessions/web-request-owner.js'
+import type { BeforeRequestHandler, WebRequestOwner } from '../sessions/web-request-owner.js'
 import { loadRefusals } from './load-refusals.js'
 import type { FoundRefusal } from './load-refusals.js'
 import type { TunnelKind } from './route-state.js'
@@ -14,8 +14,11 @@ import type { TunnelKind } from './route-state.js'
 /** How a session sends: the tunnel of the front it is pointed at, `held` when it is stopped, undefined when it follows the system (`RouteController.tunnelOf`). */
 export type SessionRoute = TunnelKind | 'held' | undefined
 
-/** Where the fence runs among a session's `onBeforeRequest` handlers: after the main-frame guard (-2) and the hold on a session not yet pointed (-1), so a session coming up through the carrier is judged by the tunnel it ends up on, and ahead of the hold on a name on the integration path (0), which a domain switched off would otherwise be taken for. */
-export const FENCE_ORDER = 0
+/** Where the fence runs among a session's `onBeforeRequest` handlers: after the main-frame guard (-2) and the hold on a session not yet pointed (-1), so a session coming up through the carrier is judged by the tunnel it ends up on, and ahead of the guard for names the verifier serves (-0.5, `VERIFIER_NAME_GUARD_ORDER`) and the hold on a name on the integration path (0): a domain switched off is on the integration path, and each of them would refuse its name in words of its own. */
+export const FENCE_ORDER = -0.75
+
+/** Times the fence waits for a change of a session's proxy to end before it judges a name without knowing the session's route. */
+const MOST_WAITS = 3
 
 /** The schemes a page reaches a host over. */
 const SCHEMES = ['http', 'https', 'ws', 'wss']
@@ -49,6 +52,10 @@ export interface FoundDomainFenceOptions<Target extends object> {
   readonly viaOf: (target: Target) => SessionRoute
   /** The principal of the tunnel integration that is active now. */
   readonly principal: () => string | undefined
+  /** Whether what `viaOf` says of the session may not be what it has: a change of its proxy is under way, or the last one outlasted the wait for it (`proxySetInFlight`, `proxySetOverran`). Nothing changes when left out. */
+  readonly changing?: (target: Target) => boolean
+  /** Resolves when no change of the session's proxy is under way, and rejects when one still is after the time allowed (`proxySettled`). Nothing to wait for when left out. */
+  readonly settled?: (target: Target) => Promise<void>
   readonly ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>
   /** Where the line for a cancelled main-frame load goes; main's log by default, which `orivon://report` reads. */
   readonly log?: (line: string) => void
@@ -69,11 +76,15 @@ const WHY: Readonly<Record<FoundRefusal, string>> = {
 
 /**
  * The handler that cancels a request for a name under a found domain on each session attached to it, through that session's web-request owner. It runs on every request,
- * so it asks for nothing while no domain is found, and then reads the host once to find the record. A cancelled main-frame load is remembered for the sheet over the tab and
- * leaves one line in the log, naming the domain and why and no host, at most `FENCED_LOADS_LOGGED_PER_MINUTE` a minute.
+ * so it asks for nothing while no domain is found, and then reads the host once to find the record. A session whose proxy is being changed is not judged by the route the
+ * controller last recorded for it, which may be the one it is leaving: the request waits, bounded, for the change to end, as the guard for names the verifier serves does, and a
+ * route that cannot be told is no carrier's. A cancelled main-frame load is remembered for the sheet over the tab and leaves one line in the log, naming the domain and why and
+ * no host, at most `FENCED_LOADS_LOGGED_PER_MINUTE` a minute.
  */
 export function createFoundDomainFence<Target extends object> (options: FoundDomainFenceOptions<Target>): FoundDomainFence<Target> {
   const log = options.log ?? ((line: string) => { console.warn(line) })
+  const changing = options.changing ?? (() => false)
+  const settled = options.settled ?? (async () => {})
   const cap = new MinuteCap({ ...options.clock, limit: FENCED_LOADS_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[route] ${String(count)} more loads of names under found domains cancelled in the last minute`) } })
   const attached = new WeakSet<Target>()
   /** The record `url` falls under, when one is found and the request is for a page scheme. */
@@ -88,24 +99,42 @@ export function createFoundDomainFence<Target extends object> (options: FoundDom
     }
     return SCHEMES.includes(parsed.protocol.slice(0, -1)) ? record.foundFor(parsed.hostname) : undefined
   }
-  const judge = (target: Target, url: string): { readonly record: FoundDomain, readonly refusal: FoundRefusal } | undefined => {
-    const record = recordOf(url)
-    const refusal = foundRefusal(record, options.viaOf(target), options.principal())
-    return record === undefined || refusal === undefined ? undefined : { record, refusal }
+  /** Why `record` is refused in `target` by the route the controller records for it: right only while the session's proxy is not changing. */
+  const refusalNow = (target: Target, record: FoundDomain): FoundRefusal | undefined => foundRefusal(record, options.viaOf(target), options.principal())
+  /** The same once the session's proxy has stopped changing; a session whose route is still not known when the waits are over, or whose wait ran out, is on no carrier. */
+  const refusalAfterChange = async (target: Target, record: FoundDomain): Promise<FoundRefusal | undefined> => {
+    for (let waits = 0; waits < MOST_WAITS && changing(target); waits += 1) {
+      try {
+        await settled(target)
+      } catch {
+        break
+      }
+    }
+    return changing(target) ? foundRefusal(record, undefined, options.principal()) : refusalNow(target, record)
+  }
+  const cancel = (details: Parameters<BeforeRequestHandler>[0], record: FoundDomain, refusal: FoundRefusal): { readonly cancel: true } => {
+    if (details.resourceType === 'mainFrame') {
+      loadRefusals.note(details.webContentsId, details.url, refusal)
+      if (cap.admit()) log(`[route] a load of a name under ${record.domain} was cancelled: ${WHY[refusal]}`)
+    }
+    return { cancel: true }
   }
 
   return {
     attach (target) {
       if (attached.has(target)) return
       attached.add(target)
-      options.ownerOf(target).onBeforeRequest(FENCE_ORDER, { urls: [...FENCE_FILTER_URLS] }, (url) => judge(target, url) !== undefined, (details, current) => {
-        const judged = judge(target, details.url)
-        if (judged === undefined) return current
-        if (details.resourceType === 'mainFrame') {
-          loadRefusals.note(details.webContentsId, details.url, judged.refusal)
-          if (cap.admit()) log(`[route] a load of a name under ${judged.record.domain} was cancelled: ${WHY[judged.refusal]}`)
+      options.ownerOf(target).onBeforeRequest(FENCE_ORDER, { urls: [...FENCE_FILTER_URLS] }, (url) => {
+        const record = recordOf(url)
+        return record !== undefined && (changing(target) || refusalNow(target, record) !== undefined)
+      }, (details, current) => {
+        const record = recordOf(details.url)
+        if (record === undefined) return current
+        if (record.state === 'off' || !changing(target)) {
+          const refusal = refusalNow(target, record)
+          return refusal === undefined ? current : cancel(details, record, refusal)
         }
-        return { cancel: true }
+        return refusalAfterChange(target, record).then((refusal) => refusal === undefined ? current : cancel(details, record, refusal))
       })
     }
   }

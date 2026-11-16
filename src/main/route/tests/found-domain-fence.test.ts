@@ -1,11 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { WebRequestFilter } from 'electron'
 import type { FoundDomain } from '../../../protocols/found-domains.js'
-import { foundFor } from '../../../protocols/found-domains.js'
+import { foundFor, foundRowId } from '../../../protocols/found-domains.js'
+import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { composeWebRequest } from '../../sessions/web-request-compose.js'
+import type { OrderedHandler } from '../../sessions/web-request-compose.js'
 import type { BeforeRequestHandler, WebRequestHandlerHandle } from '../../sessions/web-request-owner.js'
-import { createFoundDomainFence, FENCE_FILTER_URLS, foundRefusal } from '../found-domain-fence.js'
+import { createFoundDomainFence, FENCE_FILTER_URLS, FENCE_ORDER, foundRefusal } from '../found-domain-fence.js'
 import type { SessionRoute } from '../found-domain-fence.js'
 import { loadRefusals } from '../load-refusals.js'
+import { HOLD_GUARD_ORDER } from '../name-hold-guard.js'
+import { namesVerifierHost, VERIFIER_NAME_GUARD_ORDER, verifierNameGuard } from '../verifier-name-guard.js'
 
 const PROXY = '127.0.0.1:9050'
 const PRINCIPAL = 'integration:https://tunnel.example/'
@@ -77,7 +82,17 @@ function recorder (): { registered: Registered[], ownerOf: (target: object) => {
 const details = (url: string, resourceType = 'mainFrame', webContentsId: number | undefined = 5): Parameters<BeforeRequestHandler>[0] => ({ url, resourceType, webContentsId }) as unknown as Parameters<BeforeRequestHandler>[0]
 const PASSED = { passed: true } as never
 
-interface World { list: FoundDomain[], via: Map<object, SessionRoute>, principal: string | undefined, lines: string[], reads: number }
+interface World {
+  list: FoundDomain[]
+  via: Map<object, SessionRoute>
+  principal: string | undefined
+  lines: string[]
+  reads: number
+  /** The sessions whose proxy is being changed, or was changed by a call that outlasted the wait for it. */
+  changing: Set<object>
+  /** Resolves when the change of the session's proxy ends, or rejects when it outlasts the wait. */
+  settled: (target: object) => Promise<void>
+}
 
 function fenceWith (world: World, present = true) {
   const rec = recorder()
@@ -85,22 +100,28 @@ function fenceWith (world: World, present = true) {
     found: () => present ? { list: () => { world.reads += 1; return world.list }, foundFor: (host) => foundFor(world.list, host) } : undefined,
     viaOf: (target) => world.via.get(target),
     principal: () => world.principal,
+    changing: (target) => world.changing.has(target),
+    settled: async (target) => { await world.settled(target) },
     ownerOf: rec.ownerOf,
     log: (line) => { world.lines.push(line) }
   })
   return { fence, rec }
 }
 
-const worldOf = (...list: FoundDomain[]): World => ({ list, via: new Map(), principal: PRINCIPAL, lines: [], reads: 0 })
+const worldOf = (...list: FoundDomain[]): World => ({ list, via: new Map(), principal: PRINCIPAL, lines: [], reads: 0, changing: new Set(), settled: async () => {} })
 
 describe('the guard on a session', () => {
-  it('registers one handler, ahead of the hold on a name on the integration path, for every page scheme and any host', () => {
+  it('registers one handler, between the hold on a session not yet pointed and the guard for names the verifier serves, for every page scheme and any host', () => {
     const world = worldOf(viaProxy)
     const { fence, rec } = fenceWith(world)
     const session = {}
     fence.attach(session)
     expect(rec.registered).toHaveLength(1)
-    expect(rec.registered[0]?.order).toBe(0)
+    // The hold on a session not yet pointed (-1) and the main-frame guard (-2) run before it; the guard for names the verifier serves, and the hold on a name on the integration path after it.
+    expect(rec.registered[0]?.order).toBe(FENCE_ORDER)
+    expect(FENCE_ORDER).toBeGreaterThan(-1)
+    expect(FENCE_ORDER).toBeLessThan(VERIFIER_NAME_GUARD_ORDER)
+    expect(FENCE_ORDER).toBeLessThan(HOLD_GUARD_ORDER)
     expect(rec.registered[0]?.filter.urls).toEqual(['http://*/*', 'https://*/*', 'ws://*/*', 'wss://*/*'])
     expect(rec.registered[0]?.filter.urls).toEqual([...FENCE_FILTER_URLS])
   })
@@ -190,5 +211,133 @@ describe('the guard on a session', () => {
     expect(world.lines.length).toBeLessThan(30)
     expect(world.lines[0]).toContain('.tunnelled')
     expect(world.lines.join('\n')).not.toContain('shop')
+  })
+})
+
+describe('beside the guard for names the verifier serves, in a session that follows the system', () => {
+  afterEach(() => { NAME_ROUTER.setGroups([]) })
+
+  /** What the sheet over the tab is told when `url` is asked for in a session that follows the computer's proxy, through the handlers in the order each registered at runs them. */
+  async function sheetFor (world: World, url: string, webContentsId: number): Promise<string | undefined> {
+    const { fence, rec } = fenceWith(world)
+    fence.attach({})
+    const fenced = rec.registered[0] as Registered
+    const verifier = verifierNameGuard({ followsSystem: () => true, ask: async () => 'DIRECT', note: () => {} })
+    // Listed the other way round from the order they run in, so that only the orders decide.
+    const handlers: Array<OrderedHandler<Parameters<BeforeRequestHandler>[0], Awaited<ReturnType<BeforeRequestHandler>>>> = [
+      { order: VERIFIER_NAME_GUARD_ORDER, matches: namesVerifierHost, run: verifier as BeforeRequestHandler },
+      { order: fenced.order, matches: fenced.matches, run: fenced.run }
+    ]
+    const result = await composeWebRequest(handlers, details(url, 'mainFrame', webContentsId), url, {}, (outcome) => outcome.cancel === true, () => {})
+    expect(result, url).toEqual({ cancel: true })
+    return loadRefusals.claims(webContentsId, url)
+  }
+
+  it.each(['http://shop.tunnelled/', 'https://shop.tunnelled/'])('says a domain switched off is switched off for %s, never that the name opens only over https or that the proxy could not be told', async (url) => {
+    // A domain switched off is put on the integration path with no row asked, which is a name the verifier serves.
+    NAME_ROUTER.setGroups([{ key: '.tunnelled', rows: [{ kind: 'engine', id: foundRowId('.tunnelled'), state: 'off' }] }])
+    expect(namesVerifierHost(url)).toBe(true)
+    expect(await sheetFor(worldOf(found('.tunnelled', { kind: 'socks5', address: PROXY }, 'off')), url, 90)).toBe('found-off')
+  })
+})
+
+describe('a session whose proxy is being changed', () => {
+  /** A session the controller last recorded as `recorded`, whose change of proxy ends when the returned function is called, the controller then recording `afterwards`. */
+  function changingSession (world: World, recorded: SessionRoute, afterwards: SessionRoute): { session: object, end: () => void, pending: () => boolean } {
+    const session = {}
+    world.via.set(session, recorded)
+    world.changing.add(session)
+    let end = (): void => {}
+    world.settled = async () => { await new Promise<void>((resolve) => { end = resolve }) }
+    return { session, end: () => { if (afterwards === undefined) world.via.delete(session); else world.via.set(session, afterwards); world.changing.delete(session); end() }, pending: () => world.changing.has(session) }
+  }
+  const tick = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+
+  it('is not passed a name because the controller still records it as on the proxy: it waits for the change, and a session that left the proxy has the name cancelled', async () => {
+    const world = worldOf(viaProxy)
+    const { fence, rec } = fenceWith(world)
+    const change = changingSession(world, 'socks5', undefined)
+    fence.attach(change.session)
+    const guard = rec.registered[0]
+    expect(guard?.matches('https://shop.tunnelled/'), 'the recorded route is not trusted while the session changes').toBe(true)
+    const outcome = guard?.run(details('https://shop.tunnelled/', 'mainFrame', 91), PASSED)
+    let decided = false
+    void Promise.resolve(outcome).then(() => { decided = true })
+    await tick()
+    expect(decided, 'nothing is decided while the change is under way').toBe(false)
+    change.end()
+    expect(await outcome).toEqual({ cancel: true })
+    expect(loadRefusals.claims(91, 'https://shop.tunnelled/')).toBe('found-proxy')
+  })
+
+  it('passes a name once a change that brought the session onto the proxy ends', async () => {
+    const world = worldOf(viaProxy)
+    const { fence, rec } = fenceWith(world)
+    const change = changingSession(world, undefined, 'socks5')
+    fence.attach(change.session)
+    const guard = rec.registered[0]
+    expect(guard?.matches('https://shop.tunnelled/')).toBe(true)
+    const outcome = guard?.run(details('https://shop.tunnelled/'), PASSED)
+    await tick()
+    change.end()
+    expect(await outcome).toBe(PASSED)
+    expect(guard?.matches('https://shop.tunnelled/'), 'the session is settled and on the proxy').toBe(false)
+  })
+
+  it('does the same for a tunnel integration, which the session leaves for another route or comes up through', async () => {
+    const world = worldOf(viaTunnel)
+    const { fence, rec } = fenceWith(world)
+    const leaving = changingSession(world, 'integration', 'nym')
+    fence.attach(leaving.session)
+    const outcome = rec.registered[0]?.run(details('https://shop.hidden/', 'mainFrame', 92), PASSED)
+    await tick()
+    leaving.end()
+    expect(await outcome).toEqual({ cancel: true })
+    expect(loadRefusals.claims(92, 'https://shop.hidden/')).toBe('found-tunnel')
+  })
+
+  it('cancels the name when the change outlasts the wait for it, however the session was recorded', async () => {
+    const world = worldOf(viaProxy)
+    const { fence, rec } = fenceWith(world)
+    const session = {}
+    world.via.set(session, 'socks5')
+    world.changing.add(session)
+    world.settled = async () => { throw new Error('the session\'s proxy was still being set') }
+    fence.attach(session)
+    expect(await rec.registered[0]?.run(details('https://shop.tunnelled/', 'mainFrame', 93), PASSED)).toEqual({ cancel: true })
+    expect(loadRefusals.claims(93, 'https://shop.tunnelled/')).toBe('found-proxy')
+  })
+
+  it('cancels the name when the last change of the session ran longer than anyone waited for it, which leaves what was recorded unknown', async () => {
+    const world = worldOf(viaProxy)
+    const { fence, rec } = fenceWith(world)
+    const session = {}
+    world.via.set(session, 'socks5')
+    // No change is under way, so there is nothing to wait for, and the session still counts as changing.
+    world.changing.add(session)
+    fence.attach(session)
+    expect(await rec.registered[0]?.run(details('https://shop.tunnelled/', 'mainFrame', 94), PASSED)).toEqual({ cancel: true })
+    expect(loadRefusals.claims(94, 'https://shop.tunnelled/')).toBe('found-proxy')
+  })
+
+  it('cancels a domain switched off without waiting for a change that says nothing about it', async () => {
+    const world = worldOf(found('.tunnelled', { kind: 'socks5', address: PROXY }, 'off'))
+    const { fence, rec } = fenceWith(world)
+    const change = changingSession(world, 'socks5', 'socks5')
+    let waited = false
+    const settled = world.settled
+    world.settled = async (target) => { waited = true; await settled(target) }
+    fence.attach(change.session)
+    expect(rec.registered[0]?.run(details('https://shop.tunnelled/', 'mainFrame', 95), PASSED)).toEqual({ cancel: true })
+    expect(waited).toBe(false)
+    expect(loadRefusals.claims(95, 'https://shop.tunnelled/')).toBe('found-off')
+  })
+
+  it('leaves a name under no found domain alone while the session changes', () => {
+    const world = worldOf(viaProxy)
+    const { fence, rec } = fenceWith(world)
+    const change = changingSession(world, 'socks5', undefined)
+    fence.attach(change.session)
+    expect(rec.registered[0]?.matches('https://example.com/')).toBe(false)
   })
 })
