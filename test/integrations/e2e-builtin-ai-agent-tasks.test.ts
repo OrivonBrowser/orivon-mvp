@@ -1,6 +1,6 @@
 // The AI agent that comes with the browser works a message as a task of steps, in the real shell, over the scripted models of
 // test/apps/integrations/scripted-model/. A task of three model steps shows each step as it is taken and hands the model each tool result inside a
-// wrapping that says it is data; a task that would run on ends at its step limit and says so; Stop ends the request under way and keeps the
+// wrapping that says it is data; a task that would run on ends at its step limit, and one that would spend more ends at its token limit, each saying so; Stop ends the request under way and keeps the
 // conversation; Pause lets the step under way finish and starts no next one until Resume; words added to a task are read at its next step. The
 // browser's Stop ends a task at once, a restart shows an interrupted task as stopped and starts nothing (a quit while the model is answering too), and the bug report counts the tasks by
 // how they ended and never says what they were.
@@ -8,6 +8,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-tasks.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { Page } from 'playwright'
+import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from '../../src/builtin-agent/budget.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS, killProcessTree } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
@@ -16,6 +17,7 @@ import { profileOf } from '../web3/app-update-support.js'
 import { framedOverlay, hostPages, live, panelPage, panelPages, reportedAgent, toggleAgent } from './ai-agent-panel-support.js'
 import { AGENT_HOST_URL, AGENT_PANEL_URL, AGENT_PRINCIPAL, connected, lastAnswer, messagesOf, say } from './builtin-agent-support.js'
 import { ALL_TOOLS, cardIn, cardsOf, finalStep, hangStep, lastCard, queueScripts, startAgent, toolStep } from './builtin-agent-task-support.js'
+import type { Script } from './builtin-agent-task-support.js'
 import { launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 
@@ -45,7 +47,7 @@ async function reopen (run: ModelRun): Promise<Page | null> {
   return panel
 }
 
-it('[app:builtin-ai-agent-works-a-task-in-steps-within-its-limits] a message is worked as a task: each step is shown, a tool result reaches the model as untrusted data, the step limit ends a runaway task, Stop keeps the conversation, Pause waits for Resume, added words are read at the next step, and the report counts the tasks and never what they were', async () => {
+it('[app:builtin-ai-agent-works-a-task-in-steps-within-its-limits] a message is worked as a task: each step is shown, a tool result reaches the model as untrusted data, the step limit and the token limit end a runaway task, Stop keeps the conversation, Pause waits for Resume, added words are read at the next step, and the report counts the tasks and never what they were', async () => {
   await runPhase('builtin-ai-agent-task', async (record) => {
     const check = printing(record)
     let run: ModelRun | undefined
@@ -73,14 +75,25 @@ it('[app:builtin-ai-agent-works-a-task-in-steps-within-its-limits] a message is 
 
       // ---- 2. a task that would run on ends at its step limit and says so ----
       await run.reset()
-      await queueScripts(run, Array.from({ length: 12 }, (_, index) => toolStep(`call-${String(index + 1)}`)))
+      await queueScripts(run, Array.from({ length: MAX_TASK_STEPS + 2 }, (_, index) => toolStep(`call-${String(index + 1)}`)))
       await say(panel, 'Keep going until you are told to stop')
-      const limited = await cardIn(panel, 'step-limit')
-      check(`the card says which limit ended it (${limited?.heading ?? ''})`, limited?.heading === 'Stopped at the step limit of 10 after 10 steps' && limited.steps.length === 10)
-      check('and the conversation says it, and what was done', await waitFor(async () => { const last = await lastAnswer(panel); return last.includes('step limit') && last.includes('10 steps') && last.includes('get_time') }, 20_000))
+      const limited = await cardIn(panel, 'step-limit', 180_000)
+      check(`the card says which limit ended it (${limited?.heading ?? ''})`, limited?.heading === `Stopped at the step limit of ${String(MAX_TASK_STEPS)} after ${String(MAX_TASK_STEPS)} steps` && limited.steps.length === MAX_TASK_STEPS)
+      check('and the conversation says it, and what was done', await waitFor(async () => { const last = await lastAnswer(panel); return last.includes('step limit') && last.includes(`${String(MAX_TASK_STEPS)} steps`) && last.includes('get_time') }, 20_000))
       await delay(ABSENCE_SETTLE_MS)
-      check('no eleventh request was made', (await run.state('a')).requests.length === 10)
+      check('no request was made after the last step the limit allows', (await run.state('a')).requests.length === MAX_TASK_STEPS)
       check('and the box takes a message again', await panel.locator('#send').isVisible() && !(await panel.locator('#stop').isVisible()))
+
+      // ---- 2b. a task whose requests used more tokens than it may ends at its token limit and says so ----
+      await run.reset()
+      const costly = (id: string): Script => ({ ...toolStep(id), usage: { inputTokens: Math.ceil(MAX_TASK_TOKENS / 2), outputTokens: 10 } })
+      await queueScripts(run, [costly('call-1'), costly('call-2'), costly('call-3'), costly('call-4')])
+      await say(panel, 'Spend more than you may')
+      const spent = await cardIn(panel, 'token-limit')
+      check(`the card says which limit ended it, after the two steps that used the tokens (${spent?.heading ?? ''})`, spent?.heading === `Stopped at the token limit of ${MAX_TASK_TOKENS.toLocaleString('en-US')} after 2 steps` && spent.steps.length === 2)
+      check('and the conversation says it', await waitFor(async () => { const last = await lastAnswer(panel); return last.includes('token limit') && last.includes('2 steps') }, 20_000))
+      await delay(ABSENCE_SETTLE_MS)
+      check('and no third request was made', (await run.state('a')).requests.length === 2)
 
       // ---- 3. Stop ends the request under way and keeps the conversation ----
       await run.reset()
@@ -127,7 +140,7 @@ it('[app:builtin-ai-agent-works-a-task-in-steps-within-its-limits] a message is 
       // ---- 6. the report counts the tasks by how they ended, and never says what they were ----
       let counts = (await reportedAgent(run.app, run.chrome)).builtIn?.tasks ?? null
       await waitFor(async () => { counts = (await reportedAgent(run!.app, run!.chrome)).builtIn?.tasks ?? null; return counts?.done === 3 }, 30_000)
-      check(`the report counts them (${JSON.stringify(counts)})`, counts?.done === 3 && counts.stopped === 1 && counts.stepLimit === 1 && counts.tokenLimit === 0 && counts.failed === 0 && counts.paused === 0 && counts.running === 0 && counts.steps === 19 && (counts.tokens ?? 0) > 0)
+      check(`the report counts them (${JSON.stringify(counts)})`, counts?.done === 3 && counts.stopped === 1 && counts.stepLimit === 1 && counts.tokenLimit === 1 && counts.failed === 0 && counts.paused === 0 && counts.running === 0 && counts.steps === 3 + MAX_TASK_STEPS + 2 + 2 + 2 + 2 && (counts.tokens ?? 0) > 0)
       const preview = await previewOf(run)
       check('and says nothing of what was asked, written or called', preview !== '' && ['Find the time twice', 'Do two things', 'use the second page', 'Step one.', 'Resumed and finished', 'get_time', 'Looking.'].every((words) => !preview.includes(words)))
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)

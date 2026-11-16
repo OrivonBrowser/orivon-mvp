@@ -8,11 +8,14 @@ export const MAX_STORED_BYTES = 4 * 1024 * 1024
 export const MAX_CONVERSATION_BYTES = 256 * 1024
 /** One message the person types. */
 export const MAX_MESSAGE_CHARS = 8000
-/** One answer kept; the model is asked for fewer tokens than this, and a longer stream is cut. */
+/** The words of one step kept; a longer stream of words is cut. The arguments of a tool call are not words and are not counted. */
 export const MAX_ANSWER_CHARS = 32_000
 export const MAX_TITLE_CHARS = 60
-/** Tokens the model may spend on one answer. */
-export const MAX_OUTPUT_TOKENS = 2048
+/**
+ * Tokens the model may spend on one step: what it thinks, the words it writes and the arguments of its calls, so room for a step that thinks and then
+ * writes a whole file (provisional: a recorded site build settles it). `outputLimit` shrinks it to what the task has left.
+ */
+export const MAX_OUTPUT_TOKENS = 32_000
 
 const MESSAGE_OVERHEAD_BYTES = 32
 const TASK_OVERHEAD_BYTES = 64

@@ -14,6 +14,30 @@ describe('what the built-in agent tells the model and the person', () => {
     expect(INSTRUCTIONS).toContain('tools you are given')
   })
 
+  it('tells the model to do the work to the end and check it: answer a question, build and fix until a site builds, check against what was asked, never claim what was not checked', () => {
+    expect(INSTRUCTIONS).toContain('When the person asks a question, answer it')
+    expect(INSTRUCTIONS).toContain('do the work with the tools you are given until it is done and checked')
+    expect(INSTRUCTIONS).toContain('think it through and decide the order')
+    expect(INSTRUCTIONS).toContain('Read a file before you change it')
+    expect(INSTRUCTIONS).toContain('call build, read every problem it reports, fix each one and call build again, until it reports none')
+    expect(INSTRUCTIONS).toContain('a site that does not build is not done')
+    expect(INSTRUCTIONS).toContain('check the result against what was asked')
+    expect(INSTRUCTIONS).toContain('paths and names that do not match between files')
+    expect(INSTRUCTIONS).toContain('Do not stop early to save steps')
+    expect(INSTRUCTIONS).toContain('Never say that something works unless you checked it')
+    expect(INSTRUCTIONS).toContain('Keep the final answer short')
+  })
+
+  it('does not tell the model to answer briefly whatever it is asked, and tells it that an old result may be cleared and asked for again', () => {
+    expect(INSTRUCTIONS).not.toContain('Answer the person briefly')
+    expect(INSTRUCTIONS).toContain('may be cleared from what you see')
+    expect(INSTRUCTIONS).toContain('call the tool again')
+  })
+
+  it('stays well inside what the Claude Code route takes of instructions, with the plan and every group off', () => {
+    expect(instructionsFor({ planned: true, notAllowed: ['IPFS_0_2', 'SWARM_0_2'], off: Array.from({ length: 6 }, (_, index) => ({ code: `CODE_${String(index)}_0_1`, group: 'publish', words: 'Publish files from this computer to the IPFS network' })) }).length).toBeLessThan(12_000)
+  })
+
   it('tells the model it has a workspace of its own, and that its reach stops there', () => {
     expect(INSTRUCTIONS).toContain('workspace of your own')
     expect(INSTRUCTIONS).toContain('read files outside it')

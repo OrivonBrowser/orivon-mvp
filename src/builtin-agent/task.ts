@@ -10,6 +10,7 @@ import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, isOpen } from './bounds.js
 import type { StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
 import type { LimitHit } from './budget.js'
+import { boundContext } from './context.js'
 import { cardOf, declinedOf, planOf } from './codes/results.js'
 import { AGENT_MODEL } from './model-stream.js'
 import { historyMessages } from './transcript.js'
@@ -88,9 +89,12 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
   const emit = (): void => { deps.changed(record()) }
   const modelSteps = (): number => steps.filter(isModel).length
 
+  const earlier = historyMessages(deps.history, startedAt)
   const agent = new Agent({
-    initialState: { systemPrompt: deps.instructions ?? INSTRUCTIONS, model: AGENT_MODEL, tools: [...deps.tools], messages: historyMessages(deps.history, startedAt) },
+    initialState: { systemPrompt: deps.instructions ?? INSTRUCTIONS, model: AGENT_MODEL, tools: [...deps.tools], messages: earlier },
     streamFn: deps.streamFn,
+    // The loop keeps every message of the task; each request is made of them cut to fit (context.ts).
+    transformContext: async (messages) => boundContext(messages, earlier.length),
     toolExecution: 'sequential',
     finishTurn: async ({ message }, signal) => {
       if (message.role !== 'assistant' || message.stopReason === 'error' || message.stopReason === 'aborted') return undefined

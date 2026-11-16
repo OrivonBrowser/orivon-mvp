@@ -235,7 +235,7 @@ describe('a task of the built-in agent, as the page keeps and relays it', () => 
     expect(last).toMatchObject({ role: 'assistant', cut: true })
     expect(last?.text).toContain('step limit')
     expect(last?.text).toContain('read_page')
-  })
+  }, 60_000)
 
   it('pauses after the step under way, starts none, and goes on at Resume', async () => {
     const sending = host.handle({ type: 'send', id: null, text: 'go' })

@@ -8693,7 +8693,7 @@ PT-S11-11-2  With a real model, words added to a task are read at its next step,
 ````
 PT-S11-11-3  The tokens a task's card shows equal what the model connection counted for its requests, on Windows and macOS
   Added:     2026-11-07, S11-11, branch wip/int-S11-11
-  Check:     That the figure on the card of a task of two steps, "N of 100,000 tokens", is the sum of the input and output tokens the connection's own counters give for the same two requests, so the task's count and the browser's meter never disagree
+  Check:     That the figure on the card of a task of two steps, "N of 3,000,000 tokens", is the sum of the input and output tokens the connection's own counters give for the same two requests, so the task's count and the browser's meter never disagree
   Why here:  The end-to-end spec uses a scripted model whose usage is a count of characters. Only a real provider reports real input and output figures, and only the report shows what the router counted for them
   Setup:     The profile of PT-S11-11-2, with the report's counters for the model connection read before the test
   Steps:     1. Open orivon://report and note the model connection's calls, inputTokens and outputTokens. 2. In the panel write "Describe a tree in one line" and, while it streams, add "and one line about a rock". 3. Read the card's tokens when the agent is done. 4. Open orivon://report again and read the three counters
@@ -11533,5 +11533,20 @@ PT-OGP-3i-3  The sheet of a dApp's batch reads whole on Windows and macOS, with 
   Expected:  Step 1: the question names the permission to ask for a series of Ethereum transactions and fits the window. Step 2: the totals lead, then eight numbered calls, each in the shell's words and none with a line that says what the site calls it; no line is cut at the card's edge and the two buttons are in view at every scroll position. Step 3: the message names a rejected request (4001)
   Failure:   A line cut at the edge, a button out of view, a call that is missing from the list, or a line that quotes words of the site
   Evidence:  The screenshots of the question and of the sheet at each scroll position on both systems and the page's message
+  Status:    open
+````
+
+### AGENT-DEPTH The built-in agent works a site to the end, builds it and fixes what the build reports
+
+````
+PT-AGENT-DEPTH-1  A real model builds a small site, reads the build's problems, fixes them and says only what it checked, within the step and token limits
+  Added:     2026-11-16, AGENT-DEPTH, branch wip/agent-depth
+  Check:     That the agent, over a real AI model, does a task of a site to the end: it thinks first, writes the files, calls build, fixes each problem the build lists and builds again until there are none, re-reads its work, and ends with a short answer that names what it checked; and what the task took in steps and tokens, which settles the two limits
+  Why here:  The unit and end-to-end specs drive a scripted model and show the limits, the clearing and the wording. Only a real model shows whether the instructions make it keep going, whether a step that thinks and then writes a file is cut, and whether a long task still has the files it wrote in view after old results are cleared
+  Setup:     A build of this branch with AI agents on, over a real AI model (the Claude Code route and an API key, each in its turn), the first question answered with Allow, and a fresh conversation
+  Steps:     1. Send "Make a one-page site for a bakery: a title, an opening-hours table and a form with a name and a message that only shows a thanks line, in one style file, and make sure it builds". 2. Read the card while it works, and note the steps. 3. When it ends, open the Files view, read dist/ and the sources, and note the steps and tokens on the card. 4. Send "Add a second page for the menu with five items and a link back, and build it again", and read the card and the answer
+  Expected:  Step 2: the first step has words that plan the order, no step is cut half way through a file, and a build that fails is followed by edits and another build. Step 3: the card ends "Done", the last build has no problem, dist/ holds the pages and the style file, the links and names between files match, and the answer is a few lines that say what was made, where, what was checked and what is left. Step 4: the agent lists and reads the files again before it changes them, and the new page builds. The steps and tokens of both tasks are written down for the limits
+  Failure:   An answer in one or two steps with no build, or a build that failed and was not repeated, or a claim that it works with no check named: the instructions did not carry. A task cut at a limit before a small site is built: the limits are too small. A step that ends mid-file, "length" on the card: the output of a step is too small. A second task that writes files it never read, or does not know what the first made: the cleared results left it with nothing to go on
+  Evidence:  The card and the Files view of both tasks, the steps and tokens of each, and the answer of each
   Status:    open
 ````
