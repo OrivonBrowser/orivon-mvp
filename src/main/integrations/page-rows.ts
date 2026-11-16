@@ -246,6 +246,7 @@ function nodeKindOf (key: string, modules: readonly ModuleFacts[]): NodeKind {
 /**
  * `groups` with the groups of network nodes put under their kinds, in the order of `NODE_KINDS` and, inside a kind, in
  * the order they had. Every other group keeps its place: a group of a network node takes the place of another one.
+ * The rows keep the order of the groups as they were: only the list of Nodes reads the groups' order.
  */
 function underTheirKinds (groups: readonly PageGroup[]): PageGroup[] {
   const rank = (group: PageGroup): number => NODE_KINDS.indexOf(group.nodeKind ?? 'other')
@@ -329,7 +330,7 @@ export function pageList (
   }
   const revoked = (entry: IntegrationEntry): boolean => turnedOffOf(entry) !== undefined
   const claimed = new Set(claimedSchemes(entries, turnedOffOf).map((claim) => claim.scheme))
-  const groups = underTheirKinds([...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed)))
+  const groups = [...seen.values()].map(({ type, key }) => groupOf(entries, type, key, modules, revoked, claimed))
   const rows = groups.flatMap((group) => entriesOf(entries, group.type, group.key)).map((entry): PageRow => {
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
@@ -364,5 +365,5 @@ export function pageList (
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
-  return { rows, groups, gaps }
+  return { rows, groups: underTheirKinds(groups), gaps }
 }

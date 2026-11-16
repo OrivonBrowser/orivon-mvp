@@ -64,12 +64,14 @@ describe('the groups of network nodes, under the kind of their code', () => {
     expect(nodeGroups(pageList(ENTRIES, plain)).map(([key]) => key)).toEqual(['MYCOIN_0_1@x.eth', 'IPFS_0_1', 'LLM_0_1', 'ETH_NET_0_1', 'ETH_NET_0_1_READONLY', 'BTC_PRICE_0_1', 'UNSAID_0_1'])
   })
 
-  it('keeps every row, in the order of its group', () => {
+  it('moves the groups and no row: the rows keep the order the registry gave them, as the Health view reads them', () => {
     const rows = seeded(
       builtIn('llm', 'network-node', 'LLM_0_1'),
       builtIn('chainlink', 'network-node', 'BTC_PRICE_0_1'),
       builtIn('ipfs', 'network-node', 'IPFS_0_1')
     )
-    expect(pageList(rows, MODULES).rows.map((row) => row.key)).toEqual(['BTC_PRICE_0_1', 'IPFS_0_1', 'LLM_0_1'])
+    const list = pageList(rows, MODULES)
+    expect(list.rows.map((row) => row.key)).toEqual(['LLM_0_1', 'BTC_PRICE_0_1', 'IPFS_0_1'])
+    expect(nodeGroups(list).slice(0, 3).map(([key]) => key)).toEqual(['BTC_PRICE_0_1', 'IPFS_0_1', 'ETH_NET_0_1'])
   })
 })
