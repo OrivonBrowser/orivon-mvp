@@ -24,7 +24,7 @@
   types the domain and no integration declares it.
 - **A found domain is shown, and kept to its proxy.** Name resolution shows it as a group of its own, with a switch and Forget.
   On every other route a name under it is refused before any lookup, and the sheet that says so points at the tunnel button.
-  So an onion address loads in a tab on the proxy of Tor, and does not load on Nym or with no proxy.
+  So an onion address loads in a tab on a Tor proxy (TorSocks), and does not load on Nym or with no proxy.
 - **The core holds no rule for any one domain.** Nothing in `src/` names `.onion`, `.i2p` or any other domain of this kind.
   `onion` leaves `RESERVED_TOP_LEVEL_DOMAINS`, so a name resolver may claim it like any domain the root zone does not hold. The
   codec names `onion` and `onion3` in `src/protocols/ens/contenthash.ts` stay: they are ENS's record format, not a rule about a name.

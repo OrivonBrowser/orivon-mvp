@@ -16,8 +16,8 @@ export const HOME_NETWORK_SUFFIXES: readonly string[] = ['local', 'localdomain',
 /**
  * Special-use names (RFC 6761, 6762, 8375, 9476) that Chromium or the network already routes elsewhere, the names of
  * `HOME_NETWORK_SUFFIXES` (`mail`, which networks use as well, is not a suffix a host is upgraded under), and the address suffix
- * `orivon` that every address scheme is served under (`ADDRESS_SUFFIX` in `protocol.ts`). A name the network does not route
- * itself, such as the ones a tunnel resolves, is not here: the tunnel declares it (`TunnelIntegration.names`).
+ * `orivon` that every address scheme is served under (`ADDRESS_SUFFIX` in `protocol.ts`). A domain that only a proxy resolves is not
+ * here: a name under it goes where the tab's route sends it, as any name does.
  */
 export const RESERVED_TOP_LEVEL_DOMAINS: ReadonlySet<string> = new Set([
   'alt', 'arpa', 'example', 'invalid', 'localhost', 'mail', 'orivon', 'test',
@@ -33,7 +33,7 @@ export const IANA_ROOT_ZONE: ReadonlySet<string> = new Set(rootZone.tlds)
 /**
  * True when the internet's DNS serves the top-level domain `domain` (`com`, or `.com` as a namespace is written; any case): the root
  * zone holds it. A domain it does not hold is answered by no DNS, so a name under it can be answered only by a name resolver or by what
- * the route's far end resolves for itself. The special-use names (`localhost`, `onion`) are not in the root zone either.
+ * the route's far end resolves for itself. The special-use names (`localhost`, `alt`) are not in the root zone either.
  */
 export function rootZoneHolds (domain: string): boolean {
   return typeof domain === 'string' && IANA_ROOT_ZONE.has((domain.startsWith('.') ? domain.slice(1) : domain).toLowerCase())
