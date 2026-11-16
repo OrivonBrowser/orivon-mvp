@@ -417,11 +417,12 @@ a decision of the build. Nothing about a row says it came from here.
   or a namespace already held, the size limits. The question is answered as drawn, as pressing Add to browser answers it, and the grant records
   the publisher the build read. It adds with no sheet and no tab.
 - **The profile writes each try down first** (`integrations/preinstalled-sites.json`, an entry `<origin> <outcome> <tries>`) and writes how it
-  ended after. A site whose outcome is `installed` is never tried again, so a row the person removed is not added back by a later start. Any
+  ended after. A site whose outcome is `installed` is never tried again, so a row the person removed is not added back by a later start; nor is a site whose
+  outcome is `present`, which the profile already held in full (the person added it before this build listed it) and so counts as added. Any
   other outcome, a refusal, a cancel or a try a crash left as `started`, is tried again at the next start, up to three tries in all; after the
   third the site is left. A record that cannot be read tries no site, and the file is kept as it is.
-- **A try that does not add the site is reported.** Its files not matching the list, a refusal of the install, a row of the same id already
-  there, a cancel and an error are each noted through diagnostics with the site, the reason and the number of the try, so `orivon://report`
+- **A try that does not add the site is reported.** Its files not matching the list, a refusal of the install, a row of the same id held as
+  another version of it, a cancel and an error are each noted through diagnostics with the site, the reason and the number of the try, so `orivon://report`
   names it; the third try's note says the site will not be tried again, and so does the note of a site whose three tries were all cut
   short. Nothing is shown over a tab.
 - **The row is an ordinary added copy.** It has the origin, bundle hash, declaration snapshot, grants and publisher baseline a network add of
