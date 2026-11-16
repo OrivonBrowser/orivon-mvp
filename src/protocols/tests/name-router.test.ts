@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter } from '../name-router.js'
+import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter, topLevelDomainOf } from '../name-router.js'
 import type { NameGroup, NameRow } from '../name-router.js'
 
 const integration = (id: string, state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id, state })
@@ -613,5 +613,19 @@ describe('the first table', () => {
     router.onChange(heard)
     router.failClosed()
     expect(heard).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the top-level domain of a host', () => {
+  it('is its last label as the table reads it, in any spelling', () => {
+    expect(topLevelDomainOf('shop.example-tld')).toBe('example-tld')
+    expect(topLevelDomainOf('SHOP.Example-TLD.')).toBe('example-tld')
+    expect(topLevelDomainOf('a.example-tld:8080')).toBe('example-tld')
+    expect(topLevelDomainOf('a\u3002example-tld')).toBe('example-tld')
+    expect(topLevelDomainOf('a..example-tld')).toBe('example-tld')
+  })
+
+  it('is nothing for an address, a single label and what is no name', () => {
+    for (const host of ['example-tld', '127.0.0.1', '[::1]', '::1', '1.2.3.0x10', '', '.']) expect(topLevelDomainOf(host), host).toBeUndefined()
   })
 })
