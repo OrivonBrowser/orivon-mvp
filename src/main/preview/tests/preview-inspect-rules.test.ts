@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES, createOfficialRegistry } from '../../../standards/official/index.js'
 import type { TypeSpec } from '../../../standards/type-spec.js'
-import { INSPECT_LIMITS, boundedText, inspectUrl, inspectionBudgetMs, normalizeInspectPath, planInspection, tidyText } from '../preview-inspect-rules.js'
+import { INSPECT_LIMITS, INSPECT_SANDBOX, boundedText, inspectUrl, inspectionBudgetMs, inspectionHeaders, normalizeInspectPath, planInspection, tidyText } from '../preview-inspect-rules.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
@@ -55,6 +55,29 @@ describe('the time an inspection may take', () => {
     expect(inspectionBudgetMs(3_500)).toBe(1_000)
     expect(inspectionBudgetMs(0)).toBe(1_000)
     expect(inspectionBudgetMs(-5_000)).toBe(1_000)
+  })
+})
+
+describe('what an inspection\'s page is told to be', () => {
+  it('is sandboxed with scripts, its own origin and forms, and no modal dialog, popup or download', () => {
+    expect(INSPECT_SANDBOX.split(' ')).toEqual(['sandbox', 'allow-scripts', 'allow-same-origin', 'allow-forms'])
+    for (const left of ['allow-modals', 'allow-popups', 'allow-downloads', 'allow-top-navigation', 'allow-pointer-lock']) expect(INSPECT_SANDBOX).not.toContain(left)
+  })
+
+  it('adds the sandbox to the policy the answer already carries, and leaves every other header as it is', () => {
+    const headers = { 'content-security-policy': "default-src 'self'", 'content-type': 'text/html' }
+    expect(inspectionHeaders(headers)).toEqual({ 'content-security-policy': `default-src 'self'; ${INSPECT_SANDBOX}`, 'content-type': 'text/html' })
+    expect(headers['content-security-policy']).toBe("default-src 'self'")
+    expect(inspectionHeaders({ 'Content-Security-Policy': 'a' })).toEqual({ 'Content-Security-Policy': `a; ${INSPECT_SANDBOX}` })
+    expect(inspectionHeaders({ 'content-type': 'text/html' })).toEqual({ 'content-type': 'text/html', 'content-security-policy': INSPECT_SANDBOX })
+  })
+})
+
+describe('how much of the page is read', () => {
+  it('is more than the answer holds, so that tidying the text still leaves the whole bound, and bounded', () => {
+    expect(INSPECT_LIMITS.readTextChars).toBeGreaterThan(INSPECT_LIMITS.textChars)
+    expect(INSPECT_LIMITS.readTitleChars).toBeGreaterThan(INSPECT_LIMITS.titleChars)
+    expect(INSPECT_LIMITS.readTextChars).toBeLessThanOrEqual(INSPECT_LIMITS.textChars * 4)
   })
 })
 

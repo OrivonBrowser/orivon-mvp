@@ -104,6 +104,13 @@ caller to hold.
   unchanged.
 - A site that loads its data by `fetch` at run time shows only what it has from the first load, as it does in a preview,
   and the answer says each refused request, so the caller sees why.
+- Every document an inspection serves is also sandboxed (scripts, its own origin and forms; no modal dialog, popup or download):
+  `window.print()` goes to the operating system's print dialog, which the view's dialog setting does not cover, so a page
+  nobody sees could show one on the person's screen. A sandboxed document has the engine ignore it and every other modal
+  before any code of the platform runs, on every system. A tab's preview is not sandboxed: the person may print it.
+- An inspection's view asks for a user's activation before a page may speak or play with sound, because speech goes through
+  the system's voice service, outside the page audio the view mutes, and an inspection never has an activation. Autoplay
+  with sound fails there too, a small loss of fidelity against a page nobody hears.
 - The built-in agent's first question lists each group of the codes it uses, so it gains a row for `inspect`, which starts on as
   `preview`'s does: a row that only reads starts on, and the person may turn it off there or later in the agent's entry.
 - A folder handed in is at most 960 KiB, one chunk of an import: a bigger one is kept first and inspected by its

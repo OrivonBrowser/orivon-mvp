@@ -19,6 +19,9 @@ export const INSPECT_LIMITS = {
   reasonChars: 200,
   titleChars: 300,
   textChars: 16_384,
+  /** How much of a page's text and title the view reads at all, so that a page with a huge body does not send megabytes before the answer is cut: the text is tidied after, which only shortens it. */
+  readTextChars: 32_768,
+  readTitleChars: 1_024,
   /** The most bytes of the picture in the answer. */
   imageBytes: 262_144,
   /** The longest side of the picture in the answer, in pixels. */
@@ -34,6 +37,21 @@ export const INSPECT_LIMITS = {
   /** What is left of the call's time for the answer to travel in. */
   marginMs: 3_000
 } as const
+
+/**
+ * What every document an inspection serves is also told to be: sandboxed, with scripts, its own origin and forms, and none of the modal dialogs,
+ * popups or downloads. A page nobody sees cannot be allowed to put anything on the person's screen, and `window.print()` goes to the operating
+ * system's print dialog, which the view's own dialogs setting does not cover; a sandboxed document has Blink ignore it, and every other
+ * modal, before any code of the platform runs. The origin stays the page's own so that its storage and workers behave as on the published site.
+ */
+export const INSPECT_SANDBOX = 'sandbox allow-scripts allow-same-origin allow-forms'
+
+/** The headers of an answer to an inspection's page: the preview's policy with the sandbox added to it. */
+export function inspectionHeaders (headers: Readonly<Record<string, string>>): Record<string, string> {
+  const name = Object.keys(headers).find((key) => key.toLowerCase() === 'content-security-policy')
+  if (name === undefined) return { ...headers, 'content-security-policy': INSPECT_SANDBOX }
+  return { ...headers, [name]: `${headers[name] as string}; ${INSPECT_SANDBOX}` }
+}
 
 export interface InspectPlan {
   /** The file of the folder to open, with no leading slash; undefined for the folder's index. A trailing slash is kept. */
