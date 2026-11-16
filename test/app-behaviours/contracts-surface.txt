@@ -512,7 +512,6 @@ export const INTEGRATION_LIMITS = {
   idLength: 40,
   nameLength: 60,
   standards: 16,
-  tunnelNames: 16,
   widgets: 8
 } as const
 export type IntegrationHosting = 'page' | 'component' | 'data'
@@ -561,8 +560,6 @@ export interface NetworkNodeIntegration extends IntegrationBase {
 export interface TunnelIntegration extends IntegrationBase {
   readonly type: 'tunnel'
   readonly kinds: readonly ('tcp' | 'udp')[]
-  readonly names?: readonly string[]
-  readonly endToEnd?: true
 }
 export type NameCallShape =
   | 'claim-name'
