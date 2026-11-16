@@ -13,6 +13,13 @@ describe('what the AI agent entry says when it has no page', () => {
     expect(notice.link).toEqual({ label: 'Open Integrations, AI agent', goes: 'integrations' })
   })
 
+  it('says in a private window that no agent is allowed there and that a normal window is where to allow one, with no link', () => {
+    const notice = noticeOf({ kind: 'none', privateWindow: true })
+    expect(notice.text).toContain('No AI agent is allowed in private windows')
+    expect(notice.text).toContain('In a normal window')
+    expect(notice.link).toBeUndefined()
+  })
+
   it('says AI agents are off, names the agent and points to Settings', () => {
     const notice = noticeOf({ kind: 'off', name: 'Helper' })
     expect(notice.text).toContain('Helper')
