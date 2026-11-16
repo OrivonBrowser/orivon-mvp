@@ -17,7 +17,7 @@ const SYSTEM = 'sha256/system='
 type Verdict = (host: string, presented: string) => number
 type AskRoute = ReturnType<SessionHookInputs['askRouteOf']>
 
-/** The group of a namespace whose integration the person put above Chromium. */
+/** The group of a namespace whose integration the person put above the built-in engine. */
 const integrationGroup = (key: string): NameGroup => ({ key, rows: [{ kind: 'integration', id: `resolver${key}`, state: 'on' }, { kind: 'engine', id: 'builtin:engine', state: 'on' }] })
 
 /** The group of a namespace Chromium answers first. */
@@ -42,7 +42,7 @@ function verdictsOf (names: CertificateNames, options: { readonly verifierKnown?
   }
 }
 
-/** The names of a browser that has the resolvers of `keys` installed (a resolver of each is above Chromium, as `.eth`'s always is). */
+/** The names of a browser that has the resolvers of `keys` installed (a resolver of each is above the built-in engine, as `.eth`'s always is). */
 function table (keys: readonly string[] = []): CertificateNames & { readonly router: NameRouter } {
   const router = new NameRouter()
   router.setGroups(['.eth', ...keys].map(integrationGroup))
@@ -70,7 +70,7 @@ describe('the certificate check of a session', () => {
     expect(verdict('id.orv', SYSTEM)).toBe(REJECT)
   })
 
-  it("leaves a host under no namespace a resolver is above Chromium for to Chromium, even with the run's certificate", () => {
+  it("leaves a host under no namespace a resolver is above the built-in engine for to Chromium, even with the run's certificate", () => {
     const verdict = verdictsOf(table(['.fixturens', '.orv']))
     expect(verdict('example.com', SYSTEM)).toBe(CHROMIUM_VERDICT)
     expect(verdict('id.sol', SYSTEM)).toBe(CHROMIUM_VERDICT)
@@ -85,7 +85,7 @@ describe('the certificate check of a session', () => {
     expect(verdict('example.com.', SYSTEM)).toBe(CHROMIUM_VERDICT)
   })
 
-  it('follows a resolver placed above Chromium after the session was set up, and one taken away', () => {
+  it('follows a resolver placed above the built-in engine after the session was set up, and one taken away', () => {
     const names = table()
     const verdict = verdictsOf(names)
     expect(verdict('id.orv', SYSTEM)).toBe(CHROMIUM_VERDICT)
@@ -105,7 +105,7 @@ describe('the certificate check of a session', () => {
     names.router.setGroups([integrationGroup('.eth')])
     expect(verdict('vitalik.eth', RUN)).toBe(ACCEPT)
     names.router.setGroups([engineGroup('.eth')])
-    expect(verdict('vitalik.eth', RUN), 'the person put Chromium above the resolvers of .eth').toBe(CHROMIUM_VERDICT)
+    expect(verdict('vitalik.eth', RUN), 'the person put the built-in engine above the resolvers of .eth').toBe(CHROMIUM_VERDICT)
     expect(verdict('vitalik.eth', SYSTEM)).toBe(CHROMIUM_VERDICT)
   })
 

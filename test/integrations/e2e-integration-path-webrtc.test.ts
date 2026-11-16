@@ -107,8 +107,8 @@ it.skipIf(!LINUX)('a page on the integration path has its STUN name under the re
       await row.locator('.drag-grip').focus()
       await listing.keyboard.press('Alt+ArrowUp')
       await listing.locator('.engine-sheet').waitFor({ state: 'visible' })
-      await listing.locator('.engine-sheet').getByRole('button', { name: 'Move above Chromium' }).click()
-      check('the resolver is above Chromium for .com', await waitFor(async () => JSON.stringify(await namesUnder(listing, 'Names ending .com')) === JSON.stringify(['Web2 names', 'Chromium']), 30_000))
+      await listing.locator('.engine-sheet').getByRole('button', { name: 'Move above the built-in engine' }).click()
+      check('the resolver is above Orivon for .com', await waitFor(async () => JSON.stringify(await namesUnder(listing, 'Names ending .com')) === JSON.stringify(['Web2 names', 'Orivon']), 30_000))
       await waitForAnswer(app, `https://${HOST}/`, new RegExp(`^PROXY 127\\.0\\.0\\.1:(?!${String(proxy.port)}$)\\d+$`), 45_000)
 
       /** How many times the network service said it could not resolve `name` for a peer connection: Chromium's own line, which a lookup that was made leaves. */

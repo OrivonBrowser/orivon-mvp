@@ -211,6 +211,11 @@ export async function namesUnder (page: Page, heading: string): Promise<string[]
   return await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) }).locator('.irow:not(.served-row) .row-name').allTextContents()
 }
 
+/** The row of the heading's group whose name is `name`, whole: "Orivon" is the name of the engine row and a part of "Orivon's ENS resolver", which `hasText` alone would also match. */
+export const rowWhoseNameIs = (page: Page, heading: string, name: string): Locator =>
+  page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
+    .locator('.irow', { has: page.locator('.row-name', { hasText: new RegExp(`^\\s*${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`) }) })
+
 /** The row of the list whose text holds `name`. */
 export const rowNamed = (page: Page, name: string): Locator => page.locator('.irow', { hasText: name })
 
