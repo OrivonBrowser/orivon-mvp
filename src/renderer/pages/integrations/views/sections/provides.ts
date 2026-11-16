@@ -1,5 +1,5 @@
 // 'What it provides': the codes, record types, names and schemes it answers; for an installed one whether the tests that ran
-// at install earn 'Verified implementation'; and how well connected the answer is.
+// at install earn 'Verified implementation'; and its integration level.
 import { h } from '../../../shared/dom.js'
 import type { EntrySection } from '../../types.js'
 import { frame, line } from './frame.js'

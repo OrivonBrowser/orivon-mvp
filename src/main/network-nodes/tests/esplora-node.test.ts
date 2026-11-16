@@ -230,7 +230,7 @@ describe('the Bitcoin node as a built-in', () => {
     expect(requested).toEqual([`${ESPLORA_NODE_NAME} ${FIRST}/blocks/tip/height`])
   })
 
-  it('is installed with the standards: it answers a site through BTC_NET_0_1_READONLY, wears Connection L1 by Orivon, and is not there without a fetch', async () => {
+  it('is installed with the standards: it answers a site through BTC_NET_0_1_READONLY, wears Integration L1 by Orivon, and is not there without a fetch', async () => {
     const setup = (nodes?: Parameters<typeof installStandards>[1]['nodes']) => {
       const subsystem = createSubsystemContext({} as unknown as App)
       const standards = createStandardsService()

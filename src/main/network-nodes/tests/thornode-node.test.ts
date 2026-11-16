@@ -288,7 +288,7 @@ describe('the THORChain node as a built-in', () => {
     expect(isNetworkNodeRow('builtin:helios')).toBe(false)
   })
 
-  it('asks for its fetch under its own name, so its route sign-in is its own, and wears Connection L1', async () => {
+  it('asks for its fetch under its own name, so its route sign-in is its own, and wears Integration L1', async () => {
     const made = createNetworkNodes(env()).find((node) => node.rowId === THORNODE_NODE_ID)
     expect(made?.provider.id).toBe(THORNODE_PROVIDER_ID)
     expect(made?.rating).toEqual({ level: 1 })
@@ -304,7 +304,7 @@ describe('the THORChain node as a built-in', () => {
     expect(requested.sort()).toEqual(THORNODE_OPERATORS.map(({ endpoint }) => `${THORNODE_NODE_NAME} ${endpoint}/thorchain/inbound_addresses`).sort())
   })
 
-  it('is installed with the standards: the browser\'s own payments are answered, wears Connection L1 by Orivon, and a site is denied', async () => {
+  it('is installed with the standards: the browser\'s own payments are answered, wears Integration L1 by Orivon, and a site is denied', async () => {
     const subsystem = createSubsystemContext({} as unknown as App)
     const standards = createStandardsService()
     publishStandards(subsystem, standards)

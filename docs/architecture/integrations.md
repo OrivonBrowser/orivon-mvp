@@ -471,7 +471,7 @@ host refuses the node rather than add it unchecked. A node that runs as a compon
 
 A host is told, when it is started, which codes its declaration provides and the functions of each that a page answers, and `provide` refuses `invalid` for a code the declaration does not provide, a function the module does not define, a defined function the page lacks, and a group the browser answers itself.
 
-The question also says how well connected the node's content is: the level the person's Web3 Score providers give the
+The question also says the integration level of the node's content: the level the person's Web3 Score providers give the
 content the node was pinned from, or 'Not rated'. The node's own claim about itself is never shown as a level.
 
 The question has one row for each grant of the integration itself and each group of each code it uses. A row the

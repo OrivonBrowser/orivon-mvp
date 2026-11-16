@@ -57,7 +57,7 @@ describe('what an extension asks for at install', () => {
     const { grants, use } = build()
     const ids = (use.plan(`chrome-extension://${'a'.repeat(32)}`, [NET]).codes[0]?.groups ?? []).map((group) => group.id)
     const details = grants.rowsFor([NET]).map((row) => row.detail)
-    expect(details.filter((detail) => detail === 'Answered by Helios (verified) · Connection not rated').length).toBe(ids.filter((id) => id === 'read').length)
+    expect(details.filter((detail) => detail === 'Answered by Helios (verified) · Integration not rated').length).toBe(ids.filter((id) => id === 'read').length)
     expect(details.filter((detail) => detail === 'No provider yet. You can choose one after allowing.').length).toBe(ids.filter((id) => id !== 'read').length)
   })
 
@@ -74,8 +74,8 @@ describe('what an extension asks for at install', () => {
     const grants = createExtensionCodeGrants(() => ({ use }) as unknown as Broker, () => (code) => code === NET ? facts : undefined)
     const reads = grants.rowsFor([NET]).filter((row) => row.words === 'Names (read)')
     expect(reads.map((row) => row.detail)).toEqual([[
-      "Answered by Orivon's ENS resolver (this computer) for .eth · Connection not rated",
-      'Answered by Alt names (this computer) for .alt · Connection not rated',
+      "Answered by Orivon's ENS resolver (this computer) for .eth · Integration not rated",
+      'Answered by Alt names (this computer) for .alt · Integration not rated',
       "A name's ending picks who answers it, and a name system added later answers its own endings."
     ].join('\n')])
   })

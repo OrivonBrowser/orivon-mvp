@@ -241,31 +241,31 @@ describe('the question of a third-party Crypto', () => {
 describe('the connection of a network node', () => {
   const node: PromptItem = { ...score, id: `${ORIGIN}#node`, name: 'Open node', type: 'network-node', grants: [], uses: [], conformance: undefined }
 
-  it('says how well connected the node is, by whom, beside the tests', () => {
+  it('says the integration level of the node, by whom, beside the tests', () => {
     const facts = describeInstall(model([{ ...node, connection: { level: 2, by: 'Attila' }, conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } }])).question.facts
-    expect(facts).toEqual(['Web3 Score: L3 by Attila', 'Checked: 2 tests passed', 'Connection: L2 by Attila', 'Uses from your browser: none'])
+    expect(facts).toEqual(['Web3 Score: L3 by Attila', 'Checked: 2 tests passed', 'Integration: L2 by Attila', 'Uses from your browser: none'])
   })
 
   it('says Not rated for a node nobody rated, which is no level', () => {
-    expect(describeInstall(model([{ ...node, connection: 'not rated' }])).question.facts).toContain('Connection: Not rated')
+    expect(describeInstall(model([{ ...node, connection: 'not rated' }])).question.facts).toContain('Integration: Not rated')
   })
 
   it('says nothing of connection for an integration that is not a node, or when it was not asked', () => {
     expect(describeInstall(model([score])).question.facts).toEqual(['Web3 Score: L3 by Attila', 'Uses from your browser: none'])
-    expect(describeInstall(model([node])).question.facts?.some((fact) => fact.startsWith('Connection'))).toBe(false)
+    expect(describeInstall(model([node])).question.facts?.some((fact) => fact.startsWith('Integration'))).toBe(false)
   })
 
   it('names each node in the one line when several nodes are added at once, so the facts stay within their limit', () => {
     const other: PromptItem = { ...node, id: `${ORIGIN}#other`, name: 'Other node', connection: 'not rated' }
     const facts = describeInstall(model([{ ...node, connection: { level: 4, by: 'Orivon' } }, other])).question.facts
-    expect(facts).toContain('Connection: Open node L4 by Orivon, Other node Not rated')
+    expect(facts).toContain('Integration: Open node L4 by Orivon, Other node Not rated')
   })
 
   it('keeps the connection and the line about softened risk through the panel\'s limit on facts, as the line that says nothing is used goes first', () => {
     const risky: PromptItem = { ...node, grants: [{ id: 'network-node', risk: 7, words: 'Answers your Ethereum questions', optional: false }], connection: 'not rated', conformance: { passed: 2, answered: 0, ran: 2, skipped: 4, failed: [] } }
     const shown = normaliseSpec(describeInstall(model([risky], { level: 4, by: 'Attila' }, 4)).question).facts ?? []
     expect(shown).toHaveLength(MAX_FACTS)
-    expect(shown.some((fact) => fact.startsWith('Connection'))).toBe(true)
+    expect(shown.some((fact) => fact.startsWith('Integration'))).toBe(true)
     expect(shown.some((fact) => fact.startsWith('Shown as Medium'))).toBe(true)
   })
 

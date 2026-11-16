@@ -5,6 +5,7 @@
 import type { DailyBudget } from '../../broker/grants/code-grant-storage.js'
 import type { CodeGrantPlan, PlanCode } from '../../broker/use-contracts.js'
 import { warningFacts } from '../../trust/warning-words.js'
+import { connectionLine } from '../standards/connection-levels.js'
 import type { ConnectionRating } from '../standards/connection-levels.js'
 import type { QuestionChoice, QuestionSpec } from '../shell/question/question-spec.js'
 import { softenedLine } from './grant-level.js'
@@ -21,7 +22,7 @@ import { WEBSITE_WARNING_LEAD, WEBSITE_WARNING_NOTE, warnsWebsite, websiteWarnin
 /** The icon a row wears: the network a code reads, the score it asks, or the storage it reaches. */
 export type CodeIcon = 'code-network' | 'code-score' | 'code-storage'
 
-/** The provider that would answer a group now, with how well connected it is (`../standards/connection-levels.ts`). */
+/** The provider that would answer a group now, with its integration level (`../standards/connection-levels.ts`). */
 export interface ProviderLine {
   readonly name: string
   /** Where it runs, as a bare phrase ("this computer"). */
@@ -96,16 +97,13 @@ const NO_PROVIDER_DETAIL = 'No provider yet. You can choose one after allowing.'
 const UNKNOWN_RISK: RiskLevel = riskLevelOf(UNDESCRIBED_CODE_RISK)
 const MESSAGE = 'Switch off anything you do not want it to use.'
 
-const connectionLine = (connection: ProviderLine['connection']): string =>
-  connection === 'not rated' ? 'Connection not rated' : `Connection L${String(connection.level)} · ${connection.by}`
-
-/** The line that says who answers a group of a code and how the connection is rated, or that nobody does yet. */
+/** The line that says who answers a group of a code and how the integration is rated, or that nobody does yet. */
 export const providerDetail = (line: ProviderLine | undefined): string => {
   if (line === undefined) return NO_PROVIDER_DETAIL
   return `Answered by ${line.name} (${line.where}) · ${connectionLine(line.connection)}`
 }
 
-/** The line of one answerer of a code keyed by namespace: who it is, the endings it answers and how its connection is rated. */
+/** The line of one answerer of a code keyed by namespace: who it is, the endings it answers and how its integration is rated. */
 const answererLine = (line: AnswererLine): string => `Answered by ${line.name} (${line.where}) for ${endingsWords(line.endings)} · ${connectionLine(line.connection)}`
 
 /**

@@ -2,12 +2,12 @@
 
 **What lives here.** Orivon's built-in network nodes that are not a process of their own: a node that asks a public service in the
 main process. [`builtins.ts`](builtins.ts) is the list, `NETWORK_NODES`, one entry per node: its row of the registry, the provider
-that answers for the row, and Orivon's own connection level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
-the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Connection L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
-[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (Nine Realms, Liquify)`, `THORNODE_NET_0_1`, Connection L1) over
+that answers for the row, and Orivon's own integration level for it. A node adds one entry. [`esplora-node.ts`](esplora-node.ts) is
+the Bitcoin node (`mempool.space (Bitcoin)`, `BTC_NET_0_1`, Integration L1) over [`../../protocols/esplora/`](../../protocols/esplora/).
+[`thornode-node.ts`](thornode-node.ts) is the THORChain node (`THORNode (Nine Realms, Liquify)`, `THORNODE_NET_0_1`, Integration L1) over
 [`../../payments/clients/thornode-quorum.ts`](../../payments/clients/thornode-quorum.ts), which asks every operator of
 [`../../payments/clients/thornode-operators.ts`](../../payments/clients/thornode-operators.ts); it answers the browser's own payments and no site.
-[`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Connection L1) over
+[`boltz-node.ts`](boltz-node.ts) is the Lightning node (`Boltz (api.boltz.exchange)`, `BOLTZ_NET_0_1`, Integration L1) over
 [`../../payments/clients/boltz.ts`](../../payments/clients/boltz.ts); it answers the browser's own payments and no site. A swap it fails to
 make after the request may have reached Boltz is a `timeout`, never `unavailable`, so the router does not try another provider and make the swap twice.
 [`price-node.ts`](price-node.ts) is `Chainlink prices` (`ETH_PRICE_0_1` and `BTC_PRICE_0_1`): the dollars of a Chainlink feed, read through the
@@ -44,7 +44,7 @@ tunnel, the ordinary one when it is not, so a proxy the system sets is never gon
 `nodesMayServeTunnelSites` holds for that tunnel, and `unavailable` otherwise; one made for an app routed through a tunnel is
 `unavailable`, since the node would leave by its own route and not the app's.
 
-**The level is Orivon's.** Connection L1 is the label of a public server nobody checks, and the row reads it under the provider that
+**The level is Orivon's.** Integration L1 is the label of a public server nobody checks, and the row reads it under the provider that
 answers for it. A score provider's verdict on the `integration` subject does not replace it yet: the level shown for a node is set from what the
 node connects to, while a provider's verdict of the node's `integration:builtin:` identifier is its mark and the cap on a page
 that rests on it. *Provisional*: reading that verdict for the node's own level would settle it. A node a third party
@@ -61,7 +61,7 @@ only the site or app it is made for is looked at.
 **The THORChain node answers the browser's own payments.** Its code is `browserOnly`, so a site's ask for it never reaches the node
 (the router denies it, and the broker reads the ask as one for a code nothing defines). A quote sends the pair and the amount; the
 destination, the refund address and the memo go in only when the facilitator names them after the person has paid. What the node
-returns is a claim at Connection L1: the facilitator checks it. The vaults are the exception to taking one server's answer: every operator is asked and a chain has a vault only where all
+returns is a claim at Integration L1: the facilitator checks it. The vaults are the exception to taking one server's answer: every operator is asked and a chain has a vault only where all
 that answer name the same address and router, at least two answering (`agreedBy` says which); a disagreement or an operator that did not answer is logged, and with fewer than two
 operators the call is `unavailable`. A read of the vaults on which the operators differ on a chain this build pays (Bitcoin, and Ether on Ethereum) is a strike of its own
 kind (`node-conditions.ts`: 'the operators differed on the vault'), which an answer to a quote or a status does not clear and an agreed read does; three

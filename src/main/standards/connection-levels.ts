@@ -46,9 +46,9 @@ export interface ConnectionLevels {
   pending (providerId: string): boolean
 }
 
-/** The line shown beside a provider: "Connection L2 · Orivon". */
+/** The line shown beside a provider, its integration level: "Integration L2 · Orivon". */
 export function connectionLine (rating: ConnectionRating | 'not rated'): string {
-  return rating === 'not rated' ? 'Connection not rated' : `Connection L${String(rating.level)} · ${rating.by}`
+  return rating === 'not rated' ? 'Integration not rated' : `Integration L${String(rating.level)} · ${rating.by}`
 }
 
 export const isConnectionLevel = (value: unknown): value is ConnectionLevel => value === 1 || value === 2 || value === 3 || value === 4
