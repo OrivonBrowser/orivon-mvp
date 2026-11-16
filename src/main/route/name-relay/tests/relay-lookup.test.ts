@@ -13,7 +13,7 @@ const URL_OF_SITE = `https://${SITE}/`
 
 type Reply = LookupAnswer | Error
 
-function rig (options: { answer: string | Error, replies?: (via: ProxyEntry) => Reply, direct?: readonly string[] | Error }) {
+function rig (options: { answer: string | Error, replies?: (via: ProxyEntry) => Reply, direct?: readonly string[] | Error, found?: (host: string) => boolean }) {
   const asked: string[] = []
   const lookups: Array<{ host: string, via: string }> = []
   const directLookups: string[] = []
@@ -33,7 +33,8 @@ function rig (options: { answer: string | Error, replies?: (via: ProxyEntry) => 
       directLookups.push(host)
       if (options.direct instanceof Error) throw options.direct
       return options.direct ?? []
-    }
+    },
+    ...(options.found === undefined ? {} : { found: options.found })
   })
   return { lookup, asked, lookups, directLookups }
 }
@@ -119,10 +120,10 @@ describe('what never reaches a lookup', () => {
     }
   })
 
-  it('is a name the verifier serves, in either spelling, and an onion name', async () => {
+  it('is a name the verifier serves, in either spelling, and a name under a found domain', async () => {
     routeDomains('eth')
-    const { lookup, asked, lookups, directLookups } = rig({ answer: 'DIRECT', direct: ['127.0.0.1'] })
-    for (const host of ['vitalik.eth', 'vitalik.eth.', 'abcdefghijklmnop.onion']) expect((await refusal(lookup(host, `https://${host}/`))).word, host).toBe('refused')
+    const { lookup, asked, lookups, directLookups } = rig({ answer: 'DIRECT', direct: ['127.0.0.1'], found: (host) => host.endsWith('.tunnelled') })
+    for (const host of ['vitalik.eth', 'vitalik.eth.', 'abcdefghijklmnop.tunnelled']) expect((await refusal(lookup(host, `https://${host}/`))).word, host).toBe('refused')
     expect(asked).toEqual([])
     expect(lookups).toEqual([])
     expect(directLookups).toEqual([])

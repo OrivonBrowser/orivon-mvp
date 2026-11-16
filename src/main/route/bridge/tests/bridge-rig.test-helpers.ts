@@ -31,7 +31,7 @@ export interface Rig {
 }
 
 /** `answer` is what the system says for every URL, or a function of the URL. `direct` is what Chromium's resolver gives for a name sent straight. */
-export async function rig (options: { answer: string | ((url: string) => string), outcome?: NameOutcome, verifier?: number, direct?: readonly string[] }): Promise<Rig> {
+export async function rig (options: { answer: string | ((url: string) => string), outcome?: NameOutcome, verifier?: number, direct?: readonly string[], found?: (host: string) => boolean }): Promise<Rig> {
   const router = new NameRouter()
   router.setGroups([{ key: '.orv', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
   const signedIn: boolean[] = []
@@ -50,7 +50,8 @@ export async function rig (options: { answer: string | ((url: string) => string)
     engineAnswer: async (url) => { systemAsked.push(url); return answerFor(url) },
     lookupDirect: async (host) => { directAsked.push(host); return options.direct ?? [] },
     onSignIn: (connectionBased) => { signedIn.push(connectionBased) },
-    counts
+    counts,
+    ...(options.found === undefined ? {} : { found: options.found })
   })
   fronts.push(front)
   return { front, counts, signedIn, systemAsked, directAsked, chainAsked }

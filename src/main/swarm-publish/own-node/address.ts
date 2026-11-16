@@ -1,9 +1,10 @@
 // The address of the Swarm node a person names, judged as written before anything is asked or kept. A node on this computer or a home network is
 // reached directly, at an address the person typed as numbers (or `localhost`); any other address is https and goes by the person's route. A name
-// is never taken to mean this computer or a network behind it: that is the person's to type as numbers, and `reach.ts` looks a name up. Pure.
+// is never taken to mean this computer or a network behind it: that is the person's to type as numbers, and `reach.ts` looks a name up. Pure over the record of found domains it is handed, the browser's own when none is.
 
 import { classifyAddress, isPublicUnicast } from '../../../broker/policy/address.js'
-import { isOnionHost } from '../../../broker/route/onion.js'
+import { isFoundName } from '../../route/found-names.js'
+import type { IsFoundName } from '../../route/found-names.js'
 import { isInternetHost } from '../../../protocols/verifier-host/light-client/server-address.js'
 import { displayEndpoint, isLocalLiteral } from '../../../protocols/verifier-host/light-client/endpoint-mask.js'
 import { ADDRESS_WORDS } from './words.js'
@@ -28,12 +29,12 @@ export type NodeAddress =
 
 const refuse = (refusal: AddressRefusal): NodeAddress => ({ ok: false, refusal, words: ADDRESS_WORDS[refusal] })
 
-/** A name that only means something on this computer or a network, or that no resolver is asked about. */
-function namesInside (host: string): boolean {
-  return host.endsWith('.') || isOnionHost(host) || !isInternetHost(host) || host.endsWith('.orivon') || host === 'orivon'
+/** A name that only means something on this computer or a network, or that no resolver is asked about: a name under a found domain is its carrier's alone. */
+function namesInside (host: string, found: IsFoundName): boolean {
+  return host.endsWith('.') || found(host) || !isInternetHost(host) || host.endsWith('.orivon') || host === 'orivon'
 }
 
-export function parseNodeAddress (text: unknown): NodeAddress {
+export function parseNodeAddress (text: unknown, found: IsFoundName = isFoundName): NodeAddress {
   if (typeof text !== 'string') return refuse('not-an-address')
   const typed = text.trim()
   if (typed === '' || typed.length > MAX_NODE_ADDRESS || /\s/.test(typed)) return refuse('not-an-address')
@@ -52,7 +53,7 @@ export function parseNodeAddress (text: unknown): NodeAddress {
   const base = { url: url.origin, port: url.port }
   if (isLocalLiteral(url.hostname)) return { ok: true, ...base, road: 'local', display: displayEndpoint(base.url) }
   const literal = classifyAddress(host) !== 'unparseable'
-  if (literal ? !isPublicUnicast(host) : namesInside(host)) return refuse(literal ? 'not-reachable' : 'inside-name')
+  if (literal ? !isPublicUnicast(host) : namesInside(host, found)) return refuse(literal ? 'not-reachable' : 'inside-name')
   if (url.protocol === 'http:') return refuse('plain')
   return { ok: true, ...base, road: 'route', display: displayEndpoint(base.url) }
 }

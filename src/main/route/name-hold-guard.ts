@@ -7,7 +7,7 @@ import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
 import type { WebRequestOwner } from '../sessions/web-request-owner.js'
 import { loadRefusals } from './load-refusals.js'
 
-/** Where the hold guard runs among a session's `onBeforeRequest` handlers: with the onion guard, after the main-frame guard (-2) and the hold on a session not yet pointed (-1). */
+/** Where the hold guard runs among a session's `onBeforeRequest` handlers: with the found-domain fence (`FENCE_ORDER` in `found-domain-fence.ts`), after the main-frame guard (-2) and the hold on a session not yet pointed (-1). */
 export const HOLD_GUARD_ORDER = 0
 
 /** The schemes a page reaches a host over. */
