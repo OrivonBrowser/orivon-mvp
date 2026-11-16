@@ -19,6 +19,7 @@ function surfaceOf (): { surface: PreviewSurface, shown: Array<{ slot: number, h
   const next: Array<'no-window' | 'no-room' | 'throws'> = []
   const surface: PreviewSurface = {
     reveal: (slot) => { revealed.push(slot) },
+    inspect: async () => { throw new Error('this surface runs no inspection') },
     show: async (slot, _owner, hooks) => {
       const refusal = next.shift()
       if (refusal === 'throws') throw new Error('the session could not be set up')
@@ -158,6 +159,8 @@ describe('what a preview\'s session is told', () => {
     expect(response.status).toBe(200)
     expect(await response.text()).toBe('<p>hi</p>')
     expect(response.headers.get('content-security-policy')).toContain("connect-src 'none'")
+    // A tab's preview is shown to the person, who may print it or answer its dialogs: only an inspection is sandboxed.
+    expect(response.headers.get('content-security-policy')).not.toContain('sandbox')
     expect(get).toHaveBeenCalledWith('site:https://a.example', CID, undefined, expect.any(Number), expect.any(Number), 'https://a.example', expect.anything(), 5)
     expect(book.occupant(0)?.served).toBe(1)
   })
