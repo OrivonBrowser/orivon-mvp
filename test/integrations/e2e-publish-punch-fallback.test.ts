@@ -18,7 +18,7 @@ import { bytesOf, openSite, runCode, verifierListening } from './code-support.js
 import type { AppServer, StepOutcome } from './code-support.js'
 
 const CODE = 'IPFS_0_2'
-const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
+const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 
 type FixtureNode = Awaited<ReturnType<typeof startFixtureGateway>>
