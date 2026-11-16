@@ -48,8 +48,8 @@ describe('the question before a purchase', () => {
 })
 
 describe('the storage domain', () => {
-  it('serves the Settings page and nothing else', () => {
-    expect(harness({ response: 1, checkboxChecked: false }).domain.pages).toEqual(['settings'])
+  it('serves the Settings page and the package page of the browser\'s own Swarm package, and nothing else', () => {
+    expect(harness({ response: 1, checkboxChecked: false }).domain.pages).toEqual(['settings', 'package-gui'])
   })
 
   it('answers each command with the storage\'s view, and ignores what it does not know', async () => {

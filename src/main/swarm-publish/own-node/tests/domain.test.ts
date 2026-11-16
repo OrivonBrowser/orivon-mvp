@@ -17,8 +17,8 @@ function service (): { node: OwnNode, calls: unknown[][] } {
 }
 
 describe('the swarmOwnNode domain', () => {
-  it('is for Settings alone', () => {
-    expect(swarmOwnNodeDomain({ node: () => undefined, isPrivate: false }).pages).toEqual(['settings'])
+  it('is for Settings and the package page of the browser\'s own Swarm package', () => {
+    expect(swarmOwnNodeDomain({ node: () => undefined, isPrivate: false }).pages).toEqual(['settings', 'package-gui'])
   })
 
   it('passes a view, a check, a choice and a forgetting to the service', async () => {

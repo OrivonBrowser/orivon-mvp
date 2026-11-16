@@ -20,8 +20,8 @@ function harness (): { calls: string[], told: PinningView[], handle: (command: u
 }
 
 describe('the pinning domain', () => {
-  it('is the Settings page\'s alone', () => {
-    expect(pinningDomain({ setup: () => undefined, changed: () => undefined }).pages).toEqual(['settings'])
+  it('is for Settings and the package page of the browser\'s own IPFS package', () => {
+    expect(pinningDomain({ setup: () => undefined, changed: () => undefined }).pages).toEqual(['settings', 'package-gui'])
   })
 
   it('reads the view, sets a connection up and forgets it, telling the pages of each change', async () => {
