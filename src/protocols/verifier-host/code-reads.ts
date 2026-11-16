@@ -81,7 +81,7 @@ export function codeOrderOf (order: readonly LoadRow[], installed: InstalledRows
 }
 
 /** The file at `path` (the content's root when there is none) of the site `site`, held to `maxBytes`, with the content type the source gave a path that has no extension. Throws a ResolutionError when the path cannot be opened. */
-export async function readSiteFile (site: MountedSite, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
+export async function readSiteFile (site: Pick<MountedSite, 'open'>, path: string | undefined, maxBytes: number, signal: AbortSignal): Promise<CodeReply<ServedFile>> {
   const relative = withoutLeadingSlash(path ?? '')
   const target = relative === '' ? '/' : `/${relative.split('/').map(encodeURIComponent).join('/')}`
   const file = await site.open(target, undefined, signal)

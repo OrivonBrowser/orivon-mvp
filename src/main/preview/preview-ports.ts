@@ -52,8 +52,27 @@ export interface InspectionReading {
   readonly wiped: boolean
 }
 
-/** What the browser answers a site that holds `preview` and `inspect`: a tab to show a folder, and a look at one nobody sees. */
-export type PreviewAccess = PreviewOpener & { readonly inspect: PreviewInspector }
+/** A call of `previewInspectFolder` as the provider hands it over: who is asking, what to look at, and the folder as a CAR it hands in. */
+export interface InspectFolderAsk {
+  readonly caller: string
+  readonly origin: string | undefined
+  readonly sender: number | undefined
+  readonly ms: number
+  readonly signal: AbortSignal
+  readonly plan: InspectPlan
+  readonly car: Uint8Array
+}
+
+export type InspectFolderOutcome =
+  | { readonly ok: true, readonly result: InspectionResult }
+  /** The CAR is not a folder the browser will run, the bounds on inspections are all taken, or the view could not be set up. */
+  | { readonly ok: false, readonly why: 'invalid' | 'limit' | 'unavailable' }
+
+/** Runs the folder a site hands in as a CAR in a view nobody sees, keeping nothing of it, and says what it came to, or says why it did not. */
+export type FolderInspector = (ask: InspectFolderAsk) => Promise<InspectFolderOutcome>
+
+/** What the browser answers a site that holds `preview` and `inspect`: a tab to show a folder, and a look at one nobody sees, kept or handed in. */
+export type PreviewAccess = PreviewOpener & { readonly inspect: PreviewInspector, readonly inspectFolder: FolderInspector }
 
 /** A preview that is showing. `closed` settles once its tab is gone and its session has been emptied, with whether it could be; it never rejects. */
 export interface ShownPreview {

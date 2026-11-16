@@ -69,7 +69,7 @@ export interface InstallStandardsInputs {
   readonly models?: ModelInputs
   /** The folder of the profile, where what the person answered about the websites a page reader may read is kept; without it the answers last for the run. */
   readonly profileFolder?: string
-  /** Shows a folder a site keeps in a preview tab, and runs one in a view nobody sees; without it `previewOpen` and `previewInspect` are unavailable. */
+  /** Shows a folder a site keeps in a preview tab, and runs one it keeps or hands in in a view nobody sees; without it `previewOpen`, `previewInspect` and `previewInspectFolder` are unavailable. */
   readonly previews?: PreviewAccess
   /** Whether the person has named a relay the node publishes through; without it none is. */
   readonly publishRelaySet?: () => boolean
@@ -119,7 +119,7 @@ export function installStandards (ctx: SubsystemContext, { websiteScore, integra
     // Read at each call, as the registry is: what a principal is, is what the person's rows say and never what a call says of itself.
     isAgent: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'ai-agent'),
     isProtocol: (principal) => (ctx.integrations?.entries() ?? []).some((entry) => entry.principal === principal && entry.type === 'protocol'),
-    ...(previews !== undefined && { previews, inspections: previews.inspect }),
+    ...(previews !== undefined && { previews, inspections: previews.inspect, folderInspections: previews.inspectFolder }),
     noteServed: (caller, code, group, name) => {
       const origin = originOf(caller)
       if (origin !== undefined) standards.served.note(origin, code, group, name)

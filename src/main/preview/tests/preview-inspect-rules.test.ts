@@ -117,6 +117,16 @@ describe('the standard\'s bounds for previewInspect', () => {
     expect(fn?.args[1]?.optional).toBe(true)
   })
 
+  it('are the bounds previewInspectFolder holds its options and answer to, and the most it takes of a CAR is what one chunk of an import holds', () => {
+    const folder = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.functions['previewInspectFolder']
+    expect(folder?.args[0]?.type).toEqual({ kind: 'bytes', maxBytes: INSPECT_LIMITS.carBytes })
+    expect(folder?.args[1]).toEqual(fn?.args[1])
+    expect(folder?.result).toEqual(fn?.result)
+    expect([folder?.deadlineMs, folder?.effect]).toEqual([fn?.deadlineMs, fn?.effect])
+    const chunk = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.functions['importChunk']
+    expect(chunk?.args[1]?.type).toEqual({ kind: 'bytes', maxBytes: INSPECT_LIMITS.carBytes })
+  })
+
   it('are the bounds the answer is cut to, so that no answer the rules make is one the standard refuses', () => {
     const list = (name: string): Extract<TypeSpec, { kind: 'array' }> => {
       const spec = result?.fields[name]
