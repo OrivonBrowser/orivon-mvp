@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES, createOfficialRegistry } from '../../../standards/official/index.js'
 import type { TypeSpec } from '../../../standards/type-spec.js'
-import { INSPECT_LIMITS, boundedText, inspectUrl, inspectionBudgetMs, normalizeInspectPath, planInspection, tidyText } from '../preview-inspect-rules.js'
+import { INSPECT_LIMITS, INSPECT_SANDBOX, boundedText, inspectUrl, inspectionBudgetMs, inspectionHeaders, normalizeInspectPath, planInspection, tidyText } from '../preview-inspect-rules.js'
 
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 
@@ -58,6 +58,29 @@ describe('the time an inspection may take', () => {
   })
 })
 
+describe('what an inspection\'s page is told to be', () => {
+  it('is sandboxed with scripts, its own origin and forms, and no modal dialog, popup or download', () => {
+    expect(INSPECT_SANDBOX.split(' ')).toEqual(['sandbox', 'allow-scripts', 'allow-same-origin', 'allow-forms'])
+    for (const left of ['allow-modals', 'allow-popups', 'allow-downloads', 'allow-top-navigation', 'allow-pointer-lock']) expect(INSPECT_SANDBOX).not.toContain(left)
+  })
+
+  it('adds the sandbox to the policy the answer already carries, and leaves every other header as it is', () => {
+    const headers = { 'content-security-policy': "default-src 'self'", 'content-type': 'text/html' }
+    expect(inspectionHeaders(headers)).toEqual({ 'content-security-policy': `default-src 'self'; ${INSPECT_SANDBOX}`, 'content-type': 'text/html' })
+    expect(headers['content-security-policy']).toBe("default-src 'self'")
+    expect(inspectionHeaders({ 'Content-Security-Policy': 'a' })).toEqual({ 'Content-Security-Policy': `a; ${INSPECT_SANDBOX}` })
+    expect(inspectionHeaders({ 'content-type': 'text/html' })).toEqual({ 'content-type': 'text/html', 'content-security-policy': INSPECT_SANDBOX })
+  })
+})
+
+describe('how much of the page is read', () => {
+  it('is more than the answer holds, so that tidying the text still leaves the whole bound, and bounded', () => {
+    expect(INSPECT_LIMITS.readTextChars).toBeGreaterThan(INSPECT_LIMITS.textChars)
+    expect(INSPECT_LIMITS.readTitleChars).toBeGreaterThan(INSPECT_LIMITS.titleChars)
+    expect(INSPECT_LIMITS.readTextChars).toBeLessThanOrEqual(INSPECT_LIMITS.textChars * 4)
+  })
+})
+
 describe('text bounded for an answer', () => {
   it('keeps the text it is given when it fits, with no control character but a line break and a tab', () => {
     expect(boundedText('a\tb\nc', 10)).toEqual({ text: 'a\tb\nc', cut: false })
@@ -92,6 +115,16 @@ describe('the standard\'s bounds for previewInspect', () => {
     expect(integer(options?.fields['settleMs'])).toEqual({ min: INSPECT_LIMITS.settleMs.min, max: INSPECT_LIMITS.settleMs.max })
     expect(options?.fields['path']).toEqual({ kind: 'string', maxLength: INSPECT_LIMITS.pathChars })
     expect(fn?.args[1]?.optional).toBe(true)
+  })
+
+  it('are the bounds previewInspectFolder holds its options and answer to, and the most it takes of a CAR is what one chunk of an import holds', () => {
+    const folder = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.functions['previewInspectFolder']
+    expect(folder?.args[0]?.type).toEqual({ kind: 'bytes', maxBytes: INSPECT_LIMITS.carBytes })
+    expect(folder?.args[1]).toEqual(fn?.args[1])
+    expect(folder?.result).toEqual(fn?.result)
+    expect([folder?.deadlineMs, folder?.effect]).toEqual([fn?.deadlineMs, fn?.effect])
+    const chunk = OFFICIAL_MODULES.find((module) => module.code === 'IPFS_0_2')?.functions['importChunk']
+    expect(chunk?.args[1]?.type).toEqual({ kind: 'bytes', maxBytes: INSPECT_LIMITS.carBytes })
   })
 
   it('are the bounds the answer is cut to, so that no answer the rules make is one the standard refuses', () => {

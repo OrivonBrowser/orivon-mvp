@@ -16,7 +16,8 @@ import { lockPreview, makeInspectionView, wipePreviewSession } from './preview-s
 
 /** The world the page's text is read in: not the page's own (0) and not the one the shell's isolation uses (999). */
 const READING_WORLD = 1001
-const READ_SCRIPT = '(() => { const body = document.body; return { title: document.title, text: body === null ? "" : body.innerText } })()'
+/** Reads no more than the answer can hold, and says when there was more: a page with a huge body would otherwise send all of it before the answer is cut. */
+const READ_SCRIPT = `(() => { const body = document.body; const text = body === null ? "" : body.innerText; return { title: document.title.slice(0, ${String(INSPECT_LIMITS.readTitleChars)}), text: text.slice(0, ${String(INSPECT_LIMITS.readTextChars)}), more: text.length > ${String(INSPECT_LIMITS.readTextChars)} } })()`
 /** What is kept back of the time for the page to load and settle, so that reading and the picture still have a clock of their own. */
 const RESERVE_MS = 6_000
 const READ_MS = 2_500
@@ -85,9 +86,9 @@ function listen (contents: WebContents, watcher: InspectWatcher, ended: () => bo
 async function readPage (contents: WebContents, ms: number, timedOut: boolean): Promise<PageReading | undefined> {
   try {
     const value: unknown = await withTimeout(contents.executeJavaScriptInIsolatedWorld(READING_WORLD, [{ code: READ_SCRIPT }]), ms, 'the page')
-    const read = value as { title?: unknown, text?: unknown } | null
+    const read = value as { title?: unknown, text?: unknown, more?: unknown } | null
     if (typeof read?.title !== 'string' || typeof read.text !== 'string') return undefined
-    return { title: read.title, text: read.text, timedOut }
+    return { title: read.title, text: read.text, more: read.more === true, timedOut }
   } catch {
     return undefined
   }

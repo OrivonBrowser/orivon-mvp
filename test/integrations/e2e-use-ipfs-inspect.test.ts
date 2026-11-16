@@ -4,14 +4,18 @@
 // no dialog. The folder's own script writes to storage and the next inspection finds none, tries a fetch that reaches a listening
 // server on loopback zero times, and forges the text a page can read of itself, which the answer must not believe. A site that does not
 // keep the folder, a site without the group, an option out of bounds, a second inspection at once and a page that never answers are all
-// answered as the standard says.
+// answered as the standard says. A site that holds `inspect` and not `store` hands the same folder in as a CAR and gets the same answer with
+// nothing kept: the node is asked for nothing, the site's pins are as they were, and a CAR with a block that is not what its content id says,
+// a block missing, a block nobody links to or two roots is refused before anything runs.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-use-ipfs-inspect.test.ts
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'
+import { CID } from 'multiformats/cid'
+import { sha256 } from 'multiformats/hashes/sha2'
 import type { ElectronApplication, Page } from 'playwright'
-import { carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
+import { carOf, carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { assertNoElectronSurvivors, mainOutput } from '../support/launch-electron.mjs'
@@ -72,6 +76,8 @@ const folderOf = (script: string): Record<string, string> => ({
   'app.js': script,
   'about.html': '<!doctype html><title>About the greenhouse</title><body style="background: rgb(10, 120, 40)"><p>Three beds, one hose.</p>',
   'tall.html': '<!doctype html><title>Tall</title><body style="margin:0;background:rgb(10,120,40)"><div style="height:6000px">tall page</div>',
+  // Speech is told as a title, whichever order the browser tells it in: the refusal arrives as an error event of the utterance, and what is speaking is read at once.
+  'modal.html': '<!doctype html><title>start</title><body><p>modal page</p><script>window.print(); alert("x"); confirm("x"); document.title = "done"; var u = new SpeechSynthesisUtterance("x"); u.onerror = function (e) { document.title += " speech:" + e.error }; speechSynthesis.speak(u); document.title += " speaking:" + speechSynthesis.speaking</script>',
   'spin.html': '<!doctype html><title>Spinning</title><body style="background:rgb(10,120,40)"><p>never finishes</p><script>setTimeout(function () { for (;;) {} }, 50)</script>'
 })
 
@@ -237,6 +243,18 @@ it('[app:ipfs-code-preview-inspect] runs a folder the site kept in a view nobody
   expect(missing.status).toBe('failed')
   expect(missing.loads).toContainEqual({ path: '/nope.html', reason: 'no such file in this folder' })
 
+  // A page that tries to print, to raise modal dialogs and to speak is answered like any other: nothing blocks the view, and nothing is shown or said.
+  const modal = inspected(await run(first.site, first.view, CODE, [{ fn: 'previewInspect', args: [root, { path: 'modal.html', settleMs: 300 }] }]))
+  expect(modal.status).toBe('loaded')
+  expect(modal.title).toContain('speech:not-allowed')
+  expect(modal.title).toContain('speaking:false')
+  expect(modal.console.map((line) => line.message)).toEqual(expect.arrayContaining([
+    "Ignored call to 'print()'. The document is sandboxed, and the 'allow-modals' keyword is not set.",
+    "Ignored call to 'alert()'. The document is sandboxed, and the 'allow-modals' keyword is not set.",
+    "Ignored call to 'confirm()'. The document is sandboxed, and the 'allow-modals' keyword is not set."
+  ]))
+  expect(await noNativeDialogs(app)).toEqual([])
+
   // A page that never answers is stopped and said so, with no picture, in the time the standard states. It starts spinning 50 ms after it loads, so the wait after the load is longer than that on any machine.
   const began = Date.now()
   const spun = inspected(await run(first.site, first.view, CODE, [{ fn: 'previewInspect', args: [root, { path: 'spin.html', settleMs: 1000 }] }]))
@@ -298,4 +316,110 @@ it('[app:ipfs-code-preview-inspect-refusals] runs only a folder the asking site 
   const held = await run(narrow.site, narrow.view, CODE, [{ fn: 'previewInspect', args: [root] }], { groups: ['read', 'store', 'preview'] })
   expect(held.steps).toEqual([{ ok: false, code: 'absent' }])
   expect(held.functions).not.toContain('previewInspect')
+}, 300_000)
+/** The CAR of `dag` with one block changed, one block left out, a block nobody links to added, or a second root named. */
+async function damaged (dag: Awaited<ReturnType<typeof buildDag>>): Promise<Record<'tampered' | 'missing' | 'stray' | 'twoRoots', Uint8Array>> {
+  const blocks = [...dag.blocks].map(([cid, bytes]): readonly [CID, Uint8Array] => [CID.parse(cid), bytes])
+  const leaf = blocks.find(([cid]) => cid.code === 0x55) as readonly [CID, Uint8Array]
+  const tampered = Uint8Array.from(carOfDag(dag))
+  tampered[tampered.length - 1] = (tampered[tampered.length - 1] ?? 0) ^ 1
+  const stray = new TextEncoder().encode('nobody links here')
+  return {
+    tampered,
+    missing: carOf([dag.root], blocks.filter(([cid]) => !cid.equals(leaf[0]))),
+    stray: carOf([dag.root], [...blocks, [CID.createV1(0x55, await sha256.digest(stray)), stray]]),
+    twoRoots: carOf([dag.root, leaf[0]], blocks)
+  }
+}
+
+it('[app:ipfs-code-preview-inspect-folder] runs a folder a site hands in as a CAR with no store group and no question, keeps nothing of it, and refuses a CAR whose blocks are not in order', async () => {
+  const dag = await buildDag(folderOf(scriptOf(tripwire.http)))
+  const root = dag.root.toString()
+  const car = carOfDag(dag)
+  const other = await buildDag({ 'index.html': '<!doctype html><title>Kept</title><p>kept</p>' })
+  const otherCar = carOfDag(other)
+  const inspection = [{ fn: 'previewInspectFolder', args: [bytesOf(car)] }]
+  const nodeRoutes = (): string[] => node.calls.map((call) => call.path).filter((path) => path.startsWith('/orivon/'))
+
+  // A site that keeps a folder of its own, and looks at another it hands in: its pins are what they were.
+  const keeper = await newSite('ipfs-inspect-folder-keeper')
+  const kept = await run(keeper.site, keeper.view, CODE, [
+    { fn: 'importBegin', args: ['folder', otherCar.length] },
+    { fn: 'importChunk', args: ['folder', bytesOf(otherCar)] },
+    { fn: 'importEnd', args: ['folder'] },
+    { fn: 'pins', args: [] }
+  ])
+  expect(kept.steps.at(-1)).toMatchObject({ ok: true, value: [other.root.toString()] })
+  const routes = nodeRoutes().length
+  expect(inspected(await run(keeper.site, keeper.view, CODE, inspection)).title).toBe('Greenhouse')
+  const after = await run(keeper.site, keeper.view, CODE, [{ fn: 'pins', args: [] }])
+  expect(after.steps[0]).toMatchObject({ ok: true, value: [other.root.toString()] })
+  // Of the two reads the node answered since, one is the list of pins just made above, and none keeps or imports anything.
+  expect(nodeRoutes().slice(routes).filter((path) => path !== '/orivon/pins')).toEqual([])
+
+  // A site allowed to look and not to keep gets the same answer, and holds no function that keeps.
+  const looker = await newSite('ipfs-inspect-folder-looker', ['read', 'inspect'])
+  const only = { groups: ['read', 'inspect'] }
+  const before = await onScreen()
+  const sent = nodeRoutes().length
+  const first = await run(looker.site, looker.view, CODE, inspection, only)
+  expect(first.functions).toContain('previewInspectFolder')
+  expect(first.functions).not.toContain('importBegin')
+  expect(first.functions).not.toContain('add')
+  const answered = inspected(first)
+  expect(answered.status).toBe('loaded')
+  expect(answered.title).toBe('Greenhouse')
+  expect(answered.text).toContain('Greenhouse log')
+  expect(answered.text).toContain('Seeds sown: 12')
+  expect(answered.text).not.toContain('FORGED')
+  expect(answered.text).not.toContain('HIDDEN NOTE')
+  expect(answered.errors).toEqual([expect.objectContaining({ message: expect.stringContaining('boom from a timer') as string, source: '/app.js' })])
+  expect(answered.console).toEqual(expect.arrayContaining([expect.objectContaining({ level: 'error', message: 'soil sensor offline' })]))
+  expect(answered.loads).toEqual(expect.arrayContaining([
+    { path: '/missing.png', reason: 'no such file in this folder' },
+    { path: `${new URL(tripwire.http).host}/data`, reason: 'the preview has no network' }
+  ]))
+  const shot = await picture(answered)
+  expect([shot.width, shot.height]).toEqual([1280, 800])
+  expect(shot.bytes).toBeLessThanOrEqual(262_144)
+  expect(near(await shot.pixel(1000, 400), GREEN)).toBe(true)
+  // The options are the same as for a kept folder.
+  const about = inspected(await run(looker.site, looker.view, CODE, [{ fn: 'previewInspectFolder', args: [bytesOf(car), { path: 'about.html', width: 640, height: 400, settleMs: 0 }] }], only))
+  expect(about).toMatchObject({ status: 'loaded', title: 'About the greenhouse', text: 'Three beds, one hose.' })
+  expect([about.width, about.height]).toEqual([640, 400])
+
+  // A folder run this way leaves nothing: no storage for the next look, nothing asked of the node or a gateway, nothing on screen.
+  const again = inspected(await run(looker.site, looker.view, CODE, [{ fn: 'previewInspectFolder', args: [bytesOf(car), { settleMs: 0 }] }], only))
+  expect(again.text).toContain('storage: empty')
+  expect(nodeRoutes().length).toBe(sent)
+  expect(publicGateway.requests).toEqual([])
+  await new Promise<void>((resolve) => { setTimeout(resolve, ABSENCE_SETTLE_MS) })
+  expect(tripwire.hits).toEqual([])
+  expect(await onScreen()).toEqual(before)
+
+  // A CAR whose blocks are not in order is refused before a view is made, and so is what is no CAR or too big for one.
+  const bad = await damaged(dag)
+  const refused = await run(looker.site, looker.view, CODE, [
+    ...Object.values(bad).map((broken) => ({ fn: 'previewInspectFolder', args: [bytesOf(broken)] })),
+    { fn: 'previewInspectFolder', args: [bytesOf(Uint8Array.from([1, 2, 3, 4, 5]))] },
+    { fn: 'previewInspectFolder', args: [bytesOf(new Uint8Array(983_041))] },
+    { fn: 'previewInspectFolder', args: [bytesOf(car), { width: 100 }] }
+  ], only)
+  expect(refused.steps).toEqual(Array.from({ length: 7 }, () => ({ ok: false, code: 'invalid' })))
+  expect(tripwire.hits).toEqual([])
+
+  // A second look at once from the same site is a limit that waits for no one, and the first still answers.
+  const slow = run(looker.site, looker.view, CODE, [{ fn: 'previewInspectFolder', args: [bytesOf(car), { settleMs: 5000 }] }], only)
+  await new Promise<void>((resolve) => { setTimeout(resolve, 1_500) })
+  expect((await run(looker.site, looker.view, CODE, [{ fn: 'previewInspectFolder', args: [bytesOf(car), { settleMs: 0 }] }], only)).steps).toEqual([{ ok: false, code: 'limit' }])
+  expect(inspected(await slow).status).toBe('loaded')
+
+  // The report says the size of a CAR and why one was refused, and never a content id, a path or a word the page said.
+  const report = previewLines().join('\n')
+  expect(report).toMatch(/\[ipfs-preview\] inspecting a folder handed in: \d+ bytes, \d+ blocks/)
+  expect(report).toContain('[ipfs-preview] refused: the folder handed in is not one this browser will run: block does not hash to its CID')
+  expect(report).toContain('not under its root')
+  for (const secret of [root, other.root.toString(), '127.0.0.1', 'Greenhouse', 'app.js']) expect(report).not.toContain(secret)
+  expect(await onScreen()).toEqual(before)
+  expect(await noNativeDialogs(app)).toEqual([])
 }, 300_000)

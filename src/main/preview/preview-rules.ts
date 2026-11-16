@@ -45,6 +45,9 @@ export function previewOrigin (cid: string): string {
   return `https://${previewHost(cid)}`
 }
 
+/** A host name's label is 63 characters at most, and the content id is the label of a preview's address. */
+export const MAX_HOST_LABEL = 63
+
 /** A content id short enough to read in a tab and in the address bar: its first eight and last six characters. */
 export function shortCid (cid: string): string {
   return `${cid.slice(0, 8)}...${cid.slice(-6)}`
@@ -154,13 +157,26 @@ export class PreviewBook {
     return { ok: true, preview }
   }
 
+  /** The bound that stops `caller` running an inspection now, if one does: the reason is the report's. */
+  #inspectionBound (caller: string): { readonly limit: 'caller' | 'all', readonly reason: string } | undefined {
+    const own = this.#open(true).filter((preview) => preview.caller === caller).length
+    if (own >= MAX_INSPECTIONS_PER_CALLER) return { limit: 'caller', reason: `a site runs at most ${String(MAX_INSPECTIONS_PER_CALLER)} inspection at a time` }
+    if (this.#slots.slice(MAX_PREVIEWS).every((held) => held !== undefined)) return { limit: 'all', reason: 'every inspection this computer allows is running' }
+    return undefined
+  }
+
+  /** Whether `caller` could run an inspection now, for work that is worth doing only when one can start; a refusal is recorded as `inspect`'s is. */
+  canInspect (caller: string): boolean {
+    const bound = this.#inspectionBound(caller)
+    if (bound !== undefined) this.#stopped(bound.limit, bound.reason)
+    return bound === undefined
+  }
+
   /** Takes a free inspection slot for `owner`, whose session's answers `watcher` hears, or says which bound stops it. */
   inspect (owner: PreviewOwner, watcher: InspectWatcher): Opening {
-    const own = this.#open(true).filter((preview) => preview.caller === owner.caller).length
-    if (own >= MAX_INSPECTIONS_PER_CALLER) return this.#stopped('caller', `a site runs at most ${String(MAX_INSPECTIONS_PER_CALLER)} inspection at a time`)
-    const at = this.#slots.slice(MAX_PREVIEWS).findIndex((held) => held === undefined)
-    if (at === -1) return this.#stopped('all', 'every inspection this computer allows is running')
-    const slot = MAX_PREVIEWS + at
+    const bound = this.#inspectionBound(owner.caller)
+    if (bound !== undefined) return this.#stopped(bound.limit, bound.reason)
+    const slot = MAX_PREVIEWS + this.#slots.slice(MAX_PREVIEWS).findIndex((held) => held === undefined)
     const preview: OpenPreview = { ...owner, slot, openedAt: this.#now(), served: 0, blocked: 0, watcher }
     this.#slots[slot] = preview
     return { ok: true, preview }
@@ -169,6 +185,11 @@ export class PreviewBook {
   #stopped (limit: 'caller' | 'all', reason: string): Opening {
     this.refused(reason)
     return { ok: false, limit }
+  }
+
+  /** Records that an inspection is about to run a folder handed in as a CAR: its size and block count, never what it holds. */
+  handedIn (bytes: number, blocks: number): void {
+    this.#log(`[ipfs-preview] inspecting a folder handed in: ${String(bytes)} bytes, ${String(blocks)} blocks`)
   }
 
   /** Records a request for a preview that was turned away, and why. */

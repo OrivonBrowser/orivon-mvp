@@ -71,13 +71,15 @@ describe('the lines a page writes to its console', () => {
     expect(heard.collected().console).toEqual([])
   })
 
-  it('keeps a refusal that names no address as a line of the console, and leaves out what the browser\'s own scripts wrote', () => {
+  it('keeps a refusal that names no address as a line of the console, and leaves out what the browser\'s own scripts wrote and its warning about the sandbox it gives the page', () => {
     const heard = new InspectionCollector(CID)
     heard.console('error', 'Refused to execute inline script because it violates the following Content Security Policy directive: "script-src \'self\'".', `${OWN}/`, 4)
     heard.console('warning', '%cElectron Security Warning (Insecure Content-Security-Policy) font-weight: bold; This renderer process has either no Content Security Policy set', 'node:electron/js2c/sandbox_bundle', 2)
     expect(heard.collected().loads).toEqual([])
     expect(heard.collected().console).toHaveLength(1)
     expect(heard.collected().console[0]?.message).toContain('inline script')
+    heard.console('warning', 'An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing.', `${OWN}/about.html`, 0)
+    expect(heard.collected().console).toHaveLength(1)
   })
 
   it('leaves out the browser\'s own line for a failed load, which is told where it was answered', () => {
@@ -185,6 +187,12 @@ describe('the answer', () => {
     expect(answer.text).toHaveLength(INSPECT_LIMITS.textChars)
     expect(answer.textCut).toBe(true)
     for (const name of ['screenshot', 'mediaType', 'width', 'height', 'cut']) expect(Object.hasOwn(answer, name), name).toBe(false)
+  })
+
+  it('says the text was cut when the view read only the start of a page with more, whatever is left of it after tidying', () => {
+    const collector = new InspectionCollector(CID)
+    expect(shapeInspection(collector.collected(), { title: '', text: 'Heading', more: true, timedOut: false }, undefined)).toMatchObject({ text: 'Heading', textCut: true })
+    expect(shapeInspection(collector.collected(), { title: '', text: 'Heading', more: false, timedOut: false }, undefined)).toMatchObject({ textCut: false })
   })
 
   it('is a timeout, with nothing read, for a page that was never read, and a crash when its renderer ended', () => {

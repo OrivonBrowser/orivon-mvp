@@ -159,6 +159,8 @@ describe('what a preview\'s session is told', () => {
     expect(response.status).toBe(200)
     expect(await response.text()).toBe('<p>hi</p>')
     expect(response.headers.get('content-security-policy')).toContain("connect-src 'none'")
+    // A tab's preview is shown to the person, who may print it or answer its dialogs: only an inspection is sandboxed.
+    expect(response.headers.get('content-security-policy')).not.toContain('sandbox')
     expect(get).toHaveBeenCalledWith('site:https://a.example', CID, undefined, expect.any(Number), expect.any(Number), 'https://a.example', expect.anything(), 5)
     expect(book.occupant(0)?.served).toBe(1)
   })

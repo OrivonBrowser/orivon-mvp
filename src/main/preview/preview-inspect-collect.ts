@@ -14,6 +14,8 @@ const REFUSED = /^[A-Z][A-Za-z ]*[a-z] '([^']+)'(?: because it)? violates the fo
 const REFUSED_AGAIN = /^Fetch API cannot load .* violates the document's Content Security Policy\.$/
 /** A line written by the browser's own scripts, such as its security warning for a page, which would read as if the page wrote it. */
 const BROWSERS_OWN = /^node:/
+/** The browser's warning, on every document, about the sandbox an inspected page is given (scripts and its own origin together): it says nothing of the page. */
+const OWN_SANDBOX = /^An iframe which has both allow-scripts and allow-same-origin for its sandbox attribute can escape its sandboxing\.?$/
 /** The browser's own line for a failed load: the load is told where it was answered, with a reason, so this line is not told again. */
 const RESOURCE_FAILED = /^Failed to load resource\b/
 
@@ -102,7 +104,7 @@ export class InspectionCollector implements InspectWatcher {
 
   console (level: 'info' | 'warning' | 'error' | 'debug', message: string, sourceId: string, line: number): void {
     if (level !== 'warning' && level !== 'error') return
-    if (RESOURCE_FAILED.test(message) || REFUSED_AGAIN.test(message) || BROWSERS_OWN.test(sourceId)) return
+    if (RESOURCE_FAILED.test(message) || REFUSED_AGAIN.test(message) || OWN_SANDBOX.test(message) || BROWSERS_OWN.test(sourceId)) return
     const refused = REFUSED.exec(message)?.[1]
     if (refused !== undefined) {
       this.#load(refused, this.#ownAddress(refused) ? 'the preview\'s policy turned it away' : NO_NETWORK)
@@ -150,6 +152,8 @@ export interface PageReading {
   readonly text: string
   /** The page did not finish loading, or the view did not answer, in the time given. */
   readonly timedOut: boolean
+  /** The page had more text than the view reads at all: what is here is the start of it. */
+  readonly more?: boolean
 }
 
 /** How the page's load ended, from what was heard and what was read. A renderer that ended wins, then a clock that ran out, then a document that was not served. */
@@ -171,7 +175,7 @@ export function shapeInspection (heard: Collected, page: PageReading | undefined
     loads: heard.loads,
     omitted: heard.omitted,
     text: text.text,
-    textCut: text.cut,
+    textCut: text.cut || page?.more === true,
     ...(picture === undefined ? {} : { screenshot: picture.bytes, mediaType: picture.mediaType, width: picture.width, height: picture.height, cut: picture.cut })
   }
 }

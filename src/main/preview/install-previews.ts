@@ -10,6 +10,6 @@ import { createPreviewSurface } from './preview-surface.js'
 
 export function createPreviews (windows: Pick<WindowRegistry, 'findTab' | 'focused'>, verifier: Pick<BuiltinVerifier, 'verifierIpfsGet' | 'verifierIpfsPins'>): PreviewAccess {
   const surface = createPreviewSurface({ windows, contentsOf: (id) => webContents.fromId(id) })
-  const { open, inspect } = createPreviewHost({ pins: verifier.verifierIpfsPins, get: verifier.verifierIpfsGet, surface })
-  return Object.assign(async (ask: Parameters<typeof open>[0]) => await open(ask), { inspect })
+  const { open, inspect, inspectFolder } = createPreviewHost({ pins: verifier.verifierIpfsPins, get: verifier.verifierIpfsGet, surface })
+  return Object.assign(async (ask: Parameters<typeof open>[0]) => await open(ask), { inspect, inspectFolder })
 }

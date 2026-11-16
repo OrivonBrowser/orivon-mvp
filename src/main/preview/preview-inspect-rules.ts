@@ -19,6 +19,9 @@ export const INSPECT_LIMITS = {
   reasonChars: 200,
   titleChars: 300,
   textChars: 16_384,
+  /** How much of a page's text and title the view reads at all, so that a page with a huge body does not send megabytes before the answer is cut: the text is tidied after, which only shortens it. */
+  readTextChars: 32_768,
+  readTitleChars: 1_024,
   /** The most bytes of the picture in the answer. */
   imageBytes: 262_144,
   /** The longest side of the picture in the answer, in pixels. */
@@ -26,11 +29,29 @@ export const INSPECT_LIMITS = {
   /** The page is cut past this many CSS pixels on a side and this many in all when the whole page is asked for. */
   fullPageSide: 4096,
   fullPageArea: 8_000_000,
+  /** A folder handed in as a CAR: the most bytes (what one chunk of an import holds) and blocks it may have. */
+  carBytes: 983_040,
+  carBlocks: 4096,
   /** The time an inspection takes at most, whatever the call has left: load, wait and picture together. */
   totalMs: 24_000,
   /** What is left of the call's time for the answer to travel in. */
   marginMs: 3_000
 } as const
+
+/**
+ * What every document an inspection serves is also told to be: sandboxed, with scripts, its own origin and forms, and none of the modal dialogs,
+ * popups or downloads. A page nobody sees cannot be allowed to put anything on the person's screen, and `window.print()` goes to the operating
+ * system's print dialog, which the view's own dialogs setting does not cover; a sandboxed document has Blink ignore it, and every other
+ * modal, before any code of the platform runs. The origin stays the page's own so that its storage and workers behave as on the published site.
+ */
+export const INSPECT_SANDBOX = 'sandbox allow-scripts allow-same-origin allow-forms'
+
+/** The headers of an answer to an inspection's page: the preview's policy with the sandbox added to it. */
+export function inspectionHeaders (headers: Readonly<Record<string, string>>): Record<string, string> {
+  const name = Object.keys(headers).find((key) => key.toLowerCase() === 'content-security-policy')
+  if (name === undefined) return { ...headers, 'content-security-policy': INSPECT_SANDBOX }
+  return { ...headers, [name]: `${headers[name] as string}; ${INSPECT_SANDBOX}` }
+}
 
 export interface InspectPlan {
   /** The file of the folder to open, with no leading slash; undefined for the folder's index. A trailing slash is kept. */
@@ -95,7 +116,6 @@ export interface InspectedError { readonly message: string, readonly source: str
 export interface InspectedConsole { readonly level: 'warning' | 'error', readonly message: string, readonly source: string, readonly line: number }
 export interface InspectedLoad { readonly path: string, readonly reason: string }
 
-/** What `previewInspect` answers. The picture is absent when none could be made. */
 /** The picture of the page as it goes in the answer. */
 export interface InspectedPicture {
   readonly bytes: Uint8Array
@@ -105,6 +125,7 @@ export interface InspectedPicture {
   readonly cut: boolean
 }
 
+/** What `previewInspect` and `previewInspectFolder` answer. The picture is absent when none could be made. */
 export interface InspectionResult {
   readonly status: InspectionStatus
   readonly title: string
