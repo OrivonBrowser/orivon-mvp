@@ -13,6 +13,7 @@ import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { CID } from 'multiformats/cid'
+import { sha256 } from 'multiformats/hashes/sha2'
 import type { ElectronApplication, Page } from 'playwright'
 import { carOf, carOfDag } from '../../src/protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../src/protocols/ipfs/tests/dag.test-helpers.js'
@@ -317,7 +318,7 @@ it('[app:ipfs-code-preview-inspect-refusals] runs only a folder the asking site 
   expect(held.functions).not.toContain('previewInspect')
 }, 300_000)
 /** The CAR of `dag` with one block changed, one block left out, a block nobody links to added, or a second root named. */
-function damaged (dag: Awaited<ReturnType<typeof buildDag>>): Record<'tampered' | 'missing' | 'stray' | 'twoRoots', Uint8Array> {
+async function damaged (dag: Awaited<ReturnType<typeof buildDag>>): Promise<Record<'tampered' | 'missing' | 'stray' | 'twoRoots', Uint8Array>> {
   const blocks = [...dag.blocks].map(([cid, bytes]): readonly [CID, Uint8Array] => [CID.parse(cid), bytes])
   const leaf = blocks.find(([cid]) => cid.code === 0x55) as readonly [CID, Uint8Array]
   const tampered = Uint8Array.from(carOfDag(dag))
@@ -326,7 +327,7 @@ function damaged (dag: Awaited<ReturnType<typeof buildDag>>): Record<'tampered' 
   return {
     tampered,
     missing: carOf([dag.root], blocks.filter(([cid]) => !cid.equals(leaf[0]))),
-    stray: carOf([dag.root], [...blocks, [CID.createV1(0x55, leaf[0].multihash), stray]]),
+    stray: carOf([dag.root], [...blocks, [CID.createV1(0x55, await sha256.digest(stray)), stray]]),
     twoRoots: carOf([dag.root, leaf[0]], blocks)
   }
 }
@@ -348,11 +349,11 @@ it('[app:ipfs-code-preview-inspect-folder] runs a folder a site hands in as a CA
     { fn: 'importEnd', args: ['folder'] },
     { fn: 'pins', args: [] }
   ])
-  expect(kept.steps.at(-1)).toMatchObject({ ok: true, value: [{ cid: other.root.toString() }] })
+  expect(kept.steps.at(-1)).toMatchObject({ ok: true, value: [other.root.toString()] })
   const routes = nodeRoutes().length
   expect(inspected(await run(keeper.site, keeper.view, CODE, inspection)).title).toBe('Greenhouse')
   const after = await run(keeper.site, keeper.view, CODE, [{ fn: 'pins', args: [] }])
-  expect(after.steps[0]).toMatchObject({ ok: true, value: [{ cid: other.root.toString() }] })
+  expect(after.steps[0]).toMatchObject({ ok: true, value: [other.root.toString()] })
   // Of the two reads the node answered since, one is the list of pins just made above, and none keeps or imports anything.
   expect(nodeRoutes().slice(routes).filter((path) => path !== '/orivon/pins')).toEqual([])
 
@@ -397,7 +398,7 @@ it('[app:ipfs-code-preview-inspect-folder] runs a folder a site hands in as a CA
   expect(await onScreen()).toEqual(before)
 
   // A CAR whose blocks are not in order is refused before a view is made, and so is what is no CAR or too big for one.
-  const bad = damaged(dag)
+  const bad = await damaged(dag)
   const refused = await run(looker.site, looker.view, CODE, [
     ...Object.values(bad).map((broken) => ({ fn: 'previewInspectFolder', args: [bytesOf(broken)] })),
     { fn: 'previewInspectFolder', args: [bytesOf(Uint8Array.from([1, 2, 3, 4, 5]))] },
