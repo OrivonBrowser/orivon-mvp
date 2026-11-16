@@ -1,9 +1,9 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, describe, expect, it } from 'vitest'
-import { MAX_CONVERSATIONS, NO_TASKS } from '../bounds.js'
-import type { StoredTask } from '../bounds.js'
+import { MAX_CONVERSATIONS, MAX_WORDED_STEPS, NO_TASKS, hasRoom, withTask } from '../bounds.js'
+import type { StoredConversation, StoredTask } from '../bounds.js'
 import { MAX_TASK_STEPS } from '../budget.js'
-import { LATE_NOTICE, NO_TASK_NOTICE, createAgentHost, droppedNotice } from '../host-core.js'
+import { LATE_NOTICE, NO_TASK_NOTICE, createAgentHost, droppedNotice, tasksDroppedNotice } from '../host-core.js'
 import type { AgentHost } from '../host-core.js'
 import type { HostMessage } from '../protocol.js'
 import { openConversationStore } from '../store.js'
@@ -11,6 +11,7 @@ import type { ConversationStore } from '../store.js'
 import { openModel, settled } from './fake-model.js'
 import type { FakeModel } from './fake-model.js'
 import { fakeTool } from './fake-stream.js'
+import { worstTask } from './records.js'
 
 const textsOf = (model: FakeModel, request: number): Array<string | undefined> =>
   model.requests[request]?.input.map((message) => { const part = message.parts[0]; return part?.type === 'text' ? part.text : undefined }) ?? []
@@ -155,6 +156,24 @@ describe('the hidden page of the built-in agent', () => {
     expect(posted.find((message) => message.type === 'failed')).toMatchObject({ code: 'full' })
     expect(model.requests).toHaveLength(0)
   })
+
+  it('takes a message into a conversation that its task records fill, by shortening the older ones and removing the oldest, and says so', async () => {
+    const filled = [worstTask('t1', 1), worstTask('t2', 2), worstTask('t3', 3), worstTask('t4', 4)].reduce(withTask, { id: 'full', title: 't', createdAt: 1, updatedAt: 1, messages: [{ role: 'user', text: 'build it' }, { role: 'assistant', text: 'Built.' }] } satisfies StoredConversation)
+    await store.save(filled)
+    expect(hasRoom(filled)).toBe(false)
+    const sending = host.handle({ type: 'send', id: 'full', text: 'and again' })
+    await settled()
+    expect(posted.find((message) => message.type === 'failed')).toBeUndefined()
+    expect(model.requests).toHaveLength(1)
+    expect(posted).toContainEqual({ type: 'notice', text: tasksDroppedNotice(2) })
+    model.finish({ stopReason: 'end' })
+    await sending
+    const kept = await store.get('full')
+    expect(kept?.messages.map((message) => message.text)).toEqual(['build it', 'Built.', 'and again'])
+    expect(kept?.tasks?.map((each) => each.id)).toEqual(['t3', 't4', 'id1'])
+    expect(kept?.tasks?.[0]?.compacted).toBe(100)
+    expect(tasksDroppedNotice(1)).toContain('1 of the oldest task record was removed')
+  })
 })
 
 describe('a task of the built-in agent, as the page keeps and relays it', () => {
@@ -229,7 +248,8 @@ describe('a task of the built-in agent, as the page keeps and relays it', () => 
     for (let step = 0; step < MAX_TASK_STEPS; step++) await toolStep(`c${String(step)}`)
     await sending
     expect(model.requests).toHaveLength(MAX_TASK_STEPS)
-    expect(await taskOf()).toMatchObject({ state: 'step-limit' })
+    expect(await taskOf()).toMatchObject({ state: 'step-limit', compacted: MAX_TASK_STEPS - MAX_WORDED_STEPS })
+    expect((await taskOf())?.steps).toHaveLength(MAX_TASK_STEPS)
     expect(posted.find((message) => message.type === 'done')).toEqual({ type: 'done', id: 'id1', stopReason: 'step-limit' })
     const last = (await store.get('id1'))?.messages.at(-1)
     expect(last).toMatchObject({ role: 'assistant', cut: true })
