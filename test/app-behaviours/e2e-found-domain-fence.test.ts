@@ -17,6 +17,7 @@ import type { ElectronApplication, Page } from 'playwright'
 import { startSocks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.test-helpers.js'
 import { EMPTY_WASM, FAKE_NYM_MODULE } from './nym-stand-in.js'
+import { shoot } from '../support/auth-support.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { foundDomainsSeamReady, seedFoundDomains, setFoundDomainState } from '../support/found-domains-support.js'
@@ -113,6 +114,7 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
     expect(text, 'the sheet names the domain and the proxy that opens it').toMatch(/Names ending \.tunnelled open through your proxy, which this tab does not use/)
     expect(text, 'the sheet says where to choose it').toMatch(/Choose it from the tunnel button to open this site/)
     expect(text, 'the sheet does not blame an extension or a filter').not.toMatch(/extension|content filter/i)
+    await shoot(app, chrome, windowShowing(app, 'overlay=load-error') as Page, 'found-domain-sheet-proxy')
   }, 4 * QA_TEST_TIMEOUT_MS)
 
   it('[app:found-domain-opens-only-through-its-proxy] a name under the domain opened over https is stopped just the same', async () => {
@@ -174,6 +176,7 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
     const text = await sheetText(app)
     expect(text, 'the sheet says the domain is switched off in Name resolution').toMatch(/Names ending \.tunnelled are switched off in Name resolution/)
     expect(text, 'and does not send the person to a tunnel that would not open it').not.toMatch(/tunnel button/)
+    await shoot(app, chrome, windowShowing(app, 'overlay=load-error') as Page, 'found-domain-sheet-off')
 
     expect(await setFoundDomainState(app, '.tunnelled', 'on')).toBe(true)
     await clickAddressBarRetrying(chrome, `http://${PLAIN}/on`)
