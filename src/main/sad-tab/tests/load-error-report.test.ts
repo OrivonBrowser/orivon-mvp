@@ -46,9 +46,11 @@ describe('which load failures may be Orivon\'s', () => {
     }
   })
 
-  it('stays out of a load cancelled for being an onion address, which the sheet explains as a tunnel setting', () => {
-    expect(fails(-20, 'http://abc.onion/', 'onion')).toBe(false)
-    expect(fails(-999, 'https://abc.eth/', 'onion')).toBe(false)
+  it('stays out of a load cancelled for being a name under a found domain, which the sheet explains as a tunnel setting', () => {
+    for (const refusal of ['found-proxy', 'found-tunnel', 'found-off'] as const) {
+      expect(fails(-20, 'http://abc.tunnelled/', refusal), refusal).toBe(false)
+      expect(fails(-999, 'https://abc.eth/', refusal), refusal).toBe(false)
+    }
   })
 
   it('stays out of a name Orivon refused to open because of the system\'s proxy or the scheme, which the sheet explains as a setting', () => {

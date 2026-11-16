@@ -10,7 +10,6 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { RouteProvider } from '../../broker/route/provider.js'
-import { isOnionHost } from '../../broker/route/onion.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
 
@@ -60,7 +59,7 @@ export interface RouteFrontOptions {
   readonly provider?: () => RouteProvider | undefined
   /**
    * Reaches a target in place of `provider().connect`, with the same contract: the stream comes back paused. A rejection refuses the request, with the reason when it is a `FrontRefusal`.
-   * The front refuses only a wrong secret, a malformed target and a name on the integration path written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other such name, and an onion name, itself.
+   * The front refuses only a wrong secret, a malformed target and a name on the integration path written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other such name itself.
    */
   readonly open?: (target: FrontTarget) => Promise<Socket>
   /**
@@ -211,10 +210,10 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
    * A host the table puts on the integration path, in any spelling the table reads, is refused before the route is asked, unless the front's `integration` carries it:
    * the route's far end would look the name up. That holds for a domain whose row was revoked and for every other name once `*` has a chain as it does for `.eth`.
    * A front with `open` refuses only the root-dot spelling of such a name, which is another origin for the same name: `open` refuses every other one itself.
-   * An onion name is no such host: a tunnel that speaks to Tor carries it, and the chain is never asked about a hidden service.
+   * A name under a domain found for a proxy is no such host: the router puts it on the engine path, so the route carries it and the chain is never asked about it.
    */
   async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string }> {
-    const onPath = pathOf(host) === 'integration' && !isOnionHost(host)
+    const onPath = pathOf(host) === 'integration'
     const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
       if (onPath) {

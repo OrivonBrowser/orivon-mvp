@@ -21,7 +21,7 @@ export interface LoadErrorDeps {
   readonly ask: typeof requestSlot
   /** Another sheet explains this failure (HTTPS-only upgraded the address and the upgrade failed), so this one stays out. */
   readonly claimed?: (contentsId: number, url: string, code: number) => boolean
-  /** Why Orivon cancelled this load before sending it (an onion address outside the person's own SOCKS5 tunnel, a name the verifier serves that the system's proxy would see), which the sheet then says; undefined for any other failure. */
+  /** Why Orivon cancelled this load before sending it (a name under a found domain in a session that is not on the carrier it was found for, a name the verifier serves that the system's proxy would see), which the sheet then says; undefined for any other failure. */
   readonly refused?: (contentsId: number, url: string) => LoadRefusal | undefined
   /** Why the name relay did not carry the secure connection this failed load was for, as one of its words, when it noted one: Chromium names such a failure a tunnel that did not connect, and the sheet says the switch is why. */
   readonly relay?: (url: string, code: number) => RefusalWord | undefined
