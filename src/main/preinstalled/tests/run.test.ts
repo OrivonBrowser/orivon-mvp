@@ -19,14 +19,15 @@ const rig = (): Rig => { const made = createRig({ site: { integrations: [standar
 const ORIGIN = 'https://app.example.com'
 const installed: InstallRunResult = { outcome: 'installed', ids: [`${ORIGIN}#trade`], bundleHash: undefined }
 
-function setup (result: InstallRunResult | Error = installed) {
+function setup (first: InstallRunResult | Error = installed) {
   const problems: NewProblem[] = []
   setProblemNoter((problem) => { problems.push(problem); return 'note' })
   const requests: unknown[] = []
-  const runner: InstallRunner = { install: async (request) => { requests.push(request); if (result instanceof Error) throw result; return result } }
+  const answer = { result: first }
+  const runner: InstallRunner = { install: async (request) => { requests.push(request); if (answer.result instanceof Error) throw answer.result; return answer.result } }
   const record = createPreinstallRecord({ userData: undefined, log: () => {} })
   const base = { record, privateSession: false, runnerFor: vi.fn(() => runner), log: () => {} }
-  return { problems, requests, record, base }
+  return { problems, requests, record, base, answer }
 }
 const withSites = (base: ReturnType<typeof setup>['base'], sites: PreinstallDeps['sites']): PreinstallDeps => ({ ...base, sites })
 
@@ -49,18 +50,68 @@ describe('adding the sites a build lists', () => {
     expect(requests).toHaveLength(1)
   })
 
-  it('does not try a site that was only started when the browser went away', async () => {
+  it('tries a site again that was only started when the browser went away', async () => {
     const { base, requests, record } = setup()
     record.start(ORIGIN)
-    expect(await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()).toEqual([])
+    expect(await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(requests).toHaveLength(1)
+    expect(record.triesOf(ORIGIN)).toBe(2)
+  })
+
+  it('does not try it a fourth time, and the third try says in its report that it will not be tried again', async () => {
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Trade is added already.' }] }
+    const { base, requests, problems, record } = setup(refusal)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    for (const _ of [1, 2, 3]) expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
+    expect(await preinstaller.run()).toEqual([])
+    expect(requests).toHaveLength(3)
+    expect(record.triesOf(ORIGIN)).toBe(3)
+    expect(problems.map((problem) => problem.detail)).toEqual([
+      `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 2 of 3, and it is tried again the next time the browser starts`,
+      `${ORIGIN}: try 3 of 3, and it will not be tried again`
+    ])
+  })
+
+  it('stops trying once a later try adds the site, and then never adds it again', async () => {
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'busy', words: 'Not now.' }] }
+    const { base, requests, answer, record } = setup(refusal)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-busy' }])
+    answer.result = installed
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
+    expect(await preinstaller.run()).toEqual([])
+    expect(requests).toHaveLength(2)
+    expect(record.outcomeOf(ORIGIN)).toBe('installed')
+  })
+
+  it('is reported when the install was stopped, and tried again', async () => {
+    const { base, problems, requests } = setup({ outcome: 'cancelled' })
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'cancelled' }])
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'cancelled' }])
+    expect(requests).toHaveLength(2)
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:cancelled', 'preinstall-refused:cancelled'])
+  })
+
+  it('names in a report, once, a site whose three tries were all cut short, and does not try it', async () => {
+    const { base, problems, requests, record } = setup()
+    for (const _ of [1, 2, 3]) record.start(ORIGIN)
+    const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
+    expect(await preinstaller.run()).toEqual([])
+    expect(await preinstaller.run()).toEqual([])
     expect(requests).toEqual([])
+    expect(problems.map((problem) => problem.code)).toEqual(['preinstall-refused:interrupted'])
+    expect(problems[0]?.detail).toContain('will not be tried again')
+    expect(record.outcomeOf(ORIGIN)).toBe('refused-interrupted')
   })
 
   it('adds nothing in a private session and writes nothing', async () => {
     const { base, requests, record } = setup()
     expect(await createPreinstaller({ ...withSites(base, [await listedFrom(rig(), ['trade'])]), privateSession: true }).run()).toEqual([])
     expect(requests).toEqual([])
-    expect(record.tried(ORIGIN)).toBe(false)
+    expect(record.mayTry(ORIGIN)).toBe(true)
+    expect(record.triesOf(ORIGIN)).toBe(0)
   })
 
   it('adds nothing when the list of sites tried cannot be written, and says so in a report', async () => {
@@ -73,14 +124,15 @@ describe('adding the sites a build lists', () => {
 })
 
 describe('a site that is not added', () => {
-  it('is reported with the site and the reason, and recorded as tried with that reason', async () => {
+  it('is reported with the site and the reason, and recorded with that reason', async () => {
     const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'already-added', words: 'Trade is added already.' }] }
     const { base, problems, record } = setup(refusal)
     const results = await createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])])).run()
     expect(results).toEqual([{ origin: ORIGIN, outcome: 'refused-already-added' }])
-    expect(problems).toEqual([expect.objectContaining({ area: 'integration', code: 'preinstall-refused:already-added', summary: expect.stringContaining('app.example.com') as string, detail: ORIGIN })])
+    expect(problems).toEqual([expect.objectContaining({ area: 'integration', code: 'preinstall-refused:already-added', summary: expect.stringContaining('app.example.com') as string, detail: `${ORIGIN}: try 1 of 3, and it is tried again the next time the browser starts` })])
     expect(problems[0]?.summary).toContain('Trade is added already.')
-    expect(record.tried(ORIGIN)).toBe(true)
+    expect(record.outcomeOf(ORIGIN)).toBe('refused-already-added')
+    expect(record.mayTry(ORIGIN)).toBe(true)
   })
 
   it('is reported when the build carried none of its files', async () => {

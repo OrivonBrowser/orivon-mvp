@@ -34,12 +34,12 @@ export function writeListing (sites: ReadonlyArray<Awaited<ReturnType<typeof lis
   return { env: { ORIVON_TEST_PREINSTALLED_SITES: path }, dispose: () => { rmSync(folder, { recursive: true, force: true }) } }
 }
 
-/** How the profile's record says the try of `origin` ended; undefined while it holds none. */
+/** How the profile's record says the last try of `origin` ended (the entry is `<origin> <outcome> <tries>`); undefined while it holds none. */
 export function recordedOutcome (userData: string, origin: string): string | undefined {
   try {
     const file = JSON.parse(readFileSync(join(userData, 'integrations', 'preinstalled-sites.json'), 'utf8')) as { origins?: unknown }
     const entry = (Array.isArray(file.origins) ? file.origins : []).find((each): each is string => typeof each === 'string' && each.startsWith(`${origin} `))
-    return entry?.slice(origin.length + 1)
+    return entry?.slice(origin.length + 1).replace(/ \d+$/, '')
   } catch {
     return undefined
   }
