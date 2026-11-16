@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "ETHFS_0_1",
   "kind": "network-node",
+  "nodeKind": "network",
   "title": "EthFS",
   "waitWords": "your EthFS storage",
   "description": "Read files kept on Ethereum in EthFS, and store files there with transactions you sign.",

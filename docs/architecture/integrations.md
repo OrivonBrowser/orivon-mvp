@@ -13,13 +13,14 @@ Those files transcribe this page; where they disagree, this page wins ([`src/con
 
 ## What a manifest may declare
 
-Three optional top-level fields. A browser that predates them ignores them and logs a warning naming
+Four optional top-level fields. A browser that predates them ignores them and logs a warning naming
 each, as it does for any unknown top-level field ([`capability-api.md`](capability-api.md), section
 Manifest). Declaring anything here grants nothing and installs nothing.
 
 | Field | What it holds |
 |---|---|
 | `integrations` | The integrations the site carries: at most 16 entries, each told apart by `type` |
+| `package` | How the package this site offers is described to a person: `summary`, `description`, `picture`, `gui` and `homepage`, each optional (section Packages) |
 | `standards` | Standard codes the site expects to ask for through `orivon.use`, so the browser can show them before the first call. At most 16, each with the grammar `orivon.use` checks (`NAME_MAJOR_MINOR[_PROFILE][@definer]`). Each is still asked for when `orivon.use` runs |
 | `widgets` | Small views the site offers a dashboard to place: at most 8, each `{ id, name, entry, minWidth?, minHeight? }`. A widget is part of the Dashboard type, so any site may offer one |
 
@@ -996,6 +997,22 @@ names a file it does not serve is refused as it is for `panel`.
 A catalogue feed entry has no icon: it names a site, and the icon is the one its declaration
 carries once the integration is offered ([`catalogue-feed.md`](catalogue-feed.md)).
 
+## Packages
+
+The origin that offers a manifest is one **package**, whatever types its integrations are: IPFS is a node, a
+Loader and a protocol, and is one package. The manifest's `id` is its name, written as Android writes one
+(`com.example.prices`: 2 to 8 lower-case reverse-DNS labels, 120 characters at most); an `id` that is not such a
+name, or that starts `orivon.` (the browser's own packages), is replaced by the origin's host written backwards
+(`org.uniswap.app`), as [`capability-api.md`](capability-api.md), section `id` and `package`, says. On one browser a
+name belongs to the first origin that installs it, and only that origin installs or updates it. A name equal to the
+origin's reversed host or under it is shown as verified, and every page that shows a package shows its origin.
+
+`package.picture` is vetted as `icon` is, with the size cap `PACKAGE_LIMITS.pictureBytes` (512 KiB). `package.gui` is a page of
+the bundle, shown at `orivon://integrations/GUI/<name>` and linked from a website as `orvint://GUI/<name>`, a scheme
+kept apart from `orivon://`. The rules are in [`ADR-TBD`](../decisions/ADR-TBD-integrations-come-in-packages.md) and the
+threat in [`security-model.md`](security-model.md); the pure decisions (`isPackageName`, `packageNameOf`,
+`isVerifiedName`, `holdsName`) are in [`src/integrations/package-name.ts`](../../src/integrations/package-name.ts).
+
 ## What older and newer browsers do
 
 A browser that does not know a top-level field ignores it and logs a warning; one that does not know a type
@@ -1022,9 +1039,9 @@ on the Electron shell.
 | Part | Where |
 |---|---|
 | The types and their bounds | `src/contracts/integrations.ts`; the Account document in `account-descriptors.ts`, the protocol type and its servers in `integration-protocols.ts` |
-| The manifest fields | `src/contracts/manifest.ts` (`integrations`, `standards`, `widgets`) |
+| The manifest fields | `src/contracts/manifest.ts` (`integrations`, `package`, `standards`, `widgets`) |
 | The grammar of a standard code | `src/broker/policy/standard-code.ts`; a code in `standards`, in `uses`, in `codes` and in `standard` is checked with it |
-| The loader | `src/loader/manifest/integrations.ts`, `standards.ts` and `widgets.ts` validate the three fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
-| The registry | `src/integrations/`: the entries and their changes, health, the grant record and the dependency graph; the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
+| The loader | `src/loader/manifest/integrations.ts`, `package-info.ts`, `standards.ts` and `widgets.ts` validate those fields; `declarationHashOf` is the hash of one declaration's canonical JSON; `src/loader/update-route.ts` tells an update what changed in them |
+| The registry | `src/integrations/`: the entries and their changes, health, the grant record, the dependency graph and the package names (`package-name.ts`); the risk of each grant is `integrationGrantRow` in `src/standards/risk-table.ts` |
 | The install plan | `src/main/integrations/install-plan.ts` builds it and exports `checkDeclaration`, the checks of one declaration that on-the-fly use runs too; `install-refusals.ts` holds the words, `reach-tables.ts` the reach classes and the verdict on each official function |
 | The kill switch | `src/integrations/revocations.ts` (the format, parsing, the newer list wins, what a list names), `revoked-rows.ts` (turning rows off) and `reserved.ts`; `src/main/integrations/revocation-feed.ts` (the daily fetch), `revocation-store.ts` (the profile's copy), `bundled-revocations.ts`, `revocation-subsystem.ts` and `revoked-standards.ts`; the list the build carries is `resources/integrations/revocations.json` |

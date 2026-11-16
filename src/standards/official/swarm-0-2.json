@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "SWARM_0_2",
   "kind": "network-node",
+  "nodeKind": "network",
   "title": "Swarm",
   "waitWords": "your Swarm node",
   "description": "Read files from Swarm, publish a folder kept on this computer to Swarm with the storage you bought, and keep a lasting address for it that only this browser can update.",

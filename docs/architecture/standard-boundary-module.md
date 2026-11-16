@@ -41,6 +41,7 @@ only when a second, independent integration implements it.
   "format": "orivon-standard/1",
   "code": "BTC_NET_0_1",            // no profile
   "kind": "network-node",           // crypto | network-node | web3-score | name-resolution | data-gathering | account | payment | protocol | core
+  "nodeKind": "chain",              // optional, network-node only: price | network | chain | other (absent reads as other); groups the Nodes list
   "title": "Bitcoin network",
   "waitWords": "your Bitcoin node",   // completes the status line while a call is out: "Asking your Bitcoin node..."
   "description": "...",
@@ -173,6 +174,15 @@ The core enforces, whatever a module says:
 
 The risk shown and asked at is the module's, raised to the floor of its section, never lowered. Any
 function with effect `account` is confirmed on every call, in any section.
+
+## The kind of a node
+
+A module of kind `network-node` may say what sort of node it defines with `nodeKind`: `price` (a price feed),
+`network` (the node of a network the person reaches through their own computer: IPFS, Swarm, EthFS), `chain` (the
+node of a chain: Ethereum, Bitcoin, Gnosis, THORChain) or `other` (a language model, a swap service). The Nodes
+list is grouped by it. A module that leaves it out reads as `other`; any other value is refused, and so is the field
+on a module of another kind. It names a heading and decides nothing about what a group may do, so changing it moves
+no grant. Each official network-node module carries it.
 
 ## Sharing resources
 

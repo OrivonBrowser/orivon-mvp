@@ -2,6 +2,7 @@
   "format": "orivon-standard/1",
   "code": "GNOSIS_NET_0_1",
   "kind": "network-node",
+  "nodeKind": "chain",
   "title": "Gnosis network",
   "waitWords": "your Gnosis node",
   "description": "Read Gnosis Chain, and send a transaction already signed.",
