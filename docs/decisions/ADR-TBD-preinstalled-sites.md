@@ -12,7 +12,7 @@ The browser can carry a pinned snapshot of a site's files, and the ids of the in
 runs the install's own runner for each listed site, with three things changed: the manifest and the files come from the
 snapshot and not the network, the question is answered as pressing Add to browser answers it, and the publisher recorded is the one the build
 read. Every other check of an install still runs. The profile writes each site down before adding it, with how the try ended and how many tries
-there were. A site that was added is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as
+there were. A site that was added, or whose integrations the profile already holds, is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as
 started) is tried at the next start, up to three tries in all, and then it stops. After the first start the row is an ordinary added copy: it follows the site's name, is judged under the identity of the
 same files added over the network, and Remove removes it for good until "Add from a site..." adds it back. A build that lists no site embeds
 nothing and starts as before.

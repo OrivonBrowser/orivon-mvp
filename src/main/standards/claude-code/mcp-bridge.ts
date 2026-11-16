@@ -13,9 +13,17 @@ export interface BridgeTool {
   readonly inputSchema: Record<string, unknown>
 }
 
+/** A picture a tool returned, as the caller sent it: the bridge writes it as base64 in the item the protocol has for one. */
+export interface BridgeImage {
+  readonly mediaType: string
+  readonly data: Uint8Array
+}
+
 export interface BridgeAnswer {
   readonly text: string
   readonly isError: boolean
+  /** The pictures of the result, in order. They follow the text in the reply, and nothing bounds them here: the request they came in held them within `LLM_0_1`'s bound. */
+  readonly images?: readonly BridgeImage[]
 }
 
 /** A tool call the program made and is waiting on. */
@@ -65,6 +73,12 @@ function send (res: ServerResponse, status: number, body?: unknown): void {
   res.writeHead(status, { 'content-type': 'application/json', 'content-length': Buffer.byteLength(text) }).end(text)
 }
 
+/** The items of a tool's reply: its text, then each picture in order. A result of pictures alone carries no text item, since the service takes no empty text block. */
+function contentOf (answer: BridgeAnswer): Json[] {
+  const pictures = (answer.images ?? []).map((image): Json => ({ type: 'image', data: Buffer.from(image.data.buffer, image.data.byteOffset, image.data.byteLength).toString('base64'), mimeType: image.mediaType }))
+  return answer.text === '' && pictures.length > 0 ? pictures : [{ type: 'text', text: answer.text }, ...pictures]
+}
+
 const rpcResult = (id: unknown, result: unknown): Json => ({ jsonrpc: '2.0', id, result })
 const rpcError = (id: unknown, code: number, message: string): Json => ({ jsonrpc: '2.0', id, error: { code, message } })
 
@@ -101,7 +115,7 @@ export async function startBridge (options: BridgeOptions): Promise<Bridge> {
         if (answered || res.destroyed) return false
         answered = true
         waiting.delete(call)
-        send(res, 200, rpcResult(rpcId, { content: [{ type: 'text', text: answer.text }], isError: answer.isError }))
+        send(res, 200, rpcResult(rpcId, { content: contentOf(answer), isError: answer.isError }))
         return true
       }
     }

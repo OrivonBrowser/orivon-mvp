@@ -25,11 +25,12 @@ export interface FixtureStart {
   readonly instructions: string | null
 }
 
-/** One user turn the fixture read: its text as it arrived, and whether it began with a slash (a command, for the real program). */
+/** One user turn the fixture read: its text as it arrived, whether it began with a slash (a command, for the real program), and the pictures it held (only when it held any). */
 export interface FixtureTurn {
   readonly pid: number
   readonly text: string
   readonly command: boolean
+  readonly pictures?: ReadonlyArray<{ readonly mediaType: string, readonly bytes: number }>
 }
 
 export interface FixtureFiles {

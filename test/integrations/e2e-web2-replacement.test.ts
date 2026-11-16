@@ -3,16 +3,16 @@
 // host it answers nothing. The computer's desktop names a manual proxy, which is a logging proxy that refuses what it was not told to serve: it is
 // the computer's DNS and proxy in one, so a host it never hears of was never put to the computer. A host opens only if the name front dials the
 // address the resolver gave, with the name kept, and Chromium checks the server's own certificate for it.
-//   (1) The resolver installed below Chromium (where a resolver for a name the internet answers lands): the host takes Chromium's path, which is
+//   (1) The resolver installed below Orivon (where a resolver for a name the internet answers lands): the host takes Chromium's path, which is
 //       the computer's proxy, and finds no page.
-//   (2) Moved above Chromium with the confirmation sheet: the host opens from the fixture server, the site sheet says which integration answered
+//   (2) Moved above Orivon with the confirmation sheet: the host opens from the fixture server, the site sheet says which integration answered
 //       it, still says so after another answer replaced the router's decision, the computer's proxy never heard of it, and no request the fixture
 //       server received, the first included, carries a header that names Orivon.
 //   (3) A host the resolver does not know falls through to Chromium's path: the computer's proxy is asked for it.
-//   (4) Chromium switched off in the group, allowed while a resolver above it is on: the chain stops for that host, the tab shows the verifier's
+//   (4) Orivon switched off in the group, allowed while a resolver above it is on: the chain stops for that host, the tab shows the verifier's
 //       refusal, and the computer's proxy is never asked for it.
-//   (5) In the group of every other name the resolver cannot be switched off while Chromium is: the page says why and the resolver stays on. A
-//       group of a delegated top-level domain may have every row off, and its names are then nothing, never the internet's. With Chromium on
+//   (5) In the group of every other name the resolver cannot be switched off while Orivon is: the page says why and the resolver stays on. A
+//       group of a delegated top-level domain may have every row off, and its names are then nothing, never the internet's. With Orivon on
 //       again and the resolver off, the host goes Chromium's way.
 // The refusal's words are the verifier's: a host the chain ends on, whichever top-level domain it is under, gets the Nothing here page, with
 // nothing dialled and nothing asked of the computer.
@@ -29,7 +29,7 @@ import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { APP_CLOSE_RACE_MS, clickAddressBarRetrying, closeElectronApp, readShield, runPhase } from '../support/e2e-helpers.js'
 import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
-import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { selfSigned } from '../support/self-signed.js'
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
@@ -39,7 +39,7 @@ import type { LoggingProxy, Visit } from '../web3/system-proxy-support.js'
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { FrontEndpointsSeam } from '../../src/main/route/front-endpoints-test-seam.js'
 
-const ENGINE = 'Chromium'
+const ENGINE = 'Orivon'
 const RESOLVER = 'Web2 names'
 const PAGE_TITLE = 'web2 replacement fixture'
 const NOTHING_HERE = 'Nothing here'
@@ -59,15 +59,14 @@ interface Group {
   readonly answered: string
   readonly lacking: string
   readonly site: string
-  /** Whether the group refuses to be left with Chromium off and no resolver on above it: only the group of every other name does. */
+  /** Whether the group refuses to be left with Orivon off and no resolver on above it: only the group of every other name does. */
   readonly engineNeeded: boolean
 }
 
 const STAR: Group = { label: 'every other name', heading: 'Every other name', namespace: '*', answered: 'www.example-web2.test', lacking: 'www.unknown-web2.test', site: 'web2-star.eth', engineNeeded: true }
 const COM: Group = { label: '.com', heading: 'Names ending .com', namespace: '.com', answered: 'www.web2-fixture.com', lacking: 'www.unknown-web2-fixture.com', site: 'web2-com.eth', engineNeeded: false }
 
-const group = (page: Page, heading: string): Locator => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
-const rowOf = (page: Page, heading: string, name: string): Locator => group(page, heading).locator('.irow', { hasText: name })
+const rowOf = rowWhoseNameIs
 const sheet = (page: Page): Locator => page.locator('.engine-sheet')
 /** What the page says when main refused a change: the red notice above the list. */
 const refusedWith = async (page: Page): Promise<string> => (await page.locator('.banner.error:not(.blocked)').textContent()) ?? ''
@@ -200,24 +199,24 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
       const computers = new RegExp(`^PROXY 127\\.0\\.0\\.1:${String(proxy.port)}$`)
       const front = new RegExp(`^PROXY 127\\.0\\.0\\.1:(?!${String(proxy.port)}$)\\d+$`)
 
-      // (1) Below Chromium, where a resolver for a name the internet answers lands.
-      check('the resolver is listed below Chromium in its group', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([ENGINE, RESOLVER]), 30_000))
+      // (1) Below Orivon, where a resolver for a name the internet answers lands.
+      check('the resolver is listed below Orivon in its group', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([ENGINE, RESOLVER]), 30_000))
       check('the sessions send the host to the computer\'s proxy', await answers(target.answered, computers))
       const below = await visitAnswered(NO_PAGE)
-      report(`${target.label} below Chromium`, below)
-      check(`below Chromium the host takes Chromium's path: the computer's proxy is asked for it and it finds no page (${JSON.stringify(below)})`, below.visit.result === 'error' && below.proxied > 0)
+      report(`${target.label} below Orivon`, below)
+      check(`below Orivon the host takes Chromium's path: the computer's proxy is asked for it and it finds no page (${JSON.stringify(below)})`, below.visit.result === 'error' && below.proxied > 0)
       check('and the fixture server was never asked', served() === 0)
 
-      // (2) Above Chromium, with the confirmation sheet.
+      // (2) Above Orivon, with the confirmation sheet.
       const listing = await page()
       await nudgeUp(listing, target.heading, RESOLVER)
       await sheet(listing).waitFor({ state: 'visible' })
-      await sheet(listing).getByRole('button', { name: 'Move above Chromium' }).click()
-      check('the resolver moves above Chromium after the confirmation', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([RESOLVER, ENGINE]), 30_000))
+      await sheet(listing).getByRole('button', { name: 'Move above the built-in engine' }).click()
+      check('the resolver moves above Orivon after the confirmation', await waitFor(async () => JSON.stringify(await order()) === JSON.stringify([RESOLVER, ENGINE]), 30_000))
       check('the sessions send the host to the name front, whatever the computer\'s proxy is', await answers(target.answered, front))
       const above = await visitAnswered(PAGE_TITLE)
-      report(`${target.label} above Chromium`, above)
-      check(`above Chromium the host opens from the fixture server (${JSON.stringify(above.visit)})`, above.visit.result === 'page' && served() > 0)
+      report(`${target.label} above Orivon`, above)
+      check(`above Orivon the host opens from the fixture server (${JSON.stringify(above.visit)})`, above.visit.result === 'page' && served() > 0)
       check('the verifier host answered the host with an address', (await outcomesOf(app, target.answered)).at(-1) === 'address')
       // The first request of a fresh launch is stamped before the front has decided the host: it waits for the decision and goes out with nothing of Orivon's on it.
       const marked = server.requests.flatMap((request) => Object.keys(request.headers).filter((name) => name.startsWith('x-orivon-')))
@@ -239,42 +238,42 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
       report(`${target.label} a host the resolver lacks`, lacking)
       check(`a host the resolver does not know takes Chromium's path: the computer's proxy is asked for it and it finds no page (${JSON.stringify(lacking)})`, lacking.visit.result === 'error' && lacking.proxied > 0 && (await outcomesOf(app, target.lacking)).at(-1) === 'engine' && served() === served1)
 
-      // (4) Chromium off, allowed while the resolver above it is on.
+      // (4) Orivon off, allowed while the resolver above it is on.
       const listed = await page()
       const engineSwitch = rowOf(listed, target.heading, ENGINE).locator('.switch input')
-      check('Chromium\'s switch can be moved once the resolver above it is on', await waitFor(async () => await engineSwitch.isEnabled()))
+      check('Orivon\'s switch can be moved once the resolver above it is on', await waitFor(async () => await engineSwitch.isEnabled()))
       await rowOf(listed, target.heading, ENGINE).locator('.switch').click()
-      check('Chromium is then off', await waitFor(async () => await rowOf(listed, target.heading, ENGINE).evaluate((row) => row.classList.contains('off'))))
+      check('Orivon is then off', await waitFor(async () => await rowOf(listed, target.heading, ENGINE).evaluate((row) => row.classList.contains('off'))))
       const nothing = await visitRefused(app, chrome, proxy, target.lacking)
-      report(`${target.label} Chromium off`, nothing)
-      check(`with Chromium off the host the resolver lacks ends in "${NOTHING_HERE}": the chain stops, the computer's proxy hears nothing of it (${JSON.stringify(nothing)})`, endedInNothing(nothing))
+      report(`${target.label} Orivon off`, nothing)
+      check(`with Orivon off the host the resolver lacks ends in "${NOTHING_HERE}": the chain stops, the computer's proxy hears nothing of it (${JSON.stringify(nothing)})`, endedInNothing(nothing))
       const stillOpens = await visitAnswered(PAGE_TITLE)
       check(`the host the resolver answers still opens from the fixture server (${JSON.stringify(stillOpens)})`, stillOpens.visit.result === 'page' && stillOpens.proxied === 0)
 
-      // (5) With Chromium off, the resolver of the group of every other name cannot be switched off: the page says why and no one is asked.
+      // (5) With Orivon off, the resolver of the group of every other name cannot be switched off: the page says why and no one is asked.
       const refusing = await page()
       await rowOf(refusing, target.heading, RESOLVER).locator('.switch').click()
       if (target.engineNeeded) {
-        check(`the page says why the resolver stays on (${await refusedWith(refusing)})`, await waitFor(async () => (await refusedWith(refusing)).includes('Chromium answers every name no other resolver covers')))
+        check(`the page says why the resolver stays on (${await refusedWith(refusing)})`, await waitFor(async () => (await refusedWith(refusing)).includes('Orivon answers every name no other resolver covers')))
         check('the resolver stays on', await waitFor(async () => await rowOf(refusing, target.heading, RESOLVER).locator('.switch input').isChecked()))
         const afterRefusal = await visitRefused(app, chrome, proxy, target.lacking)
         check(`after the refusal the host the resolver lacks still ends in "${NOTHING_HERE}" (${JSON.stringify(afterRefusal)})`, endedInNothing(afterRefusal))
       } else {
         // A group of a delegated top-level domain may have nothing on: its names are then nothing, and still never the internet's.
-        check('the resolver switches off, with Chromium off beside it', await waitFor(async () => await rowOf(refusing, target.heading, RESOLVER).evaluate((row) => row.classList.contains('off'))))
+        check('the resolver switches off, with Orivon off beside it', await waitFor(async () => await rowOf(refusing, target.heading, RESOLVER).evaluate((row) => row.classList.contains('off'))))
         const served0 = served()
         const bare = await visitRefused(app, chrome, proxy, target.answered)
         report(`${target.label} every row off`, bare)
         check(`with every row of the group off the host the resolver answered ends in "${NOTHING_HERE}" too, and the fixture server is not asked (${JSON.stringify(bare)})`, endedInNothing(bare) && served() === served0)
       }
 
-      // With Chromium on again the resolver can be switched off, and the host goes Chromium's way.
+      // With Orivon on again the resolver can be switched off, and the host goes Chromium's way.
       const restoring = await page()
       await rowOf(restoring, target.heading, ENGINE).locator('.switch').click()
-      check('Chromium is on again', await waitFor(async () => !(await rowOf(restoring, target.heading, ENGINE).evaluate((row) => row.classList.contains('off')))))
+      check('Orivon is on again', await waitFor(async () => !(await rowOf(restoring, target.heading, ENGINE).evaluate((row) => row.classList.contains('off')))))
       if (target.engineNeeded) await rowOf(restoring, target.heading, RESOLVER).locator('.switch').click()
       check('the resolver is off', await waitFor(async () => await rowOf(restoring, target.heading, RESOLVER).evaluate((row) => row.classList.contains('off'))))
-      check('the group stays on the integration path while the resolver that was switched off sits above Chromium: the sessions still send the host to the name front', await answers(target.answered, front))
+      check('the group stays on the integration path while the resolver that was switched off sits above Orivon: the sessions still send the host to the name front', await answers(target.answered, front))
       const served2 = served()
       const off = await visitAnswered(NO_PAGE)
       report(`${target.label} resolver off`, { off, outcomes: await outcomesOf(app, target.answered), served: served() - served2 })
@@ -293,7 +292,7 @@ async function proveReplacement (target: Group, spec: string): Promise<void> {
   })
 }
 
-it.skipIf(process.platform !== 'linux')('[app:names-0-3-answers-the-address-of-a-server] a resolver for every other name, placed above Chromium, opens a host from the address it gave with the site\'s own certificate and the site sheet names it; a host it lacks takes Chromium\'s path, Chromium off ends the host in nothing, and the resolver stays on while Chromium is off', async () => {
+it.skipIf(process.platform !== 'linux')('[app:names-0-3-answers-the-address-of-a-server] a resolver for every other name, placed above Orivon, opens a host from the address it gave with the site\'s own certificate and the site sheet names it; a host it lacks takes Chromium\'s path, Orivon off ends the host in nothing, and the resolver stays on while Orivon is off', async () => {
   await proveReplacement(STAR, 'web2-replacement-star')
 }, TEST_TIMEOUT_MS)
 

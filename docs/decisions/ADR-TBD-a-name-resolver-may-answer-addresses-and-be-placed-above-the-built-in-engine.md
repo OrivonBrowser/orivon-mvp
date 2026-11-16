@@ -3,7 +3,7 @@
 - **Status:** accepted; built with [ADR-TBD](ADR-TBD-every-host-is-decided-by-the-orivon-name-resolver-while-the-browser-runs.md)
 - **Date:** 2026-11-12
 - **Type:** architecture / security
-- **Decided by:** owner (Chromium shown as a name-resolution row, "Built in engine", that an integration can be placed above
+- **Decided by:** owner (the built-in engine shown as a name-resolution row, "Built in engine", that an integration can be placed above
   to replace how ordinary names are resolved, including for a top-level domain no resolver claims; a two-letter label that is
   not a country's may be claimed); AI recommendation for the shape below
 - **Builds on:** [ADR-TBD](ADR-TBD-integration-grant-and-per-profile-registry.md) (a name resolver is a row of the profile's registry)
@@ -19,16 +19,16 @@
   - `*`, which stands for every top-level domain no other group claims (the group shown as "Every other name").
 
   Such a row is installed below the built-in engine's row of its group, where it is never asked. The person may move it
-  above, after a confirmation that says, in plain words, that the integration will answer those names instead of the
-  internet's DNS.
-- **The built-in engine is a row.** Every group of name resolvers holds a row for the built-in engine, "Chromium", tagged
+  above, after a confirmation that says, in plain words, that the integration will answer those names in place of the
+  built-in engine, which looks them up on the internet's DNS or lets the person's proxy or tunnel do it.
+- **The built-in engine is a row.** Every group of name resolvers holds a row for the built-in engine, "Orivon", tagged
   "Built in engine". It cannot be removed. Rows are asked in the person's order:
   - a row that is off is skipped;
   - a row of a stopped or revoked integration ends the chain with its own page;
   - a row that fails, rather than finding nothing, ends the chain with an error page and never falls through to the engine;
   - a name nobody above the engine answers takes the engine's path.
 
-  Switched off in a group, the engine row keeps that group's names off DNS: "Nothing here". In "Every other name" it can be
+  Switched off in a group, the engine row keeps that group's names off every lookup it would have made: "Nothing here". In "Every other name" it can be
   switched off only while an integration row above it is on.
 - **Placement at install.** A top-level domain ICANN does not delegate is installed above the engine row, so it works at once.
   A delegated one and `*` are installed below it. A label that ICANN delegates later moves below the engine row from the
@@ -42,13 +42,14 @@
 ## Context
 
 Until now a name resolver could claim only a top-level domain the internet does not use, and could answer only content
-records. Ordinary names went to Chromium, outside the integration system. The owner asked for Chromium to be shown as the
-engine every other name falls back to, and for an integration placed above it to replace how those names are resolved, for a
+records. Ordinary names went to Chromium, outside the integration system. The owner asked for the engine to be shown as the
+row every other name falls back to, named Orivon and tagged "Built in engine", with its words saying who looks a name up by the site's route (Chromium's
+resolver for a site that goes direct, the person's proxy or tunnel for one that goes through it), and for an integration placed above it to replace how those names are resolved, for a
 delegated top-level domain as for every name no one else claims.
 
 ## Alternatives considered
 
-- **Keep delegated top-level domains unclaimable.** Safe, but Chromium's place in the order would then never matter, and the
+- **Keep delegated top-level domains unclaimable.** Safe, but the built-in engine's place in the order would then never matter, and the
   owner asked for the replacement to be possible.
 - **Accept address records from any resolver, on the existing standard.** A resolver installed for content would gain the
   power to send a name to any server without having declared it. A new version makes the power visible at install and in its
@@ -76,7 +77,7 @@ network through a resolver's answer.
 - The list of ISO 3166-1 codes ships in the browser and changes when ISO assigns a code.
 - A resolver above the engine for `*`, or for the top-level domain of a gateway, an Ethereum node or a DNS-over-HTTPS server Orivon reads, decides that
   server's name for the verifier host too: the host's requests take the front's road, and a resolver's address for the name is the one the
-  front dials. A resolver that answers nothing for it leaves it Chromium's, and with Chromium off in the group the chain stops there and
+  front dials. A resolver that answers nothing for it leaves it to the built-in engine, and with Orivon off in the group the chain stops there and
   `.eth` and IPFS names stop opening.
 
 ## Reversibility

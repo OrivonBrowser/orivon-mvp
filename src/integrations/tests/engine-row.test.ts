@@ -43,14 +43,14 @@ describe('the engine row', () => {
     const orv = seeded(installed(nameResolver('a', '.orv'), '.orv'))
     expect(accepted(remove(orv, ref(installedId('a'), '.orv')))).toEqual([])
     const other = seeded(installed(nameResolver('a', '*'), '*'))
-    expect(rowsOf(accepted(remove(other, ref(installedId('a'), '*'))), '*')).toEqual(['Chromium:on'])
+    expect(rowsOf(accepted(remove(other, ref(installedId('a'), '*'))), '*')).toEqual(['Orivon:on'])
   })
 
   it('can be switched off or on, never to ask', () => {
     const entries = seeded(installed(nameResolver('a', '.com'), '.com'))
     const off = accepted(setState(entries, ref('builtin:chromium-com', '.com'), 'off'))
-    expect(rowsOf(off, '.com')).toEqual(['Chromium:off', 'A:on'])
-    expect(rowsOf(accepted(setState(off, ref('builtin:chromium-com', '.com'), 'on')), '.com')).toEqual(['Chromium:on', 'A:on'])
+    expect(rowsOf(off, '.com')).toEqual(['Orivon:off', 'A:on'])
+    expect(rowsOf(accepted(setState(off, ref('builtin:chromium-com', '.com'), 'on')), '.com')).toEqual(['Orivon:on', 'A:on'])
     expect(setState(entries, ref('builtin:chromium-com', '.com'), 'ask')).toEqual({ ok: false, reason: 'wrong-state' })
   })
 
@@ -64,22 +64,22 @@ describe('the engine row', () => {
 
     const above = accepted(move(withRow, ref(installedId('a'), '*'), 0, { confirmed: true }))
     const off = accepted(setState(above, engine, 'off'))
-    expect(rowsOf(off, '*')).toEqual(['A:on', 'Chromium:off'])
+    expect(rowsOf(off, '*')).toEqual(['A:on', 'Orivon:off'])
     expect(setState(off, ref(installedId('a'), '*'), 'off')).toEqual({ ok: false, reason: 'engine-needed' })
     expect(setState(off, ref(installedId('a'), '*'), 'ask').ok).toBe(true)
-    expect(rowsOf(accepted(remove(off, ref(installedId('a'), '*'))), '*')).toEqual(['Chromium:on'])
+    expect(rowsOf(accepted(remove(off, ref(installedId('a'), '*'))), '*')).toEqual(['Orivon:on'])
   })
 
   it('may be switched off in another group, which keeps those names off DNS', () => {
     const entries = seeded(installed(nameResolver('a', '.orv'), '.orv'))
-    expect(rowsOf(accepted(setState(entries, ref('builtin:chromium-orv', '.orv'), 'off')), '.orv')).toEqual(['A:on', 'Chromium:off'])
+    expect(rowsOf(accepted(setState(entries, ref('builtin:chromium-orv', '.orv'), 'off')), '.orv')).toEqual(['A:on', 'Orivon:off'])
   })
 
   it('keeps its place when the built-ins of its group are put back', () => {
     const entries = seeded(builtIn('ens', 'name-resolution', '.eth'), engineRowOf('.eth'), installed(nameResolver('a', '.eth'), '.eth'))
     const arranged = accepted(setState(entries, ref('builtin:ens', '.eth'), 'off'))
-    expect(rowsOf(arranged, '.eth')).toEqual(['ENS:off', 'A:on', 'Chromium:on'])
-    expect(rowsOf(accepted(backToBuiltIn(arranged, 'name-resolution', '.eth')), '.eth')).toEqual(['ENS:on', 'A:on', 'Chromium:on'])
+    expect(rowsOf(arranged, '.eth')).toEqual(['ENS:off', 'A:on', 'Orivon:on'])
+    expect(rowsOf(accepted(backToBuiltIn(arranged, 'name-resolution', '.eth')), '.eth')).toEqual(['ENS:on', 'A:on', 'Orivon:on'])
   })
 })
 
@@ -87,9 +87,9 @@ describe('placement at install', () => {
   it('puts a row for a name the internet does not use above the engine row, under the rows already above it', () => {
     for (const namespace of ['.orv', '.ox']) {
       const first = seeded(installed(nameResolver('a', namespace), namespace))
-      expect(rowsOf(first, namespace)).toEqual(['A:on', 'Chromium:on'])
+      expect(rowsOf(first, namespace)).toEqual(['A:on', 'Orivon:on'])
       const second = accepted(add(first, installed(nameResolver('b', namespace), namespace)))
-      expect(rowsOf(second, namespace)).toEqual(['A:on', 'B:on', 'Chromium:on'])
+      expect(rowsOf(second, namespace)).toEqual(['A:on', 'B:on', 'Orivon:on'])
       expect(entriesOf(second, 'name-resolution', namespace).map((row) => row.enginePlaced)).toEqual([undefined, undefined, undefined])
     }
   })
@@ -97,21 +97,21 @@ describe('placement at install', () => {
   it('puts a row for a delegated top-level domain, or for every other name, below the engine row', () => {
     for (const namespace of ['.com', '*']) {
       const first = seeded(installed(nameResolver('a', namespace), namespace))
-      expect(rowsOf(first, namespace)).toEqual(['Chromium:on', 'A:on'])
+      expect(rowsOf(first, namespace)).toEqual(['Orivon:on', 'A:on'])
       const second = accepted(add(first, installed(nameResolver('b', namespace), namespace)))
-      expect(rowsOf(second, namespace)).toEqual(['Chromium:on', 'A:on', 'B:on'])
+      expect(rowsOf(second, namespace)).toEqual(['Orivon:on', 'A:on', 'B:on'])
       expect(aboveEngine(entriesOf(second, 'name-resolution', namespace))).toEqual([])
     }
   })
 
   it('puts a built-in resolver described after the engine row above it, as an installed one', () => {
     const entries = seeded(builtIn('ens', 'name-resolution', '.eth'), engineRowOf('.eth'), builtIn('other', 'name-resolution', '.eth'))
-    expect(rowsOf(entries, '.eth')).toEqual(['ENS:on', 'OTHER:on', 'Chromium:on'])
+    expect(rowsOf(entries, '.eth')).toEqual(['ENS:on', 'OTHER:on', 'Orivon:on'])
   })
 
   it('lands under the built-in resolver of its group, which it never displaces', () => {
     const entries = seeded(builtIn('ens', 'name-resolution', '.eth'), engineRowOf('.eth'), installed(nameResolver('a', '.eth'), '.eth'))
-    expect(rowsOf(entries, '.eth')).toEqual(['ENS:on', 'A:on', 'Chromium:on'])
+    expect(rowsOf(entries, '.eth')).toEqual(['ENS:on', 'A:on', 'Orivon:on'])
   })
 })
 
@@ -123,12 +123,12 @@ describe('a move above the engine row', () => {
   it('is refused in a group the internet answers until the person confirmed it', () => {
     expect(move(start, a, 0)).toEqual({ ok: false, reason: 'needs-confirmation' })
     expect(move(start, a, 0, { confirmed: false })).toEqual({ ok: false, reason: 'needs-confirmation' })
-    expect(rowsOf(start, '.com')).toEqual(['Chromium:on', 'A:on', 'B:on'])
+    expect(rowsOf(start, '.com')).toEqual(['Orivon:on', 'A:on', 'B:on'])
   })
 
   it('is allowed with the confirmation, and records that the person placed the row', () => {
     const above = accepted(move(start, a, 0, { confirmed: true }))
-    expect(rowsOf(above, '.com')).toEqual(['A:on', 'Chromium:on', 'B:on'])
+    expect(rowsOf(above, '.com')).toEqual(['A:on', 'Orivon:on', 'B:on'])
     expect(entriesOf(above, 'name-resolution', '.com').map((row) => row.enginePlaced)).toEqual([true, undefined, undefined])
     expect(entriesOf(above, 'name-resolution', '.com').map((row) => row.order)).toEqual([0, 1, 2])
   })
@@ -137,20 +137,20 @@ describe('a move above the engine row', () => {
     const one = accepted(move(start, a, 0, { confirmed: true }))
     expect(move(one, b, 0)).toEqual({ ok: false, reason: 'needs-confirmation' })
     const two = accepted(move(one, b, 0, { confirmed: true }))
-    expect(rowsOf(two, '.com')).toEqual(['B:on', 'A:on', 'Chromium:on'])
-    expect(rowsOf(accepted(move(two, a, 0)), '.com')).toEqual(['A:on', 'B:on', 'Chromium:on'])
-    expect(rowsOf(accepted(move(two, a, 2)), '.com')).toEqual(['B:on', 'Chromium:on', 'A:on'])
+    expect(rowsOf(two, '.com')).toEqual(['B:on', 'A:on', 'Orivon:on'])
+    expect(rowsOf(accepted(move(two, a, 0)), '.com')).toEqual(['A:on', 'B:on', 'Orivon:on'])
+    expect(rowsOf(accepted(move(two, a, 2)), '.com')).toEqual(['B:on', 'Orivon:on', 'A:on'])
   })
 
   it('moving the engine row itself below an integration is a move above the engine as well', () => {
     expect(move(start, ref('builtin:chromium-com', '.com'), 2)).toEqual({ ok: false, reason: 'needs-confirmation' })
-    expect(rowsOf(accepted(move(start, ref('builtin:chromium-com', '.com'), 2, { confirmed: true })), '.com')).toEqual(['A:on', 'B:on', 'Chromium:on'])
+    expect(rowsOf(accepted(move(start, ref('builtin:chromium-com', '.com'), 2, { confirmed: true })), '.com')).toEqual(['A:on', 'B:on', 'Orivon:on'])
   })
 
   it('needs no confirmation where the internet does not answer the name', () => {
     const orv = seeded(installed(nameResolver('a', '.orv'), '.orv'), installed(nameResolver('b', '.orv'), '.orv'))
-    expect(rowsOf(accepted(move(orv, ref(installedId('b'), '.orv'), 0)), '.orv')).toEqual(['B:on', 'A:on', 'Chromium:on'])
-    expect(rowsOf(accepted(move(orv, ref('builtin:chromium-orv', '.orv'), 0)), '.orv')).toEqual(['Chromium:on', 'A:on', 'B:on'])
+    expect(rowsOf(accepted(move(orv, ref(installedId('b'), '.orv'), 0)), '.orv')).toEqual(['B:on', 'A:on', 'Orivon:on'])
+    expect(rowsOf(accepted(move(orv, ref('builtin:chromium-orv', '.orv'), 0)), '.orv')).toEqual(['Orivon:on', 'A:on', 'B:on'])
   })
 
   it('is refused in every other name when it would leave the engine row off with nothing above it', () => {
@@ -164,13 +164,13 @@ describe('nothing pins the built-in name resolver', () => {
   const entries = seeded(builtIn('ens', 'name-resolution', '.eth'), engineRowOf('.eth'), installed(nameResolver('a', '.eth'), '.eth'), installed(nameResolver('b', '.eth'), '.eth'))
 
   it('lets an installed row take the top of .eth', () => {
-    expect(rowsOf(entries, '.eth')).toEqual(['ENS:on', 'A:on', 'B:on', 'Chromium:on'])
-    expect(rowsOf(accepted(move(entries, ref(installedId('b'), '.eth'), 0)), '.eth')).toEqual(['B:on', 'ENS:on', 'A:on', 'Chromium:on'])
+    expect(rowsOf(entries, '.eth')).toEqual(['ENS:on', 'A:on', 'B:on', 'Orivon:on'])
+    expect(rowsOf(accepted(move(entries, ref(installedId('b'), '.eth'), 0)), '.eth')).toEqual(['B:on', 'ENS:on', 'A:on', 'Orivon:on'])
   })
 
   it('lets the built-in row move like any other', () => {
-    expect(rowsOf(accepted(move(entries, ref('builtin:ens', '.eth'), 2)), '.eth')).toEqual(['A:on', 'B:on', 'ENS:on', 'Chromium:on'])
-    expect(rowsOf(accepted(move(entries, ref('builtin:ens', '.eth'), 99)), '.eth')).toEqual(['A:on', 'B:on', 'Chromium:on', 'ENS:on'])
+    expect(rowsOf(accepted(move(entries, ref('builtin:ens', '.eth'), 2)), '.eth')).toEqual(['A:on', 'B:on', 'ENS:on', 'Orivon:on'])
+    expect(rowsOf(accepted(move(entries, ref('builtin:ens', '.eth'), 99)), '.eth')).toEqual(['A:on', 'B:on', 'Orivon:on', 'ENS:on'])
   })
 })
 
@@ -183,7 +183,7 @@ describe('settleEngineFirst', () => {
 
   it('moves a row that stands above the engine in a name the internet answers below it, once, and records it', () => {
     const settled = settleEngineFirst(placedAbove())
-    expect(rowsOf(settled, '.com')).toEqual(['Chromium:on', 'A:on', 'B:on'])
+    expect(rowsOf(settled, '.com')).toEqual(['Orivon:on', 'A:on', 'B:on'])
     expect(entriesOf(settled, 'name-resolution', '.com').map((row) => row.enginePlaced)).toEqual([undefined, true, undefined])
     expect(entriesOf(settled, 'name-resolution', '.com').map((row) => row.order)).toEqual([0, 1, 2])
   })
@@ -191,7 +191,7 @@ describe('settleEngineFirst', () => {
   it('leaves the row where the person puts it after that', () => {
     const settled = settleEngineFirst(placedAbove())
     const back = accepted(move(settled, ref(installedId('a'), '.com'), 0, { confirmed: true }))
-    expect(rowsOf(settleEngineFirst(back), '.com')).toEqual(['A:on', 'Chromium:on', 'B:on'])
+    expect(rowsOf(settleEngineFirst(back), '.com')).toEqual(['A:on', 'Orivon:on', 'B:on'])
   })
 
   it('is idempotent, and touches nothing in a name the internet does not answer', () => {
@@ -205,7 +205,7 @@ describe('settleEngineFirst', () => {
   it('moves a row of every other name that stands above the engine without the person\'s mark', () => {
     const entries = seeded(installed(nameResolver('a', '*'), '*'))
     const above = entriesOf(accepted(move(entries, ref(installedId('a'), '*'), 0, { confirmed: true })), 'name-resolution', '*').map(({ enginePlaced: _, ...row }) => row)
-    expect(rowsOf(above, '*')).toEqual(['A:on', 'Chromium:on'])
-    expect(rowsOf(settleEngineFirst(above), '*')).toEqual(['Chromium:on', 'A:on'])
+    expect(rowsOf(above, '*')).toEqual(['A:on', 'Orivon:on'])
+    expect(rowsOf(settleEngineFirst(above), '*')).toEqual(['Orivon:on', 'A:on'])
   })
 })

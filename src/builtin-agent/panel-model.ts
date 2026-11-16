@@ -162,9 +162,14 @@ export interface ShownTask {
   readonly heading: string
   readonly tokens: string
   readonly steps: readonly ShownStep[]
+  /** How many of the first steps no longer hold their words. */
+  readonly compacted: number
   /** Words the person added that no step has read yet. */
   readonly unread: number
 }
+
+/** What the card of a task says when the words of its first `steps` steps are no longer kept. */
+export const compactedWords = (steps: number): string => `The words of ${steps === 1 ? 'the first step' : `the first ${String(steps)} steps`} are not kept, only the calls they made.`
 
 /** The word for how a call stands, on the task card and in the Record. */
 export const CALL_WORDS: Readonly<Record<CallEnd, string>> = { pending: 'running', ok: 'done', error: 'failed', declined: 'declined' }
@@ -210,7 +215,7 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     return { kind: 'model', label: `Step ${String(number)}`, text: step.text, calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
-  return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
+  return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
 }
 
 export type ShownItem =

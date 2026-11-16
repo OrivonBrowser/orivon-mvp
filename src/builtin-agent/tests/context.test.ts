@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '@earendil-works/pi-ai'
 import { MAX_MESSAGE_CHARS } from '../bounds.js'
-import { CLEARED_RESULT, MAX_CONTEXT_BYTES, boundContext } from '../context.js'
+import { CLEARED_RESULT, LOW_WATER, MAX_CONTEXT_BYTES, boundContext } from '../context.js'
 import { MAX_INPUT_MESSAGES, requestBytes, requestFromTranscript } from '../request.js'
 import { MAX_CALLS_PER_STEP, MAX_TASK_STEPS } from '../budget.js'
 import { MAX_RESULT_BYTES, MAX_WRAPPED_BYTES } from '../untrusted.js'
@@ -22,19 +22,25 @@ describe('the transcript of a task, made to fit one request', () => {
     expect(boundContext(messages, 0)).toEqual(messages)
   })
 
-  it('clears the oldest results first, and only as many as the bound needs', () => {
-    const messages = justOver()
-    expect(total(messages)).toBeGreaterThan(MAX_CONTEXT_BYTES)
+  it('clears the oldest results first, down to the low-water mark of the room and not just under the bound, and leaves them cleared as the transcript grows', () => {
+    const steps = (count: number): Message[] => [system(), user('start'), ...Array.from({ length: count }, (_, step) => stepOf(step, 1, MAX_RESULT_BYTES)).flat()]
+    let count = 1
+    while (total(steps(count)) <= MAX_CONTEXT_BYTES) count += 1
+    const messages = steps(count)
     const bound = boundContext(messages, 0)
-    expect(total(bound)).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
+    const never = total([system(), user('start')]) + total(messages.slice(-2))
+    expect(total(bound)).toBeLessThanOrEqual(never + LOW_WATER * (MAX_CONTEXT_BYTES - never))
     expect(bound).toHaveLength(messages.length)
     const results = bound.filter((message) => message.role === 'toolResult')
     const cleared = results.filter(isCleared).length
-    expect(cleared).toBeGreaterThanOrEqual(1)
-    expect(cleared).toBeLessThan(5)
+    expect(cleared).toBeGreaterThan(Math.ceil((total(messages) - MAX_CONTEXT_BYTES) / MAX_RESULT_BYTES))
+    expect(cleared).toBeLessThan(results.length - 1)
     expect(results.slice(0, cleared).every(isCleared)).toBe(true)
     expect(results.slice(cleared).some(isCleared)).toBe(false)
     expect(problemWith(bound)).toBeNull()
+    const grown = boundContext([...messages, ...stepOf(count, 1, MAX_RESULT_BYTES)], 0)
+    expect(total(grown)).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
+    expect(grown.slice(0, bound.length)).toEqual(bound)
   })
 
   it('never clears the results of the newest step, however many it asked for', () => {

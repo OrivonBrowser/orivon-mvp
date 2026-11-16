@@ -69,6 +69,13 @@ describe('the words a task ends with at a limit', () => {
     expect(words).not.toContain('step limit')
   })
 
+  it('read a record whose older steps keep no words as they read the whole one', () => {
+    const whole = Array.from({ length: 30 }, (_, index) => ({ kind: 'model' as const, text: `words ${String(index)}`, calls: [{ id: `a${String(index)}`, name: 'read_page', outcome: 'ok' as const, summary: 'page words' }], tokens: 7 }))
+    const bare = whole.map((step, index) => index < 20 ? { kind: 'model' as const, text: '', calls: step.calls.map((call) => ({ id: '', name: call.name, outcome: call.outcome, summary: '' })), tokens: step.tokens } : step)
+    expect(endWords('step-limit', bare, 210)).toBe(endWords('step-limit', whole, 210))
+    expect(endWords('step-limit', bare, 210)).toContain('Step 30: called read_page.')
+  })
+
   it('say so when nothing was done', () => {
     expect(endWords('token-limit', [], 100_000)).toContain('Nothing was done')
   })

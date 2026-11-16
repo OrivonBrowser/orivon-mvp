@@ -1,6 +1,6 @@
 // The sites this profile has tried to add, each with how the last try ended and how many tries there were, kept beside the registry in the
 // integrations' folder. A site is written down as started before anything is added and rewritten with its outcome after. A site that was
-// added is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as started) is tried at
+// added, or whose integrations the profile already held, is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as started) is tried at
 // the next start, until the third try has been made. The list is the integrations' own owed list (`../integrations/releases-owed.ts`), so a
 // file this build cannot read is kept, never written over, and then answers that no site may be tried.
 import { join } from 'node:path'
@@ -16,11 +16,11 @@ const WORDS: OwedWords = { store: 'preinstalled-sites', what: 'The pre-installed
 /** The tries a site gets in all, the one a crash cut short included. */
 export const MAX_PREINSTALL_TRIES = 3
 
-/** `started` until the try is over; then `installed`, `cancelled` (the install was asked to stop), or `refused-<code>` for the first reason it gave. */
-export type PreinstallOutcome = 'started' | 'installed' | 'cancelled' | `refused-${string}`
+/** `started` until the try is over; then `installed`, `present` (the profile already held every integration the site adds, so nothing was added), `cancelled` (the install was asked to stop), or `refused-<code>` for the first reason it gave. */
+export type PreinstallOutcome = 'started' | 'installed' | 'present' | 'cancelled' | `refused-${string}`
 
 export interface PreinstallRecord {
-  /** Whether the site may be tried now: it was never tried, or its last try did not add it and fewer than `MAX_PREINSTALL_TRIES` were made. False for every site while the file cannot be read. */
+  /** Whether the site may be tried now: it was never tried, or its last try neither added it nor found it held and fewer than `MAX_PREINSTALL_TRIES` were made. False for every site while the file cannot be read. */
   readonly mayTry: (origin: string) => boolean
   /** How the last try of the site ended, or undefined when the file holds none that it reads. */
   readonly outcomeOf: (origin: string) => string | undefined
@@ -61,7 +61,7 @@ export function createPreinstallRecord (options: PreinstallRecordOptions): Prein
   return {
     mayTry: (origin) => {
       const last = lastOf(origin)
-      return last === undefined ? !list.holds(origin) : last.outcome !== 'installed' && last.tries < MAX_PREINSTALL_TRIES
+      return last === undefined ? !list.holds(origin) : last.outcome !== 'installed' && last.outcome !== 'present' && last.tries < MAX_PREINSTALL_TRIES
     },
     outcomeOf: (origin) => lastOf(origin)?.outcome,
     triesOf,

@@ -1,4 +1,4 @@
-// Nothing leaves on a decision made before the name router knew the person's names. A name resolver for `*` (Every other name) is installed and placed above Chromium in a
+// Nothing leaves on a decision made before the name router knew the person's names. A name resolver for `*` (Every other name) is installed and placed above Orivon in a
 // profile, which is then started again with the router's first table held back for a few seconds. In that time requests are made for a host the resolver answers, by the
 // default session, by `net.fetch` and by a utility process (a request with no session, as the verifier host's are), from the moment the browser is ready. The computer's
 // desktop names a manual proxy that logs what it is asked, which is the computer's DNS and proxy in one:
@@ -26,7 +26,7 @@ import { gnomeProxy, launchWithoutDesktop, startLoggingProxy, visitReporting } f
 import { web2ResolverFiles } from '../apps/integrations/web2-resolver/site.mjs'
 import type { NameRouterProbe } from '../../src/main/verifier/name-router-test-seam.js'
 
-const ENGINE = 'Chromium'
+const ENGINE = 'Orivon'
 const RESOLVER = 'Web2 names'
 const HEADING = 'Every other name'
 const HOST = 'www.example-web2.test'
@@ -89,20 +89,20 @@ it.skipIf(process.platform !== 'linux')('holds every session and the requests wi
         env: { ...desktop.env, ORIVON_TEST_NAME_FRONT_LOOPBACK: '1', ORIVON_TEST_NAME_FRONT_LOOPBACK_PORT: new URL(server.url).port }
       }
 
-      // The first run: the resolver is installed and placed above Chromium in the group of every other name, which the profile keeps.
+      // The first run: the resolver is installed and placed above Orivon in the group of every other name, which the profile keeps.
       const first = await launchWithoutDesktop(async () => await launchPhase(rig, base))
       running = first
       await stubNativeDialogs(first)
       const firstChrome = findChrome(first)
       await install(first)
       const listing = await openIntegrations(first, firstChrome, '/type/name-resolution')
-      check('the resolver is listed below Chromium to begin with', await waitFor(async () => JSON.stringify(await namesUnder(listing, HEADING)) === JSON.stringify([ENGINE, RESOLVER]), 30_000))
+      check('the resolver is listed below Orivon to begin with', await waitFor(async () => JSON.stringify(await namesUnder(listing, HEADING)) === JSON.stringify([ENGINE, RESOLVER]), 30_000))
       await rowOf(listing, RESOLVER).locator('.drag-grip').focus()
       await listing.keyboard.press('Alt+ArrowUp')
       const sheet = listing.locator('.engine-sheet')
       await sheet.waitFor({ state: 'visible' })
-      await sheet.getByRole('button', { name: 'Move above Chromium' }).click()
-      check('the resolver is above Chromium once the sheet is confirmed', await waitFor(async () => JSON.stringify(await namesUnder(await openIntegrations(first, firstChrome, '/type/name-resolution'), HEADING)) === JSON.stringify([RESOLVER, ENGINE]), 30_000))
+      await sheet.getByRole('button', { name: 'Move above the built-in engine' }).click()
+      check('the resolver is above Orivon once the sheet is confirmed', await waitFor(async () => JSON.stringify(await namesUnder(await openIntegrations(first, firstChrome, '/type/name-resolution'), HEADING)) === JSON.stringify([RESOLVER, ENGINE]), 30_000))
       const profile = profileOf(first)
       await closeElectronApp(first, APP_CLOSE_RACE_MS, { keepProfile: true })
       running = undefined

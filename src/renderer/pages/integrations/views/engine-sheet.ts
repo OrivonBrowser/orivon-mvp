@@ -46,7 +46,7 @@ export function engineSheet (group: IntegrationGroup, ctx: PageContext): HTMLEle
   const confirm = h('button', {
     className: 'btn primary',
     type: 'button',
-    textContent: 'Move above Chromium',
+    textContent: 'Move above the built-in engine',
     onclick: () => {
       asked = null
       command(ctx, 'move', { id, key, toIndex, confirmed: true }, (reply) => { if (reply.ok) ctx.announce(movedWords(name, toIndex, total)) })
@@ -54,12 +54,12 @@ export function engineSheet (group: IntegrationGroup, ctx: PageContext): HTMLEle
   })
   confirm.dataset['focus'] = `${FOCUS}:confirm`
   cancel.dataset['focus'] = `${FOCUS}:cancel`
-  const title = `Move ${name} above Chromium?`
+  const title = `Move ${name} above the built-in engine?`
   const sheet = h('section', { className: 'sheet engine-sheet', role: 'group' },
     h('h3', { className: 'sheet-title', textContent: title }),
     h('div', { className: 'sheet-body' },
       h('p', { className: 'engine-sheet-words', role: 'alert', textContent: engineMoveWords(name, group.key) }),
-      h('p', { className: 'muted sheet-note', textContent: 'A name it does not answer still goes to Chromium.' })),
+      h('p', { className: 'muted sheet-note', textContent: 'A name it does not answer still goes to the built-in engine.' })),
     h('div', { className: 'btn-row' }, confirm, cancel))
   sheet.setAttribute('aria-label', title)
   sheet.addEventListener('keydown', (event) => {

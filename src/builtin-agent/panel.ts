@@ -3,7 +3,7 @@
 // conversation of its own and reaches nothing else.
 import { MAX_MESSAGE_CHARS } from './bounds.js'
 import { exportWords, parseExportResult } from './export-result.js'
-import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, kib, reduce, restoreQuestion, shownItems, taskControl, usageLine, waiting, workspaceLine } from './panel-model.js'
+import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, kib, reduce, restoreQuestion, shownItems, taskControl, usageLine, waiting, workspaceLine } from './panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from './panel-model.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
 import { recordOf, recordTitle } from './record-model.js'
@@ -87,7 +87,7 @@ function drawTask (task: ShownTask): HTMLElement {
     }
     steps.append(row)
   }
-  item.append(element('span', 'task-heading', task.heading), element('span', 'task-tokens', task.tokens), steps)
+  item.append(element('span', 'task-heading', task.heading), element('span', 'task-tokens', task.tokens), ...(task.compacted === 0 ? [] : [element('span', 'task-kept', compactedWords(task.compacted))]), steps)
   if (task.unread > 0) item.append(element('span', 'task-wait', `${String(task.unread)} of your messages will be read at the next step.`))
   return item
 }

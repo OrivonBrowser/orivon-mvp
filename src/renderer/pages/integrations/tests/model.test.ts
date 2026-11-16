@@ -362,9 +362,9 @@ describe('where a dragged or nudged row lands', () => {
     expect(movesAboveEngine(dns, [row('engine', 'k', 0, { engine: true }), row('d', 'k', 1)], 'engine', 1)).toBe(true)
   })
 
-  it('says in plain words what the integration will answer instead of the internet\'s DNS', () => {
-    expect(engineMoveWords('MINE', '.com')).toBe("MINE will answer names ending .com instead of the internet's DNS.")
-    expect(engineMoveWords('MINE', '*')).toBe("MINE will answer every name no other resolver covers, instead of the internet's DNS.")
+  it('says in plain words what the integration will answer in place of the built-in engine, and how the engine looks names up', () => {
+    expect(engineMoveWords('MINE', '.com')).toBe("MINE will answer names ending .com, in place of the built-in engine, which looks them up on the internet's DNS or lets your proxy or tunnel do it.")
+    expect(engineMoveWords('MINE', '*')).toBe("MINE will answer every name no other resolver covers, in place of the built-in engine, which looks them up on the internet's DNS or lets your proxy or tunnel do it.")
   })
 })
 
