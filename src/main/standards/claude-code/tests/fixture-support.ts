@@ -19,8 +19,8 @@ export interface FixtureRun {
   configure (config: Record<string, unknown>): void
   /** What each start of the fixture recorded of itself, with the system prompt it read from its file. */
   starts (): Array<{ pid: number, args: string[], envNames: string[], cwd: string, configMode: number, instructionsFile: string | null, instructions: string | null, instructionsMode: number | null, bridge: { url: string, authorized: boolean } }>
-  /** Each user turn the fixture read, and whether it began with a slash (what the real program would run as a command). */
-  turns (): Array<{ pid: number, text: string, command: boolean }>
+  /** Each user turn the fixture read, whether it began with a slash (what the real program would run as a command), and the pictures it held (only when it held any). */
+  turns (): Array<{ pid: number, text: string, command: boolean, pictures?: Array<{ mediaType: string, bytes: number }> }>
   /** The id of the process the fixture's `script:hang` left running, if any. */
   grandchild (): number | undefined
   remove (): void
@@ -53,6 +53,9 @@ export function fixtureRun (config: Record<string, unknown> = {}): FixtureRun {
 export const user = (text: string): ModelMessage => ({ role: 'user', parts: [{ type: 'text', text }] })
 export const assistant = (...parts: ModelMessage['parts'][number][]): ModelMessage => ({ role: 'assistant', parts })
 export const toolResult = (toolCallId: string, text: string): ModelMessage => ({ role: 'tool', toolCallId, parts: [{ type: 'text', text }] })
+/** A picture part of `length` bytes, none of them the same as the next. */
+export const picture = (length: number, mediaType = 'image/png'): ModelMessage['parts'][number] => ({ type: 'image', mediaType, data: Uint8Array.from({ length }, (_, at) => at % 251) })
+export const withPictures = (message: ModelMessage, ...pictures: ModelMessage['parts'][number][]): ModelMessage => ({ ...message, parts: [...message.parts, ...pictures] })
 
 export const TIME_TOOL = { name: 'get_time', description: 'Tells the time.', parameters: '{"type":"object","properties":{"query":{"type":"string"}}}' }
 export const request = (input: ModelMessage[], over: Partial<ModelRequest> = {}): ModelRequest => ({ model: 'haiku', instructions: 'Answer briefly.', input, ...over })

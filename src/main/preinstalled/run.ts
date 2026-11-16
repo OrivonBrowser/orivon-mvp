@@ -1,6 +1,6 @@
 // Adds the sites a build lists at the start of a profile, each through the install runner as an install the person pressed Add on, with the
-// files from the build's snapshot. The site is written down before anything is added and again with its outcome. A site that was added is not
-// tried again, so what the person removed is never added back; one that was not added is tried at the next start, until it has had three tries.
+// files from the build's snapshot. The site is written down before anything is added and again with its outcome. A site that was added, or whose
+// integrations the profile already held, is not tried again, so what the person removed is never added back; one that was not added is tried at the next start, until it has had three tries.
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
 import type { ListedSite } from './listed.js'
@@ -61,6 +61,7 @@ async function attempt (deps: PreinstallDeps, listed: ListedSite, origin: string
       noteRefused(origin, 'cancelled', 'the install was stopped before it finished.', tries)
       return 'cancelled'
     }
+    if (result.refusals.length > 0 && result.refusals.every((refusal) => refusal.code === 'already-added')) return 'present'
     const first = result.refusals[0]
     noteRefused(origin, first?.code ?? 'none', result.refusals.map((refusal) => refusal.words).join(' '), tries)
     return `refused-${first?.code ?? 'none'}`

@@ -41,7 +41,7 @@ export type { EntrySection, PageContext, PageView, IndexItem, TypeInfo, TypeView
 /** The types the page lists, in the index's order. A type left out is hidden: its rows are not drawn and its address shows the index. */
 export const TYPES: readonly TypeInfo[] = [
   { type: 'network-node', label: 'Network nodes', blurb: 'Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.' },
-  { type: 'name-resolution', label: 'Name resolution', blurb: 'Name resolvers turn names such as vitalik.eth into the records that say where a site is. The first one that answers is used. Chromium, the built-in engine, resolves through the internet\'s DNS whatever no resolver above it answers.' },
+  { type: 'name-resolution', label: 'Name resolution', blurb: 'Name resolvers turn names such as vitalik.eth into the records that say where a site is. The first one that answers is used. Orivon, the built-in engine, takes whatever no resolver above it answers: it looks the name up on the internet\'s DNS, or, when the site goes through your proxy or a tunnel, lets that proxy or tunnel look it up.' },
   { type: 'web3-score', label: 'Scores', blurb: 'Web3 Score providers judge sites. Their verdicts are the shields you see beside an address.' },
   { type: 'tunnel', label: 'Tunnel', blurb: 'A tunnel carries your traffic. One is used for the whole browser, and a site can have its own.' },
   { type: 'catalogue', label: 'Catalogue', blurb: 'Catalogues suggest sites and apps to open. Every one that is on is read.' },

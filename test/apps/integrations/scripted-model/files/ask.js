@@ -4,6 +4,9 @@ const CODE = 'LLM_0_1'
 const PIXEL = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10])
 const TOOL = { name: 'get_time', description: 'Tells the time.', parameters: '{"type":"object","properties":{},"additionalProperties":false}' }
 
+/** An image part of `input` that names no bytes carries the pixel, since JSON text cannot hold bytes. */
+const withPixels = (messages) => messages.map((message) => ({ ...message, parts: message.parts.map((part) => part.type === 'image' && part.data === undefined ? { ...part, data: PIXEL } : part) }))
+
 window.orivonIntegration.provide('ASK_0_1@scripted-model.eth', {
   chat: async (context, prompt, options = {}) => {
     const seen = { items: [], final: null, error: null }
@@ -18,7 +21,7 @@ window.orivonIntegration.provide('ASK_0_1@scripted-model.eth', {
         ...(options.maxOutputTokens === undefined ? {} : { maxOutputTokens: options.maxOutputTokens }),
         ...(options.conversationId === undefined ? {} : { conversationId: options.conversationId }),
         instructions: 'Answer briefly.',
-        input: options.input === undefined ? [{ role: 'user', parts }] : JSON.parse(options.input)
+        input: options.input === undefined ? [{ role: 'user', parts }] : withPixels(JSON.parse(options.input))
       })
       try {
         let leaving = false

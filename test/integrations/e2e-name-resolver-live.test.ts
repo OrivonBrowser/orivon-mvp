@@ -3,11 +3,11 @@
 // browser on a SOCKS5 tunnel, and the name relay on a manual proxy. Nothing is mapped at launch and no session sends the name direct, so the one proof
 // is the same everywhere: while the resolver answers, every session kind sends the name to the listener that carries it, and neither the computer's
 // proxy, a tunnel's exit nor Chromium's resolver (the net log, and the gateway's DNS-over-HTTPS observer) ever hears of it. Moving the resolver
-// below Chromium (the built-in engine) is Chromium's path from the next load, and moving it back is the resolver's again, with no restart and no
+// below Orivon (the built-in engine) is Chromium's path from the next load, and moving it back is the resolver's again, with no restart and no
 // question; the connections a session kept for the earlier road do not serve the next load. A root-dot spelling of the name is refused by the
 // listener, and the sheet names why instead of a tunnel that is not there. A host under the protocols' own `.orivon` suffix reaches the verifier on
 // each of them. The proxy carries an ordinary site all the while, so a proxy that never saw the name is a proxy that was in use. A last case runs a
-// name no one answers above Chromium, with Chromium on and off.
+// name no one answers above Orivon, with Orivon on and off.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-name-resolver-live.test.ts
 import { createServer as createHttpServer } from 'node:http'
@@ -23,7 +23,7 @@ import type { Socks5Fixture } from '../../src/broker/route/tests/socks5-fixture.
 import { assertNoElectronSurvivors, DEFAULT_ACTION_TIMEOUT_MS, mainOutput } from '../support/launch-electron.mjs'
 import { evaluateRetrying, findChrome, tabViews, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, closeElectronApp, runPhase } from '../support/e2e-helpers.js'
-import { namesUnder, openIntegrations } from '../support/integrations-page-support.js'
+import { namesUnder, openIntegrations, rowWhoseNameIs } from '../support/integrations-page-support.js'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { FIXTURE_NAMESPACE, fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
@@ -43,7 +43,7 @@ const PAGE_TITLE = 'live namespaces fixture'
 const PAGE = { 'index.html': `<!doctype html><meta charset="utf-8"><title>${PAGE_TITLE}</title><body>opened from a resolver installed while the browser ran</body>` }
 const ORDINARY_TITLE = 'ordinary via the computer'
 const OWN = 'Own names'
-const ENGINE = 'Chromium'
+const ENGINE = 'Orivon'
 const HEADING = `Names ending ${FIXTURE_NAMESPACE}`
 const NOTHING_HERE = 'Nothing here'
 /** A title no page of this spec has: a visit that is to fail waits for the sheet that says why. */
@@ -76,13 +76,13 @@ async function pageIdentifier (): Promise<string> {
 
 const group = (page: Page): ReturnType<Page['locator']> => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: HEADING }) })
 
-/** Nudges the resolver's row one place with the keys a person without a mouse uses, answering the sheet a move above Chromium may ask, and waits for the order. */
+/** Nudges the resolver's row one place with the keys a person without a mouse uses, answering the sheet a move above Orivon may ask, and waits for the order. */
 async function moveResolver (app: ElectronApplication, chrome: Page, direction: 'below' | 'above'): Promise<boolean> {
   const page = await openIntegrations(app, chrome, '/type/name-resolution')
   await group(page).locator('.irow', { hasText: OWN }).locator('.drag-grip').focus()
   await page.keyboard.press(direction === 'below' ? 'Alt+ArrowDown' : 'Alt+ArrowUp')
   const sheet = page.locator('.engine-sheet')
-  if (direction === 'above' && await sheet.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await sheet.getByRole('button', { name: 'Move above Chromium' }).click()
+  if (direction === 'above' && await sheet.waitFor({ state: 'visible', timeout: 3_000 }).then(() => true, () => false)) await sheet.getByRole('button', { name: 'Move above the built-in engine' }).click()
   const wanted = direction === 'below' ? [ENGINE, OWN] : [OWN, ENGINE]
   return await waitFor(async () => JSON.stringify(await namesUnder(page, HEADING)) === JSON.stringify(wanted), 30_000)
 }
@@ -251,8 +251,8 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
         check(`the root-dot spelling is refused and the sheet does not blame a tunnel (${JSON.stringify(rootDot)})`, rootDot.result === 'error' && !rootDot.sheet.includes(TUNNEL_WORDS) && (computer.carrier === 'relay' || rootDot.sheet.includes(SPELLING_SENTENCE)))
         check(`and the computer's side never heard of it (${JSON.stringify(behind.heard('fixturens'))})`, behind.heard('fixturens').length === 0)
 
-        // Below Chromium the name is Chromium's: the next load takes the computer's own way, and the connection kept for the resolver's page does not serve it.
-        check('the resolver moves below Chromium on the page, with no question', await moveResolver(app, chrome, 'below'))
+        // Below Orivon the name is Chromium's: the next load takes the computer's own way, and the connection kept for the resolver's page does not serve it.
+        check('the resolver moves below Orivon on the page, with no question', await moveResolver(app, chrome, 'below'))
         if (computer.enginePath !== undefined) {
           const wanted = computer.enginePath(behind)
           check(`every session kind sends the name Chromium's way at once (${wanted})`, await waitForAnswer(app, url, exactly(wanted), 45_000).then(() => true, () => false))
@@ -261,8 +261,8 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
         check(`the next load of the same name is Chromium's and shows no page of the resolver's (${JSON.stringify(below)})`, below.result !== 'page')
         if (askedOnEnginePath) check(`the computer's side was asked for the name now, as for any name Chromium carries (${JSON.stringify(behind.heard('fixturens'))})`, behind.heard('fixturens').length > 0)
 
-        // Above Chromium again, the same session answers from the resolver again.
-        check('the resolver moves above Chromium again', await moveResolver(app, chrome, 'above'))
+        // Above Orivon again, the same session answers from the resolver again.
+        check('the resolver moves above Orivon again', await moveResolver(app, chrome, 'above'))
         const above = await visitFresh(app, chrome, url, PAGE_TITLE)
         check(`the next load opens from the resolver again (${JSON.stringify(above)})`, above.result === 'page')
         check('and the sessions answer as before', await carriedBy(app, computer, await answersFor(app, url, onlyDefault), behind))
@@ -287,8 +287,8 @@ describe.each(COMPUTERS.filter((computer) => computer.applies))('on a computer w
   }, TEST_TIMEOUT_MS)
 })
 
-describe('a name no resolver answers, above Chromium', () => {
-  it('[app:integration-namespace-live] ends in "Nothing here" whether Chromium is on or off, and with Chromium off nothing is looked up', async () => {
+describe('a name no resolver answers, above Orivon', () => {
+  it('[app:integration-namespace-live] ends in "Nothing here" whether Orivon is on or off, and with Orivon off nothing is looked up', async () => {
     await runPhase('name-resolver-live-nothing', async (check) => {
       const rig = await resolverRig()
       let running: ElectronApplication | undefined
@@ -301,19 +301,19 @@ describe('a name no resolver answers, above Chromium', () => {
         const unknown = `unknown.${FIXTURE_NAMESPACE.replace(/^\./, '')}`
         check('the resolver is installed, and no question follows it', (await installResolver(app)) === 'installed')
         const withEngine = await visitFresh(app, chrome, `https://${unknown}/`, NOTHING_HERE)
-        check(`with Chromium on, a name no DNS has and no resolver answers reads "${NOTHING_HERE}", never a tunnel error (${JSON.stringify(withEngine)})`, withEngine.result === 'page')
+        check(`with Orivon on, a name no DNS has and no resolver answers reads "${NOTHING_HERE}", never a tunnel error (${JSON.stringify(withEngine)})`, withEngine.result === 'page')
 
         const page = await openIntegrations(app, chrome, '/type/name-resolution')
-        const engineRow = group(page).locator('.irow', { hasText: ENGINE })
-        check('Chromium\'s switch can be moved once the resolver above it is on', await waitFor(async () => await engineRow.locator('.switch input').isEnabled()))
+        const engineRow = rowWhoseNameIs(page, HEADING, ENGINE)
+        check('Orivon\'s switch can be moved once the resolver above it is on', await waitFor(async () => await engineRow.locator('.switch input').isEnabled()))
         await engineRow.locator('.switch').click()
-        check('Chromium is then off', await waitFor(async () => await engineRow.evaluate((row) => row.classList.contains('off'))))
+        check('Orivon is then off', await waitFor(async () => await engineRow.evaluate((row) => row.classList.contains('off'))))
         const logPath = join(scratch, 'live-nothing.json')
         await startNetLog(app, logPath)
         const withoutEngine = await visitFresh(app, chrome, `https://${unknown}/`, NOTHING_HERE)
         await stopNetLog(app)
         const logged = await readNetLog(logPath, 'unknown.')
-        check(`with Chromium off the same name reads "${NOTHING_HERE}" (${JSON.stringify(withoutEngine)})`, withoutEngine.result === 'page')
+        check(`with Orivon off the same name reads "${NOTHING_HERE}" (${JSON.stringify(withoutEngine)})`, withoutEngine.result === 'page')
         check(`and nothing was looked up for it (${JSON.stringify(logged)})`, logged.requests > 0 && logged.lookups.length === 0)
         check('no native dialog on the way', (await noNativeDialogs(app)).length === 0)
       } finally {
