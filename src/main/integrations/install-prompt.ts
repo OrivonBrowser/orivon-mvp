@@ -40,7 +40,7 @@ export interface PromptItem {
   readonly titles: Readonly<Record<string, string>>
   /** The tests that were run on it before this question, or undefined when none was. */
   readonly conformance: ConformanceReport | undefined
-  /** How well connected the answers of a network node are, by the Web3 Score providers' word on the content it runs from; absent when it was not asked (any other type). */
+  /** The integration level of a network node, by the Web3 Score providers' word on the content it runs from; absent when it was not asked (any other type). */
   readonly connection?: ConnectionRating | 'not rated'
   /** The vetted icon the integration names, as a `data:` URL: drawn beside the name when the question is about this one integration alone. */
   readonly icon?: string
@@ -251,8 +251,8 @@ const connectionFact = (list: readonly PromptItem[]): string | undefined => {
   const rated = list.flatMap((item) => item.connection === undefined ? [] : [{ name: item.name, connection: item.connection }])
   if (rated.length === 0) return undefined
   const only = list.length === 1 ? rated[0] : undefined
-  if (only !== undefined) return `Connection: ${connectionWords(only.connection)}`
-  return `Connection: ${rated.map(({ name, connection }) => `${name} ${connectionWords(connection)}`).join(', ')}`
+  if (only !== undefined) return `Integration: ${connectionWords(only.connection)}`
+  return `Integration: ${rated.map(({ name, connection }) => `${name} ${connectionWords(connection)}`).join(', ')}`
 }
 
 /** The question for `list`, which has to fit (`fits`). With several integrations, each row begins its detail with the name of the one it belongs to. */

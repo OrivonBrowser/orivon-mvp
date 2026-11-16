@@ -68,11 +68,11 @@ describe('who an integration is and how it connects', () => {
   it('names the type and the codes it provides, and draws the connection line from the level', () => {
     const all = seeded(helios)
     const detail = detailOf(all, 'builtin:helios')
-    expect(detail).toMatchObject({ name: 'Helios', builtIn: true, chips: ['Network node', READ], connection: 'Connection L2 · Orivon', removable: false })
+    expect(detail).toMatchObject({ name: 'Helios', builtIn: true, chips: ['Network node', READ], connection: 'Integration L2 · Orivon', removable: false })
     expect(detail.provides).toEqual([{ label: 'Codes', values: [READ] }])
     expect(detail.origin).toBeUndefined()
-    expect(detailOf(all, 'builtin:helios', undefined, {}, { connection: 'not rated', score: undefined }).connection).toBe('Connection not rated')
-    expect(detailOf(all, 'builtin:helios', undefined, {}, { connection: { level: 1, by: 'Attila' }, score: undefined }).connection).toBe('Connection L1 · Attila')
+    expect(detailOf(all, 'builtin:helios', undefined, {}, { connection: 'not rated', score: undefined }).connection).toBe('Integration not rated')
+    expect(detailOf(all, 'builtin:helios', undefined, {}, { connection: { level: 1, by: 'Attila' }, score: undefined }).connection).toBe('Integration L1 · Attila')
   })
 
   it('says where an installed integration came from, and its score when the providers gave one', () => {

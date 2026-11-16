@@ -1179,7 +1179,7 @@ PT-S1-19-1  NAMES_0_1.resolve('vitalik.eth') through the real light client is pr
   Check:     With the light client on and synced, a site that was let look up names is answered the records of vitalik.eth, and the provenance names Helios, says the answer was proven, and gives a block number
   Why here:  The unit tests and the e2e spec answer from fixture names, whose provenance says fixture and unproven; only the real light client against mainnet shows that the node named is the one that answered and that the block is the one it proved
   Setup:     A real build (npm run build) on a machine with internet, the light client switched on in Settings and synced, an ordinary profile, and a local test page served over loopback that calls orivon.use(['NAMES_0_1']) and then handle.resolve('vitalik.eth') and shows the JSON it gets
-  Steps:     1. Open the test page and answer the question (it reads "Look up names such as bisq.eth and what they point to", with "Connection L2 · Orivon") with Allow on this site. 2. Read the JSON the page shows. 3. Switch the light client off in Settings, reload the page and call resolve again. 4. Read the main log for a line saying a node could not answer
+  Steps:     1. Open the test page and answer the question (it reads "Look up names such as bisq.eth and what they point to", with "Integration L2 · Orivon") with Allow on this site. 2. Read the JSON the page shows. 3. Switch the light client off in Settings, reload the page and call resolve again. 4. Read the main log for a line saying a node could not answer
   Expected:  Step 2: ownerDefault holds a type and a value written as an address (ipfs://, ipns:// or bzz://), records lists any text records the name has, and provenance reads { by: "Helios", proven: true, block: N } with N close to the current mainnet block. Step 3: the call rejects with unavailable and the page learns no reason. The log has no line about asking the next Ethereum node in step 2
   Failure:   proven false or by "fixture" means a fixture resolver answered in a real build; a missing block means the record lost it between the host and main; records that include an entry of type contenthash or link mean the host's filter changed; a value that is not an address means the pointer was not written; a reason in the rejection of step 3 means the router's wording was bypassed
   Evidence:  The JSON of step 2, a screenshot of the question, and the main log lines mentioning Ethereum
@@ -1375,8 +1375,8 @@ PT-S2-07a-1  Helios's detail page reads right while syncing, after sync, and wit
   Why here:  the specs pin the words for a given health; only the real light client shows how long each state lasts, whether the page keeps up with it, and whether the connection line is still on screen when the rating comes back late
   Setup:     the ordinary build with ORIVON_ETH_LIGHT_CLIENT=on, a profile that has never run the light client; the Integrations page open on the entry for the Ethereum light client
   Steps:     1. Open orivon://integrations, choose Network nodes and open the Ethereum light client. Read Health at once. 2. Wait until the client has synced and read it again, and the connection line. 3. Turn the switch in Health off and read the page. 4. Turn it on again. 5. Open the page in a private window and read the Private windows part
-  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the connection line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
-  Failure:   the page keeps saying starting after the client is ready, the connection line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
+  Expected:  step 1 says it is starting and the switch is on; step 2 says Working, and the integration line names a level and who rated it (or says not rated); step 3 says Off, the line about what it provides stays, Restart is gone; step 4 goes back through starting to Working; step 5 says Orivon runs it there too and offers no switch
+  Failure:   the page keeps saying starting after the client is ready, the integration line is blank or shows an old level, Restart stays after the switch is off, or a private window offers the switch
   Evidence:  a screenshot of the page in each state
   Status:    open
 ```
@@ -1462,27 +1462,27 @@ PT-S2-08a-2  A profile that held its own provider keeps it, alone, after the upd
   Status:    open
 ```
 
-### S2-08b Connection levels from the score provider's connection subject; 'not rated' otherwise
+### S2-08b Integration levels from the score provider's integration subject; 'not rated' otherwise
 
 ```
-PT-S2-08b-1  A real provider's connection rating shows, named, for an installed integration, and goes when the provider is turned off
+PT-S2-08b-1  A real provider's integration rating shows, named, for an installed integration, and goes when the provider is turned off
   Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
-  Check:     an integration installed from a real Web3site reads "Connection L1 · <provider>" in the code-grant prompt of a site that asks for the integration's code, and "Connection not rated" once that provider is off
-  Why here:  the unit and end-to-end tests serve the provider from this machine; whether a provider on a public host, with its connection bucket filed under the identifier the install pinned, is found by a real install is only seen on the network
-  Setup:     the branch's build; a Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1; that provider installed and on, the official one on after it
-  Steps:     1. Install the integration from its Web3site. 2. Open a site that asks for the integration's code and read the connection line in the code-grant prompt. 3. Turn the provider off and ask again. 4. Read the Ethereum light client's line in the same kind of prompt.
-  Expected:  step 2 reads "Connection L1 · " and the provider's name; step 3 reads "Connection not rated"; step 4 reads "Connection L2 · Orivon"
+  Check:     an integration installed from a real Web3site reads "Integration L1 · <provider>" in the code-grant prompt of a site that asks for the integration's code, and "Integration not rated" once that provider is off
+  Why here:  the unit and end-to-end tests serve the provider from this machine; whether a provider on a public host, with its integration bucket filed under the identifier the install pinned, is found by a real install is only seen on the network
+  Setup:     the branch's build; a Web3 Score provider on a public https host whose integration bucket rates the bundle hash of a real Web3site's integration at Level 1; that provider installed and on, the official one on after it
+  Steps:     1. Install the integration from its Web3site. 2. Open a site that asks for the integration's code and read the integration line in the code-grant prompt. 3. Turn the provider off and ask again. 4. Read the Ethereum light client's line in the same kind of prompt.
+  Expected:  step 2 reads "Integration L1 · " and the provider's name; step 3 reads "Integration not rated"; step 4 reads "Integration L2 · Orivon"
   Failure:   a level shown that no provider published, the integration's own wording of a level, a level that stays after the provider is off, or a built-in's line changed by the provider
-  Evidence:  a screenshot of the prompt for steps 2 to 4, and the Network list of the report page after step 2 (one description file and one connection bucket per provider on)
+  Evidence:  a screenshot of the prompt for steps 2 to 4, and the Network list of the report page after step 2 (one description file and one integration bucket per provider on)
   Status:    open
 
-PT-S2-08b-2  The official provider publishes no connection subject: a third-party integration reads "not rated", and nothing breaks
+PT-S2-08b-2  The official provider has no verdict on a third-party integration: it reads "not rated", and nothing breaks
   Added:     2026-10-28, S2-08b, branch wip/int-S2-08b
-  Check:     with only the official provider on, an installed third-party integration reads "Connection not rated", and the request for its connection bucket that the provider does not have is no error
-  Why here:  the official provider is read from IPFS through an ENS name; whether its missing connection folder answers quickly as "no rating" rather than hanging the prompt is only seen with the real name
+  Check:     with only the official provider on, an installed third-party integration reads "Integration not rated", and the request for its integration bucket that the provider does not have is no error
+  Why here:  the official provider is read from IPFS through an ENS name; whether its missing integration bucket answers quickly as "no rating" rather than hanging the prompt is only seen with the real name
   Setup:     the branch's build on a profile that never chose a provider; an integration installed from a real Web3site
-  Steps:     1. Open a site that asks for the integration's code. 2. Read the connection line in the code-grant prompt. 3. Read the Network list of the report page.
-  Expected:  the line reads "Connection not rated" within a few seconds of the page drawing; the Network list shows the description file and one connection bucket asked of the official provider, and no error
+  Steps:     1. Open a site that asks for the integration's code. 2. Read the integration line in the code-grant prompt. 3. Read the Network list of the report page.
+  Expected:  the line reads "Integration not rated" within a few seconds of the page drawing; the Network list shows the description file and one integration bucket asked of the official provider, and no error
   Failure:   the prompt waits on the lookup, a level appears with no provider behind it, or the missing bucket is reported as a provider that did not answer
   Evidence:  a screenshot of the line, and the Network list
   Status:    open
@@ -2044,7 +2044,7 @@ PT-S4-08a-1  A real third-party Ethereum node: it passes the offline tests, answ
   Why here:  The fixture answers from a static map. Only a real endpoint shows the codes a real node reports for a wide range of logs and for text that is no address, and whether the page's own fetch is routed as the install expects
   Setup:     A site at a name of its own that offers test/apps/integrations/eth-node-page/ reading a public Ethereum JSON-RPC endpoint in place of its static map; the person's Web3 Score providers off
   Steps:     1. Add the node from the site and read the question. 2. Add it. 3. In Settings > Integrations move it above the browser's own Ethereum node. 4. Open a site that reads a balance
-  Expected:  The question says 'Checked: 2 tests passed' and 'Connection: Not rated'. The detail page shows no 'Verified implementation' chip. The balance the site reads is the endpoint's
+  Expected:  The question says 'Checked: 2 tests passed' and 'Integration: Not rated'. The detail page shows no 'Verified implementation' chip. The balance the site reads is the endpoint's
   Failure:   A refusal with a count such as '1 of 2 failed': the endpoint reports another code for a range that is too wide, and the page must map it. A chip shown for refusals alone: the predicate lost its 'answered' count
   Evidence:  The question's facts, the detail page, and the balance the site shows
   Status:    open
@@ -2079,9 +2079,9 @@ PT-S4-08a-3  A node page that never provides its code, or hangs a call: the inst
 ````
 PT-S4-08a-4  A node whose content a Web3 Score provider rated: the question shows that level and who gave it
   Added:     2026-10-29, S4-08a, branch wip/int-S4-08a
-  Check:     With a Web3 Score provider on that files a connection evaluation under the hash of the node's bundle, the question for the node says 'Connection: L<n> by <provider>', and the row of the added node shows the same level in the Integrations page
+  Check:     With a Web3 Score provider on that files an integration evaluation under the hash of the node's bundle, the question for the node says 'Integration: L<n> by <provider>', and the row of the added node shows the same level in the Integrations page
   Why here:  The unit tests hand the runner a rating. Only a real provider, asked over the network while the files are fetched, shows whether the three-second wait is enough and whether the level comes back for the hash the files are pinned under
-  Setup:     A score provider whose connection bucket holds an entry for the sha256 hash of test/apps/integrations/eth-node-page/ as published, switched on in Settings; the eth-node-page site
+  Setup:     A score provider whose integration bucket holds an entry for the sha256 hash of test/apps/integrations/eth-node-page/ as published, switched on in Settings; the eth-node-page site
   Steps:     1. Add the node and read the question's facts. 2. Add it and open its row in the Integrations page
   Expected:  The fact reads the provider's level and name in the question, and the row reads the same level. With the provider off, both read 'Not rated'
   Failure:   'Not rated' with the provider on: the ask is made under another identifier than the one the provider files the content under, or the wait is shorter than the provider's answer
@@ -2577,7 +2577,7 @@ PT-S5-09a-1  A real mempool.space read through Nym with 'Use tunnel to run netwo
   Why here:  The unit tests drive the route over a loopback SOCKS5 fixture and a self-signed certificate; only the real mempool.space certificate chain, the real mixnet exit and the real latency of a TLS handshake over Nym show whether the read finishes inside the function's deadline and which address the explorer logs
   Setup:     The ordinary build, Nym enabled with Send all of Orivon's traffic through the default tunnel and Use tunnel to run network nodes (such as IPFS and Swarm) on, a profile with a site allowed BTC_NET_0_1_READONLY (a page that calls getBlockHeight and getUTXOs for a known address), and a way to learn the address a server sees (an address-echo service reached with the same tunnel for comparison)
   Steps:     1. Open the site and call getBlockHeight; time it. 2. Call getUTXOs for an address with coins. 3. Read the address an echo service sees from the tunnel and compare with this computer's. 4. Turn off 'Use tunnel to run network nodes' and call getBlockHeight again. 5. Stop Nym and call getBlockHeight with the setting on
-  Expected:  Steps 1 and 2 answer inside the deadline (10 s and 20 s) with the real height and coins. In step 3 the exit differs from this computer's address, and the explorer-side log, if there is one, shows the exit. In step 4 the read still answers, now from this computer's address (the row says Connection L1 either way). In step 5 the call is unavailable and nothing reaches mempool.space from this computer
+  Expected:  Steps 1 and 2 answer inside the deadline (10 s and 20 s) with the real height and coins. In step 3 the exit differs from this computer's address, and the explorer-side log, if there is one, shows the exit. In step 4 the read still answers, now from this computer's address (the row says Integration L1 either way). In step 5 the call is unavailable and nothing reaches mempool.space from this computer
   Failure:   A read that takes longer than its deadline through Nym: the node needs a longer deadline for the first connection. A read in step 5 that succeeds: the node fell back to a direct socket. This computer's address seen in step 3: the node left around the tunnel
   Evidence:  The timings of steps 1 and 2, the two addresses of step 3, and the result of steps 4 and 5
   Status:    open
@@ -2603,7 +2603,7 @@ PT-S5-09b-1  Chainlink price through a synced Helios matches a public quote with
   Why here:  The unit tests and the spec read a fixture endpoint that answers the two feeds from a table; only a synced light client proves a read of the real proxies (the pinned addresses, the real heartbeat and decimals), and only a public quote says the number is right
   Setup:     The ordinary build with Settings > Web3 > light client on and Synced, a site allowed ETH_PRICE_0_1 and BTC_PRICE_0_1 (a page that calls price('USD') on both), and an exchange's or an aggregator's page for the two pairs open beside it
   Steps:     1. Call price('USD') on both handles and read the quotes at the same minute. 2. Compare each price with its quote. 3. Compare `at` with the clock. 4. Open the site's Uses page and read which source answered
-  Expected:  Both calls answer inside the 15 s deadline with a decimal string, `sources` 1 and an `at` no more than two hours old (usually minutes). Each price is within 1% of its quote. The Uses page names Chainlink prices, 'through your Ethereum node', at the level of the light client (Connection L2 · Orivon)
+  Expected:  Both calls answer inside the 15 s deadline with a decimal string, `sources` 1 and an `at` no more than two hours old (usually minutes). Each price is within 1% of its quote. The Uses page names Chainlink prices, 'through your Ethereum node', at the level of the light client (Integration L2 · Orivon)
   Failure:   A price off by more than 1%: a wrong proxy address or decimals. An `unavailable` while the light client is synced: the nested read is refused (the principal or the group) or the answer is older than the limit. A different level on the Uses page: the level does not follow the answering node
   Evidence:  The two answers, the two quotes with their times, and a screenshot of the Uses page
   Status:    open
@@ -4123,18 +4123,18 @@ PT-FX-26-3  The rebuilt node still adds, pins and reads back after a restart on 
   Status:    open
 ````
 
-### FX-29 Every question that draws a connection line waits for the providers' rating first
+### FX-29 Every question that draws an integration line waits for the providers' rating first
 
 ````
 PT-FX-29-1  The first visit's question for a code the site declares reads a provider's connection rating, named, on the first draw
   Added:     2026-10-28, FX-29, branch wip/int-FX-29
-  Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Connection L1 · <provider>" the first time it opens, not "Connection not rated" until a later one
+  Check:     When a site declares a code that an installed integration answers, the first visit's question draws the row's line as "Integration L1 · <provider>" the first time it opens, not "Integration not rated" until a later one
   Why here:  The unit tests give the question a rating that arrives when asked; whether a provider on a public host answers inside the wait the question allows (1.5 seconds), with the question in a real tab, is only seen on the network
-  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose connection bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
+  Setup:     The branch's build on a fresh profile. A Web3 Score provider on a public https host whose integration bucket rates the bundle hash of a real Web3site's integration at Level 1, installed and on. That integration installed from its Web3site. A test page whose manifest declares, in `standards`, the code the integration answers
   Steps:     1. Open the test page for the first time. 2. Read the row the question draws for that code
-  Expected:  Step 2 reads "Answered by <the integration> (<where>) · Connection L1 · <provider>"
-  Failure:   Step 2 reads "Connection not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
-  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one connection bucket per provider on)
+  Expected:  Step 2 reads "Answered by <the integration> (<where>) · Integration L1 · <provider>"
+  Failure:   Step 2 reads "Integration not rated" while a second opening of the page reads a level: the question was drawn before the providers were asked
+  Evidence:  A screenshot of the question, and the Network list of the report page after step 2 (one integration bucket per provider on)
   Status:    open
 ````
 

@@ -67,7 +67,7 @@ it('[app:eth-price-0-1-reads-chainlink] the price of ether is the dollars of the
   await panel.waitForSelector('.q:not(.arming)')
   const rows = await readRows(panel)
   expect(rows.map((row) => row.tag)).toEqual([ETH_PRICE])
-  expect(rows[0]?.detail).toContain('Answered by Chainlink prices (through your Ethereum node) · Connection L2 · Orivon')
+  expect(rows[0]?.detail).toContain('Answered by Chainlink prices (through your Ethereum node) · Integration L2 · Orivon')
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [{ code: ETH_PRICE }] })

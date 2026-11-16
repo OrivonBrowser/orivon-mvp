@@ -1,7 +1,7 @@
 // What the page of one integration is sent: who it is, what it provides and whether its tests passed at install, how it is
 // doing, what it was granted, what it uses from the browser and who answers each of those for it, the sites that use it, its
 // update and its answer to 'Allow in private windows'. Pure over the registry's rows and the record of its grants; the
-// browser's facts (code titles, connection levels, score, sites' code grants, health) are handed in.
+// browser's facts (code titles, integration levels, score, sites' code grants, health) are handed in.
 import type { Principal } from '../../broker/policy/principal.js'
 import { satisfiesCode } from '../../broker/policy/standard-code.js'
 import type { Integration, IntegrationType, StandardCode } from '../../contracts/index.js'

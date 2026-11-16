@@ -87,14 +87,14 @@ describe('what the question says about a node\'s connection', () => {
     const runner = createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, connectionOf: async (identity) => { asked.push(identity); return ATTILA } })
     const result = await runner.install({ hintedUrl: ORIGIN })
     expect(asked).toEqual([{ kind: 'pinned', bundleHash: result.outcome === 'installed' ? result.bundleHash : '', declarationId: 'a' }])
-    expect(made.asked[0]?.facts).toContain('Connection: L2 by Attila')
+    expect(made.asked[0]?.facts).toContain('Integration: L2 by Attila')
   })
 
   it('says Not rated when nobody rated the content, when the answer fails, and when this build cannot ask', async () => {
     for (const connectionOf of [async () => 'not rated' as const, async () => { throw new Error('offline') }, undefined]) {
       const made = rig({ site: { integrations: [node('a')], files } })
       await createInstallRunner({ ...made.deps, nodes: fakeNodes(made).nodes, ...(connectionOf === undefined ? {} : { connectionOf }) }).install({ hintedUrl: ORIGIN })
-      expect(made.asked[0]?.facts).toContain('Connection: Not rated')
+      expect(made.asked[0]?.facts).toContain('Integration: Not rated')
     }
   })
 
@@ -104,7 +104,7 @@ describe('what the question says about a node\'s connection', () => {
     const asked: IntegrationIdentity[] = []
     await createInstallRunner({ ...made.deps, connectionOf: async (identity) => { asked.push(identity); return ATTILA } }).install({ hintedUrl: ORIGIN })
     expect(asked).toEqual([])
-    expect(made.asked[0]?.facts?.some((fact) => fact.startsWith('Connection'))).toBe(false)
+    expect(made.asked[0]?.facts?.some((fact) => fact.startsWith('Integration'))).toBe(false)
   })
 })
 

@@ -1,5 +1,5 @@
 // What an integration's own page reads of the running browser, put together from the parts that know it: the standards (a
-// code's title, the connection levels), the broker (the codes the sites hold), the Web3 Score of the offering site and the
+// code's title, the integration levels), the broker (the codes the sites hold), the Web3 Score of the offering site and the
 // built-in nodes that can be restarted.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { SofteningLookup } from '../consent/score-softening.js'

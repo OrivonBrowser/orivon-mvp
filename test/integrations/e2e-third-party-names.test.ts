@@ -129,8 +129,8 @@ it('[app:integration-name-resolver-loads-site][app:integration-name-resolver-ans
       await namesQuestion.waitForSelector('.q:not(.arming)')
       // The question lists both resolvers with the endings each serves, so the person is never told that one answers when the other will.
       const [namesRow] = await readRows(namesQuestion)
-      const ensLine = "Answered by Orivon's ENS resolver (this computer) for .eth · Connection "
-      const fixtureLine = 'Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Connection '
+      const ensLine = "Answered by Orivon's ENS resolver (this computer) for .eth · Integration "
+      const fixtureLine = 'Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Integration '
       const lines = namesRow?.detail.split('\n') ?? []
       const answerers = lines.slice(0, 2)
       check(`the question names Orivon's ENS resolver for .eth and the installed resolver for .fixturens, one line each (${JSON.stringify(lines)})`, answerers.some((line) => line.startsWith(ensLine)) && answerers.some((line) => line.startsWith(fixtureLine)))

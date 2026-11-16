@@ -298,7 +298,7 @@ know a type never asks for it, so a provider may add types without breaking an o
 
 A provider may publish operation, connection and integration subjects now; this build of Orivon reads `website`
 buckets, for each integration, built in or installed, `integration` buckets ([How Orivon uses an answer](#how-orivon-uses-an-answer),
-[Connection levels](#connection-levels)), and
+[Integration levels](#integration-levels)), and
 for the contract a confirmation concerns `operation` buckets and the `functions` of their evaluations ([Operation scores](#operation-scores)). It reads a
 website's operations and connections from inside its evaluation, and no other operation bucket and no `connection` bucket. It also reads each chosen
 provider's `P/marks.json` ([below](#pmarksjson)) and draws the verdicts that provider gave with it, keeping an
@@ -744,7 +744,7 @@ What follows bounds this build of Orivon, not the standard.
   when the evaluation names one; the warnings of every provider are kept, each named, and the lowest Security level, as for a
   site; with `web3.scoreMix` off only the first provider is asked. A built-in is judged like any other integration and is not
   rated by Orivon for its mark: with no provider's verdict it has none. The level the code-grant prompt shows for an installed
-  integration ([Connection levels](#connection-levels)) and the cap it puts on a page a source loaded read this same verdict.
+  integration ([Integration levels](#integration-levels)) and the cap it puts on a page a source loaded read this same verdict.
 - **Rows and pages wear the verdict.** Every row of Integrations in Settings, built-in or installed, and the page of one
   integration, wears the graded mark of the level the first provider that judged it gave (Web3, Web2.5 or Web2), in that
   provider's own look of it once its `marks.json` is read, with the chip of the mark the evaluation names beside it and the red
@@ -924,15 +924,15 @@ or "Operation not rated", the Web3 Score of the contract the operation calls.
   confirmation is shown. Never the account, and not what the operation does: the explanation of a function rides in the file of the contract's bucket, so the function is picked in the browser and no provider learns which one is called. A bucket names which contracts may be in view, and a provider
   that knows few contracts can guess which one it means.
 
-## Connection levels
+## Integration levels
 
-What follows bounds this build of Orivon, not the standard. A connection level says how well connected an integration is: the
-code-grant prompt shows it as "Connection L1 · Attila", or as "Connection not rated", and so do the first visit's rows for the codes a
+What follows bounds this build of Orivon, not the standard. An integration level says how an integration is rated, 1 to 4: the
+code-grant prompt shows it as "Integration L1 · Attila", or as "Integration not rated", and so do the first visit's rows for the codes a
 site declares and the question that gives back an archive's code grants. The first visit's rows and the archive question ask the
 providers first, so the line they draw is a settled level; the question a running page raises with `orivon.use` starts the ask and
 never waits for it, because the time that question takes to open would tell the page whether a third-party integration provides its
-code, so it draws the level as it stands and the next question draws one that settled meanwhile. A network node's install prompt shows it as "Connection: L1 by Attila" or "Connection: Not rated", and the page of an
-integration that provides codes as "Connection L1 · Attila" or "Connection not rated".
+code, so it draws the level as it stands and the next question draws one that settled meanwhile. A network node's install prompt shows it as "Integration: L1 by Attila" or "Integration: Not rated", and the page of an
+integration that provides codes as "Integration L1 · Attila" or "Integration not rated".
 
 - **What Orivon ships keeps Orivon's own level**, named "Orivon": the Ethereum light client, the IPFS node and the Swarm node, set
   after reading what each connects to. A provider is asked whether it judged them as integrations, which is the mark and the
@@ -942,10 +942,10 @@ integration that provides codes as "Connection L1 · Attila" or "Connection not 
   Integrations page and the cap on a page ask under: a provider of a standard is judged as a source or a name resolver is, and no
   integration is asked for under another subject. The level shown is the first provider in the person's order that rated it,
   named; with `web3.scoreMix` off only the first provider is asked. No rating, no provider on, an integration that has no
-  identifier, and a provider that has not been reached yet all read "Connection not rated". A provider that rated it and then
+  identifier, and a provider that has not been reached yet all read "Integration not rated". A provider that rated it and then
   cannot be asked keeps its rating for as long as the client keeps its last answers (the most recent 2048 integrations).
 - **Never the integration's word.** The level comes from the provider's file and the person's install record. The integration's
-  declaration, manifest and answers are not read for it, so an integration cannot rate its own connection.
+  declaration, manifest and answers are not read for it, so an integration cannot rate its own level.
 - **On the integration scale**: 1 to 4, as [Scales](#scales) gives it, judged as a website is: the same maximum for every
   integration, so a page that rests on an installed integration shows Level 4 when a provider judged it Level 4. A provider that
   publishes no `integration` subject leaves every third-party integration "not rated", and a page that rests on one is held at Level 2.

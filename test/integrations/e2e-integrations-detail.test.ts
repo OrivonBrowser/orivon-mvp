@@ -106,7 +106,7 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(await texts(page, '#section-about p')).toEqual(['Reaches a network for your sites.'])
     expect(await texts(page, '#section-provides .provided')).toEqual([`Codes${CODE}`])
     expect(await page.locator('#section-provides .verification').textContent()).toBe('Verified implementation · 12 tests passed at install')
-    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection not rated')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration not rated')
     expect(await page.locator('.health-words').textContent()).toBe('Working')
     expect(await page.locator('#section-updates p').textContent()).toMatch(/^Version [0-9a-f]{8} · added \d{1,2} \w{3} \d{4}$/)
     expect(await texts(page, '#section-used-by p')).toEqual(['No site uses it yet.'])
@@ -300,7 +300,7 @@ it('gives a built-in the same page with its switch and no Remove, the sites that
     expect(await page.locator('h2.type-title').textContent()).toBe('Helios')
     expect(await page.locator('.entry-origin').textContent()).toBe('Built in')
     expect(await texts(page, '.entry-chips .badge')).toEqual(['Network node', READ, 'ETH_NET_0_1'])
-    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L2 · Orivon')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration L2 · Orivon')
     expect(await page.locator('#section-provides .verification').count()).toBe(0)
     expect(await page.locator('#section-grants').count()).toBe(0)
     expect(await page.locator('#section-updates p').textContent()).toBe('Ships with Orivon')
@@ -332,7 +332,7 @@ it('reads the built-in Bitcoin node\'s page with the level Orivon gives it', asy
   try {
     const page = await openEntry(app, chrome, 'builtin:esplora')
     expect(await page.locator('h2.type-title').textContent()).toBe('mempool.space (Bitcoin)')
-    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration L1 · Orivon')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)
@@ -344,7 +344,7 @@ it('reads the built-in THORChain node\'s page with the level Orivon gives it', a
   try {
     const page = await openEntry(app, chrome, 'builtin:thornode')
     expect(await page.locator('h2.type-title').textContent()).toBe('THORNode (Nine Realms, Liquify)')
-    expect(await page.locator('#section-provides .connection').textContent()).toBe('Connection L1 · Orivon')
+    expect(await page.locator('#section-provides .connection').textContent()).toBe('Integration L1 · Orivon')
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

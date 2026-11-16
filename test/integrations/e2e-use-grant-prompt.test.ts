@@ -73,7 +73,7 @@ it('[app:use-asks-before-answering] the first orivon.use opens a question in the
   // A code nothing answers shows the same kind of row, and says so to the person; the page is told nothing of it.
   expect(rows[0]?.detail?.startsWith(`${NO_PROVIDER}\nWhat it learns: `)).toBe(true)
   expect(rows[1]?.detail?.startsWith(NO_PROVIDER)).toBe(true)
-  expect(rows[2]?.detail).toMatch(/^Answered by Your Web3 Score provider \(the Web3 Score providers you have on\) · Connection /)
+  expect(rows[2]?.detail).toMatch(/^Answered by Your Web3 Score provider \(the Web3 Score providers you have on\) · Integration /)
   for (const row of rows) expect(row.risk).toMatch(/^(Low|Medium|High|Severe)$/)
   expect(rows.every((row) => row.detail?.includes('\nWhat it learns: '))).toBe(true)
 

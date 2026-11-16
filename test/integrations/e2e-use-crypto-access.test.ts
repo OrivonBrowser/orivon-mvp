@@ -52,7 +52,7 @@ it('[app:crypto-access-code-answers] asks before saying anything, then answers t
   const rows = await readRows(panel)
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ words: 'See which cryptocurrencies your browser supports', tag: 'CRYPTO_ACCESS_0_1', risk: 'Low', on: true })
-  expect(rows[0]?.detail).toBe('Answered by Your browser (this computer) · Connection not rated\nWhat it learns: nothing: the browser answers')
+  expect(rows[0]?.detail).toBe('Answered by Your browser (this computer) · Integration not rated\nWhat it learns: nothing: the browser answers')
   await answerQuestion(app, 'Allow on this site')
 
   expect(await asked.outcome).toMatchObject({ handles: [{ code: 'CRYPTO_ACCESS_0_1', functions: ['supported'] }] })

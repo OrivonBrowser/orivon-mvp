@@ -68,7 +68,7 @@ it('[app:names-code-resolves] asks before answering, then answers the records of
   const rows = await readRows(panel)
   expect(rows).toHaveLength(1)
   expect(rows[0]).toMatchObject({ words: 'Look up names such as bisq.eth and what they point to', tag: 'NAMES_0_1', risk: 'Low', on: true })
-  expect(rows[0]?.detail).toBe("Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon\nA name's ending picks who answers it, and a name system added later answers its own endings.\nWhat it learns: the names the site asks about")
+  expect(rows[0]?.detail).toBe("Answered by Orivon's ENS resolver (this computer) for .eth · Integration L2 · Orivon\nA name's ending picks who answers it, and a name system added later answers its own endings.\nWhat it learns: the names the site asks about")
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.outcome).toMatchObject({ handles: [{ code: 'NAMES_0_1', functions: ['resolve'] }] })
 

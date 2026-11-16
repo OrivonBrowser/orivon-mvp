@@ -151,7 +151,7 @@ const RISK_ROWS: QuestionSpec = {
   badge: { level: 4, by: 'Attila' },
   message: 'bisq.eth wants to use things from your browser',
   choices: [
-    { id: 'read', icon: 'fs', message: 'Read your Ethereum balances and contract state', tag: 'ETH_NET_0_1_READONLY', detail: 'Answered by Helios (on this computer) \u00b7 Connection L2 \u00b7 Orivon', risk: 'low', on: true },
+    { id: 'read', icon: 'fs', message: 'Read your Ethereum balances and contract state', tag: 'ETH_NET_0_1_READONLY', detail: 'Answered by Helios (on this computer) \u00b7 Integration L2 \u00b7 Orivon', risk: 'low', on: true },
     { id: 'send', icon: 'fs', message: 'Send transactions you have signed', risk: 'high' },
     { id: 'wipe', icon: 'fs', message: 'Erase everything this site keeps', risk: 'severe' }
   ],
