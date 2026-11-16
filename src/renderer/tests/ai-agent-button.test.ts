@@ -71,11 +71,13 @@ describe('the AI agent button', () => {
     expect(button['title']).toBe('AI agent')
   })
 
-  it('is disabled, with a reason, in a window narrower than a panel needs', () => {
-    const { module, ctx, button } = setup(700)
-    module.render?.(state({ open: true }), ctx)
-    expect(button['disabled']).toBe(true)
-    expect(button['title']).toBe('Widen the window to use the AI agent')
-    expect((button['attributes'] as Map<string, string>).get('aria-pressed')).toBe('false')
+  it('goes in a window narrower than a panel needs, so the address field keeps the room, and is back once the window is wide enough', () => {
+    const narrow = setup(700)
+    narrow.module.render?.(state({ open: true }), narrow.ctx)
+    expect(narrow.button['hidden']).toBe(true)
+    expect((narrow.button['attributes'] as Map<string, string>).get('aria-pressed')).toBe('false')
+    const wide = setup(760)
+    wide.module.render?.(state({ open: false }), wide.ctx)
+    expect(wide.button['hidden']).toBe(false)
   })
 })
