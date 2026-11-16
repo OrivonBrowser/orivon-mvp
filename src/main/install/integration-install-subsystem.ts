@@ -17,6 +17,9 @@ import { createProtocolReplace } from '../integrations/protocol-replace.js'
 import { agentsOn, setAgentsOn } from '../integrations/agent-switch.js'
 import { isTurnedOff } from '../integrations/turned-off.js'
 import { createIntegrationInstall } from '../integrations/integration-install.js'
+import { createTurns } from '../integrations/turns.js'
+import { listedSites } from '../preinstalled/listed.js'
+import { startPreinstalls } from '../preinstalled/start.js'
 import { schemeConformance } from '../integrations/scheme-conformance.js'
 import { createPublisherReader } from '../integrations/publisher-reader.js'
 import { createReleasesOwed } from '../integrations/releases-owed.js'
@@ -113,8 +116,11 @@ export const integrationInstallSubsystem: Subsystem = {
       owed: createReleasesOwed({ userData: ctx.privateSession ? undefined : ctx.app.getPath('userData') })
     } satisfies Parameters<typeof createIntegrationInstall>[0]
     const widgets = createWidgetAdder({ loader, integrations, ask: askCaller, now: () => Date.now() })
+    // Shared with the first-start pre-install, so it never overlaps an install or a removal.
+    const turns = createTurns()
     const install = createIntegrationInstall({
       ...installDeps,
+      turns,
       widgets,
       updateExtras: {
         hosts: { sleep: async (principal) => { await ctx.integrationHost?.sleep(principal) }, end: async (principal) => { await ctx.integrationHost?.end(principal) } },
@@ -153,5 +159,7 @@ export const integrationInstallSubsystem: Subsystem = {
     }
     installIntegrationInstallTestHook(install)
     installIntegrationHostSeam(installDeps, ctx.integrationHost, standards)
+    // Adds the sites the build lists, once each, in the background: the start does not wait for them.
+    startPreinstalls({ install: installDeps, turns, userData: ctx.app.getPath('userData'), privateSession: ctx.privateSession, sites: listedSites() }).catch((error: unknown) => { console.error('[preinstalled] the sites this browser carries were not added:', error) })
   }
 }

@@ -405,6 +405,35 @@ the run, or still syncing answers nothing and the Uses lines of the rows that us
 reading only informs: a facilitator whose row is on is still asked, because a payment on the other coin does not
 need that node.
 
+### Pre-installed sites
+
+A build can carry the files of a site, the ids of the integrations it adds from them, the bundle hash the files must have and the publisher
+the build read for the site (`src/main/preinstalled/sites.ts`; the files are in `resources/preinstalled-sites/`). Which sites a build carries is
+a decision of the build. Nothing about a row says it came from here.
+
+- **At the first start of a profile** the browser runs the install's own runner for each listed site, in the
+  person's normal profile only. The runner reads the manifest and fetches the files from the snapshot through the loader's own path, so the
+  files are verified against the root the plan read, and every check of an install still runs: the integration's tests, the refusals, an id
+  or a namespace already held, the size limits. The question is answered as drawn, as pressing Add to browser answers it, and the grant records
+  the publisher the build read. It adds with no sheet and no tab.
+- **The profile writes each try down first** (`integrations/preinstalled-sites.json`, an entry `<origin> <outcome> <tries>`) and writes how it
+  ended after. A site whose outcome is `installed` is never tried again, so a row the person removed is not added back by a later start. Any
+  other outcome, a refusal, a cancel or a try a crash left as `started`, is tried again at the next start, up to three tries in all; after the
+  third the site is left. A record that cannot be read tries no site, and the file is kept as it is.
+- **A try that does not add the site is reported.** Its files not matching the list, a refusal of the install, a row of the same id already
+  there, a cancel and an error are each noted through diagnostics with the site, the reason and the number of the try, so `orivon://report`
+  names it; the third try's note says the site will not be tried again, and so does the note of a site whose three tries were all cut
+  short. Nothing is shown over a tab.
+- **The row is an ordinary added copy.** It has the origin, bundle hash, declaration snapshot, grants and publisher baseline a network add of
+  the same files writes, and is judged under the same identity, `integration:<bundle hash>#<id>`. It follows the site's name to new
+  versions as any added copy does, one update question for the site. Remove removes it and it stays removed; "Add from a site..." adds it back
+  from the network. No serving, trust, Settings or update code names these rows.
+- **What a first start leaves out.** It makes no offer to replace a provider of a code the person already has, does not turn on the AI
+  agents switch, adds none of the extensions a site carries, and runs no update. The first copy holds no content root in its pin, since it
+  came from the build and not from a name; an update compares declarations and does not read it.
+- **No request can ask for it.** The snapshot and the answer as drawn are given to the runner when the pre-install builds it, and are never a
+  field of an install request: a page, an IPC message, the dev route and the install test hook cannot take that path.
+
 ## Install checks
 
 Adding an integration from a site starts with a plan. The plan reads the site's declarations through the

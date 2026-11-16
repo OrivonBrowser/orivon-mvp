@@ -8,19 +8,25 @@ import type { Plugin } from 'vite'
 import type { EmbeddedBundle } from '../src/main/shipped-bundle/assemble.js'
 import { integrationIdOf } from '../src/trust/integration-subject.js'
 
-export interface EmbedBundleOptions {
+/** What `embedPayload` needs of anything it carries: the carrying file, and what the build writes beside the browser for it. */
+export interface EmbedPayloadOptions<T> {
   /** The plugin's name, for the build's messages. */
   readonly name: string
-  /** The name the carrying file holds in place of the bundle; it must appear in the file exactly once. */
+  /** The name the carrying file holds in place of the payload; it must appear in the file exactly once. */
   readonly placeholder: string
   /** The carrying file, relative to `root`. */
   readonly file: string
-  /** The sources the bundle is made from, relative to `root`, watched so a change rebuilds it. */
+  /** The sources the payload is made from, relative to `root`, watched so a change rebuilds it. */
   readonly sources: readonly string[]
+  /** Makes the payload, which becomes JSON text in the carrying file. */
+  readonly make: (root: string) => Promise<T>
+  /** The files the build writes into the main build's output beside the code, by name, for what `make` returned. */
+  readonly emit: (payload: T) => readonly { readonly fileName: string, readonly source: string }[]
+}
+
+export interface EmbedBundleOptions extends Pick<EmbedPayloadOptions<EmbeddedBundle>, 'name' | 'placeholder' | 'file' | 'sources' | 'make'> {
   /** The id the integration's declaration has inside the bundle: with the bundle's hash it names the integration to a provider. */
   readonly declarationId: string
-  /** Makes the bundle, which becomes JSON text in the carrying file. */
-  readonly make: (root: string) => Promise<EmbeddedBundle>
 }
 
 /** Where the build writes what a provider needs to name a shipped integration, relative to the main build's output. */
@@ -37,21 +43,34 @@ export interface ShippedIntegrationRecord {
 }
 
 /** The record of one shipped bundle, or throws when its hash and declaration id name no integration. */
-export function shippedRecord (name: string, declarationId: string, bundle: EmbeddedBundle): ShippedIntegrationRecord {
+export function shippedRecord (name: string, declarationId: string, bundle: Pick<EmbeddedBundle, 'origin' | 'bundleHash'>): ShippedIntegrationRecord {
   const id = integrationIdOf({ kind: 'pinned', bundleHash: bundle.bundleHash, declarationId })
   if (id === undefined) throw new Error(`${name}: the bundle hash ${bundle.bundleHash} and the declaration id ${declarationId} name no integration`)
   return { name, id, declarationId, origin: bundle.origin, bundleHash: bundle.bundleHash }
 }
 
+/** `embedPayload` for a shipped integration's bundle: the record beside the build says the id a provider is asked about it under. */
 export function embedBundle (root: string, { name, placeholder, file, sources, declarationId, make }: EmbedBundleOptions): Plugin {
+  return embedPayload(root, {
+    name,
+    placeholder,
+    file,
+    sources,
+    make,
+    emit: (bundle) => [{ fileName: `${SHIPPED_INTEGRATIONS_DIR}/${name}.json`, source: `${JSON.stringify(shippedRecord(name, declarationId, bundle), null, 2)}\n` }]
+  })
+}
+
+/** Puts what `make` returns, as JSON text, in the one file that carries it, and fails the build rather than ship the placeholder or a browser that never saw the file. */
+export function embedPayload<T> (root: string, { name, placeholder, file, sources, make, emit }: EmbedPayloadOptions<T>): Plugin {
   const carrying = normalizePath(resolve(root, file))
-  let bundle: Promise<EmbeddedBundle> | undefined
+  let payload: Promise<T> | undefined
   let embedded = false
   return {
     name: `orivon:${name}`,
     enforce: 'post',
     buildStart () {
-      bundle = undefined
+      payload = undefined
       embedded = false
       for (const source of sources) this.addWatchFile(resolve(root, source))
     },
@@ -59,8 +78,8 @@ export function embedBundle (root: string, { name, placeholder, file, sources, d
       if (normalizePath(id.split('?')[0] ?? id) !== carrying) return null
       const uses = source.split(placeholder).length - 1
       if (uses !== 1) throw new Error(`${carrying} must name ${placeholder} exactly once, not ${String(uses)} times`)
-      bundle ??= make(root)
-      const text = JSON.stringify(JSON.stringify(await bundle))
+      payload ??= make(root)
+      const text = JSON.stringify(JSON.stringify(await payload))
       embedded = true
       return { code: source.replace(placeholder, () => text), map: null }
     },
@@ -68,9 +87,8 @@ export function embedBundle (root: string, { name, placeholder, file, sources, d
       const chunks = Object.values(output).filter((each) => each.type === 'chunk')
       if (chunks.some((chunk) => chunk.code.includes(placeholder))) throw new Error(`${placeholder} is left in the build`)
       if (!embedded && chunks.some((chunk) => chunk.isEntry && chunk.name === 'index')) throw new Error(`the browser was built without the files of ${name}: ${carrying} was never transformed`)
-      if (embedded && bundle !== undefined) {
-        const record = shippedRecord(name, declarationId, await bundle)
-        this.emitFile({ type: 'asset', fileName: `${SHIPPED_INTEGRATIONS_DIR}/${name}.json`, source: `${JSON.stringify(record, null, 2)}\n` })
+      if (embedded && payload !== undefined) {
+        for (const { fileName, source } of emit(await payload)) this.emitFile({ type: 'asset', fileName, source })
       }
     }
   }

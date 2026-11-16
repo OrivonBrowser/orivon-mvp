@@ -12,6 +12,7 @@ import type { IntegrationUpdates, UpdateExtras } from './integration-updates.js'
 import { releaseIfLast, releaseWithoutTurn, removeIntegration } from './remove-integration.js'
 import type { Release, RemoveDeps, RemoveResult } from './remove-integration.js'
 import { createTurns } from './turns.js'
+import type { Turns } from './turns.js'
 
 export interface IntegrationInstall extends InstallEntryPoints {
   /** Reads what a site offers, checks it, asks the person once, and adds what they agreed to. */
@@ -69,8 +70,8 @@ function withCarried (base: IntegrationUpdates, deps: InstallRunDeps, extras: Up
   }
 }
 
-export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras }): IntegrationInstall {
-  const turns = createTurns()
+export function createIntegrationInstall (deps: InstallRunDeps & Pick<RemoveDeps, 'endHost' | 'refuseStarts' | 'allowStarts' | 'forgetKept' | 'owed'> & Pick<InstallEntryDeps, 'widgets'> & { readonly updateExtras?: UpdateExtras, readonly turns?: Turns }): IntegrationInstall {
+  const turns = deps.turns ?? createTurns()
   const extras = deps.updateExtras
   const removing = extras === undefined ? deps : { ...deps, updateKept: extras.kept }
   // `stillOwed` is read when the turn comes: an install that held it may have taken the site off the list, and what the person just added is not released.

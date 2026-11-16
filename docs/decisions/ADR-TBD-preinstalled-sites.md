@@ -1,0 +1,60 @@
+# ADR-TBD: A build may carry the files of a site and add its integrations at a profile's first start, as an added copy
+
+- **Status:** proposed
+- **Date:** 2026-11-16
+- **Type:** architecture
+- **Decided by:** owner for the rule that built-in means only pre-installed, so that behaviour never changes between a built-in and an added copy; AI recommendation for the shape
+- **Builds on:** [ADR-TBD](ADR-TBD-integration-grant-and-per-profile-registry.md) (the registry, the grant and the one bundle pinned for each offering site), [ADR-TBD](ADR-TBD-integration-updates-and-publisher-change.md) (an added copy follows the site's name)
+
+## Decision
+
+The browser can carry a pinned snapshot of a site's files, and the ids of the integrations to add from it. At the first start of a profile it
+runs the install's own runner for each listed site, with three things changed: the manifest and the files come from the
+snapshot and not the network, the question is answered as pressing Add to browser answers it, and the publisher recorded is the one the build
+read. Every other check of an install still runs. The profile writes each site down before adding it, with how the try ended and how many tries
+there were. A site that was added is never tried again, so a removal stays removed; any other outcome (a refusal, a cancel, a try a crash left as
+started) is tried at the next start, up to three tries in all, and then it stops. After the first start the row is an ordinary added copy: it follows the site's name, is judged under the identity of the
+same files added over the network, and Remove removes it for good until "Add from a site..." adds it back. A build that lists no site embeds
+nothing and starts as before.
+
+## Context
+
+An integration that should be present in a fresh browser, such as a name resolver for a namespace most people never add by hand, has no good
+way in today. A built-in is a row the browser registers at every start and that cannot be removed. An install over the network at first start
+needs the network and a name's record, and adds whatever the site serves at that moment.
+
+## Alternatives considered
+
+- **A built-in shipped as the web3:// integration is.** It would carry a second implementation in the browser's own code that drifts from the
+  site's, and its pinned parts would move only with a browser release. Rejected because the behaviour of a built-in would differ from the
+  copy a person adds, which the owner's rule rules out.
+- **An install over the network at the first start, with no snapshot.** Rejected because the first start would need the network and the name's
+  record, and would add bytes the build did not vouch for.
+- **A re-seed at every start, as built-ins are, with a marker once removed.** Rejected because the removal would need a tombstone that
+  serving, trust and Settings would have to know about, which makes a pre-installed row a special row.
+
+## Reasoning
+
+A snapshot the build hashes and embeds is the bytes the build vouches for, works offline at the first start, and goes through the loader's own
+fetch, verification and pin, so the row is the row a network add writes with no special case left in serving, trust, Settings or updates.
+Answering the question as drawn, and recording the publisher the build read, is what adding from the site would have recorded, without a sheet
+the person did not ask for.
+
+## Consequences
+
+- A listed site is a statement by the build: its files, its bundle hash and its publisher. The build fails when the files do not hash to the
+  hash listed or a listed id is not declared in the manifest, and the browser checks the same again before it adds.
+- The first start adds with a few things left out that a person's install has: no offer to replace a provider of a code already held, no turn-on
+  of the AI agents switch, none of the extensions a site carries, and no update run. The first copy's pin holds no content root.
+- A try that does not add the site is reported through diagnostics, not shown, and the site is tried again at the next start, so one failure
+  under start load, on a disk write or at a shutdown does not leave it out of the profile for good. The report of the third try says it will not be
+  tried again; the person adds the site from its address after that. A record this build cannot read tries no site.
+- The path is reachable only from the subsystem that starts the browser: the install request has no field that selects it, and a unit test
+  fails when a file of the request path names it.
+- A test build adds no site unless a spec hands it a list through a variable that exists only in that build.
+
+## Reversibility
+
+- **Cost to reverse:** cheap for the mechanism with an empty list; a listed site's row stays in the profiles that added it.
+- **What would make us revisit:** a pre-installed integration that needs a thing the first start leaves out (a replace offer, an extension),
+  or a profile type whose first start has no storage to record the site in.
