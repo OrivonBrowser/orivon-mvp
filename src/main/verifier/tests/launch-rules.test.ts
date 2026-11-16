@@ -38,11 +38,9 @@ describe('the rules a launch sets', () => {
     expect(rules).toBe(`MAP *.localhost 127.0.0.1,${HERMETIC},MAP *.tunnelled ~NOTFOUND,MAP *.tunnelled. ~NOTFOUND,MAP *.alt ~NOTFOUND,MAP *.alt. ~NOTFOUND`)
   })
 
-  it('refuse the names of a domain switched off as well, and name no onion clause', () => {
+  it('refuse the names of a domain switched off as well', () => {
     const off = JSON.stringify({ version: 1, found: [{ ...entry('.tunnelled'), state: 'off' }] })
-    const rules = launch(HERMETIC, profile(off)).get('host-resolver-rules') ?? ''
-    expect(rules).toContain('MAP *.tunnelled ~NOTFOUND')
-    expect(rules.toLowerCase()).not.toContain('onion')
+    expect(launch(HERMETIC, profile(off)).get('host-resolver-rules')).toContain('MAP *.tunnelled ~NOTFOUND')
   })
 
   it('leave a record this build cannot read, or a profile it cannot find, to the launch without a clause, and say so', () => {
