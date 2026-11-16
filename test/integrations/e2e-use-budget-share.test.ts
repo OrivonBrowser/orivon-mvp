@@ -55,8 +55,8 @@ it('[app:use-budget-integration-share-per-site] a site that has spent half of an
   expect((await run.state()).asked, 'the meter was asked for four answers and for none after the day was spent').toEqual(['spend', 'spend', 'spend', 'spend'])
 
   const page = await openIntegrations(run.app, run.chrome, entryPath('https://meters.eth#relay'))
-  await page.waitForSelector('#section-budgets li.budget')
-  expect(await page.locator('#section-budgets li.budget .budget-use').textContent(), 'the integration\'s page shows its total').toBe('240,000 of 200,000 tokens used today')
-  expect(await page.locator('#section-budgets').textContent(), 'and names no site that spent it').not.toMatch(/share-(first|second|third)|127\.0\.0\.1/)
+  await page.waitForSelector('#section-uses li.budget')
+  expect(await page.locator('#section-uses li.budget .budget-use').textContent(), 'the integration\'s page shows its total').toBe('240,000 of 200,000 tokens used today')
+  expect(await page.locator('#section-uses').textContent(), 'and names no site that spent it').not.toMatch(/share-(first|second|third)|127\.0\.0\.1/)
   for (const who of [first, second, third]) expect(unhandled(who.view)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

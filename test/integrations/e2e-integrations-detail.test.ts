@@ -123,13 +123,15 @@ it('shows who an installed integration is, what it earned at install, what it ma
     expect(grantsOf(app).grants.find((item) => item.id === 'network-node')?.on).toBe(true)
 
     // What it uses: answered by the first provider the person ordered, a code nobody answers said so.
-    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · First node`, `Bitcoin network | BTC_NET_0_1_READONLY · No provider yet`])
+    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · First node`, `Bitcoin network (read) | BTC_NET_0_1_READONLY · No provider yet`])
     // The one code with a choice to make is under 'Chosen for this integration', with Change; the one nobody answers is not.
     expect(await texts(page, '#section-chosen .chosen-row .row-message')).toEqual(['Ethereum network: Browser default (First node)'])
     expect(await page.locator(CHANGE).textContent()).toBe('Change')
     expect(await page.locator('#section-uses .link-button').count()).toBe(0)
-    // The group it cannot do without is labelled Required; the second code is the one marked Optional.
-    expect(await texts(page, '#section-uses .grant-state')).toEqual(['Required', 'Optional'])
+    // The group it cannot do without is labelled Required, with no switch; the second code's group is a switch that is off and wears the Optional chip.
+    expect(await texts(page, '#section-uses .grant-state')).toEqual(['Required'])
+    expect(await texts(page, '#section-uses .use-optional')).toEqual(['Optional'])
+    expect(await page.locator('#section-uses .switch').count()).toBe(1)
 
     const callerBefore = await answering(app, DESK_PRINCIPAL)
     expect(callerBefore).toHaveLength(2)
@@ -180,7 +182,7 @@ it('says on the row in the list what the page of the integration says it uses: t
 
     // The page of the integration reads the same facts.
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · First node`, 'Bitcoin network | BTC_NET_0_1_READONLY · No provider yet'])
+    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · First node`, 'Bitcoin network (read) | BTC_NET_0_1_READONLY · No provider yet'])
     expect(await texts(page, '#section-chosen .uses-warn')).toEqual(["Spare node is chosen for ETH_NET_0_1_READONLY but is not answering. The browser's order answers it instead."])
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
@@ -201,7 +203,7 @@ it('counts a node that is on as an answer only while it works: Helios, off in Se
     expect(await waitFor(async () => (await uses())[0] === 'Uses ETH_NET_0_1_READONLY: nothing answers it, BTC_NET_0_1_READONLY when there is one')).toBe(true)
     expect(await warned()).toEqual(['ETH_NET_0_1_READONLY: nothing answers it'])
     const page = await openEntry(app, chrome, DESK_ID)
-    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · No provider yet`, 'Bitcoin network | BTC_NET_0_1_READONLY · No provider yet'])
+    expect(await useLines(page)).toEqual([`Ethereum network (read) | ${READ} · No provider yet`, 'Bitcoin network (read) | BTC_NET_0_1_READONLY · No provider yet'])
     // A node that works answers again, and the line is grey.
     await openIntegrations(app, chrome, '/type/network-node')
     expect(await request(list, { type: 'setState', id: 'builtin:first-node', key: READ, state: 'on' })).toEqual({ ok: true })

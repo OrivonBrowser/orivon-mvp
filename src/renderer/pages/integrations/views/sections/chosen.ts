@@ -30,12 +30,12 @@ function chooser (id: string, use: DetailUse, ctx: PageContext): HTMLElement {
 
 function row (id: string, use: DetailUse, ctx: PageContext, canChange: boolean): HTMLElement {
   const key = keyOf(id, use)
-  const open = canChange && isChoosing(key)
+  const open = canChange && use.changeable && isChoosing(key)
   const li = chosenRow({
     id: use.code,
     label: use.title,
     value: chosenValue(use),
-    ...(canChange
+    ...(canChange && use.changeable
       ? {
           change: {
             words: open ? 'Done' : CHANGE_LABEL,
@@ -57,9 +57,10 @@ export const chosenSection: EntrySection = {
   title: chosenHeading('integration'),
   order: 52,
   render: (_rows, ctx, entry) => {
-    const changeable = entry.uses.filter((use) => use.changeable)
-    if (changeable.length === 0) return null
+    // A choice is listed when it can be changed or when the row chosen stopped answering, which the row says under itself.
+    const listed = entry.uses.filter((use) => use.changeable || use.notAnswering !== undefined)
+    if (listed.length === 0) return null
     const canChange = entry.turnedOffByOrivon === undefined
-    return frame('chosen', chosenHeading('integration'), h('ul', { className: 'row-list' }, ...changeable.map((use) => row(entry.id, use, ctx, canChange))))
+    return frame('chosen', chosenHeading('integration'), h('ul', { className: 'row-list' }, ...listed.map((use) => row(entry.id, use, ctx, canChange))))
   }
 }
