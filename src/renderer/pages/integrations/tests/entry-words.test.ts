@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { dayWords, defaultChoice, heldBackWords, notAnsweringLine, scoreWords, shortHash, sinceWords, updateWords, useLine } from '../entry-words.js'
+import { answererWords, chosenValue, dayWords, defaultChoice, heldBackWords, notAnsweringLine, scoreWords, shortHash, sinceWords, updateWords } from '../entry-words.js'
 import type { DetailUse } from '../types.js'
 
 const NOON = new Date(2026, 9, 21, 12, 0).getTime()
 
-const use = (extra: Partial<DetailUse> = {}): DetailUse => ({ code: 'ETH_NET_0_1_READONLY', words: 'Ethereum network (read)', optional: false, options: [], changeable: false, ...extra })
+const use = (extra: Partial<DetailUse> = {}): DetailUse => ({ code: 'ETH_NET_0_1_READONLY', title: 'Ethereum network', icon: 'code-network', words: 'Ethereum network (read)', optional: false, options: [], changeable: false, ...extra })
 
 describe('the words around the detail of an integration', () => {
   it('says since the clock time for today and the day too for an earlier one', () => {
@@ -32,10 +32,17 @@ describe('the words around the detail of an integration', () => {
 
   it('words the score, who answers a code, and the first choice of the list', () => {
     expect(scoreWords({ level: 3, by: 'Attila' })).toBe("Site's Web3 Score L3 · Attila")
-    expect(useLine(use({ answeredBy: 'Helios' }))).toBe('Ethereum network (read) · answered by Helios')
-    expect(useLine(use())).toBe('Ethereum network (read) · no provider yet')
-    expect(useLine(use({ byBrowser: true }))).toBe('Ethereum network (read) · answered by Orivon')
+    expect(answererWords(use({ answeredBy: 'Helios' }))).toBe('Helios')
+    expect(answererWords(use())).toBe('No provider yet')
+    expect(answererWords(use({ byBrowser: true }))).toBe('Orivon')
     expect(defaultChoice(use({ browserDefault: 'Helios' }))).toBe('Browser default (Helios)')
     expect(defaultChoice(use())).toBe('Browser default')
+  })
+
+  it('says who answers a code for this integration alone: the row chosen for it, or the browser default', () => {
+    const options = [{ id: 'first', name: 'First node' }, { id: 'spare', name: 'Spare node' }]
+    expect(chosenValue(use({ options, browserDefault: 'First node' }))).toBe('Browser default (First node)')
+    expect(chosenValue(use({ options, browserDefault: 'First node', chosen: 'spare' }))).toBe('Spare node')
+    expect(chosenValue(use({ options: [], chosen: 'gone', notAnswering: 'Gone node' }))).toBe('Gone node')
   })
 })

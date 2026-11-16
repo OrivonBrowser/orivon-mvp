@@ -66,7 +66,7 @@ for (const scheme of SCHEMES) {
         check('its health is Working', await page.locator('.health-words').textContent() === 'Working', String(await page.locator('.health-words').textContent()))
         // The back link pushes the page down, so the first row of "Uses from your browser" would stand under the window's foot: the column is scrolled just far enough to bring that row's first line in whole, and not so far that the page heading leaves the pane.
         const scrolled = await page.locator('.content').evaluate((column) => {
-          const line = document.querySelector('#section-uses .entry-use-head')
+          const line = document.querySelector('#section-uses .use-row')
           if (line === null) return null
           column.scrollBy(0, Math.max(0, Math.ceil(line.getBoundingClientRect().bottom - (window.innerHeight - 12))))
           return { lineBottom: line.getBoundingClientRect().bottom, windowBottom: window.innerHeight, headTop: document.querySelector('.integrations-head h2')?.getBoundingClientRect().top ?? 0, columnTop: column.getBoundingClientRect().top }
@@ -79,13 +79,13 @@ for (const scheme of SCHEMES) {
         })
         await page.locator('.content').evaluate((column) => { column.scrollTo(0, column.scrollHeight) })
         check('the content column scrolled and the document did not', await page.evaluate(() => (document.scrollingElement?.scrollTop ?? 0) === 0 && (document.querySelector('.content')?.scrollTop ?? 0) > 0))
-        const groups = await page.locator('#section-uses .entry-group').evaluateAll((items) => items.map((item) => {
-          const input = item.querySelector<HTMLInputElement>('.switch input')
-          return { words: item.querySelector('.entry-group-words > span')?.textContent, risk: item.querySelector('.risk-chip')?.textContent, control: input === null ? item.querySelector('.badge')?.textContent : input.checked ? 'on' : 'off' }
+        const groups = await page.locator('#section-uses .use-row').evaluateAll((items) => items.map((item) => {
+          const toggle = item.querySelector('.switch')
+          return { words: item.querySelector('.use-words')?.textContent, what: item.getAttribute('title'), risk: item.querySelector('.risk-chip')?.textContent ?? null, control: toggle === null ? item.querySelector('.grant-state')?.textContent : toggle.getAttribute('aria-checked') === 'true' ? 'on' : 'off' }
         }))
-        check('each group of each code is a line under its use: the Ethereum group is labelled Required with no switch and the Bitcoin group is a switch that is off', JSON.stringify(groups) === JSON.stringify([
-          { words: 'Read the Ethereum blockchain: balances, transactions and contract data', risk: 'Low', control: 'Required' },
-          { words: 'Read your Bitcoin balances and history', risk: 'Low', control: 'off' }
+        check('each group of each code is a row as the site-info popup draws a site\'s: the Ethereum group is labelled Required with no switch and the Bitcoin group is a switch that is off, and a low group wears no risk chip', JSON.stringify(groups) === JSON.stringify([
+          { words: 'Ethereum network (read)', what: 'Read the Ethereum blockchain: balances, transactions and contract data', risk: null, control: 'Required' },
+          { words: 'Bitcoin network (read)', what: 'Read your Bitcoin balances and history', risk: null, control: 'off' }
         ]), JSON.stringify(groups))
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-entry-lower-${scheme}`, {

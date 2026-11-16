@@ -1,12 +1,11 @@
 import type { BringsRow, CodeUseRow, ExclusiveRow } from '../../main/permissions/site-uses.js'
 import type { SiteInfo } from '../../main/permissions/site-info.js'
-import { grantIcon } from '../grant-icons.js'
 import { h } from '../pages/shared/dom.js'
 import { budgetItem, budgetText } from '../pages/shared/budget-row.js'
 import { backIcon } from './icons.js'
-import { createSwitch } from './switch.js'
+import { CHANGE_LABEL, chosenRow, createSwitch, useRow } from '../pages/shared/grant-rows.js'
 import { renderWalletSection } from './wallet-view.js'
-import { accountSwitchLabel, accountWords, ADD_LABEL, addLabel, BRINGS_HEADING, budgetKeyOf, budgetShown, CHANGE_LABEL, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONCE_BUDGET_WORDS, ONLY_THIS_TIME, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
+import { accountSwitchLabel, accountWords, ADD_LABEL, addLabel, BRINGS_HEADING, budgetKeyOf, budgetShown, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONCE_BUDGET_WORDS, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
 
 // The Uses page of the site-info popup: a switch for each group of a standard code the site holds, under a metered group the
 // day's use against its daily limit with a box to change it, and below them what the browser chose for the site that is not a
@@ -68,50 +67,36 @@ function renderBudget (row: CodeUseRow, onBudget: UsesPageCallbacks['onBudget'],
 }
 
 function renderUseRow (row: CodeUseRow, index: number, callbacks: Pick<UsesPageCallbacks, 'onToggle' | 'onBudget'>, state: BudgetState | undefined): HTMLElement {
-  const li = document.createElement('li')
-  li.className = row.on ? 'row use-row' : 'row use-row off'
-  li.dataset['code'] = row.code
-  li.dataset['group'] = row.group
-  if (row.detail !== undefined) li.title = row.detail
-
-  const text = document.createElement('span')
-  text.className = 'use-text'
-  const head = document.createElement('span')
-  head.className = 'use-head'
-  const words = span('use-words', row.words)
-  words.id = `use-words-${String(index)}`
-  head.append(words)
-  if (row.duration === 'this-time') head.append(span('use-once', ONLY_THIS_TIME))
-  const meta = document.createElement('span')
-  meta.className = 'use-meta'
-  meta.append(span('use-tag', row.tag), ' · ', span('use-provider', row.provider))
-  text.append(head, meta)
-
   const toggle = createSwitch(row.on, false, (next) => { callbacks.onToggle(row, next) })
   toggle.dataset['focusKey'] = rowKey(row)
   toggle.setAttribute('aria-label', switchLabel(row))
-  li.append(grantIcon(row.icon), text, toggle)
-  const budget = renderBudget(row, callbacks.onBudget, state)
-  if (budget !== null) li.append(budget)
-  return li
+  return useRow({
+    code: row.code,
+    group: row.group,
+    icon: row.icon,
+    words: row.words,
+    wordsId: `use-words-${String(index)}`,
+    ...(row.detail === undefined ? {} : { detail: row.detail }),
+    tag: row.tag,
+    provider: row.provider,
+    on: row.on,
+    once: row.duration === 'this-time',
+    risk: row.risk
+  }, toggle, renderBudget(row, callbacks.onBudget, state))
 }
 
 function renderChosenRow (row: ExclusiveRow, onChange: UsesPageCallbacks['onChange']): HTMLElement {
-  const li = document.createElement('li')
-  li.className = 'row chosen-row'
-  li.dataset['chosen'] = row.id
-  const text = document.createElement('span')
-  text.className = 'row-message'
-  text.append(span('chosen-label', `${row.label}: `), span('chosen-value', row.value))
-  const change = document.createElement('button')
-  change.type = 'button'
-  change.className = 'link-button'
-  change.dataset['focusKey'] = `chosen:${row.id}`
-  change.textContent = CHANGE_LABEL
-  change.setAttribute('aria-label', `${CHANGE_LABEL} ${row.label.toLowerCase()}`)
-  change.addEventListener('click', () => { onChange(row.page) })
-  li.append(text, change)
-  return li
+  return chosenRow({
+    id: row.id,
+    label: row.label,
+    value: row.value,
+    change: {
+      words: CHANGE_LABEL,
+      label: `${CHANGE_LABEL} ${row.label.toLowerCase()}`,
+      onPress: () => { onChange(row.page) },
+      mark: (link) => { link.dataset['focusKey'] = `chosen:${row.id}` }
+    }
+  })
 }
 
 function renderBringsRow (row: BringsRow, callbacks: Pick<UsesPageCallbacks, 'onAdd' | 'onAccountOff'>): HTMLElement {

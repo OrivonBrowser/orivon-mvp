@@ -52,17 +52,17 @@ for (const scheme of SCHEMES) {
       await runPhase('visual state of the groups of the codes an integration uses', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
         const page = await openIntegrations(app, chrome, entryPath(`${SITE}#desk`))
-        await page.waitForSelector('#section-uses .entry-group')
-        const groups = await page.locator('#section-uses .entry-group').evaluateAll((items) => items.map((item) => {
-          const input = item.querySelector<HTMLInputElement>('.switch input')
-          return [item.querySelector('.entry-group-words > span')?.textContent, item.querySelector('.risk-chip')?.textContent, input === null ? item.querySelector('.badge')?.textContent : input.checked ? 'on' : 'off']
+        await page.waitForSelector('#section-uses .use-row')
+        const groups = await page.locator('#section-uses .use-row').evaluateAll((items) => items.map((item) => {
+          const toggle = item.querySelector('.switch')
+          return [item.getAttribute('title'), item.querySelector('.risk-chip')?.textContent ?? null, toggle === null ? item.querySelector('.grant-state')?.textContent : toggle.getAttribute('aria-checked') === 'true' ? 'on' : 'off']
         }))
-        check('Ethereum has both its groups switched on, Bitcoin its read group on and its broadcast group off, and the code that reaches the keys has three groups that are Off labels', JSON.stringify(groups) === JSON.stringify([
-          ['Read the Ethereum blockchain: balances, transactions and contract data', 'Low', 'on'],
-          ['Send transactions you have signed to the Ethereum network', 'Medium', 'on'],
-          ['Read your Bitcoin balances and history', 'Low', 'on'],
-          ['Send Bitcoin transactions you have signed', 'Medium', 'off'],
-          ['See your Ethereum address', 'Low', 'Off'],
+        check('Ethereum has both its groups switched on, Bitcoin its read group on and its broadcast group off, and the code that reaches the keys has three groups that are Off labels; only a high group wears a risk chip', JSON.stringify(groups) === JSON.stringify([
+          ['Read the Ethereum blockchain: balances, transactions and contract data', null, 'on'],
+          ['Send transactions you have signed to the Ethereum network', null, 'on'],
+          ['Read your Bitcoin balances and history', null, 'on'],
+          ['Send Bitcoin transactions you have signed', null, 'off'],
+          ['See your Ethereum address', null, 'Off'],
           ['Ask you to sign Ethereum messages and transactions', 'High', 'Off'],
           ['Ask you to confirm a series of Ethereum transactions once, which your browser then signs and sends one after another', 'High', 'Off']
         ]), JSON.stringify(groups))

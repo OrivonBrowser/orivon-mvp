@@ -3,6 +3,7 @@
 // built-in nodes that can be restarted.
 import type { Broker } from '../../broker/broker-contracts.js'
 import type { SofteningLookup } from '../consent/score-softening.js'
+import { codeIconOf } from '../consent/code-grant-facts.js'
 import { budgetSettings } from '../standards/budget-rows.js'
 import { BUILTIN_ROW_PROVIDERS } from '../standards/builtin-providers/builtin-connection.js'
 import { NETWORK_NODE_PROVIDERS } from '../network-nodes/builtins.js'
@@ -58,6 +59,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
   const { standards, broker, softeningFor } = sources
   return {
     titleOf: (code) => standards.view.describe(code)?.title,
+    iconOf: (code) => codeIconOf(standards.view, code),
     healthOf: sources.healthOf,
     connectionOf: async (entry) => {
       const asked = await within(standards.connectionLevels.refresh(providerIdOf(entry), RATING_WAIT_MS), RATING_WAIT_MS + 500)
