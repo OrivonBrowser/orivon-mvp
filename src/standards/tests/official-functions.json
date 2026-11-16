@@ -180,6 +180,7 @@
       "namePublish": "address",
       "pin": "store",
       "pins": "store",
+      "previewInspect": "inspect",
       "previewOpen": "preview",
       "provide": "publish",
       "published": "publish",

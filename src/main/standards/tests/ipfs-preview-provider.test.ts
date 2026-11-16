@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { PreviewAsk, PreviewOpener, PreviewOutcome } from '../../preview/preview-ports.js'
+import type { InspectAsk, InspectOutcome, PreviewAsk, PreviewOpener, PreviewOutcome } from '../../preview/preview-ports.js'
 import type { BuiltinEnvironment } from '../builtin-providers/environment.js'
 import { createIpfsPreviewProvider } from '../builtin-providers/ipfs-preview.js'
 import type { ProviderContext } from '../standard-router.js'
@@ -75,7 +75,7 @@ describe('IPFS_0_2 previewOpen over the browser\'s own preview provider', () => 
     expect(await failure(providerOf({ ok: true }).call([ROOT], 'IPFS_0_1'))).toBe('unavailable')
   })
 
-  it('answers no function but previewOpen, in no other code', async () => {
+  it('answers no function but previewOpen and previewInspect, in no other code', async () => {
     const { call, asked } = providerOf({ ok: true })
     expect(await failure(call([ROOT], 'IPFS_0_2', ctx, 'get'))).toBe('unavailable')
     expect(await failure(call([ROOT], 'IPFS_0_2', ctx, 'importBegin'))).toBe('unavailable')
@@ -94,5 +94,65 @@ describe('IPFS_0_2 previewOpen over the browser\'s own preview provider', () => 
     expect(await failure(routed.call([ROOT]))).toBe('unavailable')
     expect(asked).toHaveLength(0)
     expect(routed.asked).toHaveLength(0)
+  })
+})
+
+const RESULT = { status: 'loaded', title: 'T', errors: [], console: [], loads: [], omitted: 0, text: 'hi', textCut: false } as const
+
+function inspectorOf (outcome: InspectOutcome | undefined) {
+  const asked: InspectAsk[] = []
+  const env: BuiltinEnvironment = {
+    now: () => NOW,
+    partiesOf: (context) => context === ctx ? { caller: SITE, sender: 9 } : undefined,
+    routedApp: () => false,
+    ...(outcome !== undefined && { inspections: async (ask: InspectAsk) => { asked.push(ask); return outcome } })
+  }
+  const provider = createIpfsPreviewProvider(env)
+  return { call: async (args: unknown[], context = ctx) => await provider.call('IPFS_0_2', 'previewInspect', args, context), asked, provider }
+}
+
+describe('IPFS_0_2 previewInspect over the browser\'s own preview provider', () => {
+  it('asks to run the folder for the caller with its route, its page and the time the call has left, and answers what it came to', async () => {
+    const { call, asked } = inspectorOf({ ok: true, result: RESULT })
+    expect(await call([ROOT, { path: 'about.html', fullPage: true }])).toBe(RESULT)
+    expect(asked[0]).toMatchObject({ cid: ROOT, caller: SITE, origin: SITE, sender: 9, ms: 20_000, plan: { path: 'about.html', width: 1280, height: 800, fullPage: true, settleMs: 1500 } })
+    expect(asked[0]?.signal).toBe(signal)
+  })
+
+  it('names the content id the way the node does, and takes the options as optional', async () => {
+    const { call, asked } = inspectorOf({ ok: true, result: RESULT })
+    await call(['QmYwAPJzv5CZsnA625s3Xf2nemtYgPpHdWEz79ojWnPbdG'])
+    expect(asked[0]?.cid).toBe('bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34')
+    expect(asked[0]?.plan).toEqual({ path: undefined, width: 1280, height: 800, fullPage: false, settleMs: 1500 })
+  })
+
+  it('refuses text that is no content id and options that break a bound, before anything runs', async () => {
+    const { call, asked } = inspectorOf({ ok: true, result: RESULT })
+    for (const bad of ['not a content id', '', 42, null, undefined, {}, [ROOT], 'b' + 'a'.repeat(70)]) expect(await failure(call([bad])), String(bad)).toBe('invalid')
+    for (const options of [{ width: 5000 }, { fullPage: 'yes' }, { path: 'a//b' }, { other: 1 }, 7]) expect(await failure(call([ROOT, options])), JSON.stringify(options)).toBe('invalid')
+    expect(asked).toHaveLength(0)
+  })
+
+  it('answers a folder the caller does not keep as invalid, a limit as limit, and a view that could not be had as unavailable', async () => {
+    expect(await failure(inspectorOf({ ok: false, why: 'not-kept' }).call([ROOT]))).toBe('invalid')
+    expect(await failure(inspectorOf({ ok: false, why: 'limit' }).call([ROOT]))).toBe('limit')
+    expect(await failure(inspectorOf({ ok: false, why: 'unavailable' }).call([ROOT]))).toBe('unavailable')
+    expect(await failure(inspectorOf({ ok: false, why: 'failed', failure: 'unavailable' }).call([ROOT]))).toBe('unavailable')
+    expect(await failure(inspectorOf({ ok: false, why: 'failed', failure: 'refused' }).call([ROOT]))).toBe('invalid')
+  })
+
+  it('is unavailable where the browser runs no folders, for a call the router did not hand out, and for a routed app', async () => {
+    expect(await failure(inspectorOf(undefined).call([ROOT]))).toBe('unavailable')
+    const { call, asked } = inspectorOf({ ok: true, result: RESULT })
+    expect(await failure(call([ROOT], { depth: 1, deadlineAt: NOW + 20_000, signal }))).toBe('unavailable')
+    const routed = createIpfsPreviewProvider({ now: () => NOW, partiesOf: () => ({ caller: SITE, sender: 9 }), routedApp: () => true, inspections: async () => ({ ok: true, result: RESULT }) })
+    expect(await failure(routed.call('IPFS_0_2', 'previewInspect', [ROOT], ctx))).toBe('unavailable')
+    expect(asked).toHaveLength(0)
+  })
+
+  it('declares the preview and inspect groups of IPFS_0_2 and no other', () => {
+    const { provider } = inspectorOf(undefined)
+    expect(provider.codes).toEqual(['IPFS_0_2'])
+    expect(provider.groups).toEqual({ IPFS_0_2: ['preview', 'inspect'] })
   })
 })

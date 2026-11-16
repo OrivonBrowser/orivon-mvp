@@ -5,7 +5,7 @@ import { fail } from '../../../broker/errors.js'
 import { parsePrincipal, type Principal } from '../../../broker/policy/principal.js'
 import { MAX_CODE_READ_BYTES, type CodeFailure } from '../../../protocols/verifier-host/protocol.js'
 import type { OrivonErrorCode } from '../../../contracts/index.js'
-import type { PreviewOpener } from '../../preview/preview-ports.js'
+import type { PreviewInspector, PreviewOpener } from '../../preview/preview-ports.js'
 import type { VerifierRequests } from '../../verifier/verifier-requests.js'
 import type { ProviderContext, ServedParties } from '../standard-router.js'
 import type { NoteLogRead } from './log-reads.js'
@@ -35,6 +35,8 @@ export interface BuiltinEnvironment {
   readonly noteNameLookup?: NoteNameLookup
   /** Shows a folder the caller keeps in a preview tab (`../../preview/`); without it `previewOpen` is unavailable. */
   readonly previews?: PreviewOpener
+  /** Runs a folder the caller keeps in a view nobody sees and says what it showed (`../../preview/`); without it `previewInspect` is unavailable. */
+  readonly inspections?: PreviewInspector
 }
 
 /** Whom the call serves; a context the router did not hand out serves no one, and the call is `unavailable`. */

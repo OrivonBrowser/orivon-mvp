@@ -4,25 +4,36 @@
 // site's, so none of this is ever keyed by an address on the web.
 
 import { ADDRESS_SUFFIX } from '../../protocols/protocol.js'
+import type { InspectWatcher } from './preview-inspect-rules.js'
 
 /** Previews open at once on this computer; each has a session of its own, so this is also how many sessions exist. */
 export const MAX_PREVIEWS = 4
 /** Previews one site (or one integration) holds open at once. */
 export const MAX_PREVIEWS_PER_CALLER = 2
+/** Inspections running at once on this computer. They are slots of their own after the previews', so an inspection never takes a tab's place and a tab never takes an inspection's. */
+export const MAX_INSPECTIONS = 2
+/** Inspections one site (or one integration) has running at once. */
+export const MAX_INSPECTIONS_PER_CALLER = 1
 
 const PARTITION_PREFIX = 'orivon-preview-'
+const INSPECTION_PREFIX = 'orivon-inspect-'
 const PARTITION_NAME = new RegExp(`^${PARTITION_PREFIX}(\\d+)$`)
+const INSPECTION_NAME = new RegExp(`^${INSPECTION_PREFIX}(\\d+)$`)
 
-/** The session a slot's preview runs in: a name with no `persist:` prefix, so it lives in memory and nowhere else. */
+/** The session a slot's preview or inspection runs in: a name with no `persist:` prefix, so it lives in memory and nowhere else. */
 export function previewPartition (slot: number): string {
-  return `${PARTITION_PREFIX}${String(slot)}`
+  return slot < MAX_PREVIEWS ? `${PARTITION_PREFIX}${String(slot)}` : `${INSPECTION_PREFIX}${String(slot - MAX_PREVIEWS)}`
 }
 
-/** The slot a session name belongs to, or undefined when the name is not a preview's. */
+/** The slot a session name belongs to, or undefined when the name is not a preview's or an inspection's. */
 export function slotOfPartition (name: string): number | undefined {
   const match = PARTITION_NAME.exec(name)
   const slot = match === null ? NaN : Number(match[1])
-  return Number.isSafeInteger(slot) && slot < MAX_PREVIEWS && previewPartition(slot) === name ? slot : undefined
+  if (Number.isSafeInteger(slot) && slot < MAX_PREVIEWS && previewPartition(slot) === name) return slot
+  const inspected = INSPECTION_NAME.exec(name)
+  const index = inspected === null ? NaN : Number(inspected[1])
+  const taken = MAX_PREVIEWS + index
+  return Number.isSafeInteger(index) && index < MAX_INSPECTIONS && previewPartition(taken) === name ? taken : undefined
 }
 
 /** The host a preview's files are served from: the one the content has when it is published, which is what makes a relative or an absolute address inside the site mean the same thing in both. */
@@ -78,6 +89,8 @@ export interface OpenPreview extends PreviewOwner {
   /** Files answered, and requests refused for leaving the preview, since it opened. */
   served: number
   blocked: number
+  /** Set for an inspection: what its session's answers and refusals are told to. A tab's preview has none. */
+  readonly watcher?: InspectWatcher
 }
 
 export type Opening =
@@ -91,11 +104,12 @@ export interface PreviewBookOptions {
 }
 
 /**
- * The previews open now, one per slot. A slot whose session could not be emptied is quarantined for the life of the process and never
- * handed out again, since what it still holds is not known. What the book says of a preview is sizes and reasons, never a content id.
+ * The previews and inspections open now, one per slot: the first `MAX_PREVIEWS` slots are tabs' previews and the `MAX_INSPECTIONS` after them
+ * are inspections'. A slot whose session could not be emptied is quarantined for the life of the process and never handed out again, since
+ * what it still holds is not known. What the book says of a preview is sizes and reasons, never a content id.
  */
 export class PreviewBook {
-  readonly #slots: Array<OpenPreview | 'quarantined' | undefined> = Array.from({ length: MAX_PREVIEWS }, () => undefined)
+  readonly #slots: Array<OpenPreview | 'quarantined' | undefined> = Array.from({ length: MAX_PREVIEWS + MAX_INSPECTIONS }, () => undefined)
   readonly #log: (line: string) => void
   readonly #now: () => number
   #opened = 0
@@ -112,11 +126,12 @@ export class PreviewBook {
     return { opened: this.#opened, closed: this.#closed, refused: this.#refused, open: this.#open().length }
   }
 
-  #open (): OpenPreview[] {
-    return this.#slots.filter((slot): slot is OpenPreview => typeof slot === 'object')
+  /** The previews open in tabs, or the inspections running. */
+  #open (inspections = false): OpenPreview[] {
+    return this.#slots.filter((slot, at): slot is OpenPreview => typeof slot === 'object' && (at >= MAX_PREVIEWS) === inspections)
   }
 
-  /** The preview of `cid` that `caller` has open, if it has one. */
+  /** The preview of `cid` that `caller` has open in a tab, if it has one: an inspection is never one a tab can be brought forward to. */
   existing (caller: string, cid: string): OpenPreview | undefined {
     return this.#open().find((preview) => preview.caller === caller && preview.cid === cid)
   }
@@ -130,12 +145,24 @@ export class PreviewBook {
   open (owner: PreviewOwner): Opening {
     const own = this.#open().filter((preview) => preview.caller === owner.caller).length
     if (own >= MAX_PREVIEWS_PER_CALLER) return this.#stopped('caller', `a site holds at most ${String(MAX_PREVIEWS_PER_CALLER)} previews open`)
-    const slot = this.#slots.findIndex((held) => held === undefined)
+    const slot = this.#slots.slice(0, MAX_PREVIEWS).findIndex((held) => held === undefined)
     if (slot === -1) return this.#stopped('all', 'every preview this computer allows is open')
     const preview: OpenPreview = { ...owner, slot, openedAt: this.#now(), served: 0, blocked: 0 }
     this.#slots[slot] = preview
     this.#opened += 1
     this.#log(`[ipfs-preview] opened: ${String(this.#open().length)} open of ${String(MAX_PREVIEWS)}`)
+    return { ok: true, preview }
+  }
+
+  /** Takes a free inspection slot for `owner`, whose session's answers `watcher` hears, or says which bound stops it. */
+  inspect (owner: PreviewOwner, watcher: InspectWatcher): Opening {
+    const own = this.#open(true).filter((preview) => preview.caller === owner.caller).length
+    if (own >= MAX_INSPECTIONS_PER_CALLER) return this.#stopped('caller', `a site runs at most ${String(MAX_INSPECTIONS_PER_CALLER)} inspection at a time`)
+    const at = this.#slots.slice(MAX_PREVIEWS).findIndex((held) => held === undefined)
+    if (at === -1) return this.#stopped('all', 'every inspection this computer allows is running')
+    const slot = MAX_PREVIEWS + at
+    const preview: OpenPreview = { ...owner, slot, openedAt: this.#now(), served: 0, blocked: 0, watcher }
+    this.#slots[slot] = preview
     return { ok: true, preview }
   }
 
@@ -165,6 +192,15 @@ export class PreviewBook {
     if (this.occupant(slot) === undefined) return
     this.#slots[slot] = undefined
     this.#opened -= 1
+  }
+
+  /** Lets an inspection's slot go once its session has been emptied, and reports how it went: `ending` is a word, never a content id. */
+  finish (slot: number, wiped: boolean, ending: string): void {
+    const preview = this.occupant(slot)
+    if (preview === undefined) return
+    this.#slots[slot] = wiped ? undefined : 'quarantined'
+    const millis = this.#now() - preview.openedAt
+    this.#log(`[ipfs-preview] inspected: ${ending} after ${String(millis)} ms, ${String(preview.served)} files served, ${String(preview.blocked)} requests refused${wiped ? '' : ', its session could not be emptied and is not used again'}`)
   }
 
   /** Lets the slot go once its session has been emptied; `wiped` false keeps it out of use for good. */
