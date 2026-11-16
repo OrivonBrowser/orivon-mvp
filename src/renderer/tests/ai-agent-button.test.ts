@@ -28,7 +28,7 @@ function setup (width = 1200): { module: ReturnType<typeof createAiAgentButton>,
   return { module, ctx, spec: () => { if (given === undefined) throw new Error('no button'); return given }, button, runCommand }
 }
 
-const state = (agent: { offered: boolean, open: boolean } | undefined, keys: string[] | null = ['Ctrl', 'Alt', 'A']): ShellState =>
+const state = (agent: { open: boolean } | undefined, keys: string[] | null = ['Ctrl', 'Alt', 'A']): ShellState =>
   ({ aiAgent: agent, sidePanel: { open: false, side: 'right', minWindow: 760 }, shortcutKeys: { 'aiAgent.toggle': keys } }) as unknown as ShellState
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -45,37 +45,35 @@ describe('the AI agent button', () => {
     expect(runCommand).toHaveBeenCalledWith('aiAgent.toggle')
   })
 
-  it('is hidden until an agent is chosen, and again when none is, so a browser with none shows no new button', () => {
+  it('is shown whether or not an agent is set up, since its panel says how to set one up', () => {
     const { module, ctx, button } = setup()
-    expect(button['hidden']).toBe(true)
-    module.render?.(state({ offered: true, open: false }), ctx)
     expect(button['hidden']).toBe(false)
-    module.render?.(state({ offered: false, open: false }), ctx)
-    expect(button['hidden']).toBe(true)
+    module.render?.(state({ open: false }), ctx)
+    expect(button['hidden']).toBe(false)
     module.render?.(state(undefined), ctx)
-    expect(button['hidden']).toBe(true)
+    expect(button['hidden']).toBe(false)
   })
 
   it('is pressed while the side panel shows the agent', () => {
     const { module, ctx, button } = setup()
-    module.render?.(state({ offered: true, open: true }), ctx)
+    module.render?.(state({ open: true }), ctx)
     expect((button['attributes'] as Map<string, string>).get('aria-pressed')).toBe('true')
     expect((button['classes'] as Set<string>).has('active')).toBe(true)
-    module.render?.(state({ offered: true, open: false }), ctx)
+    module.render?.(state({ open: false }), ctx)
     expect((button['attributes'] as Map<string, string>).get('aria-pressed')).toBe('false')
   })
 
   it('names the binding that runs now in its tooltip, and none when it is cleared', () => {
     const { module, ctx, button } = setup()
-    module.render?.(state({ offered: true, open: false }), ctx)
+    module.render?.(state({ open: false }), ctx)
     expect(button['title']).toBe('AI agent (Ctrl+Alt+A)')
-    module.render?.(state({ offered: true, open: false }, null), ctx)
+    module.render?.(state({ open: false }, null), ctx)
     expect(button['title']).toBe('AI agent')
   })
 
   it('is disabled, with a reason, in a window narrower than a panel needs', () => {
     const { module, ctx, button } = setup(700)
-    module.render?.(state({ offered: true, open: true }), ctx)
+    module.render?.(state({ open: true }), ctx)
     expect(button['disabled']).toBe(true)
     expect(button['title']).toBe('Widen the window to use the AI agent')
     expect((button['attributes'] as Map<string, string>).get('aria-pressed')).toBe('false')
