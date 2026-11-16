@@ -237,9 +237,9 @@ it('[app:ipfs-code-preview-inspect] runs a folder the site kept in a view nobody
   expect(missing.status).toBe('failed')
   expect(missing.loads).toContainEqual({ path: '/nope.html', reason: 'no such file in this folder' })
 
-  // A page that never answers is stopped and said so, with no picture, in the time the standard states.
+  // A page that never answers is stopped and said so, with no picture, in the time the standard states. It starts spinning 50 ms after it loads, so the wait after the load is longer than that on any machine.
   const began = Date.now()
-  const spun = inspected(await run(first.site, first.view, CODE, [{ fn: 'previewInspect', args: [root, { path: 'spin.html', settleMs: 0 }] }]))
+  const spun = inspected(await run(first.site, first.view, CODE, [{ fn: 'previewInspect', args: [root, { path: 'spin.html', settleMs: 1000 }] }]))
   expect(spun.status).toBe('timeout')
   expect(spun.screenshot).toBeUndefined()
   expect(Date.now() - began).toBeLessThan(30_000)
