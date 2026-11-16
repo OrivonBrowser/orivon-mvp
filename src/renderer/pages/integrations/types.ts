@@ -40,6 +40,9 @@ export interface RowUse {
   readonly notAnswering?: string
 }
 
+/** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
+export type FoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
+
 export interface IntegrationRow {
   readonly id: string
   readonly key: string
@@ -63,6 +66,8 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
+  readonly found?: { readonly carrier: FoundCarrier }
   /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
   readonly uses?: readonly RowUse[]
   /** The `data:` URL of the icon an installed integration names, vetted by main (`Snapshot.icons`, set on the row by `withIcons`); never set on a built-in. */

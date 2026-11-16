@@ -7,11 +7,11 @@ import { markChips } from '../../shared/integration-mark-view.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { openRowMenu } from '../../shared/row-menu.js'
 import type { MenuItem } from '../../shared/row-menu.js'
-import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
+import { BLOCK_LIST_TITLE, ENGINE_TAG_WORDS, FORGET_FOUND_WORDS, foundLabel, foundWords, forgetFoundWords, healthWords, offersControls, placeKey, rowKey, showsRemove, turnedOffWords } from '../model.js'
 import { pathFor } from '../router.js'
 import { notAnsweringLines, usesSegments, usesWords } from '../uses-words.js'
 import { VERIFIED_WORDS } from '../wallet-words.js'
-import type { IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
+import type { FoundCarrier, IntegrationGroup, IntegrationRow, PageContext, RowParts } from '../types.js'
 import { command } from './command.js'
 import { moveRow } from './engine-sheet.js'
 import { arm, isArmed, press } from './two-press.js'
@@ -48,6 +48,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     // A type that words its rows says its words ahead of the origin, on the one line.
     h('span', { className: row.engine === true ? 'row-origin built-in engine-tag' : row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
+    row.found === undefined ? null : h('span', { className: 'row-found', textContent: foundWords(row.found.carrier, row.state) }),
     ...usesCells(row),
     row.verified === true ? h('span', { className: 'row-verified', textContent: VERIFIED_WORDS }) : null,
     blockListCell(row, ctx, place))
@@ -95,6 +96,32 @@ export function switchCell (row: IntegrationRow, ctx: PageContext, place: string
   input.setAttribute('aria-label', `${row.name} is ${row.state === 'off' ? 'off' : 'on'}`)
   input.dataset['focus'] = `${place}:switch`
   return h('label', { className: 'switch' }, input, h('span', { className: 'track' }))
+}
+
+/** The switch of a found domain: it sets the record's state, which the registry knows nothing of. */
+function foundSwitch (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
+  const input = h('input', {
+    type: 'checkbox',
+    checked: row.state !== 'off',
+    onchange: () => { command(ctx, 'setFoundState', { domain: row.key, state: input.checked ? 'on' : 'off' }) }
+  })
+  input.setAttribute('aria-label', `${foundLabel(row)} is ${row.state === 'off' ? 'off' : 'on'}`)
+  input.dataset['focus'] = `${place}:switch`
+  return h('label', { className: 'switch' }, input, h('span', { className: 'track' }))
+}
+
+/** Forget, in the place Remove takes on a row that has one: the domain is found again when a name under it next opens through its carrier, so there is nothing to confirm. */
+function forgetCell (row: IntegrationRow, carrier: FoundCarrier, ctx: PageContext, place: string): HTMLElement {
+  const button = h('button', {
+    className: 'btn danger small',
+    type: 'button',
+    textContent: FORGET_FOUND_WORDS,
+    title: forgetFoundWords(row, carrier),
+    onclick: () => { command(ctx, 'forgetFound', { domain: row.key }) }
+  })
+  button.setAttribute('aria-label', forgetFoundWords(row, carrier))
+  button.dataset['focus'] = `${place}:forget`
+  return button
 }
 
 /** A Web3 Score provider's "Use its block list", under its name, with what the browser holds of the list. Only a row that is on, since a provider that is not asked gives no list. */
@@ -154,6 +181,7 @@ function engineLock (row: IntegrationRow, group: IntegrationGroup, rows: readonl
 }
 
 function controls (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts, place: string): HTMLElement {
+  if (row.found !== undefined) return h('div', { className: 'row-control' }, foundSwitch(row, ctx, place))
   // A row Orivon turned off has no switch, Default or Make default: it cannot be turned on again.
   if (!offersControls(row)) return h('div', { className: 'row-control' }, showsRemove(row, ctx.isPrivate) ? removeCell(row, ctx, place) : null)
   if (parts.control !== undefined) return h('div', { className: 'row-control' }, ...parts.control(row, group, ctx, place))
@@ -204,6 +232,8 @@ function menuCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly 
 }
 
 function gripCell (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], place: string, served: boolean): HTMLElement | null {
+  // A found domain has nothing to place: its row keeps the column, so its tile stands where the other groups' do.
+  if (row.found !== undefined) return h('div', { className: 'row-lead' })
   if (group.kind !== 'ordered') return null
   // A row listed here because it serves the key has its place under its own key: the column stays, with nothing to grab.
   if (served) return h('div', { className: 'row-lead' })
@@ -227,7 +257,7 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
     markCell(row),
     healthCell(row),
     controls(row, group, rows, ctx, parts, place),
-    menuCell(row, group, rows, ctx, place))
+    row.found === undefined ? menuCell(row, group, rows, ctx, place) : ctx.isPrivate ? null : forgetCell(row, row.found.carrier, ctx, place))
   item.dataset['rowKey'] = place
   return item
 }
