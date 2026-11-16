@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import { MAX_CONVERSATION_BYTES, conversationBytes } from '../bounds.js'
 import type { StoredMessage, StoredTask } from '../bounds.js'
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS, endWords } from '../budget.js'
+import { CLEARED_RESULT, MAX_CONTEXT_BYTES } from '../context.js'
+import { requestBytes } from '../request.js'
 import { startTask } from '../task.js'
 import type { RunningTask, TaskDeps, TaskResult } from '../task.js'
 import { deferred, fakeTool, scripted } from './fake-stream.js'
 import type { Script } from './fake-stream.js'
 import { settled } from './fake-model.js'
+import { problemWith, resultText } from './transcripts.js'
 
 interface Run {
   readonly task: RunningTask
@@ -153,6 +157,14 @@ describe('the budget of a task', () => {
     expect(reader.made).toHaveLength(MAX_TASK_STEPS)
   })
 
+  it('keeps every step of a task that took the most it may, in a record that one conversation keeps whole', async () => {
+    const reader = fakeTool('read_page', 'The page says hello, in about one hundred characters of words that a tool might answer.')
+    const run = begin((index) => ({ text: ['Reading the next page.'], calls: [{ id: `toolu_${String(index).padStart(20, '0')}`, name: 'read_page' }, { id: `toolu_${String(index).padStart(20, 'b')}`, name: 'read_page' }], usage: { input: 10, output: 1 } }), { tools: [reader.tool] })
+    const result = await run.task.done
+    expect(modelSteps(result.task)).toHaveLength(MAX_TASK_STEPS)
+    expect(conversationBytes({ id: 'c', title: 'a site', createdAt: 1, updatedAt: 1, messages: [], tasks: [result.task] })).toBeLessThan(MAX_CONVERSATION_BYTES / 2)
+  })
+
   it('ends a task at the token limit, counted from what the steps reported, and says which', async () => {
     const reader = fakeTool('read_page', 'more')
     const each = Math.ceil(MAX_TASK_TOKENS / 3)
@@ -192,6 +204,26 @@ describe('the budget of a task', () => {
     expect(run.stream.calls()).toBe(MAX_TASK_STEPS)
     expect(result.task.state).toBe('step-limit')
     expect(result.unread).toEqual(['and one more thing'])
+  })
+})
+
+describe('what each request of a task carries', () => {
+  it('is the transcript made to fit: the results of old steps are cleared, the newest are whole, and no request passes the bound however long the task runs', async () => {
+    const reader = fakeTool('read_page', 'x'.repeat(30_000))
+    const steps = 60
+    const run = begin((index) => index < steps ? { calls: [{ id: `c${String(index)}`, name: 'read_page' }], usage: { input: 10, output: 1 } } : { text: ['Done.'] }, { tools: [reader.tool], history: [{ role: 'user', text: 'before' }, { role: 'assistant', text: 'earlier answer' }] })
+    const result = await run.task.done
+    expect(result.task.state).toBe('done')
+    expect(run.stream.calls()).toBe(steps + 1)
+    for (const seen of run.stream.seen) {
+      expect(seen.reduce((sum, message) => sum + requestBytes(message), 0)).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
+      expect(problemWith(seen)).toBeNull()
+    }
+    const last = run.stream.seen.at(-1) ?? []
+    expect(resultText(last.at(-1))).toBe('x'.repeat(30_000))
+    expect(last.filter((message) => message.role === 'toolResult').filter((message) => resultText(message) === CLEARED_RESULT).length).toBeGreaterThan(30)
+    expect(last[1]).toMatchObject({ role: 'user', content: 'before' })
+    expect(last.at(-1)).toMatchObject({ role: 'toolResult', toolCallId: `c${String(steps - 1)}` })
   })
 })
 

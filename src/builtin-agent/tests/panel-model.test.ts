@@ -126,8 +126,8 @@ describe('what the built-in agent panel shows of a task', () => {
     expect(taskHeading(taskOf('done', steps))).toBe('Done in 2 steps')
     expect(taskHeading(taskOf('stopped', steps))).toBe('Stopped after 2 steps')
     expect(taskHeading(taskOf('stopped', steps, { interrupted: true }))).toBe('Stopped when the agent was closed after 2 steps')
-    expect(taskHeading(taskOf('step-limit', steps))).toBe('Stopped at the step limit of 10 after 2 steps')
-    expect(taskHeading(taskOf('token-limit', steps))).toBe('Stopped at the token limit of 100,000 after 2 steps')
+    expect(taskHeading(taskOf('step-limit', steps))).toBe('Stopped at the step limit of 100 after 2 steps')
+    expect(taskHeading(taskOf('token-limit', steps))).toBe('Stopped at the token limit of 3,000,000 after 2 steps')
     expect(taskHeading(taskOf('failed', []))).toBe('Failed after 0 steps')
   })
 
@@ -184,7 +184,7 @@ describe('what the built-in agent panel shows of a task', () => {
     const card = items[1]
     expect(card?.kind === 'task' ? card.task : null).toMatchObject({
       heading: 'Done in 2 steps',
-      tokens: '1,234 of 100,000 tokens',
+      tokens: '1,234 of 3,000,000 tokens',
       steps: [{ kind: 'model', label: 'Step 1', calls: [{ name: 'read_page', outcome: 'ok', summary: 'A page' }] }, { kind: 'model', label: 'Step 2', text: 'Hello' }]
     })
   })

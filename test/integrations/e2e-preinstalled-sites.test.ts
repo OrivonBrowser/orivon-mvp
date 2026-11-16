@@ -1,0 +1,183 @@
+// A site the build lists is added at the first start of a profile the way 'Add from a site...' adds it, with the question answered as it is drawn: no
+// panel opens, the row is the one a network add writes (the same rows, records and identity), and from then on it is an added copy. It is added with the
+// site unreachable too, follows its name to a new version, and is gone for good once removed, until the person adds it from the site again. The site is
+// the page-hosted name resolver of test/apps/integrations/fixturens-resolver/, listed through the test build's own variable (ORIVON_TEST_PREINSTALLED_SITES).
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-preinstalled-sites.test.ts
+import { afterAll, expect, it } from 'vitest'
+import type { ElectronApplication } from 'playwright'
+import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
+import { ABSENCE_SETTLE_MS, delay, findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
+import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs } from '../support/question-support.js'
+import { openIntegrations, rowNamed } from '../support/integrations-page-support.js'
+import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
+import { withDeclaredTree } from '../web3/first-visit-support.js'
+import { fixturensResolverFiles } from '../apps/integrations/fixturens-resolver/site.mjs'
+import { listFixtureSite, recordedOutcome, siteRecords, siteRows, writeListing } from './preinstalled-support.js'
+
+const SITE = 'fixturens-resolver.eth'
+const ORIGIN = `https://${SITE}`
+const ROW = `${ORIGIN}#fixturens`
+const ALICE = `0x${'a1'.repeat(20)}`
+const FIRST = 'site.fixturens'
+const TITLE = 'preinstalled resolver page'
+const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 6 + DEFAULT_ACTION_TIMEOUT_MS * 30 + APP_CLOSE_RACE_MS * 4 + 300_000
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+interface Hook {
+  readonly outcomes: Array<{ outcome: string }>
+  readonly updated: Array<{ outcome: string }>
+  readonly removals: Array<{ ok: boolean }>
+}
+
+async function hookState (app: ElectronApplication): Promise<Hook> {
+  return await app.evaluate(() => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrationInstall?: Hook }).__orivonDevIntegrationInstall
+    if (hook === undefined) throw new Error('the install test hook is not in this build')
+    return { outcomes: [...hook.outcomes], updated: [...hook.updated], removals: [...hook.removals] } as Hook
+  })
+}
+
+async function call (app: ElectronApplication, name: 'install' | 'update' | 'remove', argument: string): Promise<void> {
+  await app.evaluate((_, [method, value]) => {
+    (globalThis as unknown as { __orivonDevIntegrationInstall: Record<string, (value: string) => void> }).__orivonDevIntegrationInstall[method as string]!(value as string)
+  }, [name, argument] as const)
+}
+
+/** The one id the site's rows share and how many there are: a row for each namespace the declaration claims, two once the site moved to version 2. */
+const rowsOf = (userData: string): string => {
+  const rows = siteRows(userData, ORIGIN)
+  return rows.length === 0 ? 'none' : `${[...new Set(rows.map((row) => row.id))].join()} x${String(rows.length)}`
+}
+
+const page = (title: string): Record<string, string> => ({ 'index.html': `<!doctype html><meta charset="utf-8"><title>${title}</title><body>${title}</body>` })
+
+/** The content identifier the fixture gateway gives the page: the same for the same files, so the resolver's table can name it before the rig that serves it exists. */
+async function pageIdentifier (): Promise<string> {
+  const probe = await startFixtureGateway({ page: page(TITLE) }, {})
+  try {
+    return probe.roots['page']!
+  } finally {
+    await probe.close()
+  }
+}
+
+async function versions () {
+  const cid = await pageIdentifier()
+  const records = { ownerDefault: { type: 'ipfs', value: `ipfs://${cid}` } }
+  const v1 = await withDeclaredTree(fixturensResolverFiles({ names: { [FIRST]: records } }))
+  const v2 = await withDeclaredTree(fixturensResolverFiles({ version: '2.0.0', namespaces: ['.fixturens', '.fixtureb'], names: { [FIRST]: records } }))
+  return { v1, v2 }
+}
+
+it('a listed site is added at a fresh profile\'s first start with no question, as the row a network add writes, and its resolver answers', async () => {
+  await runPhase('preinstalled-fresh', async (check) => {
+    const { v1 } = await versions()
+    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'ens', owner: ALICE })])
+    const rig = await startRig({ v1, page: page(TITLE) }, {})
+    let app: ElectronApplication | undefined
+    let network: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, env: listing.env })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      check('the profile adds the site and writes down how it ended', await waitFor(() => recordedOutcome(userData, ORIGIN) === 'installed', 120_000), String(recordedOutcome(userData, ORIGIN)))
+      check('no question was asked', await questionGone(app))
+      check('the resolver is a row, added from the site', siteRows(userData, ORIGIN).map((row) => row.id).join() === ROW)
+      const chrome = findChrome(app)
+      const integrations = await openIntegrations(app, chrome, '/type/name-resolution')
+      const row = rowNamed(integrations, 'Fixture names')
+      check('Integrations lists it as the site\'s', (await row.locator('.row-origin').textContent())?.includes(SITE) === true)
+      await clickAddressBarRetrying(chrome, `https://${FIRST}/`)
+      const opened = await waitForTab(chrome, { title: TITLE }, 60_000)
+      check(`a name under its namespace opens (${JSON.stringify(opened.info)})`, opened.ok)
+      check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
+      const added = { rows: siteRows(userData, ORIGIN), records: siteRecords(userData, ORIGIN) }
+      await closeElectron(app)
+      app = undefined
+
+      network = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE } })
+      await stubNativeDialogs(network)
+      await call(network, 'install', `${ORIGIN}/`)
+      await answerQuestion(network, 'Add to browser')
+      check('that add is done', await waitFor(async () => (await hookState(network!)).outcomes[0]?.outcome === 'installed', 90_000))
+      const byNetwork = { rows: siteRows(profileOf(network), ORIGIN), records: siteRecords(profileOf(network), ORIGIN) }
+      check('its rows are the pre-installed rows', JSON.stringify(byNetwork.rows) === JSON.stringify(added.rows), JSON.stringify([byNetwork.rows, added.rows]))
+      check('its records are the pre-installed records: the same bundle hash, so the same identity', JSON.stringify(byNetwork.records) === JSON.stringify(added.records), JSON.stringify([byNetwork.records, added.records]))
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      if (network !== undefined) await closeElectron(network)
+      await rig.close()
+      listing.dispose()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('a listed site is still added at the first start when nothing answers for its name', async () => {
+  await runPhase('preinstalled-unreachable', async (check) => {
+    const { v1 } = await versions()
+    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'ens', owner: ALICE })])
+    const rig = await startRig({ v1, page: page(TITLE) }, {})
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: {}, env: listing.env })
+      const userData = profileOf(app)
+      check('the site is added with nothing that answers for its name', await waitFor(() => recordedOutcome(userData, ORIGIN) === 'installed', 120_000), String(recordedOutcome(userData, ORIGIN)))
+      check('and its row is there', siteRows(userData, ORIGIN).map((row) => row.id).join() === ROW)
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
+      listing.dispose()
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('a pre-installed row follows its name to a new version as an added copy does, stays removed across a restart, and is added again from the site', async () => {
+  await runPhase('preinstalled-lifecycle', async (check) => {
+    const { v1, v2 } = await versions()
+    const listing = writeListing([await listFixtureSite(SITE, ['fixturens'], v1 as Record<string, string>, { kind: 'ens', owner: ALICE })])
+    const rig = await startRig({ v1, v2, page: page(TITLE) }, {})
+    let app: ElectronApplication | undefined
+    try {
+      app = await launchPhase(rig, { names: { [SITE]: 'v1' }, owners: { [SITE]: ALICE }, env: listing.env })
+      await stubNativeDialogs(app)
+      const userData = profileOf(app)
+      check('the site is added at the first start', await waitFor(() => recordedOutcome(userData, ORIGIN) === 'installed', 120_000))
+      const before = siteRecords(userData, ORIGIN)[0]?.declarationHash
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, owners: { [SITE]: ALICE }, reuse: userData, env: listing.env })
+      await stubNativeDialogs(app)
+      await call(app, 'update', ORIGIN)
+      const asked = await answerQuestion(app, 'Update').then(() => true, () => false)
+      check('its name moved: the update asks, as one of an added copy does', asked)
+      check('and the update moves it', await waitFor(async () => (await hookState(app!)).updated[0]?.outcome === 'updated', 120_000))
+      check('the record is of the new version', siteRecords(userData, ORIGIN)[0]?.declarationHash !== before)
+      check('the profile did not add the site a second time', recordedOutcome(userData, ORIGIN) === 'installed' && rowsOf(userData) === `${ROW} x2`, JSON.stringify([recordedOutcome(userData, ORIGIN), rowsOf(userData)]))
+
+      await call(app, 'remove', ROW)
+      const removed = await waitFor(async () => (await hookState(app!)).removals[0]?.ok === true, 90_000)
+      check('Remove removes it', removed && siteRows(userData, ORIGIN).length === 0, JSON.stringify([(await hookState(app)).removals, siteRows(userData, ORIGIN)]))
+      await closeElectron(app, { keepProfile: true })
+      app = undefined
+
+      app = await launchPhase(rig, { names: { [SITE]: 'v2' }, owners: { [SITE]: ALICE }, reuse: userData, env: listing.env })
+      await stubNativeDialogs(app)
+      await delay(ABSENCE_SETTLE_MS * 4)
+      check('after a restart it is still gone, and the record still says the site was added', siteRows(userData, ORIGIN).length === 0 && recordedOutcome(userData, ORIGIN) === 'installed')
+      check('no question was asked', await questionGone(app))
+
+      await call(app, 'install', `${ORIGIN}/`)
+      await answerQuestion(app, 'Add to browser')
+      check('\'Add from a site...\' adds it again', await waitFor(() => rowsOf(userData) === `${ROW} x2`, 90_000), JSON.stringify([(await hookState(app)).outcomes, rowsOf(userData)]))
+    } finally {
+      if (app !== undefined) await closeElectron(app)
+      await rig.close()
+      listing.dispose()
+    }
+  })
+}, TEST_TIMEOUT_MS)
