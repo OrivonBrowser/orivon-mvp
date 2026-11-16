@@ -6,7 +6,7 @@ import { connect as netConnect, createServer as createTcpServer } from 'node:net
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
-import { FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, setSpellingNote, startRouteFront } from '../front.js'
+import { FRONT_ANSWER_HEADER, FrontRefusal, NOT_CARRIED_PAGE, refusalPage, ROUTED_NAME_NOT_CARRIED, setSpellingNote, startRouteFront } from '../front.js'
 import type { FrontTarget, RouteFront, RouteFrontOptions } from '../front.js'
 import { routeDomains, routeNothing } from '../../../protocols/tests/name-router.test-helpers.js'
 
@@ -239,6 +239,26 @@ describe('absolute-form requests', () => {
     expect(seen[0]?.headers['proxy-authorization']).toBeUndefined()
     expect(seen[0]?.headers['proxy-connection']).toBeUndefined()
     expect(seen[0]?.headers.host).toBe('web.test')
+  })
+
+  it('marks every answer it makes itself to a plain http request, and no answer a site gave, so a listener on the session can tell them apart', async () => {
+    const site = createHttpServer((_req, res) => { res.writeHead(502, { 'content-type': 'text/plain', [FRONT_ANSWER_HEADER]: 'forged', 'x-from': 'site' }).end('a 502 of the site\'s own') })
+    const siteAt = await listening(site)
+    const f = await front(providerFor({ 'site.test:80': siteAt }))
+    const none = await front(undefined)
+    const own = [
+      await getThrough(f, 'http://nowhere.test/', { 'proxy-authorization': basic(f) }),
+      await getThrough(none, 'http://nowhere.test/', { 'proxy-authorization': basic(none) }),
+      await getThrough(f, 'http://nowhere.test/'),
+      await getThrough(f, '/not-an-absolute-address', { 'proxy-authorization': basic(f) })
+    ]
+    expect(own.map((answer) => answer.status)).toEqual([502, 503, 407, 400])
+    own.forEach((answer, index) => { expect(answer.headers[FRONT_ANSWER_HEADER], String(answer.status) + ' at ' + String(index)).toBe('answer') })
+
+    const forwarded = await getThrough(f, 'http://site.test/', { 'proxy-authorization': basic(f) })
+    expect(forwarded.status, 'a site that answers 502 is not the front').toBe(502)
+    expect(forwarded.headers['x-from']).toBe('site')
+    expect(forwarded.headers[FRONT_ANSWER_HEADER], 'not even a site that sends the mark itself').toBeUndefined()
   })
 
   it('does not pass on a header the client named in Connection, which describes its own hop', async () => {
