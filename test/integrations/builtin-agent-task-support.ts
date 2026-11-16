@@ -33,7 +33,7 @@ export const CODE_TOOLS = [
   'WEB_FETCH_0_1__fetchText',
   'NAMES_0_2__resolve', 'NAMES_0_2__setRecord',
   'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__add', 'IPFS_0_2__pin', 'IPFS_0_2__unpin', 'IPFS_0_2__pins', 'IPFS_0_2__importBegin', 'IPFS_0_2__importChunk', 'IPFS_0_2__importEnd',
-  'IPFS_0_2__previewOpen', 'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'keep_site',
+  'IPFS_0_2__previewOpen', 'IPFS_0_2__previewInspect', 'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'keep_site',
   'SWARM_0_2__get', 'SWARM_0_2__upload', 'SWARM_0_2__feedCreate', 'SWARM_0_2__feedUpdate', 'SWARM_0_2__batches',
   'plan'
 ].join()
@@ -43,7 +43,7 @@ export const ALL_TOOLS = `${WORKSPACE_TOOLS},${CODE_TOOLS}`
 
 /** The tools the agent offers the model with each request when the person pressed Allow on the first question as it starts: only the groups that read are on, and the plan tool follows the tools of any code. */
 export const READ_TOOLS = [
-  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'SWARM_0_2__get', 'plan'
+  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'IPFS_0_2__previewInspect', 'SWARM_0_2__get', 'plan'
 ].join()
 
 /** A step that writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. */

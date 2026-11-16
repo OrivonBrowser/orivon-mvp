@@ -41,7 +41,7 @@ const GROUPS = [...READS, ...CHANGES]
 const SWITCHED_OFF = ['Change where your names point', 'Keep files on this computer through IPFS', 'Read files from Swarm', 'Publish files to Swarm']
 /** The tools the model is offered with the others on, in the order of the codes and of the functions of each. */
 const TOOLS_LEFT = [
-  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen',
+  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'IPFS_0_2__previewInspect',
   'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'plan'
 ].join()
 
