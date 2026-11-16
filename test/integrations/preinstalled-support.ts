@@ -1,0 +1,52 @@
+// What the specs of the pre-installed sites share: a fixture site listed the way the build lists one, handed to a launch through the test build's
+// own variable, and what the profile holds afterwards (the record of the sites tried, and the rows and records an add wrote).
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { bundleTree } from '../../src/broker/policy/bundle-hash.js'
+import type { Publisher } from '../../src/integrations/publisher.js'
+import { readStoredGrants } from '../../src/main/integrations/grant-store.js'
+import { readInstalledEntries } from '../../src/main/integrations/registry-store.js'
+import { assembleSnapshot } from '../../src/main/preinstalled/snapshot.js'
+import type { PreinstalledSite } from '../../src/main/preinstalled/sites.js'
+
+const DDOC = '.well-known/orivon-ddoc.json'
+const encode = (text: string): Uint8Array => new TextEncoder().encode(text)
+
+/** The site as the build would list it from `files` (path without a leading slash -> text), with the snapshot it would carry. */
+export async function listFixtureSite (address: string, ids: readonly string[], files: Record<string, string>, publisher: Publisher): Promise<{ site: PreinstalledSite, snapshot: Awaited<ReturnType<typeof assembleSnapshot>> }> {
+  const bytes = new Map(Object.entries(files).map(([path, text]) => [`/${path}`, encode(text)]))
+  const tree = await bundleTree([...bytes].filter(([path]) => path !== `/${DDOC}`).map(([path, content]) => ({ path, content })))
+  const site: PreinstalledSite = { address, folder: 'fixture', ids, bundleHash: tree.root, publisher }
+  return { site, snapshot: await assembleSnapshot(site, bytes) }
+}
+
+export interface Listing {
+  /** The environment a launch is given so it adds these sites, and no others, at its first start. */
+  readonly env: { readonly ORIVON_TEST_PREINSTALLED_SITES: string }
+  readonly dispose: () => void
+}
+
+export function writeListing (sites: ReadonlyArray<Awaited<ReturnType<typeof listFixtureSite>>>): Listing {
+  const folder = mkdtempSync(join(tmpdir(), 'orivon-preinstalled-'))
+  const path = join(folder, 'sites.json')
+  writeFileSync(path, JSON.stringify({ sites }))
+  return { env: { ORIVON_TEST_PREINSTALLED_SITES: path }, dispose: () => { rmSync(folder, { recursive: true, force: true }) } }
+}
+
+/** How the profile's record says the try of `origin` ended; undefined while it holds none. */
+export function recordedOutcome (userData: string, origin: string): string | undefined {
+  try {
+    const file = JSON.parse(readFileSync(join(userData, 'integrations', 'preinstalled-sites.json'), 'utf8')) as { origins?: unknown }
+    const entry = (Array.isArray(file.origins) ? file.origins : []).find((each): each is string => typeof each === 'string' && each.startsWith(`${origin} `))
+    return entry?.slice(origin.length + 1)
+  } catch {
+    return undefined
+  }
+}
+
+/** The rows the sites added, as the registry file holds them, without the time each was written. */
+export const siteRows = (userData: string, origin: string) => readInstalledEntries(userData).filter((entry) => !entry.builtIn && entry.origin === origin).map(({ installedAt: _installedAt, ...rest }) => rest)
+
+/** The records of the sites' integrations, without the times each was granted and tested and the publisher read. */
+export const siteRecords = (userData: string, origin: string) => readStoredGrants(userData).filter((record) => record.origin === origin).map(({ grantedAt: _grantedAt, conformance, publisher: _publisher, ...rest }) => ({ ...rest, conformance: conformance === undefined ? undefined : { ...conformance, at: 0 } }))
