@@ -74,10 +74,10 @@ describe('adding the sites a build lists', () => {
   })
 
   it('stops trying once a later try adds the site, and then never adds it again', async () => {
-    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'busy', words: 'Not now.' }] }
+    const refusal: InstallRunResult = { outcome: 'refused', refusals: [{ code: 'bundle-unavailable', words: 'Not now.' }] }
     const { base, requests, answer, record } = setup(refusal)
     const preinstaller = createPreinstaller(withSites(base, [await listedFrom(rig(), ['trade'])]))
-    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-busy' }])
+    expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'refused-bundle-unavailable' }])
     answer.result = installed
     expect(await preinstaller.run()).toEqual([{ origin: ORIGIN, outcome: 'installed' }])
     expect(await preinstaller.run()).toEqual([])
