@@ -8,6 +8,7 @@ import { carOf } from '../../../protocols/ipfs/car-write.js'
 import { carOfFolder } from '../../../protocols/ipfs/folder-car.js'
 import type { HostReplies } from '../../../protocols/verifier-host/protocol.js'
 import { createPreviewHost } from '../preview-host.js'
+import { INSPECT_SANDBOX } from '../preview-inspect-rules.js'
 import type { InspectWatcher } from '../preview-inspect-rules.js'
 import type { InspectFolderAsk, InspectionReading, PreviewHooks, PreviewSurface } from '../preview-ports.js'
 import { MAX_PREVIEWS } from '../preview-rules.js'
@@ -62,7 +63,13 @@ describe('inspecting a folder handed in as a CAR', () => {
     expect(await textOf(index)).toBe('<h1>Greenhouse</h1>')
     expect(index.headers.get('content-type')).toContain('text/html')
     expect(await textOf(await run.hooks.answer(new Request(`${origin}/style.css`)))).toBe('h1 { color: green }')
-    expect((await run.hooks.answer(new Request(`${origin}/nope.png`))).status).toBe(404)
+    const missing = await run.hooks.answer(new Request(`${origin}/nope.png`))
+    expect(missing.status).toBe(404)
+    // What is served from the CAR goes through the answer an inspection of a kept folder does: sandboxed, so no modal dialog, popup or download.
+    for (const reply of [index, missing]) {
+      expect(reply.headers.get('content-security-policy')).toContain("connect-src 'none'")
+      expect(reply.headers.get('content-security-policy')).toContain(INSPECT_SANDBOX)
+    }
     expect(run.hooks.allows(`${origin}/style.css`)).toBe(true)
     expect(run.hooks.allows('https://example.com/')).toBe(false)
     run.end(READ)
