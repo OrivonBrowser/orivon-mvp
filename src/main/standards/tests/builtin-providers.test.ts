@@ -372,8 +372,8 @@ describe('the connection levels Orivon gives what it ships', () => {
   it('says it as the person reads it, and says "not rated" for a provider nobody rated', () => {
     const levels = createConnectionLevels()
     rateBuiltins(levels)
-    expect(connectionLine(levels.levelOf(ETH_NET_PROVIDER_ID))).toBe('Connection L2 · Orivon')
-    expect(connectionLine(levels.levelOf('someone-else'))).toBe('Connection not rated')
+    expect(connectionLine(levels.levelOf(ETH_NET_PROVIDER_ID))).toBe('Integration L2 · Orivon')
+    expect(connectionLine(levels.levelOf('someone-else'))).toBe('Integration not rated')
   })
 })
 

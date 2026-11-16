@@ -105,7 +105,7 @@ it('[app:names-pay-to-answered-by-the-namespace-resolver][app:names-pay-to-refus
       const [row] = await readRows(question)
       const lines = row?.detail.split('\n') ?? []
       check(`the question asks for the code and says what the group is for (${JSON.stringify(row)})`, row?.tag === 'NAMES_PAY_0_1' && row.words === 'Find which account names such as alice.eth are paid to' && row.on, JSON.stringify(row))
-      check(`it names the installed resolver for the ending it serves (${JSON.stringify(lines)})`, lines.some((line) => line.startsWith('Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Connection ')))
+      check(`it names the installed resolver for the ending it serves (${JSON.stringify(lines)})`, lines.some((line) => line.startsWith('Answered by Fixture names (a hidden page of fixturens-resolver.eth) for .fixturens · Integration ')))
       check(`and says that only the first resolver of an ending answers, even when it is down (${JSON.stringify(lines)})`, lines.includes("A name's ending picks who answers it, and only the first resolver of an ending answers, even when it is down."))
       check(`and says what it learns, the coin included (${JSON.stringify(lines)})`, lines.includes('What it learns: the names the site asks about and the coin it asks for'))
       const fit = await panelFits(question)

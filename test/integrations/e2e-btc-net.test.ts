@@ -1,6 +1,6 @@
 // What a page gets from BTC_NET_0_1 through orivon.use, from a real page in the real shell, against two Esplora fixtures standing in for
 // mempool.space and blockstream.info: the read profile answers the reads of the module in the shapes it declares from the first
-// explorer and the second answers when the first is down, the question names the built-in node with Connection L1, and a broadcast
+// explorer and the second answers when the first is down, the question names the built-in node with Integration L1, and a broadcast
 // is sent to the first explorer once and to no other, whatever the first answers.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-btc-net.test.ts
@@ -44,18 +44,18 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
-it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the reads of the module from the built-in Bitcoin node and holds no way to send, and the question names the node with Connection L1', async () => {
+it('[app:btc-net-0-1-reads-utxos-after-the-grant] the read profile answers the reads of the module from the built-in Bitcoin node and holds no way to send, and the question names the node with Integration L1', async () => {
   const opened = await openSite(app, chrome, 'btc-readonly')
   servers.push(opened.site)
   const { site, view } = opened
 
-  // The person is asked about the read profile alone, and the row names who answers and how well connected it is.
+  // The person is asked about the read profile alone, and the row names who answers and its integration level.
   const asked = askUseTracked(site, view, [READONLY])
   const panel = await waitQuestion(app)
   await panel.waitForSelector('.q:not(.arming)')
   const rows = await readRows(panel)
   expect(rows.map((row) => row.tag)).toEqual([READONLY])
-  expect(rows[0]?.detail).toContain('Answered by mempool.space (Bitcoin) (mempool.space, then blockstream.info) · Connection L1 · Orivon')
+  expect(rows[0]?.detail).toContain('Answered by mempool.space (Bitcoin) (mempool.space, then blockstream.info) · Integration L1 · Orivon')
   await answerQuestion(app, 'Allow on this site')
   const outcome = await asked.outcome
   expect(outcome).toMatchObject({ handles: [{ code: READONLY }] })

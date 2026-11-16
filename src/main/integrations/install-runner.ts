@@ -73,7 +73,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly agentSwitch?: { readonly isOn: () => boolean, readonly turnOn: () => void }
   /** Starts the host of a page node for its tests. Absent, a page node cannot be tested and is refused. */
   readonly nodes?: NodeHosting | undefined
-  /** How well connected a node is, by the identity the Web3 Score providers will file its row under once it is added; absent, the question says "Not rated". Never asked for an integration that is not a node. */
+  /** The integration level of a node, by the identity the Web3 Score providers will file its row under once it is added; absent, the question says "Not rated". Never asked for an integration that is not a node. */
   readonly connectionOf?: ((identity: IntegrationIdentity) => Promise<ConnectionRating | 'not rated'>) | undefined
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>

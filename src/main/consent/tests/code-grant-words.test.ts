@@ -76,10 +76,10 @@ describe('describeCodeGrant rows', () => {
     expect(content.choices[0]?.message).toContain(long)
   })
 
-  it('says who answers, how well connected it is and who rated it, in the person\'s words', () => {
+  it('says who answers, its integration level and who rated it, in the person\'s words', () => {
     const content = describe_(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)])))
-    expect(content.choices[1]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
-    expect(content.choices[0]?.detail).toBe('Answered by dRPC (a hosted service) · Connection not rated\nWhat it learns: the transactions you send')
+    expect(content.choices[1]?.detail).toBe('Answered by Helios (this computer) · Integration L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
+    expect(content.choices[0]?.detail).toBe('Answered by dRPC (a hosted service) · Integration not rated\nWhat it learns: the transactions you send')
   })
 
   describe('a group that can send out what the site holds', () => {
@@ -89,12 +89,12 @@ describe('describeCodeGrant rows', () => {
 
     it('says so first in the detail of its row, before who answers it and what it learns, and keeps the words of the group as the row\'s', () => {
       const content = describeCodeGrant('bisq.eth', plan(code('WEB_FETCH_0_1', [group('read', 5)])), withPages, plain)
-      expect(content.choices[0]).toMatchObject({ message: 'words of read', detail: `${SENDS}\nAnswered by Orivon (this computer) · Connection not rated\nWhat it learns: the address asked for` })
+      expect(content.choices[0]).toMatchObject({ message: 'words of read', detail: `${SENDS}\nAnswered by Orivon (this computer) · Integration not rated\nWhat it learns: the address asked for` })
     })
 
     it('says so in the first-visit row of the group too, which is the same row switched off', () => {
       const [row] = describeDeclaredCodes(plan(code('WEB_FETCH_0_1', [group('read', 5)])), withPages, plain, 5)
-      expect(row?.choice.detail).toBe(`${SENDS}\nAnswered by Orivon (this computer) · Connection not rated\nWhat it learns: the address asked for`)
+      expect(row?.choice.detail).toBe(`${SENDS}\nAnswered by Orivon (this computer) · Integration not rated\nWhat it learns: the address asked for`)
     })
 
     it('says it for the group named and for no other row of the question', () => {
@@ -158,8 +158,8 @@ describe('describeCodeGrant for a code keyed by namespace', () => {
 
   it('names each answerer with the endings it serves, in the router\'s order, then says that a name\'s ending picks it', () => {
     expect(detailOf(names([{ ...ENS, endings: ['.eth'] }, { ...ALT, endings: ['.alt'] }]))).toBe([
-      "Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon",
-      'Answered by Alt names (this computer) for .alt · Connection not rated',
+      "Answered by Orivon's ENS resolver (this computer) for .eth · Integration L2 · Orivon",
+      'Answered by Alt names (this computer) for .alt · Integration not rated',
       NOTE,
       'What it learns: the names the site asks about'
     ].join('\n'))
@@ -168,21 +168,21 @@ describe('describeCodeGrant for a code keyed by namespace', () => {
   it('says that only the first resolver of an ending answers, instead of the note about a later name system, for a group the router lets one provider answer', () => {
     const facts: CodeFacts = { ...names([{ ...ENS, endings: ['.eth'] }, { ...ALT, endings: ['.eth'] }]), firstAnswers: { resolve: true } }
     expect(detailOf(facts)).toBe([
-      "Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon",
-      'Answered by Alt names (this computer) for .eth · Connection not rated',
+      "Answered by Orivon's ENS resolver (this computer) for .eth · Integration L2 · Orivon",
+      'Answered by Alt names (this computer) for .eth · Integration not rated',
       "A name's ending picks who answers it, and only the first resolver of an ending answers, even when it is down.",
       'What it learns: the names the site asks about'
     ].join('\n'))
   })
 
   it('says the same note when one resolver answers, because a resolver added later answers its own endings under the same allowance', () => {
-    expect(detailOf(names([{ ...ENS, endings: ['.eth'] }]))).toBe(`Answered by Orivon's ENS resolver (this computer) for .eth · Connection L2 · Orivon\n${NOTE}\nWhat it learns: the names the site asks about`)
+    expect(detailOf(names([{ ...ENS, endings: ['.eth'] }]))).toBe(`Answered by Orivon's ENS resolver (this computer) for .eth · Integration L2 · Orivon\n${NOTE}\nWhat it learns: the names the site asks about`)
   })
 
   it('writes a resolver with no endings of its own as every ending, and "*" as every other one', () => {
     const lines = detailOf(names([{ ...ENS, endings: undefined }, { ...ALT, endings: ['.alt', '*'] }])) ?? ''
-    expect(lines).toContain("Answered by Orivon's ENS resolver (this computer) for every ending · Connection L2 · Orivon")
-    expect(lines).toContain('Answered by Alt names (this computer) for .alt and every other ending · Connection not rated')
+    expect(lines).toContain("Answered by Orivon's ENS resolver (this computer) for every ending · Integration L2 · Orivon")
+    expect(lines).toContain('Answered by Alt names (this computer) for .alt and every other ending · Integration not rated')
   })
 
   it('says that nothing answers yet, with no note, when the group has no provider', () => {
@@ -191,12 +191,12 @@ describe('describeCodeGrant for a code keyed by namespace', () => {
   })
 
   it('draws a code that is not keyed by namespace as the one line it always was, whatever else the facts carry', () => {
-    expect(describe_(plan(code('ETH_NET_0_1', [group('read', 2)]))).choices[0]?.detail).toBe('Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
+    expect(describe_(plan(code('ETH_NET_0_1', [group('read', 2)]))).choices[0]?.detail).toBe('Answered by Helios (this computer) · Integration L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about')
   })
 
   it('draws the same words in the first visit\'s rows', () => {
     const rows = describeDeclaredCodes(plan(code('NAMES_0_1', [group('resolve', 2)])), () => names([{ ...ENS, endings: ['.eth'] }, { ...ALT, endings: ['.alt'] }]), plain, 5)
-    expect(rows[0]?.choice.detail).toContain("for .eth · Connection L2 · Orivon\nAnswered by Alt names (this computer) for .alt · Connection not rated\n" + NOTE)
+    expect(rows[0]?.choice.detail).toContain("for .eth · Integration L2 · Orivon\nAnswered by Alt names (this computer) for .alt · Integration not rated\n" + NOTE)
   })
 })
 
@@ -310,7 +310,7 @@ describe('describeDeclaredCodes', () => {
   it('makes a row for each group of a described code, off, with the words, the code, who answers it and the level the code prompt draws', () => {
     const rows = declared(plan(code('ETH_NET_0_1', [group('read', 2), group('broadcast', 4)]), code('WEB3_SCORE_0_1', [group('read', 2)])))
     expect(rows.map((row) => [row.code, row.group, row.choice.id, row.risk])).toEqual([['ETH_NET_0_1', 'read', 'use0', 'low'], ['ETH_NET_0_1', 'broadcast', 'use1', 'medium'], ['WEB3_SCORE_0_1', 'read', 'use2', 'low']])
-    expect(rows[0]?.choice).toEqual({ id: 'use0', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', detail: 'Answered by Helios (this computer) · Connection L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about' })
+    expect(rows[0]?.choice).toEqual({ id: 'use0', icon: 'code-network', message: 'words of read', tag: 'ETH_NET_0_1', risk: 'low', detail: 'Answered by Helios (this computer) · Integration L2 · Orivon\nWhat it learns: the addresses and contracts this site asks about' })
     expect(rows.some((row) => row.choice.on === true)).toBe(false)
     const asked = describeCodeGrant('bisq.eth', plan(code('ETH_NET_0_1', [group('read', 2)])), factsOf, plain)
     expect({ ...rows[0]?.choice, id: 'r0', on: true }).toEqual(asked.choices[0])

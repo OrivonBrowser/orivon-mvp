@@ -57,7 +57,7 @@ describe('the detail an integration\'s page asks for', () => {
   it('answers with the detail of the integration, and says so plainly when there is none', async () => {
     const run = ask(withWallet())
     const reply = await run({ type: 'entry', id: WALLET_ID }) as DetailReply
-    expect(reply).toMatchObject({ ok: true, entry: { id: WALLET_ID, name: 'Wallet', connection: 'Connection L2 · Orivon', uses: [{ code: READ, answeredBy: 'A' }] } })
+    expect(reply).toMatchObject({ ok: true, entry: { id: WALLET_ID, name: 'Wallet', connection: 'Integration L2 · Orivon', uses: [{ code: READ, answeredBy: 'A' }] } })
     expect(await run({ type: 'entry', id: 'builtin:nobody' })).toEqual({ ok: false, reason: 'unknown-entry' })
     expect(await run({ type: 'entry', id: 7 })).toEqual({ ok: false, reason: 'invalid-request' })
   })
@@ -76,7 +76,7 @@ describe('the detail an integration\'s page asks for', () => {
 
   it('still answers when the score providers or the connection ask fail', async () => {
     const run = ask(withWallet(), { connectionOf: async () => { throw new Error('no answer') }, scoreOf: async () => { throw new Error('no answer') } })
-    expect(await run({ type: 'entry', id: WALLET_ID })).toMatchObject({ ok: true, entry: { connection: 'Connection not rated' } })
+    expect(await run({ type: 'entry', id: WALLET_ID })).toMatchObject({ ok: true, entry: { connection: 'Integration not rated' } })
   })
 })
 
