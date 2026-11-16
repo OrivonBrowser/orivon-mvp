@@ -5,19 +5,19 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-package-gui-catalogue.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { outcome } from '../integrations/install-seam-support.js'
+import { rowIds } from '../integrations/install-seam-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { MISSING_WORDS, NO_GUI_WORDS, openPackagePage, PACKAGE_NAMES, PKG_ACTUAL, PKG_CLAIMED, PKG_LISTED, SITE_CLAIMED, SITE_LISTED, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
+import { MISSING_WORDS, NO_GUI_WORDS, ORIGIN_CLAIMED, ORIGIN_LISTED, openPackagePage, PACKAGE_NAMES, PKG_ACTUAL, PKG_CLAIMED, PKG_LISTED, SITE_CLAIMED, SITE_LISTED, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome, waitFor } from '../support/smoke-helpers.mjs'
-import { launchPhase } from '../web3/app-update-support.js'
+import { launchPhase, profileOf } from '../web3/app-update-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 24 + APP_CLOSE_RACE_MS * 2 + 300_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-it('lists the catalogue\'s entries for a package nobody holds, asks the install question on Install, and says when the site names its package otherwise', async () => {
+it('[app:package-page-lists-the-catalogues-entries-for-a-package-not-held] lists the catalogue\'s entries for a package nobody holds, asks the install question on Install, and says when the site names its package otherwise', async () => {
   await runPhase('package-gui-catalogue', async (check) => {
     const rig = await startPackageSites()
     let app: ElectronApplication | undefined
@@ -53,7 +53,7 @@ it('lists the catalogue\'s entries for a package nobody holds, asks the install 
       await page.locator('.gui-card').first().getByRole('button', { name: 'Install' }).click()
       await waitQuestion(running, 90_000)
       await answerQuestion(running, 'Add to browser')
-      check('the install is done', (await outcome(running, 1)).outcome === 'installed')
+      check('the install is done: the site\'s integration is in the profile', await waitFor(() => rowIds(profileOf(running)).includes(`${ORIGIN_LISTED}#tool`), 60_000))
       await page.waitForSelector('.gui-state .btn')
       check('the page now shows the installed package: its origin is the site\'s and it has no GUI', ((await page.locator('.gui-origin').textContent()) ?? '').includes(SITE_LISTED) && (await page.locator('.gui-message').textContent()) === NO_GUI_WORDS)
 
@@ -63,7 +63,7 @@ it('lists the catalogue\'s entries for a package nobody holds, asks the install 
       await page.locator('.gui-card').getByRole('button', { name: 'Install' }).click()
       await waitQuestion(running, 90_000)
       await answerQuestion(running, 'Add to browser')
-      check('the second install is done', (await outcome(running, 2)).outcome === 'installed')
+      check('the second install is done', await waitFor(() => rowIds(profileOf(running)).includes(`${ORIGIN_CLAIMED}#tool`), 60_000))
       await page.waitForSelector('.gui-note')
       const note = await page.locator('.gui-note').textContent()
       check(`the page says in one line that the site named its package otherwise (${note ?? ''})`, note === `${SITE_CLAIMED} named its package ${PKG_ACTUAL}, not ${PKG_CLAIMED}: it is installed under that name.`)

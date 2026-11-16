@@ -6,11 +6,10 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-package-gui.test.ts
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
-import { outcome, startInstall } from '../integrations/install-seam-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
-import { drawnBounds, drawnPage, NO_GUI_WORDS, NONE_LISTED_WORDS, ORIGIN_GUI, ORIGIN_PLAIN, openPackagePage, PACKAGE_NAMES, PAGE_HEADING, PAGE_URL, PKG_GUI, PKG_PLAIN, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
-import { answerQuestion, noNativeDialogs, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
+import { addSite, drawnBounds, drawnPage, NO_GUI_WORDS, NONE_LISTED_WORDS, ORIGIN_GUI, ORIGIN_PLAIN, openPackagePage, PACKAGE_NAMES, PAGE_HEADING, PAGE_URL, PKG_GUI, PKG_PLAIN, seedCatalogue, startPackageSites } from '../support/package-gui-support.js'
+import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { findChrome, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { launchPhase } from '../web3/app-update-support.js'
 
@@ -18,14 +17,7 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEO
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-async function add (app: ElectronApplication, origin: string, count: number): Promise<void> {
-  await startInstall(app, origin)
-  await waitQuestion(app, 90_000)
-  await answerQuestion(app, 'Add to browser')
-  expect((await outcome(app, count)).outcome).toBe('installed')
-}
-
-it('draws the package page for a built-in package, an installed one with a page and one without, and a name nothing holds', async () => {
+it('[app:package-page-draws-the-package-the-address-names] draws the package page for a built-in package, an installed one with a page and one without, and a name nothing holds', async () => {
   await runPhase('package-gui', async (check) => {
     const rig = await startPackageSites()
     let app: ElectronApplication | undefined
@@ -59,8 +51,8 @@ it('draws the package page for a built-in package, an installed one with a page 
       }
 
       // An installed package with a page: the browser draws it over the body, at the body's place, inside the tab's area.
-      await add(running, ORIGIN_GUI, 1)
-      await add(running, ORIGIN_PLAIN, 2)
+      expect(await addSite(running, ORIGIN_GUI, 1)).toBe(true)
+      expect(await addSite(running, ORIGIN_PLAIN, 2)).toBe(true)
       page = await openPackagePage(running, chrome, PKG_GUI)
       check('the header shows the site the package comes from', ((await page.locator('.gui-origin').textContent()) ?? '').includes('pkgguia.eth'))
       check('the header says nothing of a verified name for a name its site does not own', await page.locator('.gui-verified').count() === 0)

@@ -4,11 +4,13 @@ import type { ElectronApplication, Page } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
 import { fixtureProtocolSiteFiles } from '../apps/integrations/fixture-protocol/site.mjs'
 import { feedCid, feedText } from '../integrations/catalogue-support.js'
+import { outcome, startInstall } from '../integrations/install-seam-support.js'
 import { keepCatalogueFeed } from '../integrations/seed-support.js'
 import { startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { installedRow, seedInstalled } from './integrations-page-support.js'
+import { answerQuestion, waitQuestion } from './question-support.js'
 import { waitFor } from './smoke-helpers.mjs'
 
 export const SITE_GUI = 'pkgguia.eth'
@@ -113,3 +115,11 @@ export interface Rect { readonly x: number, readonly y: number, readonly width: 
 
 /** The view of a page main drew, once Playwright has it. */
 export const drawnPage = (app: ElectronApplication, pageUrl: string): Page | undefined => app.windows().find((window) => !window.isClosed() && window.url() === pageUrl)
+
+/** Adds the site at `origin` through the one install question, the `count`th integration the profile holds, and reports whether the install finished. */
+export async function addSite (app: ElectronApplication, origin: string, count: number): Promise<boolean> {
+  await startInstall(app, origin)
+  await waitQuestion(app, 90_000)
+  await answerQuestion(app, 'Add to browser')
+  return (await outcome(app, count)).outcome === 'installed'
+}
