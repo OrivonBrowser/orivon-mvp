@@ -139,16 +139,6 @@
 
       <div class="toolbar-cluster">
         <span class="sep" aria-hidden="true"></span>
-        <!-- The Available networks popup: the nodes Orivon runs on this computer (src/main/networks/networks-panel.ts). The
-             dot says how they are: green while one runs, amber while one starts or syncs, red when one that is
-             switched on failed. The icon is lucide's `network` (ISC licence, https://lucide.dev). -->
-        <button id="networks-btn" class="iconbtn networks-btn" type="button" title="Available networks" aria-label="Available networks">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="16" y="16" width="6" height="6" rx="1" /><rect x="2" y="16" width="6" height="6" rx="1" /><rect x="9" y="2" width="6" height="6" rx="1" />
-            <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" /><path d="M12 12V8" />
-          </svg>
-          <span class="networks-dot" data-dot="none" aria-hidden="true"></span>
-        </button>
         <!-- One button per extension with a browser action (ADR-0043); shows
              nothing when none has one. `partition` addresses the session
              every extension runs in (src/main/extensions/extension-host.ts's
@@ -156,14 +146,27 @@
              to session.defaultSession) -- defined by src/preload/shell.ts's
              injectBrowserAction(), after its own URL gate passes. -->
         <browser-action-list partition="orivon-extensions-default" aria-label="Extensions"></browser-action-list>
-        <div id="cluster-slot" class="toolbar-slot"></div>
-        <!-- The wallet popover (src/main/wallet/wallet-popover.ts) anchors on this button. The icon is lucide's `wallet` (ISC licence, https://lucide.dev). -->
-        <button id="identity" class="iconbtn" type="button" title="Wallet" aria-label="Wallet" aria-haspopup="dialog">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
-            <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
-          </svg>
-        </button>
+        <!-- The buttons features add (chrome/toolbar-button.ts) and the two below, by `order` (toolbar.css): Extensions,
+             Downloads, Available networks, Wallet, AI agent, Side panel. -->
+        <div id="cluster-slot" class="toolbar-slot">
+          <!-- The Available networks popup: the nodes Orivon runs on this computer (src/main/networks/networks-panel.ts). The
+               dot says how they are: green while one runs, amber while one starts or syncs, red when one that is
+               switched on failed. The icon is lucide's `network` (ISC licence, https://lucide.dev). -->
+          <button id="networks-btn" class="iconbtn networks-btn" type="button" title="Available networks" aria-label="Available networks">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="16" y="16" width="6" height="6" rx="1" /><rect x="2" y="16" width="6" height="6" rx="1" /><rect x="9" y="2" width="6" height="6" rx="1" />
+              <path d="M5 16v-3a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v3" /><path d="M12 12V8" />
+            </svg>
+            <span class="networks-dot" data-dot="none" aria-hidden="true"></span>
+          </button>
+          <!-- The wallet popover (src/main/wallet/wallet-popover.ts) anchors on this button. The icon is lucide's `wallet` (ISC licence, https://lucide.dev). -->
+          <button id="identity" class="iconbtn" type="button" title="Wallet" aria-label="Wallet" aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1" />
+              <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4" />
+            </svg>
+          </button>
+        </div>
         <!-- Which profile this window is, once there is more than one, and always in a private window. Opens the page that manages them. -->
         <button id="profile-chip" class="profile-chip" type="button" hidden></button>
         <button id="menu" class="iconbtn" type="button" title="Menu">
