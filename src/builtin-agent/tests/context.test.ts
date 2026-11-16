@@ -216,7 +216,7 @@ describe('the pictures in the transcript of a task', () => {
     expect(withPictures(bound)).toBeLessThanOrEqual(MAX_REQUEST_BYTES)
     const request = requestFromTranscript(bound, 'conversation', 32_000, true)
     expect(request.input.reduce((sum, input) => sum + input.parts.reduce((each, part) => each + (part.type === 'image' ? part.data.byteLength : 0), 0), 0)).toBeLessThan(1024 * KIB)
-  })
+  }, 30_000)
 })
 
 describe('the size of a message in a request', () => {

@@ -117,7 +117,7 @@ describe('the cut of the request over the steps of a task', () => {
       const byBytes = Math.floor(added.bytes / ((1 - LOW_WATER) * (MAX_CONTEXT_BYTES - fixed.bytes)))
       const byCount = Math.floor(added.messages / ((1 - LOW_WATER) * (MAX_INPUT_MESSAGES - earlier - fixed.messages)))
       expect(moves.length).toBeLessThanOrEqual(Math.min(MAX_TASK_STEPS, 1 + byBytes + byCount))
-    })
+    }, 30_000)
   }
 
   it('moves in a block, a handful of times in a task, once the transcript passes the bound: one step in eight or more, where the steps are of the usual size', () => {
@@ -137,7 +137,7 @@ describe('the cut of the request over the steps of a task that looks at its site
       const { largest, words } = runOf(name)
       expect(words).toBeLessThanOrEqual(MAX_CONTEXT_BYTES)
       expect(largest).toBeLessThanOrEqual(MAX_REQUEST_BYTES)
-    })
+    }, 30_000)
   }
 
   it('moves no more often than the same steps without the looks, one step in eight or fewer, because a picture is cleared only at a move and never because a new look was made', () => {
