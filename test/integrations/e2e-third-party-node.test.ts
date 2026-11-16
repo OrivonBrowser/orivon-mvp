@@ -1,6 +1,6 @@
 // A network node a site offers as a page, added from a real site at an IPFS address in the real shell: the browser starts the node's
 // own host over the files it pinned, runs the tests of its code through that host before it asks, tells the person what passed and
-// how well connected the content is, and adds nothing when the node fails a test. An added node is a row among the providers of its
+// the integration level of the content, and adds nothing when the node fails a test. An added node is a row among the providers of its
 // code and answers a site's call once it is first in the person's order. The install is the real one, driven through the test hook,
 // and the question is answered in the panel. The sites are the fixtures of test/apps/integrations/eth-node-page/ and
 // test/apps/integrations/bad-eth-node-page/. A node of Ethereum offered from a `.eth` name is turned away before anyone is asked: its
@@ -88,14 +88,14 @@ it('[app:integration-node-tested-at-install] a node a site offers as a page is t
       await stubNativeDialogs(app)
       const userData = profileOf(app)
 
-      // The tests run before the question, and the question says what they found and how well connected the content is.
+      // The tests run before the question, and the question says what they found and the integration level of the content.
       await startInstall(app, GOOD_ORIGIN)
       const page = await waitQuestion(app, 90_000)
       await page.waitForSelector('.q:not(.arming)')
       const asked = await readQuestion(page)
       check(`the question names the node and where it comes from (${asked.title})`, asked.title === 'Add Chain node to your browser?' && asked.message.includes(formatOriginForDisplay(GOOD_ORIGIN)))
       check(`it says how many tests passed (${JSON.stringify(asked.facts)})`, asked.facts.includes('Checked: 5 tests passed'))
-      check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Connection: Not rated'))
+      check(`and that nobody rated the content it runs from (${JSON.stringify(asked.facts)})`, asked.facts.includes('Integration: Not rated'))
       check(`the node is not added while the question is open (${JSON.stringify(rowIds(userData))})`, rowIds(userData).length === 0 && siteGrants(userData, GOOD_ORIGIN).length === 0)
       check('the host that ran the tests is gone', (await seam<unknown[]>(app, 'hosts')).length === 0)
       await answerQuestion(app, 'Add to browser')
