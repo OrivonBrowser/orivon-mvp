@@ -37,7 +37,7 @@ export interface Shelf {
 
 const files = (version: string, integrations: readonly unknown[], id = PACKAGE_ID): Record<string, string> => ({
   'index.html': '<!doctype html><meta charset="utf-8"><title>shelf</title><body>shelf</body>',
-  '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id, name: 'Shelf', version, entry: 'index.html', assets: [], capabilities: {}, package: { summary: 'Two finders on one shelf' }, integrations })
+  '.well-known/orivon.json': JSON.stringify({ orivonApiVersion: 0, id, name: 'Shelf', version, entry: 'index.html', capabilities: {}, package: { summary: 'Two finders on one shelf' }, integrations })
 })
 
 /** Publishes the versions to a fixture gateway, with the tree each declares. */

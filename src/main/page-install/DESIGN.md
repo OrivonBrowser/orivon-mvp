@@ -38,3 +38,8 @@ lives for the session and keeps at most 1024 origins, the oldest forgotten first
 
 **A call that showed nothing gives the press back.** The press is spent before the first wait, so two calls from one click cannot both ask.
 A call refused before any sheet was drawn returns it, so a refusal never costs the person a click they meant for something else.
+
+**Every refusal names its reason in the main log, and never to the page.** The page is told only `'refused'`, so that it learns nothing about
+the person's browser from the wording (a private window, a turned-away origin and a missing press all read the same). A person reporting that
+a store's Add did nothing, and the report that follows, find `[page-install] <origin>'s request was refused: <why>` in the log: no press, a
+private window, no tab, a malformed address or hash, a turned-away or busy origin, or the install's own refusal code and words.

@@ -83,6 +83,7 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
       })
       const { shown } = seen
       const dismissed = turnedAway(seen.answer)
+      if (result.outcome === 'refused') log(`[page-install] ${origin}'s request was refused: ${result.refusals.map((refusal) => `${refusal.code}: ${refusal.words}`).join('; ')}`)
       if (result.outcome !== 'installed' || shown === undefined) return { outcome: result.outcome === 'cancelled' ? 'cancelled' : 'refused', dismissed, sheeted: shown !== undefined }
       try {
         deps.tell(tab.window, { name: shown.view.name, picture: shown.view.picture, did: shown.update ? 'updated' : 'added', package: shown.package, hasGui: shown.hasGui })
@@ -103,15 +104,17 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
     async begin (call) {
       // Read and spent in one step, before the first wait: another use of the same press finds it spent.
       const fresh = deps.personInput(call.sender)
-      if (!fresh) return 'refused'
+      if (!fresh) { log(`[page-install] ${call.origin}'s request was refused: no press of the person's own`); return 'refused' }
       const giveBack = deps.spendInput(call.sender)
-      const refuse = (): InstallOutcome => { giveBack(); return 'refused' }
+      const refuse = (why: string): InstallOutcome => { giveBack(); log(`[page-install] ${call.origin}'s request was refused: ${why}`); return 'refused' }
       const tab = deps.tabOf(call.sender)
       const at = contentOrigin(call.request.address)
       const install = deps.installer()
-      if (deps.privateSession || tab === undefined || at === undefined || !isBundleHash(call.request.sha256) || install === undefined) return refuse()
+      if (deps.privateSession) return refuse('a private window')
+      if (tab === undefined || install === undefined) return refuse('no tab or no installer')
+      if (at === undefined || !isBundleHash(call.request.sha256)) return refuse('the address or the hash is not well formed')
       const started = rules.begin(call.sender as object, call.origin)
-      if (!started.ok) return refuse()
+      if (!started.ok) return refuse(started.reason)
       const done = await run(call, tab, install, at)
       started.end(done.dismissed)
       // A request that ended with nothing shown used no press: it may serve whatever else the person meant by it.

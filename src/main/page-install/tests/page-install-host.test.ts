@@ -121,12 +121,14 @@ describe('what is refused with nothing shown', () => {
     const s = setup({ deps: { personInput: () => false } })
     await refused(s)
     expect(s.spent).not.toHaveBeenCalled()
+    expect(s.log).toHaveBeenCalledWith(expect.stringContaining('no press'))
   })
 
   it('is a call in a private window, and the press is given back', async () => {
     const s = setup({ deps: { privateSession: true } })
     await refused(s)
     expect(s.gaveBack).toHaveBeenCalledTimes(1)
+    expect(s.log).toHaveBeenCalledWith(expect.stringContaining('private window'))
   })
 
   it('is a call whose sender is no tab', async () => {
@@ -155,6 +157,7 @@ describe('what is refused with nothing shown', () => {
     expect(s.ask).not.toHaveBeenCalled()
     expect(s.gaveBack).toHaveBeenCalledTimes(1)
     expect(s.tell).not.toHaveBeenCalled()
+    expect(s.log).toHaveBeenCalledWith(expect.stringContaining('page-hash-differs: no'))
   })
 
   it('is a request the install fails on, answered refused and logged', async () => {
@@ -200,6 +203,7 @@ describe('an origin the person keeps turning away', () => {
     expect(s.ask).toHaveBeenCalledTimes(3)
     expect(s.installs).toHaveLength(3)
     expect(s.gaveBack).toHaveBeenCalledTimes(1)
+    expect(s.log).toHaveBeenCalledWith(expect.stringContaining('silenced'))
   })
 
   it('counts Escape as a dismissal as well', async () => {

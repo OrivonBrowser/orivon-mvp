@@ -9,10 +9,12 @@ import type { ElectronApplication, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
-import { QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, type Rect } from '../support/qa-visual.js'
 import { windowGeometry } from '../support/qa-evidence.mjs'
 import { stubNativeDialogs } from '../support/question-support.js'
+import { overlayShown } from '../support/auth-support.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { armInstall, askingPage, launchWithShelf, outcomeOf, pressCancel, pressInstall, pressMain, publishShelf, readSheet, waitBubble, waitSheet } from '../integrations/page-install-support.js'
 import type { Published } from '../integrations/page-install-support.js'
 import { PACKAGE_ID } from '../integrations/page-install-support.js'
@@ -59,7 +61,7 @@ for (const scheme of SCHEMES) {
         const text = await readSheet(add)
         check('the add sheet is titled with the package and has Cancel and Add', text.title === 'Add "Shelf" to Orivon?' && text.buttons.join() === 'Cancel,Add', JSON.stringify(text))
         checkState(check, await captureState(app, `page-install-add-sheet-${scheme}`, {
-          expected: `${SHEET_LOOK}1.0.0 · 1 integration". Under the header a heading "It can:" over one row with a small search glyph and the words "Search engine" followed by the muted name "Shelf finder". Under the rows the muted lines "Asked by http://127.0.0.1:..." and "The package matches the hash the page gave: sha256:..." (a shortened hash with an ellipsis). At the bottom two buttons: Cancel on the left, outlined and carrying the focus ring, and Add on the right, filled in the accent colour and not dimmed. Nothing is cut, nothing overlaps, there is no scrollbar, and the page behind is still readable and not dimmed.`,
+          expected: `${SHEET_LOOK}1.0.0 · 1 integration". Under the header a heading "It can:" over two rows: one with a small search glyph and the words "Search engine" followed by the muted name "Shelf finder", and one with a network glyph and the words "Search engine: receives what you type in the address bar". Under the rows the muted lines "Asked by http://127.0.0.1:..." and "The package matches the hash the page gave:" with the shortened hash (sha256:, an ellipsis in the middle) whole on the next line. At the bottom two buttons: Cancel on the left, outlined and carrying the focus ring, and Add on the right, filled in the accent colour and not dimmed. Nothing is cut, nothing overlaps, there is no scrollbar, and the page behind is still readable and not dimmed.`,
           action: 'Opened a page registered as a site, put a button on it whose click asks to install a one-integration package from an ipfs address with its hash, pressed it with a real click and waited out the sheet\'s guard.',
           audit: { pages: [add], verticalScroll: 'forbid' },
           ignore: [FIXTURE_ADDRESS, await rectOf(app, add, '.is-asked')],
@@ -80,25 +82,25 @@ for (const scheme of SCHEMES) {
           ignore: [FIXTURE_ADDRESS],
           pointer: 'keep'
         }))
-        await bubble.keyboard.press('Escape')
+        await bubble.keyboard.press('Escape').catch(() => undefined)
+        check('Escape closes the bubble', await waitFor(async () => !(await overlayShown(app, 'install-bubble'))))
 
         // ---- the sheet that asks to update ----
-        asker.view = await visit(app, chrome, `${asker.site.origin}/`)
         await armInstall(asker.site, asker.view, request(shelf.v2))
         await pressInstall(asker.view)
         const update = await waitSheet(app)
         await update.waitForSelector('.install-sheet:not(.arming)')
         const change = await readSheet(update)
-        check('the update sheet says what moves and lists only what is new', change.title === 'Update "Shelf"?' && change.change === '1.0.0 -> 1.1.0' && change.heading === 'It can now also:' && change.rows.length === 1 && change.rows[0]?.includes('Second finder') === true, JSON.stringify(change))
+        check('the update sheet says what moves and lists only what is new', change.title === 'Update "Shelf"?' && change.change === '1.0.0 -> 1.1.0' && change.heading === 'It can now also:' && change.rows.length === 2 && change.rows[0]?.includes('Second finder') === true, JSON.stringify(change))
         checkState(check, await captureState(app, `page-install-update-sheet-${scheme}`, {
-          expected: 'Under the address bar a card of the browser. The bold title reads "Update "Shelf"?" and under the letter tile\'s name block, between the address line and the package line, a line "1.0.0 -> 1.1.0". The heading reads "It can now also:" over exactly one row, a search glyph with the words "Search engine" and the muted name "Second finder" (and no row for "Shelf finder", which the installed version already had). Under it the muted "Asked by" line and the hash line. At the bottom Cancel on the left, outlined with the focus ring, and Update on the right, filled in the accent colour. Nothing is cut or overlaps.',
-          action: 'Opened the page again, put a button on it whose click asks for the next version of the package it added, which brings one more search engine, pressed it and waited out the guard.',
+          expected: 'Under the address bar a card of the browser. The bold title reads "Update "Shelf"?" and under the letter tile\'s name block, between the address line and the package line, a line "1.0.0 -> 1.1.0". The heading reads "It can now also:" over exactly two rows: a search glyph with the words "Search engine" and the muted name "Second finder", then the network-glyph row "Search engine: receives what you type in the address bar" (and no row for "Shelf finder", which the installed version already had). Under it the muted "Asked by" line and the hash line with the whole shortened hash. At the bottom Cancel on the left, outlined with the focus ring, and Update on the right, filled in the accent colour. Nothing is cut or overlaps.',
+          action: 'On the same page, put a button on it whose click asks for the next version of the package it added, which brings one more search engine, pressed it and waited out the guard.',
           audit: { pages: [update], verticalScroll: 'forbid' },
           ignore: [FIXTURE_ADDRESS, await rectOf(app, update, '.is-asked')],
           pointer: 'keep'
         }))
         await pressCancel(update)
-        check('Cancel keeps the version that is installed', (await outcomeOf(asker.site, asker.view, 1)).outcome === 'cancelled')
+        check('Cancel keeps the version that is installed', (await outcomeOf(asker.site, asker.view, 2)).outcome === 'cancelled')
       })
     } finally {
       for (const close of closers) await close().catch(() => undefined)

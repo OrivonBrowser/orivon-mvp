@@ -27,6 +27,12 @@ function grantLine (row: Extract<SheetRow, { kind: 'grant' }>): HTMLElement {
   return grantRow(row.icon, row.words, false, chip ?? h('span'), row.detail)
 }
 
+/** The line about the hash, with the short hash in a span of its own so it moves to the next line whole instead of breaking in the middle. */
+function hashLine (line: string): HTMLElement {
+  const at = line.lastIndexOf(' ')
+  return h('p', { className: 'is-hash' }, line.slice(0, at + 1), h('span', { className: 'is-hash-value', textContent: line.slice(at + 1) }))
+}
+
 export const installSheetPage: OverlayPage = {
   mount (content, overlay: Overlay) {
     const root = h('div', { className: 'install-sheet', tabIndex: -1 })
@@ -85,7 +91,7 @@ export const installSheetPage: OverlayPage = {
           view.note !== undefined && h('p', { className: 'is-note', textContent: view.note })),
         h('div', { className: 'is-foot' },
           h('p', { className: 'is-asked', textContent: view.askedBy }),
-          h('p', { className: 'is-hash', textContent: view.hashLine })),
+          hashLine(view.hashLine)),
         h('div', { className: 'btn-row' }, cancel, add))
       cancel.focus()
       reportDrawn()
