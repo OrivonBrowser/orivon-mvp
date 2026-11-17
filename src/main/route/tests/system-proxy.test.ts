@@ -135,15 +135,15 @@ describe('the question about a name under a found domain', () => {
 
   it('is asked of an app about a placeholder address in place of the name, in any spelling, a domain switched off included, and the scheme and the port stay', async () => {
     await open({ domain: '.tunnelled', state: 'on' }, { domain: '.hushed', state: 'off' })
-    const ordinary = vi.fn(async () => 'DIRECT')
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
     setSystemProxyProbe(ordinary)
     for (const url of ['https://shop.tunnelled/', 'https://SHOP.Tunnelled.:8443/', 'http://a.b.tunnelled/', 'https://x.hushed/']) await systemProxyForApp(url)
-    expect(ordinary.mock.calls.map(([url]) => (url as string)).sort()).toEqual(['http://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1:8443/'])
+    expect(ordinary.mock.calls.map(([url]) => url).sort()).toEqual(['http://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1:8443/'])
   })
 
   it('is asked about the name for every other host, and for any asker but an app\'s call', async () => {
     await open({ domain: '.tunnelled', state: 'on' })
-    const ordinary = vi.fn(async () => 'DIRECT')
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
     setSystemProxyProbe(ordinary)
     await systemProxyForApp('https://shop.example/')
     await systemProxyForApp('https://tunnelled.example/')
@@ -152,7 +152,7 @@ describe('the question about a name under a found domain', () => {
   })
 
   it('is asked about the name while no domain is found, as before the record opens', async () => {
-    const ordinary = vi.fn(async () => 'DIRECT')
+    const ordinary = vi.fn(async (_url: string) => 'DIRECT')
     setSystemProxyProbe(ordinary)
     await systemProxyForApp('https://shop.tunnelled/')
     expect(ordinary).toHaveBeenCalledExactlyOnceWith('https://shop.tunnelled/')
