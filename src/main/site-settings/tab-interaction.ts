@@ -3,30 +3,17 @@
 // sees counts: a script's `dispatchEvent` never reaches it. Keyed weakly by
 // the tab's webContents. No `electron` import: a tab is used only through `on`.
 
-/** What `input-event` says of an input: its kind and the modifiers held. It does not name a key; `before-input-event` does (`KeyInput`). */
+/** What this reads of an input event of a tab's webContents: a key event names its key (`Escape`, `a`, `Shift`) and the modifiers held, though Electron's typings leave the key out. */
 export interface PressInput {
   readonly type: string
+  readonly key?: string
   readonly modifiers?: readonly string[]
 }
 
-/** What `before-input-event` says of a key: which one, and whether Control, Alt or Meta is held. */
-export interface KeyInput {
-  readonly type: string
-  readonly key: string
-  readonly control?: boolean
-  readonly alt?: boolean
-  readonly meta?: boolean
-}
-
-/** The events of a tab's webContents the presses are read from, typed as Electron emits them. */
-export interface PressSource {
+/** The two events of a tab's webContents this reads, typed as Electron emits them. */
+export interface InputTab {
   on: ((event: 'input-event', listener: (event: unknown, input: PressInput) => void) => unknown) &
-  ((event: 'before-input-event', listener: (event: unknown, input: KeyInput) => void) => unknown)
-}
-
-/** The events of a tab's webContents this reads. */
-export interface InputTab extends PressSource {
-  on: PressSource['on'] & ((event: 'did-navigate', listener: () => void) => unknown)
+  ((event: 'did-navigate', listener: () => void) => unknown)
 }
 
 export interface Interaction {
@@ -37,7 +24,7 @@ export interface Interaction {
 /**
  * Input the person has to make on purpose; pointer movement, scrolling and key release are not. A touch or a pen counts when it is lifted, as in
  * Chromium: one that turns into a scroll has not pressed anything, and a touch that has only started is not yet a press. A key counts through
- * `watchPresses`, which leaves out the keys that are not one.
+ * `isDeliberate`, which leaves out the keys that are not one.
  */
 export const DELIBERATE_INPUT: ReadonlySet<string> = new Set(['mouseDown', 'pointerUp', 'touchEnd', 'rawKeyDown', 'keyDown'])
 
@@ -46,33 +33,13 @@ const NOT_A_PRESS = /^(?:escape|esc|control|ctrl|shift|alt|altgraph|meta|command
 /** A key held with one of these is a shortcut of the browser or the system, never a press at the page. */
 const SHORTCUT_MODIFIERS = new Set(['control', 'ctrl', 'alt', 'meta', 'command', 'cmd'])
 const KEY_DOWN = new Set(['rawKeyDown', 'keyDown'])
-/** A key's `before-input-event` and its `input-event` are one keystroke when they come this close. */
-const SAME_KEYSTROKE_MS = 100
 
-/** Whether a key goes to the page as a press: no Escape, no modifier alone, no function key, and none held with Control, Alt or Meta. */
-export function pressesAtPage (input: KeyInput): boolean {
-  return !NOT_A_PRESS.test(input.key) && input.control !== true && input.alt !== true && input.meta !== true
-}
-
-/**
- * Calls `onPress` for each input of the person's own at the page: a click, a lifted touch, a key that presses something. Electron names the key only
- * on `before-input-event`, which comes first for a keystroke that reaches the page; the key the `input-event` that follows belongs to is the one it named.
- */
-export function watchPresses (tab: PressSource, clock: () => number, onPress: () => void): void {
-  let key: { readonly at: number, readonly presses: boolean } | undefined
-  tab.on('before-input-event', (_event, input) => {
-    if (input.type === 'keyDown') key = { at: clock(), presses: pressesAtPage(input) }
-  })
-  tab.on('input-event', (_event, input) => {
-    if (!DELIBERATE_INPUT.has(input.type)) return
-    if (KEY_DOWN.has(input.type)) {
-      const named = key
-      key = undefined
-      if ((input.modifiers ?? []).some((modifier) => SHORTCUT_MODIFIERS.has(modifier.toLowerCase()))) return
-      if (named !== undefined && !named.presses && clock() - named.at <= SAME_KEYSTROKE_MS) return
-    }
-    onPress()
-  })
+/** Whether `input` is the person's own press at the page: a click, a lifted touch, or a key that is no Escape, no modifier alone, no function key and no shortcut. */
+export function isDeliberate (input: PressInput): boolean {
+  if (!DELIBERATE_INPUT.has(input.type)) return false
+  if (!KEY_DOWN.has(input.type)) return true
+  if (input.key !== undefined && NOT_A_PRESS.test(input.key)) return false
+  return !(input.modifiers ?? []).some((modifier) => SHORTCUT_MODIFIERS.has(modifier.toLowerCase()))
 }
 
 /** `spender` is who spent the input, so a spend is given back by its own hand alone. */
@@ -88,7 +55,8 @@ export class TabInteraction<T extends InputTab & object> {
     if (this.marks.has(tab)) return
     const mark: Mark = { at: null, consumed: false, spender: undefined }
     this.marks.set(tab, mark)
-    watchPresses(tab, this.clock, () => {
+    tab.on('input-event', (_event, input) => {
+      if (!isDeliberate(input)) return
       mark.at = this.clock()
       mark.consumed = false
       mark.spender = undefined
