@@ -38,7 +38,7 @@ export interface ThinkingStore {
   scope (key: TurnKey): TurnScope
   /** Forgets everything kept for a connection: it was removed. */
   forget (connection: string): void
-  /** What is held now, for a test and for a report that states counts. */
+  /** What is held now: counts only, for a test. */
   held (): { readonly conversations: number, readonly turns: number, readonly bytes: number }
 }
 
