@@ -121,7 +121,7 @@ describe('what the library sends, read from a fixture of the Messages format', (
     expect(answer.final?.stopReason).toBe('end')
   })
 
-  it('never sends a thinking block back: an earlier turn is text and calls, signed by no one', async () => {
+  it('sends no thinking block for a conversation with nothing kept (no id, no store): an earlier turn is text and calls, signed by no one', async () => {
     const request: ModelRequest = { model: 'claude-opus-5-5', tools: [{ name: 'get_time', description: 'Tells the time.', parameters: '{"type":"object","properties":{}}' }], input: [
       { role: 'user', parts: [{ type: 'text', text: 'What time is it?' }] },
       { role: 'assistant', parts: [{ type: 'text', text: 'I will look.' }, { type: 'toolCall', id: 'toolu_1', name: 'get_time', arguments: '{}' }] },

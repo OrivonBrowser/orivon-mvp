@@ -1,8 +1,9 @@
 // A server that speaks a language-model service's wire format on a loopback port, for the specs and unit tests of the model providers: the OpenAI
 // chat-completions stream by default, and with `flavor` the format of OpenAI's Responses, Anthropic's Messages, Gemini's OpenAI-compatible endpoint
 // and native model list, xAI, OpenRouter and Ollama, each with its own model list and its own way of sending a key. It streams text, a tool call and
-// usage (and, in Anthropic's format, a block of summarized thinking before the text), and fails in each way a provider can fail, one plan per request
-// (the queue, or `text` once it is empty). It records what each request carried and which sockets the client closed before the answer was over.
+// usage (and, in Anthropic's format, a block of signed, summarized thinking before the text, a tool call or a text that never ends), and fails in each way a
+// provider can fail, one plan per request (the queue, or `text` once it is empty). It records what each request carried and which sockets the client closed
+// before the answer was over.
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
@@ -21,7 +22,7 @@ export const FLAVOR_MODEL: Readonly<Record<Flavor, string>> = {
   ollama: 'llama3.2:latest'
 }
 
-export type Plan = 'text' | 'thinking' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
+export type Plan = 'text' | 'thinking' | 'thinking-tool' | 'thinking-hang' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
 
 export interface RecordedRequest {
   readonly method: string
@@ -266,14 +267,24 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
       finish('tool_use')
       return
     }
-    if (plan === 'thinking') {
+    if (plan === 'thinking' || plan === 'thinking-tool' || plan === 'thinking-hang') {
       response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }))
       for (const part of ['Weighing ', 'the two options.']) response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: part } }))
       response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'signature_delta', signature: 'fixture-signature' } }))
       response.write(eventLine('content_block_stop', { index: 0 }))
       response.write(eventLine('content_block_start', { index: 1, content_block: { type: 'text', text: '' } }))
-      for (const part of ['Hello', ', ', 'world']) response.write(eventLine('content_block_delta', { index: 1, delta: { type: 'text_delta', text: part } }))
-      finish('end_turn', 1)
+      // `thinking-tool` is a step that thinks, says what it will do and asks for a tool; `thinking-hang` thinks, begins to answer and never ends.
+      const words = plan === 'thinking' ? ['Hello', ', ', 'world'] : plan === 'thinking-tool' ? ['Let me ', 'look.'] : ['Starting']
+      for (const part of words) response.write(eventLine('content_block_delta', { index: 1, delta: { type: 'text_delta', text: part } }))
+      if (plan === 'thinking') {
+        finish('end_turn', 1)
+      } else if (plan === 'thinking-tool') {
+        response.write(eventLine('content_block_stop', { index: 1 }))
+        response.write(eventLine('content_block_start', { index: 2, content_block: { type: 'tool_use', id: 'toolu_1', name: 'get_time', input: {} } }))
+        response.write(eventLine('content_block_delta', { index: 2, delta: { type: 'input_json_delta', partial_json: '{"zo' } }))
+        response.write(eventLine('content_block_delta', { index: 2, delta: { type: 'input_json_delta', partial_json: 'ne":"UTC"}' } }))
+        finish('tool_use', 2)
+      }
       return
     }
     response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }))

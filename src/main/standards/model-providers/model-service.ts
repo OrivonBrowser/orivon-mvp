@@ -23,6 +23,8 @@ import { PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS, PLAN_NAME } from './plan-connecti
 import type { PlanFlow } from './plan-flow.js'
 import type { PlanSessions } from './plan-sessions.js'
 import type { SignInFailure } from './plan-sign-in.js'
+import { createThinkingStore } from './thinking-store.js'
+import type { ThinkingStore } from './thinking-store.js'
 
 /** Where the service puts the providers and the rows it makes; the browser's wiring fills it. */
 export interface ModelPlaces {
@@ -45,6 +47,8 @@ export interface ModelServiceDeps {
   readonly fetchFor: (connection: ModelConnection) => Fetch
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   readonly now: () => number
+  /** The thinking the connections' models signed, kept for the next call of a conversation: one store for all of them, a connection's part of it gone when the connection is. Made here when absent. */
+  readonly thinking?: ThinkingStore
   /** The ChatGPT plan's sign-in. Absent where the browser has no tab to sign in on: a plan connection then cannot be made, and one kept cannot be asked. */
   readonly plan?: { readonly sessions: PlanSessions, readonly flow: PlanFlow }
 }
@@ -174,11 +178,12 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
   const { store, vault, ledger, health, runner, places } = deps
   const unbind = new Map<string, () => void>()
   const tried = new Map<string, number>()
+  const thinking = deps.thinking ?? createThinkingStore(deps.now)
 
   function attach (connections: readonly ModelConnection[]): void {
     for (const connection of connections) {
       if (unbind.has(connection.id)) continue
-      places.addProvider(createModelProvider({ connection, models: () => store.get(connection.id)?.models ?? connection.models, vault, ledger, health, runner, ...(deps.plan === undefined ? {} : { plan: deps.plan.sessions }), fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, now: deps.now }))
+      places.addProvider(createModelProvider({ connection, models: () => store.get(connection.id)?.models ?? connection.models, vault, ledger, health, runner, ...(deps.plan === undefined ? {} : { plan: deps.plan.sessions }), fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, thinking, now: deps.now }))
       unbind.set(connection.id, places.bind(rowIdOf(connection.id), connection.id))
     }
     places.seedRows(connections.map(rowOf))
@@ -190,6 +195,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
     places.removeProvider(id)
     places.retireRows([rowIdOf(id)])
     runner.forget(id)
+    thinking.forget(id)
     health.forget(id)
     ledger.forget(id)
     deps.plan?.sessions.forget(id)

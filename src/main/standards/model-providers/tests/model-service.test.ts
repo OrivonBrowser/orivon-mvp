@@ -15,6 +15,8 @@ import { FAILURE_WORDS } from '../failure-kinds.js'
 import type { Fetch } from '../guarded-fetch.js'
 import { REFRESH_MS, RETRY_MS, createModelService } from '../model-service.js'
 import type { ConnectionRequest, ModelPlaces } from '../model-service.js'
+import { createThinkingStore } from '../thinking-store.js'
+import type { ThinkingStore } from '../thinking-store.js'
 import { CONNECTION, NOW, build, context, fakeRunner, read } from './provider-support.js'
 
 const KEY = 'sk-service-key-0123456789'
@@ -43,7 +45,7 @@ interface Rig {
   readonly bound: Map<string, string>
 }
 
-function rig (over: { vault?: (real: CredentialVault) => CredentialVault, dir?: string, fetch?: Fetch, privateSession?: boolean, now?: () => number } = {}): Rig {
+function rig (over: { vault?: (real: CredentialVault) => CredentialVault, dir?: string, fetch?: Fetch, privateSession?: boolean, now?: () => number, thinking?: ThinkingStore } = {}): Rig {
   const dir = over.dir ?? mkdtempSync(join(tmpdir(), 'orivon-model-service-'))
   const real = createCredentialVault({ path: join(dir, 'credentials.json'), storage: createFakeKeyring() })
   const vault = over.vault?.(real) ?? real
@@ -62,7 +64,7 @@ function rig (over: { vault?: (real: CredentialVault) => CredentialVault, dir?: 
     seedRows: (made) => { for (const row of made) rows.set(row.id, row) },
     retireRows: (ids) => { for (const id of ids) rows.delete(id) }
   }
-  const service = createModelService({ store, vault, ledger, health, runner, places, fetchFor: () => over.fetch ?? serving().fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), now })
+  const service = createModelService({ store, vault, ledger, health, runner, places, fetchFor: () => over.fetch ?? serving().fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), now, ...(over.thinking === undefined ? {} : { thinking: over.thinking }) })
   return { service, dir, vault: real, ledger, health, runner, providers, rows, bound }
 }
 
@@ -160,6 +162,19 @@ describe('removing a connection', () => {
     expect(r.health.conditionOf(id)).toBeUndefined()
     expect(r.ledger.entries()).toEqual([])
     expect(r.runner.providers()).not.toContain(id)
+  })
+
+  it('forgets the thinking its models signed, and only its own', async () => {
+    const thinking = createThinkingStore()
+    const r = rig({ thinking })
+    const first = await r.service.add(HOSTED, KEY)
+    const second = await r.service.add(HOME, undefined)
+    if (!first.ok || !second.ok) throw new Error('the connections were not made')
+    const turn = { hash: 'one', bytes: 10, content: [{ type: 'text', text: 'one' }] } as const
+    for (const { id } of [first.connection, second.connection]) thinking.scope({ connection: id, model: 'small', conversation: 'c', key: KEY }).keep(turn)
+    expect(await r.service.remove(first.connection.id)).toBe(true)
+    expect(thinking.scope({ connection: first.connection.id, model: 'small', conversation: 'c', key: KEY }).find('one')).toBeUndefined()
+    expect(thinking.scope({ connection: second.connection.id, model: 'small', conversation: 'c', key: KEY }).find('one')).toBeDefined()
   })
 
   it('is false for a connection that is not there', async () => {
