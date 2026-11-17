@@ -6,7 +6,7 @@ import type { AgentEvent, AgentMessage, AgentTool, StreamFn } from '@earendil-wo
 import { contentText } from '@earendil-works/pi-ai'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { INSTRUCTIONS } from './answer.js'
-import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, isOpen } from './bounds.js'
+import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, MAX_STEP_THINKING_CHARS, isOpen } from './bounds.js'
 import type { StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
 import type { LimitHit } from './budget.js'
@@ -24,6 +24,8 @@ export interface TaskDeps {
   readonly streamFn: StreamFn
   /** What the model is told it is; the standing instructions when absent. */
   readonly instructions?: string
+  /** Whether the model reads the pictures tools return: it decides how large each request counts, as the stream function decides what it carries. */
+  readonly images?: boolean
   /** The tools the loop is handed; the model is offered these and no others. */
   readonly tools: readonly AgentTool<any>[]
   readonly now: () => number
@@ -66,6 +68,8 @@ export interface RunningTask {
 type ModelStep = Extract<StoredStep, { kind: 'model' }>
 
 const textOf = (message: AssistantMessage): string => contentText(message.content.filter((block) => block.type === 'text'), '')
+/** The reasoning of a step, its runs one after another: what the person may read of how the step began, and never part of the step's words or of its answer. */
+const thinkingOf = (message: AssistantMessage): string => message.content.flatMap((block) => block.type === 'thinking' && block.thinking.trim() !== '' ? [block.thinking.trim()] : []).join('\n\n').slice(0, MAX_STEP_THINKING_CHARS)
 const isModel = (step: StoredStep): step is ModelStep => step.kind === 'model'
 
 export function startTask (deps: TaskDeps, prompt: string): RunningTask {
@@ -94,7 +98,7 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     initialState: { systemPrompt: deps.instructions ?? INSTRUCTIONS, model: AGENT_MODEL, tools: [...deps.tools], messages: earlier },
     streamFn: deps.streamFn,
     // The loop keeps every message of the task; each request is made of them cut to fit (context.ts).
-    transformContext: async (messages) => boundContext(messages, earlier.length),
+    transformContext: async (messages) => boundContext(messages, earlier.length, deps.images === true),
     toolExecution: 'sequential',
     finishTurn: async ({ message }, signal) => {
       if (message.role !== 'assistant' || message.stopReason === 'error' || message.stopReason === 'aborted') return undefined
@@ -116,7 +120,8 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     if ((message.stopReason === 'error' || message.stopReason === 'aborted') && empty) return
     tokens += spent
     const calls: StoredCall[] = message.content.flatMap((block) => block.type === 'toolCall' ? [{ id: block.id, name: block.name, outcome: 'pending' as const, summary: '' }] : []).slice(0, MAX_CALLS_PER_STEP)
-    steps.push({ kind: 'model', text: textOf(message).slice(0, MAX_STEP_TEXT_CHARS), calls, tokens: spent })
+    const thinking = thinkingOf(message)
+    steps.push({ kind: 'model', text: textOf(message).slice(0, MAX_STEP_TEXT_CHARS), calls, tokens: spent, ...(thinking === '' ? {} : { thinking }) })
     deps.stepped?.(modelSteps())
     emit()
   }

@@ -115,6 +115,19 @@ describe('restating the groups', () => {
     expect(modelCallsStated([group({ provider: 'model-0123456789ab' }), group({ provider: 'my home server' })]).map((each) => each.provider)).toEqual(['other'])
   })
 
+  it('states the turns of thinking given back by outcome the way it states the outcomes, and leaves the field out when none was given', () => {
+    const [stated] = modelCallsStated([group({ outcomes: { end: 2, 'rate-limit': 1 }, thinkingTurns: { end: 5, 'rate-limit': 0, 'bank.example': 9, timeout: Number.NaN, auth: -3, 'usage-limit': 2 } })])
+    expect(stated?.thinkingTurns).toEqual({ end: 5, 'usage-limit': 2 })
+    expect(modelCallsStated([group({ thinkingTurns: { end: 0 } })])[0]).not.toHaveProperty('thinkingTurns')
+    expect(modelCallsStated([group()])[0]).not.toHaveProperty('thinkingTurns')
+  })
+
+  it('adds the turns of the groups that fall to one kind and one model', () => {
+    const stated = modelCallsStated([group({ thinkingTurns: { end: 3 } }), group({ thinkingTurns: { end: 1, auth: 4 } }), group()])
+    expect(stated).toHaveLength(1)
+    expect(stated[0]?.thinkingTurns).toEqual({ end: 4, auth: 4 })
+  })
+
   it('keeps the outcomes of the call record and drops any other key, a zero and a count that is not a number', () => {
     const [stated] = modelCallsStated([group({ outcomes: { end: 2, 'usage-limit': 1, 'rate-limit': 0, 'bank.example': 5, timeout: Number.NaN, auth: -3 } })])
     expect(stated?.outcomes).toEqual({ end: 2, 'usage-limit': 1 })

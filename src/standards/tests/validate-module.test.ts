@@ -490,11 +490,11 @@ describe('validateModule: behaviour', () => {
     expectRefusedWith((m) => { m.behaviour.vectors[1].expect = { kind: 'error', code: 'boom' } }, 'code')
   })
 
-  it('takes a behaviour text of 4000 characters and refuses one of 4001', () => {
+  it('takes a behaviour text of 6000 characters and refuses one of 6001', () => {
     const module = moduleJson()
-    module.behaviour.text = 'x'.repeat(4000)
+    module.behaviour.text = 'x'.repeat(6000)
     expect(validateModule(module).ok).toBe(true)
-    expectRefusedWith((m) => { m.behaviour.text = 'x'.repeat(4001) }, 'behaviour.text')
+    expectRefusedWith((m) => { m.behaviour.text = 'x'.repeat(6001) }, 'behaviour.text')
   })
 
   it('refuses too many vectors', () => {

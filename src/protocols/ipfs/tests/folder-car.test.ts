@@ -32,6 +32,7 @@ describe('a folder as the CAR an import takes', () => {
     const blocks = blocksOfCar(made.car)
     expect(blocks[0]?.[0]).toBe(made.cid)
     expect(new Set(blocks.map(([cid]) => cid)).size).toBe(blocks.length)
+    expect(made.blocks).toBe(blocks.length)
     for (const [cid, bytes] of blocks) {
       const parsed = CID.parse(cid)
       expect(parsed.multihash.digest, cid).toEqual((await sha256.digest(bytes)).digest)

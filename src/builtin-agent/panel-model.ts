@@ -35,6 +35,8 @@ export interface PanelState {
   readonly workspace: WorkspaceView | null
   /** The checkpoint the person is being asked about restoring. */
   readonly restoring: number | null
+  /** The reasoning of the steps the person has opened on the cards, each named by `thinkingKey`: a card is drawn again at every change, and keeps these open. */
+  readonly unfolded: readonly string[]
   /** The panel asked for the files to save them as a folder, and has not been answered by the browser yet. */
   readonly exporting: boolean
   /** How the last save as a folder ended, in words. */
@@ -51,13 +53,14 @@ export type PanelEvent =
   | { readonly kind: 'show', readonly view: PanelView }
   | { readonly kind: 'ask-restore', readonly seq: number }
   | { readonly kind: 'drop-restore' }
+  | { readonly kind: 'unfold', readonly key: string, readonly open: boolean }
   | { readonly kind: 'exporting' }
   | { readonly kind: 'exported', readonly words: string }
   | { readonly kind: 'dismiss' }
 
 export const INITIAL: PanelState = {
   view: 'chat', connected: false, conversations: [], usage: null, current: null, streaming: null, busy: false, steered: 0,
-  workspace: null, restoring: null, exporting: false, exported: null, notice: null, error: null
+  workspace: null, restoring: null, unfolded: [], exporting: false, exported: null, notice: null, error: null
 }
 
 function fromHost (state: PanelState, message: HostMessage): PanelState {
@@ -101,6 +104,7 @@ export function reduce (state: PanelState, event: PanelEvent): PanelState {
     case 'show': return { ...state, view: event.view, restoring: null }
     case 'ask-restore': return { ...state, restoring: event.seq }
     case 'drop-restore': return { ...state, restoring: null }
+    case 'unfold': return { ...state, unfolded: event.open ? [...state.unfolded.filter((each) => each !== event.key), event.key] : state.unfolded.filter((each) => each !== event.key) }
     case 'exporting': return { ...state, exporting: true, exported: null }
     case 'exported': return { ...state, exporting: false, exported: event.words }
     case 'dismiss': return { ...state, notice: null, error: null }
@@ -153,7 +157,8 @@ export interface ShownCall {
 }
 
 export type ShownStep =
-  | { readonly kind: 'model', readonly label: string, readonly text: string, readonly calls: readonly ShownCall[] }
+  /** `thinking`: the reasoning the model gave in the step, as plain text, or '' when it gave none. */
+  | { readonly kind: 'model', readonly label: string, readonly text: string, readonly thinking: string, readonly calls: readonly ShownCall[] }
   | { readonly kind: 'steer' | 'restore', readonly label: string, readonly text: string }
 
 export interface ShownTask {
@@ -162,9 +167,14 @@ export interface ShownTask {
   readonly heading: string
   readonly tokens: string
   readonly steps: readonly ShownStep[]
+  /** How many of the first steps no longer hold their words. */
+  readonly compacted: number
   /** Words the person added that no step has read yet. */
   readonly unread: number
 }
+
+/** What the card of a task says when the words of its first `steps` steps are no longer kept. */
+export const compactedWords = (steps: number): string => `The words of ${steps === 1 ? 'the first step' : `the first ${String(steps)} steps`} are not kept, only the calls they made.`
 
 /** The word for how a call stands, on the task card and in the Record. */
 export const CALL_WORDS: Readonly<Record<CallEnd, string>> = { pending: 'running', ok: 'done', error: 'failed', declined: 'declined' }
@@ -194,23 +204,31 @@ export function taskHeading (task: StoredTask): string {
 }
 
 const hasCalls = (step: StoredStep): boolean => step.kind === 'model' && step.calls.length > 0
+const hasThinking = (step: StoredStep): boolean => step.kind === 'model' && (step.thinking ?? '') !== ''
 
-/** Whether a task is worth a card: a plain answer to a message needs none, and the answer itself says if it was stopped. A task the person has added words to gets one at once, to show them waiting. */
+/** What names the disclosure of a step's reasoning on the card of a task, so the card keeps it open when it is drawn again. */
+export const thinkingKey = (task: string, step: number): string => `${task}:${String(step)}`
+
+/** Whether a task is worth a card: a plain answer to a message needs none, and the answer itself says if it was stopped. A step with reasoning to read is more than an answer, and a task the person has added words to gets a card at once, to show them waiting. */
 export function worthShowing (task: StoredTask): boolean {
-  return task.steps.length >= 2 || task.steps.some((step) => step.kind !== 'model' || hasCalls(step)) ||
+  return task.steps.length >= 2 || task.steps.some((step) => step.kind !== 'model' || hasCalls(step) || hasThinking(step)) ||
     task.state === 'paused' || task.state === 'step-limit' || task.state === 'token-limit' || task.interrupted === true
 }
 
+/** A task of one step with no call is its own answer, which the conversation shows under the card, so the card does not say its words again. */
+const isPlainAnswer = (task: StoredTask): boolean => task.steps.length === 1 && task.steps.every((step) => step.kind === 'model' && step.calls.length === 0)
+
 function shownTask (task: StoredTask, steered: number): ShownTask {
+  const answered = isPlainAnswer(task)
   let number = 0
   const steps = task.steps.map((step): ShownStep => {
     if (step.kind === 'steer') return { kind: 'steer', label: 'You added', text: step.text }
     if (step.kind === 'restore') return { kind: 'restore', label: 'You restored', text: step.text }
     number += 1
-    return { kind: 'model', label: `Step ${String(number)}`, text: step.text, calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
+    return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
-  return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
+  return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
 }
 
 export type ShownItem =

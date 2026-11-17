@@ -3,7 +3,7 @@ import type { CallEnd, StoredConversation, StoredStep, StoredTask } from '../bou
 import { LAST_TASK_PARTS, MAX_INCLUDED_TASK_BYTES, cutChars, lastTaskOf, lastTaskValues, parseLastTask } from '../last-task.js'
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length
-const model = (tokens: number, ...calls: Array<[string, CallEnd, string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
+const model = (tokens: number, ...calls: Array<[string, CallEnd, string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', thinking: 'my hidden thinking', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
 const task = (over: Partial<StoredTask> = {}): StoredTask => ({ id: 't1', after: 0, state: 'done', startedAt: 100, tokens: 700, steps: [model(300, ['IPFS_0_2__get', 'ok', 'the note says secret things']), model(400)], ...over })
 const conversation = (over: Partial<StoredConversation> = {}): StoredConversation => ({
   id: 'c1', title: 'Read the note', createdAt: 1, updatedAt: 2,
@@ -38,7 +38,7 @@ describe('the most recent task, as the person may include it', () => {
 
   it('leaves out the words the agent wrote in its steps and what its tools answered', () => {
     const text = JSON.stringify(lastTaskOf([conversation()]))
-    expect(text).not.toMatch(/private reasoning|secret things|card words/)
+    expect(text).not.toMatch(/private reasoning|secret things|card words|hidden thinking/)
   })
 
   it('has no answer while the task is under way, and none when the next message is the person\'s own', () => {
@@ -58,6 +58,27 @@ describe('the most recent task, as the person may include it', () => {
     expect(found).not.toBeNull()
     expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
     expect(found?.message.length).toBeGreaterThan(0)
+  })
+})
+
+describe('a task whose older steps keep no words', () => {
+  const bare = (tokens: number, name: string, outcome: CallEnd): StoredStep => ({ kind: 'model', text: '', tokens, calls: [{ id: '', name, outcome, summary: '' }] })
+
+  it('is read as the steps it holds: the tokens of each and its calls by code, function and outcome', () => {
+    const compacted = task({ compacted: 2, steps: [bare(100, 'IPFS_0_2__get', 'ok'), bare(200, 'write_file', 'declined'), model(400, ['read_file', 'ok', 'the note says secret things'])] })
+    expect(lastTaskOf([conversation({ tasks: [compacted] })])?.steps).toEqual([
+      { tokens: 100, calls: [{ label: 'IPFS_0_2 get', outcome: 'ok' }] },
+      { tokens: 200, calls: [{ label: 'write_file', outcome: 'declined' }] },
+      { tokens: 400, calls: [{ label: 'read_file', outcome: 'ok' }] }
+    ])
+  })
+
+  it('is written and read back whole, however long the task was', () => {
+    const steps = Array.from({ length: 100 }, (_, index) => index < 80 ? bare(300, 'read_file', 'ok') : model(300, ['read_file', 'ok']))
+    const found = lastTaskOf([conversation({ tasks: [task({ compacted: 80, steps, tokens: 30_000 })] })])
+    expect(found?.tokens).toBe(30_000)
+    expect(bytes(JSON.stringify(found))).toBeLessThanOrEqual(MAX_INCLUDED_TASK_BYTES)
+    expect(parseLastTask(lastTaskValues(found))).toEqual(found)
   })
 })
 

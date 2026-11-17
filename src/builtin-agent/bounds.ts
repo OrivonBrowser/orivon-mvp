@@ -30,8 +30,16 @@ export const isOpen = (state: TaskState): boolean => state === 'running' || stat
 export const MAX_TASKS_KEPT = 12
 /** What a step keeps of the words the model or the person wrote in it. */
 export const MAX_STEP_TEXT_CHARS = 1000
+/**
+ * What a step keeps of the reasoning the model gave before its words and calls, and the most the loop holds of it while the step is read: a few paragraphs, to
+ * read how the step began, not the whole of it. Twenty steps at the most add 40 KB to a task's record, which leaves the conversation's cap its room for messages
+ * (provisional: a recorded long task settles it).
+ */
+export const MAX_STEP_THINKING_CHARS = 2000
 /** What a step keeps of what a tool answered, to show the person; the model reads more (untrusted.ts). */
 export const MAX_CALL_SUMMARY_CHARS = 300
+/** The newest steps of a task that keep their words and their reasoning. An older step keeps its calls' names, how each ended and its tokens, so a record of any length stays within about 150 KiB, or 190 KiB when every step also keeps its longest reasoning. */
+export const MAX_WORDED_STEPS = 20
 
 /** One call of a plan: the code and the function, and no word of the reason the model gave. */
 export interface StoredPlanStep {
@@ -52,9 +60,9 @@ export interface StoredCall {
   readonly plan?: readonly StoredPlanStep[]
 }
 
-/** One entry of a task: a request to the model and the tool calls it asked for, words the person added while the task ran, or a restore of the workspace. */
+/** One entry of a task: a request to the model, the reasoning it gave and the tool calls it asked for (`thinking` is absent when it gave none), words the person added while the task ran, or a restore of the workspace. */
 export type StoredStep =
-  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number }
+  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number, readonly thinking?: string }
   | { readonly kind: 'steer', readonly text: string }
   /** The person put the agent's workspace back to an earlier checkpoint, and `text` says to which. */
   | { readonly kind: 'restore', readonly text: string }
@@ -68,6 +76,8 @@ export interface StoredTask {
   /** Tokens its requests used, from the usage the model reported. */
   readonly tokens: number
   readonly steps: readonly StoredStep[]
+  /** How many of the first steps no longer hold their words: each keeps its calls' names, how they ended and its tokens (`compactTask`). */
+  readonly compacted?: number
   /** The agent was closed, or the browser ended, while the task was open: it was never resumed. */
   readonly interrupted?: true
   /** The code of the error that ended a failed task. */
@@ -115,7 +125,7 @@ export interface ConversationSummary {
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 
-const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
+const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : bytesOf(step.thinking ?? '') + step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
 const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
 
 export function conversationBytes (conversation: StoredConversation): number {
@@ -143,10 +153,22 @@ export function countTasks (all: readonly StoredConversation[]): TaskCounts {
   return counts
 }
 
-/** The tasks a conversation keeps after `task` is added or replaces its own record: the newest `MAX_TASKS_KEPT`. */
+/** A step without its words or its reasoning: the calls keep their names and how each ended. */
+const bare = (step: StoredStep): StoredStep =>
+  step.kind === 'model' ? { kind: 'model', text: '', tokens: step.tokens, calls: step.calls.map((call) => ({ id: '', name: call.name, outcome: call.outcome, summary: '' })) } : { kind: step.kind, text: '' }
+
+/** `task` with every step but the newest `keep` made bare. A step stays bare, so the result is the same however often it is asked for. */
+export function compactTask (task: StoredTask, keep: number): StoredTask {
+  const done = task.compacted ?? 0
+  const upTo = Math.min(task.steps.length, Math.max(done, task.steps.length - keep))
+  return upTo <= done ? task : { ...task, compacted: upTo, steps: task.steps.map((step, at) => at >= done && at < upTo ? bare(step) : step) }
+}
+
+/** The tasks a conversation keeps after `task` is added or replaces its own record: the newest `MAX_TASKS_KEPT`, the task itself with the words of its newest `MAX_WORDED_STEPS` steps. */
 export function withTask (conversation: StoredConversation, task: StoredTask): StoredConversation {
   const kept = conversation.tasks ?? []
-  const tasks = kept.some((each) => each.id === task.id) ? kept.map((each) => each.id === task.id ? task : each) : [...kept, task].slice(-MAX_TASKS_KEPT)
+  const bounded = compactTask(task, MAX_WORDED_STEPS)
+  const tasks = kept.some((each) => each.id === task.id) ? kept.map((each) => each.id === task.id ? bounded : each) : [...kept, bounded].slice(-MAX_TASKS_KEPT)
   return { ...conversation, tasks }
 }
 
@@ -162,6 +184,18 @@ export function titleOf (text: string): string {
 
 /** Whether another message fits the conversation. */
 export const hasRoom = (conversation: StoredConversation): boolean => conversationBytes(conversation) < MAX_CONVERSATION_BYTES
+
+/**
+ * `conversation` with room for another message when its tasks are what fills it: the tasks before the newest lose the words of every step, and then the oldest of them
+ * are removed one by one. The newest task and the messages are never touched, so a conversation that is still full after this is full of messages.
+ */
+export function makeRoom (conversation: StoredConversation): StoredConversation {
+  const tasks = conversation.tasks ?? []
+  if (hasRoom(conversation) || tasks.length < 2) return conversation
+  let kept = [...tasks.slice(0, -1).map((task) => compactTask(task, 0)), ...tasks.slice(-1)]
+  while (kept.length > 1 && !hasRoom({ ...conversation, tasks: kept })) kept = kept.slice(1)
+  return { ...conversation, tasks: kept }
+}
 
 export interface Pruned {
   /** The ids to delete, oldest first. */

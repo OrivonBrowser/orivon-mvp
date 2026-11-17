@@ -62,6 +62,13 @@ describe('the conversations of the built-in agent, in the IndexedDB of its own s
       expect((await store.usage()).tasks).toEqual({ done: 1, stopped: 1, paused: 1, stepLimit: 1, tokenLimit: 1, failed: 1, running: 1, steps: 7, tokens: 700 })
     })
 
+    it('gives back the reasoning of a step as it kept it, after a reopen of the database', async () => {
+      const factory = new IDBFactory()
+      const thought = withTasks('a', [task('1', 'done', { steps: [{ kind: 'model', text: 'Reading.', calls: [], tokens: 5, thinking: 'I should <b>read</b> it first.' }] })])
+      await (await openConversationStore(factory)).save(thought)
+      expect(await (await openConversationStore(factory)).get('a')).toEqual(thought)
+    })
+
     it('counts none for conversations that kept no task', async () => {
       const store = await openConversationStore(new IDBFactory())
       await store.save(conversation('a', 1))

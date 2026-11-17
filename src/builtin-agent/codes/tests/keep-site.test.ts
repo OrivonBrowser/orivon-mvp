@@ -7,30 +7,21 @@ import { carRoot } from '../../../protocols/ipfs/car-root.js'
 import { blocksOfCar, carOfDag } from '../../../protocols/ipfs/tests/car.test-helpers.js'
 import { buildDag } from '../../../protocols/ipfs/tests/dag.test-helpers.js'
 import { MAX_WORKSPACE_FILES } from '../../workspace/bounds.js'
-import { openWorkspaceStore } from '../../workspace/store.js'
-import type { WorkspaceStore } from '../../workspace/store.js'
 import { createCodeAccess } from '../access.js'
 import { NO_CODE_COUNTS, idbCountStorage, openCodeCounter } from '../counts.js'
 import { KEEP_SITE_TOOL, keepSiteTool } from '../keep-site.js'
-import type { FolderSource, KeepLimits } from '../keep-site.js'
+import type { KeepLimits } from '../keep-site.js'
+import type { FolderSource } from '../site-folder.js'
 import { moduleOf } from '../modules.js'
 import type { CallOutcome } from '../results.js'
 import { recordingHandle, refusedWith } from './fixture.js'
 import type { Recorded } from './fixture.js'
+import { SITE, inFolder, workspace } from './site-support.js'
 
 const MODULE = moduleOf('IPFS_0_2')
 if (MODULE === undefined) throw new Error('the IPFS code has no definition')
 
-const SITE = { 'index.html': '<h1>Garden notes</h1>\n<p>Tomatoes in May, beans in June.</p>\n', 'style.css': 'body { margin: 2rem }\n', 'assets/app.js': 'console.log("a secret-looking-sentinel")\n' }
 const SENTINEL = 'secret-looking-sentinel'
-
-async function workspace (files: Record<string, string> = {}): Promise<WorkspaceStore> {
-  const store = await openWorkspaceStore(new IDBFactory(), () => 1)
-  for (const [path, text] of Object.entries(files)) await store.change(path, () => ({ ok: true, text }), { task: 't0', step: 0, note: 'seed' })
-  return store
-}
-
-const inFolder = (folder: string, files: Record<string, string>): Record<string, string> => Object.fromEntries(Object.entries(files).map(([path, text]) => [`${folder}/${path}`, text]))
 
 interface Node {
   readonly handle: CodeHandle

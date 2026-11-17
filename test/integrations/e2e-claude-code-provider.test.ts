@@ -7,6 +7,7 @@
 // call the program makes comes out as a `toolCall` item that ends the turn, and the next `respond` of the same conversation carries the result into the
 // same process; the integration leaving its stream ends the process and the program it started; a spent plan answers `usage-limit` and the call walks on, and
 // the plan rests, starting no program, until the time the Models page names or the person asks again;
+// a picture in a message, or in a tool's result, reaches the program as a picture;
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
 // of its commands, and a program that lists commands is refused and counted; disconnecting ends every session and removes the row and the provider.
 //
@@ -132,6 +133,31 @@ it('[app:claude-code-tool-call-round-trips-through-the-bridge] a tool the progra
   expect(second.final).toMatchObject({ stopReason: 'end' })
   expect(fixture.starts().map((start) => start.pid), 'both turns ran in one process').toEqual([pid])
   expect((await view()).sessions).toBe(1)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-pictures-reach-the-program] a picture in the message of the person\'s integration, or in the result of a tool the program called, reaches the program as the picture it is, so the program can answer about what it shows', async () => {
+  fixture.forget()
+  const asked = await run.chat(asker, 'What is this?', { image: true, conversationId: 'cc-pic-1' })
+  expect(asked.error).toBeNull()
+  expect(joined(asked)).toBe('You said: What is this? <picture image/png 8 bytes>')
+  expect(fixture.turns().at(-1)?.pictures, 'the program was given the picture in the message').toEqual([{ mediaType: 'image/png', bytes: 8 }])
+
+  fixture.forget()
+  const first = await run.chat(asker, 'script:tool', { tool: true, conversationId: 'cc-pic-2' })
+  const call = first.items.find((item) => item.type === 'toolCall')
+  expect(first.final).toMatchObject({ stopReason: 'tool' })
+  const second = await run.chat(asker, 'unused', {
+    tool: true,
+    conversationId: 'cc-pic-2',
+    input: JSON.stringify([
+      { role: 'user', parts: [{ type: 'text', text: 'script:tool' }] },
+      { role: 'assistant', parts: [{ type: 'text', text: 'Calling the tool.' }, { type: 'toolCall', id: call?.['id'], name: call?.['name'], arguments: call?.['arguments'] }] },
+      { role: 'tool', toolCallId: call?.['id'], parts: [{ type: 'text', text: 'The page.' }, { type: 'image', mediaType: 'image/png' }] }
+    ])
+  })
+  expect(second.error).toBeNull()
+  expect(joined(second), 'the program got the picture beside the text of the tool\'s result').toBe('The tools said: The page.<picture image/png 8 bytes>')
+  expect(fixture.starts(), 'in the program that waited for the result').toHaveLength(1)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-slash-commands-never-reach-the-program] a message that begins with a slash, as the first turn or as a later one, is answered as plain words: the program is started with the flag that turns its commands off, is given the text framed, and runs no command', async () => {

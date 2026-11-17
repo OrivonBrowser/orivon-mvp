@@ -150,7 +150,7 @@ function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTML
 function engineLock (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[]): string | undefined {
   if (row.engine !== true || group.key !== '*' || row.state === 'off') return undefined
   const above = rows.slice(0, rows.findIndex((each) => each.id === row.id))
-  return above.some((each) => each.state !== 'off') ? undefined : 'Chromium stays on while no resolver above it is on.'
+  return above.some((each) => each.state !== 'off') ? undefined : 'Orivon stays on while no resolver above it is on.'
 }
 
 function controls (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts, place: string): HTMLElement {

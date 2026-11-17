@@ -658,12 +658,14 @@ the check a DNS answer passes (`isPublicUnicast`, security model T12): no loopba
 documentation, benchmarks or multicast, in either family or written inside an IPv6 address. The connection keeps the name, so the site's own certificate is
 checked as for any site.
 
-**The engine row.** Every group of name resolvers holds a built-in row for the browser's own engine, shown as "Chromium" with the tag "Built in
+**The engine row.** Every group of name resolvers holds a built-in row for the browser's own engine, shown as "Orivon" with the tag "Built in
 engine" (`engine: true` on the entry, id `builtin:chromium-<label>`, `builtin:chromium` for `*`; `src/main/integrations/builtins/engine.ts`). It is
 the one row that is not an integration: it has no publisher and no page, so a row's menu offers neither Details nor Remove for it, and nothing
-branches on a row being built in to tell it from the others (`isEngineRow` does). It stands for Chromium's own resolution: a name no row above it
-answered goes to the internet's DNS through the computer's setting. The rows above it are asked first, in the person's order. Switched off, it
-keeps that group's names off DNS, so a name no row above answers does not open; in the group of every other name it stays on while no row above it
+branches on a row being built in to tell it from the others (`isEngineRow` does). It stands for the browser's own resolution, and who looks a name up
+is the site's route: for a site that goes direct, Chromium's resolver does (the computer's setting, or the Secure DNS setting); for a site that goes through
+the person's proxy or a tunnel, that proxy or tunnel does; behind the system's proxy it is the proxy, unless the Settings switch "Look up site addresses in
+Orivon, not in your proxy" is on, which has Orivon look the name up through the proxy. The rows above it are asked first, in the person's order. Switched
+off, it keeps that group's names off every lookup it would have made, so a name no row above answers does not open; in the group of every other name it stays on while no row above it
 is on, since the group would answer nothing (`engine-needed`). The group `*` is titled "Every other name" and is always listed, with the engine
 row alone when no resolver claims it.
 
@@ -671,8 +673,9 @@ row alone when no resolver claims it.
 name the internet does not use (`.orv`, `.ox`) works as soon as it is installed. A namespace the internet's DNS answers (`*` and every top-level
 domain ICANN delegates, `isEngineFirstNamespace`) lands below the engine row, where it is never asked. Moving a row above the engine row of such a
 group is refused by the registry (`needs-confirmation`) unless the call says the person confirmed it, and the page asks first with a sheet that
-says "<Integration> will answer names ending .com instead of the internet's DNS." (for `*`: "<Integration> will answer every name no other resolver
-covers, instead of the internet's DNS."). A confirmed move records on the entry that the person placed it (`enginePlaced`), so the next start keeps it
+says "<Integration> will answer names ending .com, in place of the built-in engine, which looks them up on the internet's DNS or lets your proxy or tunnel
+do it." (for `*`: "<Integration> will answer every name no other resolver covers, in place of the built-in engine, which looks them up on the internet's DNS or
+lets your proxy or tunnel do it."). A confirmed move records on the entry that the person placed it (`enginePlaced`), so the next start keeps it
 there. At each start a row that stands above the engine row without that record, in a group whose namespace the internet answers (a label ICANN
 delegated after the row was installed), moves below the engine row once and records it, so the person may move it back up
 (`settleEngineFirst`). A move among the rows above the engine row, or below it, needs no confirmation, and neither does any move in a group the
@@ -761,8 +764,8 @@ Names under `.orivon` are the protocols' own addresses, not names of a group: no
 engine never takes it.
 
 Orivon's own ENS resolver is a row like any other. It heads the `.eth` group by default and a resolver installed for `.eth` lands
-below it, but nothing pins it: its row has a grip like the others, and the person may move any row above or below it, Chromium's
-included. An installed resolver of `.eth` moved above it answers a name ENS also holds, and one below it is asked only when ENS
+below it, but nothing pins it: its row has a grip like the others, and the person may move any row above or below it, the built-in
+engine's included. An installed resolver of `.eth` moved above it answers a name ENS also holds, and one below it is asked only when ENS
 found nothing. What a front does with the end of
 the chain (serve the content, connect to an address, hand the name to the engine, or show the page of a stop) is in
 [the verifier host's README](../../src/protocols/verifier-host/README.md).

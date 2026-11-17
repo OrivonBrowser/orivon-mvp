@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
-import type { PanelEvent, PanelState } from '../panel-model.js'
+import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import type { PanelEvent, PanelState, ShownTask } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
 import type { StoredCall, StoredConversation, StoredStep, StoredTask } from '../bounds.js'
@@ -308,5 +308,78 @@ describe('what the panel shows of the workspace', () => {
     const state = run([host({ type: 'conversation', conversation: { ...conversation([{ role: 'user', text: 'hi' }]), tasks: [task] }, streaming: '' })])
     const item = shownItems(state).find((each) => each.kind === 'task')
     expect(item?.kind === 'task' ? item.task.steps : []).toEqual([{ kind: 'restore', label: 'You restored', text: restore.text }])
+  })
+})
+
+describe('what the built-in agent panel shows of the reasoning of a step', () => {
+  const thought = (thinking: string): StoredStep => ({ kind: 'model', text: 'Looking.', calls: [], tokens: 10, thinking })
+  const cardOf = (task: StoredTask): ShownTask | null => {
+    const found = shownItems(run([host({ type: 'conversation', conversation: withTask(task), streaming: '' })])).find((item) => item.kind === 'task')
+    return found?.kind === 'task' ? found.task : null
+  }
+
+  it('is shown with its step, as the text it was given, and is empty for a step that gave none', () => {
+    const card = cardOf(taskOf('done', [thought('I will <b>read</b> the page.'), call('read_page'), { ...plain, thinking: '' }]))
+    expect(card?.steps.map((step) => step.kind === 'model' ? step.thinking : null)).toEqual(['I will <b>read</b> the page.', '', ''])
+  })
+
+  it('leaves the words out of the card of a plain answer, which the conversation shows under it, and keeps them in every other step', () => {
+    expect(cardOf(taskOf('done', [thought('Considering.')]))?.steps).toEqual([{ kind: 'model', label: 'Step 1', text: '', thinking: 'Considering.', calls: [] }])
+    expect(cardOf(taskOf('done', [thought('Considering.'), thought('Again.')]))?.steps.map((step) => step.kind === 'model' ? step.text : null)).toEqual(['Looking.', 'Looking.'])
+    expect(cardOf(taskOf('done', [{ ...call('read_page'), text: 'Reading.', thinking: 'First.' }]))?.steps.map((step) => step.kind === 'model' ? step.text : null)).toEqual(['Reading.'])
+    expect(cardOf(taskOf('done', [thought('Considering.'), { kind: 'steer', text: 'and then?' }]))?.steps.map((step) => step.text)).toEqual(['Looking.', 'and then?'])
+  })
+
+  it('is reason enough for a card, because it is more than the answer, and an empty one is not', () => {
+    expect(worthShowing(taskOf('done', [thought('Considering.')]))).toBe(true)
+    expect(worthShowing(taskOf('done', [thought('')]))).toBe(false)
+    expect(worthShowing(taskOf('done', [plain]))).toBe(false)
+    expect(cardOf(taskOf('done', [thought('Considering.')]))?.heading).toBe('Done in 1 step')
+  })
+
+  it('stays open on the card the person opened it on, however often the card is drawn again, and shuts when they shut it', () => {
+    const key = thinkingKey('t1', 0)
+    expect(INITIAL.unfolded).toEqual([])
+    let state = run([{ kind: 'unfold', key, open: true }, { kind: 'unfold', key, open: true }, { kind: 'unfold', key: thinkingKey('t1', 2), open: true }])
+    expect(state.unfolded).toEqual([key, thinkingKey('t1', 2)])
+    state = run([host({ type: 'conversation', conversation: withTask(taskOf('running', [thought('a')])), streaming: '' }), host({ type: 'delta', id: 'a', text: 'x' })], state)
+    expect(state.unfolded).toEqual([key, thinkingKey('t1', 2)])
+    state = run([{ kind: 'unfold', key, open: false }], state)
+    expect(state.unfolded).toEqual([thinkingKey('t1', 2)])
+  })
+
+  it('names the disclosure of a step by its task and its place, so two tasks never share one', () => {
+    expect(thinkingKey('t1', 0)).not.toBe(thinkingKey('t2', 0))
+    expect(thinkingKey('t1', 1)).not.toBe(thinkingKey('t1', 11))
+    expect(thinkingKey('t1', 1)).not.toBe(thinkingKey('t11', 1))
+  })
+})
+
+describe('what the built-in agent panel shows of a task whose older steps keep no words', () => {
+  const bare = (name: string, outcome: StoredCall['outcome'] = 'ok'): StoredStep => ({ kind: 'model', text: '', calls: [{ id: '', name, outcome, summary: '' }], tokens: 10 })
+  const compacted = taskOf('done', [bare('read_file'), { kind: 'steer', text: '' }, bare('IPFS_0_2__add', 'declined'), call('write_file', 'ok', 'Created.')], { compacted: 3 })
+
+  it('draws every step, the older ones with what they called and how it ended and none of their words', () => {
+    const card = shownItems(run([host({ type: 'conversation', conversation: withTask(compacted), streaming: '' })])).find((item) => item.kind === 'task')
+    expect(card?.kind === 'task' ? card.task : null).toMatchObject({ heading: 'Done in 3 steps', compacted: 3 })
+    const steps = card?.kind === 'task' ? card.task.steps : []
+    expect(steps.map((step) => step.label)).toEqual(['Step 1', 'You added', 'Step 2', 'Step 3'])
+    expect(steps[0]).toEqual({ kind: 'model', label: 'Step 1', text: '', thinking: '', calls: [{ name: 'read_file', outcome: 'ok', summary: '' }] })
+    expect(steps[2]).toEqual({ kind: 'model', label: 'Step 2', text: '', thinking: '', calls: [{ name: 'IPFS_0_2 add', outcome: 'declined', summary: '' }] })
+    expect(steps[3]).toMatchObject({ calls: [{ name: 'write_file', summary: 'Created.' }] })
+  })
+
+  it('says how many steps no longer hold their words, and nothing for a task that holds all of them', () => {
+    expect(compactedWords(1)).toBe('The words of the first step are not kept, only the calls they made.')
+    expect(compactedWords(80)).toBe('The words of the first 80 steps are not kept, only the calls they made.')
+    const whole = shownItems(run([host({ type: 'conversation', conversation: withTask(taskOf('done', [call('read_file'), plain])), streaming: '' })])).find((item) => item.kind === 'task')
+    expect(whole?.kind === 'task' ? whole.task.compacted : -1).toBe(0)
+  })
+
+  it('counts the added words that no step has read by the steps the record still holds', () => {
+    const running = taskOf('running', [{ kind: 'steer', text: '' }, call('read_file')], { compacted: 1 })
+    const state = run([{ kind: 'sent' }, host({ type: 'conversation', conversation: withTask(running), streaming: '' }), { kind: 'steered' }, { kind: 'steered' }])
+    const card = shownItems(state).find((item) => item.kind === 'task')
+    expect(card?.kind === 'task' ? card.task.unread : -1).toBe(1)
   })
 })

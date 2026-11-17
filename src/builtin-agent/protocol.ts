@@ -82,6 +82,8 @@ const isSummary = (value: unknown): value is ConversationSummary =>
 
 const STATES: readonly string[] = ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']
 
+const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+
 const isPlanStep = (value: unknown): boolean => isRecord(value) && typeof value.code === 'string' && typeof value.fn === 'string'
 
 const isCall = (value: unknown): boolean =>
@@ -91,12 +93,12 @@ const isCall = (value: unknown): boolean =>
 const isStep = (value: unknown): boolean => {
   if (!isRecord(value) || typeof value.text !== 'string') return false
   if (value.kind === 'steer' || value.kind === 'restore') return true
-  return value.kind === 'model' && typeof value.tokens === 'number' && Array.isArray(value.calls) && value.calls.every(isCall)
+  return value.kind === 'model' && typeof value.tokens === 'number' && Array.isArray(value.calls) && value.calls.every(isCall) && (value.thinking === undefined || typeof value.thinking === 'string')
 }
 
 const isTask = (value: unknown): value is { readonly state: TaskState } =>
   isRecord(value) && typeof value.id === 'string' && typeof value.after === 'number' && STATES.includes(value.state as string) && typeof value.startedAt === 'number' &&
-  typeof value.tokens === 'number' && Array.isArray(value.steps) && value.steps.every(isStep)
+  typeof value.tokens === 'number' && Array.isArray(value.steps) && value.steps.every(isStep) && (value.compacted === undefined || isCount(value.compacted))
 
 const isConversation = (value: unknown): value is StoredConversation =>
   isRecord(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.createdAt === 'number' &&
@@ -105,7 +107,6 @@ const isConversation = (value: unknown): value is StoredConversation =>
   (value.tasks === undefined || (Array.isArray(value.tasks) && value.tasks.every(isTask)))
 
 const isStrings = (value: unknown): value is string[] => Array.isArray(value) && value.every((each) => typeof each === 'string')
-const isCount = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 
 const isFile = (value: unknown): value is FileInfo => isRecord(value) && typeof value.path === 'string' && isCount(value.bytes)
 

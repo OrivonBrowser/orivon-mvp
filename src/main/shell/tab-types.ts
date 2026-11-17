@@ -162,7 +162,7 @@ export interface ShellState extends TabsSnapshot {
   /** The tab groups of this window, in strip order. Absent reads as none. */
   groups?: TabGroupState[]
   /** Whether the toolbar offers the AI agent's panel (an agent is chosen) and whether the side panel shows it. Absent reads as not offered. */
-  aiAgent?: { offered: boolean, open: boolean }
+  aiAgent?: { open: boolean }
   /** Whether the side panel is open, and on which side. Absent reads as closed. */
   sidePanel?: { open: boolean, side: 'left' | 'right', minWindow: number }
   /** Which toolbar buttons are shown, by button id. Absent reads as every button. */

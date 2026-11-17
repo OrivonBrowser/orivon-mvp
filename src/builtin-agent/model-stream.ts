@@ -6,7 +6,7 @@ import type { Api, AssistantMessage, AssistantMessageEventStream, JsonObject, Mo
 import type { StreamFn } from '@earendil-works/pi-agent-core'
 import { MODEL_CODE } from './answer.js'
 import type { ModelHandle, ModelStream } from './answer.js'
-import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS } from './bounds.js'
+import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS } from './bounds.js'
 import { MAX_CALLS_PER_STEP } from './budget.js'
 import type { TokenUsage } from './budget.js'
 import { requestFromTranscript } from './request.js'
@@ -35,6 +35,8 @@ export interface StreamDeps {
   readonly conversationId: string
   /** The output tokens to ask for in the request about to be made. */
   readonly outputLimit: () => number
+  /** Whether the model reads the pictures tools return; without it a result's picture is told in a line and not sent. */
+  readonly images?: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -84,10 +86,16 @@ function emptyMessage (model: Model<Api>): AssistantMessage {
   }
 }
 
-/** Reads `stream` into `message`, announcing each piece to `events`; says whether the answer ran past its cap and was cut. */
+/**
+ * Reads `stream` into `message`, announcing each piece to `events`; says whether the answer ran past its cap and was cut. The reasoning items become thinking
+ * content, a block for each run of them, in the order the items came. The step keeps the start of its reasoning up to `MAX_STEP_THINKING_CHARS` and ignores
+ * the rest, since a long reasoning is no reason to end the step: only the words, which are the answer, are cut.
+ */
 async function read (stream: ModelStream, message: AssistantMessage, events: AssistantMessageEventStream): Promise<{ readonly cut: boolean, readonly last: Reported | undefined }> {
   let text: { index: number } | undefined
+  let thought: { index: number } | undefined
   let chars = 0
+  let thinking = 0
   let calls = 0
   let last: Reported | undefined
   const ids = new Set<string>()
@@ -97,12 +105,35 @@ async function read (stream: ModelStream, message: AssistantMessage, events: Ass
     events.push({ type: 'text_end', contentIndex: text.index, content: block?.type === 'text' ? block.text : '', partial: message })
     text = undefined
   }
+  const closeThinking = (): void => {
+    if (thought === undefined) return
+    const block = message.content[thought.index]
+    events.push({ type: 'thinking_end', contentIndex: thought.index, content: block?.type === 'thinking' ? block.thinking : '', partial: message })
+    thought = undefined
+  }
   for await (const item of stream) {
     if (!isRecord(item)) continue
     if (item.type === 'usage') { last = usageOf(item) ?? last; continue }
+    if (item.type === 'reasoning' && typeof item.text === 'string') {
+      // Reasoning that is empty, as an answer that hides it gives, or only blank before it begins, starts nothing.
+      const piece = item.text.slice(0, MAX_STEP_THINKING_CHARS - thinking)
+      if (piece === '' || (thought === undefined && piece.trim() === '')) continue
+      closeText()
+      if (thought === undefined) {
+        message.content.push({ type: 'thinking', thinking: '' })
+        thought = { index: message.content.length - 1 }
+        events.push({ type: 'thinking_start', contentIndex: thought.index, partial: message })
+      }
+      const block = message.content[thought.index]
+      if (block?.type === 'thinking') block.thinking += piece
+      thinking += piece.length
+      events.push({ type: 'thinking_delta', contentIndex: thought.index, delta: piece, partial: message })
+      continue
+    }
     if (item.type === 'text' && typeof item.text === 'string') {
       const piece = item.text.slice(0, MAX_ANSWER_CHARS - chars)
       if (piece === '') continue
+      closeThinking()
       if (text === undefined) {
         message.content.push({ type: 'text', text: '' })
         text = { index: message.content.length - 1 }
@@ -117,6 +148,7 @@ async function read (stream: ModelStream, message: AssistantMessage, events: Ass
     }
     if (item.type === 'toolCall' && typeof item.name === 'string' && item.name !== '' && calls < MAX_CALLS_PER_STEP) {
       closeText()
+      closeThinking()
       calls += 1
       const wanted = typeof item.id === 'string' && item.id !== '' ? item.id.slice(0, MAX_ID_CHARS - 4) : `call-${String(calls)}`
       const id = ids.has(wanted) ? `${wanted}-${String(calls)}` : wanted
@@ -131,6 +163,7 @@ async function read (stream: ModelStream, message: AssistantMessage, events: Ass
     }
   }
   closeText()
+  closeThinking()
   return { cut: false, last }
 }
 
@@ -157,7 +190,7 @@ async function step (events: AssistantMessageEventStream, model: Model<Api>, mes
   }
   try {
     if (aborted()) { close('aborted', 'cancelled'); return }
-    const stream = deps.model.respond(requestFromTranscript(messages, deps.conversationId, deps.outputLimit()))
+    const stream = deps.model.respond(requestFromTranscript(messages, deps.conversationId, deps.outputLimit(), deps.images === true))
     const withdraw = (): void => { stream.cancel() }
     signal?.addEventListener('abort', withdraw, { once: true })
     events.push({ type: 'start', partial: message })

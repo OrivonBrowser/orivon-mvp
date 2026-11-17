@@ -185,6 +185,24 @@ export interface ModelReading {
   readonly keys?: string
   /** What a connection to a program on this computer adds: where the program was found (a kind of place, never a path), its version, how its login read, and the sessions it holds. */
   readonly program?: ProgramReading
+  /** For a connection whose models are given their own signed thinking back: how many calls carried it and what is kept. Absent for any other. */
+  readonly thinking?: ThinkingReading
+}
+
+/** What a connection gives back of the thinking its models signed, in counts: never a word of it, a signature, a hash or the key of a conversation. */
+export interface ThinkingReading {
+  /** For each way a call ended (the keys of `outcomes`): the calls that gave thinking back and the turns they gave in all, zero for both where none did. */
+  readonly given: Readonly<Record<string, { readonly calls: number, readonly turns: number }>>
+  /** The conversations, turns and bytes kept for the connection now. */
+  readonly held: { readonly conversations: number, readonly turns: number, readonly bytes: number }
+}
+
+/** A reading of the thinking given back, restated field by field so a reader that knows more cannot put it in a report. */
+function thinkingStated ({ given, held }: ThinkingReading): ThinkingReading {
+  return {
+    given: Object.fromEntries(Object.entries(given).map(([outcome, { calls, turns }]) => [outcome, { calls, turns }])),
+    held: { conversations: held.conversations, turns: held.turns, bytes: held.bytes }
+  }
 }
 
 /** The state of the program behind a connection that runs one, in fixed words and counts. */
@@ -466,7 +484,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused }, sessionsRefused: { ...program.sessionsRefused } } }) })),
+    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program, thinking }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(thinking === undefined ? {} : { thinking: thinkingStated(thinking) }), ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused }, sessionsRefused: { ...program.sessionsRefused } } }) })),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
     hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },
     publishScan: publishScanStated(facts.publishScan),

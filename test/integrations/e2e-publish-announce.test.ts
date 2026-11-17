@@ -29,7 +29,7 @@ import type { AppServer, CodeRun, StepOutcome } from './code-support.js'
 import { registerBareSite } from './use-support.js'
 
 const CODE = 'IPFS_0_2'
-const GROUPS = ['read', 'store', 'preview', 'publish', 'address']
+const GROUPS = ['read', 'store', 'preview', 'inspect', 'publish', 'address']
 const CHUNK = 60_000
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
 const GOOD = { 'index.html': '<!doctype html><title>garden</title><body>tomatoes in May</body>', 'style.css': 'body { color: #123 }' }

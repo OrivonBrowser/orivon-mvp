@@ -5,7 +5,7 @@
 network and no key: `models()` lists two models (`scripted-small`, which calls tools but reads no images in copy `a`, and in copy `b` reads them too, and `scripted-large`, which does both in both),
 and `respond(request)` checks the request as a provider must, then streams what a script says. `ask.js` is the page `asker`: it declares
 `LLM_0_1` in its `uses`, reads a streamed answer on its own behalf with `for await`, and answers `ASK_0_1@scripted-model.eth` (`chat`,
-`describeModels`, `holds`) with what it saw as JSON text, `{ items, final, error }`. `chat` takes the options `model`, `tool`, `image`, `maxOutputTokens`, `conversationId`, `input` (the whole conversation, as JSON text, to send in place of the one user message, for a call that carries a tool result) and `stopAfter` (leave the loop, and so cancel the stream, after that many items). `site.mjs` returns the files, the declarations (their hashes
+`describeModels`, `holds`) with what it saw as JSON text, `{ items, final, error }`. `chat` takes the options `model`, `tool`, `image`, `maxOutputTokens`, `conversationId`, `input` (the whole conversation, as JSON text, to send in place of the one user message, for a call that carries a tool result; an image part in it with no `data` carries the page's eight-byte pixel) and `stopAfter` (leave the loop, and so cancel the stream, after that many items). `site.mjs` returns the files, the declarations (their hashes
 are worked out from the bytes) and the site as a bundle, and `scriptedModelSource()` for a test that runs the engine with no browser.
 
 **What a call is checked for, before any script runs.** `invalid` for a request that breaks the rules of the code: nothing to answer, a
@@ -65,7 +65,7 @@ A spec reaches `setMode`, `queueScripts`, `nodeState` and `resetNodeState` with 
 
 **What a page records.** `nodeState()` is `{ name, started, cancelled, left, requests }`: the functions it was asked (`models`, `respond`),
 those the browser withdrew, those whose stream it was given back, and for each request that passed the checks above its model, its number of
-messages, the first 200 characters of its last message (`last`) and the first 4,000 (`lastFull`), the names of its tools, its images, the characters of its instructions (`instructions`) and the first 8,000 of them (`instructionsFull`), and its
+messages, the first 200 characters of its last message (`last`) and the first 4,000 (`lastFull`), the first 20,000 characters of the text of every message, one per line (`allText`), the names of its tools, its images, the characters of its instructions (`instructions`) and the first 8,000 of them (`instructionsFull`), and its
 `conversationId`.
 
 **What it depends on.** Nothing at runtime beyond the page's own files.

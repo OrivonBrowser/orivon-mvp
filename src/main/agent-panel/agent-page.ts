@@ -29,7 +29,8 @@ export type AgentState =
   | { readonly kind: 'off', readonly name: string }
   /** An agent is chosen, but its panel cannot be addressed: no pinned bundle, or a page outside it. */
   | { readonly kind: 'unavailable', readonly name: string }
-  | { readonly kind: 'none' }
+  /** No agent is chosen; in a private window, none the person allowed there. */
+  | { readonly kind: 'none', readonly privateWindow?: true }
 
 type Source = Pick<IntegrationsService, 'entries' | 'grants' | 'privateSession'>
 
@@ -45,7 +46,8 @@ export function agentStateOf (integrations: Source, agentsOn: boolean): AgentSta
   const rows = integrations.entries()
   const chosen = chosenAgent(rows)
   // A private window has only an agent the person allowed there: any other is not installed as far as it can tell.
-  if (chosen === undefined || (integrations.privateSession && !allowedInPrivateWindows(chosen))) return { kind: 'none' }
+  if (integrations.privateSession && (chosen === undefined || !allowedInPrivateWindows(chosen))) return { kind: 'none', privateWindow: true }
+  if (chosen === undefined) return { kind: 'none' }
   const { name } = chosen
   const running = agentInUse(rows, agentsOn)
   if (running === undefined) return { kind: 'off', name }

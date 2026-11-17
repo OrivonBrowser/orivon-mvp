@@ -28,12 +28,12 @@ export const SITE_TOOLS = 'new_site,build'
 /** The tools the agent offers the model with each request, in the order it offers them: the five of its workspace's files, then the two that make a site. */
 export const WORKSPACE_TOOLS = `${FILE_TOOLS},${SITE_TOOLS}`
 
-/** The tools of its four codes with every group allowed, in the order of the codes and of the functions of each (the tool that keeps a folder after the functions of the code it calls), and the plan tool, offered after the workspace's. */
+/** The tools of its four codes with every group allowed, in the order of the codes and of the functions of each (the tool that keeps a folder and the tool that looks at one follow the functions of the code, and the second stands in for the code's own two calls that look at a folder), and the plan tool, offered after the workspace's. */
 export const CODE_TOOLS = [
   'WEB_FETCH_0_1__fetchText',
   'NAMES_0_2__resolve', 'NAMES_0_2__setRecord',
   'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__add', 'IPFS_0_2__pin', 'IPFS_0_2__unpin', 'IPFS_0_2__pins', 'IPFS_0_2__importBegin', 'IPFS_0_2__importChunk', 'IPFS_0_2__importEnd',
-  'IPFS_0_2__previewOpen', 'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'keep_site',
+  'IPFS_0_2__previewOpen', 'IPFS_0_2__provide', 'IPFS_0_2__unprovide', 'IPFS_0_2__published', 'IPFS_0_2__keyCreate', 'IPFS_0_2__namePublish', 'keep_site', 'check_site',
   'SWARM_0_2__get', 'SWARM_0_2__upload', 'SWARM_0_2__feedCreate', 'SWARM_0_2__feedUpdate', 'SWARM_0_2__batches',
   'plan'
 ].join()
@@ -43,15 +43,23 @@ export const ALL_TOOLS = `${WORKSPACE_TOOLS},${CODE_TOOLS}`
 
 /** The tools the agent offers the model with each request when the person pressed Allow on the first question as it starts: only the groups that read are on, and the plan tool follows the tools of any code. */
 export const READ_TOOLS = [
-  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'SWARM_0_2__get', 'plan'
+  WORKSPACE_TOOLS, 'WEB_FETCH_0_1__fetchText', 'NAMES_0_2__resolve', 'IPFS_0_2__get', 'IPFS_0_2__stat', 'IPFS_0_2__previewOpen', 'check_site', 'SWARM_0_2__get', 'plan'
 ].join()
 
 /** A step that writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. */
 export const toolStep = (id: string, text = 'Working.', wait = 0): Script =>
   ({ steps: [{ text }, ...(wait > 0 ? [{ wait }] : []), { toolCall: { id, name: 'get_time', arguments: '{}' } }], stop: 'tool', usage: USAGE })
 
+/** A step that thinks, writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. The reasoning comes as the items `reasoning` gives, in the order given. */
+export const thoughtStep = (id: string, reasoning: readonly string[], text = 'Working.', wait = 0): Script =>
+  ({ steps: [...reasoning.map((piece) => ({ reasoning: piece })), { text }, ...(wait > 0 ? [{ wait }] : []), { toolCall: { id, name: 'get_time', arguments: '{}' } }], stop: 'tool', usage: USAGE })
+
 /** The last step of a task: the words it ends with. */
 export const finalStep = (text: string): Script => ({ steps: [{ text }], stop: 'end', usage: USAGE })
+
+/** The last step of a task that thinks first: its reasoning as the items `reasoning` gives, then the words it ends with. */
+export const thoughtFinal = (reasoning: readonly string[], text: string): Script =>
+  ({ steps: [...reasoning.map((piece) => ({ reasoning: piece })), { text }], stop: 'end', usage: USAGE })
 
 /** A step that writes `Starting` and goes on until the browser withdraws the call. */
 export const hangStep: Script = { steps: [{ text: 'Starting' }, { wait: 600_000 }], stop: 'end', usage: USAGE }
@@ -66,7 +74,20 @@ export interface Card {
   readonly heading: string
   readonly tokens: string
   readonly wait: string
-  readonly steps: ReadonlyArray<{ readonly kind: string, readonly label: string, readonly text: string, readonly calls: readonly string[] }>
+  /** The line that says how many of the first steps keep no words, or ''. */
+  readonly kept: string
+  readonly steps: ReadonlyArray<{
+    readonly kind: string
+    readonly label: string
+    readonly text: string
+    /** The reasoning under the step, or '' when the step shows none. */
+    readonly thinking: string
+    /** The words on the disclosure of the reasoning, or '' when the step shows none. */
+    readonly thinkingLabel: string
+    /** Whether that disclosure is open, or null when the step shows none. */
+    readonly thinkingOpen: boolean | null
+    readonly calls: readonly string[]
+  }>
 }
 
 /** The task cards of the conversation on show, in order. */
@@ -76,10 +97,14 @@ export const cardsOf = async (panel: Page): Promise<Card[]> =>
     heading: item.querySelector('.task-heading')?.textContent ?? '',
     tokens: item.querySelector('.task-tokens')?.textContent ?? '',
     wait: item.querySelector('.task-wait')?.textContent ?? '',
+    kept: item.querySelector('.task-kept')?.textContent ?? '',
     steps: [...item.querySelectorAll(':scope > .task-steps > .step')].map((step) => ({
       kind: (step as HTMLElement).dataset.kind ?? '',
       label: step.querySelector('.step-label')?.textContent ?? '',
       text: step.querySelector(':scope > .step-text')?.textContent ?? '',
+      thinking: step.querySelector(':scope > .step-thinking > .step-thinking-text')?.textContent ?? '',
+      thinkingLabel: step.querySelector(':scope > .step-thinking > summary')?.textContent ?? '',
+      thinkingOpen: (step.querySelector(':scope > .step-thinking') as HTMLDetailsElement | null)?.open ?? null,
       calls: [...step.querySelectorAll('.call')].map((call) => `${call.querySelector('.call-name')?.textContent ?? ''} ${call.querySelector('.call-summary')?.textContent ?? ''}`.trim())
     }))
   })))
