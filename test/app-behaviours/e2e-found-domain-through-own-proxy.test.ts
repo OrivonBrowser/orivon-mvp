@@ -8,6 +8,8 @@
 //   - once found, the domain opens through the proxy and by no other route: with the whole browser taken off the proxy the same address is refused before anything looks it up;
 //   - a tab on no proxy opens the same kind of name, fails on the computer's DNS as any name does, asks the proxy nothing and records nothing, and so does a name the
 //     computer's DNS does answer (the launch maps it, as a resolver would): only a tab that goes through the proxy finds a domain for it.
+//   - a name typed with no scheme under a domain not found yet opens over http on the first visit, as no public certificate can cover a name outside the root zone, and
+//     the domain is then found.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/app-behaviours/e2e-found-domain-through-own-proxy.test.ts
 import { writeFileSync } from 'node:fs'
@@ -41,6 +43,8 @@ const SITE_UNREACHABLE_TITLE = 'This site can\'t be reached'
 const SITE_UNREACHABLE = 'The tunnel could not reach this site. It may be down, or the address may have a typing mistake.'
 /** A name under a domain no DNS holds that the launch's resolver rules do answer, standing for a computer whose DNS knows it. */
 const BY_DNS = 'answered.tunnelleddns'
+/** The name typed with no scheme on the first visit to its domain, which the proxy resolves. */
+const FIRST_VISIT = 'first.tunnelled'
 
 const EMBEDDING = `<!doctype html><title>loading</title><body>
 <img src="http://${PICTURE}/a.png"><iframe src="http://${FRAME}/"></iframe>
@@ -143,6 +147,43 @@ describe('with the whole browser on the person\'s own SOCKS5 proxy', () => {
     expect(await waitFor(async () => /\.tunnelled open through your proxy/.test((await overlay?.locator('.load-error').innerText().catch(() => '')) ?? ''), 15_000), 'the sheet says the proxy opens the domain').toBe(true)
     expect(await found(), 'the record is still the proxy\'s').toEqual([DOMAIN])
   }, 8 * QA_TEST_TIMEOUT_MS)
+})
+
+describe('with the whole browser on the person\'s own SOCKS5 proxy and nothing found yet', () => {
+  let app: ElectronApplication
+  let chrome: Page
+  let socks: Socks5Fixture
+
+  beforeAll(async () => {
+    const port = await startPages()
+    socks = await startSocks5Fixture({ preferAuth: true, refuseUnmapped: true, names: { [`${FIRST_VISIT}:80`]: { host: '127.0.0.1', port } } })
+    const launched = await launchShell({
+      seedProfile: async (userDataDir) => {
+        writeFileSync(join(userDataDir, 'settings.json'), JSON.stringify({ version: 2, values: { 'network.tunnel.everywhere': true, 'network.route.kind': 'socks5', 'network.route.proxy': `127.0.0.1:${String(socks.port)}` } }))
+      }
+    })
+    app = launched.app
+    chrome = launched.chrome
+  }, 240_000)
+
+  afterAll(async () => {
+    await app?.close().catch(() => {})
+    await socks?.close()
+    await stopPages()
+    expect(await assertNoElectronSurvivors()).toEqual([])
+  })
+
+  it('[app:found-domain-address-typed-without-a-scheme] a name under a domain not found yet, typed with no scheme, opens over http on the first visit and loads through the proxy, and its domain is then found', async () => {
+    expect(await waitFor(async () => await foundDomainsSeamReady(app))).toBe(true)
+    expect((await foundDomainsList(app)).map((record) => record.domain), 'nothing is found before the first visit').toEqual([])
+    await clickAddressBarRetrying(chrome, 'First.Tunnelled')
+    expect((await waitForTab(chrome, { address: `http://${FIRST_VISIT}/`, title: FIRST_VISIT }, 60_000)).ok, 'the bare name opened as an http address and loaded').toBe(true)
+    const asked = socks.requests.filter((request) => request.destination === FIRST_VISIT)
+    expect(asked.length, JSON.stringify(socks.requests)).toBeGreaterThan(0)
+    expect(asked.every((request) => request.addressType === 'domain' && request.port === 80), 'the name itself, on port 80 and never 443').toBe(true)
+    expect(await waitFor(async () => (await foundDomainsList(app)).length > 0), 'the domain was recorded').toBe(true)
+    expect((await foundDomainsList(app)).map((record) => record.domain)).toEqual([DOMAIN])
+  }, 4 * QA_TEST_TIMEOUT_MS)
 })
 
 describe('with a proxy set and a tab that does not go through it', () => {
