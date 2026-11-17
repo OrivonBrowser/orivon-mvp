@@ -53,9 +53,13 @@ export interface OrivonIntegrations {
    * included, one entry for each. Nothing else about the person is in the
    * answer: no grant, no setting, no data a site holds and no order the person
    * chose. The list is as long as what the browser holds, so a page that
-   * shows it should expect a long one.
+   * shows it should expect a long one. The same list is given to every site
+   * that holds the grant, so two of them can tell they see the same person
+   * from it.
    *
-   * Rejects `'denied'` with no live `integrations.list` grant.
+   * Rejects `'denied'` with no live `integrations.list` grant, and
+   * `'unavailable'` in a private window: its integrations are the profile's,
+   * so the list would link the private session to the profile.
    */
   installed(): Promise<readonly InstalledPackage[]>
 }

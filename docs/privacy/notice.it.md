@@ -70,6 +70,12 @@ mese: è la cosa più vicina a un'informazione di navigazione che inviamo. Viene
 di installazione: i siti in cui passi il tempo sono quindi collegati a quell'ID per il mese e per
 il mese dopo, e poi restano solo come totali per sito senza ID, come dice la sezione seguente.
 
+Un sito che permetti può ottenere un id per questo computer. Finché la telemetria è attiva, un sito che lo chiede e che tu permetti (la
+riga "Riconosci questo computer su questo sito") può ottenere un id per questo computer su quel solo sito, ricavato dal tuo ID di
+installazione con una funzione di hash a senso unico con chiave. È diverso per ogni sito, uguale in ogni profilo di questo computer, e il
+sito non può risalire al tuo ID di installazione. Il nostro server, che riceve il tuo ID di installazione, può ricavare lo stesso id, per
+confermare che appartiene a un'installazione che invia statistiche d'uso. Con la telemetria spenta, nessun sito ne ottiene uno.
+
 Inviato quando attivi la telemetria, quando apri e quando chiudi il browser, circa una volta al
 giorno nel frattempo, e una volta in più all'inizio del mese per chiudere i totali del mese precedente. Non si invia nulla da una versione di sviluppo, da una
 finestra privata, o quando è impostato `ORIVON_TELEMETRY=off`. Non si invia nulla prima che tu

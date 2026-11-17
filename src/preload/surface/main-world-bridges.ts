@@ -217,7 +217,7 @@ export interface MainWorldBridge {
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>
   appIsSchemeHandler: (scheme: string) => Promise<boolean>
-  /** `orivon.app.clientId`: this browser's id for the page's site, a plain string. */
+  /** `orivon.app.clientId`: this computer's id for the page's site, a plain string. */
   appClientId: () => Promise<string>
   /** `orivon.integrations.installed`: plain data, one entry for each installed package. */
   integrationsInstalled: () => Promise<readonly InstalledPackage[]>

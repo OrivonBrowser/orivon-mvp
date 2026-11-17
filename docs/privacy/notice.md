@@ -65,6 +65,12 @@ spent on each over a month; it is the closest thing to browsing information we s
 the sites you spend time on are linked to that ID for the month and the month after, and then
 kept only as per-site totals with no ID, as the next section says.
 
+A site you allow can get an id for this computer. While telemetry is on, a site that asks for it and that you allow (the row
+"Recognise this computer on this site") can get an id for this computer on that site alone, made from your install ID with a one-way keyed
+hash. It is different for every site, the same in every profile on this computer, and the site cannot work out your install ID from it. Our
+server, which receives your install ID, can make the same id, to confirm that an id belongs to an install that sends usage statistics. With
+telemetry off, no site gets one.
+
 Sent when you turn telemetry on, when you start and when you quit the browser, about once a day in between, and at the start of a month once more to close the previous month's totals. Nothing is sent from a development build, from a private window, or
 when `ORIVON_TELEMETRY=off` is set. Nothing is sent before you choose. The browser ignores
 everything the server answers: the server cannot change settings or send commands.

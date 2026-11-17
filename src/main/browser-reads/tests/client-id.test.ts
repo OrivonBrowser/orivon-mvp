@@ -1,15 +1,23 @@
 import { createHmac } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { clientIdFor, createClientIdLookup } from '../client-id.js'
+import { CLIENT_ID_DOMAIN, clientIdFor, createClientIdLookup } from '../client-id.js'
 
 const INSTALL_ID = '0123456789abcdef0123456789abcdef'
 const SITE = 'https://store.example'
+/** The value for the install id above and `https://store.orivonstack.eth`: another repository asserts the same string. */
+const VECTOR = '7187a007f2bd4af802e6126f6b0d7c492a69ffb2c442e35fd2a153f49942e303'
 
-describe('the id a site gets for this browser', () => {
-  it('is an HMAC-SHA256 of the origin under the install id, as 64 lower-case hex characters', () => {
+describe('the id a site gets for this computer', () => {
+  it('is the fixed vector for a fixed install id and origin', () => {
+    expect(clientIdFor(INSTALL_ID, 'https://store.orivonstack.eth')).toBe(VECTOR)
+  })
+
+  it('is an HMAC-SHA256 under the install id over the domain label, a NUL byte and the origin, as 64 lower-case hex characters', () => {
     const id = clientIdFor(INSTALL_ID, SITE)
+    expect(CLIENT_ID_DOMAIN).toBe('orivon-client-id-v1')
     expect(id).toMatch(/^[0-9a-f]{64}$/)
-    expect(id).toBe(createHmac('sha256', INSTALL_ID).update(SITE).digest('hex'))
+    expect(id).toBe(createHmac('sha256', Buffer.from(INSTALL_ID, 'utf8')).update(Buffer.from(`orivon-client-id-v1\0${SITE}`, 'utf8')).digest('hex'))
+    expect(id).not.toBe(createHmac('sha256', INSTALL_ID).update(SITE).digest('hex'))
   })
 
   it('is the same on every call', () => {
@@ -37,6 +45,23 @@ describe('the lookup behind orivon.app.clientId', () => {
     expect(await lookup(SITE)).toBe(clientIdFor(INSTALL_ID, SITE))
     live = 'fedcba9876543210fedcba9876543210'
     expect(await lookup(SITE)).toBe(clientIdFor('fedcba9876543210fedcba9876543210', SITE))
+  })
+
+  it('hashes the isolation key the grant is checked under, so every spelling of one origin gets one id', async () => {
+    const lookup = createClientIdLookup(async () => INSTALL_ID)
+    const canonical = await lookup('https://store.orivonstack.eth')
+    expect(canonical).toBe(VECTOR)
+    expect(await lookup('https://Store.OrivonStack.eth:443')).toBe(VECTOR)
+    expect(await lookup('https://store.orivonstack.eth/some/page?q=1#top')).toBe(VECTOR)
+    expect(await lookup('https://store.orivonstack.eth:8443')).not.toBe(VECTOR)
+  })
+
+  it('rejects invalid for a string that names no origin, without asking for the install id', async () => {
+    let asked = 0
+    const lookup = createClientIdLookup(async () => { asked += 1; return INSTALL_ID })
+    const refused = await lookup('not an origin').then(() => undefined, (error: unknown) => error)
+    expect(refused).toMatchObject({ name: 'OrivonError', code: 'invalid' })
+    expect(asked).toBe(0)
   })
 
   it('rejects unavailable while usage statistics are off, and answers again once they are on', async () => {

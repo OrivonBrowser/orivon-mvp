@@ -139,13 +139,13 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
       return {
         warning: false,
         message: 'See which integrations you have installed',
-        explanation: 'This site can read the name, version and source of each package of integrations installed in this browser, the built-in ones included. It sees nothing about how you use them.'
+        explanation: 'This site can read, for each package of integrations installed in this browser (the built-in ones included), its name, its exact version and the site it came from. Two sites given this can tell, from the list, that they see the same person.'
       }
     case 'install.id':
       return {
         warning: false,
-        message: 'Know this browser on this site',
-        explanation: 'This site gets an id for this browser that no other site is given and that does not show your install ID. It needs usage statistics to be on; with them off the site gets nothing.'
+        message: 'Recognise this computer on this site',
+        explanation: 'This site gets an id for this computer that no other site is given. It is the same in every profile on this computer, and clearing site data does not change it. It exists only while usage statistics are on; with them off the site gets nothing.'
       }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)

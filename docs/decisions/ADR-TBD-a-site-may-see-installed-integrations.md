@@ -1,4 +1,4 @@
-# ADR-TBD: A site may see which integrations are installed, and know this browser on its own origin
+# ADR-TBD: A site may see which integrations are installed, and recognise this computer on its own origin
 
 - **Status:** proposed (draft)
 - **Date:** 2026-11-17
@@ -21,10 +21,13 @@ same words, icon and switch as every other row, and each refused `denied` until 
   installed from (`ipfs://`, `bzz://` or the offering origin). A built-in carries no `version`, `sha256` or `source`: it moves with the
   browser. Nothing else is in an answer: no grant, setting, per-site data or order the person chose. The row reads "See which
   integrations you have installed".
-- `install.id` opens `orivon.app.clientId()`: `HMAC-SHA256(key = the install id, message = the asking origin)` as 64 lower-case
-  hex characters. The row reads "Know this browser on this site" and carries a line saying it needs usage statistics. With usage
-  statistics off, withdrawn after being accepted, or in a private window, the call rejects `unavailable`, the code the contracts already
-  use for "not available now".
+- `install.id` opens `orivon.app.clientId()`: `HMAC-SHA256(key = the install id as UTF-8, message = "orivon-client-id-v1" + NUL + the
+  asking origin's isolation key)` as 64 lower-case hex characters. The origin hashed is the key the grant is checked under, so the
+  id and the grant cannot name two sites. The key is the install id the usage statistics already send, and the value belongs to this
+  computer, not to a browser profile (Reasoning). The row reads "Recognise this computer on this site" and carries a line saying it
+  needs usage statistics. With usage statistics off, withdrawn after being accepted, or in a private window, the call rejects
+  `unavailable`, the code the contracts already use for "not available now". `integrations.installed()` rejects `unavailable` in a
+  private window too, since the private session carries the profile's integrations and the list would link it to the profile.
 
 The namespace `orivon.integrations` is new and holds only `installed()` here; a later `install()` joins it and the list needs no change.
 `clientId()` sits on `orivon.app` beside `manifest()` and `requestGrant()`, since it is a fact about the caller's own install.
@@ -42,7 +45,8 @@ who has no usage statistics on will not have an id to publish interactions with.
   statistics server holds the person's reports under. Lost on cross-site correlation (T9's rule: per-origin values).
 - **A random id per origin kept in the profile.** Needs no statistics, but a second profile or a reinstall is a new person to every
   site, and the browser would hold one more identifier file to protect, export and delete. Lost on that cost: the install ID already
-  names the computer and the person can erase it.
+  names the computer, is the same in every profile and survives a reinstall, and the statistics server can confirm a value made from
+  it.
 - **One grant for both reads.** A site that wants to mark what is installed does not need an id, and one that wants an id does not
   need the list. Lost because the first grant would carry more than the site asked for.
 - **A list with grants and settings so a store can show "Update" or "Disabled".** Reads what the person chose and which sites hold
@@ -56,10 +60,25 @@ The list is facts about the browser, not about the person: names and versions of
 a fingerprint of the person's taste, so it is a grant and not a default, medium and not low, and a built-in's version is left out because
 it only says which build runs. The hash and the source are what let a site tell "this exact bundle" from a lookalike of the same name.
 
-The id is an HMAC of the origin under the install ID, so it is stable (the install ID is derived from the computer and is the same across
-restarts and profiles), different for every origin (two sites cannot join their values), and one-way (the install ID never leaves the
-browser, so nothing but this browser can compute the value for a given origin). An origin and a key are the inputs; the session, the
-time and the page are not, so a page cannot ask for another site's value by asking differently.
+The id is an HMAC of the origin under the install ID, so it is stable, different for every origin (two sites cannot join their values),
+and one-way for a site (a site cannot compute another site's value or recover the install ID). The key stays the install ID on purpose:
+the statistics server receives it, so it can compute any site's value, to confirm that an id belongs to an install that sends usage
+statistics, and that is the point of the value. A program on the computer that can read the machine ID can compute the install ID and
+so every site's id (T13: the install ID is not secret from such a program), so the id is a recogniser and never a proof of who the
+person is. The origin is prefixed by a domain label, so a value made under the install ID for another purpose can never equal an id.
+An origin and a key are the inputs; the session, the time and the page are not, so a page cannot ask for another site's value by asking
+differently.
+
+The id belongs to this computer, not to a browser profile. The install ID is derived from the operating system's machine ID: it is the
+same in every profile and every OS account, a build run from source and an installed one, and after a reinstall, and clearing a site's
+data or erasing the statistics does not change it. Turning usage statistics off makes the call `unavailable`; turning them on again
+gives the same id back. Every word of the grant says so: the row is "Recognise this computer on this site", and the question says the
+id is the same in every profile on this computer, that clearing site data does not change it, and that it exists only while usage
+statistics are on.
+
+Both rows are rated 5 (medium). On the risk table's scale, broad is for what reaches a key or an identity a person keeps; the list and
+the id are each a recogniser for one site, like the camera row, so they stay medium. The question of the list says what it reveals: the
+exact versions and the sites the integrations came from, and that two sites given it can tell they see the same person from it.
 
 Usage statistics gate the id because the install ID exists only once the person accepted them: it is read from the computer after an
 acceptance and never before, and a withdrawal removes the right to use it. Reading it fresh on each call, from the system-wide consent,
@@ -75,7 +94,12 @@ whether they are on.
 - A package's `name` is self-asserted by the site that offered it, so a page shows it as claimed, as the browser's own pages do.
 - The id changes when the install ID does: a different computer, or a computer whose identifier the system rewrites. A site must treat it
   as a hint for a login, never as a proof of who the person is.
+- The usage statistics notice and the data protection screening say that, while statistics are on, a site the person allows can get an
+  id for this computer made from the install ID, and that the statistics server can compute the same value. Release item: the notice
+  version is raised so that people who accepted earlier see the sentence; this asks everyone again, so it is the owner's call.
 - A person who turns usage statistics off loses every login that depends on the id until they turn them on, and the grant row says so.
+- The list is built once, from the registry and every package's pin, and kept until the registry announces a change, for 30 seconds at
+  most besides; a page that asks often does not read every pin file each time.
 - `src/telemetry/` gains one read-only export (`liveInstallId`) and nothing that sends or counts.
 - Release items: an ADR number, the changelog lines for the two kinds and the namespace, a decision-log row, catalogue rows, and an
   identifier entry in the security model.

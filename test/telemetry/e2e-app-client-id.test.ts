@@ -1,8 +1,9 @@
-// `orivon.app.clientId`: a page that declares and is granted `install.id` gets this browser's id for its own origin, an HMAC-SHA256 of the origin under
-// the install id: the same on every call and across a restart, different for another origin, and never the install id itself. It exists only while the
-// person's acceptance of usage statistics is live: with that off, withdrawn, or in a private window the call rejects `unavailable`, and a page without
-// the grant is refused `denied` whatever the statistics say. Driven from a real page over the real IPC pipe against a loopback stand-in for the
-// statistics server, whose first report names the install id the expected value is computed from.
+// `orivon.app.clientId`: a page that declares and is granted `install.id` gets this computer's id for its own origin, an HMAC-SHA256 of a domain label
+// and the origin under the install id: the same on every call and across a restart, different for another origin, and never the install id itself. It
+// exists only while the person's acceptance of usage statistics is live: with that off, withdrawn, or in a private window the call rejects
+// `unavailable`, and a page without the grant is refused `denied` whatever the statistics say. In a private window `orivon.integrations.installed` is
+// refused the same way, whatever the grant. Driven from a real page over the real IPC pipe against a loopback stand-in for the statistics server,
+// whose first report names the install id the expected value is computed from.
 //
 // The pages are loopback origins made apps by the developer-only registration, so the e2e build is required:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/telemetry/e2e-app-client-id.test.ts
@@ -24,7 +25,7 @@ import type { Ingest } from '../support/telemetry-ingest.js'
 
 const TEST_TIMEOUT_MS = 300_000
 const HEX64 = /^[0-9a-f]{64}$/
-const ROW_WORDS = 'Know this browser on this site'
+const ROW_WORDS = 'Recognise this computer on this site'
 const ACCEPTED: ConsentRecord = { state: 'accepted', atMs: Date.now(), noticeVersion: NOTICE_VERSION, source: 'welcome', everAccepted: true }
 const WITHDRAWN: ConsentRecord = { ...ACCEPTED, state: 'declined', source: 'settings' }
 
@@ -43,7 +44,19 @@ async function idOrCode (): Promise<Answer> {
   }
 }
 
-const hmacOf = (installId: string, origin: string): string => createHmac('sha256', installId).update(origin).digest('hex')
+type Listed = { readonly ok: true, readonly count: number } | { readonly ok: false, readonly code: string | undefined }
+
+/** What `orivon.integrations.installed()` answers, as a count, or the code it was refused with. Closes over nothing: it runs in the page. */
+async function listedOrCode (): Promise<Listed> {
+  const orivon = (window as unknown as { orivon: { integrations: { installed: () => Promise<readonly unknown[]> } } }).orivon
+  try {
+    return { ok: true, count: (await orivon.integrations.installed()).length }
+  } catch (error) {
+    return { ok: false, code: (error as { code?: string }).code }
+  }
+}
+
+const hmacOf = (installId: string, origin: string): string => createHmac('sha256', installId).update(`orivon-client-id-v1\0${origin}`).digest('hex')
 
 /** The shell with usage statistics running against the loopback server, on the consent `home` holds. */
 const statistics = (home: string, ingest: Ingest, extra: Record<string, string> = {}): Record<string, string> => ({
@@ -73,7 +86,7 @@ async function requestAndAnswer (app: ElectronApplication, server: AppServer, vi
   return { granted: await asking, asked: JSON.stringify(question) }
 }
 
-it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-site] [app:client-id-needs-usage-statistics] a page granted install.id gets this browser\'s id for its own origin while usage statistics are on, and is refused without the grant or without them', async () => {
+it('[app:client-id-needs-the-grant] [app:client-id-is-this-computers-id-for-this-site] [app:client-id-needs-usage-statistics] [app:installed-list-is-unavailable-in-a-private-window] a page granted install.id gets this computer\'s id for its own origin while usage statistics are on, and is refused without the grant or without them; in a private window the installed list is refused too', async () => {
   const ingest = await startIngest()
   const folder = await telemetryHomeFolder()
   const system = new SystemStore(folder.home)
@@ -81,8 +94,8 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
   const first = await startAppServer()
   const second = await startAppServer()
   const refused = await startAppServer()
-  const manifest = appManifest('client-id', { secrets: {}, install: { id: true } })
-  const grants = [{ capability: 'secrets', patterns: [] }, { capability: 'install.id', patterns: [] }] as const
+  const manifest = appManifest('client-id', { secrets: {}, install: { id: true }, integrations: { list: true } })
+  const grants = [{ capability: 'secrets', patterns: [] }, { capability: 'install.id', patterns: [] }, { capability: 'integrations.list', patterns: [] }] as const
   const running: { app?: ElectronApplication, profile?: string } = {}
   try {
     await runPhase('app-client-id-on', async (check) => {
@@ -99,7 +112,7 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
       await grantApp(shell.app, refused.origin, manifest, [{ capability: 'secrets', patterns: [] }])
       const refusedView = await visit(shell.app, shell.chrome, `${refused.origin}/`)
       const deny = await requestAndAnswer(shell.app, refused, refusedView, 'Deny')
-      check(`[app:client-id-needs-the-grant] the question says what the site gets, in the row's words, and that it needs usage statistics (${deny.asked})`, deny.asked.includes(ROW_WORDS) && deny.asked.includes('usage statistics'))
+      check(`[app:client-id-needs-the-grant] the question says what the site gets, in the row's words, that the id is the same in every profile on this computer, and that it needs usage statistics (${deny.asked})`, deny.asked.includes(ROW_WORDS) && deny.asked.includes('every profile on this computer') && deny.asked.includes('usage statistics'))
       const afterDeny = await pageCall(refused, refusedView, idOrCode)
       check(`[app:client-id-needs-the-grant] and it stays refused after a Deny (${JSON.stringify(afterDeny)})`, !deny.granted && !afterDeny.ok && afterDeny.code === 'denied')
       await grantApp(shell.app, first.origin, manifest, [{ capability: 'secrets', patterns: [] }])
@@ -112,14 +125,14 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
       check('Allow resolves true', allow.granted)
       const own = await pageCall(first, view, idOrCode)
       const ownId = own.ok ? own.id : ''
-      check(`[app:client-id-is-this-browsers-id-for-this-site] the id is 64 lower-case hex characters, the same on the next call (${JSON.stringify(own)})`, own.ok && HEX64.test(own.id) && own.id === own.again)
-      check('[app:client-id-is-this-browsers-id-for-this-site] it is the HMAC of the origin under the install id, and never the install id itself', ownId === hmacOf(installId, first.origin) && ownId !== installId && !ownId.includes(installId))
+      check(`[app:client-id-is-this-computers-id-for-this-site] the id is 64 lower-case hex characters, the same on the next call (${JSON.stringify(own)})`, own.ok && HEX64.test(own.id) && own.id === own.again)
+      check('[app:client-id-is-this-computers-id-for-this-site] it is the HMAC of the origin under the install id, and never the install id itself', ownId === hmacOf(installId, first.origin) && ownId !== installId && !ownId.includes(installId))
 
       // Another origin is another id.
       await grantApp(shell.app, second.origin, manifest, grants)
       const otherView = await visit(shell.app, shell.chrome, `${second.origin}/`)
       const other = await pageCall(second, otherView, idOrCode)
-      check(`[app:client-id-is-this-browsers-id-for-this-site] another origin gets another id, made the same way (${JSON.stringify(other)})`, other.ok && HEX64.test(other.id) && other.id !== ownId && other.id === hmacOf(installId, second.origin))
+      check(`[app:client-id-is-this-computers-id-for-this-site] another origin gets another id, made the same way (${JSON.stringify(other)})`, other.ok && HEX64.test(other.id) && other.id !== ownId && other.id === hmacOf(installId, second.origin))
 
       // Withdrawing the acceptance, from any profile, takes the id away at once; accepting again gives the same one back.
       const firstAgain = await visit(shell.app, shell.chrome, `${first.origin}/`)
@@ -144,7 +157,7 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
         await grantApp(shell.app, first.origin, manifest, grants)
         const view = await visit(shell.app, shell.chrome, `${first.origin}/`)
         const again = await pageCall(first, view, idOrCode)
-        check(`[app:client-id-is-this-browsers-id-for-this-site] after a restart the same origin gets the same id (${JSON.stringify(again)})`, installId !== undefined && again.ok && again.id === hmacOf(installId, first.origin))
+        check(`[app:client-id-is-this-computers-id-for-this-site] after a restart the same origin gets the same id (${JSON.stringify(again)})`, installId !== undefined && again.ok && again.id === hmacOf(installId, first.origin))
         await closeElectronApp(shell.app)
         delete running.app
       })
@@ -159,6 +172,8 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
       const view = await visit(shell.app, shell.chrome, `${first.origin}/`)
       const off = await pageCall(first, view, idOrCode)
       check(`[app:client-id-needs-usage-statistics] a browser started with usage statistics off refuses the granted page: unavailable (${JSON.stringify(off)})`, !off.ok && off.code === 'unavailable')
+      const listed = await pageCall(first, view, listedOrCode)
+      check(`[app:installed-list-is-unavailable-in-a-private-window] the installed list needs no usage statistics: a normal window answers it (${JSON.stringify(listed)})`, listed.ok && listed.count > 0)
       await closeElectronApp(shell.app)
       delete running.app
 
@@ -169,6 +184,8 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
       const privateView = await visit(priv.app, priv.chrome, `${first.origin}/`)
       const inPrivate = await pageCall(first, privateView, idOrCode)
       check(`[app:client-id-needs-usage-statistics] a private window refuses it though the acceptance is live: unavailable (${JSON.stringify(inPrivate)})`, !inPrivate.ok && inPrivate.code === 'unavailable')
+      const privateList = await pageCall(first, privateView, listedOrCode)
+      check(`[app:installed-list-is-unavailable-in-a-private-window] a private window refuses the installed list too, though it is granted: unavailable (${JSON.stringify(privateList)})`, !privateList.ok && privateList.code === 'unavailable')
     })
   } finally {
     if (running.app !== undefined) await closeElectronApp(running.app)

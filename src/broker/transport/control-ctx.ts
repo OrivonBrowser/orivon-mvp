@@ -145,7 +145,7 @@ export interface CompatCtx {
 export interface BrowserReadsCtx {
   /** The packages installed in this browser, built-ins included. */
   readonly installedIntegrations?: (() => Promise<readonly InstalledPackage[]>) | undefined
-  /** This browser's id for `origin`; rejects `unavailable` while usage statistics are off. */
+  /** This computer's id for `origin`; rejects `unavailable` while usage statistics are off. */
   readonly clientId?: ((origin: string) => Promise<string>) | undefined
 }
 

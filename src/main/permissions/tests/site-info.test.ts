@@ -79,7 +79,7 @@ describe('buildSiteInfo -- capability rows', () => {
 
     expect(info.capabilityRows).toEqual([
       { capability: 'integrations.list', on: false, canTurnOn: true, warning: false, message: 'See which integrations you have installed', patterns: [] },
-      { capability: 'install.id', on: true, canTurnOn: true, warning: false, message: 'Know this browser on this site', detail: 'Needs usage statistics to be on.', patterns: [] }
+      { capability: 'install.id', on: true, canTurnOn: true, warning: false, message: 'Recognise this computer on this site', detail: 'Needs usage statistics to be on.', patterns: [] }
     ])
     expect(buildSiteInfo(APP, manifest, [], [], true).capabilityRows[1]).toMatchObject({ on: false, detail: 'Needs usage statistics to be on.' })
   })
