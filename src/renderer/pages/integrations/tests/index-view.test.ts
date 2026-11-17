@@ -59,7 +59,7 @@ describe('the index view', () => {
   it('makes each row a link to its place, that goes there without loading the page again', () => {
     const { root, navigate } = draw(snapshot)
     const links = root.all('index-row')
-    expect(links.find((link) => labelOf(link) === 'Network nodes')?.href).toBe('/integrations/type/network-node')
+    expect(links.find((link) => labelOf(link) === 'Nodes')?.href).toBe('/integrations/type/network-node')
     expect(links.find((link) => labelOf(link) === 'Loading')?.href).toBe('/integrations/loading')
     expect(links.find((link) => labelOf(link) === 'Health')?.href).toBe('/integrations/health')
     const event = { preventDefault: vi.fn() }
@@ -76,7 +76,7 @@ describe('the index view', () => {
   it('shows the count of a type that has one and none for a row that has none', () => {
     const { root } = draw(snapshot)
     const countOf = (label: string): string | undefined => root.all('index-row').find((link) => labelOf(link) === label)?.all('index-count')[0]?.textContent
-    expect(countOf('Network nodes')).toBe('2')
+    expect(countOf('Nodes')).toBe('2')
     expect(countOf('Search')).toBe('1')
     expect(countOf('Loading')).toBeUndefined()
     expect(countOf('Libraries')).toBeUndefined()

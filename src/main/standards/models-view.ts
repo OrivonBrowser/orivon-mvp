@@ -85,7 +85,7 @@ export interface ModelKindChoice {
 export interface ModelsList {
   readonly isPrivate: boolean
   readonly rows: readonly ModelRowView[]
-  /** Rows in the order that answer `LLM_0_1` and are no connection of the person's: they take a place in the order, and are listed under Network nodes. */
+  /** Rows in the order that answer `LLM_0_1` and are no connection of the person's: they take a place in the order, and are listed under Nodes. */
   readonly others: number
   readonly kinds: readonly ModelKindChoice[]
   readonly canSignIn: boolean
