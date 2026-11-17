@@ -3,19 +3,20 @@
 // Every address is a place in Settings (`orivon://settings/integrations/type/network-node`), so the address bar says where the
 // person is and a link goes straight to it. The registry is fetched once and drawn into the view, and tells Settings whether its
 // line for the section carries the amber dot; a change main announces fetches it again, except while a row is being dragged, when
-// the redraw waits for the drop.
+// the redraw waits for the drop. A change that only gives rows new marks (a Web3 Score verdict landed) is drawn on the nodes the
+// view already has, so the nodes under a press stay.
 import { h, replaceChildren } from '../shared/dom.js'
 import { chevronLeftIcon } from '../shared/icons.js'
 import { redrawKeepingFocus } from '../shared/keep-focus.js'
 import { rowFor } from './index-model.js'
-import { needsAttention } from './model.js'
+import { needsAttention, shownWithoutMarks } from './model.js'
 import { infoFor, INDEX, PAGE_VIEWS, viewFor } from './registry.js'
 import { RedrawGate } from './redraw-gate.js'
 import { pathFor, placeFor } from './router.js'
 import type { Place } from './router.js'
 import { addressOfRest, restOfAddress, SECTION_PATH } from './section-path.js'
 import { PageState } from './state.js'
-import type { Host, PageContext, TypeInfo } from './types.js'
+import type { Host, PageContext, Snapshot, TypeInfo } from './types.js'
 import { addFromSite } from './views/add-from-site.js'
 import { indexKey } from './views/index-view.js'
 import { disarm, onArmChange } from './views/two-press.js'
@@ -44,8 +45,10 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const placeNow = (): Place => placeFor(...addressParts()).place
   let place: Place = placeNow()
   let ended = false
-  /** What the content shows now, so the view that is left hears of it. */
-  let shown: { readonly leave?: () => void, readonly id: string } | null = null
+  /** What the content shows now, so the view that is left hears of it, and the view that can draw a new mark where it stands is asked to. */
+  let shown: { readonly leave?: () => void, readonly marks?: (snapshot: Snapshot) => boolean, readonly id: string } | null = null
+  /** What the snapshot the last draw was made from says apart from its marks (`shownWithoutMarks`). */
+  let drawnKey = ''
   /** Whether the next draw makes every row again. Only a draw for a change main announced keeps the rows whose words did not change. */
   let rebuildRows = true
 
@@ -129,13 +132,24 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     if (current.view === 'type') {
       const info = infoFor(current.type) as TypeInfo
       const view = viewFor(info.type)
-      shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }
+      const remark = view.remark
+      shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }), ...(remark === undefined ? {} : { marks: (snapshot: Snapshot) => remark(snapshot, info) }) }
       view.render(content, info, ctx, current)
     } else {
       const view = PAGE_VIEWS[current.view]
-      shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }) }
+      shown = { id, ...(view.leave === undefined ? {} : { leave: view.leave }), ...(view.remark === undefined ? {} : { marks: view.remark }) }
       view.render(content, current, ctx)
     }
+    drawnKey = shownWithoutMarks(state.snapshot)
+  }
+
+  /**
+   * The draw for a change main announced. A verdict landing changes the mark of a row and nothing else, and many land one after
+   * another while the page opens; each is drawn where the view's nodes stand, so a press on one is never cut by a replaced node.
+   */
+  function drawAnnounced (): void {
+    if (!rebuildRows && !ended && shown?.marks !== undefined && shownWithoutMarks(state.snapshot) === drawnKey && shown.marks(state.snapshot)) return
+    redrawKeepingFocus(root, draw)
   }
 
   let reloading = false
@@ -149,7 +163,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
       do {
         again = false
         await state.fetch()
-        gate.request(() => { redrawKeepingFocus(root, draw) })
+        gate.request(drawAnnounced)
       } while (again && !ended)
     } finally {
       reloading = false

@@ -32,5 +32,6 @@ export const scoresView: TypeView = {
     const header = scoresHeader(ctx)
     if (header !== null) root.querySelector('.type-blurb')?.after(header)
   },
-  ...(typeListView.leave === undefined ? {} : { leave: typeListView.leave })
+  ...(typeListView.leave === undefined ? {} : { leave: typeListView.leave }),
+  ...(typeListView.remark === undefined ? {} : { remark: typeListView.remark })
 }

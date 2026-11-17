@@ -53,6 +53,8 @@ export function paymentsView (): TypeView {
       forgetDrafts()
       held = null
       latest += 1
-    }
+    },
+    // The rules below the list wear no mark.
+    remark: (snapshot, info) => typeListView.remark?.(withOrderedFacilitators(snapshot), info) === true
   }
 }
