@@ -2,7 +2,7 @@
 
 **What lives here.** One folder for each built-in package, holding that package's own code and nothing of core's. A package is one offering origin under one reverse-DNS name (`orivon.ipfs`),
 and its names under `orivon.` are the browser's alone. Core organises integrations (grouping, naming, the package page, the `orvint://` link) and holds none of what a package serves:
-the IPFS and Swarm code that is still in core's directories is staged to move here, and a service added from now on is added here, never in `src/main/`.
+the IPFS and Swarm protocol code is core's in this build, and a service added from now on is added here, never in `src/main/`.
 
 | Folder | What it is |
 |---|---|
@@ -20,4 +20,4 @@ so the dependency runs from the package to core and never the other way.
 **What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package.
 **What core must never import.** Anything of a package but its two doors.
 
-**Staged.** `src/protocols/ipfs/`, `src/protocols/swarm/`, `src/protocols/ens/`, the verifier and the light client are still core's. They move into packages, run through the integration host, as a feature of their own.
+**Not here.** `src/protocols/ipfs/`, `src/protocols/swarm/`, `src/protocols/ens/`, the verifier and the light client are core's in this build; `docs/roadmap.md` names their move into packages, run through the integration host, as a feature of its own.

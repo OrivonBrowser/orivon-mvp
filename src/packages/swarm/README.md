@@ -11,8 +11,8 @@
 | `renderer/index.ts` | The door: the page's module, the storage section and the parts that load it | No: DOM code over the bridge |
 
 **What is still in core, and why.** The storage itself (the wallet, the node's quote, the batches: `../../main/verifier/swarm-storage.ts`) and the own node's service (`../../main/swarm-publish/own-node/`)
-stay where they are. Publishing a site to Swarm builds and calls the own node on every upload, reads its words and its read-back, and counts its outcomes in its own report, so those files go with the
-protocol code when it moves, and this package takes them with it.
+stay where they are. Publishing a site to Swarm builds and calls the own node on every upload, reads its words and its read-back, and counts its outcomes in its own report, so those files are part of the
+Swarm protocol code that is core's in this build, not of the page.
 
 **What it may import.** Core's generic machinery and, while they are core's, the two places above. **What it must never import.** Another package. **What core must never import** of it: anything but
 `main/index.ts` and `renderer/index.ts`.
