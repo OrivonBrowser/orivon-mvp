@@ -39,6 +39,8 @@ export interface AgentModelCall {
   readonly outcomes: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** The turns of their own signed thinking that the calls gave back to the model, by how each call ended; an outcome whose calls gave none is absent, and so is the field when none did. Never a word of the thinking. */
+  readonly thinkingTurns?: Readonly<Record<string, number>>
 }
 
 const MAX_COUNT = 1_000_000_000_000
@@ -61,6 +63,11 @@ function outcomesStated (outcomes: Readonly<Record<string, number>>): Record<str
   return kept
 }
 
+/** The turns given back by outcome, or none at all when no call gave any: `{}` is left out of a group, as an outcome that never happened is. */
+function withThinking (group: Omit<AgentModelCall, 'thinkingTurns'>, turns: Readonly<Record<string, number>>): AgentModelCall {
+  return Object.keys(turns).length === 0 ? group : { ...group, thinkingTurns: turns }
+}
+
 /** The groups restated field by field, with a provider word and a model id only of the shapes above, so a reader that knows more cannot put it in a report. */
 export function modelCallsStated (groups: readonly AgentModelCall[]): AgentModelCall[] {
   const merged = new Map<string, AgentModelCall>()
@@ -70,16 +77,17 @@ export function modelCallsStated (groups: readonly AgentModelCall[]): AgentModel
     const key = `${provider}\n${model}`
     const before = merged.get(key)
     const outcomes = outcomesStated(group.outcomes)
+    const turns = outcomesStated(group.thinkingTurns ?? {})
     merged.set(key, before === undefined
-      ? { provider, model, calls: countOf(group.calls), outcomes, inputTokens: countOf(group.inputTokens), outputTokens: countOf(group.outputTokens) }
-      : {
+      ? withThinking({ provider, model, calls: countOf(group.calls), outcomes, inputTokens: countOf(group.inputTokens), outputTokens: countOf(group.outputTokens) }, turns)
+      : withThinking({
           provider,
           model,
           calls: before.calls + countOf(group.calls),
           outcomes: Object.fromEntries(MODEL_CALL_OUTCOMES.flatMap((outcome) => { const sum = (before.outcomes[outcome] ?? 0) + (outcomes[outcome] ?? 0); return sum > 0 ? [[outcome, sum]] : [] })),
           inputTokens: before.inputTokens + countOf(group.inputTokens),
           outputTokens: before.outputTokens + countOf(group.outputTokens)
-        })
+        }, Object.fromEntries(MODEL_CALL_OUTCOMES.flatMap((outcome) => { const sum = (before.thinkingTurns?.[outcome] ?? 0) + (turns[outcome] ?? 0); return sum > 0 ? [[outcome, sum]] : [] }))))
   }
   return [...merged.values()].sort((a, b) => b.calls - a.calls || (a.provider + a.model < b.provider + b.model ? -1 : 1)).slice(0, MAX_MODEL_GROUPS)
 }

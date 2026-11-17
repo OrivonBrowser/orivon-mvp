@@ -12,7 +12,7 @@ import { pathSegments } from '../resolution/path-segments.js'
 import { SNIFF_BYTES, looksLikeHtml } from '../resolution/sniff.js'
 import type { GatherRange, GatheredFile, Refusal } from '../resolution/providers.js'
 import { blockstoreFor } from './blockstore.js'
-import type { BlockSource } from './blockstore.js'
+import type { BlockReader } from './blockstore.js'
 import { LISTING_BUDGET_MS, listDirectory } from './directory-entries.js'
 import { renderDirectoryPage } from './directory-page.js'
 import { readFileRange } from './file-reader.js'
@@ -51,7 +51,7 @@ function listingOf (page: Uint8Array, segments: readonly string[]): GatheredFile
 }
 
 /** Throws a ResolutionError. Every byte of the returned body was verified before it is yielded. */
-export async function openPath (source: BlockSource, root: CID, pathname: string, range: GatherRange | undefined, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<GatheredFile> {
+export async function openPath (source: BlockReader, root: CID, pathname: string, range: GatherRange | undefined, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): Promise<GatheredFile> {
   const segments = pathSegments(pathname)
   if (segments === undefined) throw new ResolutionError('not-found', `${pathname} is not a path this site can hold`)
   const budget = { blocks: 0, bytes: 0 }

@@ -3,7 +3,7 @@ import type { CallEnd, StoredConversation, StoredStep, StoredTask } from '../bou
 import { LAST_TASK_PARTS, MAX_INCLUDED_TASK_BYTES, cutChars, lastTaskOf, lastTaskValues, parseLastTask } from '../last-task.js'
 
 const bytes = (text: string): number => new TextEncoder().encode(text).length
-const model = (tokens: number, ...calls: Array<[string, CallEnd, string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
+const model = (tokens: number, ...calls: Array<[string, CallEnd, string?]>): StoredStep => ({ kind: 'model', text: 'my private reasoning', thinking: 'my hidden thinking', tokens, calls: calls.map(([name, outcome, summary], index) => ({ id: `c${String(index)}`, name, outcome, summary: summary ?? 'card words' })) })
 const task = (over: Partial<StoredTask> = {}): StoredTask => ({ id: 't1', after: 0, state: 'done', startedAt: 100, tokens: 700, steps: [model(300, ['IPFS_0_2__get', 'ok', 'the note says secret things']), model(400)], ...over })
 const conversation = (over: Partial<StoredConversation> = {}): StoredConversation => ({
   id: 'c1', title: 'Read the note', createdAt: 1, updatedAt: 2,
@@ -38,7 +38,7 @@ describe('the most recent task, as the person may include it', () => {
 
   it('leaves out the words the agent wrote in its steps and what its tools answered', () => {
     const text = JSON.stringify(lastTaskOf([conversation()]))
-    expect(text).not.toMatch(/private reasoning|secret things|card words/)
+    expect(text).not.toMatch(/private reasoning|secret things|card words|hidden thinking/)
   })
 
   it('has no answer while the task is under way, and none when the next message is the person\'s own', () => {

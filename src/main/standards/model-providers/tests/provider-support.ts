@@ -15,6 +15,7 @@ import type { ModelProviderDeps } from '../model-provider.js'
 import type { ModelFinal, ModelItem, ModelRequest } from '../model-types.js'
 import type { PiCall, PiRunner } from '../pi-bridge.js'
 import type { PiEvent, PiMessage } from '../stream-mapping.js'
+import type { ThinkingStore } from '../thinking-store.js'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -93,14 +94,14 @@ export interface Built {
   readonly runner: FakeRunner
 }
 
-export async function build (over: { connection?: ModelConnection, runner?: FakeRunner, key?: string | null, base?: Fetch, caller?: () => string } = {}): Promise<Built> {
+export async function build (over: { connection?: ModelConnection, runner?: FakeRunner, key?: string | null, base?: Fetch, caller?: () => string, thinking?: ThinkingStore, unnamed?: true } = {}): Promise<Built> {
   const connection = over.connection ?? CONNECTION
   const vault = createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-model-provider-')), 'credentials.json'), storage: createFakeKeyring() })
   if (over.key !== null) await vault.put(connection.id, over.key ?? 'sk-test-key-0123456789')
   const ledger = createCallLedger({ now: () => NOW })
   const health = createModelHealth(() => NOW)
   const runner = over.runner ?? fakeRunner()
-  const deps: ModelProviderDeps = { connection, vault, ledger, health, runner, fetchFor: () => over.base ?? answering(200, '{}'), partiesOf: () => ({ caller: over.caller?.() ?? 'https://bisq.eth' }), now: () => NOW }
+  const deps: ModelProviderDeps = { connection, vault, ledger, health, runner, fetchFor: () => over.base ?? answering(200, '{}'), partiesOf: () => over.unnamed === true ? undefined : ({ caller: over.caller?.() ?? 'https://bisq.eth' }), ...(over.thinking === undefined ? {} : { thinking: over.thinking }), now: () => NOW }
   return { provider: createModelProvider(deps), ledger, health, vault, runner }
 }
 

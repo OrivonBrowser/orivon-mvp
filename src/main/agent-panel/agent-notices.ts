@@ -19,6 +19,8 @@ const START_AGAIN: NonNullable<AgentNotice['link']> = { label: 'Start it again',
 export function noticeOf (state: AgentState, cause?: NoticeCause): AgentNotice {
   switch (state.kind) {
     case 'none':
+      // Allowing an agent in private windows is done in a normal window, so there is nothing here to link to.
+      if (state.privateWindow === true) return { text: 'No AI agent is allowed in private windows. In a normal window, allow yours under Integrations, AI agent, and it appears here.' }
       return { text: 'No AI agent is in use. Turn on the one that comes with Orivon, or add one a site offers, under Integrations, AI agent, and it appears here.', link: INTEGRATIONS }
     case 'off':
       return { text: `${state.name} is your AI agent, but AI agents are off. Turn them on in Settings, Integrations, and it can answer you here.`, link: { label: 'Open Settings', goes: 'settings' } }

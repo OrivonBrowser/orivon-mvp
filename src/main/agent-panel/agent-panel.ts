@@ -17,10 +17,10 @@ import type { IntegrationsService } from '../integrations/integrations-service.j
 import { onGuestChosen, panelOf, setGuestEntries } from '../side-panel/side-panel-host.js'
 import type { ShellWindow } from '../shell/window-registry.js'
 import { AGENT_PANEL_URL_ARGUMENT } from '../channels.js'
-import { AGENT_ENTRY, AGENT_TITLE, setAgentOffered } from './agent-entry.js'
+import { AGENT_ENTRY, AGENT_TITLE } from './agent-entry.js'
 import { noticeOf } from './agent-notices.js'
 import type { NoticeCause, NoticeGoes } from './agent-notices.js'
-import { agentStateOf, chosenAgent, chosenPrincipal } from './agent-page.js'
+import { agentStateOf, chosenPrincipal } from './agent-page.js'
 import type { AgentWork, LastEnd } from './agent-work.js'
 import type { FolderExporter } from './folder-exporter.js'
 
@@ -80,21 +80,6 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
 
   const state = (): ReturnType<typeof agentStateOf> => agentStateOf(integrations, agentsOn())
   const showsEntry = (window: ShellWindow): boolean => panelOf(window)?.view() === AGENT_ENTRY
-
-  /** Whether the picker lists the entry now, so a registry change that leaves it alone does not redraw every window's picker. */
-  let listed: boolean | undefined
-
-  function publish (): void {
-    const kind = state().kind
-    // A private window lists the entry only for an agent the person allowed there.
-    const list = !(kind === 'none' && integrations.privateSession)
-    if (list !== listed) {
-      listed = list
-      setGuestEntries(list ? [{ id: AGENT_ENTRY, title: AGENT_TITLE }] : [], ENTRY_SOURCE)
-    }
-    // The agent that comes with the browser is in every profile: while AI agents are off the toolbar is as it was, and only the entry says so.
-    setAgentOffered(kind !== 'none' && !(kind === 'off' && chosenAgent(integrations.entries())?.builtIn === true))
-  }
 
   function follow (window: ShellWindow, goes: NoticeGoes): void {
     if (goes === 'integrations') window.tabs.openInternal('settings', '/integrations/type/ai-agent')
@@ -208,7 +193,6 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
   }
 
   async function switched (on: boolean): Promise<void> {
-    publish()
     if (on) {
       for (const window of windowsShowing()) if (!shown.has(window) && !opening.has(window)) background(open(window))
       return
@@ -222,7 +206,6 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
 
   /** The rows changed: an agent added, replaced or removed. A window on the entry follows the agent now in use. */
   function reconcile (): void {
-    publish()
     const current = state()
     for (const window of windowsShowing()) {
       const have = shown.get(window)
@@ -236,7 +219,8 @@ export function createAgentPanel (deps: AgentPanelDeps): AgentPanel {
   // First, so the agent's calls are answered before the host pool puts its host to sleep.
   onAgentSwitch((on) => { background(switched(on)) }, 'first')
   onGuestChosen((window, id) => { if (id === AGENT_ENTRY) background(open(window)) })
-  publish()
+  // Listed in every window, an agent set up or not: with none, the entry says how to set one up.
+  setGuestEntries([{ id: AGENT_ENTRY, title: AGENT_TITLE }], ENTRY_SOURCE)
 
   return {
     reading: () => {

@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { Message } from '@earendil-works/pi-ai'
 import { MAX_MESSAGE_CHARS } from '../bounds.js'
-import { CLEARED_RESULT, LOW_WATER, MAX_CONTEXT_BYTES, boundContext } from '../context.js'
+import { CLEARED_PICTURE, CLEARED_RESULT, LOW_WATER, MAX_CONTEXT_BYTES, MAX_REQUEST_BYTES, boundContext } from '../context.js'
 import { MAX_INPUT_MESSAGES, requestBytes, requestFromTranscript } from '../request.js'
 import { MAX_CALLS_PER_STEP, MAX_TASK_STEPS } from '../budget.js'
 import { MAX_RESULT_BYTES, MAX_WRAPPED_BYTES } from '../untrusted.js'
-import { answered, asking, earlierAnswer, justOver, problemWith, resultText, stepOf, system, user, worstCase } from './transcripts.js'
+import { answered, asking, checkOf, earlierAnswer, justOver, looked, problemWith, resultText, stepOf, system, user, worstCase } from './transcripts.js'
 
 const total = (messages: readonly Message[]): number => messages.reduce((sum, message) => sum + requestBytes(message), 0)
 const isCleared = (message: Message | undefined): boolean => resultText(message) === CLEARED_RESULT
+const withPictures = (messages: readonly Message[]): number => messages.reduce((sum, message) => sum + requestBytes(message, true), 0)
+const picturesOf = (message: Message | undefined): number => message?.role === 'toolResult' ? message.content.filter((part) => part.type === 'image').length : 0
+/** A picture of this many bytes (a screenshot of a page is 20 to 250 KiB) is a third more as the base64 text that is counted. */
+const KIB = 1024
 
 describe('the transcript of a task, made to fit one request', () => {
   it('names a bound that is under half of the one MiB a call may carry, and that the newest step at its largest fits with room for the instructions and the tools', () => {
@@ -125,6 +129,15 @@ describe('the transcript of a task, made to fit one request', () => {
     expect(JSON.stringify(request).length).toBeLessThan(1024 * 1024)
   })
 
+  it('is cut the same with the reasoning of every step in the transcript as without it, and makes the same request', () => {
+    const { messages, history } = worstCase()
+    const thought = messages.map((message): Message => message.role === 'assistant' ? { ...message, content: [{ type: 'thinking', thinking: 'r'.repeat(2000) }, ...message.content] } : message)
+    const request = (all: readonly Message[]): ReturnType<typeof requestFromTranscript> => requestFromTranscript(boundContext(all, history), 'conversation', 32_000)
+    expect(request(thought)).toEqual(request(messages))
+    expect(boundContext(thought, history)).toHaveLength(boundContext(messages, history).length)
+    expect(total(thought)).toBe(total(messages))
+  })
+
   it('does not change the transcript it is given', () => {
     const messages = justOver()
     const before = JSON.stringify(messages)
@@ -136,6 +149,83 @@ describe('the transcript of a task, made to fit one request', () => {
     const messages = justOver()
     expect(boundContext(messages, 0)).toEqual(boundContext(messages, 0))
   })
+})
+
+describe('the pictures in the transcript of a task', () => {
+  const checks = (count: number, bytes: number, from = 0): Message[] => Array.from({ length: count }, (_, step) => checkOf(from + step, bytes)).flat()
+
+  it('names a bound on the whole request that is under the one MiB a call may carry and over the bound on the words, so one picture at its largest fits beside them', () => {
+    expect(MAX_REQUEST_BYTES).toBeLessThan(1024 * KIB)
+    expect(MAX_REQUEST_BYTES).toBeGreaterThan(MAX_CONTEXT_BYTES + Math.ceil(256 * KIB / 3) * 4)
+  })
+
+  it('leaves a transcript whose pictures fit exactly as it is, and clears none while the request fits', () => {
+    const messages = [system(), user('start'), ...checks(3, 100 * KIB)]
+    expect(withPictures(messages)).toBeLessThan(MAX_REQUEST_BYTES)
+    expect(boundContext(messages, 0, true)).toEqual(messages)
+  })
+
+  it('counts a picture nothing when the model does not read pictures, so it neither moves the cut nor is cleared', () => {
+    const messages = [system(), user('start'), ...checks(12, 200 * KIB)]
+    expect(withPictures(messages)).toBeGreaterThan(MAX_REQUEST_BYTES)
+    expect(boundContext(messages, 0, false)).toEqual(messages)
+  })
+
+  it('clears the pictures of every earlier step when the request outgrows the whole bound, keeps their words, and never touches the newest step', () => {
+    const messages = [system(), user('start'), ...checks(4, 200 * KIB)]
+    expect(withPictures(messages)).toBeGreaterThan(MAX_REQUEST_BYTES)
+    const bound = boundContext(messages, 0, true)
+    const results = bound.filter((message) => message.role === 'toolResult')
+    expect(results).toHaveLength(4)
+    expect(results.slice(0, 3).map(picturesOf)).toEqual([0, 0, 0])
+    expect(results.slice(0, 3).every((message) => resultText(message).includes(CLEARED_PICTURE) && resultText(message).includes('Looked at site/dist running'))).toBe(true)
+    expect(bound.slice(-2)).toEqual(messages.slice(-2))
+    expect(picturesOf(bound.at(-1))).toBe(1)
+    expect(withPictures(bound)).toBeLessThanOrEqual(MAX_REQUEST_BYTES)
+    expect(problemWith(bound)).toBeNull()
+  })
+
+  it('goes on to clear the results and leave out the steps only when the words are over their bound, and clears the pictures first', () => {
+    const words = Array.from({ length: 14 }, (_, step) => stepOf(step, 1, MAX_RESULT_BYTES)).flat()
+    const messages = [system(), user('start'), ...checks(2, 60 * KIB), ...words, ...checks(2, 60 * KIB, 50)]
+    const bound = boundContext(messages, 0, true)
+    expect(bound.filter((message) => message.role === 'toolResult').some((message) => message.toolName === 'read_file' && isCleared(message))).toBe(true)
+    // The two looks before the cut lost their pictures at it; the two after it, which the cut does not reach, keep theirs until the next one.
+    expect(bound.filter((message) => message.role === 'toolResult' && message.toolName === 'check_site').map(picturesOf)).toEqual([0, 0, 1, 1])
+    expect(problemWith(bound)).toBeNull()
+  })
+
+  it('keeps the picture of the newest step even when it alone is over the bound', () => {
+    const messages = [system(), user('start'), ...stepOf(0, 1, 100), ...checkOf(1, 256 * KIB), asking(['x'], 'read_file'), looked('x', 'text', 256 * KIB, 'read_file'), asking(['y'], 'read_file'), looked('y', 'text', 256 * KIB, 'read_file')]
+    const bound = boundContext(messages, 0, true)
+    expect(picturesOf(bound.at(-1))).toBe(1)
+    expect(bound.slice(-2)).toEqual(messages.slice(-2))
+    expect(problemWith(bound)).toBeNull()
+  })
+
+  it('keeps the cut where it is as steps are added, the pictures cleared once and the rest as it was, until the next cut', () => {
+    const messages = [system(), user('start'), ...checks(4, 200 * KIB)]
+    const bound = boundContext(messages, 0, true)
+    const grown = boundContext([...messages, ...stepOf(40, 1, 3000), ...stepOf(41, 1, 3000)], 0, true)
+    expect(grown.slice(0, bound.length)).toEqual(bound)
+    // The look of the newest step at the cut keeps its picture, which only the next cut clears.
+    expect(grown.filter((message) => message.role === 'toolResult' && message.toolName === 'check_site').map(picturesOf)).toEqual([0, 0, 0, 1])
+  })
+
+  it('does not change the transcript it is given, the pictures of earlier results included', () => {
+    const messages = [system(), user('start'), ...checks(4, 200 * KIB)]
+    const before = JSON.stringify(messages)
+    boundContext(messages, 0, true)
+    expect(JSON.stringify(messages)).toBe(before)
+  })
+
+  it('makes a request under the one MiB a call may carry when the pictures are at their largest in every step of a task', () => {
+    const messages = [system(), user('start'), ...Array.from({ length: MAX_TASK_STEPS }, (_, step) => checkOf(step, 256 * KIB)).flat()]
+    const bound = boundContext(messages, 0, true)
+    expect(withPictures(bound)).toBeLessThanOrEqual(MAX_REQUEST_BYTES)
+    const request = requestFromTranscript(bound, 'conversation', 32_000, true)
+    expect(request.input.reduce((sum, input) => sum + input.parts.reduce((each, part) => each + (part.type === 'image' ? part.data.byteLength : 0), 0), 0)).toBeLessThan(1024 * KIB)
+  }, 30_000)
 })
 
 describe('the size of a message in a request', () => {

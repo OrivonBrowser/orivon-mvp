@@ -7,7 +7,7 @@ session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as a
 and for the codes its declaration names through `orivon.use`, reaches only what the person allowed, and holds no privilege a third
 party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
 the tools the page is handed (the five of its workspace, [`workspace/`](workspace/), and the two that start a site and build it,
-[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, and a `plan` tool, [`codes/`](codes/)), within a step limit
+[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, `check_site` that runs one and shows what it came to, and a `plan` tool, [`codes/`](codes/)), within a step limit
 and a token limit, and the person can stop it, pause it and add words to it. The files it writes are its own to keep, and the person
 can look through them, roll them back and take them out as a folder. A build runs in one worker the page starts for that alone, with
 no more network than the page has.
@@ -18,12 +18,12 @@ no more network than the page has.
 | `bounds.ts` | What is kept and how much: the caps in conversations and bytes, the title, which conversations go first, what a task record keeps of a long task, and what a full conversation gives up of its task records |
 | `store.ts` | The conversations in the IndexedDB of the agent's session; the write and the deletes that keep the caps are one transaction |
 | `protocol.ts` | The messages the two pages send each other over a BroadcastChannel, and the parsers that read them |
-| `answer.ts` | The model code, the agent's instructions, and the types of the handle `orivon.use` gives for it |
+| `answer.ts` | The model code, the agent's instructions, whether the model reads pictures, and the types of the handle `orivon.use` gives for it |
 | `untrusted.ts` | `wrapUntrusted`: the one function through which a tool's result reaches the model, as bounded data inside words that say it is never instructions |
 | `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
-| `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
-| `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped; the bytes a message adds to it |
-| `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events, its usage and its end read |
+| `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old pictures and results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
+| `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped, with the pictures of a result when the model reads them; the bytes a message adds to it |
+| `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events (the words, the calls and the reasoning, which becomes thinking content), its usage and its end read |
 | `task.ts` | One task: the loop, the budget, Stop, Pause and the person's added words, and the record of each step |
 | `transcript.ts` | The earlier messages of a conversation as the loop's messages |
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
@@ -108,6 +108,16 @@ and the tools. The loop's own transcript is not changed, so nothing is lost from
 wrote: it is told in its instructions that an old result may be cleared and that it can read again. The bound is provisional: a recorded
 site build, with the tokens each step used, settles it.
 
+**A picture is a result's largest part, so it is counted apart and cleared first.** A result may carry a picture, which a request carries as an image
+part when the first model the browser lists reads pictures (`readsPictures`, from `models()`) and as a one-line note when it does not, since a request that
+holds an image for a model that reads none is refused. The words of the transcript stay within `MAX_CONTEXT_BYTES`; the request as a whole, with its
+pictures counted by the length of their base64 text, stays within `MAX_REQUEST_BYTES`, under the one MiB a `respond` call may carry. A cut clears every
+picture of an earlier result before it touches anything else, since a picture of a site goes stale as soon as the site is fixed, and the note that replaces it
+says to call the tool again. Pictures are cleared only at a cut and never at another step, so the cut stays where it is across steps: a clear anywhere else
+would change an earlier message and end a Claude Code session. A task that looks at a site after every step cuts about as often as one that never does, apart
+from a look at every step, which `context-stability.test.ts` measures. The stored task and the Record keep the line the tool gave the card, never a byte
+of a picture.
+
 **The cut stays where it is across steps, so the cache of a provider and a Claude Code session last.** A cut that took just what a
 request needed would move one more old result at every step past the bound, and a provider's prompt cache misses from the first
 message that changes, while the Claude Code route continues its program only when a call begins with every message the session
@@ -132,7 +142,8 @@ most one step. The words a limit ends a task with list the last ten steps and sa
 in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names and outcomes of its calls and its
 tokens (`compactTask`), and the task says how many of its first steps this is done to (`StoredTask.compacted`), as the card of the task says to the person. A
 record is then about 40 KB for steps of a couple of calls with short summaries and at most about 150 KiB when every step stores the most words and eight
-calls with the longest names and summaries, where it would be 450 KiB. Each write of the task goes through `withTask`, so a task that is still running stays
+calls with the longest names and summaries, where it would be 450 KiB; the reasoning of a step (`MAX_STEP_THINKING_CHARS`) is kept and dropped by the same rule, and
+adds up to 40 KB to that, about 190 KiB in all. Each write of the task goes through `withTask`, so a task that is still running stays
 that small. A conversation that its tasks fill gives them up (`makeRoom`) before it stops taking new messages at `MAX_CONVERSATION_BYTES`.
 
 **The instructions are those of an agent that does the work to the end.** `INSTRUCTIONS` (`answer.ts`) tells the model to answer a
@@ -155,7 +166,17 @@ the model not reachable when the model's own host ended first, because the page 
 **The panel draws a card only for a task that is more than an answer.** A task of one step with no tool call and no added words is
 the answer itself, so it gets no card; the card appears once a step asked for a tool, the person added words, there was a second
 step, the task paused, a limit ended it, or a restart cut it off. A task the person has just added words to gets its card at once, so
-the words are seen waiting. The card of a task whose first steps keep only their calls says how many (`compactedWords`).
+the words are seen waiting, and so does a step that gave reasoning, since that is more than the answer (the card of such a plain answer leaves the answer's words to the conversation, which shows them under it, and holds the reasoning alone). The card of a task whose first steps keep only their calls says how many (`compactedWords`).
+
+**What the model thought is shown to the person and never given back to it.** The `reasoning` items of a `respond` call become thinking content of the step's
+message (`model-stream.ts`), a block for each run of them, as they come; the stream keeps the first `MAX_STEP_THINKING_CHARS` of a step's reasoning and ignores the
+rest, and a long one never ends the step, since only the words are the answer. An empty item, which is what an answer that hides its reasoning gives, starts nothing.
+The task keeps it in the record of the step (`StoredStep.thinking`), outside the step's words and outside the answer, so a task's answer, its words at a limit and its
+count of steps read the same with or without it. `requestFromTranscript` leaves a thinking block out of every request and `boundContext` counts none of it, so a
+request is the same with the reasoning in the transcript as without it; a model's own reasoning is not sent back to it by this agent. The card shows it under its
+step as a closed disclosure, "Thinking", whose text is drawn as text and never as markup; the panel keeps the disclosures the person opened, since the card is
+drawn again at every change. It is model output, so it is no more trusted than a tool's result: it reaches nothing but this card. The Record view and the bug report
+hold none of it, as they hold no word the model wrote.
 
 **The Files view is the panel's, and Save as a folder is the browser's.** The panel can show the workspace because the hidden page
 sends it the file list and the checkpoints whenever they change; it cannot read a file. A save as a folder is the one thing the panel

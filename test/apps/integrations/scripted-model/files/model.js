@@ -101,6 +101,7 @@
       messages: request.input.length,
       last: texts(last).join('').slice(0, 200),
       lastFull: texts(last).join('').slice(0, 4000),
+      allText: request.input.map((message) => texts(message).join('')).join('\n').slice(0, 20000),
       tools: (request.tools ?? []).map((tool) => tool.name),
       images: request.input.reduce((count, message) => count + message.parts.filter((part) => part.type === 'image').length, 0),
       instructions: request.instructions === undefined ? 0 : request.instructions.length,

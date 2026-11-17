@@ -15,7 +15,7 @@ const MAX_FACT_LINES = 8
 const MAX_FACT_LINE_CHARS = 200
 const MAX_BEHAVIOUR_VECTORS = 200
 /** The longest behaviour text: room for a module whose groups run to several paragraphs of what each function answers. */
-const MAX_BEHAVIOUR_TEXT = 4000
+const MAX_BEHAVIOUR_TEXT = 6000
 
 /** Whether `value` is a bundle-relative path that stays inside the bundle. */
 function isBundlePath (value: unknown): boolean {
