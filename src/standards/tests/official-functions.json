@@ -190,6 +190,29 @@
       "unprovide": "publish"
     }
   },
+  "IPFS_0_3": {
+    "functions": {
+      "add": "store",
+      "get": "read",
+      "importBegin": "store",
+      "importChunk": "store",
+      "importEnd": "store",
+      "keyCreate": "address",
+      "nameGet": "read",
+      "namePublish": "address",
+      "pin": "store",
+      "pins": "store",
+      "previewInspect": "inspect",
+      "previewInspectFolder": "inspect",
+      "previewOpen": "preview",
+      "provide": "publish",
+      "published": "publish",
+      "resolve": "read",
+      "stat": "read",
+      "unpin": "store",
+      "unprovide": "publish"
+    }
+  },
   "LLM_0_1": {
     "functions": {
       "models": "respond",
@@ -259,6 +282,16 @@
     "functions": {
       "batches": "publish",
       "feedCreate": "publish",
+      "feedUpdate": "publish",
+      "get": "read",
+      "upload": "publish"
+    }
+  },
+  "SWARM_0_3": {
+    "functions": {
+      "batches": "publish",
+      "feedCreate": "publish",
+      "feedGet": "read",
       "feedUpdate": "publish",
       "get": "read",
       "upload": "publish"

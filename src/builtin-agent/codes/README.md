@@ -96,7 +96,7 @@ answers their no as a value, so a reader that counted every call that resolved a
 `declines.ts` lists those answers: the verdicts `declined` (Not now), `dismissed` (the sheet closed), `exclude` and `ask-agent` (the other
 two buttons of the check before publishing, each of which ends with nothing published) of `IPFS_0_2` `provide` and `namePublish` and of
 `SWARM_0_2` `upload`, and the status `declined` of `NAMES_0_2` `setRecord`. A test reads every line against the module it names, and fails
-when a module gains a `declined` or `dismissed` that the table lacks. A call whose answer matches is `declined` in the counts and on the
+when an agent code gains a `declined` or `dismissed` the table lacks. A call whose answer matches is `declined` in the counts and on the
 card, and so is a rejection `denied` and a plan the person did not allow; the card says "declined", with the words it already used for a
 refusal under it, and a task that ended on its own with nothing else done reads "Nothing done after 3 steps: you said no", not "Done in 3 steps". The model is
 told the answer exactly as the provider gave it, and a rejection in the words it always was; nothing names the person's reasons.

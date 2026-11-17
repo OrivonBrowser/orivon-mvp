@@ -17,6 +17,7 @@ const RESOLVER = 'integration:https://resolver.example#res'
 const APP = 'https://app.example'
 const NOW = 1_000_000
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+const KEY = 'k51qzi5uqu5dh9ihj3pzdy9b88njuiyxo2gj0luujl4g1mv4rhtvqsr5hjpyl5'
 const ADDRESS = '0x00000000000000000000000000000000000000aa'
 const TXID = 'A'.repeat(43)
 const ctx: ProviderContext = { depth: 2, deadlineAt: NOW + 20_000, signal: new AbortController().signal }
@@ -29,7 +30,8 @@ function verifierOf (): { [K in keyof BuiltinVerifier]: ReturnType<typeof vi.fn>
   return {
     verifierEthRpc: vi.fn(async () => ethOk), verifierIpfsGet: vi.fn(async () => bytes), verifierIpfsAdd: vi.fn(async () => ({ ok: true as const, cid: CID })),
     verifierIpfsPin: vi.fn(async () => ({ ok: true as const, pin: { cid: CID } })), verifierIpfsPins: vi.fn(async () => ({ ok: true as const, pins: [] })),
-    verifierSwarmGet: vi.fn(async () => bytes), verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
+    verifierSwarmGet: vi.fn(async () => bytes), verifierSwarmFeedGet: vi.fn(async () => bytes), verifierIpnsGet: vi.fn(async () => bytes),
+    verifierIpnsResolve: vi.fn(async () => ({ ok: true as const, cid: CID, sequence: 1 })), verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([1]), identity: `arw:${TXID}` })),
     verifierNameRecords: vi.fn(async () => ({ ok: true as const, ownerDefault: null, records: [], provenance: { by: 'Helios', proven: true } }))
   } as never
 }
@@ -54,6 +56,9 @@ function calls (verifier: ReturnType<typeof verifierOf>, env: BuiltinEnvironment
     { name: 'ipfs pin', run: async () => await ipfs.call('IPFS_0_1', 'pin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
     { name: 'ipfs unpin', run: async () => await ipfs.call('IPFS_0_1', 'unpin', [CID], ctx), host: verifier.verifierIpfsPin, origin: at(4) },
     { name: 'ipfs pins', run: async () => await ipfs.call('IPFS_0_1', 'pins', [], ctx), host: verifier.verifierIpfsPins, origin: at(2) },
+    { name: 'ipns nameGet', run: async () => await ipfs.call('IPFS_0_3', 'nameGet', [KEY], ctx), host: verifier.verifierIpnsGet, origin: at(5) },
+    { name: 'ipns resolve', run: async () => await ipfs.call('IPFS_0_3', 'resolve', [KEY], ctx), host: verifier.verifierIpnsResolve, origin: at(3) },
+    { name: 'swarm feedGet', run: async () => await createSwarmProvider(verifier, env).call('SWARM_0_3', 'feedGet', ['ab'.repeat(32)], ctx), host: verifier.verifierSwarmFeedGet, origin: at(5) },
     { name: 'swarm get', run: async () => await createSwarmProvider(verifier, env).call('SWARM_0_1', 'get', ['ab'.repeat(32)], ctx), host: verifier.verifierSwarmGet, origin: at(5) },
     { name: 'record fetch', run: async () => await createDataFetchProvider(verifier, env).call('DATA_GATHERING_0_1', 'fetch', ['arw', TXID], ctx), host: verifier.verifierRecordFetch, origin: at(6) },
     { name: 'name records', run: async () => await createEnsNamesProvider(verifier, env).call('NAMES_0_1', 'resolve', ['bisq.eth'], ctx), host: verifier.verifierNameRecords, origin: at(0) },
