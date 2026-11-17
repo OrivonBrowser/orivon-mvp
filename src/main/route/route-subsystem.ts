@@ -31,13 +31,14 @@ import { prepareProfileSession, wakeProfileSession } from '../extensions/extensi
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
 import { createFoundDomainFence, foundRefusal } from './found-domain-fence.js'
+import { foundDomainReading } from './found-domain-reading.js'
 import { foundDomains } from './found-domains-subsystem.js'
 import { createNameFence } from './name-fence.js'
 import { createSignInHold } from './sign-in-hold.js'
 import { createNameHoldGuard } from './name-hold-guard.js'
 import { installDecisionGate } from './decision-gate-wiring.js'
 import { setReplyNote, setSpellingNote } from './front.js'
-import { lastProxyConfig, proxySetInFlight, proxySetOverran, proxySettled, trackProxySet } from './proxy-answers.js'
+import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
 import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
 import { holdNewSession } from './session-hold.js'
@@ -206,7 +207,7 @@ export const routeSubsystem: Subsystem = {
     const holdGuard = createNameHoldGuard<Session>(createNameFence({ pathOf: (host) => NAME_ROUTER.pathOf(host), developerHost: isDevEthName, tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config), isBridge: (config) => proxyMirror?.isBridge(config) === true, isRelay: (config) => nameRelay?.carries(config) === true, signedIn: signInHold.standing }), webRequestOwnerFor)
     // A name under a domain found for the proxy or a tunnel integration is looked up by that carrier alone.
     // A session whose proxy is being set, or was set by a call that outlasted the wait for it, is not the controller's to describe (the guard for names the verifier serves reads it the same way).
-    const foundFence = createFoundDomainFence<Session>({ found: foundDomains, viaOf: routes.controller.tunnelOf, principal: () => routes.activeTunnel()?.principal, changing: (target) => proxySetInFlight(target) || proxySetOverran(target), settled: async (target) => { await proxySettled(target) }, ownerOf: webRequestOwnerFor })
+    const foundFence = createFoundDomainFence<Session>({ ...foundDomainReading(routes), ownerOf: webRequestOwnerFor })
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
       guarded.add(target)

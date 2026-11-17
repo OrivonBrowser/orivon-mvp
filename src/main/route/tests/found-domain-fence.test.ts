@@ -6,7 +6,7 @@ import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { composeWebRequest } from '../../sessions/web-request-compose.js'
 import type { OrderedHandler } from '../../sessions/web-request-compose.js'
 import type { BeforeRequestHandler, WebRequestHandlerHandle } from '../../sessions/web-request-owner.js'
-import { createFoundDomainFence, FENCE_FILTER_URLS, FENCE_ORDER, foundRefusal } from '../found-domain-fence.js'
+import { createFoundDomainFence, createFoundDomainJudge, FENCE_FILTER_URLS, FENCE_ORDER, foundRefusal } from '../found-domain-fence.js'
 import type { SessionRoute } from '../found-domain-fence.js'
 import { loadRefusals } from '../load-refusals.js'
 import { HOLD_GUARD_ORDER } from '../name-hold-guard.js'
@@ -339,5 +339,119 @@ describe('a session whose proxy is being changed', () => {
     const change = changingSession(world, 'socks5', undefined)
     fence.attach(change.session)
     expect(rec.registered[0]?.matches('https://example.com/')).toBe(false)
+  })
+})
+
+// A session that sets its own request listener, as the embedded-page session does, asks the judge itself: the same decision the fence takes from the web-request owner.
+describe('the judge, asked by a session that sets its own listener', () => {
+  function judgeWith (world: World) {
+    return createFoundDomainJudge<object>({
+      found: () => ({ list: () => world.list, foundFor: (host) => foundFor(world.list, host) }),
+      viaOf: (target) => world.via.get(target),
+      principal: () => world.principal,
+      changing: (target) => world.changing.has(target),
+      settled: async (target) => { await world.settled(target) },
+      log: (line) => { world.lines.push(line) }
+    })
+  }
+  const tick = async (): Promise<void> => { await new Promise<void>((resolve) => { setTimeout(resolve, 0) }) }
+  const request = (url: string, resourceType = 'mainFrame', webContentsId: number | undefined = 5): { url: string, resourceType: string, webContentsId: number | undefined } => ({ url, resourceType, webContentsId })
+
+  it('refuses a name under a found domain in a session that is on no tunnel, and any subresource of it', () => {
+    const judge = judgeWith(worldOf(viaProxy))
+    const session = {}
+    expect(judge.refuses(session, request('https://shop.tunnelled/'))).toBe(true)
+    expect(judge.refuses(session, request('https://shop.tunnelled/a.js', 'script'))).toBe(true)
+    expect(judge.refuses(session, request('wss://a.b.tunnelled:8443/s', 'webSocket'))).toBe(true)
+  })
+
+  it('lets a session through the proxy carry a name under the domain found for it, and no other session', () => {
+    const world = worldOf(viaProxy)
+    const judge = judgeWith(world)
+    const proxied = {}
+    world.via.set(proxied, 'socks5')
+    expect(judge.refuses(proxied, request('https://shop.tunnelled/'))).toBe(false)
+    for (const via of ['nym', 'integration', 'held'] as const) {
+      const other = {}
+      world.via.set(other, via)
+      expect(judge.refuses(other, request('https://shop.tunnelled/')), via).toBe(true)
+    }
+  })
+
+  it('refuses a name under a domain switched off in the session that goes through its proxy', () => {
+    const world = worldOf(found('.tunnelled', { kind: 'socks5', address: PROXY }, 'off'))
+    const judge = judgeWith(world)
+    const proxied = {}
+    world.via.set(proxied, 'socks5')
+    expect(judge.refuses(proxied, request('https://shop.tunnelled/'))).toBe(true)
+  })
+
+  it('has nothing to say about a name under no found domain, an address, or a scheme a page does not reach a host over', () => {
+    const judge = judgeWith(worldOf(viaProxy))
+    for (const url of ['https://example.com/', 'https://tunnelled.example/', 'http://127.0.0.1:3000/', 'ftp://shop.tunnelled/', 'file:///shop.tunnelled', 'not a url']) expect(judge.refuses({}, request(url)), url).toBe(false)
+  })
+
+  it('refuses nothing while no domain is found or the record is not there', () => {
+    const world = worldOf()
+    const judge = judgeWith(world)
+    expect(judge.refuses({}, request('https://shop.tunnelled/'))).toBe(false)
+    const absent = createFoundDomainJudge<object>({ found: () => undefined, viaOf: () => undefined, principal: () => undefined })
+    expect(absent.refuses({}, request('https://shop.tunnelled/'))).toBe(false)
+  })
+
+  it('judges a session whose proxy is being changed once the change ends, and refuses when it cannot be told', async () => {
+    const world = worldOf(viaProxy)
+    const judge = judgeWith(world)
+    const session = {}
+    world.via.set(session, 'socks5')
+    world.changing.add(session)
+    let end = (): void => {}
+    world.settled = async () => { await new Promise<void>((resolve) => { end = resolve }) }
+    const left = judge.refuses(session, request('https://shop.tunnelled/', 'mainFrame', 61))
+    let decided = false
+    void Promise.resolve(left).then(() => { decided = true })
+    await tick()
+    expect(decided, 'nothing is decided while the change is under way').toBe(false)
+    world.via.delete(session)
+    world.changing.delete(session)
+    end()
+    expect(await left, 'the session left the proxy').toBe(true)
+    expect(loadRefusals.claims(61, 'https://shop.tunnelled/')).toBe('found-proxy')
+
+    const joining = {}
+    world.via.set(joining, undefined)
+    world.changing.add(joining)
+    world.settled = async () => { world.via.set(joining, 'socks5'); world.changing.delete(joining) }
+    expect(await judge.refuses(joining, request('https://shop.tunnelled/')), 'the session came onto the proxy').toBe(false)
+
+    const outlasted = {}
+    world.via.set(outlasted, 'socks5')
+    world.changing.add(outlasted)
+    world.settled = async () => { throw new Error('the session\'s proxy was still being set') }
+    expect(await judge.refuses(outlasted, request('https://shop.tunnelled/')), 'the change outlasted the wait').toBe(true)
+  })
+
+  it('names the domain and the reason in the log for a cancelled main-frame load, and no host, and remembers it for the sheet', () => {
+    const world = worldOf(viaProxy)
+    const judge = judgeWith(world)
+    expect(judge.refuses({}, request('https://shop.tunnelled/', 'mainFrame', 62))).toBe(true)
+    expect(judge.refuses({}, request('https://shop.tunnelled/a.js', 'script', 63))).toBe(true)
+    expect(world.lines).toHaveLength(1)
+    expect(world.lines[0]).toContain('.tunnelled')
+    expect(world.lines[0]).not.toContain('shop')
+    expect(loadRefusals.claims(62, 'https://shop.tunnelled/')).toBe('found-proxy')
+    expect(loadRefusals.claims(63, 'https://shop.tunnelled/a.js')).toBeUndefined()
+  })
+
+  it('says whether a request may be refused from the route recorded now, for the owner\'s test of which requests to judge', () => {
+    const world = worldOf(viaProxy)
+    const judge = judgeWith(world)
+    const proxied = {}
+    world.via.set(proxied, 'socks5')
+    expect(judge.mayRefuse({}, 'https://shop.tunnelled/')).toBe(true)
+    expect(judge.mayRefuse(proxied, 'https://shop.tunnelled/')).toBe(false)
+    world.changing.add(proxied)
+    expect(judge.mayRefuse(proxied, 'https://shop.tunnelled/'), 'the recorded route is not trusted while the session changes').toBe(true)
+    expect(judge.mayRefuse({}, 'https://example.com/')).toBe(false)
   })
 })
