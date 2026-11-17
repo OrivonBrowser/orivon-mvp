@@ -41,6 +41,7 @@ describe('TelemetryService', () => {
       version: '0.1.0',
       country: () => 'IT',
       flavour: () => flavour,
+      packages: () => [],
       machineReaders: { platform: 'linux', readFile: async () => { machineReads += 1; return MACHINE }, run: async () => undefined },
       randomId: () => 'cd'.repeat(16),
       clock: () => now,

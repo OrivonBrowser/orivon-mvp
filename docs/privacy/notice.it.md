@@ -12,7 +12,8 @@ informativa è [`notice.md`](notice.md), che è il testo di riferimento se le du
 > - La telemetria è **una tua scelta**: all'ingresso una finestra chiede con due pulsanti uguali, e le
 >   Impostazioni hanno un interruttore. Se è spenta, non si misura e non si invia nulla.
 > - Conta il **tempo**: per quanto usi il browser, e per quanto su siti Web3, Web2.5 e altri. Nomina
->   un sito solo se è un sito Web3 o Web2.5 con un nome pubblico.
+>   un sito solo se è un sito Web3 o Web2.5 con un nome pubblico. Per i pacchetti di integrazioni aggiunti
+>   tramite un sito Featured, conta anche quali sono installati e in quanti giorni ciascuno è stato usato.
 > - **Non invia indirizzi di pagine, testi cercati o cronologia, e il tuo indirizzo IP non viene
 >   mai scritto su disco.**
 > - Va al **nostro server** (`telemetry.orivonstack.com`), gestito da noi, senza società di analisi
@@ -33,24 +34,26 @@ privacy@orivonstack.com.
 
 Partono due messaggi: quando attivi la telemetria, quando apri e quando chiudi il browser, circa
 una volta al giorno nel frattempo, e una volta in più all'inizio del mese per chiudere i totali del mese
-precedente. Un altro messaggio parte quando chiedi di cancellare i tuoi dati. In Impostazioni > Privacy vedi il testo esatto di ciascuno, prima e dopo
+precedente. Un terzo, il rapporto sui pacchetti, parte insieme a loro solo se hai aggiunto un pacchetto di integrazioni
+tramite un sito che Orivon elenca tra i Featured. Un altro messaggio parte quando chiedi di cancellare i tuoi dati. In Impostazioni > Privacy vedi il testo esatto di ciascuno, prima e dopo
 l'invio.
 
 | Campo | Messaggio | Che cos'è |
 |---|---|---|
 | `schema` | tutti | La versione del formato del messaggio, un numero |
-| `installId` | rapporto d'uso, rapporto sui siti, richiesta di cancellazione | Un identificativo di questo computer, di 32 caratteri. Deriva dall'ID macchina del sistema operativo passato in una funzione di hash a senso unico, quindi non si può risalire all'ID macchina. È lo stesso per tutti i profili del browser su questo computer, e per una versione avviata dai sorgenti e una installata. Viene creato solo dopo che attivi la telemetria. Lo porta anche il rapporto sui siti, così i rapporti falsificati da un programma si distinguono dai tuoi |
-| `stream` | rapporto d'uso, rapporto sui siti | Un valore casuale creato una volta per ogni profilo del browser. Due profili aperti insieme vengono contati entrambi e sommati come un solo computer grazie all'ID di installazione, quindi non sono due persone |
+| `installId` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti, richiesta di cancellazione | Un identificativo di questo computer, di 32 caratteri. Deriva dall'ID macchina del sistema operativo passato in una funzione di hash a senso unico, quindi non si può risalire all'ID macchina. È lo stesso per tutti i profili del browser su questo computer, e per una versione avviata dai sorgenti e una installata. Viene creato solo dopo che attivi la telemetria. Lo porta anche il rapporto sui siti, così i rapporti falsificati da un programma si distinguono dai tuoi |
+| `stream` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti | Un valore casuale creato una volta per ogni profilo del browser. Due profili aperti insieme vengono contati entrambi e sommati come un solo computer grazie all'ID di installazione, quindi non sono due persone |
 | `country` | rapporto d'uso | Il paese del fuso orario del tuo computer, come codice di due lettere quale `IT` o `US`, ricavato sul tuo computer dall'impostazione del fuso orario; `unknown` quando il fuso orario non indica un paese, come `UTC`. È il paese del fuso orario, non la prova di dove ti trovi, e non viene mai preso dal tuo indirizzo IP |
 | `flavour` | rapporto d'uso | Se hai installato Orivon da un installatore con il nome di un'app, quale app (per esempio `freetube`); altrimenti `null`. Non si invia nient'altro sull'installatore: né il nome del file, né da dove proviene |
-| `version` | rapporto d'uso, rapporto sui siti | La versione di Orivon Browser |
-| `period` | rapporto d'uso, rapporto sui siti | Il mese, per esempio `2026-10`. Il messaggio è un totale del mese finora, inviato di nuovo con un totale più grande nei giorni seguenti |
+| `version` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti | La versione di Orivon Browser |
+| `period` | rapporto d'uso, rapporto sui siti, rapporto sui pacchetti | Il mese, per esempio `2026-10`. Il messaggio è un totale del mese finora, inviato di nuovo con un totale più grande nei giorni seguenti |
 | `activeSec` | rapporto d'uso | Secondi del mese in cui usavi il browser: finestra in primo piano e tu attivo |
 | `backgroundSec` | rapporto d'uso | Secondi del mese in cui il browser era in esecuzione senza che lo usassi |
 | `classes.web3` | rapporto d'uso | Dei secondi attivi, quelli su siti Web3 (verificati per intero, senza un server che possa cambiare ciò che ricevi) |
 | `classes.web25` | rapporto d'uso | Dei secondi attivi, quelli su siti Web2.5 (verificati in parte) |
 | `classes.web2` | rapporto d'uso | Dei secondi attivi, quelli su normali siti Web2. Solo un totale: nessun sito viene nominato |
 | `sites` | rapporto sui siti | Per ogni sito Web3 o Web2.5 con un nome pubblico, i secondi attivi nel mese |
+| `packages` | rapporto sui pacchetti | Per ogni pacchetto di integrazioni aggiunto tramite un sito che Orivon elenca tra i Featured, se è ancora installato e in quanti giorni del mese è stato usato finora |
 
 Come è scritto `sites`. Ogni chiave è `web3:<nome>` o `web25:<nome>`, per esempio
 `web3:vitalik.eth` o `web25:app.example.org`, e il suo valore è un numero di secondi. `<nome>`
@@ -61,6 +64,13 @@ classe ed elencato come `(unlisted)`. Se un nome è pubblico si giudica dalla su
 cercarlo: un sito Web2.5 con un nome interno sotto un dominio pubblico, come
 `intranet.example.com`, verrebbe nominato. I normali siti Web2 non vengono mai annotati, nemmeno sul
 tuo computer: esistono solo dentro il totale `classes.web2`.
+
+Come è scritto `packages`. Ogni chiave è il nome di un pacchetto, per esempio `org.example.tool`, e il suo valore dice `installed` (vero o falso) e
+`daysUsed` (un numero di giorni). Viene nominato solo un pacchetto che hai aggiunto quando la pagina di un'app della riga Featured di Orivon ha chiesto a Orivon di aggiungerlo e
+tu hai premuto Aggiungi nella finestra mostrata da Orivon: un pacchetto aggiunto in un altro modo (scrivendo il suo indirizzo, con Aggiungi da un sito, o uno che arriva con Orivon) non viene mai
+nominato, né conservato per questo. Un pacchetto è usato in un giorno (UTC) quando una delle sue integrazioni ha risposto a una chiamata che Orivon le ha fatto, o quando la
+pagina del pacchetto è stata aperta; un giorno conta una volta sola per quanto spesso accada, e un pacchetto senza alcuna integrazione a cui si fanno chiamate conta solo tramite la sua
+pagina. Un pacchetto che rimuovi resta nel rapporto di quel mese come non installato.
 
 Che cosa resta fuori, detto chiaramente. Nessun indirizzo di pagina, nessun percorso, nessun testo
 cercato, nessun titolo di pagina, nessun segnalibro, nessuna password, nessun nome di file,
@@ -118,6 +128,9 @@ e per questo puoi chiederci di cancellarle.
   conservato per il mese; un mese dopo la chiusura del mese viene ridotto a totali per sito per
   tutti gli utenti insieme, e i singoli rapporti vengono cancellati. Fino ad allora ogni riga
   porta il tuo ID di installazione; dopo, nessun ID.
+- **Rapporti sui pacchetti**: un elenco di pacchetti con se ciascuno è installato e in quanti giorni del mese è stato usato, con il tuo ID di installazione, conservato per il mese;
+  un mese dopo la chiusura del mese viene ridotto a totali per pacchetto per tutti gli utenti insieme, e i singoli rapporti vengono cancellati. Fino ad allora ogni riga porta il tuo ID di
+  installazione; dopo, nessun ID. I conteggi di un pacchetto vengono mostrati solo quando dietro ci sono almeno cinque installazioni.
 - **Rapporti che sembrano falsificati**: i secondi sui siti che un rapporto d'uso non giustifica
   non vengono contati. Un ID di installazione che invia rapporti falsificati viene cancellato e
   rifiutato per 12 mesi, poi tolto dall'elenco. La base è il nostro legittimo interesse a
@@ -139,12 +152,12 @@ questa informativa è la descrizione di ciò che conserva e per quanto tempo.
 
 ## I tuoi diritti
 
-- **Vedere che cosa viene inviato.** Impostazioni > Privacy mostra entrambi i messaggi e un
+- **Vedere che cosa viene inviato.** Impostazioni > Privacy mostra ogni messaggio e un
   elenco di ciò che è stato inviato.
 - **Accesso** alle righe che conserviamo: scrivi a privacy@orivonstack.com indicando l'ID di installazione
   mostrato nelle Impostazioni.
 - **Cancellazione.** Premi **Cancella i miei dati** nelle Impostazioni: chiede al server di
-  cancellare ogni riga d'uso e ogni rapporto sui siti per il tuo ID di installazione, spegne la
+  cancellare ogni riga d'uso, ogni rapporto sui siti e ogni rapporto sui pacchetti per il tuo ID di installazione, spegne la
   telemetria e dice se è riuscito. Puoi anche scrivere a privacy@orivonstack.com indicando il tuo
   ID. I totali per sito già riuniti per tutti gli utenti non portano alcun ID, quindi il tuo non si
   può trovare tra quelli.
