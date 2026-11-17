@@ -1,6 +1,8 @@
 // The front's part of a refused site: what a proxy answered to a CONNECT is told to the note the sheet over the tab reads, and the word that note keeps reaches the sheet's
-// own words. The proxy is the SOCKS5 fixture, which answers each connection with the reply code it was given; nothing here looks at a real site.
+// own words, and a plain http page the proxy refused is the front's own page naming the site. The proxy is the SOCKS5 fixture, which answers each connection with the reply code
+// it was given; nothing here looks at a real site.
 
+import { createServer as createHttpServer, request as httpRequest } from 'node:http'
 import { connect as netConnect, createServer as createTcpServer } from 'node:net'
 import type { AddressInfo, Server, Socket } from 'node:net'
 import { afterEach, describe, expect, it } from 'vitest'
@@ -9,9 +11,9 @@ import { startSocks5Fixture } from '../../../broker/route/tests/socks5-fixture.t
 import type { Socks5Fixture, Socks5FixtureOptions } from '../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import { loadErrorText } from '../../sad-tab/load-error-text.js'
 import { bridgeSheetWordFor, setBridgeSheetSource } from '../bridge/bridge-sheet.js'
-import { setReplyNote, startRouteFront } from '../front.js'
+import { FRONT_ANSWER_HEADER, NOT_CARRIED_PAGE, refusalPage, setReplyNote, startRouteFront } from '../front.js'
 import type { RouteFront } from '../front.js'
-import { createSiteRefusals } from '../site-refusals.js'
+import { createSiteRefusals, SITE_REFUSAL_TITLE, siteRefusalSentence } from '../site-refusals.js'
 
 const cleanups: Array<() => Promise<void> | void> = []
 afterEach(async () => {
@@ -140,5 +142,73 @@ describe('the word a refused site is given on the sheet over the tab', () => {
     expect(await connectThrough(f, 'closed.example:443')).toBe('HTTP/1.1 502 Bad Gateway')
     for (const code of [-111, -130]) expect(bridgeSheetWordFor({}, 'https://closed.example/', code), String(code)).toBe('site-refused')
     for (const code of [-102, -105, -118]) expect(bridgeSheetWordFor({}, 'https://closed.example/', code), String(code)).toBeUndefined()
+  })
+})
+
+/** What the front answers a plain http request for `url` with, as a browser sends it to a proxy. */
+async function plainThrough (f: RouteFront, url: string): Promise<{ status: number, headers: Record<string, string | string[] | undefined>, body: string }> {
+  const authorization = `Basic ${Buffer.from(`${f.username}:${f.secret}`).toString('base64')}`
+  return await new Promise((resolve, reject) => {
+    const req = httpRequest({ host: '127.0.0.1', port: f.port, path: url, headers: { host: new URL(url).host, 'proxy-authorization': authorization } }, (res) => {
+      const chunks: Buffer[] = []
+      res.on('data', (chunk: Buffer) => chunks.push(chunk))
+      res.on('end', () => { resolve({ status: res.statusCode ?? 0, headers: res.headers, body: Buffer.concat(chunks).toString() }) })
+    })
+    req.on('error', reject)
+    req.end()
+  })
+}
+
+describe('the page a plain http request is answered with when the proxy refused the site', () => {
+  it('names the site and not the tunnel for a reply that says the site refused or could not be reached, in the front\'s own answer', async () => {
+    const f = await frontOver(await proxy({ connectReplies: { 'closed.example:80': SOCKS5_REPLY.ConnectionRefused, 'far.example:80': SOCKS5_REPLY.HostUnreachable, 'down.example:80': SOCKS5_REPLY.NetworkUnreachable, 'cold.example:80': SOCKS5_REPLY.TTLExpired } }))
+    const refused = await plainThrough(f, 'http://closed.example/')
+    expect(refused.status).toBe(502)
+    expect(refused.headers['content-type']).toBe('text/html; charset=utf-8')
+    expect(refused.headers[FRONT_ANSWER_HEADER], 'discovery reads this as Orivon\'s own answer and records nothing').toBe('answer')
+    expect(refused.body).toBe(refusalPage('The tunnel tried to reach this site, and the site refused the connection.', 'This site can\'t be reached'))
+    expect(refused.body).toContain('<title>This site can&#39;t be reached</title>')
+    expect(refused.body, 'the page is already over plain http').not.toContain('http:// in front')
+    expect(refused.body).not.toContain('did not carry')
+    expect(Number(refused.headers['content-length'])).toBe(Buffer.byteLength(refused.body))
+    for (const host of ['far', 'down', 'cold']) {
+      const answer = await plainThrough(f, `http://${host}.example/`)
+      expect(answer.status, host).toBe(502)
+      expect(answer.headers[FRONT_ANSWER_HEADER], host).toBe('answer')
+      expect(answer.body, host).toBe(refusalPage('The tunnel could not reach this site. It may be down, or the address may have a typing mistake.', 'This site can\'t be reached'))
+    }
+  })
+
+  it('says the same as the sheet for the https load of the same site, except the way in over plain http, which a page already on plain http has taken', () => {
+    expect(SITE_REFUSAL_TITLE).toBe('This site can\'t be reached')
+    expect(siteRefusalSentence('site-refused', true)).toBe('The tunnel tried to reach this site, and the site refused the connection.')
+    expect(siteRefusalSentence('site-refused')).toContain(siteRefusalSentence('site-refused', true))
+    expect(siteRefusalSentence('site-unreachable', true)).toBe(siteRefusalSentence('site-unreachable'))
+  })
+
+  it('keeps the tunnel\'s own page for a reply that says nothing of the site, and for a proxy that could not be used', async () => {
+    for (const reply of [SOCKS5_REPLY.Failure, SOCKS5_REPLY.NotAllowed, SOCKS5_REPLY.CommandNotSupported, SOCKS5_REPLY.AddressNotSupported]) {
+      const answer = await plainThrough(await frontOver(await proxy({ connectReply: reply })), 'http://barred.example/')
+      expect(answer.status, String(reply)).toBe(502)
+      expect(answer.body, String(reply)).toBe(NOT_CARRIED_PAGE)
+      expect(answer.headers[FRONT_ANSWER_HEADER], String(reply)).toBe('answer')
+    }
+    const gone = await proxy({})
+    await gone.close()
+    expect((await plainThrough(await frontOver(gone), 'http://closed.example/')).body, 'no proxy to answer').toBe(NOT_CARRIED_PAGE)
+  })
+
+  it('names the site for the host and port asked, and no other: a refusal of port 443 says nothing of the page over plain http, which the proxy carries', async () => {
+    const site = createHttpServer((_request, response) => { response.writeHead(200, { 'content-type': 'text/html' }).end('the site\'s own page') })
+    await new Promise<void>((resolve) => { site.listen(0, '127.0.0.1', resolve) })
+    cleanups.push(async () => {
+      site.closeAllConnections()
+      await new Promise<void>((resolve) => { site.close(() => { resolve() }) })
+    })
+    const f = await frontOver(await proxy({ connectReplies: { 'closed.example:443': SOCKS5_REPLY.ConnectionRefused }, names: { 'closed.example:80': { host: '127.0.0.1', port: (site.address() as AddressInfo).port } } }))
+    const answer = await plainThrough(f, 'http://closed.example/')
+    expect(answer.status).toBe(200)
+    expect(answer.body).toBe('the site\'s own page')
+    expect(answer.headers[FRONT_ANSWER_HEADER], 'an answer forwarded from the route never carries the mark').toBeUndefined()
   })
 })

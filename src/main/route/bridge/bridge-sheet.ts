@@ -6,7 +6,7 @@
 import { isNameRefusalWord, nameRefusalSentence } from '../name-refusals.js'
 import type { NameRefusalWord } from '../name-refusals.js'
 import type { RefusalWord } from '../name-relay/relay-failures.js'
-import { isSiteRefusalWord, siteRefusalSentence } from '../site-refusals.js'
+import { isSiteRefusalWord, SITE_REFUSAL_TITLE, siteRefusalSentence } from '../site-refusals.js'
 import type { SiteRefusalWord } from '../site-refusals.js'
 import { BRIDGE_SIGN_IN } from './bridge-opener.js'
 
@@ -47,6 +47,7 @@ export function bridgeSentence (word: BridgeSheetWord): string {
 /** The title over the sentence: a sign-in is not a site that cannot be reached. */
 export function bridgeTitle (word: BridgeSheetWord): string {
   if (isNameRefusalWord(word)) return 'This name was not opened'
+  if (isSiteRefusalWord(word)) return SITE_REFUSAL_TITLE
   return word === 'sign-in' ? 'Your proxy asks for a sign-in' : 'This site can\'t be reached'
 }
 
