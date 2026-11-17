@@ -14,10 +14,10 @@ that runs a node of Orivon's own on this computer; [`swarm-node/`](swarm-node/) 
 process that runs Nym's mixnet client and offers it to the tunnel for apps as a SOCKS5 server. [`account-signer/`](account-signer/) loads no site: it is the process that holds the built-in Account's seeds and signs, with no network.
 
 Three top-level files are small shared facts: [`reserved-names.ts`](reserved-names.ts), the top-level domains and the address schemes no protocol
-or integration may claim (`RESERVED_SCHEMES`, the schemes the external-link gate never hands out, the link schemes read with a grammar of their own, the schemes Orivon registers itself and a pinned snapshot of IANA's permanent schemes, [`iana-uri-schemes.json`](iana-uri-schemes.json): a provisional scheme stays open to an integration; `isReservedScheme` in [`src/integrations/reserved.ts`](../integrations/reserved.ts) adds the schemes of the built-in descriptors) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes that the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the light client's server check ([`verifier-host/light-client/server-address.ts`](verifier-host/light-client/server-address.ts)) also read, and `rootZoneHolds`, over [`iana-root-zone.json`](iana-root-zone.json), a snapshot of the root zone, [`found-domains.ts`](found-domains.ts), the top-level domains a proxy or a tunnel integration is found to resolve and the pure operations over that record (no domain the root zone, a reserved name, a protocol or a name resolver holds is ever found; `../main/route/found-domains-service.ts` keeps it),
+or integration may claim (`RESERVED_SCHEMES`: the schemes the external-link gate never hands out, the link schemes with a grammar of their own, the schemes Orivon registers itself and a snapshot of IANA's permanent ones, [`iana-uri-schemes.json`](iana-uri-schemes.json), so a provisional one stays open; `isReservedScheme` in [`src/integrations/reserved.ts`](../integrations/reserved.ts) adds the built-in descriptors' schemes) and `HOME_NETWORK_SUFFIXES`, the home-network suffixes the HTTPS-only upgrade ([`../main/privacy/https-only.ts`](../main/privacy/https-only.ts)) and the light client's server check ([`verifier-host/light-client/server-address.ts`](verifier-host/light-client/server-address.ts)) also read, and `rootZoneHolds`, over the snapshot [`iana-root-zone.json`](iana-root-zone.json); [`found-domains.ts`](found-domains.ts), the pure record of domains a proxy is found to resolve,
 [`iso-3166-codes.ts`](iso-3166-codes.ts), the two-letter labels ISO 3166-1 assigns or reserves, which no resolver may claim, and
 [`installed-names.ts`](installed-names.ts), `installedNamesDescriptor`, which tests the namespaces of installed
-name-resolution integrations against the grammar a protocol's top-level domains follow and drops each entry that is malformed or already declared (a namespace is routable when it survives it). `address.ts`'s `claimSchemes` takes, at every change of the registry, the schemes `protocol` integrations serve as a list of `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and again in the verifier host), and every method that reads a scheme reads the descriptors' and the claimed ones as one set; `onClaimsChanged` tells a listener after each claim that changed the set (the verifier host is sent the schemes anew).
+name-resolution integrations against the grammar a protocol's top-level domains follow and drops each entry that is malformed or already declared (it is routable when it survives). `address.ts`'s `claimSchemes` takes, at each change of the registry, the schemes `protocol` integrations serve as `SchemeClaim`s (checked by [`scheme-claims.ts`](scheme-claims.ts), `acceptedClaims`, in main and again in the verifier host), and every method that reads a scheme reads the descriptors' and the claimed schemes as one set; `onClaimsChanged` tells a listener after each claim that changes the set.
 
 **Durable**, except `verifier-host/`, `local-node/`, `nym-tunnel/` and `account-signer/`, which are tied to Electron.
 
@@ -103,8 +103,7 @@ Nothing else decides it.
   name never falls through to DNS behind a resolver the person has not taken out, and a group whose engine row is off keeps its
   names off DNS.
 - **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
-  label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so that a front can refuse the
-  spelling; a single label and an address literal are always the engine's.
+  label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so a front can refuse it; a single label and an address literal are always the engine's.
 - **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) once its dial has resolved, before TLS, and the
   certificate check reads it. A decision is kept under the host and the route the front asked the chain on (the tunnel profile
   the front travels in, or none for the name front, the relay and the front of the whole browser's tunnel), because two fronts
@@ -120,10 +119,10 @@ Nothing else decides it.
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 
 The verifier host holds the same sets and found domains, replaced whole by the `name-paths` message and given in its config
-([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)), and mirrors them into its own router (`setPaths`), so the readers of that process (`url-fence.ts`, `server-address.ts`, the
+([`verifier-host/live-name-paths.ts`](verifier-host/live-name-paths.ts)), and mirrors them into its own router (`setPaths`), so that process's readers (`url-fence.ts`, `server-address.ts`, the
 server's check of a host) ask the browser's table.
 
-`ProtocolAddresses.onIntegrationPath(host)` is the one check the rest of the code asks of the router: "this host, in any spelling, is on the integration path". Nothing maps a top-level domain at launch, so the table is the whole answer. `servedByVerifier(host)` is that, unless the front
+`ProtocolAddresses.onIntegrationPath(host)` is the one check the rest of the code asks the router: "is this host, in any spelling, on the integration path". Nothing maps a top-level domain at launch, so the table is the whole answer. `servedByVerifier(host)` is that, unless the front
 decided the host as an address or for the engine, which Orivon fetches as an ordinary site.
 
 ## Design notes
