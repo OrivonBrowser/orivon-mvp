@@ -189,8 +189,8 @@ it('lists at most eight results and counts the rest, and says so when nothing ma
     const page = await openIntegrations(app, chrome)
     await card(page, 'orivon.ipfs').waitFor()
     const box = page.getByRole('combobox', { name: 'Search integrations' })
-    // "network nodes" is a type's label: every network node answers it.
-    await box.fill('network nodes')
+    // "nodes" is a type's label: every network node answers it.
+    await box.fill('nodes')
     const options = page.getByRole('option')
     expect(await waitFor(async () => (await options.count()) === 8)).toBe(true)
     expect(await page.locator('.pwo-rmore').textContent()).toMatch(/^\d+ more integrations? match(es)?$/)
