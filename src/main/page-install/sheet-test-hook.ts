@@ -30,7 +30,7 @@ export function installSheetTestHook (windows: Pick<WindowRegistry, 'focused'>):
       const window = windows.focused()
       const tabId = window?.tabs.getState().activeTabId
       if (window === undefined || tabId === null || tabId === undefined) return
-      void askInstallSheet(window, tabId, view, new AbortController().signal).then((answer) => { answers.push(answer) })
+      void askInstallSheet(window, tabId, view, new AbortController().signal).then((answer) => { answers.push(answer) }).catch((error: unknown) => { console.error('[install-sheet-test-hook] the sheet could not be asked:', error) })
     }
   }
 }
