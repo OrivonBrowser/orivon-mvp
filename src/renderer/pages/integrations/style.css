@@ -13,6 +13,7 @@
   --wlink: var(--waccent-text);
   --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
 
+  .integrations-head[hidden] { display: none; }
   .integrations-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
   .integrations-head-text { min-width: 0; }
   .pane { min-width: 0; }

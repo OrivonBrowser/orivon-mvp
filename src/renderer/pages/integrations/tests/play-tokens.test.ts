@@ -63,8 +63,9 @@ describe.each([['light', light], ['dark', dark]] as const)('the colours of the i
     for (const surface of surfaces.slice(0, 2)) expect(ratio(token('--wwarn-text'), token(surface)), surface).toBeGreaterThanOrEqual(4.5)
   })
 
-  it('reads the words of Open GUI on its fill', () => {
+  it('reads the words of Open GUI on its fill, and the words of the chip pressed on the accent', () => {
     expect(ratio(token('--pwo-onplay'), token('--pwo-play'))).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(token('--pwo-onacc'), token('--pwo-acc'))).toBeGreaterThanOrEqual(4.5)
   })
 
   it('shows the accent glyph of a tile on its well, and the edge of a card against the page, at 3:1', () => {

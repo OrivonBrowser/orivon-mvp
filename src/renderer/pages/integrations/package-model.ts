@@ -1,15 +1,15 @@
 // What the index draws of the packages, with no DOM: a card of the shelf (its tint, its words, its pairs of a type's glyph and a mark), and the
 // providers of an index tile (the packages that hold a member of its type). Pure.
 import { vettedIcon, serviceMark } from '../shared/service-icon.js'
+import { pathFor } from './router.js'
 import type { Place } from './router.js'
-import { SECTION_PATH } from './section-path.js'
 import type { IntegrationRow, IntegrationType, PackageCard, PackageMember } from './types.js'
 
 /** The place that lists every package. */
-export const ALL_PACKAGES_PATH = `${SECTION_PATH}/packages`
+export const ALL_PACKAGES_PATH = pathFor({ view: 'packages' })
 
 /** The place of one package's Info page. */
-export const infoPathOf = (name: string): string => `${SECTION_PATH}/package/${encodeURIComponent(name)}`
+export const infoPathOf = (name: string): string => pathFor({ view: 'package', name })
 
 /** The address of a package's own page, which main serves. */
 export const guiAddressOf = (name: string): string => `orivon://integrations/GUI/${encodeURIComponent(name)}`
@@ -168,11 +168,17 @@ export interface TileProviders {
   readonly moreTitle: string
 }
 
+/** The packages that hold what `provides` names, in the order they were given: those with a member of its type, and for Models only a member that answers its code. */
+export function holdersOf (provides: Provides | null, cards: readonly PackageCard[], rows: readonly Pick<IntegrationRow, 'id' | 'key'>[]): readonly PackageCard[] {
+  if (provides === null) return []
+  const answering = provides.key === undefined ? null : new Set(rows.filter((row) => row.key === provides.key).map((row) => row.id))
+  return cards.filter((card) => card.members.some((member) =>
+    member.type === provides.type && (answering === null || (member.entry !== undefined && answering.has(member.entry)))))
+}
+
 /** The packages that provide what `provides` names, in the shelf's order, as the first `MAX_CHIPS` chips and what is left. */
 export function providersOf (provides: Provides | null, cards: readonly PackageCard[], rows: readonly Pick<IntegrationRow, 'id' | 'key'>[], icons: Readonly<Record<string, string>>): TileProviders {
-  const answering = provides?.key === undefined ? null : new Set(rows.filter((row) => row.key === provides.key).map((row) => row.id))
-  const holders = provides === null ? [] : cards.filter((card) => card.members.some((member) =>
-    member.type === provides.type && (answering === null || (member.entry !== undefined && answering.has(member.entry)))))
+  const holders = holdersOf(provides, cards, rows)
   const left = holders.slice(MAX_CHIPS)
   return {
     chips: holders.slice(0, MAX_CHIPS).map((card) => ({ name: card.title, short: shortTitle(card.title), mark: markOf(card, icons) })),

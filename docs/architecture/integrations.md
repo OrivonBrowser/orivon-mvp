@@ -1026,6 +1026,11 @@ the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and
 one origin. A row of the registry that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
 the load order, the "ask each time" row of a link scheme) is in no package.
 
+`/integrations/packages` lists every package as the shelf's cards in a grid, with a chip for each type some package holds and the count; `/integrations/package/<name>`
+is a package's Info page. It reads `package`, then the `entry` of each member (forty at most), and draws the grants of the whole package as read-only rows,
+because an integration's own page is where a grant changes. An address whose name is no package name is the index, and a valid name that nothing holds says the
+package is not installed and links to its GUI address, where the catalogues' packages are listed. Settings' search has a row for All packages and one for each package by its title.
+
 `package.picture` is vetted as `icon` is, with the size cap `PACKAGE_LIMITS.pictureBytes` (512 KiB). `package.gui` is a page of
 the bundle, shown at `orivon://integrations/GUI/<name>` and linked from a website as `orvint://GUI/<name>`, a scheme
 kept apart from `orivon://`. The rules are in [`ADR-TBD`](../decisions/ADR-TBD-integrations-come-in-packages.md) and the

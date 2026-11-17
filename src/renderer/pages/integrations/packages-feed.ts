@@ -6,13 +6,13 @@ import type { PackageCard, PackagePictureAnswer, PackagesAnswer } from './types.
 type Ask = (type: string, body?: object) => Promise<unknown>
 
 /** A card as main sends it: the page draws only what it can read, whatever else the reply carries. */
-function isCard (value: unknown): value is PackageCard {
+export function isCard (value: unknown): value is PackageCard {
   if (typeof value !== 'object' || value === null) return false
   const card = value as Partial<PackageCard>
   return typeof card.name === 'string' && typeof card.title === 'string' && typeof card.builtIn === 'boolean' && Array.isArray(card.members) && typeof card.hasGui === 'boolean'
 }
 
-const vettedIcons = (icons: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> =>
+export const vettedIcons = (icons: Readonly<Record<string, string>> | undefined): Readonly<Record<string, string>> =>
   Object.fromEntries(Object.entries(icons ?? {}).flatMap(([id, url]) => vettedIcon(url) === undefined ? [] : [[id, url]]))
 
 export class PackagesFeed {

@@ -1,15 +1,12 @@
-// The shelf of packages: a capsule card for each package, scrolling sideways one card at a time. A card's field is its picture, or its mark on the package's
-// tint, fading into its name; under the name are the pairs of a type's glyph and a mark, one for each kind of integration the package holds, and below,
-// Open GUI (only for a package that has a page), Info, and where the package comes from. The cards are drawn without pictures; one is asked for when its card
-// comes into view, and kept for the life of the page.
+// The shelf of packages: a capsule card (`package-card.ts`) for each package, scrolling sideways one card at a time. The cards are drawn without pictures; one is
+// asked for when its card comes into view, and kept for the life of the page.
 import { h } from '../../shared/dom.js'
-import { badgeCheckIcon } from '../../shared/integration-icons.js'
-import { chevronLeftIcon, chevronRightIcon, playIcon } from '../../shared/icons.js'
+import { chevronLeftIcon, chevronRightIcon } from '../../shared/icons.js'
 import { ALL_PACKAGES_PATH, shelfCardOf } from '../package-model.js'
-import type { ShelfCard } from '../package-model.js'
 import type { TypeFacts } from '../index-model.js'
-import type { IntegrationType, PackageCard, PageContext } from '../types.js'
-import { markView } from './mark-view.js'
+import type { IntegrationType, PageContext } from '../types.js'
+import { cardView, link, watchPictures } from './package-card.js'
+import type { PendingPicture } from './package-card.js'
 
 /** Where the shelf was scrolled to, kept by the index across its redraws. */
 export interface ShelfScroll {
@@ -35,58 +32,17 @@ const WORDS = {
   all: 'See all packages'
 }
 
-function link (className: string, href: string, key: string, ...children: Array<Node | string>): HTMLAnchorElement {
-  const a = h('a', { className, href }, ...children)
-  a.dataset['focus'] = key
-  return a
-}
-
-function pairView (pair: ShelfCard['pairs'][number], types: ReadonlyMap<IntegrationType, TypeFacts>): HTMLElement {
-  const glyph = types.get(pair.type)?.icon()
-  glyph?.classList.add('pwo-pg')
-  return h('span', { className: 'pwo-pair' }, glyph, h('i', { className: 'pwo-join' }), markView(pair.mark, 'pwo-pm'))
-}
-
-/** The field of a card: its picture over the tint pattern when it was loaded, the pattern alone until then. */
-function pictureOf (src: string | undefined): HTMLElement {
-  const pic = h('div', { className: 'pwo-pic' })
-  if (src !== undefined) pic.append(h('img', { className: 'pwo-picture', src, alt: '', draggable: false }))
-  return pic
-}
-
-function cardView (card: ShelfCard, ctx: PageContext, types: ReadonlyMap<IntegrationType, TypeFacts>, picture: string | undefined): { readonly element: HTMLElement, readonly pic: HTMLElement } {
-  const pic = pictureOf(picture)
-  const mark = h('div', { className: 'pwo-mk' }, markView(card.mark, 'pwo-mark'))
-  const pairs = h('div', { className: 'pwo-pairs' }, ...card.pairs.map((pair) => pairView(pair, types)), card.morePairs === 0 ? null : h('span', { className: 'pwo-pairs-more', textContent: `+${String(card.morePairs)}` }))
-  const art = h('div', { className: 'pwo-art' }, pic,
-    h('span', { className: 'pwo-tag cond', textContent: card.countWords }), mark,
-    h('div', { className: 'pwo-scrim' }),
-    h('div', { className: 'pwo-cover' }, h('h3', { className: 'pwo-cname', textContent: card.title }), pairs))
-  const gui = card.hasGui
-    ? link('pwo-play', card.guiAddress, shelfKey(`${card.name}:gui`), playIcon(), 'Open GUI')
-    : null
-  gui?.setAttribute('aria-label', card.guiLabel)
-  const info = link('pwo-info', card.infoPath, shelfKey(`${card.name}:info`), 'Info')
-  info.setAttribute('aria-label', card.infoLabel)
-  info.addEventListener('click', (event) => { event.preventDefault(); ctx.navigate(card.infoPath) })
-  const verified = card.verified ? h('span', { className: 'pwo-verified', title: 'The name is this site\'s own' }, badgeCheckIcon(), h('span', { className: 'visually-hidden', textContent: 'Verified name' })) : null
-  const element = h('article', { className: 'pwo-cap' }, art, h('div', { className: 'pwo-bar' }, gui, info, h('span', { className: 'pwo-orig' }, card.origin, verified)))
-  element.style.setProperty('--tint', card.tint)
-  element.dataset['package'] = card.name
-  return { element, pic }
-}
-
 export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationType, TypeFacts>, scroll: ShelfScroll): Shelf {
   const feed = ctx.packages
   const cards = feed.cards
-  const waiting: Array<{ readonly card: PackageCard, readonly pic: HTMLElement }> = []
+  const waiting: PendingPicture[] = []
   const watchers: Array<{ disconnect: () => void }> = []
 
   const row = h('div', { className: 'pwo-shelf', role: 'region', tabIndex: 0 })
   row.setAttribute('aria-label', 'Packages')
   row.dataset['focus'] = shelfKey('row')
   for (const card of cards) {
-    const { element, pic } = cardView(shelfCardOf(card, feed.icons), ctx, types, feed.pictureOf(card.name))
+    const { element, pic } = cardView(shelfCardOf(card, feed.icons), ctx, types, feed.pictureOf(card.name), shelfKey)
     row.append(element)
     if (card.hasPicture === true && feed.pictureOf(card.name) === undefined) waiting.push({ card, pic })
   }
@@ -134,24 +90,8 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
     watchers.push(sizes)
   }
   const wanted = (): void => {
-    if (waiting.length === 0) return
-    const arrive = (pending: { readonly card: PackageCard, readonly pic: HTMLElement }): void => {
-      void feed.loadPicture(pending.card).then((arrived) => {
-        const src = arrived ? feed.pictureOf(pending.card.name) : undefined
-        if (src !== undefined && pending.pic.isConnected) pending.pic.replaceChildren(h('img', { className: 'pwo-picture', src, alt: '', draggable: false }))
-      })
-    }
-    if (typeof IntersectionObserver !== 'function') { waiting.forEach(arrive); return }
-    const seen = new IntersectionObserver((entries) => {
-      for (const entry of entries) {
-        if (!entry.isIntersecting) continue
-        seen.unobserve(entry.target)
-        const pending = waiting.find((each) => each.pic.parentElement === entry.target)
-        if (pending !== undefined) arrive(pending)
-      }
-    }, { root: row, rootMargin: WAIT_FOR_PICTURES })
-    for (const pending of waiting) if (pending.pic.parentElement !== null) seen.observe(pending.pic.parentElement)
-    watchers.push(seen)
+    const seen = watchPictures(feed, waiting, row, WAIT_FOR_PICTURES)
+    if (seen !== null) watchers.push(seen)
   }
 
   const all = link('', ALL_PACKAGES_PATH, shelfKey('all'), WORDS.all, chevronRightIcon())
