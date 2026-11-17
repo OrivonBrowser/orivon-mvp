@@ -33,6 +33,14 @@ export function rowSignature (row: IntegrationRow, group: IntegrationGroup, sibl
   return JSON.stringify([shown, group, siblings.findIndex((each) => each.id === row.id), siblings.length, served, isPrivate, armed])
 }
 
+/**
+ * What `snapshot` says apart from the marks its rows wear. Two reads that give the same string differ only in verdicts that landed,
+ * which a view can draw where its nodes stand (`TypeView.remark`), so the page draws nothing again for them.
+ */
+export function shownWithoutMarks (snapshot: Snapshot): string {
+  return JSON.stringify({ ...snapshot, rows: snapshot.rows.map(({ mark: _mark, ...row }) => row) })
+}
+
 /** The integrations of a type: one for each id, however many keys it answers. The engine row of a group of name resolvers is the browser's own networking, not an integration. */
 export function countOf (snapshot: Snapshot, type: IntegrationType): number {
   return new Set(snapshot.rows.filter((row) => row.type === type && row.engine !== true).map((row) => row.id)).size

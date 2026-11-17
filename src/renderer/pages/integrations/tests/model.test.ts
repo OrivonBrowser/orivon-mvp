@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { copyWords, countOf, dropIndex, engineMoveWords, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, movesAboveEngine, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun, withIcons } from '../model.js'
+import { copyWords, countOf, dropIndex, engineMoveWords, groupKeyOf, groupsOf, healthCard, healthWords, keepServed, loadSources, mixDetail, movedWords, movesAboveEngine, needsAttention, nudgedIndex, offersControls, placeKey, problemRows, refusalWords, rowKey, rowsOf, servedRowsOf, setAsideRefusalWords, setAsideWords, showsRemove, turnedOffWords, typeNoun, withIcons, shownWithoutMarks } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 function row (id: string, key: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {
@@ -443,5 +443,24 @@ describe('withIcons', () => {
 
   it('is the snapshot itself when main sent no icons', () => {
     expect(withIcons(SNAPSHOT)).toBe(SNAPSHOT)
+  })
+})
+
+describe('what a registry read says apart from its marks', () => {
+  const asking = { level: null, why: 'asking' as const }
+
+  it('is the same for two reads that differ only in the marks the rows wear', () => {
+    const before: Snapshot = { ...SNAPSHOT, rows: SNAPSHOT.rows.map((each, at) => at === 0 ? { ...each, mark: asking } : each) }
+    const after: Snapshot = { ...SNAPSHOT, rows: SNAPSHOT.rows.map((each, at) => at === 0 ? { ...each, mark: { level: 4 as const, by: 'Attila' } } : at === 1 ? { ...each, mark: asking } : each) }
+    expect(shownWithoutMarks(before)).toBe(shownWithoutMarks(after))
+    expect(shownWithoutMarks(before)).toBe(shownWithoutMarks(SNAPSHOT))
+  })
+
+  it('differs when anything else changes: a row\'s health, a group, a row more', () => {
+    const base = shownWithoutMarks(SNAPSHOT)
+    expect(shownWithoutMarks({ ...SNAPSHOT, rows: SNAPSHOT.rows.map((each, at) => at === 0 ? { ...each, health: { status: 'failing' as const } } : each) })).not.toBe(base)
+    expect(shownWithoutMarks({ ...SNAPSHOT, groups: [group('IPFS_0_1', { canGoBack: true }), ...SNAPSHOT.groups.slice(1)] })).not.toBe(base)
+    expect(shownWithoutMarks({ ...SNAPSHOT, rows: [...SNAPSHOT.rows, row('d', 'x', 1)] })).not.toBe(base)
+    expect(shownWithoutMarks({ ...SNAPSHOT, blocked: 'a file cannot be used' })).not.toBe(base)
   })
 })

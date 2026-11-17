@@ -54,5 +54,7 @@ export const aiAgentView: TypeView = {
     const header = agentSwitch(ctx)
     if (header !== null) root.querySelector('.type-blurb')?.after(header)
   },
-  ...(list.leave === undefined ? {} : { leave: list.leave })
+  ...(list.leave === undefined ? {} : { leave: list.leave }),
+  // The switch above the list shows no mark.
+  ...(list.remark === undefined ? {} : { remark: list.remark })
 }

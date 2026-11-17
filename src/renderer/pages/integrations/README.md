@@ -102,6 +102,15 @@ shows what the registry holds; so does a row whose type words or controls it its
 those read more than the row. A row whose words did change is made again. A press on a grip holds the redraws from the press
 (`onGrab` of the drag engine), not from the first move that starts the drag.
 
+**A verdict that lands changes a mark and draws nothing again.** The Web3 Score providers answer for each row one after another, for as
+long as the slowest takes, and each answer is a change main announces: on a loaded machine that was a redraw every few hundred
+milliseconds for ten seconds, and a control under a press (the AI agent's switch, Delete its data) was replaced each time. When a read
+of the registry differs from the last draw only in the marks its rows wear (`shownWithoutMarks` in `model.ts`) and no command or armed
+button asked for a draw (`rebuildRows` in `main.ts`), the page asks the view to draw the marks where its nodes stand (`TypeView.remark`,
+`PageView.remark`) and replaces nothing. The lists do it on the row elements of the last draw, the index has no mark to draw, and an
+integration's page repaints for a mark of its own rows and otherwise asks main for its detail again, drawing only when the detail
+changed. A view with no `remark` (Health, Loading, Models, Libraries, Extensions) is drawn again as before.
+
 **A copy that serves a group stays in it when its switch turns it off, until the page is drawn from scratch.** Main lists in `servedBy`
 only the rows that are on, so a copy switched off would leave its group under the hand that pressed its switch, with the keyboard on a
 control that is gone. `PageState` keeps what each group has listed (`keepServed` in `model.ts`) and puts a listed copy that is off back

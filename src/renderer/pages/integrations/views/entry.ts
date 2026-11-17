@@ -11,6 +11,9 @@ import type { EntryDetail, EntrySection, IntegrationRow, PageContext, PageView, 
 
 type Answer = Reply | { readonly ok: true, readonly entry: EntryDetail }
 
+/** The marks the integration's rows wear, as one string: the page shows only these of what the Web3 Score providers say. */
+const marksOf = (rows: readonly IntegrationRow[]): string => JSON.stringify(rows.map((row) => row.mark))
+
 function chips (detail: EntryDetail): HTMLElement {
   return h('div', { className: 'entry-chips' },
     ...detail.chips.map((chip) => h('span', { className: 'badge', textContent: chip })),
@@ -50,14 +53,19 @@ export function entryView (sections: readonly EntrySection[]): PageView {
   let latest = 0
   /** The detail last drawn, and the snapshot it was asked against: the same snapshot needs no new ask. */
   let held: { readonly id: string, readonly snapshot: Snapshot, readonly entry: EntryDetail | null } | null = null
+  /** The integration the page is drawn for, the context it was drawn with and the marks its rows wore then. */
+  let drawn: { readonly id: string, readonly ctx: PageContext, readonly marks: string } | null = null
 
+  /** Asks main for the detail again; the page is drawn again only when the answer is not the one it shows. */
   function load (id: string, ctx: PageContext): void {
     const turn = ++latest
     const asked = ctx.snapshot
     void ctx.request<Answer | undefined>('entry', { id }).then((answer) => {
       if (turn !== latest) return
-      held = { id, snapshot: asked, entry: answer !== undefined && answer.ok && 'entry' in answer ? answer.entry : null }
-      ctx.repaint()
+      const entry = answer !== undefined && answer.ok && 'entry' in answer ? answer.entry : null
+      const same = held !== null && held.id === id && JSON.stringify(held.entry) === JSON.stringify(entry)
+      held = { id, snapshot: asked, entry }
+      if (!same) ctx.repaint()
     })
   }
 
@@ -66,6 +74,7 @@ export function entryView (sections: readonly EntrySection[]): PageView {
       const rows = place.view === 'entry' ? ctx.snapshot.rows.filter((row) => row.id === place.id) : []
       const first = rows[0]
       if (first === undefined || place.view !== 'entry') {
+        drawn = null
         replaceChildren(root,
           h('h2', { className: 'type-title', textContent: 'Integration not found' }),
           h('p', { className: 'muted', textContent: 'It may have been removed.' }))
@@ -74,9 +83,18 @@ export function entryView (sections: readonly EntrySection[]): PageView {
       const current = held !== null && held.id === place.id ? held : null
       if (current === null || current.snapshot !== ctx.snapshot) load(place.id, ctx)
       const detail = current?.entry ?? null
+      drawn = { id: place.id, ctx, marks: marksOf(rows) }
       replaceChildren(root, header(first, detail, ctx),
         ...(detail === null ? [] : sections.map((section) => section.render(rows, ctx, detail))))
     },
-    leave: () => { held = null; latest += 1 }
+    // A verdict for another integration changes nothing here. One for this integration is drawn again, which also asks for its detail again.
+    // Nothing else in the registry changed either, but main's detail can have (a site's score, a grant), so it is asked for and drawn only if it did.
+    remark: (snapshot) => {
+      const page = drawn
+      if (page === null || marksOf(snapshot.rows.filter((row) => row.id === page.id)) !== page.marks) return false
+      load(page.id, page.ctx)
+      return true
+    },
+    leave: () => { held = null; drawn = null; latest += 1 }
   }
 }

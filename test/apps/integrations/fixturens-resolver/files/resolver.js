@@ -2,7 +2,7 @@
 // records.js sets (name -> { ownerDefault, records }), whatever namespaces the declaration claims. A name not in the table answers no owner default and
 // no records, as a name that does not exist does. records.js may also set `fixtureClaim`, the provenance every answer writes: a spec sets one that claims
 // to be proven, to see what the browser tells a site of it. NAMES_0_2 also defines setRecord: this resolver refuses an argument the module's vectors call
-// invalid and declines every other change. A name that starts with `slow-` waits `window.fixtureDelayMs` first (records.js sets it; none by default) and,
+// invalid and declines every other change; with `fixtureAcceptsAnyChange` it declines every change and refuses none, so it fails the tests an install runs. A name that starts with `slow-` waits `window.fixtureDelayMs` first (records.js sets it; none by default) and,
 // when records.js sets `fixtureHold`, until the spec calls `window.releaseSlow()` with the host seam's `call`. With `fixtureSerial` the resolver answers one
 // call at a time, in the order the calls arrived. The names asked, in the order they arrived, and the keys of the context each call was handed are kept,
 // for a spec to read with the same seam. NAMES_PAY_0_1 defines payTo: the account a name is paid to on a coin comes from `fixtureAccounts` (name -> { coin type -> text }),
@@ -76,6 +76,7 @@ const answer = async (lowered) => {
 }
 
 const setRecord = (_context, name, recordType, value) => {
+  if (window.fixtureAcceptsAnyChange === true) return { status: 'declined' }
   if (!isName(name) || recordType !== 'contenthash' || typeof value !== 'string' || !ADDRESS.test(value)) throw refuse('invalid', 'not a change')
   throw refuse('unavailable', 'this resolver changes no name')
 }

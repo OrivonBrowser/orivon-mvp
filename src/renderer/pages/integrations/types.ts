@@ -264,12 +264,19 @@ export interface TypeView {
   render: (root: HTMLElement, info: TypeInfo, ctx: PageContext, place: Place) => void
   /** Called when the page moves to another view. */
   leave?: () => void
+  /**
+   * A change main announced differs from the last draw only in the marks the rows wear: draws them where the nodes stand, so
+   * nothing the person is pressing is replaced. False when the view cannot, and the page draws it again.
+   */
+  remark?: (snapshot: Snapshot, info: TypeInfo) => boolean
 }
 
 /** A view that is not a type's list: an integration's page, Health, Loading. */
 export interface PageView {
   render: (root: HTMLElement, place: Place, ctx: PageContext) => void
   leave?: () => void
+  /** As `TypeView.remark`. */
+  remark?: (snapshot: Snapshot) => boolean
 }
 
 /** A part of an integration's page. Null leaves it out. */
