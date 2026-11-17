@@ -68,7 +68,8 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await indexRow(page, 'Dashboard').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
     expect(await indexRow(page, 'Loading').locator('.index-count').count()).toBe(0)
     expect(await page.locator('ul.index-list').count()).toBe(2)
-    expect(await page.locator('ul.index-list').nth(1).locator('a.index-row').allTextContents()).toEqual(['Health'])
+    // Health's tile says it needs the person in words beside the dot, so the row is named by its label.
+    expect(await page.locator('ul.index-list').nth(1).locator('a.index-row .index-label').allTextContents()).toEqual(['Health'])
     await openFromIndex(page, 'Network nodes')
     expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
     expect(await page.locator('.nav-item').filter({ hasText: 'Network nodes' }).count()).toBe(0)

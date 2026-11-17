@@ -43,11 +43,12 @@
   .cond, .pwo-title, .pwo-sech h2, .pwo-tn, .pwo-tag { font-family: var(--pwo-cond); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
 
   /* The heading of the index: the title and the line under it at the left, the search at the right, and 'Add from a site...' under the line. */
-  .integrations-head { flex-wrap: wrap; gap: 20px 32px; }
-  .integrations-head-text .btn { margin-top: 4px; }
-  .integrations-head-side:has(.pwo-srch) { flex: 0 1 340px; min-width: min(100%, 240px); }
-  .pwo-title { margin: 0; color: var(--pwo-text); font-size: clamp(36px, 6vw, 62px); font-weight: 700; line-height: 1; letter-spacing: 0.03em; }
-  .integrations-head-text:has(.pwo-title) .intro { max-width: 68ch; margin: 14px 0 14px; font-size: 15px; }
+  .integrations-head:has(.pwo-title) { flex-wrap: wrap; gap: 20px 32px; }
+  .integrations-head-text:has(.pwo-title) { flex: 1 1 540px; }
+  .integrations-head-text .add-from-site { justify-items: start; }
+  .integrations-head-side:has(.pwo-srch) { flex: 0 1 300px; min-width: min(100%, 240px); }
+  .pwo-title { margin: 0; color: var(--pwo-text); font-size: clamp(34px, 4vw, 52px); font-weight: 700; line-height: 1; letter-spacing: 0.03em; }
+  .integrations-head-text:has(.pwo-title) .intro { max-width: 68ch; margin: 14px 0 14px; font-size: 15px; text-wrap: balance; }
 
   /* The search box and its results. */
   .pwo-srch { position: relative; }
@@ -77,7 +78,8 @@
 
   /* The shelf: cards that scroll sideways and snap, with the arrows over its ends and a thumb that says where it is. */
   .pwo-shelfwrap { position: relative; }
-  .pwo-shelf { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 6px; padding: 10px 6px 14px; scrollbar-width: none; }
+  /* Positioned, so the shelf clips everything inside its cards, a visually hidden label (which is absolute) included. */
+  .pwo-shelf { position: relative; display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 6px; padding: 10px 6px 14px; scrollbar-width: none; }
   .pwo-shelf > .pwo-cap { flex: 0 0 min(320px, 100%); scroll-snap-align: start; }
   .pwo-arr { position: absolute; top: 50%; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; margin-top: -30px; border: 1px solid var(--pwo-line); border-radius: 50%; background: var(--pwo-raised); color: var(--pwo-text); box-shadow: var(--pwo-shadow); cursor: pointer; }
   .pwo-arr[hidden] { display: none; }
@@ -155,7 +157,8 @@
   .pwo-cn { width: 100%; overflow: hidden; color: var(--pwo-dim); font: 10px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
 
   @media (max-width: 900px) {
-    .integrations-head-side:has(.pwo-srch) { flex: 0 0 auto; width: min(100%, 340px); }
+    .integrations-head-text:has(.pwo-title) { flex: 0 0 auto; }
+    .integrations-head-side:has(.pwo-srch) { flex: 0 0 auto; width: min(100%, 420px); }
   }
   @media (max-width: 640px) {
     .pwo-arr { display: none; }

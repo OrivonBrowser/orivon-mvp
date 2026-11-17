@@ -5,7 +5,7 @@
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-play-index.test.ts
 import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
-import { describeBuiltIns, entryPath, indexRow, NODES, openIntegrations } from '../support/integrations-page-support.js'
+import { CODE, describeBuiltIns, entryPath, indexRow, installedRow, MINE, NODES, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -13,6 +13,23 @@ import { waitFor } from '../support/smoke-helpers.mjs'
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
 const card = (page: Page, name: string) => page.locator(`.pwo-cap[data-package="${name}"]`)
+
+/**
+ * What makes Settings' scrolling area scroll sideways: nothing is meant to but the shelf, which clips its own cards. An element that reaches past the
+ * area's right edge with no clipping ancestor under it is named by its tag and classes, so a failure says what to look at.
+ */
+const sidewaysOverflow = async (page: Page): Promise<string[]> => await page.evaluate(() => {
+  const area = document.querySelector('.content')
+  if (area === null) return ['no .content']
+  const edge = area.getBoundingClientRect().right
+  const clipped = (element: Element): boolean => {
+    for (let at = element.parentElement; at !== null && at !== area; at = at.parentElement) if (getComputedStyle(at).overflowX !== 'visible') return true
+    return false
+  }
+  const reaching = [...area.querySelectorAll('*')].filter((element) => element.getBoundingClientRect().right > edge + 1 && !clipped(element))
+  const named = reaching.map((element) => `${element.tagName.toLowerCase()}.${element.className}`)
+  return area.scrollWidth <= area.clientWidth ? [] : [`scrollWidth ${String(area.scrollWidth)} over ${String(area.clientWidth)}`, ...named.slice(0, 6)]
+})
 
 /** Two animation frames: the shelf's own scroll handler has run, so the arrows say what the shelf can do now. */
 const afterFrames = async (page: Page): Promise<void> => {
@@ -68,7 +85,21 @@ it('is headed "Play with Ownership", with a card for IPFS that has Open GUI and 
     expect(await page.locator('.pwo-types h2').textContent()).toBe('Integration types')
     expect(await page.locator('ul.index-list').count()).toBe(2)
     expect(await page.locator('ul.index-list.pwo-wide a.index-row .index-label').allTextContents()).toEqual(['Health'])
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+    expect(await sidewaysOverflow(page)).toEqual([])
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('keeps what a card holds inside the shelf: a verified package at its end, whose hidden label is absolutely placed, does not make the page scroll sideways', async () => {
+  const { app, chrome } = await launchShell({ seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(MINE, CODE)]) } })
+  try {
+    const page = await openIntegrations(app, chrome)
+    const verified = page.locator('.pwo-cap:has(.pwo-verified)')
+    await verified.waitFor()
+    expect(await verified.locator('.pwo-orig').textContent()).toContain('site.example')
+    expect(await verified.locator('.pwo-verified .visually-hidden').textContent()).toBe('Verified name')
+    expect(await sidewaysOverflow(page)).toEqual([])
   } finally {
     await closeElectron(app)
   }

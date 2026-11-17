@@ -34,9 +34,9 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 
 interface Glyph { id: string, tag: string, width: number, height: number, shape: string }
 
-/** What each row of the index draws before its label, as the page lays it out. */
+/** What each tile of the index draws before its label (its glyph, in the square at the tile's left), as the page lays it out. */
 const rowGlyphs = async (page: Page): Promise<Glyph[]> => await page.locator('a.index-row').evaluateAll((links) => links.map((link) => {
-  const first = link.firstElementChild
+  const first = link.querySelector('.pwo-tg')?.firstElementChild ?? null
   const box = first?.getBoundingClientRect()
   return { id: (link as HTMLElement).dataset['focus'] ?? '', tag: first?.tagName.toLowerCase() ?? '', width: box?.width ?? 0, height: box?.height ?? 0, shape: first?.innerHTML ?? '' }
 }))

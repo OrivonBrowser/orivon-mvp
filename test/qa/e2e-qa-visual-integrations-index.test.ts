@@ -66,7 +66,11 @@ for (const scheme of SCHEMES) {
         await prepareWindow(app, NARROW)
         await redraw(page)
         check('the line for Integrations stands whole in the strip', await waitFor(async () => await lineInView(page)))
-        check('the narrow index keeps every row whole in one column', (await page.locator('a.index-row').evaluateAll((rows) => rows.every((row) => row.scrollWidth <= row.clientWidth + 1))))
+        // The corner marks of a tile sit outside its box by design, so the tile's own scroll width says nothing: what is measured is each part drawn inside it.
+        check('the narrow index keeps every tile whole in one column', (await page.locator('a.index-row').evaluateAll((rows) => rows.every((row) => {
+          const box = row.getBoundingClientRect()
+          return [...row.querySelectorAll('*')].every((part) => { const at = part.getBoundingClientRect(); return at.left >= box.left - 1 && at.right <= box.right + 1 })
+        }))))
         await page.evaluate(() => { window.scrollTo(0, 0); document.querySelector('.content')?.scrollTo(0, 0) })
         await page.mouse.move(690, 8)
         await state(check, app, `integrations-index-narrow-${scheme}`, {

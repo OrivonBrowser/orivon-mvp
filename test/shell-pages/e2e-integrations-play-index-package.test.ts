@@ -84,11 +84,18 @@ it('draws the package a site offers as one card with its members, loads its pict
       const picture = card.locator('img.pwo-picture')
       check('the picture arrives once the card is in view', await waitFor(async () => await picture.count() === 1 && await picture.evaluate((image: HTMLImageElement) => image.complete && image.naturalWidth > 0)))
 
-      const tile = indexRow(page, 'Protocols')
-      await tile.locator('.pwo-chp').first().waitFor()
-      check('the tile of the protocols names the package among its providers, with a letter tile for the mark it does not name',
-        await tile.locator('.pwo-cm.lt[title="Shelf"]').count() === 1 && await tile.locator('.pwo-cm.lt[title="Shelf"] img').count() === 0)
-      check('so does the tile of the search engines', await indexRow(page, 'Search').locator('.pwo-cm[title="Shelf"]').count() === 1)
+      check('the card draws the letter tile of its name for the mark its integrations do not name', (await card.locator('.pwo-mk .pwo-mark.letter-tile').textContent()) === 'S' && (await card.locator('.pwo-mk img').count()) === 0)
+
+      // A tile shows the first five packages that provide its type, the browser's own first; an added package is among the rest the "+N" chip names in its title.
+      const namedOn = async (label: string): Promise<boolean> => {
+        const tile = indexRow(page, label)
+        await tile.locator('.pwo-chp').first().waitFor()
+        const rest = await tile.locator('.pwo-cm.more').first().getAttribute('title', { timeout: 1_000 }).catch(() => null)
+        return await tile.locator('.pwo-cm[title="Shelf"]').count() === 1 || rest?.split(': ')[1]?.split(', ').includes('Shelf') === true
+      }
+      check('the tile of the protocols names the package among its providers', await namedOn('Protocols'))
+      check('so does the tile of the search engines', await namedOn('Search'))
+      check('a tile of a type the package holds no member of does not', !(await namedOn('Dashboard')))
 
       const box = page.getByRole('combobox', { name: 'Search integrations' })
       await box.fill('shelf')
