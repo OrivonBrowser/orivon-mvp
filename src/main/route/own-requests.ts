@@ -55,9 +55,10 @@ export interface OwnRequests {
   readonly foundFor?: (host: string) => FoundDomain | undefined
   /**
    * Whether a request through the tunnel that carries a request about `origin` (the default tunnel for none) is carried by the
-   * carrier of `record`, the one way out that looks up a name under a found domain. Absent, no tunnel is taken to be.
+   * carrier of `record`, the one way out that looks up a name under a found domain. `tunnel`, when given, is the tunnel of a request made for a tab with
+   * a tunnel choice, which is not the one `origin` is on. Absent, no tunnel is taken to be.
    */
-  readonly carries?: (origin: string | undefined, record: FoundDomain) => boolean
+  readonly carries?: (origin: string | undefined, record: FoundDomain, tunnel?: TunnelKind) => boolean
   /** Resolves when every session follows the browser-wide setting as it stands now. */
   readonly settled?: () => Promise<void>
   /** How long a request waits for that before it is refused; for a test. */
@@ -171,8 +172,8 @@ async function refusingFound (record: FoundDomain | undefined, send: () => Promi
 }
 
 /** Runs `send` through a tunnel, which looks up a name under a found domain only when it is that domain's carrier, and the domain is on. */
-async function carryingFound (record: FoundDomain | undefined, current: OwnRequests, origin: string | undefined, send: () => Promise<Response>): Promise<Response> {
-  if (record !== undefined && (record.state === 'off' || current.carries?.(origin, record) !== true)) throw new Error(FOUND_NAME_REFUSED)
+async function carryingFound (record: FoundDomain | undefined, current: OwnRequests, origin: string | undefined, send: () => Promise<Response>, tunnel?: TunnelKind): Promise<Response> {
+  if (record !== undefined && (record.state === 'off' || current.carries?.(origin, record, tunnel) !== true)) throw new Error(FOUND_NAME_REFUSED)
   return await send()
 }
 
@@ -219,7 +220,9 @@ export function ownFetchForTab (ordinary: OwnFetch, choice: TunnelKind | undefin
   if (choice === undefined) return ownFetch(ordinary)
   return async (url, init) => {
     if (source !== undefined) await sessionsFollowSetting(source)
-    if (source?.profileFetch === undefined) throw new Error('the tunnel is not available, so this is not asked')
-    return await source.profileFetch(choice)(url, init)
+    const current = source
+    if (current?.profileFetch === undefined) throw new Error('the tunnel is not available, so this is not asked')
+    const profileFetch = current.profileFetch
+    return await carryingFound(foundUnder(current, url), current, undefined, async () => await profileFetch(choice)(url, init), choice)
   }
 }
