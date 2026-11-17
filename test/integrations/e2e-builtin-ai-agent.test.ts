@@ -14,7 +14,7 @@ import { READS_START_ON_WORDS } from '../../src/main/integrations/install-prompt
 import { MAX_CONVERSATIONS } from '../../src/builtin-agent/bounds.js'
 import { waitOverlay } from '../support/auth-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { openIntegrations, entryPath } from '../support/integrations-page-support.js'
+import { openIntegrations, entryPath, pressArmed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
@@ -84,6 +84,8 @@ it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] [app:builtin-
       // ---- 4. closed and opened again: the person is not asked again ----
       await toggleAgent(app)
       check('the same key closes the panel', await waitFor(async () => !(await sidePanel(app)).open, 20_000))
+      // The closed panel's page ends a moment after the panel does, and a page found before then is the one that ended, never the one the next open makes.
+      check('and its page ends with it', await waitFor(() => panel.isClosed(), 20_000))
       await toggleAgent(app)
       const again = await panelPage(app, AGENT_PANEL_URL)
       check('and opens it again with no question', await connected(again))
@@ -175,7 +177,7 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
       // ---- 7. Delete its data: the conversations go, what the person allowed stays ----
       const detail = await openIntegrations(run.app, run.chrome, entryPath(AGENT_ROW))
       await detail.getByRole('button', { name: 'Delete its data' }).click()
-      await detail.getByRole('button', { name: 'Press again to delete its data' }).click()
+      await pressArmed(detail.getByRole('button', { name: 'Press again to delete its data' }))
       check('its host ends', await waitFor(async () => !(await live(run!.app)).includes(AGENT_PRINCIPAL), 30_000))
       const overlay = await waitOverlay(run.app, 'side-panel')
       await overlay.waitForSelector('.sp-notice:not([hidden])')
