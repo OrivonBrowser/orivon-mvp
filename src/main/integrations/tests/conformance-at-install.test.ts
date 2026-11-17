@@ -343,8 +343,10 @@ describe('checkProvides for a protocol', () => {
 
 describe('an integration that declares the contracts of its name system', () => {
   const provider = { isDevEthName: () => false, fetchJson: async () => ({ kind: 'missing' as const }) }
+  // A resolver is tested through a host of its own once its contracts are vetted; this one's page refuses what the standard says to refuse.
+  const startNode: ConformanceDeps['startNode'] = async () => ({ ok: true, invokeFor: () => async () => { throw Object.assign(new Error('invalid'), { code: 'invalid' }) }, end: async () => undefined })
   const install = async (declaration: Integration, world: Parameters<typeof nodeOver>[0]) =>
-    await checkItem(declaration, { provider, conformance: depsOver({}, { chain: { provenRead: nodeOver(world).read } } as Partial<ConformanceDeps>) })
+    await checkItem(declaration, { provider, conformance: depsOver({}, { chain: { provenRead: nodeOver(world).read }, startNode } as Partial<ConformanceDeps>) })
 
   it('installs one whose code, address and signatures are the chain\'s', async () => {
     const held = plain()

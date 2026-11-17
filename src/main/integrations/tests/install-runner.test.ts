@@ -13,7 +13,7 @@ import { CANCEL } from '../install-prompt.js'
 import { createInstallRunner } from '../install-runner.js'
 import { createTurns } from '../turns.js'
 import type { InstallRunResult } from '../install-runner.js'
-import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, SCORE_BASE, TRADE, createRig, pressed, refusingNodes, scoreDeclaration, searchDeclaration, sha256, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 
 const rigs: Rig[] = []
@@ -283,7 +283,7 @@ describe('adding a name resolver', () => {
 
   it.each([['.sol'], ['.eth'], ['.com'], ['*']])('adds it for %s after the one question, and no question about a restart follows', async (namespace) => {
     const made = rig({ site: { integrations: [{ ...resolver, namespaces: [namespace] }], files } })
-    const runner = createInstallRunner({ ...made.deps, invokeFor: conformanceStandIn(made.registry.view) })
+    const runner = createInstallRunner({ ...made.deps, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
     expect(await runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'installed', ids: [`${ORIGIN}#sol`], bundleHash: expect.any(String) })
     expect(made.integrations.entries().filter((entry) => !entry.builtIn)).toMatchObject([{ id: `${ORIGIN}#sol`, key: namespace, type: 'name-resolution' }])
     expect(made.asked).toHaveLength(1)
@@ -293,7 +293,7 @@ describe('adding a name resolver', () => {
   it('adds nothing and asks nothing more when the person cancels', async () => {
     const made = rig({ site: { integrations: [resolver], files } })
     made.script.press = CANCEL
-    const runner = createInstallRunner({ ...made.deps, invokeFor: conformanceStandIn(made.registry.view) })
+    const runner = createInstallRunner({ ...made.deps, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
     expect(await runner.install({ hintedUrl: ORIGIN })).toEqual({ outcome: 'cancelled' })
     expect(made.asked).toHaveLength(1)
   })

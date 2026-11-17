@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Integration } from '../../../contracts/index.js'
 import { conformanceStandIn } from '../../dev/dev-integration-calls.js'
-import { ORIGIN, TRADE, createRig, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
+import { ORIGIN, TRADE, createRig, refusingNodes, scoreDeclaration, searchDeclaration, standardDeclaration, tradeFile } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { ALICE, BOB, dnslink, ens, updatesRig } from './updates-rig.js'
 import type { UpdatesRig } from './updates-rig.js'
@@ -164,7 +164,7 @@ describe('a new version of a name resolver that serves another namespace', () =>
 
   it('moves on Update and asks nothing after it: the namespace it added is served at once', async () => {
     const made = start({ site: { integrations: [resolver('.sol')], files } })
-    const over = { skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) }
+    const over = { skipRunnableGate: true, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) }
     expect(await updatesRig(made, over).runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     made.asked.length = 0
     made.serve({ version: '2.0.0', integrations: [resolver('.sol', '.bonk')], files })
