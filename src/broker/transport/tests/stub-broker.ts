@@ -10,6 +10,7 @@
 import type { Broker, FailableSecureTcpSocket, RawFileStat } from '../../broker-contracts.js'
 import type { BrokerUseMethods } from '../../use-contracts.js'
 import { LIMITS } from '../../../contracts/index.js'
+import type { CapabilityKind } from '../../../contracts/index.js'
 import { fail } from '../../errors.js'
 import type { ConnectOptions, Grant, LookupAddress, Manifest, SecureConnectOptions } from '../../../contracts/index.js'
 import type { FailableDirectoryHandle, FailableFileHandle, FailableTcpServer, FailableTcpSocket, FailableUdpSocket } from '../../handles/handle-contracts.js'
@@ -118,6 +119,8 @@ export function stubBroker (
     secretsEncrypt: (origin: string, plaintext: Uint8Array) => Promise<Uint8Array>
     secretsDecrypt: (origin: string, ciphertext: Uint8Array) => Promise<Uint8Array>
     trustRequireScoreGrant: (origin: string) => void
+    /** SYNCHRONOUS: whether `origin` holds `capability` now, which the control channel reads before it answers a read of the browser (`app.clientId`, `integrations.installed`). */
+    heldSync: (origin: string, capability: CapabilityKind) => boolean
     /** `Broker.use`, each member recorded as `use.<member>` and deferring to the override given. */
     use: Partial<BrokerUseMethods>
     registerApp: (origin: string, manifest: Manifest) => Promise<void>
@@ -154,7 +157,10 @@ export function stubBroker (
         calls.push({ method: 'app.hasGrantsSync', origin, args: undefined })
         return overrides.hasGrantsSync?.(origin) ?? false
       },
-      heldSync: () => false,
+      heldSync: (origin, capability) => {
+        calls.push({ method: 'app.heldSync', origin, args: capability })
+        return overrides.heldSync?.(origin, capability) ?? false
+      },
       grantedPatternsSync: () => undefined,
       socketAllowanceSync: (origin) => {
         calls.push({ method: 'app.socketAllowanceSync', origin, args: undefined })

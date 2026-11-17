@@ -14,7 +14,7 @@ import type { TabTunnelChoice } from '../route/tab-tunnel.js'
 import type { CapabilityKind, ConsentGranularity, Grant, Manifest, Pattern } from '../../contracts/index.js'
 import type { PickedPath } from '../../broker/broker-contracts.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { offerCapability } from '../consent/capability-row.js'
+import { capabilityDetail, offerCapability } from '../consent/capability-row.js'
 import { patternSetFromCapabilities } from '../../broker/policy/manifest-patterns.js'
 import { describeCapabilityGrant, formatOriginForDisplay } from '../consent/grant-prompt-render.js'
 import { integrationOf } from '../route/integration-identity.js'
@@ -42,6 +42,8 @@ export interface SiteCapabilityRow {
   readonly canTurnOn: boolean
   readonly warning: boolean
   readonly message: string
+  /** A line under the words, for a kind whose words leave out what it needs (`capabilityDetail`); absent for every other. */
+  readonly detail?: string
   /**
    * The exact patterns `message` was rendered from -- what is granted
    * today if `on`, or what turning the switch on would grant. Carried so
@@ -229,6 +231,12 @@ export interface SiteInfo {
   readonly notLetInCodes?: readonly string[]
 }
 
+/** `{ detail }` for a kind that carries a line under its words, else nothing, so an absent line is an absent field. */
+function detailOf (capability: CapabilityKind): { readonly detail?: string } {
+  const detail = capabilityDetail(capability)
+  return detail === undefined ? {} : { detail }
+}
+
 /**
  * `registered` is `Broker.app.isRegisteredSync(origin)` -- supplied by the
  * caller rather than read here, because this function stays broker-free
@@ -257,14 +265,14 @@ export function buildSiteInfo (
     const held = heldByCapability.get(capability)
     if (held !== undefined) {
       const { warning, message } = summaryAtLevel(describeCapabilityGrant(capability, held.patterns), level)
-      capabilityRows.push({ capability, on: true, canTurnOn: true, warning, message, patterns: held.patterns })
+      capabilityRows.push({ capability, on: true, canTurnOn: true, warning, message, ...detailOf(capability), patterns: held.patterns })
       continue
     }
 
     // Not held: what turning this on would grant, under the CURRENT manifest -- never the raw declaration unnarrowed.
     const offered = offerCapability(manifest, capability, level)
     if (offered === undefined) continue // decideGrantRequest fails-closed; nothing to switch.
-    capabilityRows.push({ capability, on: false, canTurnOn: registered, warning: offered.warning, message: offered.message, patterns: offered.patterns })
+    capabilityRows.push({ capability, on: false, canTurnOn: registered, warning: offered.warning, message: offered.message, ...detailOf(capability), patterns: offered.patterns })
   }
 
   const pickedPathRows = pickedPaths.map((pick): PickedPathRow => {

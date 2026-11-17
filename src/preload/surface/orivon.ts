@@ -12,7 +12,7 @@ import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
-import type { CapabilityRequest, FileStat, Grant, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, FileStat, Grant, InstalledPackage, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
@@ -52,6 +52,9 @@ async function appRequestGrant (request: CapabilityRequest): Promise<boolean> {
     : { capability: request.capability, patterns: request.patterns }
   return await call('app.requestGrant', payload, TIMEOUT_MS.grant)
 }
+/** The clientId lookup can read the machine's identifier on its first call, so it has `secrets`' budget, not `metadata`'s. */
+async function appClientId (): Promise<string> { return await call('app.clientId', undefined, TIMEOUT_MS.secrets) }
+async function integrationsInstalled (): Promise<readonly InstalledPackage[]> { return await call('integrations.installed', undefined, TIMEOUT_MS.metadata) }
 async function fsReadFile (path: string): Promise<Uint8Array> { return await call('fs.readFile', { path }, TIMEOUT_MS.fs) }
 async function fsWriteFile (path: string, data: Uint8Array): Promise<void> {
   await call('fs.writeFile', { path, data }, TIMEOUT_MS.fs)
@@ -287,7 +290,7 @@ function deniedThrow (): never {
  */
 function exposeFallback (): void {
   console.error('[orivon] window.orivon has no caller-attribution filter on this path (executeInMainWorld is absent or failed); every capability call will be refused')
-  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection }
+  const app = { manifest: deniedRejection, grants: deniedRejection, requestGrant: deniedRejection, onOpenUrl: deniedThrow, requestSchemeHandler: deniedRejection, isSchemeHandler: deniedRejection, clientId: deniedRejection }
   contextBridge.exposeInMainWorld('orivon', {
     version: 0,
     app,
@@ -307,6 +310,7 @@ function exposeFallback (): void {
     id: { publicKey: deniedRejection, sign: deniedRejection, requestIdentity: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection, mark: deniedRejection },
+    integrations: { installed: deniedRejection },
     net: { lookup: deniedRejection },
     use: deniedRejection,
     pay: deniedRejection,
@@ -350,6 +354,8 @@ export function buildOrivonBridge (): MainWorldBridge {
     appOnOpenUrl,
     appRequestSchemeHandler,
     appIsSchemeHandler,
+    appClientId,
+    integrationsInstalled,
     fsReadFile,
     fsWriteFile,
     fsSync: fsSyncEnvelope,

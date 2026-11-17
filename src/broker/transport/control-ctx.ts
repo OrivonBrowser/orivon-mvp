@@ -1,7 +1,7 @@
 // What the control channel reads, live, from the subsystem context. Split out of ./ipc-validation.ts, which
 // keeps the payload shapes and validators and re-exports these names.
 
-import type { CapabilityRequest, MarkResult, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, InstalledPackage, MarkResult, WebsiteScore } from '../../contracts/index.js'
 import type { CodeGrantCaller, UseCtx } from '../use-contracts.js'
 import type { CompatEvent, CompatReply, CompatRequest, WeblnRequest } from './compat-validation.js'
 import type { PayCtx, PayGrant } from './pay-host.js'
@@ -138,5 +138,16 @@ export interface CompatCtx {
   readonly compat?: CompatHost | undefined
 }
 
+/**
+ * What `orivon.integrations.installed` and `orivon.app.clientId` read of the browser, live like the rest of the context: both are built
+ * with the shell's services, after the broker is wired. The grant is the broker's check, made before either runs.
+ */
+export interface BrowserReadsCtx {
+  /** The packages installed in this browser, built-ins included. */
+  readonly installedIntegrations?: (() => Promise<readonly InstalledPackage[]>) | undefined
+  /** This browser's id for `origin`; rejects `unavailable` while usage statistics are off. */
+  readonly clientId?: ((origin: string) => Promise<string>) | undefined
+}
+
 /** What the control channel reads, live, from the subsystem context. */
-export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx
+export type ControlCtx = RequestGrantCtx & TrustCtx & SchemeCtx & UseCtx & PayCtx & CompatCtx & BrowserReadsCtx

@@ -274,6 +274,11 @@ export class TelemetryService {
     return ok ? 'done' : 'failed'
   }
 
+  /** The install ID while the person's acceptance is live, else undefined: the machine is not read before an acceptance, and not after a withdrawal. */
+  async liveInstallId (): Promise<string | undefined> {
+    return (await this.consent()) === 'accepted' ? await this.installId() : undefined
+  }
+
   async status (): Promise<TelemetryStatus> {
     const consent = await this.consent()
     const installId = consent === 'accepted' ? await this.installId() : null

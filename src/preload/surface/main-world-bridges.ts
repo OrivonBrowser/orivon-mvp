@@ -20,7 +20,7 @@
 import type { OrivonErrorCode } from '../../contracts/errors.js'
 import type { StreamSource } from './main-world-code-stream.js'
 import type { FileStat, LookupAddress, SecureHandshake, SendRefusal } from '../../contracts/handles.js'
-import type { BindScope, CapabilityRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, InstalledPackage, SecureConnectOptions } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import type { MarkResult } from '../../contracts/mark.js'
 import type { WebsiteScore } from '../../contracts/trust.js'
@@ -217,6 +217,10 @@ export interface MainWorldBridge {
   appOnOpenUrl: (listener: (url: string) => void) => () => void
   appRequestSchemeHandler: (scheme: string) => Promise<boolean>
   appIsSchemeHandler: (scheme: string) => Promise<boolean>
+  /** `orivon.app.clientId`: this browser's id for the page's site, a plain string. */
+  appClientId: () => Promise<string>
+  /** `orivon.integrations.installed`: plain data, one entry for each installed package. */
+  integrationsInstalled: () => Promise<readonly InstalledPackage[]>
   fsReadFile: (path: string) => Promise<Uint8Array>
   fsWriteFile: (path: string, data: Uint8Array) => Promise<void>
   /**

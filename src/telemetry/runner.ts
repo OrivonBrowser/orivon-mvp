@@ -210,6 +210,12 @@ export async function getTelemetryStatus (): Promise<StatusReply> {
   return { off: undefined, status: await service.status() }
 }
 
+/** The install ID while telemetry runs here and the person's acceptance is live, else undefined (off, private, undecided, declined, withdrawn). Read-only: it asks nothing of the person and sends nothing. */
+export async function liveInstallId (): Promise<string | undefined> {
+  const service = await running()
+  return service === undefined ? undefined : await service.liveInstallId()
+}
+
 export async function setTelemetryOn (on: boolean, source: ConsentSource): Promise<boolean> {
   const service = await running()
   if (service === undefined) return false

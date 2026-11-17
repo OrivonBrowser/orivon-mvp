@@ -48,8 +48,9 @@ import { compatSlot, type CompatContext } from './registry-compat.js'
 import { payHostSlot, type PayContext } from './registry-pay.js'
 import { heldUseSlot, type HeldUseContext } from './registry-held-use.js'
 import { pageMarkSlot, websiteMarkSlot, type MarksContext } from './registry-marks.js'
+import { clientIdSlot, installedIntegrationsSlot, type BrowserReadsContext } from './registry-browser-reads.js'
 
-export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext {
+export interface SubsystemContext extends IntegrationsContext, CompatContext, PayContext, HeldUseContext, MarksContext, BrowserReadsContext {
   readonly app: App
   /**
    * This process is a private session: it keeps nothing after it ends, so a subsystem that would
@@ -364,18 +365,14 @@ class SubsystemContextImpl implements SubsystemContext {
     return showNoticeSlot.get(this)
   }
 
-  get websiteScore (): ((origin: string, address: string) => Promise<WebsiteScore>) | undefined {
-    return websiteScoreSlot.get(this)
-  }
-
-  get schemeHost (): SchemeHost | undefined {
-    return schemeHostSlot.get(this)
-  }
-
+  get websiteScore (): ((origin: string, address: string) => Promise<WebsiteScore>) | undefined { return websiteScoreSlot.get(this) }
+  get schemeHost (): SchemeHost | undefined { return schemeHostSlot.get(this) }
   get payHost (): PayContext['payHost'] { return payHostSlot.get(this) }
   get heldUse (): HeldUseContext['heldUse'] { return heldUseSlot.get(this) }
   get websiteMark (): MarksContext['websiteMark'] { return websiteMarkSlot.get(this) }
   get pageMark (): MarksContext['pageMark'] { return pageMarkSlot.get(this) }
+  get installedIntegrations (): BrowserReadsContext['installedIntegrations'] { return installedIntegrationsSlot.get(this) }
+  get clientId (): BrowserReadsContext['clientId'] { return clientIdSlot.get(this) }
 
   get routes (): RouteService | undefined { return routesSlot.get(this) }
 }

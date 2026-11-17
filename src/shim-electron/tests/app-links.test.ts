@@ -31,7 +31,8 @@ function setup (protocols: readonly string[] | null = ['magnet'], hooks: Hooks =
         return stop
       },
       requestSchemeHandler,
-      isSchemeHandler: async (scheme) => hooks.holds?.includes(scheme) === true
+      isSchemeHandler: async (scheme) => hooks.holds?.includes(scheme) === true,
+      clientId: async () => ''
     }
   }
   return { app: createApp(orivon), heard, stops, requestSchemeHandler }

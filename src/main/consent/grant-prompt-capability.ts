@@ -135,6 +135,18 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
         message: 'See what your Web3 Score provider says about other sites',
         explanation: 'The Web3 Score providers you have on in Integrations are asked about sites this Web3site names. They see which group of sites each one falls in, as when Orivon checks a site for you. With none on, nothing is asked.'
       }
+    case 'integrations.list':
+      return {
+        warning: false,
+        message: 'See which integrations you have installed',
+        explanation: 'This site can read the name, version and source of each package of integrations installed in this browser, the built-in ones included. It sees nothing about how you use them.'
+      }
+    case 'install.id':
+      return {
+        warning: false,
+        message: 'Know this browser on this site',
+        explanation: 'This site gets an id for this browser that no other site is given and that does not show your install ID. It needs usage statistics to be on; with them off the site gets nothing.'
+      }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)
     case 'media.camera':

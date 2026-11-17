@@ -16,7 +16,7 @@ import { isBindScope } from '../policy/bind-scope.js'
 import { MAX_PATTERNS } from '../policy/connect.js'
 
 export { type ControlMethod, isControlMethod } from './control-methods.js'
-export type { ControlCtx, RequestGrantCaller, RequestGrantCtx, SchemeCtx, SchemeHost, TrustCtx } from './control-ctx.js'
+export type { BrowserReadsCtx, ControlCtx, RequestGrantCaller, RequestGrantCtx, SchemeCtx, SchemeHost, TrustCtx } from './control-ctx.js'
 export type { PayBegin, PayCtx, PayGrant, PayHost, PayStatusAnswer, PayStatusCall } from './pay-host.js'
 
 export interface FsReadFileParams { readonly path: string }

@@ -244,6 +244,26 @@ describe('TelemetryService', () => {
     expect(totalsFor(store.getAccountingState(), 'shell', '2026-10').activeSec).toBe(counted)
   })
 
+  it('gives its install ID to a reader only while an acceptance is live, and reads no machine before one', async () => {
+    expect(await service.liveInstallId()).toBeUndefined()
+    await service.setOn(false, 'welcome')
+    expect(await service.liveInstallId()).toBeUndefined()
+    expect(machineReads).toBe(0)
+
+    await acceptAndSettle()
+    expect(await service.liveInstallId()).toBe(deriveInstallId(MACHINE))
+
+    await service.setOn(false, 'settings')
+    expect(await service.liveInstallId()).toBeUndefined()
+  })
+
+  it('stops giving its install ID when another profile withdraws the acceptance', async () => {
+    await acceptAndSettle()
+    expect(await service.liveInstallId()).toBe(deriveInstallId(MACHINE))
+    await new SystemStore(join(dir, 'home')).writeConsent({ state: 'declined', atMs: now, noticeVersion: NOTICE_VERSION, source: 'settings', everAccepted: true })
+    expect(await service.liveInstallId()).toBeUndefined()
+  })
+
   it('reads a choice another profile made, at the next tick', async () => {
     await new SystemStore(join(dir, 'home')).writeConsent({ state: 'accepted', atMs: start, noticeVersion: NOTICE_VERSION, source: 'welcome', everAccepted: true })
     await service.checkpointTick(focused, true)
