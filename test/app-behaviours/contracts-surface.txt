@@ -358,7 +358,7 @@ export type {
 } from './capability-api.js'
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
-export type { InstalledPackage, OrivonIntegrations } from './installed.js'
+export type { InstallOutcome, InstallRequest, InstalledPackage, OrivonIntegrations } from './installed.js'
 export type {
   OrivonMarkAttributes,
   MarkId,
@@ -441,8 +441,15 @@ export interface InstalledPackage {
   readonly source?: string
   readonly builtIn: boolean
 }
+export interface InstallRequest {
+  readonly address: string
+  readonly sha256: string
+  readonly package?: string
+}
+export type InstallOutcome = 'installed' | 'updated' | 'cancelled' | 'refused'
 export interface OrivonIntegrations {
   installed(): Promise<readonly InstalledPackage[]>
+  install(request: InstallRequest): Promise<InstallOutcome>
 }
 == integration-host.ts
 import type { OrivonNet } from './capability-api.js'

@@ -31,6 +31,8 @@ export type RunRefusalCode =
   | 'other-bundle'
   | 'already-added'
   | 'declared-differently'
+  | 'page-hash-differs'
+  | 'page-package-differs'
   | 'extension-not-added'
   | 'too-large'
   | 'too-many'
@@ -128,6 +130,13 @@ export const alreadyAdded = (name: string): RunRefusal =>
 
 export const declaredDifferently = (name: string, origin: string): RunRefusal =>
   refusal('declared-differently', `${name} is added already, as an older version of what ${origin} declares now.`)
+
+/** What a page asked for is not what the address leads to: nothing is shown and nothing is added. */
+export const pageHashDiffers = (): RunRefusal =>
+  refusal('page-hash-differs', 'The files at that address are not the ones the page named by their hash.')
+
+export const pagePackageDiffers = (named: string, found: string | undefined): RunRefusal =>
+  refusal('page-package-differs', `The page named the package ${named}, and the files at that address make ${found === undefined ? 'none' : `the package ${found}`}.`)
 
 /** `reason` is the extension subsystem's: a refusal of the package begins `install refused:` or `manifest refused:`; any other is already a sentence. The page puts the extension's name before these words. */
 export const extensionNotAdded = (reason: string): RunRefusal => {

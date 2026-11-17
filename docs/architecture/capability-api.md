@@ -359,6 +359,11 @@ orivon.site.*                        // => the same object as orivon.app
 orivon.integrations.installed()      // => Promise<InstalledPackage[]>  one entry for each package or single integration,
                                       //   built-ins included: { package, name, version?, sha256?, types, members, source?,
                                       //   builtIn }; needs the `integrations.list` grant
+orivon.integrations.install(req)     // => Promise<'installed' | 'updated' | 'cancelled' | 'refused'>  asks the browser to add
+                                      //   the package at an immutable address, in the browser's own sheet: req is
+                                      //   { address: 'ipfs://<cid>' | 'bzz://<reference>', sha256: 'sha256:<hex>', package? };
+                                      //   needs no grant (the person's answer in the sheet is the consent) but a press of the
+                                      //   person's own in the tab, and is refused in a private window (ADR-TBD-a-page-may-ask-to-install-an-integration)
 
 // --- standard codes: what the browser provides, without naming who provides it ---
 orivon.use(code | codes[], opts?)    // => Promise<CodeHandle | null>, or a frozen array of them in the
@@ -454,6 +459,16 @@ orivon.web.setEmbedScript(source)    // => Promise<void>  the script that runs f
 > acceptance of usage statistics is live: with it off, withdrawn, or in a private window the call
 > rejects `unavailable`, and a page without the grant is refused `denied` first, so a site that was
 > never granted learns nothing of the statistics.
+
+> **`orivon.integrations.install` (ADR-TBD-a-page-may-ask-to-install-an-integration) asks the browser to
+> add a package and asks the person in a sheet the page cannot draw, move or press.** It takes no grant:
+> the person's Add is the consent. The call is `refused`, with no sheet, unless the person's own click or
+> key press in that tab is recent and unspent, the window is not private, the tab has no sheet open, the
+> origin has not been turned away three times this session, the address is `ipfs://` or `bzz://` with a
+> bare content address, and the files at it hash to `sha256` (and, when `package` is given, make that
+> package). The files are fetched and checked exactly as for "Add from a site...". A package name belongs
+> to the origin that added it first, and a newer version of what a page asked for before is an update
+> that only that page may ask for, which the sheet lists as what the new version can now also do.
 
 > **`trust.score` (ADR-0058) lets an app ask the Web3 Score providers the person has on about other
 > sites.** It is granted like any other capability, on visit, under the app's

@@ -5,7 +5,7 @@
 // (overridable, matching src/shim/globals.ts) so a test never mutates the shared global.
 
 import type { OrivonErrorCode } from '../../contracts/errors.js'
-import type { BindScope, CapabilityRequest, PaymentRequest, SecureConnectOptions } from '../../contracts/index.js'
+import type { BindScope, CapabilityRequest, InstallRequest, PaymentRequest, SecureConnectOptions } from '../../contracts/index.js'
 import type { MakeCodeStream } from './main-world-code-stream.js'
 import type { MakeStreamBuilders, StreamBuilders } from './main-world-streams.js'
 import type {
@@ -457,7 +457,7 @@ export function installOrivon (
       websiteScore: guarded(async (address: string) => await callRevived(bridge.trustWebsiteScore(address))),
       mark: guarded(async (of: string) => await callRevived(bridge.trustMark(of)))
     }),
-    integrations: Object.freeze({ installed: guarded(async () => await callRevived(bridge.integrationsInstalled())) }),
+    integrations: Object.freeze({ installed: guarded(async () => await callRevived(bridge.integrationsInstalled())), install: guarded(async (request: InstallRequest) => await callRevived(bridge.integrationsInstall(request))) }),
     use: guarded(useCodes),
     pay: guarded(async (request: unknown) => buildPayment(await callRevived(bridge.payRequest(payRequestCopy(request))))),
     web: Object.freeze({

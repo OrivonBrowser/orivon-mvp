@@ -24,6 +24,7 @@ import { installMarks } from '../marks/install-marks.js'
 import { installMediaGrants } from '../media-grants/install-media-grants.js'
 import { installMemorySaver } from '../memory-saver/install-memory-saver.js'
 import { installTabSlots } from '../overlays/install-tab-slots.js'
+import { installPageInstall } from '../page-install/install-page-install.js'
 import { installPageTabs } from './install-page-tabs.js'
 import { installTabVisibility } from './install-tab-visibility.js'
 import { installTelemetrySites } from './install-telemetry-sites.js'
@@ -79,6 +80,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installMediaGrants,
   installMemorySaver,
   installNavigationNotes,
+  installPageInstall,
   installPageTabs,
   installPrivacyNet,
   installQuestions,

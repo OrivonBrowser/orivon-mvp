@@ -12,7 +12,7 @@ import { useCallBridge, useRequestBridge, useStreamBridge } from './use.js'
 import { webOpenContextBridge } from './web.js'
 import type { MainWorldWebContextBridge } from './web.js'
 import type { MainWorldBridge } from './main-world-bridges.js'
-import type { CapabilityRequest, FileStat, Grant, InstalledPackage, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
+import type { CapabilityRequest, FileStat, Grant, InstallOutcome, InstallRequest, InstalledPackage, Manifest, MarkResult, OrivonErrorCode, WebsiteScore } from '../../contracts/index.js'
 import { LIMITS } from '../../contracts/index.js'
 import type { ResponseEnvelope } from '../../contracts/ipc.js'
 import { toOrivonError } from '../orivon-error.js'
@@ -55,6 +55,12 @@ async function appRequestGrant (request: CapabilityRequest): Promise<boolean> {
 /** The clientId lookup can read the machine's identifier on its first call, so it has `secrets`' budget, not `metadata`'s. */
 async function appClientId (): Promise<string> { return await call('app.clientId', undefined, TIMEOUT_MS.secrets) }
 async function integrationsInstalled (): Promise<readonly InstalledPackage[]> { return await call('integrations.installed', undefined, TIMEOUT_MS.metadata) }
+async function integrationsInstall (request: InstallRequest): Promise<InstallOutcome> {
+  if (typeof request !== 'object' || request === null) throw toOrivonError('invalid', { message: 'orivon.integrations.install requires { address, sha256, package? }' })
+  // Each field read once into a plain object, so a getter or a Proxy the page passed in runs here and never in the browser.
+  const { address, sha256, package: name } = request
+  return await call('integrations.install', { request: name === undefined ? { address, sha256 } : { address, sha256, package: name } }, TIMEOUT_MS.integrationsInstall)
+}
 async function fsReadFile (path: string): Promise<Uint8Array> { return await call('fs.readFile', { path }, TIMEOUT_MS.fs) }
 async function fsWriteFile (path: string, data: Uint8Array): Promise<void> {
   await call('fs.writeFile', { path, data }, TIMEOUT_MS.fs)
@@ -310,7 +316,7 @@ function exposeFallback (): void {
     id: { publicKey: deniedRejection, sign: deniedRejection, requestIdentity: deniedRejection },
     secrets: { available: deniedRejection, encrypt: deniedRejection, decrypt: deniedRejection },
     trust: { websiteScore: deniedRejection, mark: deniedRejection },
-    integrations: { installed: deniedRejection },
+    integrations: { installed: deniedRejection, install: deniedRejection },
     net: { lookup: deniedRejection },
     use: deniedRejection,
     pay: deniedRejection,
@@ -356,6 +362,7 @@ export function buildOrivonBridge (): MainWorldBridge {
     appIsSchemeHandler,
     appClientId,
     integrationsInstalled,
+    integrationsInstall,
     fsReadFile,
     fsWriteFile,
     fsSync: fsSyncEnvelope,

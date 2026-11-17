@@ -26,6 +26,8 @@ const VERSION = 1
 const LIST_KEY = 'packages'
 /** The longest `Manifest.name` the loader reads. */
 const MAX_TITLE = 200
+/** The longest manifest `version` a record keeps. */
+const MAX_VERSION = 64
 const AREA = 'package-names'
 
 /** What one origin offers as a package, as the manifest it served said so when the person added it or updated it. */
@@ -35,6 +37,10 @@ export interface PackageRecord {
   /** The manifest's own name for the package: self-asserted, so a page shows it as claimed. */
   readonly title: string
   readonly info?: PackageInfo
+  /** The origin of the page that asked for the version this record describes, when a page did: the one page that may ask for its next version. */
+  readonly askedBy?: string
+  /** The manifest's `version` when the record was kept: what an update from a page says it moves on from. */
+  readonly version?: string
 }
 
 export interface PackageNames {
@@ -79,7 +85,11 @@ function readRecord (value: unknown): PackageRecord | undefined {
   if (typeof name !== 'string' || !isPackageName(name) || isReservedPackageName(name)) return undefined
   if (typeof title !== 'string' || title.length === 0 || title.length > MAX_TITLE) return undefined
   const info = infoOf(value.info)
-  return info.ok ? { origin, name, title, ...(info.info === undefined ? {} : { info: info.info }) } : undefined
+  const { askedBy } = value
+  if (askedBy !== undefined && (typeof askedBy !== 'string' || originFromUrl(askedBy) !== askedBy)) return undefined
+  const { version } = value
+  if (version !== undefined && (typeof version !== 'string' || version.length === 0 || version.length > MAX_VERSION)) return undefined
+  return info.ok ? { origin, name, title, ...(info.info === undefined ? {} : { info: info.info }), ...(askedBy === undefined ? {} : { askedBy }), ...(version === undefined ? {} : { version }) } : undefined
 }
 
 interface Opened {

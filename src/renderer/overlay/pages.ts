@@ -16,6 +16,8 @@ import { extensionPermissionPage } from './extension-permission/page.js'
 import { extensionsMenuPage } from './extensions-menu/page.js'
 import { findPage } from './find/page.js'
 import { httpsWarningPage } from './https-warning/page.js'
+import { installBubblePage } from './install-bubble/page.js'
+import { installSheetPage } from './install-sheet/page.js'
 import { linkStatusPage } from './link-status/page.js'
 import { loadErrorPage } from './load-error/page.js'
 import { loadingScreenPage } from './loading-screen/page.js'
@@ -59,6 +61,8 @@ export const OVERLAY_PAGES: Readonly<Record<string, OverlayPage>> = {
   'extensions-menu': extensionsMenuPage,
   find: findPage,
   'https-warning': httpsWarningPage,
+  'install-bubble': installBubblePage,
+  'install-sheet': installSheetPage,
   'link-status': linkStatusPage,
   'load-error': loadErrorPage,
   'loading-screen': loadingScreenPage,

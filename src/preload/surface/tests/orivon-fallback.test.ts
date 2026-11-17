@@ -166,7 +166,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       id: { publicKey: AnyCall, sign: AnyCall, requestIdentity: AnyCall }
       secrets: { available: AnyCall, encrypt: AnyCall, decrypt: AnyCall }
       trust: { websiteScore: AnyCall, mark: AnyCall }
-      integrations: { installed: AnyCall }
+      integrations: { installed: AnyCall, install: AnyCall }
       net: { lookup: AnyCall }
       use: AnyCall
       pay: AnyCall
@@ -182,7 +182,7 @@ describe('exposeOrivon -- the fail-closed fallback covers BOTH "absent" and "thr
       id.publicKey({ curve: 'p256' }), id.sign({ curve: 'p256', payload: new Uint8Array() }), id.requestIdentity({ kind: 'nostr' }),
       secrets.available(), secrets.encrypt(new Uint8Array()), secrets.decrypt(new Uint8Array()),
       trust.websiteScore('ipfs://bafy'), trust.mark('ipfs://bafy'),
-      integrations.installed(),
+      integrations.installed(), integrations.install({ address: 'ipfs://bafy', sha256: 'sha256:00' }),
       net.lookup({ hostname: 'x.example' }),
       use(['BTC_0_1']), use('BTC_0_1', { groups: ['read'] }),
       pay({ amount: { value: '1', unit: 'USD' }, accepts: [] }),

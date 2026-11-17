@@ -6,7 +6,7 @@ import { LIMITS, asPage, fakeBridge, fakeSocketBridgeResult, installWithStreams 
 
 interface OrivonBrowserReads {
   app: { clientId: () => Promise<string> }
-  integrations: { installed: () => Promise<ReadonlyArray<{ package: string, builtIn: boolean }>> }
+  integrations: { installed: () => Promise<ReadonlyArray<{ package: string, builtIn: boolean }>>, install: (request: { address: string, sha256: string, package?: string }) => Promise<string> }
 }
 
 function install (bridge: ReturnType<typeof fakeBridge>): OrivonBrowserReads {
@@ -44,5 +44,23 @@ describe('installOrivon -- integrations.installed', () => {
     const bridge = fakeBridge(fakeSocketBridgeResult())
     bridge.integrationsInstalled = async () => { throw refusal('denied') }
     await expect(install(bridge).integrations.installed()).rejects.toMatchObject({ code: 'denied' })
+  })
+})
+
+describe('installOrivon -- integrations.install', () => {
+  const REQUEST = { address: 'ipfs://bafy', sha256: `sha256:${'ab'.repeat(32)}`, package: 'com.example.tools' }
+
+  it('hands the request to bridge.integrationsInstall and resolves the word it answers', async () => {
+    const seen: unknown[] = []
+    const bridge = fakeBridge(fakeSocketBridgeResult())
+    bridge.integrationsInstall = async (request) => { seen.push(request); return 'installed' }
+    expect(await install(bridge).integrations.install(REQUEST)).toBe('installed')
+    expect(seen).toEqual([REQUEST])
+  })
+
+  it('rejects with the broker\'s own code when the bridge does', async () => {
+    const bridge = fakeBridge(fakeSocketBridgeResult())
+    bridge.integrationsInstall = async () => { throw refusal('invalid') }
+    await expect(install(bridge).integrations.install(REQUEST)).rejects.toMatchObject({ code: 'invalid' })
   })
 })

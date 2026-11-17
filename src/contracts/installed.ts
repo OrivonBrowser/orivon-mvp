@@ -44,8 +44,42 @@ export interface InstalledPackage {
 }
 
 /**
- * `orivon.integrations`: what is installed in this browser. Needs the
- * `integrations.list` grant; ungranted, a call rejects `'denied'`.
+ * What a page asks `orivon.integrations.install` to add: one package, named by
+ * where its files are and by their hash, so the browser fetches exactly what
+ * the page was told and nothing else.
+ */
+export interface InstallRequest {
+  /**
+   * An immutable address of the package's files: `ipfs://<cid>` or
+   * `bzz://<reference>`. A name, a path, a query and a fragment are refused.
+   */
+  readonly address: string
+  /**
+   * The root hash of the package's files, as `sha256:` and 64 lower-case hex
+   * characters. The browser reads it back from what it fetched and refuses a
+   * package whose root is another.
+   */
+  readonly sha256: string
+  /**
+   * The package name the page expects (`com.example.tools`). When given, it
+   * must be the `id` of the manifest the browser fetched.
+   */
+  readonly package?: string
+}
+
+/**
+ * How an install ended: `installed` and `updated` are what the person chose
+ * in the browser's own sheet; `cancelled` is a Cancel or a closed sheet;
+ * `refused` is every other end, with no reason given, so the call cannot be
+ * used to probe the browser.
+ */
+export type InstallOutcome = 'installed' | 'updated' | 'cancelled' | 'refused'
+
+/**
+ * `orivon.integrations`: what is installed in this browser, and a way to ask
+ * for one more. `installed` needs the `integrations.list` grant; ungranted, a
+ * call rejects `'denied'`. `install` needs no grant: the person's answer in
+ * the browser's sheet is the consent.
  */
 export interface OrivonIntegrations {
   /**
@@ -58,4 +92,27 @@ export interface OrivonIntegrations {
    * Rejects `'denied'` with no live `integrations.list` grant.
    */
   installed(): Promise<readonly InstalledPackage[]>
+
+  /**
+   * Asks the person to add a package to this browser. The browser fetches
+   * `request.address`, checks it against `request.sha256` and `request.package`,
+   * and shows its own sheet: what the package is, who asked and what it can
+   * do. Nothing is added until the person presses Add.
+   *
+   * A USER ACTIVATION IS REQUIRED, as the web's own pickers require one: a
+   * click or key press in the calling page a moment before, which the call
+   * spends. Called without one, or a second time from the same press, it
+   * resolves `'refused'` and shows nothing.
+   *
+   * It resolves `'refused'` and shows nothing as well when: the page is not
+   * a secure one, the window is private, another sheet is open in the tab, the
+   * address is not an immutable one, the hash or the name does not match what
+   * was fetched, the package name belongs to a package another page added, a
+   * name starting `orivon.` is asked for, or the page's earlier sheets were
+   * dismissed three times (it is then refused until the browser restarts).
+   * `'updated'` is the answer when the same page had added the package
+   * before and the person pressed Update; the version the sheet replaces goes,
+   * with what the person set for it.
+   */
+  install(request: InstallRequest): Promise<InstallOutcome>
 }

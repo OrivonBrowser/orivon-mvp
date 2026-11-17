@@ -146,7 +146,8 @@ async function dispatch (
     case 'trust.mark':
       return await dispatchTrust(broker, origin, method, payload, requestGrantCtx)
     case 'integrations.installed':
-      return await dispatchIntegrations(broker, origin, method, requestGrantCtx)
+    case 'integrations.install':
+      return await dispatchIntegrations(broker, origin, method, payload, requestGrantCtx, event, abandoned, windowForSender)
     case 'use.request':
     case 'use.call':
     case 'use.stream':

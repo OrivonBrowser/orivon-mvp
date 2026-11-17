@@ -27,7 +27,7 @@ export type ControlMethod =
   | 'web.openContext' | 'web.evaluate' | 'web.close' | 'web.awaitClose' | 'web.setEmbedScript'
   | 'secrets.available' | 'secrets.encrypt' | 'secrets.decrypt'
   | 'trust.websiteScore' | 'trust.mark'
-  | 'integrations.installed'
+  | 'integrations.installed' | 'integrations.install'
   | 'use.request' | 'use.call' | 'use.stream' | 'use.next' | 'use.cancel'
   | 'pay.request' | 'pay.status'
   | 'compat.ethereum' | 'compat.awaitEvent' | 'compat.bitcoin' | 'compat.nostr' | 'compat.webln'
@@ -53,7 +53,7 @@ export function isControlMethod (method: string): method is ControlMethod {
     method === 'web.setEmbedScript' ||
     method === 'secrets.available' || method === 'secrets.encrypt' || method === 'secrets.decrypt' ||
     method === 'trust.websiteScore' || method === 'trust.mark' ||
-    method === 'integrations.installed' ||
+    method === 'integrations.installed' || method === 'integrations.install' ||
     method === 'use.request' || method === 'use.call' || method === 'use.stream' || method === 'use.next' || method === 'use.cancel' ||
     method === 'pay.request' || method === 'pay.status' ||
     method === 'compat.ethereum' || method === 'compat.awaitEvent' || method === 'compat.bitcoin' || method === 'compat.nostr' || method === 'compat.webln'

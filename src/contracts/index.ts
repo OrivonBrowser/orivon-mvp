@@ -126,7 +126,7 @@ export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 
 export type { OrivonTrust, WebsiteScore } from './trust.js'
 
-export type { InstalledPackage, OrivonIntegrations } from './installed.js'
+export type { InstallOutcome, InstallRequest, InstalledPackage, OrivonIntegrations } from './installed.js'
 
 export type {
   OrivonMarkAttributes,

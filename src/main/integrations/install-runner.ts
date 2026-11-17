@@ -29,6 +29,8 @@ import type { FetchedBundle, IntegrationBundles, PinResult } from './integration
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
 import { identityOfDeclared } from './integration-verdicts.js'
+import { askPage, pageHashRefusal, pagePackageRefusal, replaceHeld } from './page-install.js'
+import type { PageInstall } from './page-install.js'
 import { checkAll } from './item-run-checks.js'
 import type { Checked, CheckPin } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
@@ -54,7 +56,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly integrations: IntegrationsService
   readonly bundles: IntegrationBundles
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
-  readonly icons?: Pick<InstalledIcons, 'fromFetched'>
+  readonly icons?: Pick<InstalledIcons, 'fromFetched'> & Partial<Pick<InstalledIcons, 'pictureFromFetched'>>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
   readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
   readonly provider: ProviderCheckDeps
@@ -76,6 +78,8 @@ export interface InstallRunDeps extends InstallPlanDeps {
   readonly nodes?: NodeHosting | undefined
   /** The integration level of a node, by the identity the Web3 Score providers will file its row under once it is added; absent, the question says "Not rated". Never asked for an integration that is not a node. */
   readonly connectionOf?: ((identity: IntegrationIdentity) => Promise<ConnectionRating | 'not rated'>) | undefined
+  /** Removes what `origin` holds, for an install that takes the place of that version of its package (`PlanPackage.replaces`); true when it is all gone. Absent, such an install is refused. */
+  readonly replace?: (origin: string) => Promise<boolean>
   /** Asks in the calling tab's panel (`askCaller`). */
   readonly ask: (caller: DialogCaller | undefined, spec: QuestionSpec, signal?: AbortSignal) => Promise<QuestionResult>
   /** Reads who publishes the offering site, to record as the baseline every later check is compared with. Without it none is recorded. */
@@ -93,6 +97,8 @@ export interface InstallRunRequest extends InstallPlanRequest {
   readonly caller?: DialogCaller | undefined
   /** Withdraws the question and the download when the page that asked is gone. */
   readonly signal?: AbortSignal | undefined
+  /** A page asked for this install: the files are held to the hash it named and the page's own sheet asks. */
+  readonly page?: PageInstall | undefined
 }
 
 export type InstallRunResult =
@@ -128,9 +134,14 @@ type Fetched = { readonly bundle: FetchedBundle | undefined } | { readonly refus
 
 /** The site's files, when an item needs them: fetched and verified against the root the plan read, into staging. */
 async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], request: InstallRunRequest): Promise<Fetched> {
-  if (!items.some((item) => item.files.length > 0)) return { bundle: undefined }
+  if (request.page === undefined && !items.some((item) => item.files.length > 0)) return { bundle: undefined }
   const result = await deps.bundles.stage(plan.read, request.hintedUrl, request.signal)
   if (!result.ok) return { refusal: bundleUnavailable(plan.origin, result.reason) }
+  const hash = request.page === undefined ? undefined : pageHashRefusal(result.tree.root, request.page)
+  if (hash !== undefined) {
+    await result.discard()
+    return { refusal: hash }
+  }
   const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
   const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)
   // A library is kept by its hash among the shared copies and pins no files of the site, so a record that runs from the files pinned now is not moved by it.
@@ -335,6 +346,8 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
     noteRefusedAdds(blocked.map((refusal) => refusal.code))
     return { result: refused(...blocked), items: [], updated: [] }
   }
+  const wrong = request.page === undefined ? undefined : pagePackageRefusal(plan, request.page)
+  if (wrong !== undefined) return { result: refused(wrong), items: [], updated: [] }
   const carried = plan.items.filter(isCarried)
   if (carried.length === 0) return await installPlanned(deps, request, plan)
   // An extension is added by the extension subsystem, which keeps no name of its own, so the site's package is kept first. It is put back
@@ -395,7 +408,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
     if ('refusal' in checked) return done(refused(checked.refusal))
     const connections = await connectionsOf(deps, bundle?.tree.root, items)
     const beside = usesBesideStandards(deps.standards, items, checked.modules)
-    const asked = beside.items.filter((item) => !item.asksNothing)
+    // A page's sheet lists every integration of the package, whether or not it asks anything.
+    const asked = request.page === undefined ? beside.items.filter((item) => !item.asksNothing) : beside.items
     // Only a question about one integration shows an icon: with several there is no one name for it to stand beside.
     const icon = asked.length === 1 && bundle !== undefined && asked[0] !== undefined ? await deps.icons?.fromFetched(bundle, asked[0].declaration, deps.integrations.entries()) : undefined
     const shown: PromptItem[] = asked.map((item) => ({
@@ -416,12 +430,17 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       return done(refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name)))
     }
     // What asks nothing is added with the rest, or alone with no question at all.
-    const answer: PromptAnswer = shown.length === 0 ? { accepted: true, items: [] } : await askAbout(deps, request, plan, shown)
+    const answer: PromptAnswer = request.page !== undefined ? await askPage(deps, request.page, plan, shown, bundle) : shown.length === 0 ? { accepted: true, items: [] } : await askAbout(deps, request, plan, shown)
     if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
     handedOver = items.some((item) => item.declaration.type !== 'library')
     try {
       const publisher = deps.publisher === undefined ? undefined : await deps.publisher(plan.origin, request.signal)
+      // Only now that everything is checked and the person said yes: the version this one takes the place of goes, and it is not put back.
+      if (!await replaceHeld(deps, plan)) {
+        handedOver = false
+        return done(refused(notSaved()))
+      }
       const result = await write(deps, { plan, items: beside.items, answers: new Map(answer.items.map((given) => [given.id, given])), bundle, pin, checked, publisher }, undo)
       if (result.outcome !== 'installed') await takeBack(undo)
       // Whoever adds an agent has chosen to have one: the question said so, and its Add turns them on.
