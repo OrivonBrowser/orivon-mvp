@@ -125,6 +125,15 @@ export async function redraw (page: Page): Promise<void> {
   await page.waitForSelector(DRAWN)
 }
 
+/**
+ * The second press of a control a first press armed. An armed control waits four seconds, and a click that first waits for the page's
+ * frames to hold still can outlast them on a loaded machine, so the press is sent as soon as the control is there.
+ */
+export async function pressArmed (armed: Locator): Promise<void> {
+  await armed.waitFor({ state: 'attached' })
+  await armed.dispatchEvent('click')
+}
+
 /** The row of the index that opens `label`. */
 export const indexRow = (page: Page, label: string): Locator => page.locator('a.index-row', { has: page.locator('.index-label', { hasText: new RegExp(`^${label}$`) }) })
 

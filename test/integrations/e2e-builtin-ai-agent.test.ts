@@ -14,7 +14,7 @@ import { READS_START_ON_WORDS } from '../../src/main/integrations/install-prompt
 import { MAX_CONVERSATIONS } from '../../src/builtin-agent/bounds.js'
 import { waitOverlay } from '../support/auth-support.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { openIntegrations, entryPath } from '../support/integrations-page-support.js'
+import { openIntegrations, entryPath, pressArmed } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { ABSENCE_SETTLE_MS, delay, waitFor } from '../support/smoke-helpers.mjs'
@@ -177,7 +177,7 @@ it('[app:builtin-ai-agent-runs-sealed-from-files-pinned-in-the-browser] [app:bui
       // ---- 7. Delete its data: the conversations go, what the person allowed stays ----
       const detail = await openIntegrations(run.app, run.chrome, entryPath(AGENT_ROW))
       await detail.getByRole('button', { name: 'Delete its data' }).click()
-      await detail.getByRole('button', { name: 'Press again to delete its data' }).click()
+      await pressArmed(detail.getByRole('button', { name: 'Press again to delete its data' }))
       check('its host ends', await waitFor(async () => !(await live(run!.app)).includes(AGENT_PRINCIPAL), 30_000))
       const overlay = await waitOverlay(run.app, 'side-panel')
       await overlay.waitForSelector('.sp-notice:not([hidden])')

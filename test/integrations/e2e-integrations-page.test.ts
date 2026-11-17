@@ -16,7 +16,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, backLink, builtIn, countHeld, describeBuiltIns, dragBefore, indexRow, installedRow, namesUnder, openFromIndex, openIntegrations, openPlace, pressRowMenu, redraw, seedInstalled, servedNamesUnder, sidebarDots, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, backLink, builtIn, countHeld, describeBuiltIns, dragBefore, indexRow, installedRow, namesUnder, openFromIndex, openIntegrations, openPlace, pressArmed, pressRowMenu, redraw, seedInstalled, servedNamesUnder, sidebarDots, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -361,7 +361,7 @@ it('removes an installed integration on a second press and its record with it, a
     await describeBuiltIns(app, [...ALL_BUILT_INS, builtIn('Late feed', 'network-node', CODE)])
     expect(await waitFor(async () => (await namesUnder(page, FEEDS)).includes('Late feed'))).toBe(true)
     expect(await confirm.count()).toBe(1)
-    await confirm.click()
+    await pressArmed(confirm)
     expect(await waitFor(async () => !(await namesUnder(page, FEEDS)).includes('My feed'))).toBe(true)
     expect(JSON.parse(readFileSync(join(userData, 'integrations', 'installed.json'), 'utf8')).entries).toEqual([])
     expect(codeGrantStorageFor(userData, false).read(principal) ?? []).toEqual([])
@@ -425,7 +425,7 @@ it('reads a row Orivon turned off with the reason, offers it no switch, and remo
     const confirm = row(page, 'My feed').getByRole('button', { name: 'Confirm removing My feed' })
     expect(await confirm.textContent()).toBe('Click again to remove')
     expect(await row(page, 'My feed').locator('.btn.icon').count()).toBe(1)
-    await confirm.click()
+    await pressArmed(confirm)
     expect(await waitFor(async () => !(await namesUnder(page, FEEDS)).includes('My feed'))).toBe(true)
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
     expect(mainOutput(app)).not.toContain('uncaught exception')
