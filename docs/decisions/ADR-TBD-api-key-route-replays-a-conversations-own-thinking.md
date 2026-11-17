@@ -76,6 +76,8 @@ ids here.
 
 - The main process holds model output between calls: up to 16 MiB of it, for at most an hour after a conversation's last
   use, in memory. A bug report states no content of it.
+- A caller is the principal the router names for the call. An integration that asks the model for several sites is one caller and keeps their
+  conversations apart by the ids it writes, as it already does for the key a service is given.
 - The request of a step now depends on the steps before it: a turn that was lost (a restart, a bound, an hour) is sent as
   history, and the model's thinking for that step is not available to the next.
 - The request carries a beta header the library names and the service documents; a service that stops accepting it makes

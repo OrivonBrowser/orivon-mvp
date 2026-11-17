@@ -2,7 +2,8 @@
 // name, as e2e-model-providers-kinds does. A Claude model the library's catalogue marks as thinking adaptively is asked to think with its summary shown,
 // and the summary the fixture streams reaches the integration that asked as `reasoning` items before the text; a model the catalogue does not mark is
 // asked as before, with no thinking in the request and no reasoning in the answer. In a conversation with an id, the signed thinking of a step is given
-// back to the model that wrote it at the next step, and to no other caller, model or conversation; the integration never sees the signature.
+// back to the model that wrote it at the next step, and to no other model or conversation; the integration never sees the signature. (A second caller that writes the
+// same id is proven apart in the unit specs: every site this spec opens reaches the model through the one asker integration, which is the caller the router names.)
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-thinking.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -31,7 +32,6 @@ let dir: string
 let server: ModelServer
 let run: ModelRun
 let asker: Awaited<ReturnType<ModelRun['consumer']>>
-let other: Awaited<ReturnType<ModelRun['consumer']>>
 
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-model-thinking-e2e-'))
@@ -42,7 +42,6 @@ beforeAll(async () => {
     args: [`--host-resolver-rules=${[`MAP ${HOST} 127.0.0.1:${String(server.port)}`, 'MAP * ~NOTFOUND', 'EXCLUDE 127.0.0.1'].join(', ')}`, `--ignore-certificate-errors-spki-list=${certificate.spki}`]
   })
   asker = await run.consumer('model-asker')
-  other = await run.consumer('model-asker-other')
   const connection = await addConnection(run.app, { kind: 'anthropic', name: 'Fixture thinking' }, FIXTURE_KEY)
   expect(connection.models.map((model) => model.id)).toEqual([THINKS, PLAIN, UNBOUND])
   await placeFirst(run.app, connection.id)
@@ -103,7 +102,7 @@ const afterStep = (prompt: string, items: ReadonlyArray<Record<string, any>>): s
 ])
 const turns = (index: number): Array<Array<Record<string, any>>> => (JSON.parse(server.requests[index]?.body ?? '{}') as { messages: Array<{ role: string, content: Array<Record<string, any>> }> }).messages.filter((message) => message.role === 'assistant').map((message) => message.content)
 
-it('[app:model-provider-signed-thinking-of-a-step-is-given-back-to-the-model-that-wrote-it] In a conversation with an id, the thinking a Claude model signed in one step is given back to that model at the next step of the same integration, as its own turn with the summary and the signature in the order they were sent and with the service told that a block it can no longer bind is dropped, and the integration is never handed the signature; another integration that writes the same id and the same turn, a model whose thinking is not bound, and a turn the integration changed are all sent as history', async () => {
+it('[app:model-provider-signed-thinking-of-a-step-is-given-back-to-the-model-that-wrote-it] In a conversation with an id, the thinking a Claude model signed in one step is given back to that model at the next step of the same integration, as its own turn with the summary and the signature in the order they were sent and with the service told that a block it can no longer bind is dropped, and the integration is never handed the signature; a model whose thinking is not bound, and a turn the integration changed, are sent as history', async () => {
   server.requests.length = 0
   server.queue('thinking-tool')
   const first = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-a' })
@@ -132,10 +131,6 @@ it('[app:model-provider-signed-thinking-of-a-step-is-given-back-to-the-model-tha
   expect(turns(0)[0]?.map((block) => block.type), 'a turn the integration changed is history').toEqual(['text', 'tool_use'])
   expect(server.requests[0]?.body).not.toContain(SIGNATURE)
   expect(server.requests[0]?.headers['anthropic-beta'] ?? '').not.toContain('thinking-binding-controls')
-
-  server.requests.length = 0
-  await run.chat(other, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-a', input: afterStep('What time is it?', first.items) })
-  expect(server.requests[0]?.body, 'another integration that wrote the same id and the same turn gets nothing').not.toContain(SIGNATURE)
 
   server.requests.length = 0
   server.queue('thinking-tool')
