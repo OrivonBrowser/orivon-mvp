@@ -45,6 +45,8 @@ export interface LedgerEntry {
   readonly inputTokens: number
   readonly outputTokens: number
   readonly outcome: LedgerOutcome
+  /** How many turns of its own thinking the call gave back to the model (`thinking-store.ts`); absent when none. A number, never the thinking, so a failed call can be told from one that carried it. */
+  readonly thinkingGiven?: number
 }
 
 /** Where entries are kept between runs. Absent, they live as long as the process. */
@@ -110,7 +112,8 @@ export function sanitize (value: unknown): LedgerEntry | undefined {
   const destination = typeof raw.destination === 'string' ? destinationOf(raw.destination) : undefined
   if (typeof raw.at !== 'number' || !Number.isFinite(raw.at) || caller === undefined || provider === undefined || model === undefined || destination === undefined) return undefined
   if (typeof raw.outcome !== 'string' || !OUTCOMES.has(raw.outcome)) return undefined
-  return { at: raw.at, caller, provider, model, destination, inputTokens: count(raw.inputTokens), outputTokens: count(raw.outputTokens), outcome: raw.outcome as LedgerOutcome }
+  const thinkingGiven = count(raw.thinkingGiven)
+  return { at: raw.at, caller, provider, model, destination, inputTokens: count(raw.inputTokens), outputTokens: count(raw.outputTokens), outcome: raw.outcome as LedgerOutcome, ...(thinkingGiven > 0 ? { thinkingGiven } : {}) }
 }
 
 /** The calls that began at `since` or later, by the connection that answered. */

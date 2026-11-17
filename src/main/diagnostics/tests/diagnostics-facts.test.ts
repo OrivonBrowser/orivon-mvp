@@ -262,6 +262,15 @@ describe('buildDiagnostics', () => {
     expect(JSON.stringify(stated)).not.toMatch(/bisq\.eth|gpt-5/)
   })
 
+  it('states how many turns of thinking calls gave back by how each ended, and what is kept, as counts, and copies nothing else of it', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 2, state: 'connected', reason: '', calls: 3, outcomes: { end: 1, server: 2 }, inputTokens: 120, outputTokens: 40, thinking: { given: { end: { calls: 1, turns: 0 }, server: { calls: 2, turns: 14 } }, held: { conversations: 1, turns: 7, bytes: 4096 } } }
+    const wider = { ...reading, thinking: { given: { end: { calls: 1, turns: 0, text: 'what it weighed' }, server: { calls: 2, turns: 14, signature: 'sig' } }, held: { conversations: 1, turns: 7, bytes: 4096, hashes: ['h'], keys: ['k'] }, signatures: ['sig'] } }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'thinking'])
+    expect(JSON.stringify(stated)).not.toMatch(/weighed|sig|hashes|keys/)
+  })
+
   it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
     const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, position: 2, on: false, keys: 'this-run' }
     const wider = { ...reading, id: 'conn-1', name: 'My plan', order: 4 }

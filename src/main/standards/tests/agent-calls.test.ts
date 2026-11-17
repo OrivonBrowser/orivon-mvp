@@ -18,6 +18,12 @@ describe('the model calls of the AI agents, from the call record', () => {
     ])
   })
 
+  it('adds the turns of thinking the calls gave back by how each ended, and nothing for a group whose calls gave none', () => {
+    const calls = agentModelCalls([entry({ thinkingGiven: 4 }), entry({ thinkingGiven: 2 }), entry({ outcome: 'timeout', thinkingGiven: 6 }), entry({ outcome: 'timeout' }), entry({ provider: 'model-ba5eba11ba5e', model: 'llama3:8b' })], new Set([AGENT]), kindOf)
+    expect(calls[0]).toMatchObject({ provider: 'openai', calls: 4, outcomes: { end: 2, timeout: 2 }, thinkingTurns: { end: 6, timeout: 6 } })
+    expect(calls[1]).not.toHaveProperty('thinkingTurns')
+  })
+
   it('counts the calls of every agent it is given and none of a site, an extension or the browser', () => {
     const calls = agentModelCalls([entry(), entry({ caller: OTHER_AGENT }), entry({ caller: 'https://bisq.eth' }), entry({ caller: 'internal:browser' }), entry({ caller: 'unknown' })], new Set([AGENT, OTHER_AGENT]), kindOf)
     expect(calls.map((each) => each.calls)).toEqual([2])

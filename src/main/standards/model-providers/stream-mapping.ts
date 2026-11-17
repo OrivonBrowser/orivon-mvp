@@ -18,10 +18,24 @@ export interface PiUsage {
   readonly reasoning?: number | undefined
 }
 
+/** One block of the library's finished message: only the fields `replay-turns.ts` reads are named. */
+export interface PiBlock {
+  readonly type: string
+  readonly text?: string
+  readonly thinking?: string
+  readonly thinkingSignature?: string
+  readonly redacted?: boolean
+  readonly id?: string
+  readonly name?: string
+  readonly arguments?: unknown
+}
+
 export interface PiMessage {
   readonly stopReason: string
   readonly errorMessage?: string | undefined
   readonly usage: PiUsage
+  /** The blocks of a finished message in order, thinking among them. `mapPiEvents` never reads them: they are not an item of the code, and they carry a signature. */
+  readonly content?: readonly PiBlock[]
 }
 
 export interface PiToolCall {
