@@ -2,7 +2,7 @@
 // the middle, and a search box that finds any row. Every address is a place in
 // it (`orivon://settings/search`), so the address bar always says where the
 // person is and a link goes straight to a section.
-import { gearIcon } from '../shared/icons.js'
+import { gearIcon, searchGlassIcon } from '../shared/icons.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import { onArmEnded } from '../shared/armed.js'
 import { BodyHost, pageTitle } from './body-host.js'
@@ -255,7 +255,7 @@ async function start (): Promise<void> {
     h('div', { className: 'layout' },
       h('nav', { className: 'sidebar' },
         h('div', { className: 'sidebar-head' }, gearIcon(), h('h1', { textContent: 'Settings' })),
-        search,
+        h('label', { className: 'sfield' }, searchGlassIcon(), search),
         h('div', { className: 'nav-scroll' }, nav)),
       content))
   render()

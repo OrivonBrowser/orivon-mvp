@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 
-// The index's colours are tokens in play.css, in both themes. Every pair of text and background the stylesheet puts together is held to 4.5:1 (3:1 for a glyph), so
-// a token changed later cannot make a word unreadable in one theme and go unnoticed.
+// The colours of the index and of Settings' sidebar are tokens in shared/play-tokens.css, in both themes. Every pair of text and background the stylesheets put together is
+// held to 4.5:1 (3:1 for a glyph), so a token changed later cannot make a word unreadable in one theme and go unnoticed.
 const PLAY = readFileSync(new URL('../play.css', import.meta.url), 'utf8')
+const SIDEBAR = readFileSync(new URL('../../settings/sidebar.css', import.meta.url), 'utf8')
+const TOKENS = readFileSync(new URL('../../shared/play-tokens.css', import.meta.url), 'utf8')
 const SHELL = readFileSync(new URL('../../shared/tokens.css', import.meta.url), 'utf8')
 
 /** The custom properties a block declares. */
@@ -23,9 +25,10 @@ function blockOf (css: string, opener: string): string {
   throw new Error(`${opener} is not closed`)
 }
 
-const light = { ...declared(blockOf(SHELL, ':root {')), ...declared(blockOf(PLAY, '.integrations-body {')) }
+const SCOPE = '.integrations-body, .sidebar {'
+const light = { ...declared(blockOf(SHELL, ':root {')), ...declared(blockOf(TOKENS, SCOPE)) }
 const darkOf = (css: string, selector: string): Record<string, string> => declared(blockOf(blockOf(css, '@media (prefers-color-scheme: dark)'), selector))
-const dark = { ...light, ...darkOf(SHELL, ':root {'), ...darkOf(PLAY, '.integrations-body {') }
+const dark = { ...light, ...darkOf(SHELL, ':root {'), ...darkOf(TOKENS, SCOPE) }
 
 const rgb = (hex: string): [number, number, number] => {
   const text = hex.replace('#', '')
@@ -42,13 +45,13 @@ const ratio = (a: [number, number, number], b: [number, number, number]): number
 const over = (top: [number, number, number], alpha: number, under: [number, number, number]): [number, number, number] =>
   top.map((value, at) => Math.round(value * alpha + (under[at] as number) * (1 - alpha))) as [number, number, number]
 
-describe.each([['light', light], ['dark', dark]] as const)('the colours of the index in the %s theme', (_name, theme) => {
+describe.each([['light', light], ['dark', dark]] as const)('the colours of the index and of the sidebar in the %s theme', (_name, theme) => {
   const token = (name: string): [number, number, number] => {
     const value = theme[name]
     if (value === undefined || !/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`${name} is not a six-digit colour: ${String(value)}`)
     return rgb(value)
   }
-  const surfaces = ['--pwo-panel', '--pwo-raised', '--pwo-well']
+  const surfaces = ['--pwo-panel', '--pwo-raised', '--pwo-well', '--pwo-side']
   const page = ['--wbg', '--wbg-2']
 
   it.each(surfaces)('reads text, dim text and the accent on %s', (surface) => {
@@ -71,6 +74,24 @@ describe.each([['light', light], ['dark', dark]] as const)('the colours of the i
   it('shows the accent glyph of a tile on its well, and the edge of a card against the page, at 3:1', () => {
     expect(ratio(token('--pwo-acc'), token('--pwo-well'))).toBeGreaterThanOrEqual(3)
     for (const background of page) expect(ratio(token('--pwo-acc'), token(background)), background).toBeGreaterThanOrEqual(3)
+  })
+
+  it('shows the amber dot of a section that needs attention on the sidebar and on the open section, at 3:1', () => {
+    for (const surface of ['--pwo-side', '--pwo-raised']) expect(ratio(token('--pwo-amber'), token(surface)), surface).toBeGreaterThanOrEqual(3)
+  })
+})
+
+describe('where the tokens are declared', () => {
+  it('has one copy: the stylesheets that use them import the file and declare none of their own', () => {
+    for (const sheet of [PLAY, SIDEBAR]) {
+      expect(sheet).toContain("@import '../shared/play-tokens.css';")
+      expect(sheet).not.toMatch(/--pwo-[\w-]+\s*:/)
+    }
+  })
+
+  it('carries the face the sidebar\'s group headings and the index\'s titles read', () => {
+    for (const weight of ['500', '600', '700']) expect(TOKENS).toContain(`barlow-semi-condensed-latin-${weight}-normal.woff2`)
+    expect(SIDEBAR).toContain('font-family: var(--pwo-cond)')
   })
 })
 
