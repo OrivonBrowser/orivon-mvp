@@ -37,8 +37,8 @@ export interface AccountRun {
 async function accountSites (): Promise<Record<string, Awaited<ReturnType<typeof withDeclaredTree>>>> {
   return {
     keys: await withDeclaredTree(testAccountSiteFiles()),
-    pair: await withDeclaredTree(testAccountSiteFiles({ others: [testNode()] })),
-    greedy: await withDeclaredTree(testAccountSiteFiles({ uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] }))
+    pair: await withDeclaredTree(testAccountSiteFiles({ appId: 'pair.fixture.example', others: [testNode()] })),
+    greedy: await withDeclaredTree(testAccountSiteFiles({ appId: 'greedy.fixture.example', uses: [{ code: 'BTC_NET_0_1_READONLY', why: 'To look at the chain.' }] }))
   }
 }
 
