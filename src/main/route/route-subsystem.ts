@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import { app, net, session, webContents } from 'electron'
 import type { Session } from 'electron'
 import { AppNotReady, beforeAppSessionServes } from '../../loader/electron/app-partitions.js'
-import { setReachIntegration, setReachRoute } from '../../loader/electron/reach-route.js'
+import { setReachFoundNames, setReachIntegration, setReachRoute } from '../../loader/electron/reach-route.js'
 import { embedPartitionFor } from '../embed/embed-guard.js'
 import { publishRoutes } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
@@ -31,7 +31,7 @@ import { prepareProfileSession, wakeProfileSession } from '../extensions/extensi
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
 import { createFoundDomainFence, foundRefusal } from './found-domain-fence.js'
-import { foundDomainReading } from './found-domain-reading.js'
+import { foundDomainReading, foundNameJudge } from './found-domain-reading.js'
 import { foundDomains } from './found-domains-subsystem.js'
 import { createNameFence } from './name-fence.js'
 import { createSignInHold } from './sign-in-hold.js'
@@ -422,6 +422,8 @@ export const routeSubsystem: Subsystem = {
     setSiteSessionEnsurer(siteSessions.ensure)
     setMadeSiteSessions(siteSessions.made)
     setReachRoute(routes.hub.routeFor)
+    // An app's reach looks a name up with Node's own resolver unless it is routed, so a name under a found domain is refused before any lookup there unless the route is the domain's carrier.
+    setReachFoundNames(foundNameJudge(routes))
     setReachIntegration({ through: (route, origin) => integrationFronts.reach.through(route, () => routes.hub.kindOf(origin), origin) })
     setRouteChallengeSource(routes.controller.challengeCredentials)
     setHostLoginCredentials(hostFrontCredentials({ nameFront: integrationFronts.nameFrontCredentials, bridge: integrationFronts.bridgeCredentials, sharedFront: routes.hub.credentialsForPort }))
