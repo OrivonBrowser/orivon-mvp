@@ -47,7 +47,8 @@ showed the card.
 be reached is the site's problem, and a button on every such sheet would fill the reports with them. `load-error-report.ts`
 offers it for a code the table has no words for (the sheet then says only that something went wrong), for a tunnel that
 did not carry the page, and for an address Orivon resolves itself (a scheme it handles, a Web3 name); a load cancelled for
-a found domain its tab's tunnel does not carry is a tunnel setting the sheet explains, so it offers none. The sheet notes the failure as it is shown,
+a found domain its tab's tunnel does not carry is a tunnel setting the sheet explains, so it offers none; nor does a load the tunnel's proxy answered for
+(the site refused the connection, or it could not be reached), which is the site's to answer for and not the tunnel's. The sheet notes the failure as it is shown,
 with the sheet's own words, and the page asks for the report with a fixed word: it never names the note.
 
 **A dead view is painted in the shell's own surface colour**, so a dark theme does not show Electron's white
