@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, MAX_STORED_BYTES, MAX_TASKS_KEPT, MAX_TITLE_CHARS, MAX_WORDED_STEPS, compactTask, conversationBytes, countTasks, hasRoom, isOpen, makeRoom, pruneToCaps, titleOf, withTask } from '../bounds.js'
+import { MAX_CONVERSATIONS, MAX_CONVERSATION_BYTES, MAX_STEP_THINKING_CHARS, MAX_STORED_BYTES, MAX_TASKS_KEPT, MAX_TITLE_CHARS, MAX_WORDED_STEPS, compactTask, conversationBytes, countTasks, hasRoom, isOpen, makeRoom, pruneToCaps, titleOf, withTask } from '../bounds.js'
 import type { StoredConversation, StoredStep, StoredTask, TaskState } from '../bounds.js'
 import { MAX_TASK_STEPS } from '../budget.js'
-import { worstStep, worstTask } from './records.js'
+import { worstStep, worstTask, worstThoughtfulTask } from './records.js'
 
 const conversation = (id: string, updatedAt: number, text = 'hello'): StoredConversation => ({ id, title: id, createdAt: updatedAt, updatedAt, messages: [{ role: 'user', text }] })
 
@@ -156,6 +156,64 @@ describe('the record of a long task', () => {
     expect(held.tasks).toHaveLength(1)
     expect(conversationBytes(held)).toBeLessThan(160 * 1024)
     expect(held.tasks?.[0]?.compacted).toBe(MAX_TASK_STEPS - MAX_WORDED_STEPS)
+  })
+})
+
+describe('the reasoning a record keeps', () => {
+  const thought = (thinking: string): StoredStep => ({ kind: 'model', text: '', tokens: 1, calls: [], thinking })
+  const thinkingOf = (step: StoredStep | undefined): string | undefined => step?.kind === 'model' ? step.thinking : undefined
+
+  it('counts toward the bytes of the conversation, in bytes and not in characters', () => {
+    const none = conversationBytes(withTask(conversation('a', 1), task('t', 'done', 0, [thought('')])))
+    expect(conversationBytes(withTask(conversation('a', 1), task('t', 'done', 0, [thought('abc')])))).toBe(none + 3)
+    expect(conversationBytes(withTask(conversation('a', 1), task('t', 'done', 0, [thought('é€')])))).toBe(none + 2 + 3)
+  })
+
+  it('is kept for the newest steps with their words, and dropped from every older one', () => {
+    const given = task('t', 'done', 0, Array.from({ length: MAX_WORDED_STEPS + 5 }, (_, n) => thought(`thinking ${String(n)}`)))
+    const kept = compactTask(given, MAX_WORDED_STEPS)
+    expect(kept.steps.slice(0, 5).map(thinkingOf)).toEqual(Array(5).fill(undefined))
+    expect(kept.steps.slice(5).map(thinkingOf)).toEqual(given.steps.slice(5).map(thinkingOf))
+    expect(compactTask(kept, MAX_WORDED_STEPS)).toBe(kept)
+    const none = compactTask(kept, 0)
+    expect(none.steps.every((step) => thinkingOf(step) === undefined)).toBe(true)
+  })
+
+  it('is dropped with the rest of the words from the tasks before the newest when a conversation is full', () => {
+    const held = [worstThoughtfulTask('t1', 1, 60), worstThoughtfulTask('t2', 2, 60), worstThoughtfulTask('t3', 3, 60)].reduce(withTask, conversation('a', 1))
+    expect(hasRoom(held)).toBe(false)
+    const made = makeRoom(held)
+    expect(hasRoom(made)).toBe(true)
+    expect(made.tasks?.[0]?.steps.some((step) => thinkingOf(step) !== undefined)).toBe(false)
+    expect(thinkingOf(made.tasks?.[2]?.steps.at(-1))).toBe('t'.repeat(MAX_STEP_THINKING_CHARS))
+  })
+
+  it('bounds a task of the most steps, each with the most reasoning, to about 190 KiB, where it would be about 640 KiB', () => {
+    const given = worstThoughtfulTask('t')
+    expect(conversationBytes({ ...conversation('a', 1), tasks: [given] })).toBeGreaterThan(600 * 1024)
+    const kept = withTask(conversation('a', 1), given)
+    expect(conversationBytes(kept)).toBeLessThan(200 * 1024)
+    expect(kept.tasks?.[0]?.steps.filter((step) => thinkingOf(step) !== undefined)).toHaveLength(MAX_WORDED_STEPS)
+    expect(thinkingOf(kept.tasks?.[0]?.steps.at(-1))).toHaveLength(MAX_STEP_THINKING_CHARS)
+  })
+
+  it('leaves room for a message after the most tasks of the most steps, each step at its largest with its reasoning', () => {
+    const held = Array.from({ length: MAX_TASKS_KEPT }, (_, index) => worstThoughtfulTask(`t${String(index)}`, index)).reduce(withTask, conversation('a', 1))
+    const made = makeRoom(held)
+    expect(hasRoom(made)).toBe(true)
+    expect(hasRoom({ ...made, messages: [...made.messages, { role: 'user', text: 'x'.repeat(8000) }] })).toBe(true)
+    expect(made.tasks?.at(-1)).toBe(held.tasks?.at(-1))
+  })
+
+  it('stays inside what all the conversations may keep: the oldest go first, the one just written never', () => {
+    const all = Array.from({ length: MAX_CONVERSATIONS }, (_, index) => withTask(conversation(`c${String(index)}`, index + 1), worstThoughtfulTask(`t${String(index)}`)))
+    const whole = all.reduce((sum, each) => sum + conversationBytes(each), 0)
+    expect(whole).toBeGreaterThan(MAX_STORED_BYTES)
+    const { drop } = pruneToCaps(all, 'c0')
+    expect(drop).not.toContain('c0')
+    const left = all.filter((each) => !drop.includes(each.id))
+    expect(left.reduce((sum, each) => sum + conversationBytes(each), 0)).toBeLessThanOrEqual(MAX_STORED_BYTES)
+    expect(drop[0]).toBe('c1')
   })
 })
 

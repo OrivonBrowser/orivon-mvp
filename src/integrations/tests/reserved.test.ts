@@ -3,7 +3,7 @@ import { parse } from 'tldts'
 import { BUILTIN_PROTOCOLS } from '../../protocols/builtin.js'
 import { ISO_3166_CODES } from '../../protocols/iso-3166-codes.js'
 import { SCHEME } from '../../protocols/protocol.js'
-import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES } from '../../protocols/reserved-names.js'
+import { IANA_PERMANENT_SCHEMES, NEVER_EXTERNAL_SCHEMES, OWN_GRAMMAR_SCHEMES, REGISTERED_BY_ORIVON_SCHEMES, RESERVED_SCHEMES, isFixedReservedScheme } from '../../protocols/reserved-names.js'
 import { RESERVED_NAMESPACES, isEngineFirstNamespace, isReservedCode, isReservedNamespace, isReservedScheme } from '../reserved.js'
 
 describe('the reserved namespaces', () => {
@@ -83,6 +83,15 @@ describe('the reserved schemes', () => {
 
   it.each(['orivon', 'orivons', 'orivon-app', 'orivonx'])('reserve %s, which starts with the name Orivon keeps for itself', (scheme) => {
     expect(isReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(['orvint', 'orvints', 'orvint-gui', 'orvintx', 'ORVINT'])('reserve %s, which is or starts with the scheme a page links into a package GUI by', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(true)
+    expect(isFixedReservedScheme(scheme)).toBe(true)
+  })
+
+  it.each(['orvin', 'orv', 'orint', 'xorvint'])('leave %s, which only resembles it, to an integration', (scheme) => {
+    expect(isReservedScheme(scheme)).toBe(false)
   })
 
   it.each(['chrome', 'chrome-extension', 'chrome-search', 'chrome-anything', 'devtools', 'view-source'])('reserve %s, a scheme of Chromium', (scheme) => {

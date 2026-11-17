@@ -9,6 +9,8 @@ import { INSTALLABLE_CRYPTO_CODES, LISTABLE_CODES } from '../../integrations/dep
 import { backToBuiltIn } from '../../integrations/registry-edit.js'
 import { isEngineFirstNamespace } from '../../integrations/reserved.js'
 import { onePerIntegration, servingRows } from '../../integrations/serving.js'
+import { NODE_KINDS } from '../../standards/module-format.js'
+import type { NodeKind } from '../../standards/module-format.js'
 import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
@@ -20,11 +22,13 @@ import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
 
-/** What the page needs of a standard module to head a group: its title, and the codes a node may answer under it. */
+/** What the page needs of a standard module to head a group: its title, the kind of node it defines, and the codes a node may answer under it. */
 export interface ModuleFacts {
   readonly code: string
   readonly title: string
   readonly kind: string
+  /** The kind of network node the module defines; a module that names none reads as `other`. */
+  readonly nodeKind?: NodeKind
   readonly profiles?: Readonly<Record<string, readonly string[]>>
   readonly browserOnly?: true
   readonly coreAnswered?: true
@@ -144,6 +148,8 @@ export interface PageGroup {
   readonly servedBy: readonly ServingRow[]
   readonly canGoBack: boolean
   readonly backWords: 'Back to built-in' | 'Ask each time'
+  /** The kind of node the group's code is, on every group of a network node and on no other: the page draws a heading where it changes. */
+  readonly nodeKind?: NodeKind
   /** Set on a group of name resolvers whose names the internet's DNS answers (`.com`, every other name): a move above the engine row needs the person's confirmation (`move`). */
   readonly engineFirst?: true
   /** What the group's heading is followed by, for a scheme whose links never reach an app. Absent for any other group. */
@@ -231,6 +237,24 @@ function moduleCodeOf (key: string): string | undefined {
   return formatStandardCode(rest)
 }
 
+/** The kind of node a code is: the one its module names, `other` when it names none or when no module of the browser is the code's (an installed code). */
+function nodeKindOf (key: string, modules: readonly ModuleFacts[]): NodeKind {
+  const code = moduleCodeOf(key)
+  return modules.find((module) => module.code === code)?.nodeKind ?? 'other'
+}
+
+/**
+ * `groups` with the groups of network nodes put under their kinds, in the order of `NODE_KINDS` and, inside a kind, in
+ * the order they had. Every other group keeps its place: a group of a network node takes the place of another one.
+ * The rows keep the order of the groups as they were: only the list of Nodes reads the groups' order.
+ */
+function underTheirKinds (groups: readonly PageGroup[]): PageGroup[] {
+  const rank = (group: PageGroup): number => NODE_KINDS.indexOf(group.nodeKind ?? 'other')
+  const sorted = groups.filter((group) => group.type === 'network-node').sort((a, b) => rank(a) - rank(b))
+  let next = 0
+  return groups.map((group) => group.type === 'network-node' ? sorted[next++] as PageGroup : group)
+}
+
 /** The heading over a group's rows. A type with one list has none. */
 export function headingFor (type: IntegrationType, key: string, modules: readonly ModuleFacts[]): string | null {
   switch (KEY_KIND_BY_TYPE[type]) {
@@ -284,6 +308,7 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in',
+    ...(type === 'network-node' ? { nodeKind: nodeKindOf(key, modules) } : {}),
     ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {}),
     ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {})
   }
@@ -340,5 +365,5 @@ export function pageList (
     }
   })
   const gaps = all.filter((entry) => entry.placeholder === true).map((entry): PageGap => ({ id: entry.id, key: entry.key, order: entry.order, ...(entry.icon === undefined ? {} : { icon: entry.icon }) }))
-  return { rows, groups, gaps }
+  return { rows, groups: underTheirKinds(groups), gaps }
 }

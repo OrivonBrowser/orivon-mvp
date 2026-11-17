@@ -16,10 +16,13 @@ import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { privacyNotice } from '../../scripts/privacy-notice-plugin.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
-import { INTERNAL_PAGES } from '../../src/main/pages/internal-pages.js'
+import { INTERNAL_PAGES, hostOf } from '../../src/main/pages/internal-pages.js'
 import type { InternalPageId } from '../../src/main/pages/internal-pages.js'
 
 const TEST_TIMEOUT_MS = 60_000
+
+/** Where a page is opened when its root shows nothing of its own: the package page shows a package only at `/GUI/<name>`. */
+const OPEN_AT: Partial<Record<InternalPageId, string>> = { 'package-gui': '/GUI/orivon.ipfs' }
 
 let devServer: ViteDevServer
 let devUrl: string
@@ -128,9 +131,11 @@ it('opens each of settings, history and profiles with real content, in dev mode,
   try {
     const pages = INTERNAL_PAGES.filter((id): id is Exclude<InternalPageId, 'private'> => id !== 'private')
     for (const page of pages) {
-      await openInternal(chrome, page)
-      expect(await waitFor(() => app.windows().some((w) => w.url().startsWith(`orivon://${page}`))), `${page} did not open`).toBe(true)
-      const opened = app.windows().find((w) => w.url().startsWith(`orivon://${page}`)) as Page
+      await openInternal(chrome, page, OPEN_AT[page])
+      // A page served under another place's name (the package page, under `integrations`) carries that host.
+      const address = `orivon://${hostOf(page)}`
+      expect(await waitFor(() => app.windows().some((w) => w.url().startsWith(address))), `${page} did not open`).toBe(true)
+      const opened = app.windows().find((w) => w.url().startsWith(address)) as Page
       expect(await rendersRealContent(opened), `${page} rendered no real content`).toBe(true)
     }
     // The HMR client's own connect attempt is async right after load; give

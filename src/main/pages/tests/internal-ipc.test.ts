@@ -18,6 +18,13 @@ describe('authorizeCall', () => {
     expect(authorizeCall(OK)).toBe('settings')
   })
 
+  it('names the package page for a call from its own address, and only from there', () => {
+    const gui = { ...OK, frameUrl: 'orivon://integrations/GUI/com.example.app', registeredAs: 'package-gui' as const }
+    expect(authorizeCall(gui)).toBe('package-gui')
+    for (const frameUrl of ['orivon://integrations/type/extension', 'orivon://integrations/', 'orivon://package-gui/GUI/com.example.app', 'orivon://settings/GUI/com.example.app']) expect(authorizeCall({ ...gui, frameUrl }), frameUrl).toBeNull()
+    expect(authorizeCall({ ...OK, frameUrl: 'orivon://integrations/GUI/com.example.app' })).toBeNull()
+  })
+
   it.each([
     ['a subframe', { ...OK, isTopFrame: false }],
     ['outside the internal session', { ...OK, inInternalSession: false }],

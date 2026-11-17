@@ -26,7 +26,10 @@ describe('placeFor', () => {
     ['/type/link-scheme', { view: 'type', type: 'link-scheme' }],
     ['/health', { view: 'health' }],
     ['/loading', { view: 'loading' }],
-    ['/models', { view: 'models' }]
+    ['/models', { view: 'models' }],
+    ['/packages', { view: 'packages' }],
+    ['/package/orivon.ipfs', { view: 'package', name: 'orivon.ipfs' }],
+    ['/package/com.example.fixture-shelf', { view: 'package', name: 'com.example.fixture-shelf' }]
   ])('reads %s', (path, place) => {
     expect(placeFor(`${IN}${path}`)).toEqual({ place, canonical: null })
   })
@@ -39,6 +42,38 @@ describe('placeFor', () => {
     const id = 'https://bisq.eth#my node/1'
     expect(placeFor(`${IN}/entry/${encodeURIComponent(id)}`)).toEqual({ place: { view: 'entry', id }, canonical: null })
     expect(placeFor(`${IN}/entry/builtin:ipfs-node`).place).toEqual({ view: 'entry', id: 'builtin:ipfs-node' })
+  })
+
+  it('reads the Info of a package by its name, and writes it back the same', () => {
+    expect(placeFor(`${IN}/package/org.example.app`).place).toEqual({ view: 'package', name: 'org.example.app' })
+    expect(pathFor({ view: 'package', name: 'org.example.app' })).toBe(`${IN}/package/org.example.app`)
+    expect(pathFor({ view: 'packages' })).toBe(`${IN}/packages`)
+  })
+
+  it('reads a name written with escapes as the name, and says the address that spells it plainly', () => {
+    expect(placeFor(`${IN}/package/orivon%2Eipfs`)).toEqual({ place: { view: 'package', name: 'orivon.ipfs' }, canonical: `${IN}/package/orivon.ipfs` })
+    expect(placeFor(`${IN}/package/%6Frivon.ipfs`).place).toEqual({ view: 'package', name: 'orivon.ipfs' })
+  })
+
+  it('corrects the address of the list of every package, and of a package, when more follows it', () => {
+    expect(placeFor(`${IN}/packages/`)).toEqual({ place: { view: 'packages' }, canonical: `${IN}/packages` })
+    expect(placeFor(`${IN}/packages/orivon.ipfs`)).toEqual({ place: { view: 'packages' }, canonical: `${IN}/packages` })
+    expect(placeFor(`${IN}/package/orivon.ipfs/more`)).toEqual({ place: { view: 'package', name: 'orivon.ipfs' }, canonical: `${IN}/package/orivon.ipfs` })
+  })
+
+  it.each([
+    ['/package'],
+    ['/package/'],
+    ['/package/Orivon.IPFS'],
+    ['/package/ipfs'],
+    ['/package/orivon..ipfs'],
+    ['/package/orivon.ipfs-'],
+    ['/package/orivon%2Fipfs'],
+    ['/package/%E0%A4%A'],
+    ['/package/..%2F..%2Fhealth'],
+    [`/package/${'a.'.repeat(200)}b`]
+  ])('sends %s, which names no package, to the index and says the address to show', (path) => {
+    expect(placeFor(`${IN}${path}`)).toEqual({ place: { view: 'index' }, canonical: IN })
   })
 
   it.each([
@@ -85,7 +120,7 @@ describe('placeFor', () => {
 
 describe('pathFor', () => {
   it('is the inverse of placeFor', () => {
-    for (const path of ['', '/type/dashboard', '/type/library', '/type/web3-score', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
+    for (const path of ['', '/type/dashboard', '/type/library', '/type/web3-score', '/type/extension', '/type/extension/shortcuts', '/health', '/loading', '/packages', '/package/orivon.ipfs', `/entry/${encodeURIComponent('https://a.example#b')}`]) {
       expect(pathFor(placeFor(`${IN}${path}`).place)).toBe(`${IN}${path}`)
     }
     const url = new URL(`${IN}/type/extension/details?id=a%20b%26c`, 'orivon://settings')
@@ -98,5 +133,7 @@ describe('pathFor', () => {
     expect(restFor({ view: 'type', type: 'network-node' })).toBe('/type/network-node')
     expect(restFor({ view: 'type', type: 'extension', extension: { view: 'details', id: 'a b' } })).toBe('/type/extension/details?id=a%20b')
     expect(restFor({ view: 'health' })).toBe('/health')
+    expect(restFor({ view: 'packages' })).toBe('/packages')
+    expect(restFor({ view: 'package', name: 'orivon.ipfs' })).toBe('/package/orivon.ipfs')
   })
 })

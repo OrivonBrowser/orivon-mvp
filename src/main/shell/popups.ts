@@ -7,6 +7,7 @@ import { WebContentsView } from 'electron'
 import type { HandlerDetails, LoadURLOptions, WebContents, WebPreferences, WindowOpenHandlerResponse } from 'electron'
 import { localFileKey, originFromUrl } from '../../broker/policy/origin.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+import { isOrvintLink } from '../../protocols/links/orvint.js'
 import { sanitizeDirectUrl } from '../browsing/omnibox.js'
 import { readableScheme } from '../sessions/external-links.js'
 import type { Leave } from '../route/leave-decision.js'
@@ -123,6 +124,8 @@ export interface PopupHost {
   popupBlocked?: (details: HandlerDetails, opener: PopupOpener) => boolean
   /** Asks the person whether `url`, an address another program on the computer handles, may be handed to it: what a click on a link to it does. Absent in a test with no gate: such an open does nothing. */
   openExternal?: (url: string) => void
+  /** Takes an `orvint:` link the page opened (`../sessions/gui-links.ts`): the door decides, by the person's own press, whether the page of a package opens. Absent in a test with no door: such an open does nothing. */
+  openGuiLink?: (url: string) => void
   /** What opening `url` from a routed app's page asks the person, or undefined when nothing: the page is not a routed app's, or the address stays inside its sessions (route/leave-decision.ts). Absent in a test with no routes. */
   leaveFor?: (url: string, from: PopupOpener) => Leave | undefined
   /** Asks that question for the opener's tab and makes ready what the answer needs. Absent: such an open is cancelled. */
@@ -316,6 +319,11 @@ export function windowOpenHandler (
   const limiter = newWindowLimiter()
   return (details) => {
     if (host.atCapacity()) return { action: 'deny' }
+    // Ahead of the blocker, which would count the link as a pop-up and spend the press the door reads: the link opens no window of its own, whatever it says.
+    if (isOrvintLink(details.url)) {
+      host.openGuiLink?.(details.url)
+      return { action: 'deny' }
+    }
     const from = opener()
     const byPerson = host.personInput?.() === true
     if (host.popupBlocked?.(details, from) === true) return { action: 'deny' }

@@ -8,7 +8,7 @@ import { USE_LIMITS } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { SECTIONS, SHARE_GROUP } from './floors.js'
 import {
-  FUNCTION_EFFECTS, KEY_KINDS, MODULE_FORMAT, MODULE_KINDS, type StandardModule
+  FUNCTION_EFFECTS, KEY_KINDS, MODULE_FORMAT, MODULE_KINDS, NODE_KINDS, type StandardModule
 } from './module-format.js'
 import { checkTypeSpec, isUsableName, RESERVED_NAMES } from './type-spec.js'
 import { checkBehaviour, checkDecoder, type ArgCount } from './validate-decoder.js'
@@ -27,7 +27,7 @@ const MAX_FUNCTIONS = 64
 const MAX_ARGS = 8
 
 const TOP_REQUIRED = ['format', 'code', 'kind', 'title', 'waitWords', 'description', 'groups', 'functions', 'behaviour']
-const TOP_OPTIONAL = ['browserOnly', 'coreAnswered', 'keyedBy', 'profiles', 'decoder']
+const TOP_OPTIONAL = ['browserOnly', 'coreAnswered', 'keyedBy', 'profiles', 'decoder', 'nodeKind']
 
 /** Checks `input` (parsed JSON) as a module; every problem found is named, with its path. */
 export function validateModule (input: unknown): ModuleValidation {
@@ -44,6 +44,7 @@ export function validateModule (input: unknown): ModuleValidation {
   checkText(module.description, 'description', 400, errors)
   checkFlag(module.browserOnly, 'browserOnly', errors)
   checkFlag(module.coreAnswered, 'coreAnswered', errors)
+  checkNodeKind(module, errors)
 
   const groups = checkGroups(module.groups, errors)
   checkSharing(module, groups, errors)
@@ -57,6 +58,13 @@ export function validateModule (input: unknown): ModuleValidation {
   checkBehaviour(module.behaviour, argCounts, errors)
 
   return errors.length === 0 ? { ok: true, module: input as StandardModule } : { ok: false, errors }
+}
+
+/** `nodeKind` is one of `NODE_KINDS` and only a network node has one. */
+function checkNodeKind (module: Json, errors: string[]): void {
+  if (!Object.hasOwn(module, 'nodeKind')) return
+  if (!(NODE_KINDS as readonly unknown[]).includes(module.nodeKind)) errors.push(`nodeKind: must be one of ${NODE_KINDS.join(', ')}`)
+  else if (module.kind !== 'network-node') errors.push('nodeKind: only a module of kind "network-node" has a node kind')
 }
 
 function checkGroups (value: unknown, errors: string[]): Map<string, Json> {

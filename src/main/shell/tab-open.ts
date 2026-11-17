@@ -3,7 +3,7 @@
 // made. It builds through the factory and registers through the narrow host
 // TabManager gives it, so it holds no tab state itself.
 import type { LoadURLOptions, WebContents, WebContentsView } from 'electron'
-import { internalUrl } from '../pages/internal-pages.js'
+import { canonicalAddress, internalUrl } from '../pages/internal-pages.js'
 import type { InternalPageId } from '../pages/internal-pages.js'
 import { fileProtocolFuse, knownFileProtocolFuse } from '../local-files/file-fuse.js'
 import type { FileProtocolFuse } from '../local-files/file-fuse.js'
@@ -102,7 +102,9 @@ export class TabOpener {
    * (and takes it to `path` if it is elsewhere). Only the shell calls this: a
    * website's `window.open` reaches `createTab`, which refuses an `orivon:`
    * URL. Its view stays on its page (./pages/internal-tab.ts). */
-  openInternal (page: InternalPageId, path = '/'): void {
+  openInternal (requested: InternalPageId, requestedPath = '/'): void {
+    // A page asked for by a place a name stands for (a built-in package's page) opens as that place.
+    const { page, path } = canonicalAddress(requested, requestedPath)
     const url = internalUrl(page, path)
     for (const [id, record] of this.host.records()) {
       if (record.internalPage !== page) continue

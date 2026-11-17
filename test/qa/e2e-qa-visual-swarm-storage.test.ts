@@ -1,4 +1,4 @@
-// Visual QA of the Swarm storage section of Settings, in light and in dark, audited, compared with a machine-local pixel baseline and written to
+// Visual QA of the Swarm storage section of the Swarm package page, in light and in dark, audited, compared with a machine-local pixel baseline and written to
 // qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The states: the node's wallet while it is empty; a price asked of a
 // funded wallet; the browser's question before anything is paid, over the page; the minute in which the network learns of the new batch (the
 // countdown is left out of the comparison); and the batch ready to upload to. The node and the chain are stand-ins of the suite.
@@ -32,7 +32,7 @@ async function rectOf (app: ElectronApplication, settings: Page, selector: strin
   const view = await app.evaluate(({ BaseWindow }) => {
     const [win] = BaseWindow.getAllWindows()
     const views = (win?.contentView.children ?? []) as unknown as Array<{ getBounds: () => { x: number, y: number }, webContents?: { getURL: () => string } }>
-    return views.find((v) => (v.webContents?.getURL() ?? '').startsWith('orivon://settings'))?.getBounds() ?? { x: 0, y: 0 }
+    return views.find((v) => (v.webContents?.getURL() ?? '').startsWith('orivon://integrations/GUI/'))?.getBounds() ?? { x: 0, y: 0 }
   })
   const x = Math.floor(view.x + box.x)
   const y = Math.floor(view.y + box.y)
@@ -55,7 +55,7 @@ async function fund (fixtures: StorageFixtures, settings: Page): Promise<void> {
 }
 
 for (const scheme of SCHEMES) {
-  it(`Settings > Swarm storage shows the node's wallet empty, a price for a funded wallet, the question before anything is paid, and a price that does not add up refused (${scheme})`, async () => {
+  it(`The Swarm package page's Swarm storage section shows the node's wallet empty, a price for a funded wallet, the question before anything is paid, and a price that does not add up refused (${scheme})`, async () => {
     const fixtures = await startFixtures()
     const { app, chrome } = await launchStorageShell(fixtures, scheme)
     try {
@@ -67,8 +67,8 @@ for (const scheme of SCHEMES) {
         await rest(settings)
         check('the wallet reads empty', await waitFor(async () => (await settings.locator('.storage-balance').first().textContent()) === '0 xDAI for fees, and 0 xBZZ for storage'))
         await state(check, app, `swarm-storage-empty-wallet-${scheme}`, {
-          expected: 'orivon://settings/swarm-storage is open with the section "Swarm storage" and its intro sentence. Row "The node\'s wallet": its help (send xBZZ and about 0.02 xDAI to this address on Gnosis Chain), the address 0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a in a monospace field with a copy control, the line "0 xDAI for fees, and 0 xBZZ for storage", the line "The Swarm node is running." and a button "Check the balance". Row "Buy storage": a size select reading in full "A site with images, holds about 41.2 MB" (no letter cut off), a duration select reading "30 days", the buttons "Get a price" and "Buy" with Buy greyed. Row "Your storage" reads "No storage bought yet." and the row "How much can be uploaded" follows with its help.',
-          action: 'Opened orivon://settings/swarm-storage in a test build whose Swarm node and chain are stand-ins, with nothing in the wallet.'
+          expected: 'orivon://integrations/GUI/orivon.swarm is open, the page of the built-in Swarm package with its header, then the section "Swarm storage" and its intro sentence. Row "The node\'s wallet": its help (send xBZZ and about 0.02 xDAI to this address on Gnosis Chain), the address 0x19e7e376e7c213b7e7e7e46cc70a5dd086daff2a in a monospace field with a copy control, the line "0 xDAI for fees, and 0 xBZZ for storage", the line "The Swarm node is running." and a button "Check the balance". Row "Buy storage": a size select reading in full "A site with images, holds about 41.2 MB" (no letter cut off), a duration select reading "30 days", the buttons "Get a price" and "Buy" with Buy greyed. Row "Your storage" reads "No storage bought yet." and the row "How much can be uploaded" follows with its help.',
+          action: 'Opened orivon://integrations/GUI/orivon.swarm in a test build whose Swarm node and chain are stand-ins, with nothing in the wallet.'
         })
 
         await fund(fixtures, settings)
@@ -112,7 +112,7 @@ for (const scheme of SCHEMES) {
     }
   }, QA_TEST_TIMEOUT_MS)
 
-  it(`Settings > Swarm storage counts down the minute after a purchase and then lists the batch as ready (${scheme})`, async () => {
+  it(`The Swarm package page's Swarm storage section counts down the minute after a purchase and then lists the batch as ready (${scheme})`, async () => {
     const fixtures = await startFixtures()
     const { app, chrome } = await launchStorageShell(fixtures, scheme)
     try {

@@ -1,0 +1,70 @@
+// A built-in package is not core, and core reaches it through one file for each side: `main/index.ts` and `renderer/index.ts` of the package. This reads every file of
+// src/ that is not a package's own, and every file of a package, and fails on an import that names more than that door, in either direction of the rule: core going
+// into a package's inside, and a package going into another package. A test file may reach into a package, since it is there to exercise it.
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative, resolve, sep } from 'node:path'
+import { describe, expect, it } from 'vitest'
+
+// test:changed reads src/
+
+/** Reading every source file of src/ takes seconds on a machine under load. */
+const WALK_TIMEOUT_MS = 30_000
+const SRC = resolve(import.meta.dirname, '../..')
+const PACKAGES = join(SRC, 'packages')
+const IMPORT = /(?:^|[\s;{}(])(?:import|export)\s*(?:type\s+)?(?:[^'"`;]*?\s+from\s*)?(['"])(\.{1,2}\/[^'"\n]+)\1|\bimport\s*\(\s*(['"])(\.{1,2}\/[^'"\n]+)\3\s*\)/g
+
+function sourcesIn (dir: string): string[] {
+  return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const full = join(dir, entry.name)
+    if (entry.isDirectory()) return entry.name === 'tests' || entry.name === 'node_modules' ? [] : sourcesIn(full)
+    return /\.(?:ts|tsx|mts)$/.test(entry.name) && !entry.name.endsWith('.d.ts') ? [full] : []
+  })
+}
+
+/** The package a path is inside and the path inside it, or undefined for a path outside every package. */
+function insidePackage (path: string): { name: string, rest: string } | undefined {
+  const rel = relative(PACKAGES, path)
+  if (rel.startsWith('..') || rel === '') return undefined
+  const [name = '', ...rest] = rel.split(sep)
+  return { name, rest: rest.join('/') }
+}
+
+/** Every relative import of `file` that resolves into src/packages/, as the package, the path inside it, and the specifier as written. */
+function packageImports (file: string): Array<{ name: string, rest: string, specifier: string }> {
+  const text = readFileSync(file, 'utf8')
+  const found: Array<{ name: string, rest: string, specifier: string }> = []
+  for (const match of text.matchAll(IMPORT)) {
+    const specifier = match[2] ?? match[4] ?? ''
+    const target = insidePackage(resolve(file, '..', specifier))
+    if (target !== undefined) found.push({ ...target, specifier })
+  }
+  return found
+}
+
+const isDoor = (rest: string): boolean => /^(?:main|renderer)\/index\.js$/.test(rest)
+
+describe('the boundary of the built-in packages', () => {
+  const packages = readdirSync(PACKAGES, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name !== 'tests').map((entry) => entry.name)
+
+  it('has a README in every package, which says what the package is', () => {
+    expect(packages.length).toBeGreaterThan(0)
+    for (const name of packages) expect(statSync(join(PACKAGES, name, 'README.md')).isFile(), name).toBe(true)
+  })
+
+  it('is reached by core through the main and renderer entry of a package and through nothing else of it', () => {
+    const core = sourcesIn(SRC).filter((file) => insidePackage(file) === undefined)
+    const deep = core.flatMap((file) => packageImports(file).filter((each) => !isDoor(each.rest)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    expect(deep).toEqual([])
+  }, WALK_TIMEOUT_MS)
+
+  it('names, in core, no package that does not exist', () => {
+    const core = sourcesIn(SRC).filter((file) => insidePackage(file) === undefined)
+    const unknown = core.flatMap((file) => packageImports(file).filter((each) => !packages.includes(each.name)).map((each) => `${relative(SRC, file)} imports ${each.specifier}`))
+    expect(unknown).toEqual([])
+  }, WALK_TIMEOUT_MS)
+
+  it('keeps one package out of another: each depends on core and on itself', () => {
+    const crossing = packages.flatMap((name) => sourcesIn(join(PACKAGES, name)).flatMap((file) => packageImports(file).filter((each) => each.name !== name).map((each) => `${relative(SRC, file)} imports ${each.specifier}`)))
+    expect(crossing).toEqual([])
+  })
+})

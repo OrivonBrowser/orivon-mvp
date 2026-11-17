@@ -7,6 +7,7 @@ import type { IntegrationType } from '../contracts/index.js'
 import { CID_PATTERN } from '../broker/policy/pin.js'
 import { parseStandardCode, satisfiesCode } from '../broker/policy/standard-code.js'
 import { HIDDEN_CHARACTERS, LINE_BREAKS } from '../standards/decoders/hidden-characters.js'
+import { isPackageName } from './package-name.js'
 
 export const CATALOGUE_FORMAT = 'orivon-catalogue/1'
 export const MAX_FEED_ENTRIES = 2000
@@ -43,6 +44,11 @@ export interface CatalogueEntry {
   readonly name: string
   readonly summary: string
   readonly provides: CatalogueProvides
+  /**
+   * The name of the package the entry offers (`com.example.app`), so a package page that is not installed can list it. A claim of the catalogue: the
+   * name an install gives the package is the site's own manifest's, which may differ. Absent for an entry that names none.
+   */
+  readonly package?: string
 }
 
 export interface CatalogueFeed {
@@ -133,7 +139,9 @@ function entryOf (raw: unknown): CatalogueEntry | null {
   const name = cleanText(raw['name'], MAX_ENTRY_NAME, true)
   const summary = cleanText(raw['summary'], MAX_SUMMARY, false)
   if (address === null || name === null || summary === null) return null
-  return { address, name, summary, provides: providesOf(raw['provides']) }
+  // A package name the grammar refuses is read as no name: the rest of the entry stays.
+  const named = raw['package']
+  return { address, name, summary, provides: providesOf(raw['provides']), ...(typeof named === 'string' && isPackageName(named) ? { package: named } : {}) }
 }
 
 /**
@@ -181,6 +189,8 @@ export type CatalogueQuery =
   | { readonly recordType: string }
   | { readonly namespace: string }
   | { readonly type: IntegrationType }
+  /** The entries that offer the package of this name. */
+  | { readonly package: string }
 
 /** A catalogue as the matcher reads it: where it stands in the person's order, and the feed it was read from. */
 export interface Catalogue {
@@ -200,10 +210,12 @@ export interface CatalogueCandidate {
   readonly position: number
 }
 
-function answers (provides: CatalogueProvides, query: CatalogueQuery): boolean {
+function answers (entry: CatalogueEntry, query: CatalogueQuery): boolean {
+  const { provides } = entry
   if ('code' in query) return provides.codes.some((provided) => satisfiesCode(provided, query.code))
   if ('recordType' in query) return provides.recordTypes.includes(query.recordType)
   if ('namespace' in query) return provides.namespaces.includes(query.namespace)
+  if ('package' in query) return entry.package === query.package
   return provides.types.includes(query.type)
 }
 
@@ -217,7 +229,7 @@ export function matchCatalogues (catalogues: readonly Catalogue[], query: Catalo
   const seen = new Set<string>()
   catalogues.forEach((catalogue, catalogueIndex) => {
     catalogue.feed.entries.forEach((entry, position) => {
-      if (seen.has(entry.address) || !answers(entry.provides, query)) return
+      if (seen.has(entry.address) || !answers(entry, query)) return
       seen.add(entry.address)
       found.push({ entry, catalogue: { id: catalogue.id, name: catalogue.name }, catalogueIndex, position })
     })

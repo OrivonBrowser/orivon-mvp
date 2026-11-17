@@ -75,8 +75,6 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
       'Web3sites',
       'Integrations',
       'Web3',
-      'Swarm storage',
-      'Pinning service',
       'Performance',
       'Keyboard shortcuts',
       'Developer',
@@ -102,6 +100,12 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
     await page.locator('.nav-item', { hasText: 'Appearance' }).click()
     await page.locator('.link-btn', { hasText: 'Reset' }).click()
     expect(await waitFor(async () => await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource) === 'system')).toBe(true)
+
+    // Swarm storage and the pinning service are the pages of their packages: Settings does not list them, and its search finds their rows and opens the package page.
+    await page.fill('input[type=search]', 'pinning')
+    expect(await page.locator('.hit-section', { hasText: 'IPFS package' }).count()).toBeGreaterThan(0)
+    await page.locator('.hit', { hasText: 'IPFS package' }).first().click()
+    expect((await waitForTab(chrome, { address: 'orivon://integrations/GUI/orivon.ipfs' })).ok).toBe(true)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
     await closeElectron(app)

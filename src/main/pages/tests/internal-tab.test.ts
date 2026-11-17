@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import type { WebContentsView } from 'electron'
 import { guardInternalView } from '../internal-tab.js'
 
-function guarded (page: 'history' | 'settings') {
+function guarded (page: 'history' | 'settings' | 'package-gui') {
   let navigate: (event: { url: string, preventDefault: () => void }) => void = () => {}
   const loadURL = vi.fn(async () => {})
   const openTab = vi.fn()
@@ -33,6 +33,25 @@ describe('guardInternalView', () => {
     expect(tab.loadURL).toHaveBeenCalledWith('orivon://settings/integrations/type/extension/details?id=abc')
     expect(tab.go('orivon://integrations/health')).toBe(true)
     expect(tab.loadURL).toHaveBeenLastCalledWith('orivon://settings/integrations/health')
+  })
+
+  it('lets a package page go to another package\'s place, and no other integrations address', () => {
+    const tab = guarded('package-gui')
+    expect(tab.go('orivon://integrations/GUI/com.example.app')).toBe(false)
+    expect(tab.go('orivon://integrations/GUI/com.example.other')).toBe(false)
+    expect(tab.loadURL).not.toHaveBeenCalled()
+    expect(tab.go('orivon://integrations/health')).toBe(true)
+    expect(tab.loadURL).not.toHaveBeenCalled()
+    expect(tab.openTab).not.toHaveBeenCalled()
+  })
+
+  it('does not let a Settings tab show a package page, or a package page show a built-in package\'s own page', () => {
+    const settings = guarded('settings')
+    expect(settings.go('orivon://integrations/GUI/com.example.app')).toBe(true)
+    expect(settings.loadURL).not.toHaveBeenCalled()
+    const gui = guarded('package-gui')
+    expect(gui.go('orivon://integrations/GUI/orivon.wallet')).toBe(true)
+    expect(gui.loadURL).not.toHaveBeenCalled()
   })
 
   it('keeps another internal page out of the tab', () => {

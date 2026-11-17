@@ -29,6 +29,8 @@ import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
 import { typeWords } from './install-refusals.js'
 import { integrationNotes, integrationProblem } from './integration-problems.js'
 import { keptCommands } from './kept-commands.js'
+import { packageCommands } from './package-commands.js'
+import type { PackageFacts } from './package-commands.js'
 import type { KeptCommandDeps } from './kept-commands.js'
 import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
@@ -116,6 +118,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
   /** The per-provider switch "Use its block list". `set` answers whether the setting took it. Without it the rows have no switch. */
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
+  /** What the shelf of packages and a package's Info page read: the names the sites hold, the protocols the browser serves and the pictures. Without it they are unavailable. */
+  readonly packages?: PackageFacts
   /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
   readonly marks?: MarkFacts
 }
@@ -128,6 +132,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
   const kept = keptCommands(service, deps)
+  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }) })
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -478,7 +483,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return await kept.handle(request)
+          return await packaged.handle(request) ?? await kept.handle(request)
       }
     }
   }

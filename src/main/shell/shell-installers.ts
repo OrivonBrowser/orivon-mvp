@@ -17,6 +17,7 @@ import { installDisplayCapture } from '../display-capture/install-display-captur
 import { installDisplayUi } from '../display-capture/install-display-ui.js'
 import { installWidgets } from '../dashboard/install-widgets.js'
 import { installFocus } from '../focus/install-focus.js'
+import { installGuiLinks } from './install-gui-links.js'
 import { installIntegrationHostSealSeam } from '../integration-host/install-seal-seam.js'
 import { installLauncherMenu } from '../os/install-launcher-menu.js'
 import { installMarks } from '../marks/install-marks.js'
@@ -69,6 +70,7 @@ export const SHELL_INSTALLERS: readonly ShellInstaller[] = [
   installEthGatewayRedirect,
   installFocus,
   installFormWatch,
+  installGuiLinks,
   installIntegrationHostSealSeam,
   installLauncherMenu,
   installLoadErrors,

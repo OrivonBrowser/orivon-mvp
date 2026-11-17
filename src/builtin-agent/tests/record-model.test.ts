@@ -59,7 +59,7 @@ describe('the record of what the built-in agent did', () => {
 
   it('never holds a word the person or the model wrote: no message, step text, argument or answer of a tool outside the browser', () => {
     const shown = recordOf(conversation([task('t1', 'done', [
-      model([call('write_file', 'ok', 'wrote secret-file.txt with secret words')], 5, 'secret reasoning'),
+      { kind: 'model', text: 'secret reasoning', calls: [call('write_file', 'ok', 'wrote secret-file.txt with secret words')], tokens: 5, thinking: 'secret chain of thought' },
       { kind: 'steer', text: 'secret steer' },
       { kind: 'restore', text: 'secret checkpoint' }
     ])]))

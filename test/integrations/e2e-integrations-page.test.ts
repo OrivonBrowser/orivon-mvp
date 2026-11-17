@@ -62,20 +62,21 @@ it('lists the types with their counts in the index, and the built-ins of one und
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    expect(await indexLabels(page)).toEqual(['Network nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Protocols', 'AI agent', 'Models', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
+    expect(await indexLabels(page)).toEqual(['Nodes', 'Name resolution', 'Loading', 'Scores', 'Tunnel', 'Catalogue', 'Search', 'Dashboard', 'Link schemes', 'Protocols', 'AI agent', 'Models', 'Payments', 'Standards', 'Accounts', 'Crypto', 'Address lists', 'Extensions', 'Libraries', 'Health'])
     expect(await page.locator('.type-title').count()).toBe(0)
-    expect(await indexRow(page, 'Network nodes').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
+    expect(await indexRow(page, 'Nodes').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
     expect(await indexRow(page, 'Dashboard').locator('.index-count').textContent()).toBe(String(await countHeld(app, 'dashboard')))
     expect(await indexRow(page, 'Loading').locator('.index-count').count()).toBe(0)
     expect(await page.locator('ul.index-list').count()).toBe(2)
-    expect(await page.locator('ul.index-list').nth(1).locator('a.index-row').allTextContents()).toEqual(['Health'])
-    await openFromIndex(page, 'Network nodes')
+    // Health's tile says it needs the person in words beside the dot, so the row is named by its label.
+    expect(await page.locator('ul.index-list').nth(1).locator('a.index-row .index-label').allTextContents()).toEqual(['Health'])
+    await openFromIndex(page, 'Nodes')
     expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
-    expect(await page.locator('.nav-item').filter({ hasText: 'Network nodes' }).count()).toBe(0)
+    expect(await page.locator('.nav-item').filter({ hasText: 'Nodes' }).count()).toBe(0)
     expect(await page.locator('.integrations-head h2').textContent()).toBe('Integrations')
     expect(await page.locator('.integrations-head .intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
-    expect(await page.locator('.type-title').textContent()).toBe('Network nodes')
-    expect(await page.locator('.type-blurb').textContent()).toBe('Network nodes reach blockchains and storage networks for your sites. The first one that answers is used.')
+    expect(await page.locator('.type-title').textContent()).toBe('Nodes')
+    expect(await page.locator('.type-blurb').textContent()).toBe('Nodes reach blockchains, storage networks and price feeds for your sites. They are listed by what they do. The first one that answers is used.')
 
     expect(await namesUnder(page, FEEDS)).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed'])
     expect(await positions(page)).toEqual(['1', '2', '3'])
@@ -171,7 +172,7 @@ it('keeps a copy that serves a group in it when its switch turns it off, drawn a
     expect(await waitFor(async () => (await servedNamesUnder(page, profile)).join() === 'mempool.space (Bitcoin)')).toBe(true)
     await home.locator('.switch').click()
     expect(await waitFor(async () => (await copy.locator('.row-health').textContent()) === 'Off')).toBe(true)
-    await openPlace(page, 'Network nodes')
+    await openPlace(page, 'Nodes')
     expect(await waitFor(async () => (await servedNamesUnder(page, profile)).length === 0)).toBe(true)
     expect(await served.locator('.empty-key').count()).toBe(1)
     expect(mainOutput(app)).not.toContain('uncaught exception')
@@ -520,7 +521,7 @@ it('draws the mark a built-in names beside its name, on its row and on its own p
   }
 }, QA_TEST_TIMEOUT_MS)
 
-it('draws the uses line on the name resolver and on the Crypto rows as it does under Network nodes', async () => {
+it('draws the uses line on the name resolver and on the Crypto rows as it does under Nodes', async () => {
   const { app, chrome } = await launch()
   try {
     // The e2e build keeps the light client off, so Helios is on and answers nothing, and the line says so as the status of the row does. The resolver also uses the person's Ethereum Crypto and network code to change where a name points, when there are such.
@@ -624,7 +625,7 @@ it('goes from the index to a section and back with the keyboard alone, and the k
   const { app, chrome } = await launch()
   try {
     const page = await openIntegrations(app, chrome)
-    await indexRow(page, 'Network nodes').focus()
+    await indexRow(page, 'Nodes').focus()
     await page.keyboard.press('Tab')
     expect(await focusedLabel(page)).toBe('Name resolution')
     await page.keyboard.press('Tab')

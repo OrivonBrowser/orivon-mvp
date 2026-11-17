@@ -55,6 +55,16 @@ describe('snapshotOf', () => {
     expect(snapshot).toEqual({ url: 'orivon://settings/search?q=zoom', title: 'Settings', pinned: false, internal: { page: 'settings', path: '/search?q=zoom' } })
   })
 
+  it('records a package page at the address a person sees, and brings it back there', () => {
+    const snapshot = snapshotOf(recordOf({ internalPage: 'package-gui' }), wcOf({ url: 'orivon://integrations/GUI/com.example.app', title: 'App' }))
+    expect(snapshot).toEqual({ url: 'orivon://integrations/GUI/com.example.app', title: 'App', pinned: false, internal: { page: 'package-gui', path: '/GUI/com.example.app' } })
+    expect(sanitizeSnapshot({ title: 'App', internal: { page: 'package-gui', path: '/GUI/com.example.app' } })).toEqual(snapshot)
+  })
+
+  it('does not bring a package page back at a place that is not one, or at a built-in package\'s, which another page shows', () => {
+    for (const path of ['/', '/health', '/GUI', '/GUI/orivon.wallet', '/GUI/a/b']) expect(sanitizeSnapshot({ title: 'App', internal: { page: 'package-gui', path } }), path).toBeNull()
+  })
+
   it('falls back to the page root when an internal tab shows no address yet, and never records the private start page', () => {
     expect(snapshotOf(recordOf({ internalPage: 'history' }), wcOf({ url: '' }))?.internal).toEqual({ page: 'history', path: '/' })
     expect(snapshotOf(recordOf({ internalPage: 'private' }), wcOf({ url: 'orivon://private/' }))).toBeNull()

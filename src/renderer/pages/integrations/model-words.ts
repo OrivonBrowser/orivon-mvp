@@ -32,7 +32,7 @@ export const countWords = (value: number): string => String(Math.round(value)).r
 
 /** How a connection is doing, in one line and a tone for its dot. A row that is turned off is not asked, whatever its health. */
 export function healthWords (row: Pick<ModelRowView, 'kind' | 'state' | 'words' | 'on' | 'since' | 'retryAt'>, now: number): { readonly tone: Tone, readonly words: string } {
-  if (!row.on) return { tone: 'idle', words: 'Turned off in Network nodes' }
+  if (!row.on) return { tone: 'idle', words: 'Turned off in Nodes' }
   switch (row.state) {
     case 'connected':
       return { tone: 'ok', words: 'Connected' }
@@ -92,8 +92,8 @@ export const FALLBACK_TITLE = 'When a plan’s limit is reached, ask a connectio
 export const FALLBACK_WORDS = 'This can cost money. A connection paid per request bills each call to your account at the service’s price, so Orivon does it only if you turn this on. Off, a call that a spent plan could not answer goes to a connection that costs nothing counted, or fails.'
 
 export const OTHERS_WORDS = (count: number): string => count === 1
-  ? 'One more integration also answers, and is asked in its place in this order. It is listed under Network nodes.'
-  : `${String(count)} more integrations also answer, and are asked in their places in this order. They are listed under Network nodes.`
+  ? 'One more integration also answers, and is asked in its place in this order. It is listed under Nodes.'
+  : `${String(count)} more integrations also answer, and are asked in their places in this order. They are listed under Nodes.`
 
 export const PRIVATE_WORDS = 'In a private window a connection lasts until the window closes, and nothing it records is kept.'
 export const KEYS_THIS_RUN = 'No system keyring is available, so a key is kept for this run only and asked for again after a restart.'
