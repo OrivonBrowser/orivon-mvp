@@ -11,6 +11,7 @@ import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import { builtIn, seeded } from '../../integrations/tests/support.js'
 import type { ClaimSource } from '../claim-source.js'
 import { foundDomains, foundDomainsSubsystem, isFoundHost } from '../../route/found-domains-subsystem.js'
+import { isNameOutsideDns } from '../../route/outside-dns.js'
 import { nameRouterSubsystem } from '../name-router-subsystem.js'
 import type { NameRouterSource } from '../name-router-feed.js'
 
@@ -106,6 +107,16 @@ describe('the name router and the domains found for a proxy', () => {
     expect(isFoundHost('shop.tunnelled')).toBe(true)
     foundDomains()?.forget('.tunnelled')
     expect(isFoundHost('shop.tunnelled')).toBe(false)
+  })
+
+  it('tells the address bar which typed names no public DNS serves and no integration answers: found or not yet, but never one the verifier serves or the root zone holds', async () => {
+    await start([])
+    for (const host of ['shop.tunnelled', 'other.unfound']) expect(isNameOutsideDns(host), host).toBe(true)
+    for (const host of ['vitalik.eth', 'shop.orivon', 'example.com', 'localhost', '127.0.0.1']) expect(isNameOutsideDns(host), host).toBe(false)
+    await start([record])
+    expect(isNameOutsideDns('shop.tunnelled')).toBe(true)
+    foundDomains()?.setState('.tunnelled', 'off')
+    expect(isNameOutsideDns('shop.tunnelled'), 'a name found and switched off is still one the bar opens over http').toBe(true)
   })
 
   it('keeps no record on disk in a private session, whatever the profile holds', async () => {

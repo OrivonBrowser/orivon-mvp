@@ -70,14 +70,14 @@ function looksLikeHost (input: string): boolean {
 }
 
 /**
- * `searchUrl` turns a query into the URL that searches for it. `isFoundHost` says whether a host is a name under a domain found for a proxy
- * (`../route/found-domains-service.ts`); with none handed in, none is.
+ * `searchUrl` turns a query into the URL that searches for it. `isOutsideDns` says whether a host is a name no public DNS serves and no integration answers
+ * (`../route/outside-dns.ts`); with none handed in, none is.
  */
 export function parseOmniboxInput (
   raw: string,
   isDevEthName: (host: string) => boolean = () => false,
   searchUrl: (query: string) => string = (query) => searchUrlFor(DEFAULT_SEARCH_ENGINE, '', query),
-  isFoundHost: (host: string) => boolean = () => false
+  isOutsideDns: (host: string) => boolean = () => false
 ): OmniboxResult {
   const trimmed = raw.trim()
 
@@ -117,16 +117,17 @@ export function parseOmniboxInput (
   // and except a developer-mode `.eth` name from orivon-ports' names file,
   // which is a plain http server on loopback with no certificate to present.
   // Every other `.eth` name stays https: the verifier serves it (../verifier/).
-  // A name under a domain found for a proxy defaults to http too: no public
-  // certificate can cover a name outside the root zone, so https could never
-  // load there. A site that serves https redirects there itself.
+  // A name outside DNS defaults to http too: whoever resolves it (a proxy, a
+  // tunnel, the local network) answers it, and few sites there hold a public
+  // certificate, so https would fail the first visit. A site that serves
+  // https redirects there itself.
   // Checked on the host portion only, so a path that happens to end in
-  // `.eth` or in a found domain (`example.com/x.tunnelled`) is unaffected.
+  // `.eth` or in such a domain (`example.com/x.tunnelled`) is unaffected.
   if (looksLikeHost(trimmed)) {
     const isBareHostPort =
       /^\[[0-9a-fA-F:]+\]:\d+$/.test(trimmed) || /^[^/?#]+:\d+([/?#].*)?$/.test(trimmed)
     const host = (trimmed.split(/[/?#]/)[0] ?? '').replace(/:\d+$/, '').toLowerCase()
-    const isPlainHttpName = isFoundHost(host) || (host.endsWith('.eth') && isDevEthName(host))
+    const isPlainHttpName = isOutsideDns(host) || (host.endsWith('.eth') && isDevEthName(host))
     const scheme = (isBareHostPort || isPlainHttpName) ? 'http://' : 'https://'
     try {
       return { kind: 'url', url: new URL(scheme + trimmed).toString() }
