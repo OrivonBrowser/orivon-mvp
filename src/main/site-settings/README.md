@@ -87,7 +87,7 @@ stored, so a select never lists two ways to say the same thing.
 no row for an origin that holds grants and refuses to write one, so a stored answer for an origin that later became an app is never shown as if it counted.
 
 **A pop-up is blocked unless the person's own input opened it.** `HandlerDetails` reports no user gesture, so
-`popup-policy.ts` uses the person's input instead: a mouse press, a touch when it is lifted or a key press (not an Escape, a modifier alone, a function key or a key held with Control, Alt or Meta) in the opener's tab within five
+`popup-policy.ts` uses the person's input instead: a mouse press, a touch when it is lifted or a key press (not an Escape, a modifier alone, a function key or a key held with Control, Alt or Meta; a key is named by `before-input-event` only, so `tab-interaction.ts` reads each keystroke from that event and the `input-event` after it) in the opener's tab within five
 seconds (Chromium's own transient-activation lifetime, so a sign-in popup opened after a short network call still
 opens) lets one window through; a second needs a new input. Input a script synthesises with `dispatchEvent` never
 reaches the browser process, so it counts for nothing. A registered app, a shell page and an
