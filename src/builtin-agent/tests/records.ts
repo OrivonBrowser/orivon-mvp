@@ -1,5 +1,5 @@
 // Records of tasks for the tests of what the agent keeps: a step at the most the record holds, and a task of the most steps.
-import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS } from '../bounds.js'
+import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, MAX_STEP_THINKING_CHARS } from '../bounds.js'
 import type { StoredStep, StoredTask } from '../bounds.js'
 import { MAX_CALLS_PER_STEP, MAX_TASK_STEPS } from '../budget.js'
 import { MAX_TOOL_NAME_CHARS } from '../codes/names.js'
@@ -15,3 +15,13 @@ export const worstStep = (n: number): StoredStep => ({
 /** A task that ended at the step limit, every step as large as it can be. */
 export const worstTask = (id: string, startedAt = 1, steps = MAX_TASK_STEPS): StoredTask =>
   ({ id, after: 0, state: 'step-limit', startedAt, tokens: steps * 30_000, steps: Array.from({ length: steps }, (_, n) => worstStep(n)) })
+
+/** `worstStep`, which also holds the most reasoning a step keeps. */
+export const worstThoughtfulStep = (n: number): StoredStep => {
+  const step = worstStep(n)
+  return step.kind === 'model' ? { ...step, thinking: 't'.repeat(MAX_STEP_THINKING_CHARS) } : step
+}
+
+/** `worstTask`, with the most reasoning in every step. */
+export const worstThoughtfulTask = (id: string, startedAt = 1, steps = MAX_TASK_STEPS): StoredTask =>
+  ({ ...worstTask(id, startedAt, steps), steps: Array.from({ length: steps }, (_, n) => worstThoughtfulStep(n)) })

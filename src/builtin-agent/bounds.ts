@@ -30,9 +30,15 @@ export const isOpen = (state: TaskState): boolean => state === 'running' || stat
 export const MAX_TASKS_KEPT = 12
 /** What a step keeps of the words the model or the person wrote in it. */
 export const MAX_STEP_TEXT_CHARS = 1000
+/**
+ * What a step keeps of the reasoning the model gave before its words and calls, and the most the loop holds of it while the step is read: a few paragraphs, to
+ * read how the step began, not the whole of it. Twenty steps at the most add 40 KB to a task's record, which leaves the conversation's cap its room for messages
+ * (provisional: a recorded long task settles it).
+ */
+export const MAX_STEP_THINKING_CHARS = 2000
 /** What a step keeps of what a tool answered, to show the person; the model reads more (untrusted.ts). */
 export const MAX_CALL_SUMMARY_CHARS = 300
-/** The newest steps of a task that keep their words. An older step keeps its calls' names, how each ended and its tokens, so a record of any length stays within about 150 KiB. */
+/** The newest steps of a task that keep their words and their reasoning. An older step keeps its calls' names, how each ended and its tokens, so a record of any length stays within about 150 KiB, or 190 KiB when every step also keeps its longest reasoning. */
 export const MAX_WORDED_STEPS = 20
 
 /** One call of a plan: the code and the function, and no word of the reason the model gave. */
@@ -54,9 +60,9 @@ export interface StoredCall {
   readonly plan?: readonly StoredPlanStep[]
 }
 
-/** One entry of a task: a request to the model and the tool calls it asked for, words the person added while the task ran, or a restore of the workspace. */
+/** One entry of a task: a request to the model, the reasoning it gave and the tool calls it asked for (`thinking` is absent when it gave none), words the person added while the task ran, or a restore of the workspace. */
 export type StoredStep =
-  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number }
+  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number, readonly thinking?: string }
   | { readonly kind: 'steer', readonly text: string }
   /** The person put the agent's workspace back to an earlier checkpoint, and `text` says to which. */
   | { readonly kind: 'restore', readonly text: string }
@@ -119,7 +125,7 @@ export interface ConversationSummary {
 const encoder = new TextEncoder()
 const bytesOf = (text: string): number => encoder.encode(text).length
 
-const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
+const stepBytes = (step: StoredStep): number => STEP_OVERHEAD_BYTES + bytesOf(step.text) + (step.kind !== 'model' ? 0 : bytesOf(step.thinking ?? '') + step.calls.reduce((sum, call) => sum + bytesOf(call.id) + bytesOf(call.name) + bytesOf(call.summary) + STEP_OVERHEAD_BYTES + (call.plan ?? []).reduce((each, planned) => each + bytesOf(planned.code) + bytesOf(planned.fn), 0), 0))
 const taskBytes = (task: StoredTask): number => TASK_OVERHEAD_BYTES + bytesOf(task.error ?? '') + task.steps.reduce((sum, step) => sum + stepBytes(step), 0)
 
 export function conversationBytes (conversation: StoredConversation): number {
@@ -147,7 +153,7 @@ export function countTasks (all: readonly StoredConversation[]): TaskCounts {
   return counts
 }
 
-/** A step without its words: the calls keep their names and how each ended. */
+/** A step without its words or its reasoning: the calls keep their names and how each ended. */
 const bare = (step: StoredStep): StoredStep =>
   step.kind === 'model' ? { kind: 'model', text: '', tokens: step.tokens, calls: step.calls.map((call) => ({ id: '', name: call.name, outcome: call.outcome, summary: '' })) } : { kind: step.kind, text: '' }
 

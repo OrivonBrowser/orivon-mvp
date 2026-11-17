@@ -23,7 +23,7 @@ no more network than the page has.
 | `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
 | `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old pictures and results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
 | `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped, with the pictures of a result when the model reads them; the bytes a message adds to it |
-| `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events, its usage and its end read |
+| `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events (the words, the calls and the reasoning, which becomes thinking content), its usage and its end read |
 | `task.ts` | One task: the loop, the budget, Stop, Pause and the person's added words, and the record of each step |
 | `transcript.ts` | The earlier messages of a conversation as the loop's messages |
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
@@ -142,7 +142,8 @@ most one step. The words a limit ends a task with list the last ten steps and sa
 in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names and outcomes of its calls and its
 tokens (`compactTask`), and the task says how many of its first steps this is done to (`StoredTask.compacted`), as the card of the task says to the person. A
 record is then about 40 KB for steps of a couple of calls with short summaries and at most about 150 KiB when every step stores the most words and eight
-calls with the longest names and summaries, where it would be 450 KiB. Each write of the task goes through `withTask`, so a task that is still running stays
+calls with the longest names and summaries, where it would be 450 KiB; the reasoning of a step (`MAX_STEP_THINKING_CHARS`) is kept and dropped by the same rule, and
+adds up to 40 KB to that, about 190 KiB in all. Each write of the task goes through `withTask`, so a task that is still running stays
 that small. A conversation that its tasks fill gives them up (`makeRoom`) before it stops taking new messages at `MAX_CONVERSATION_BYTES`.
 
 **The instructions are those of an agent that does the work to the end.** `INSTRUCTIONS` (`answer.ts`) tells the model to answer a
@@ -165,7 +166,17 @@ the model not reachable when the model's own host ended first, because the page 
 **The panel draws a card only for a task that is more than an answer.** A task of one step with no tool call and no added words is
 the answer itself, so it gets no card; the card appears once a step asked for a tool, the person added words, there was a second
 step, the task paused, a limit ended it, or a restart cut it off. A task the person has just added words to gets its card at once, so
-the words are seen waiting. The card of a task whose first steps keep only their calls says how many (`compactedWords`).
+the words are seen waiting, and so does a step that gave reasoning, since that is more than the answer (the card of such a plain answer leaves the answer's words to the conversation, which shows them under it, and holds the reasoning alone). The card of a task whose first steps keep only their calls says how many (`compactedWords`).
+
+**What the model thought is shown to the person and never given back to it.** The `reasoning` items of a `respond` call become thinking content of the step's
+message (`model-stream.ts`), a block for each run of them, as they come; the stream keeps the first `MAX_STEP_THINKING_CHARS` of a step's reasoning and ignores the
+rest, and a long one never ends the step, since only the words are the answer. An empty item, which is what an answer that hides its reasoning gives, starts nothing.
+The task keeps it in the record of the step (`StoredStep.thinking`), outside the step's words and outside the answer, so a task's answer, its words at a limit and its
+count of steps read the same with or without it. `requestFromTranscript` leaves a thinking block out of every request and `boundContext` counts none of it, so a
+request is the same with the reasoning in the transcript as without it; a model's own reasoning is not sent back to it by this agent. The card shows it under its
+step as a closed disclosure, "Thinking", whose text is drawn as text and never as markup; the panel keeps the disclosures the person opened, since the card is
+drawn again at every change. It is model output, so it is no more trusted than a tool's result: it reaches nothing but this card. The Record view and the bug report
+hold none of it, as they hold no word the model wrote.
 
 **The Files view is the panel's, and Save as a folder is the browser's.** The panel can show the workspace because the hidden page
 sends it the file list and the checkpoints whenever they change; it cannot read a file. A save as a folder is the one thing the panel

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelRequest } from '../answer.js'
-import { MAX_OUTPUT_TOKENS } from '../bounds.js'
+import { MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS } from '../bounds.js'
 import { MAX_TASK_TOKENS, outputLimit, tokensOf } from '../budget.js'
 import { respondStreamFn } from '../model-stream.js'
 import { startTask } from '../task.js'
@@ -138,5 +138,76 @@ describe('what a task spends', () => {
     expect(model.cancelled()).toBe(1)
     expect(result.task.state).toBe('stopped')
     expect(result.answer).toEqual({ text: 'Starting', cut: true })
+  })
+})
+
+describe('the reasoning of a step, through the loop and the real stream', () => {
+  it('is kept in the record of the step beside its words, shown as it was given, and is never the step\'s words or the answer', async () => {
+    const page = fakeTool('read_page', 'text')
+    const model = openModel()
+    const task = begin(model, [page.tool])
+    await settled()
+    model.push({ type: 'reasoning', text: '  I should read the page first.  ' })
+    model.push({ type: 'text', text: 'Reading.' })
+    model.push({ type: 'toolCall', id: 'call-1', name: 'read_page', arguments: '{}' })
+    model.finish({ stopReason: 'tool', usage: { inputTokens: 20, outputTokens: 4 } })
+    await settled()
+    model.push({ type: 'reasoning', text: 'Now I can answer.' })
+    model.push({ type: 'text', text: 'It says text.' })
+    model.finish({ stopReason: 'end', usage: { inputTokens: 40, outputTokens: 5 } })
+    const result = await task.done
+    expect(result.task.steps.map((step) => step.kind === 'model' ? [step.thinking, step.text] : null)).toEqual([['I should read the page first.', 'Reading.'], ['Now I can answer.', 'It says text.']])
+    expect(result.answer).toEqual({ text: 'It says text.', cut: false })
+  })
+
+  it('records no reasoning for a step that gave none, or only empty reasoning', async () => {
+    const model = openModel()
+    const task = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: '' })
+    model.push({ type: 'text', text: 'Hello.' })
+    model.finish({ stopReason: 'end' })
+    const result = await task.done
+    const step = result.task.steps[0]
+    expect(step?.kind === 'model' && 'thinking' in step).toBe(false)
+  })
+
+  it('is cut to what a step keeps, its runs set apart by a blank line', async () => {
+    const model = openModel()
+    const task = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: 'first run' })
+    model.push({ type: 'text', text: 'between' })
+    model.push({ type: 'reasoning', text: 'z'.repeat(MAX_STEP_THINKING_CHARS) })
+    model.finish({ stopReason: 'end' })
+    const step = (await task.done).task.steps[0]
+    expect(step?.kind === 'model' ? step.thinking : '').toBe(`first run\n\n${'z'.repeat(MAX_STEP_THINKING_CHARS - 'first run\n\n'.length)}`)
+    expect(step?.kind === 'model' ? step.text : '').toBe('between')
+  })
+
+  it('is never sent back: the next request is the one it would be with no reasoning at all', async () => {
+    const page = fakeTool('read_page', 'text')
+    const asked = async (reasoning: boolean): Promise<ModelRequest[]> => {
+      const model = openModel()
+      const task = begin(model, [page.tool])
+      await settled()
+      if (reasoning) model.push({ type: 'reasoning', text: 'SECRET-REASONING of the first step' })
+      model.push({ type: 'text', text: 'Reading.' })
+      model.push({ type: 'toolCall', id: 'call-1', name: 'read_page', arguments: '{}' })
+      model.finish({ stopReason: 'tool', usage: { inputTokens: 20, outputTokens: 4 } })
+      await settled()
+      if (reasoning) model.push({ type: 'reasoning', text: 'SECRET-REASONING of the second step' })
+      model.push({ type: 'toolCall', id: 'call-2', name: 'read_page', arguments: '{}' })
+      model.finish({ stopReason: 'tool', usage: { inputTokens: 40, outputTokens: 4 } })
+      await settled()
+      model.finish({ stopReason: 'end' })
+      await task.done
+      return model.requests
+    }
+    const without = await asked(false)
+    const with_ = await asked(true)
+    expect(with_).toHaveLength(3)
+    expect(JSON.stringify(with_)).not.toContain('SECRET-REASONING')
+    expect(with_).toEqual(without)
   })
 })

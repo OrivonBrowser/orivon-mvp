@@ -129,6 +129,15 @@ describe('the transcript of a task, made to fit one request', () => {
     expect(JSON.stringify(request).length).toBeLessThan(1024 * 1024)
   })
 
+  it('is cut the same with the reasoning of every step in the transcript as without it, and makes the same request', () => {
+    const { messages, history } = worstCase()
+    const thought = messages.map((message): Message => message.role === 'assistant' ? { ...message, content: [{ type: 'thinking', thinking: 'r'.repeat(2000) }, ...message.content] } : message)
+    const request = (all: readonly Message[]): ReturnType<typeof requestFromTranscript> => requestFromTranscript(boundContext(all, history), 'conversation', 32_000)
+    expect(request(thought)).toEqual(request(messages))
+    expect(boundContext(thought, history)).toHaveLength(boundContext(messages, history).length)
+    expect(total(thought)).toBe(total(messages))
+  })
+
   it('does not change the transcript it is given', () => {
     const messages = justOver()
     const before = JSON.stringify(messages)
