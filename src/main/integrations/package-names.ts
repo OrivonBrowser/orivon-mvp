@@ -174,7 +174,7 @@ export interface LiveOrigins {
   readonly list: () => readonly string[]
 }
 
-const originOfRow = (entry: IntegrationEntry): string | undefined => entry.builtIn || entry.widget !== undefined ? undefined : entry.origin ?? entry.carrier?.origin
+export const originOfRow = (entry: IntegrationEntry): string | undefined => entry.builtIn || entry.widget !== undefined ? undefined : entry.origin ?? entry.carrier?.origin
 
 export function liveOriginsOf (integrations: Pick<IntegrationsService, 'entries' | 'holdsUnreadable'>): LiveOrigins {
   const origins = (): readonly string[] => [...new Set(integrations.entries().flatMap((entry) => originOfRow(entry) ?? []))]

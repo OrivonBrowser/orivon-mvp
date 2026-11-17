@@ -377,7 +377,7 @@ for (const scheme of SCHEMES) {
         await intro.click('.consent-details summary')
         await intro.waitForSelector('.consent-details[open]')
         await state(check, app, `welcome-telemetry-details-${scheme}`, {
-          expected: 'The same popup with "See exactly what is sent" open: the chevron points up and a darker rounded panel of four short bullets sits under the link, inside the card; the card grew downwards with the buttons still under it, and if it no longer fits the window it scrolls rather than being cut.',
+          expected: 'The same popup with "See exactly what is sent" open: the chevron points up and a darker rounded panel of five short bullets sits under the link, inside the card; the card grew downwards with the buttons still under it, and if it no longer fits the window it scrolls rather than being cut.',
           action: 'Opened "See exactly what is sent" on the telemetry popup.'
         })
       })

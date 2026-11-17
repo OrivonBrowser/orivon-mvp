@@ -12,7 +12,8 @@ behind it is [`outbound-requests.md`](outbound-requests.md), and an Italian vers
 > - Telemetry is **your choice**: a window asks as you enter, with two equal buttons, and Settings has
 >   a switch. Off means nothing is measured and nothing is sent.
 > - It counts **time**: how long the browser is in use, and how long on Web3, Web2.5 and other
->   sites. It names a site only when the site is a public Web3 or Web2.5 one.
+>   sites. It names a site only when the site is a public Web3 or Web2.5 one. For integration
+>   packages you added through a Featured site, it also counts which are installed and on how many days each was used.
 > - It sends **no page addresses, no search text, no history, and your IP address is never written
 >   to disk**.
 > - It goes to **our own server** (`telemetry.orivonstack.com`), run by us, with no analytics
@@ -30,24 +31,25 @@ natural person, the owner of the project. Write to privacy@orivonstack.com for a
 
 ## What telemetry sends
 
-Two messages leave: when you turn telemetry on, when you start and when you quit the browser, about once a day in between, and once more at the start of a month to close the previous month's totals. One more message leaves when you ask us to delete your data.
+Two messages leave: when you turn telemetry on, when you start and when you quit the browser, about once a day in between, and once more at the start of a month to close the previous month's totals. A third, the packages report, leaves with them only when you have added an integration package through a site that Orivon lists as Featured. One more message leaves when you ask us to delete your data.
 Settings > Privacy shows the literal text of each before and after it is sent.
 
 | Field | Message | What it is |
 |---|---|---|
 | `schema` | all | The version of the message layout, a number |
-| `installId` | usage report, site report, erase request | An identifier for this computer, 32 characters. It comes from the operating system's machine ID run through a one-way hash, so it cannot be turned back into the machine ID. It is the same for every profile of the browser on this computer, and for a build run from source and an installed one. It is made only after you turn telemetry on. The site report carries it too, so that reports a program forged can be told from yours |
-| `stream` | usage report, site report | A random value made once for each browser profile. Two profiles open at the same time are each counted, and added up as one computer by the install ID, so they are not two people |
+| `installId` | usage report, site report, packages report, erase request | An identifier for this computer, 32 characters. It comes from the operating system's machine ID run through a one-way hash, so it cannot be turned back into the machine ID. It is the same for every profile of the browser on this computer, and for a build run from source and an installed one. It is made only after you turn telemetry on. The site report carries it too, so that reports a program forged can be told from yours |
+| `stream` | usage report, site report, packages report | A random value made once for each browser profile. Two profiles open at the same time are each counted, and added up as one computer by the install ID, so they are not two people |
 | `country` | usage report | The country of your computer's time zone, as a two-letter code such as `IT` or `US`, worked out on your computer from the time zone setting; `unknown` when the time zone names no country, such as `UTC`. It is the time zone's country, not proof of where you are, and it is never taken from your IP address |
 | `flavour` | usage report | If you installed Orivon from an installer named for an app, which app (for example `freetube`); otherwise `null`. Nothing else about the installer is sent: not its file name, not where it came from |
-| `version` | usage report, site report | The version of Orivon Browser |
-| `period` | usage report, site report | The month, such as `2026-10`. The message is a total for the month so far, sent again with a larger total on later days |
+| `version` | usage report, site report, packages report | The version of Orivon Browser |
+| `period` | usage report, site report, packages report | The month, such as `2026-10`. The message is a total for the month so far, sent again with a larger total on later days |
 | `activeSec` | usage report | Seconds in the month you were using the browser: the window focused and you active |
 | `backgroundSec` | usage report | Seconds in the month the browser was running without you using it |
 | `classes.web3` | usage report | Of the active seconds, those on Web3 sites (fully verified, no server that can change what you get) |
 | `classes.web25` | usage report | Of the active seconds, those on Web2.5 sites (partly verified) |
 | `classes.web2` | usage report | Of the active seconds, those on ordinary Web2 sites. A total only; no site is named |
 | `sites` | site report | For each Web3 or Web2.5 site that has a public name, the active seconds in the month |
+| `packages` | packages report | For each integration package you added through a site that Orivon lists as Featured, whether it is still installed and on how many days of the month it was used so far |
 
 How `sites` is written. Each key is `web3:<name>` or `web25:<name>`, such as `web3:vitalik.eth`
 or `web25:app.example.org`, and its value is a number of seconds. `<name>` is sent only when it is
@@ -57,6 +59,12 @@ name, is added to its class total and listed as `(unlisted)`. Whether a name is 
 by its form, not looked up: a Web2.5 site at an internal name under a public domain, such as
 `intranet.example.com`, would be named. Ordinary Web2 sites are never
 written down, even on your computer: they exist only inside the `classes.web2` total.
+
+How `packages` is written. Each key is the name of a package, such as `org.example.tool`, and its value says `installed` (true or false) and `daysUsed`
+(a number of days). Only a package you added when a page of an app in Orivon's own Featured row asked Orivon to add it, and you pressed Add on the window Orivon showed, is named: a package you
+added any other way (by typing its address, with Add from a site, or one that comes with Orivon) is never named, nor kept for this. A package is used on a day (UTC) when one of its integrations
+answered a call Orivon asked of it, or when its package page was opened; a day counts once however often that happens, and a package with no integration that is ever asked a call counts only by
+its page. A package you remove stays in that month's report as not installed.
 
 What stays out, said plainly. No page addresses, no paths, no search text, no page titles, no
 bookmarks, no passwords, no file names, no list of the order or the times of your visits, no
@@ -108,6 +116,9 @@ us to delete them.
 - **Site reports**: a list of sites with seconds, with your install ID, kept for the month, then,
   one month after the month closes, folded into totals per site for all users together, and the
   individual reports deleted. Until then each row carries your install ID; afterwards no ID.
+- **Packages reports**: a list of packages with whether each is installed and how many days of the month it was used, with your install ID, kept for the month, then, one month after the month
+  closes, folded into totals per package for all users together, and the individual reports deleted. Until then each row carries your install ID; afterwards no ID. A package's counts are shown only
+  when at least five installs stand behind them.
 - **Reports that look forged**: site seconds that a usage report does not account for are not
   counted. An install ID found sending forged reports is deleted and refused for 12 months, then
   taken off the list. Our legitimate interest in accurate statistics, Article 6(1)(f), is the
@@ -129,10 +140,10 @@ stores and for how long.
 
 ## Your rights
 
-- **See what is sent.** Settings > Privacy shows both messages and a list of what has been sent.
+- **See what is sent.** Settings > Privacy shows each message and a list of what has been sent.
 - **Access** the rows we hold: write to privacy@orivonstack.com with the install ID shown in Settings.
-- **Erase.** Press **Delete my data** in Settings: it asks the server to delete every usage row
-  and every site report for your install ID, turns telemetry off, and says whether it worked. You
+- **Erase.** Press **Delete my data** in Settings: it asks the server to delete every usage row,
+  every site report and every packages report for your install ID, turns telemetry off, and says whether it worked. You
   can also write to privacy@orivonstack.com with your install ID. Per-site totals already folded
   together for all users carry no ID, so yours cannot be found among them.
 - **Withdraw consent** at any time in Settings.

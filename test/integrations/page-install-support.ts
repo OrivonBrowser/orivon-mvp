@@ -57,18 +57,18 @@ export async function publishShelf (): Promise<Shelf> {
   return { gateway, v1: of('v1'), v2: of('v2'), v3: of('v3'), squat: of('squat'), close: async () => { await gateway.close() } }
 }
 
-/** The shell, started to read `shelf` from its gateway and to answer `orivon.*` calls from a loopback page. `args` are added to the command line. */
-export async function launchWithShelf (shelf: Shelf, args: readonly string[] = [], scheme?: 'light' | 'dark'): Promise<{ app: ElectronApplication, chrome: Page }> {
-  const launched = await launchShell({ args: [...args], ...(scheme === undefined ? {} : { scheme }), env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: shelf.gateway.url } })
+/** The shell, started to read `shelf` from its gateway and to answer `orivon.*` calls from a loopback page. `args` are added to the command line, `env` to its environment. */
+export async function launchWithShelf (shelf: Pick<Shelf, 'gateway'>, args: readonly string[] = [], scheme?: 'light' | 'dark', env: Readonly<Record<string, string>> = {}): Promise<{ app: ElectronApplication, chrome: Page }> {
+  const launched = await launchShell({ args: [...args], ...(scheme === undefined ? {} : { scheme }), env: { ORIVON_TEST_ETH_FIXTURES: '{}', ORIVON_TEST_IPFS_GATEWAYS: shelf.gateway.url, ...env } })
   const { app } = launched
   const listening = await waitFor(async () => await app.evaluate(() => { const seam = (globalThis as { __orivonDevEthFixtures?: { listening: boolean, start?: () => void } }).__orivonDevEthFixtures; seam?.start?.(); return seam?.listening === true }), 20_000)
   expect(listening, 'the verifier host is listening').toBe(true)
   return launched
 }
 
-/** A page of its own origin, registered as a site so `window.orivon` answers on it, and open in the tab. */
-export async function askingPage (app: ElectronApplication, chrome: Page, id: string): Promise<{ site: AppServer, view: Page }> {
-  const site = await startAppServer()
+/** A page of its own origin (one the caller started, when it must know the origin before the shell does), registered as a site so `window.orivon` answers on it, and open in the tab. */
+export async function askingPage (app: ElectronApplication, chrome: Page, id: string, started?: AppServer): Promise<{ site: AppServer, view: Page }> {
+  const site = started ?? await startAppServer()
   await registerBareSite(app, site.origin, id)
   return { site, view: await visit(app, chrome, `${site.origin}/`) }
 }

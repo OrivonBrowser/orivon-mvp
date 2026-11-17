@@ -35,9 +35,12 @@ also keys the id a site the person allows gets for this computer (`liveInstallId
 [`src/main/browser-reads/`](../main/browser-reads/README.md) only while the acceptance is live), so erasing the
 statistics does not change that id and the notice says that a site can get one.
 
-**Two messages and an erase.** A usage report (install ID, stream, country from the time zone, the profile's first-run app,
-version, month, active and background seconds, seconds per site class) and a site report (the
-same install ID and stream, version, month and seconds per named Web3 or Web2.5 site) go to
+**Three messages and an erase.** A usage report (install ID, stream, country from the time zone, the profile's first-run app,
+version, month, active and background seconds, seconds per site class), a site report (the
+same install ID and stream, version, month and seconds per named Web3 or Web2.5 site) and a packages report (the
+same identity, the month, and for each package a person added through a site on the Featured list whether it is installed and
+on how many days of the month it was used: `packages.ts` keeps the days, `../main/integrations/package-counts.ts` says which
+packages and `package-use.ts` when one was used) go to
 `telemetry.orivonstack.com` as month-to-date totals the server upserts: when the person turns
 telemetry on, ten seconds after the browser starts, once a day at a random offset, and when the
 browser quits (`service.ts`'s `sendNow` and `quit`; `runner.ts`'s start send and `beforeQuit`, the
@@ -45,7 +48,7 @@ last inside the quit bound in `main/index.ts`). The country is the time zone's, 
 runtime's ICU region data (`country.ts`), so no zone table is kept here beyond the four US
 rule zones (`EST5EDT` and its kin) that ICU 78 and later list under no region. The
 server counts a site report only when a usage report accounts for it. The erase request carries
-the install ID and removes both. The client ignores every response body.
+the install ID and removes all three. The client ignores every response body.
 
 **The first-run app (`flavour`).** The usage report carries the id in the profile's `flavour.json`
 ([`../main/flavour/`](../main/flavour/README.md)) when it is an entry of the shipped list, else `null`
