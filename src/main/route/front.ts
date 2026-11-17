@@ -13,6 +13,7 @@ import type { RouteProvider } from '../../broker/route/provider.js'
 import { proxyReplyOf } from '../../broker/route/socks5.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
+import { SITE_REFUSAL_TITLE, siteRefusalSentence, siteWordOfReply } from './site-refusals.js'
 
 export interface RouteFront {
   readonly port: number
@@ -161,10 +162,11 @@ const PAGE_STYLE = 'font:16px system-ui,sans-serif;max-width:32em;margin:4em aut
 /** What a page asked for as plain http sees when the route could not carry the request: Chromium draws an empty answer as a blank page. */
 export const NOT_CARRIED_PAGE = `<!doctype html><meta charset="utf-8"><title>The tunnel did not carry this page</title><body style="${PAGE_STYLE}"><h1>The tunnel did not carry this page</h1><p>Nothing was sent outside it. Open Settings, then Tunnels, to see why it is not working, and try again.</p></body>`
 
-/** The page for a plain http request that `open` refused: the reason, as text. */
-export function refusalPage (reason: string): string {
-  const text = reason.replace(/[&<>"']/g, (character) => `&#${String(character.charCodeAt(0))};`)
-  return `<!doctype html><meta charset="utf-8"><title>Orivon did not load this page</title><body style="${PAGE_STYLE}"><h1>Orivon did not load this page</h1><p>${text}</p></body>`
+const asText = (value: string): string => value.replace(/[&<>"']/g, (character) => `&#${String(character.charCodeAt(0))};`)
+
+/** The page for a plain http request that was not carried: the reason, as text, under `title`. */
+export function refusalPage (reason: string, title = 'Orivon did not load this page'): string {
+  return `<!doctype html><meta charset="utf-8"><title>${asText(title)}</title><body style="${PAGE_STYLE}"><h1>${asText(title)}</h1><p>${asText(reason)}</p></body>`
 }
 
 /** The words for an `open` that failed without saying why. */
@@ -173,9 +175,9 @@ const NOT_REACHED = 'Orivon could not reach this site.'
 /** Why a front with `open` refuses a name a protocol serves, which the page of a tunnel front would not say. */
 export const ROUTED_NAME_NOT_CARRIED = 'Orivon opens this name itself, so it is never sent through your proxy.'
 
-/** The page a plain http request is answered with when it was not carried: the reason as text, or the tunnel's own page where none was given. */
-function showRefusal (res: ServerResponse, status: number, reason: string | undefined): void {
-  const page = reason === undefined ? NOT_CARRIED_PAGE : refusalPage(reason)
+/** The page a plain http request is answered with when it was not carried: the reason as text under `title` where one was given, or the tunnel's own page where none was. */
+function showRefusal (res: ServerResponse, status: number, reason: string | undefined, title?: string): void {
+  const page = reason === undefined ? NOT_CARRIED_PAGE : refusalPage(reason, title)
   res.writeHead(status, { ...OWN_ANSWER, Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
 }
 
@@ -217,13 +219,14 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
   }
 
   /**
-   * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason when `open` gave one.
+   * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason when `open` gave one, or when the route's proxy
+   * answered that the site is why not (the title, then, is the site's: a plain http page is not blamed on the tunnel).
    * A host the table puts on the integration path, in any spelling the table reads, is refused before the route is asked, unless the front's `integration` carries it:
    * the route's far end would look the name up. That holds for a domain whose row was revoked and for every other name once `*` has a chain as it does for `.eth`.
    * A front with `open` refuses only the root-dot spelling of such a name, which is another origin for the same name: `open` refuses every other one itself.
    * A name under a domain found for a proxy is no such host: the router puts it on the engine path, so the route carries it and the chain is never asked about it.
    */
-  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string }> {
+  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string, title?: string }> {
     const onPath = pathOf(host) === 'integration'
     const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
@@ -252,8 +255,10 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
       replyNote?.(host, port, undefined)
       return { socket }
     } catch (error) {
-      replyNote?.(host, port, proxyReplyOf(error))
-      return { status: '502 Bad Gateway' }
+      const reply = proxyReplyOf(error)
+      replyNote?.(host, port, reply)
+      const word = reply === undefined ? undefined : siteWordOfReply(reply)
+      return word === undefined ? { status: '502 Bad Gateway' } : { status: '502 Bad Gateway', reason: siteRefusalSentence(word, true), title: SITE_REFUSAL_TITLE }
     }
   }
 
@@ -322,7 +327,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     res.once('close', () => { abandoned.abort() })
     const opened = await reach(target.host, target.port, [target.url], abandoned.signal, true)
     if ('status' in opened) {
-      showRefusal(res, Number.parseInt(opened.status, 10), opened.reason)
+      showRefusal(res, Number.parseInt(opened.status, 10), opened.reason, opened.title)
       return
     }
     const carrier = opened.socket

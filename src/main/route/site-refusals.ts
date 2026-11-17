@@ -1,6 +1,6 @@
 // What a proxy said when it was asked to connect to a site and could not, as fixed words. The proxy answered, so the tunnel worked and the site is why not: a `CONNECT`
 // the front answers with a failure drops its body, so the sheet over the tab would blame the tunnel, and the front notes the proxy's reply for the host and port and the sheet
-// asks. A word and a sentence name no site, address or proxy. Pure: no `electron`.
+// asks. A plain http request has a body to answer with, so the front's own page for it says the same words. A word and a sentence name no site, address or proxy. Pure: no `electron`.
 
 import { SOCKS5_REPLY } from '../../broker/route/socks5.js'
 
@@ -32,11 +32,16 @@ export function siteWordOfReply (reply: number): SiteRefusalWord | undefined {
   }
 }
 
-/** What a person is told for `word`. */
-export function siteRefusalSentence (word: SiteRefusalWord): string {
+/** The title over the sentence, on the sheet and on the front's page. */
+export const SITE_REFUSAL_TITLE = 'This site can\'t be reached'
+
+const SITE_REFUSED = 'The tunnel tried to reach this site, and the site refused the connection.'
+
+/** What a person is told for `word`. A page that is already plain http (`plain`) is not told to open the address over plain http. */
+export function siteRefusalSentence (word: SiteRefusalWord, plain = false): string {
   switch (word) {
     case 'site-refused':
-      return 'The tunnel tried to reach this site, and the site refused the connection. If the site serves its pages over plain http, open the address with http:// in front.'
+      return plain ? SITE_REFUSED : `${SITE_REFUSED} If the site serves its pages over plain http, open the address with http:// in front.`
     case 'site-unreachable':
       return 'The tunnel could not reach this site. It may be down, or the address may have a typing mistake.'
   }
