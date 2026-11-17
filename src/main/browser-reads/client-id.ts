@@ -19,12 +19,14 @@ export function clientIdFor (installId: string, origin: string): string {
 /**
  * The lookup `orivon.app.clientId` reads. `installId` answers only while the person's acceptance of usage statistics is live; with none the call
  * rejects `unavailable`, which says nothing a page cannot already tell from the contract. The origin is reduced to the key `app.heldSync` checks the
- * grant under before it is hashed, so the id and the grant cannot name two different sites.
+ * grant under before it is hashed, so the id and the grant cannot name two different sites. A private window never answers, whatever the
+ * statistics say: the id would link the private session to the computer.
  */
-export function createClientIdLookup (installId: () => Promise<string | undefined>): (origin: string) => Promise<string> {
+export function createClientIdLookup (installId: () => Promise<string | undefined>, privateSession = false): (origin: string) => Promise<string> {
   return async (origin) => {
     const key = isolationKeyFromUrl(origin)
     if (key === null) throw fail('invalid', 'this page has no origin an id can be made for')
+    if (privateSession) throw fail('unavailable', 'this computer has no id for this site now')
     const id = await installId()
     if (id === undefined) throw fail('unavailable', 'this computer has no id for this site now')
     return clientIdFor(id, key)

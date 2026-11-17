@@ -73,6 +73,14 @@ describe('the lookup behind orivon.app.clientId', () => {
     expect(await lookup(SITE)).toMatch(/^[0-9a-f]{64}$/)
   })
 
+  it('rejects unavailable in a private window even while usage statistics are on, without asking for the install id', async () => {
+    let asked = 0
+    const lookup = createClientIdLookup(async () => { asked += 1; return INSTALL_ID }, true)
+    const refused = await lookup(SITE).then(() => undefined, (error: unknown) => error)
+    expect(refused).toMatchObject({ name: 'OrivonError', code: 'unavailable' })
+    expect(asked).toBe(0)
+  })
+
   it('does not put the install id or the origin in the refusal', async () => {
     const lookup = createClientIdLookup(async () => undefined)
     const refused = await lookup(SITE).then(() => undefined, (error: unknown) => error)

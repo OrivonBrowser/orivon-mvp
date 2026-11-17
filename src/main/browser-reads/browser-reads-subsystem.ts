@@ -34,6 +34,6 @@ export const browserReadsSubsystem: Subsystem = {
         })
       }
     }))
-    publishClientId(ctx, createClientIdLookup(liveInstallId))
+    publishClientId(ctx, createClientIdLookup(liveInstallId, ctx.privateSession))
   }
 }
