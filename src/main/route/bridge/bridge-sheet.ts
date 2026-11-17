@@ -1,15 +1,17 @@
-// What the sheet over a tab says when a load in a session that follows the computer fails with Chromium's code for a tunnel or proxy that did not connect. A
-// `CONNECT` answered with a failure drops its body, so a front's own words never reach the page, and "the tunnel did not carry this page" is false
-// there: the session has no tunnel, and the request may have reached the computer's proxy. The bridge notes why it refused each host and port, the fronts that
-// carry names note why they refused a name (`../name-refusals.ts`), and the sheet asks. Pure: no `electron`.
+// What the sheet over a tab says when a load fails with Chromium's code for a tunnel or proxy that did not connect. A `CONNECT` answered with a failure drops its
+// body, so a front's own words never reach the page, and "the tunnel did not carry this page" is false when the session has no tunnel, and the request may have reached
+// the computer's proxy, or when the tunnel's proxy answered that the site is why not. The bridge notes why it refused each host and port, the fronts that carry names note
+// why they refused a name (`../name-refusals.ts`), a tunnel's front notes what its proxy answered for a site (`../site-refusals.ts`), and the sheet asks. Pure: no `electron`.
 
 import { isNameRefusalWord, nameRefusalSentence } from '../name-refusals.js'
 import type { NameRefusalWord } from '../name-refusals.js'
 import type { RefusalWord } from '../name-relay/relay-failures.js'
+import { isSiteRefusalWord, siteRefusalSentence } from '../site-refusals.js'
+import type { SiteRefusalWord } from '../site-refusals.js'
 import { BRIDGE_SIGN_IN } from './bridge-opener.js'
 
-/** Why a front did not carry a connection: one of the relay's words, a name's, or `carry` for a failure of a session on a front that nothing was noted for. */
-export type BridgeSheetWord = RefusalWord | NameRefusalWord | 'carry'
+/** Why a front did not carry a connection: one of the relay's words, a name's, what a tunnel's proxy answered for a site, or `carry` for a failure of a session on a front that nothing was noted for. */
+export type BridgeSheetWord = RefusalWord | NameRefusalWord | SiteRefusalWord | 'carry'
 
 /** Chromium's codes for a `CONNECT` answered with a failure and for a proxy that could not be used. */
 const TUNNEL_FAILED = -111
@@ -20,6 +22,7 @@ const COMPUTER_PROXY = 'your computer\'s proxy'
 /** What a person is told for `word`; none of it names a site, an address or a proxy. */
 export function bridgeSentence (word: BridgeSheetWord): string {
   if (isNameRefusalWord(word)) return nameRefusalSentence(word)
+  if (isSiteRefusalWord(word)) return siteRefusalSentence(word)
   switch (word) {
     case 'sign-in':
       return BRIDGE_SIGN_IN
@@ -48,8 +51,8 @@ export function bridgeTitle (word: BridgeSheetWord): string {
 }
 
 export interface BridgeSheetSource {
-  /** What the bridge or a front that carries names noted for the host and port, in the last half minute. */
-  readonly reasonFor: (host: string, port: number) => RefusalWord | NameRefusalWord | undefined
+  /** What the bridge, a front that carries names or a tunnel's front noted for the host and port, in the last half minute. */
+  readonly reasonFor: (host: string, port: number) => RefusalWord | NameRefusalWord | SiteRefusalWord | undefined
   /** Whether `session` was last set to a front of Orivon's that carries its names: the bridge, the composed script, a copy of the system's rules or the system's script wrapped. */
   readonly onBridge: (session: object) => boolean
 }
@@ -63,12 +66,12 @@ export function setBridgeSheetSource (next: BridgeSheetSource | undefined): void
 
 /** Whether `value` is a word of this sheet. */
 export function isBridgeSheetWord (value: unknown): value is BridgeSheetWord {
-  return value === 'carry' || isNameRefusalWord(value) || value === 'not-found' || value === 'no-answer' || value === 'sign-in' || value === 'refused' || value === 'unreachable' || value === 'inside' || value === 'anonymity' || value === 'unsure' || value === 'unpinned'
+  return value === 'carry' || isNameRefusalWord(value) || isSiteRefusalWord(value) || value === 'not-found' || value === 'no-answer' || value === 'sign-in' || value === 'refused' || value === 'unreachable' || value === 'inside' || value === 'anonymity' || value === 'unsure' || value === 'unpinned'
 }
 
 /**
  * Why a front did not carry the load of `url` that failed with `code` in a tab of `session`; undefined for any other failure. A word noted for the host is that word; a
- * session on a front that failed with no word noted is `carry`; a session that is not on a front gets only a front's word for a name it refused.
+ * session on a front that failed with no word noted is `carry`; a session that is not on a front gets only a front's word for a name it refused, and what its tunnel's proxy answered for a site.
  */
 export function bridgeSheetWordFor (session: object, url: string, code: number): BridgeSheetWord | undefined {
   if (source === undefined || (code !== TUNNEL_FAILED && code !== PROXY_FAILED)) return undefined
@@ -77,8 +80,8 @@ export function bridgeSheetWordFor (session: object, url: string, code: number):
     const { protocol, hostname, port } = new URL(url)
     if (hostname === '') return onFront ? 'carry' : undefined
     const found = source.reasonFor(hostname.startsWith('[') ? hostname.slice(1, -1) : hostname, port === '' ? (protocol === 'http:' ? 80 : 443) : Number(port))
-    // A session on a tunnel of its own has no `carry` to explain, but a front's own word for a name it refused is true there too.
-    if (!onFront) return isNameRefusalWord(found) ? found : undefined
+    // A session on a tunnel of its own has no `carry` to explain, but a front's own word for a name it refused is true there too, and so is what its proxy answered for a site.
+    if (!onFront) return isNameRefusalWord(found) || isSiteRefusalWord(found) ? found : undefined
     return found ?? 'carry'
   } catch {
     return onFront ? 'carry' : undefined
