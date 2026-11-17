@@ -1,11 +1,10 @@
 // The parts of the question panel that are not its words or buttons: the chip that says a row's risk, the asker's
-// score badge, the fact lines and the pick-one list. Everything here is drawn from what main sent; none of it can be
+// score badge and the pick-one list. Everything here is drawn from what main sent; none of it can be
 // set by the page being asked about.
 import { h } from '../../pages/shared/dom.js'
 import { EMPTY_BOX, groupedNumber, typedOrEmpty, wholeNumberWords } from '../../pages/shared/whole-number.js'
 import { stopIcon } from '../../pages/shared/icons.js'
 import { scoreBadge } from '../../pages/shared/score-badge.js'
-import { isWarningLine } from '../../../trust/warning-words.js'
 import type { QuestionAmount, QuestionOption, RiskLevel } from '../../../main/shell/question/question-rows.js'
 
 const RISK_WORD: Readonly<Record<RiskLevel, string>> = { low: 'Low', medium: 'Medium', high: 'High', severe: 'Severe' }
@@ -31,16 +30,6 @@ export function titleIcon (url: string | undefined): HTMLImageElement | undefine
 }
 
 export { badgeText, scoreBadge } from '../../pages/shared/score-badge.js'
-
-/** Short lines under the message, written `Label: value`: the label is the dim part. A provider's warning is red, label and all. */
-export function factLines (facts: readonly string[]): HTMLElement | undefined {
-  if (facts.length === 0) return undefined
-  return h('ul', { className: 'q-facts' }, ...facts.map((fact) => {
-    if (isWarningLine(fact)) return h('li', { className: 'q-fact q-fact-warning' }, fact)
-    const cut = fact.indexOf(': ')
-    return cut < 1 ? h('li', { className: 'q-fact' }, fact) : h('li', { className: 'q-fact' }, h('span', { className: 'q-fact-label' }, `${fact.slice(0, cut)}: `), fact.slice(cut + 2))
-  }))
-}
 
 /** A link under the facts that does something for the person without answering the question; the press goes to main, which decides what it does. */
 export function linkRow (text: string, pressed: () => void): HTMLElement {

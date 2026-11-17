@@ -5,7 +5,7 @@ import { createInstallRunner } from '../install-runner.js'
 import type { InstallRunResult } from '../install-runner.js'
 import { ORIGIN, createRig, scoreDeclaration, searchDeclaration } from './install-rig.js'
 import type { Rig } from './install-rig.js'
-import { NO_HASH, OTHER, PACKAGE, STORE, askOf, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
+import { NO_HASH, OTHER, PACKAGE, PAGE_CONTENT, STORE, askOf, heldVersion, pageOf, replacing, rootOf, site } from './page-install-rig.js'
 
 const rigs: Rig[] = []
 const rig = (...args: Parameters<typeof createRig>): Rig => { const made = createRig(...args); rigs.push(made); return made }
@@ -36,7 +36,7 @@ describe('an install a page asked for', () => {
   })
 
   it('shows the sheet even when no integration asks the person anything', async () => {
-    const made = rig({ site: { manifest: { id: PACKAGE }, integrations: [searchDeclaration()] } })
+    const made = rig({ content: PAGE_CONTENT, site: { manifest: { id: PACKAGE }, integrations: [searchDeclaration()] } })
     const page = pageOf(await rootOf(made))
     expect(await made.runner.install({ hintedUrl: ORIGIN, askedBy: STORE, page })).toMatchObject({ outcome: 'installed' })
     expect(page.sheet).toHaveBeenCalledTimes(1)

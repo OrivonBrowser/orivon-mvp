@@ -6,11 +6,13 @@ import { drawnLine } from '../../standards/decoders/hidden-characters.js'
 import { formatOriginForDisplay } from '../consent/grant-prompt-origin.js'
 import type { PageSheetAsk } from '../integrations/page-install.js'
 import type { QuestionBadge, RiskLevel } from '../shell/question/question-rows.js'
+import { MAX_FACTS } from '../shell/question/question-spec.js'
 
 /** Add ignores presses for this long after the sheet is drawn and after the last key typed in it: the delay Chromium puts on its own install prompt. */
 export const ADD_GUARD_MS = 500
 
 const MAX_NAME = 120
+const MAX_FACT = 200
 
 /** One line of "It can:". `type` rows say what the package is made of; `grant` rows say what each of them is let do, with the words and the chip the popup's rows use. */
 export type SheetRow =
@@ -36,11 +38,15 @@ export interface SheetView {
   /** An update that asks for nothing more: the sheet says so instead of listing. */
   readonly nothingNew: boolean
   readonly note: string | undefined
+  /** The lines "Add from a site..." puts under its question, in its order: a provider's warning, the Web3 Score, the tests that passed, the node's integration level, why a row is shown softer. */
+  readonly facts: readonly string[]
   readonly askedBy: string
   readonly hashLine: string
   readonly button: 'Add' | 'Update'
-  /** A row is High or Severe: the button takes a second press, as the question panel's does. */
+  /** A row is High or Severe, or a provider warns of the site: the button takes a second press, as the question panel's does. */
   readonly risky: boolean
+  /** Why the button takes two presses, in the words the panel says it in; undefined when it takes one. */
+  readonly twice: string | undefined
   readonly guardMs: number
 }
 
@@ -76,6 +82,9 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
   const kinds = types.map((type): SheetRow => ({ kind: 'type', type, names: content.items.filter((item, position) => item.type === type && (update === undefined || update.newItems.has(position))).map((item) => drawnLine(item.name, MAX_NAME, '…')) }))
   const rows = [...kinds, ...grants]
   const verified = isVerifiedName(id, facts.askedBy)
+  const highRow = grants.some((row) => row.kind === 'grant' && (row.risk === 'high' || row.risk === 'severe'))
+  const warned = (plan.score.warnings ?? []).length > 0
+  const button = update === undefined ? 'Add' : 'Update'
   const version = plan.read.manifest.version
   const from = update?.from
   return {
@@ -92,10 +101,12 @@ export function buildSheetView (ask: PageSheetAsk, facts: SheetFacts): SheetView
     rows,
     nothingNew: update !== undefined && rows.length === 0,
     note: ask.turnsAgentsOn ? 'AI agents are off in your browser. Adding an AI agent turns them on.' : undefined,
+    facts: (content.question.facts ?? []).slice(0, MAX_FACTS).map((fact) => drawnLine(fact, MAX_FACT, '…')),
     askedBy: `Asked by ${formatOriginForDisplay(facts.askedBy)}`,
     hashLine: `The package matches the hash the page gave: ${shortened(ask.bundleHash, 14, 6)}`,
-    button: update === undefined ? 'Add' : 'Update',
-    risky: grants.some((row) => row.kind === 'grant' && (row.risk === 'high' || row.risk === 'severe')),
+    button,
+    risky: highRow || warned,
+    twice: highRow ? `Press ${button} twice: a high-risk row is on.` : warned ? `Press ${button} twice: a Web3 Score provider warns about this package.` : undefined,
     guardMs: ADD_GUARD_MS
   }
 }

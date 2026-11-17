@@ -165,10 +165,32 @@ export async function sheetReady (sheet: Page): Promise<boolean> {
   return await sheet.evaluate(() => document.querySelector('.install-sheet')?.classList.contains('arming') === false)
 }
 
-/** Presses the main button of the sheet once it is ready, and then once more when the sheet asks for a second press. */
+/** The gap main wants between the two presses of a button that needs two: a press nearer than this counts as another first one. */
+const SECOND_PRESS_GAP_MS = 600
+
+/**
+ * Presses the main button of the sheet as a person does: once the guard has gone, the pointer comes onto the button (which is what arms it) and presses,
+ * and when the button says it wants a second press it is pressed again, after the gap main puts between the two.
+ */
 export async function pressMain (sheet: Page): Promise<void> {
   await sheet.waitForSelector('.install-sheet:not(.arming)', { timeout: 10_000 })
+  await sheet.hover('.btn.primary').catch(() => undefined)
   await sheet.click('.btn.primary').catch(() => undefined)
+  const wantsAnother = await sheet.waitForSelector('.btn.primary.pressed', { timeout: 1_500, state: 'attached' }).then(() => true, () => false)
+  if (!wantsAnother) return
+  await delay(SECOND_PRESS_GAP_MS)
+  await sheet.click('.btn.primary').catch(() => undefined)
+}
+
+/**
+ * Clicks where Add is, `count` times and `everyMs` apart, from the moment the sheet's page exists: a person who clicks as fast as they can, before the
+ * sheet has drawn and after. A click that finds nothing under it is a click at an empty sheet, and counts as one made.
+ */
+export async function clickStream (sheet: Page, count: number, everyMs: number): Promise<void> {
+  for (let i = 0; i < count; i++) {
+    await sheet.locator('.btn.primary').click({ timeout: 250, force: true, noWaitAfter: true }).catch(() => undefined)
+    await delay(everyMs)
+  }
 }
 
 export async function pressCancel (sheet: Page): Promise<void> {
@@ -197,4 +219,19 @@ export async function readBubble (bubble: Page): Promise<{ text: string, buttons
     text: (document.querySelector('.install-bubble .ib-text')?.textContent ?? '').replace(/\s+/g, ' ').trim(),
     buttons: [...document.querySelectorAll('.install-bubble .btn')].map((button) => (button.textContent ?? '').trim())
   }))
+}
+
+/** Puts `view` to the person as the install sheet, through the e2e build's test hook (`src/main/page-install/sheet-test-hook.ts`), over the tab in front. */
+export async function askDevSheet (app: ElectronApplication, view: unknown): Promise<void> {
+  const asked = await app.evaluate((_electron, wanted) => {
+    const hook = (globalThis as unknown as { __orivonDevAskInstallSheet?: { ask: (view: unknown) => void } }).__orivonDevAskInstallSheet
+    hook?.ask(wanted)
+    return hook !== undefined
+  }, view)
+  expect(asked, 'the e2e build has the install sheet test hook').toBe(true)
+}
+
+/** The answers the sheets put to the person through the test hook have been given so far, oldest first. */
+export async function devSheetAnswers (app: ElectronApplication): Promise<unknown[]> {
+  return await app.evaluate(() => [...((globalThis as unknown as { __orivonDevAskInstallSheet?: { answers: unknown[] } }).__orivonDevAskInstallSheet?.answers ?? [])])
 }

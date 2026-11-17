@@ -51,9 +51,10 @@ export interface PackageNames {
   /** The record of `origin`. */
   readonly of: (origin: string) => PackageRecord | undefined
   /**
-   * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. Returns what puts the
-   * list back as it was, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is not one a package may
-   * have, or another origin that holds something has its name.
+   * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. An origin that holds
+   * something keeps the page that asked for its version (`askedBy`) and the version it was then: whoever asks for the same address later takes neither over.
+   * Returns what puts the list back as it was, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is
+   * not one a package may have, or another origin that holds something has its name.
    */
   readonly keep: (record: PackageRecord, live: (origin: string) => boolean) => (() => void) | undefined
 }
@@ -75,6 +76,12 @@ function infoOf (value: unknown): { readonly ok: boolean, readonly info?: Packag
   } catch {
     return { ok: false }
   }
+}
+
+/** `record` as it is kept beside `held`, the record the same origin holds now: the page that asked for the held version stays the one that asked, and one that asks later gains no claim. */
+function asHeld (record: PackageRecord, held: PackageRecord | undefined): PackageRecord {
+  if (held === undefined) return record
+  return { origin: record.origin, name: record.name, title: record.title, ...(record.info === undefined ? {} : { info: record.info }), ...(held.askedBy === undefined ? {} : { askedBy: held.askedBy }), ...(held.version === undefined ? {} : { version: held.version }) }
 }
 
 /** The record an entry of the file says, or undefined when it is not one a package may have. */
@@ -151,7 +158,7 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
     of: (origin) => held.find((record) => record.origin === origin),
     keep: (record, live) => {
       if (!usable || !writable) return undefined
-      const checked = readRecord(record)
+      const checked = readRecord(asHeld(record, live(record.origin) ? held.find((other) => other.origin === record.origin) : undefined))
       if (checked === undefined || held.some((other) => other.origin !== checked.origin && other.name === checked.name && live(other.origin))) return undefined
       const before = held
       if (!save([...held.filter((other) => other.origin !== checked.origin && live(other.origin)), checked])) return undefined

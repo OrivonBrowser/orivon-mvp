@@ -76,7 +76,7 @@ describe('a request to install, in main', () => {
     const s = setup()
     expect(await s.host.begin(call({ package: 'com.example.pkg' }))).toBe('installed')
     expect(s.installs).toHaveLength(1)
-    expect(s.installs[0]).toMatchObject({ hintedUrl: `https://${CID}.ipfs.orivon/`, askedBy: PAGE, page: { sha256: SHA, package: 'com.example.pkg', askedBy: PAGE } })
+    expect(s.installs[0]).toMatchObject({ hintedUrl: `https://${CID}.ipfs.orivon/`, askedBy: PAGE, page: { cid: CID, sha256: SHA, package: 'com.example.pkg', askedBy: PAGE } })
     expect(s.ask).toHaveBeenCalledTimes(1)
     expect(s.ask.mock.calls[0]?.[2]).toMatchObject({ mode: 'add', title: 'Add "Example package" to Orivon?', askedBy: 'Asked by https://store.example' })
     expect(s.tell).toHaveBeenCalledWith(expect.anything(), { name: 'Example package', picture: undefined, did: 'added', package: 'com.example.pkg', hasGui: false })

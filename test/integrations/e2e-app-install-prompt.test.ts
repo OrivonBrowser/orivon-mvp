@@ -1,7 +1,8 @@
 // `orivon.integrations.install`: a page asks the browser to add a package of integrations, and the browser asks the person in a sheet of its own. The
 // package is published to the fixture gateway in versions; the page names an `ipfs://` address and the hash of the files, from a button whose real
-// click is the press the browser demands. Add installs it, Cancel installs nothing, a hash that is not the files' own, a call with no press, a
-// private window, a name another page holds and a page the person has turned away three times are all `refused` with no sheet shown, and a newer
+// click is the press the browser demands. Add installs it, Cancel installs nothing, a run of clicks made as fast as a person can from before the
+// sheet drew installs nothing, a hash that is not the files' own, a call with no press (or only an Escape, a modifier or a shortcut), a private window,
+// a name another page holds and a page the person has turned away three times are all `refused` with no sheet shown, and a newer
 // version of a package the same page asked for is an update that lists only what it adds. The bubble that follows says so and goes by itself.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-app-install-prompt.test.ts
@@ -9,19 +10,22 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { shortened } from '../../src/main/page-install/sheet-view.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { overlayShown } from '../support/auth-support.js'
+import { overlayShown, waitOverlay } from '../support/auth-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
-import { waitFor } from '../support/smoke-helpers.mjs'
+import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { visit } from '../support/qa-helpers.js'
 import { profileOf } from '../web3/app-update-support.js'
 import { rowIds } from './install-seam-support.js'
-import { PACKAGE_ID, armInstall, askingPage, callWithoutPress, installs, launchWithShelf, noSheet, outcomeOf, pressCancel, pressInstall, pressMain, publishShelf, readBubble, readSheet, waitBubble, waitSheet } from './page-install-support.js'
+import { PACKAGE_ID, armInstall, askingPage, callWithoutPress, clickStream, installs, launchWithShelf, noSheet, outcomeOf, pressCancel, pressInstall, pressMain, publishShelf, readBubble, readSheet, waitBubble, waitSheet } from './page-install-support.js'
 import type { Published, Shelf } from './page-install-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 480_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+/** The page of the sheet, as soon as it exists: before it has drawn. */
+const waitOverlayPage = async (app: ElectronApplication): Promise<Page> => await waitOverlay(app, 'install-sheet')
 
 const originOf = (version: Published): string => `https://${version.root}.ipfs.orivon`
 const rowsOf = (app: ElectronApplication, version: Published): string[] => rowIds(profileOf(app)).filter((id) => id.startsWith(originOf(version)))
@@ -34,7 +38,7 @@ async function addFromSheet (app: ElectronApplication): Promise<Page> {
   return sheet
 }
 
-it('[app:install-asks-the-person] [app:install-needs-a-press] [app:install-checks-the-hash] [app:install-turns-away-a-nagging-page] [app:install-keeps-a-package-name] [app:install-updates-what-the-page-asked-for] [app:install-one-sheet-at-a-time] [app:install-not-in-a-private-window] a page asks to add a package, and only the person adding it, in the sheet, installs it', async () => {
+it('[app:install-asks-the-person] [app:install-needs-a-press] [app:install-checks-the-hash] [app:install-turns-away-a-nagging-page] [app:install-keeps-a-package-name] [app:install-updates-what-the-page-asked-for] [app:install-one-sheet-at-a-time] [app:install-guards-the-add-press] [app:install-not-in-a-private-window] a page asks to add a package, and only the person adding it, in the sheet, installs it', async () => {
   await runPhase('app-install-prompt', async (check) => {
     let shelf: Shelf | undefined
     let app: ElectronApplication | undefined
@@ -88,6 +92,26 @@ it('[app:install-asks-the-person] [app:install-needs-a-press] [app:install-check
       const noPress = await callWithoutPress(quiet.site, quiet.view, request(shelf.v1))
       check(`[app:install-needs-a-press] a call the person's own press did not start is refused (${noPress})`, noPress === 'refused')
       check('[app:install-needs-a-press] and no sheet was shown', await noSheet(running) && rowsOf(running, shelf.v1).length === 0)
+      // Keys that press nothing at the page (Escape, a modifier alone, a shortcut) are no press either: the call that follows one is refused as one with none.
+      for (const key of ['Escape', 'Shift', 'Control+KeyA']) {
+        await quiet.view.keyboard.press(key)
+        const afterKey = await callWithoutPress(quiet.site, quiet.view, request(shelf.v1))
+        check(`[app:install-needs-a-press] a call after ${key}, which presses nothing at the page, is refused (${afterKey})`, afterKey === 'refused' && await noSheet(running, 800))
+      }
+
+      // ---- 2b. a person who clicks as fast as they can, from before the sheet has drawn, installs nothing ----
+      const hasty = await askingPage(running, chrome, 'install-hasty')
+      toClose.push(hasty.site.close)
+      await armInstall(hasty.site, hasty.view, request(shelf.v1))
+      await pressInstall(hasty.view)
+      const hastySheet = await waitOverlayPage(running)
+      await clickStream(hastySheet, 40, 120)
+      check('[app:install-guards-the-add-press] forty clicks, 120 ms apart, from before the sheet drew until well after the guard ended, add nothing and the sheet is still up', (await installs(hasty.site, hasty.view)).length === 0 && await overlayShown(running, 'install-sheet') && rowsOf(running, shelf.v1).length === 0)
+      await delay(1_200)
+      await hastySheet.locator('.btn.primary').dblclick({ force: true, noWaitAfter: true }).catch(() => undefined)
+      check('[app:install-guards-the-add-press] a double click on Add, with the pointer resting on it through the guard, adds nothing either', (await installs(hasty.site, hasty.view)).length === 0 && rowsOf(running, shelf.v1).length === 0)
+      await pressCancel(hastySheet)
+      check(`[app:install-guards-the-add-press] Cancel still answers cancelled (${JSON.stringify(await outcomeOf(hasty.site, hasty.view, 1))})`, (await outcomeOf(hasty.site, hasty.view, 1)).outcome === 'cancelled')
 
       // ---- 3. three dismissals, and the fourth call is refused with no sheet ----
       const nag = await askingPage(running, chrome, 'install-nag')

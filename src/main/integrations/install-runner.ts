@@ -25,16 +25,21 @@ import type { ItemAnswer, PromptAnswer, PromptItem } from './install-prompt.js'
 import { heldEntryRefusal } from './install-refusals.js'
 import type { Refusal } from './install-refusals.js'
 import type { InstalledIcons } from './installed-icons.js'
-import type { FetchedBundle, IntegrationBundles, PinResult } from './integration-bundles.js'
+import type { FetchedBundle, IntegrationBundles } from './integration-bundles.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { withAskEachTime } from './link-scheme-rows.js'
-import { identityOfDeclared } from './integration-verdicts.js'
+import { connectionsOf } from './install-connections.js'
 import { askPage, pageHashRefusal, pagePackageRefusal, replaceHeld } from './page-install.js'
-import type { PageInstall } from './page-install.js'
+import type { PageInstall, PageWait } from './page-install.js'
+import { stageForPage } from './page-stage.js'
+import type { StagedPage } from './page-stage.js'
+import { pinEarly } from './early-pin.js'
+import type { EarlyPin } from './early-pin.js'
 import { checkAll } from './item-run-checks.js'
-import type { Checked, CheckPin } from './item-run-checks.js'
+import type { Checked } from './item-run-checks.js'
 import { keepLibraries } from './library-items.js'
 import { liveOriginsOf } from './package-names.js'
+import { oweBeforePin } from './remove-integration.js'
 import { offerReplace } from './replace-offer.js'
 import type { ReplaceOffer } from './replace-offer.js'
 import { heldSchemes, readSystemApps } from './scheme-holder.js'
@@ -46,11 +51,10 @@ import { alreadyAdded, bundleUnavailable, declaredDifferently, fileMissing, modu
 import type { RunRefusal } from './run-refusals.js'
 import { movesKeptBundle } from './kept-bundle.js'
 import { noteRefusedAdds } from './unread-problems.js'
-import { oweBeforePin } from './remove-integration.js'
 import type { ReleasesOwed } from './releases-owed.js'
 import { createTurns } from './turns.js'
 import { usesBesideStandards } from './uses-beside.js'
-import type { Turns } from './turns.js'
+import type { Turn, Turns } from './turns.js'
 
 export interface InstallRunDeps extends InstallPlanDeps {
   readonly integrations: IntegrationsService
@@ -58,7 +62,7 @@ export interface InstallRunDeps extends InstallPlanDeps {
   /** Vets the icon a declaration names, for the question that offers it. Absent, the question shows none. */
   readonly icons?: Pick<InstalledIcons, 'fromFetched'> & Partial<Pick<InstalledIcons, 'pictureFromFetched'>>
   readonly registry: Pick<LiveRegistry, 'install' | 'uninstall'>
-  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere'>
+  readonly use: Pick<BrokerUseMethods, 'grantPrincipal' | 'forgetPrincipal' | 'forgetCodeEverywhere' | 'budgets'>
   readonly provider: ProviderCheckDeps
   readonly decoders?: ConformanceDeps['decoders']
   /** Where a library's module is kept for the next site that carries it. Absent in a run with no store. */
@@ -132,15 +136,19 @@ function newItems (deps: InstallRunDeps, plan: InstallPlan): { readonly items: r
 
 type Fetched = { readonly bundle: FetchedBundle | undefined } | { readonly refusal: RunRefusal }
 
-/** The site's files, when an item needs them: fetched and verified against the root the plan read, into staging. */
-async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], request: InstallRunRequest): Promise<Fetched> {
+/**
+ * The site's files, when an item needs them: fetched and verified against the root the plan read, into staging. A page's install has staged and
+ * checked them already (`early`, before the plan was made), and takes those.
+ */
+async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: readonly PlanItem[], request: InstallRunRequest, early?: StagedPage): Promise<Fetched> {
   if (request.page === undefined && !items.some((item) => item.files.length > 0)) return { bundle: undefined }
-  const result = await deps.bundles.stage(plan.read, request.hintedUrl, request.signal)
+  const result = early?.take() ?? await deps.bundles.stage(plan.read, request.hintedUrl, request.signal)
   if (!result.ok) return { refusal: bundleUnavailable(plan.origin, result.reason) }
-  const hash = request.page === undefined ? undefined : pageHashRefusal(result.tree.root, request.page)
-  if (hash !== undefined) {
+  // Files staged again (the update of the installed integrations moved the others on) are held to the page's hash as the first were.
+  const wrong = request.page === undefined || early !== undefined ? undefined : pageHashRefusal(result.tree.root, request.page)
+  if (wrong !== undefined) {
     await result.discard()
-    return { refusal: hash }
+    return { refusal: wrong }
   }
   const missing = items.flatMap((item) => item.files).find((path) => !deps.bundles.hasFetched(result, path))
   const running = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined && grant.bundleHash !== result.tree.root)
@@ -150,37 +158,6 @@ async function fetchFiles (deps: InstallRunDeps, plan: InstallPlan, items: reado
   if (refusal === undefined) return { bundle: result }
   await result.discard()
   return { refusal }
-}
-
-/**
- * The pin a page node's tests need before the person is asked: its host serves the bundle from the integrations' store, so the
- * bundle is pinned first and taken back with the rest when nothing is added. A pin another record of the origin holds stays.
- */
-interface EarlyPin extends CheckPin {
-  /** Releases the origin's bundle, unless a record of the origin holds one. */
-  readonly takeBack: () => Promise<void>
-}
-
-function pinEarly (deps: InstallRunDeps, plan: InstallPlan, bundle: FetchedBundle): EarlyPin {
-  let pinning: Promise<PinResult> | undefined
-  let hash: string | undefined
-  let held = false
-  let owes = false
-  return {
-    ensure: async () => await (pinning ??= (async () => {
-      held = deps.integrations.grants.list().some((grant) => grant.origin === plan.origin && grant.bundleHash !== undefined) || deps.integrations.holdsUnreadable(plan.origin)
-      owes = oweBeforePin(deps, plan.origin)
-      const pinned = await deps.bundles.pin(bundle)
-      if (pinned.ok) hash = pinned.bundleHash
-      return pinned
-    })()),
-    hash: () => hash,
-    // The entry written for this pin goes once the files are gone, and stays when they could not be removed.
-    takeBack: async () => {
-      if (!held && hash !== undefined) await deps.bundles.release(plan.origin)
-      if (owes) deps.owed?.drop(plan.origin)
-    }
-  }
 }
 
 interface Writing {
@@ -314,19 +291,6 @@ async function askAbout (deps: InstallRunDeps, request: InstallRunRequest, plan:
   return readInstallAnswer(content, await deps.ask(request.caller, content.question, request.signal))
 }
 
-/** What the Web3 Score providers say of each node an install brings, which they file under the identity its row will have once it is added (`identityOfDeclared`). A provider that cannot be asked, or a node nothing names, leaves it unrated. */
-async function connectionsOf (deps: InstallRunDeps, bundleHash: string | undefined, items: readonly PlanItem[]): Promise<ReadonlyMap<string, ConnectionRating | 'not rated'>> {
-  const rated = await Promise.all(items.filter((item) => item.declaration.type === 'network-node').map(async (item): Promise<readonly [string, ConnectionRating | 'not rated']> => {
-    const identity = identityOfDeclared(item.declaration, item.declarationHash, bundleHash)
-    try {
-      return [item.id, identity === undefined ? 'not rated' : await deps.connectionOf?.(identity) ?? 'not rated']
-    } catch {
-      return [item.id, 'not rated']
-    }
-  }))
-  return new Map(rated)
-}
-
 /** What one turn of an install produced; `items` is what was written, so the replace offer can be asked once the turn is released. */
 interface Done {
   readonly result: InstallRunResult
@@ -337,7 +301,24 @@ interface Done {
   readonly notAdded?: string
 }
 
-async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): Promise<Done> {
+/** What an install holds besides the request while it runs: the turn it may give up while the person decides, and the files a page's install staged before it read what is installed. */
+interface Step {
+  readonly turn: Turn
+  readonly early: StagedPage | undefined
+}
+
+async function installOnce (deps: InstallRunDeps, request: InstallRunRequest, turn: Turn): Promise<Done> {
+  // A page's install stages the files and holds them to the hash first, so what it answers before any plan says nothing of what is installed.
+  const early = request.page === undefined ? undefined : await stageForPage(deps, request, request.page)
+  if (early !== undefined && 'refusal' in early) return { result: refused(early.refusal), items: [], updated: [] }
+  try {
+    return await installPlan(deps, early === undefined ? request : { ...request, read: early.read }, { turn, early })
+  } finally {
+    await early?.release()
+  }
+}
+
+async function installPlan (deps: InstallRunDeps, request: InstallRunRequest, step: Step): Promise<Done> {
   const planned = await buildInstallPlan(deps, request)
   if (!planned.ok) return { result: refused(planned.refusal), items: [], updated: [] }
   const { plan } = planned
@@ -346,31 +327,31 @@ async function installOnce (deps: InstallRunDeps, request: InstallRunRequest): P
     noteRefusedAdds(blocked.map((refusal) => refusal.code))
     return { result: refused(...blocked), items: [], updated: [] }
   }
-  const wrong = request.page === undefined ? undefined : pagePackageRefusal(plan, request.page)
+  const wrong = request.page === undefined ? undefined : pagePackageRefusal(deps, plan, request.page)
   if (wrong !== undefined) return { result: refused(wrong), items: [], updated: [] }
   const carried = plan.items.filter(isCarried)
-  if (carried.length === 0) return await installPlanned(deps, request, plan)
+  if (carried.length === 0) return await installPlanned(deps, request, plan, step)
   // An extension is added by the extension subsystem, which keeps no name of its own, so the site's package is kept first. It is put back
   // only when the site holds nothing afterwards: an extension that was added stays in the package.
   const restoreNames = keepPackage(deps, plan)
   if (restoreNames === undefined) return { result: refused(notSaved()), items: [], updated: [] }
-  const done = await installWithCarried(deps, request, plan, carried)
+  const done = await installWithCarried(deps, request, plan, carried, step)
   if (done.result.outcome !== 'installed' && !liveOriginsOf(deps.integrations).has(plan.origin)) restoreNames()
   return done
 }
 
 /** The install of a plan that carries extensions: what asks nothing waits for the extension's yes, and what asks a question of its own goes first. */
-async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, carried: readonly PlanItem[]): Promise<Done> {
+async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, carried: readonly PlanItem[], step: Step): Promise<Done> {
   const rest = { ...plan, items: plan.items.filter((item) => !isCarried(item)) }
   const quiet = rest.items.length > 0 && rest.items.every((item) => item.asksNothing)
   if (quiet) {
     const extensions = await installCarried(deps, plan, carried, request)
     if (extensions.outcome !== 'installed') return { result: extensions, items: [], updated: [] }
-    const first = await installPlanned(deps, request, rest)
+    const first = await installPlanned(deps, request, rest, step)
     if (first.result.outcome !== 'installed') return first
     return { ...first, result: { ...first.result, ids: [...extensions.ids, ...first.result.ids] }, ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
   }
-  const first = rest.items.length === 0 ? undefined : await installPlanned(deps, request, rest)
+  const first = rest.items.length === 0 ? undefined : await installPlanned(deps, request, rest, step)
   if (first !== undefined && first.result.outcome !== 'installed') return first
   const extensions = await installCarried(deps, plan, carried, request)
   if (first === undefined) {
@@ -385,14 +366,27 @@ async function installWithCarried (deps: InstallRunDeps, request: InstallRunRequ
   return { ...first, result: { ...base, ids: [...base.ids, ...extensions.ids] }, ...(extensions.notAdded === undefined ? {} : { notAdded: extensions.notAdded }) }
 }
 
+/** What a page's sheet waits with: the turn it gives up while the person decides, and the plan of the same files made again against what is installed once the turn is back. */
+function waitFor (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, items: readonly PlanItem[], turn: Turn): PageWait {
+  return {
+    outside: turn.outside,
+    fresh: items.map((item) => item.id),
+    again: async () => {
+      const again = await buildInstallPlan(deps, { ...request, read: plan.read })
+      const next = again.ok ? newItems(deps, again.plan) : undefined
+      return again.ok && next !== undefined && next.refusals.length === 0 ? { plan: again.plan, fresh: next.items.map((item) => item.id) } : undefined
+    }
+  }
+}
+
 /** The install of the plan's items that the integrations host runs: the question, the checks and the writes. */
-async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan): Promise<Done> {
+async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest, plan: InstallPlan, step: Step): Promise<Done> {
   const updated: PlanItem[] = []
   const done = (result: InstallRunResult, items: readonly PlanItem[] = []): Done => ({ result, items, updated })
   const fresh = newItems(deps, plan)
   if (fresh.refusals.length > 0) return done(refused(...fresh.refusals))
   const { items } = fresh
-  let fetched = await fetchFiles(deps, plan, items, request)
+  let fetched = await fetchFiles(deps, plan, items, request, step.early)
   if ('refusal' in fetched && fetched.refusal.code === 'other-bundle' && deps.updates !== undefined) {
     const first = await deps.updates.beforeInstall(request.hintedUrl, request.caller, request.signal, updated)
     if (typeof first === 'object') return done(refused(first.refused))
@@ -430,7 +424,8 @@ async function installPlanned (deps: InstallRunDeps, request: InstallRunRequest,
       return done(refused(alone === undefined ? tooMany(shown.map((item) => item.name)) : tooLarge(alone.name)))
     }
     // What asks nothing is added with the rest, or alone with no question at all.
-    const answer: PromptAnswer = request.page !== undefined ? await askPage(deps, request.page, plan, shown, bundle) : shown.length === 0 ? { accepted: true, items: [] } : await askAbout(deps, request, plan, shown)
+    const answer = request.page !== undefined ? await askPage(deps, request.page, plan, shown, bundle, waitFor(deps, request, plan, items, step.turn)) : shown.length === 0 ? { accepted: true as const, items: [] } : await askAbout(deps, request, plan, shown)
+    if ('refused' in answer) return done(refused(answer.refused))
     if (!answer.accepted || request.signal?.aborted === true) return done({ outcome: 'cancelled' })
     const undo: (() => void | Promise<void>)[] = []
     handedOver = items.some((item) => item.declaration.type !== 'library')
@@ -480,7 +475,7 @@ async function takeBack (undo: readonly (() => void | Promise<void>)[]): Promise
 export function createInstallRunner (deps: InstallRunDeps, turns: Turns = createTurns()): InstallRunner {
   return {
     install: async (request) => {
-      const finished = await turns(async () => await installOnce(deps, request))
+      const finished = await turns(async (turn) => await installOnce(deps, request, turn))
       if (finished.notAdded !== undefined) await deps.ask(request.caller, { kind: 'notice', title: 'Not added', message: finished.notAdded, buttons: ['OK'], cancelId: 0 }, request.signal).catch(() => undefined)
       if (finished.result.outcome === 'installed') {
         await offerReplace(deps.replaceOffer, request.caller, request.signal, [...finished.updated, ...finished.items])

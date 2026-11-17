@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { isWarningLine } from '../../../trust/warning-words.js'
 import { scoreDeclaration, searchDeclaration } from '../../integrations/tests/install-rig.js'
 import { ADD_GUARD_MS, buildSheetView, shortened } from '../sheet-view.js'
 import type { SheetFacts } from '../sheet-view.js'
@@ -81,6 +82,22 @@ describe('the sheet that adds a package', () => {
     const view = buildSheetView(risky as never, FACTS)
     expect(view.risky).toBe(true)
     expect(view.rows.filter((row) => row.kind === 'grant')).toEqual([{ kind: 'grant', icon: 'code-network', words: 'Do a thing', detail: undefined, risk: 'high' }])
+  })
+
+  it('draws what the install question says of the score, as the question for a site does: the warning first, then the score and the checks', async () => {
+    const { ask } = await capturedAsk({ softening: { level: undefined, badge: { level: 3, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'malware' }] } })
+    const view = buildSheetView(ask, FACTS)
+    expect(isWarningLine(view.facts[0] ?? '')).toBe(true)
+    expect(view.facts[0]).toMatch(/Kann/)
+    expect(view.facts[1]).toBe('Web3 Score: L3 by Attila')
+  })
+
+  it('asks for a second press when a provider warns about the package, though no row is High', async () => {
+    const calm = buildSheetView((await capturedAsk()).ask, FACTS)
+    expect(calm).toMatchObject({ risky: false, twice: undefined })
+    const { ask } = await capturedAsk({ softening: { level: undefined, badge: { level: 3, by: 'Attila' }, warnings: [{ by: 'Kann', kind: 'malware' }] } })
+    expect((ask.content.question.choices ?? []).every((choice) => choice.risk !== 'high' && choice.risk !== 'severe')).toBe(true)
+    expect(buildSheetView(ask, FACTS)).toMatchObject({ risky: true, twice: 'Press Add twice: a Web3 Score provider warns about this package.' })
   })
 
   it('lists no row for a switch the person would start off', async () => {
