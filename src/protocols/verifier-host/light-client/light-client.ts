@@ -14,6 +14,7 @@ import type { Helios } from './client-factories.js'
 import { clockJump, heliosClockLead, installHeliosClock, measureClockLead, setHeliosClockLead } from './clock.js'
 import { checkChain, wrongChainText } from './chain-check.js'
 import { maskEndpoint } from './endpoint-mask.js'
+import { ServerTroubles, withServerTroubles } from './server-troubles.js'
 import { CLOCK_AHEAD_REASON, CLOCK_BEHIND_REASON, bootstrapFetchFailed, bootstrapMissing, clockBehind, heliosError, outOfSync, serverBehindReason, syncWords } from './helios-errors.js'
 import { laneNames, publicText } from './lane-names.js'
 import type { ClientLane } from './lane-names.js'
@@ -138,10 +139,13 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
   const broadcast = createSingleSend(() => asked, fetch)
   /** The last trouble each execution server was seen in during this attempt to start, by address: a status or a code, never the address or a server's text. */
   const problems = new Map<string, string>()
+  /** What the servers answered badly while a read was being answered, so a read that fails can say which of them, and why. */
+  const troubles = new ServerTroubles()
   const noteProblem = (endpoint: string, problem: string | undefined): void => {
     if (problem === undefined) problems.delete(endpoint)
     else problems.set(endpoint, problem)
     broadcast.heard(endpoint, problem)
+    troubles.heard(endpoint, problem)
   }
   /** A server that hangs shows nowhere else: the request it held is answered by another, and the name loads. One line when it is set aside, not one per request. */
   const noteCooling = (endpoint: string, why: string, forMs: number): void => {
@@ -436,10 +440,13 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         const now = state
         if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', notSyncedReason(now))
         if (args.method === SEND_METHOD) return await broadcast.send((args.params as readonly [Hex])[0])
+        const watch = troubles.watch()
         try {
           return await client.request(args)
         } catch (error) {
-          throw heliosError(cleaned(error))
+          throw withServerTroubles(heliosError(cleaned(error)), watch.troubles())
+        } finally {
+          watch.stop()
         }
       }
     }

@@ -25,7 +25,21 @@ export class Slots {
   private active = 0
   private readonly waiting: Waiter[] = []
 
-  constructor (private readonly limit: number) {}
+  constructor (private limit: number) {}
+
+  /**
+   * Changes how many tasks may run at once. A rise lets queued callers in at once, in order; a fall takes effect as running tasks
+   * finish, none is stopped.
+   */
+  setLimit (limit: number): void {
+    this.limit = limit
+    while (this.active < this.limit) {
+      const next = this.waiting.shift()
+      if (next === undefined) return
+      this.active++
+      next.grant()
+    }
+  }
 
   /** True if `run` would start its task immediately right now, with no
    * queueing -- a scheduler choosing between several pools (gateways.ts's
@@ -36,7 +50,8 @@ export class Slots {
   }
 
   private release (): void {
-    const next = this.waiting.shift()
+    // Over a lowered limit the slot is given up, not handed on.
+    const next = this.active > this.limit ? undefined : this.waiting.shift()
     if (next === undefined) {
       this.active--
       return
