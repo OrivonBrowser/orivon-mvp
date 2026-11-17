@@ -84,6 +84,8 @@ it('[app:builtin-ai-agent-grants-nothing-until-the-person-answers] [app:builtin-
       // ---- 4. closed and opened again: the person is not asked again ----
       await toggleAgent(app)
       check('the same key closes the panel', await waitFor(async () => !(await sidePanel(app)).open, 20_000))
+      // The closed panel's page ends a moment after the panel does, and a page found before then is the one that ended, never the one the next open makes.
+      check('and its page ends with it', await waitFor(() => panel.isClosed(), 20_000))
       await toggleAgent(app)
       const again = await panelPage(app, AGENT_PANEL_URL)
       check('and opens it again with no question', await connected(again))
