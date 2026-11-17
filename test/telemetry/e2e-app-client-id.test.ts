@@ -122,11 +122,12 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
       check(`[app:client-id-is-this-browsers-id-for-this-site] another origin gets another id, made the same way (${JSON.stringify(other)})`, other.ok && HEX64.test(other.id) && other.id !== ownId && other.id === hmacOf(installId, second.origin))
 
       // Withdrawing the acceptance, from any profile, takes the id away at once; accepting again gives the same one back.
+      const firstAgain = await visit(shell.app, shell.chrome, `${first.origin}/`)
       await system.writeConsent(WITHDRAWN)
-      const withdrawn = await pageCall(first, view, idOrCode)
+      const withdrawn = await pageCall(first, firstAgain, idOrCode)
       check(`[app:client-id-needs-usage-statistics] with the acceptance withdrawn the granted page is refused: unavailable (${JSON.stringify(withdrawn)})`, !withdrawn.ok && withdrawn.code === 'unavailable')
       await system.writeConsent(ACCEPTED)
-      const accepted = await pageCall(first, view, idOrCode)
+      const accepted = await pageCall(first, firstAgain, idOrCode)
       check(`[app:client-id-needs-usage-statistics] and accepting again gives the same id back (${JSON.stringify(accepted)})`, accepted.ok && accepted.id === ownId)
     })
 
