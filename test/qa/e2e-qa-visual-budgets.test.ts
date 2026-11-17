@@ -172,11 +172,11 @@ for (const scheme of SCHEMES) {
 
         await describeBuiltIns(app, ALL_BUILT_INS)
         const entry = await openIntegrations(app, chrome, entryPath(`${SITE}#desk`))
-        await entry.waitForSelector('#section-budgets')
-        check('the integration lists its daily limit with the day\'s use', await entry.locator('#section-budgets li.budget .budget-use').textContent() === '31,250 of 50,000 tokens used today', String(await entry.locator('#section-budgets li.budget .budget-use').textContent()))
-        await entry.locator('#section-budgets').evaluate((section) => { section.scrollIntoView({ block: 'center' }) })
+        await entry.waitForSelector('#section-uses li.budget')
+        check('the integration lists its daily limit with the day\'s use', await entry.locator('#section-uses li.budget .budget-use').textContent() === '31,250 of 50,000 tokens used today', String(await entry.locator('#section-uses li.budget .budget-use').textContent()))
+        await entry.locator('#section-uses li.budget').evaluate((row) => { row.scrollIntoView({ block: 'center' }) })
         await state(check, app, `budget-integration-${scheme}`, {
-          expected: 'orivon://settings/integrations is open on the page of "Summary desk". A section headed "Daily limits" holds one row in a white box with a thin border, drawn as the boxes of "What it may do" and "Uses from your browser" above it are: on the left "AI model (respond)" over the muted line "31,250 of 50,000 tokens used today"; on the right the muted words "Up to", a bordered box holding "50,000", the muted words "tokens a day" and a small dimmed button "Set". The section sits between the page\'s other sections with the same box, heading and spacing as they have, and nothing is cut or overlapped. The box of "Uses from your browser" above it holds "AI model (respond) \u00b7 no provider yet" over its muted reason and, indented under them, the line "Use your AI model" followed by a yellow "Medium" chip with a small grey "Required" label at the right end and no switch.',
+          expected: 'orivon://settings/integrations is open on the page of "Summary desk". No section headed "Daily limits" stands on the page: the limit is under the use it meters. "Uses from your browser" has its dim intro line and one rounded row, "AI model (respond)" with a small grey "Required" chip at the right end and no switch, "LLM_0_1 · No provider yet" in dim small type under it and the muted reason "Summarises the prices it reads" under that. Under the reason, aligned with the words, stand the muted line "31,250 of 50,000 tokens used today" and, below it, the muted words "Up to", a bordered box holding "50,000", the muted words "tokens a day" and a small dimmed button "Set". The row has the box, heading and spacing of the rows of "What it may do" above it, and nothing is cut or overlapped.',
           action: 'Started with an installed network node that uses the AI model, a grant of its respond group under a budget of 50,000 tokens and 31,250 tokens counted today, and opened its page.'
         }, entry)
 

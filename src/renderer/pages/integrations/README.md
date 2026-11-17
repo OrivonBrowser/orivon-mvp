@@ -67,11 +67,11 @@ where to turn it on.
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
 
-**The groups of a code are switched where the integration is held.** Under each code in 'Uses from your browser' the page of an integration lists
-the groups main sent (`views/sections/use-groups.ts`): the module's words for the group, a chip with the risk the install question drew it with, and
-a switch. A group the integration cannot do without is labelled Required; a group that an integration of its type could not be given is labelled Off,
-not drawn as a switch that main would refuse; an integration Orivon turned off shows what each group is and offers no switch. The switch sends
-`setUseGroup` for that group alone, and the page reads the integration again after main answers, so a switch main refused goes back to what main holds.
+**An integration's grants are drawn with the site-info popup's rows.** 'What it may do' and 'Uses from your browser' (`views/sections/grants.ts`,
+`use-groups.ts`) build each grant and group with `../shared/grant-rows.ts`, as the popup does for a site: same icon, words, switch, and a chip for a
+High or Severe group. A group the integration cannot do without is labelled Required; one its type could not be given, Off, with no switch main would refuse;
+a turned-off integration shows each group and no switch. A switch sends `setUseGroup` for that group alone, and the page reads the integration
+again after main answers, so a refused switch goes back. A code's chosen provider is under 'Chosen for this integration' (`chosen.ts`).
 
 **The daily budget of a metered group is set where the integration is held.** The page of an integration lists the metered groups it
 holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", or "12,000 tokens used today

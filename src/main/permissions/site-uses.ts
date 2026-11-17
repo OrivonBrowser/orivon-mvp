@@ -9,9 +9,13 @@ import { CHOICE_ROW_ID_PREFIX } from '../../loader/manifest/integrations.js'
 import type { ExtensionSource } from '../extensions/registry.js'
 import { codeFactsOf } from '../consent/code-grant-facts.js'
 import type { CodeIcon } from '../consent/code-grant-words.js'
+import { riskLevelOf } from '../consent/risk-scale.js'
+import type { RiskLevel } from '../consent/risk-scale.js'
+import { useGroupWords } from '../consent/use-group-words.js'
 import { widgetKey } from '../../integrations/registry-model.js'
 import { registryIdOf } from '../integrations/cycle-check.js'
 import { WIDGET_WORDS, typeWords } from '../integrations/install-refusals.js'
+import { UNDESCRIBED_CODE_RISK } from '../../standards/risk-table.js'
 import type { BudgetRow } from '../standards/budget-rows.js'
 import type { StandardsService } from '../standards/standards-service.js'
 
@@ -22,6 +26,8 @@ export interface CodeUseRow {
   readonly icon: CodeIcon
   /** The module and the group: "Ethereum network (read)". */
   readonly words: string
+  /** The level the question drew the group at, before any softening for the site's score; the row says it only for high and severe. */
+  readonly risk: RiskLevel
   /** What the group lets the site do, in the plain words of the question that granted it; absent when this browser no longer describes the group. */
   readonly detail?: string
   /** The code as the site asked for it, drawn small under the words. */
@@ -66,7 +72,7 @@ export interface BringsRow {
 }
 
 /** What the registry and the provider table say of one group of a code: undefined for a code or group no module describes. */
-export type UseFactsOf = (code: string, group: string) => { readonly title: string, readonly icon: CodeIcon, readonly detail: string, readonly provider: string | undefined } | undefined
+export type UseFactsOf = (code: string, group: string) => { readonly title: string, readonly icon: CodeIcon, readonly detail: string, readonly risk: RiskLevel, readonly provider: string | undefined } | undefined
 
 /** The tunnel choice `chosenRowsFor` needs: the same fields as `SiteTunnel`, which this file does not import. */
 export interface TunnelChoice {
@@ -79,6 +85,8 @@ export interface TunnelChoice {
 
 const NO_PROVIDER = 'No provider yet'
 const UNDESCRIBED = 'A standard this browser does not describe'
+/** What nothing is known of is shown at the middle of the scale, as the question shows it. */
+const UNDESCRIBED_RISK: RiskLevel = riskLevelOf(UNDESCRIBED_CODE_RISK)
 const TUNNEL_NAMES = { nym: 'Nym', socks5: 'Your proxy' } as const
 
 export function useFactsOf (standards: Pick<StandardsService, 'view' | 'providers' | 'connectionLevels'>): UseFactsOf {
@@ -86,10 +94,10 @@ export function useFactsOf (standards: Pick<StandardsService, 'view' | 'provider
   return (code, group) => {
     const described = standards.view.describe(code)
     const entry = facts(code)
-    const words = described?.groups.find((candidate) => candidate.id === group)?.words
-    if (entry === undefined || words === undefined) return undefined
+    const found = described?.groups.find((candidate) => candidate.id === group)
+    if (entry === undefined || found === undefined) return undefined
     const answering = entry.answeredBy[group]
-    return { title: entry.title, icon: entry.icon, detail: words, provider: answering === undefined ? undefined : `${answering.name} (${answering.where})` }
+    return { title: entry.title, icon: entry.icon, detail: found.words, risk: riskLevelOf(found.risk), provider: answering === undefined ? undefined : `${answering.name} (${answering.where})` }
   }
 }
 
@@ -103,10 +111,10 @@ function rowOf (grant: CodeGrant, factsOf: UseFactsOf, servedBy: ServedByOf, bud
   const facts = factsOf(grant.code, grant.group)
   const budget = budgetOf(grant.code, grant.group)
   const base = { code: grant.code, group: grant.group, tag: grant.code, duration: grant.duration, ...(budget === undefined ? {} : { budget }), on: true }
-  if (facts === undefined) return { ...base, icon: 'code-network', words: UNDESCRIBED, provider: NO_PROVIDER }
+  if (facts === undefined) return { ...base, icon: 'code-network', words: UNDESCRIBED, risk: UNDESCRIBED_RISK, provider: NO_PROVIDER }
   const served = servedBy(grant.code, grant.group)
   const provider = facts.provider ?? NO_PROVIDER
-  return { ...base, icon: facts.icon, words: `${facts.title} (${grant.group})`, detail: facts.detail, provider: served === undefined ? provider : `${provider}, last answered by ${served}` }
+  return { ...base, icon: facts.icon, words: useGroupWords(facts.title, grant.group), detail: facts.detail, risk: facts.risk, provider: served === undefined ? provider : `${provider}, last answered by ${served}` }
 }
 
 const compare = (a: string, b: string): number => a < b ? -1 : a > b ? 1 : 0

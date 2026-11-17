@@ -35,6 +35,8 @@ export interface StreamDeps {
   readonly conversationId: string
   /** The output tokens to ask for in the request about to be made. */
   readonly outputLimit: () => number
+  /** Whether the model reads the pictures tools return; without it a result's picture is told in a line and not sent. */
+  readonly images?: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null
@@ -157,7 +159,7 @@ async function step (events: AssistantMessageEventStream, model: Model<Api>, mes
   }
   try {
     if (aborted()) { close('aborted', 'cancelled'); return }
-    const stream = deps.model.respond(requestFromTranscript(messages, deps.conversationId, deps.outputLimit()))
+    const stream = deps.model.respond(requestFromTranscript(messages, deps.conversationId, deps.outputLimit(), deps.images === true))
     const withdraw = (): void => { stream.cancel() }
     signal?.addEventListener('abort', withdraw, { once: true })
     events.push({ type: 'start', partial: message })

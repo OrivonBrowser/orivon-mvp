@@ -5,10 +5,12 @@ import type { AgentTool } from '@earendil-works/pi-agent-core'
 import type { AgentPlanStep, CodeHandle } from '../../contracts/index.js'
 import type { StandardModule } from '../../standards/module-format.js'
 import type { CodeCounter } from './counts.js'
+import { CHECKED_FUNCTIONS, checkSiteTool } from './check-site.js'
 import { KEEP_CODE, keepSiteTool } from './keep-site.js'
-import type { FolderSource } from './keep-site.js'
 import { moduleOf } from './modules.js'
+import { toolNameOf } from './names.js'
 import { createPlanTool } from './plan-tool.js'
+import type { FolderSource } from './site-folder.js'
 import { toolsOfCode } from './tools.js'
 import { TOOL_CODES } from './uses.js'
 
@@ -43,7 +45,7 @@ function groupsOff (module: StandardModule, handle: CodeHandle | null): OffGroup
   return Object.entries(module.groups).filter(([group]) => !on.has(group)).map(([group, spec]) => ({ code: module.code, group, words: spec.words }))
 }
 
-/** `files` is the workspace the tool that keeps a site reads; without it the agent has no such tool. */
+/** `files` is the workspace the tools that keep a site and look at one read; without it the agent has neither. */
 export function createCodeAccess (surface: CodeSurface | undefined, counter: CodeCounter, codes: readonly string[] = TOOL_CODES, files?: FolderSource): CodeAccess {
   return {
     tools: async () => {
@@ -66,6 +68,12 @@ export function createCodeAccess (surface: CodeSurface | undefined, counter: Cod
         const made = toolsOfCode(handle, module, { counted: counter.call })
         const keep = code === KEEP_CODE && files !== undefined ? keepSiteTool(handle, module, { files, counted: counter.call }) : null
         if (keep !== null) made.tools.push(keep)
+        const check = code === KEEP_CODE && files !== undefined ? checkSiteTool(handle, module, { files, counted: counter.call }) : null
+        if (check !== null) {
+          // One way to look at a site: the calls of the code that the tool makes for the model are not also its own tools.
+          const own = new Set(CHECKED_FUNCTIONS.map((fn) => toolNameOf(code, fn)))
+          made.tools.splice(0, made.tools.length, ...made.tools.filter((tool) => !own.has(tool.name)), check)
+        }
         if (made.tools.length > 0) allowed.push(code)
         tools.push(...made.tools)
       })

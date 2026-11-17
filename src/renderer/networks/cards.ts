@@ -4,7 +4,7 @@
 
 import type { NetworkCard, NetworksView } from '../../main/networks/networks-view.js'
 import { serviceMark } from '../pages/shared/service-icon.js'
-import { createSwitch } from '../site-info/switch.js'
+import { createSwitch } from '../pages/shared/grant-rows.js'
 
 interface Drawn {
   readonly root: HTMLElement

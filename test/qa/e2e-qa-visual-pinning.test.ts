@@ -34,7 +34,7 @@ const TALL = { width: 1280, height: 1000 }
 const CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
 const SHORT = `${CID.slice(0, 8)}...${CID.slice(-6)}`
 const RELAY = '/ip4/93.184.216.34/tcp/4821/p2p/12D3KooWT1YgJCM1X5ddHQBWwPU3uv51jpH4QBMkgzzgjxDy9xja'
-const GRANTS = [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'publish', 'address'] }]
+const GRANTS = [{ code: 'IPFS_0_2', groups: ['read', 'store', 'preview', 'inspect', 'publish', 'address'] }]
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app, TALL)

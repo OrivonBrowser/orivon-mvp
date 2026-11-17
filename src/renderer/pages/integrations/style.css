@@ -1,6 +1,7 @@
 @import '../shared/tokens.css';
 @import '../shared/controls.css';
 @import '../shared/budget-row.css';
+@import '../shared/grant-rows.css';
 @import '../shared/row-menu.css';
 @import '../shared/load-order.css';
 @import './types/extensions/extensions.css';
@@ -8,6 +9,10 @@
 
 /* Everything below applies inside the Integrations section's body only: Settings draws the same class names (.row-control, .muted, ...) for its own rows. */
 .integrations-body {
+  /* The names the rows of ../shared/grant-rows.css read that the popup defines and Settings does not. */
+  --wlink: var(--waccent-text);
+  --wwarn-bg: color-mix(in srgb, var(--wwarn) 12%, transparent);
+
   .integrations-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 18px; }
   .integrations-head-text { min-width: 0; }
   .pane { min-width: 0; }
@@ -146,24 +151,12 @@
   .entry-list > li { display: grid; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--wborder); font-size: 14px; }
   .entry-list > li:first-child { border-top: none; }
   .entry-list p { margin: 0; }
-  .entry-list > .entry-grant, .entry-list > .entry-site { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+  .entry-list > .entry-site { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
   .entry-list.budgets { gap: 0; }
   .entry-list > .budget { display: flex; padding: 10px 14px; }
-  .entry-grant-words { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
-  .entry-grant-detail { font-size: 12.5px; color: var(--wink-dim); }
-  .entry-use-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-  .entry-use-line { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
-  /* The groups of one code an integration uses: the module's words and the group's risk, then its switch. */
-  .entry-groups { list-style: none; margin: 2px 0 0; padding: 0; display: grid; gap: 6px; }
-  .entry-group { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding-left: 12px; font-size: 13.5px; }
-  .entry-group-words { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; overflow-wrap: anywhere; }
-  /* The four risk levels, as the install question draws them. Severe is solid red with a stop icon, so it is never taken for High by colour alone. */
-  .risk-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 8px; border-radius: 999px; font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; }
-  .risk-chip .icon { width: 12px; height: 12px; flex: none; }
-  .risk-chip[data-risk='low'] { background: var(--wrisk-low-bg); color: var(--wrisk-low-fg); }
-  .risk-chip[data-risk='medium'] { background: var(--wrisk-medium-bg); color: var(--wrisk-medium-fg); }
-  .risk-chip[data-risk='high'] { background: var(--wrisk-high-bg); color: var(--wrisk-high-fg); }
-  .risk-chip[data-risk='severe'] { background: var(--wrisk-severe-bg); color: var(--wrisk-severe-fg); }
+  /* The rows of what an integration may do and uses are the popup's (../shared/grant-rows.css); what is here is the page around them. */
+  .uses-intro { margin: 0 0 8px; }
+  .chosen-row .uses-warn, .chosen-row .provider-list { flex: 1 0 100%; margin: 0; }
   .provider-list { display: grid; gap: 8px; padding: 6px 0 2px; }
   .private-switch { font-size: 14px; font-weight: 600; }
   .entry-actions { display: flex; flex-wrap: wrap; gap: 10px; }

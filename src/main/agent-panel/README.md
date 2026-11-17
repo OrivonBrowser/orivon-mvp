@@ -5,15 +5,17 @@ comes with the browser ([`../builtin-agent/`](../builtin-agent/)), which the ent
 toolbar button or the shortcut shows the agent's panel page, a page of the agent's own bundle, in a view in the agent's host
 session beside the page, under a frame the browser draws (the agent's name and site, a full view, Stop). The built-in agent's
 frame says it comes with Orivon where an installed agent's names its site. The agent's hidden
-host is never started twice: each window's panel is another view on the one host. With no agent in use, or with AI agents turned
-off, the entry shows a notice that says so and links to where the person can change it.
+host is never started twice: each window's panel is another view on the one host. The entry and the toolbar button are there in
+every window whether or not an agent is set up: with no agent in use, or with AI agents turned off, the entry shows a notice that
+says so and links to where the person can change it; a private window with no agent allowed there says only that, since it is
+allowed from a normal window.
 
 | File | Job |
 |---|---|
 | `agent-page.ts` | Pure: which agent a window offers (`chosenAgent`), the state of the entry (`agentStateOf`: ready, off, unavailable, none) and the address of the panel page |
 | `agent-notices.ts` | Pure: the sentence and the link of each notice the entry shows |
 | `agent-work.ts` | Pure over its dependencies: ends everything an agent is doing, for Stop and for the switch turned off, and remembers how it last ended; at a quit it answers the agents' calls `closed` and nothing more |
-| `agent-entry.ts` | Whether the entry is offered at all, for the picker, the toolbar button and the shortcut |
+| `agent-entry.ts` | The entry's id and title, which the chrome's state and the panel both name |
 | `agent-panel.ts` | One panel per window: starts the host, creates the panel view, hands it to the side panel as a guest, ends it |
 | `folder-export.ts` | Pure over an injected file system: plans the files a save as a folder would write (the workspace's own path and size rules, again) and writes them inside the folder, overwriting nothing and following no link |
 | `folder-export-channel.ts` | What the built-in agent's panel may ask: to save its files as a folder. Answers the panel's main frame at its address only, plans before it asks the person for a folder, tallies the outcomes. No Electron import |
@@ -21,8 +23,7 @@ off, the entry shows a notice that says so and links to where the person can cha
 | `folder-exporter.ts` | The pieces on the real computer: the browser's folder picker and the rule a folder an app is handed is held to. Tied to Electron |
 | `install-agent-panel.ts` | The shell installer: seats the switch from the `ai.agent` setting, wires the pieces together and, ahead of the quit's own handler, has the agents' calls answered `closed` |
 
-**What other code uses.** `AGENT_ENTRY` (the picker's entry id, `ai:agent`) and `onAgentOffered` for the toolbar button and
-the shortcut; the `AgentFacts` the panel returns, which [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) hands
+**What other code uses.** `AGENT_ENTRY` (the picker's entry id, `ai:agent`) for the toolbar button and the shortcut; the `AgentFacts` the panel returns, which [`../diagnostics/agent-hook.ts`](../diagnostics/agent-hook.ts) hands
 to the bug report: the switch, the declaration id of the agent in use, whether a panel is open, and how the agent's work
 last ended.
 

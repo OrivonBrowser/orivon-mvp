@@ -1,14 +1,13 @@
 import type { BringsRow, CodeUseRow } from '../../main/permissions/site-uses.js'
+import { chosenHeading, useSwitchLabel, usesIntro } from '../pages/shared/grant-rows.js'
 
 // The words of the Uses page and of the main page's row that leads to it. Composed here from the rows main built, never from
 // anything a site wrote: a row's words come from the standards the browser holds, and its tag is the code as the site asked for it.
 
 export const USES_TITLE = 'Uses from your browser'
 export const USES_EMPTY = 'This site uses nothing from your browser.'
-export const USES_INTRO = 'Switch off anything you do not want this site to use. It can ask again.'
-export const CHOSEN_HEADING = 'Chosen for this site'
-export const CHANGE_LABEL = 'Change'
-export const ONLY_THIS_TIME = 'Only this time'
+export const USES_INTRO = usesIntro('site')
+export const CHOSEN_HEADING = chosenHeading('site')
 export const BRINGS_HEADING = 'Brings its own'
 export const ADD_LABEL = 'Add to browser'
 export const NOT_IN_PRIVATE = 'Not available in a private window'
@@ -53,7 +52,7 @@ export function bringsWords (integrations: number, widgets = 0): string {
 
 /** What the switch of a row is called to a screen reader. */
 export function switchLabel (row: CodeUseRow): string {
-  return `${row.words}, ${row.tag}${row.duration === 'this-time' ? `, ${ONLY_THIS_TIME.toLowerCase()}` : ''}`
+  return useSwitchLabel({ words: row.words, tag: row.tag, once: row.duration === 'this-time' })
 }
 
 /** What the Add to browser button of a row is called to a screen reader. */

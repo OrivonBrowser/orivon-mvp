@@ -4,6 +4,7 @@
 import type { IntegrationType } from '../../../contracts/integrations.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
+import type { GrantIconKind } from '../shared/grant-icons.js'
 import type { PackagesFeed } from './packages-feed.js'
 import type { Place } from './router.js'
 
@@ -329,7 +330,10 @@ export interface LevelFact {
 /** One group of a code an integration uses, with the words and risk the install question drew it with. */
 export interface DetailUseGroup {
   readonly id: string
+  /** The module's own words for what the group lets the integration do. */
   readonly words: string
+  /** The row's words as the site-info popup words a site's row of the group: "Ethereum network (read)". */
+  readonly rowWords: string
   readonly risk: 'low' | 'medium' | 'high' | 'severe'
   /** The integration cannot do without it. */
   readonly required: boolean
@@ -340,6 +344,10 @@ export interface DetailUseGroup {
 
 export interface DetailUse {
   readonly code: string
+  /** The module's title, or the code itself when no module describes it. */
+  readonly title: string
+  /** The glyph of the code's rows. */
+  readonly icon: GrantIconKind
   readonly words: string
   readonly optional: boolean
   readonly why?: string
@@ -360,6 +368,7 @@ export interface DetailGrant {
   readonly id: string
   readonly words: string
   readonly detail?: string
+  readonly icon: GrantIconKind
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean
