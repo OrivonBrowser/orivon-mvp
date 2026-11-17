@@ -786,7 +786,7 @@ the chain (serve the content, connect to an address, hand the name to the engine
 the clauses for the domains found for a proxy before the start are the only ones the launch composes), and no session's setting names a namespace or ends in `DIRECT` for one. The name router
 (`src/protocols/name-router.ts`) is fed with the registry's rows whenever it changes (`src/main/verifier/name-router-feed.ts`) and puts a domain
 on the integration path when an integration row of any state stands above the engine row, or the engine row is off, and on the engine path
-otherwise; `orivon`, the protocols' own suffix, is always on the integration path, and a host no group names takes the path of `*`. A domain found for a proxy is a group of its own whose only row is the engine's, so it is on the engine path, and the sessions' fence keeps its names to their carrier. A request for a
+otherwise; `orivon`, the protocols' own suffix, is always on the integration path, and a host no group names takes the path of `*`. A domain found for a proxy is a group of its own whose only row is the engine's, so it is on the engine path (and on the integration path while its switch is off, the engine row being off), and the sessions' fence keeps its names to their carrier. A request for a
 host on the integration path reaches a front in every session: a session that follows the computer is set to a script of Orivon's own that answers
 the name front for it (or to the bridge, or to the name relay's listener), and a route's sessions are set to the route's front, which carries every
 host and refuses or opens each name itself ([the route README](../../src/main/route/README.md)). The front asks the name chain on the route it

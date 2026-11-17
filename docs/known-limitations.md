@@ -102,16 +102,29 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   open such a name for the first time. Once the domain is found, no other route looks its names up: the tab stops before any lookup and
   the sheet says where the name opens. Two things stay open. A domain found while the browser runs has no rule at launch until the next
   start, which the stop in each tab covers meanwhile. A domain has one proxy, the first to open a name under it, so a second proxy that resolves
-  the same domain cannot hold it too. Names under a found domain open over http, since no public certificate can cover a name outside the
-  root zone.
+  the same domain cannot hold it too. A name typed with no scheme opens over http when no public DNS serves it and no integration answers it, since few
+  sites under such a domain hold a public certificate, and the https upgrade skips a found domain; a site that serves https redirects there itself.
+  With "Always use secure connections" on, the first visit to such a name before its domain is found is upgraded to https, and where the site serves
+  none the page that fails to load offers Continue: choose it and the page opens over http through your proxy, and the domain is found. A name only
+  your local network answers (`wiki.corp`) typed with no scheme opens over http too.
 - **A page loaded through your proxy can fill the list of found domains.** A page in a tab on your proxy can send its main frame (a
   redirect, a script, a link you click) to names under any domain, and each one the proxy really answers is recorded, up to 64. Orivon
   asks nothing of where the move came from, which would stop a domain being found by a link you click. A proxy that answers every name it
   is asked could therefore fill the list with domains nobody meant, and a new domain is then not recorded until you forget some in Name
   resolution. A domain DNS serves is never recorded, so no proxy can take a name DNS answers.
-- **An app cannot learn which domains your proxy resolves.** A refusal an app sees (Nym's provider, Chromium's resolver for a direct dial)
-  reads as a name that does not resolve, so an app on no route learns nothing of the domains found for your proxy. Orivon's own surfaces
-  (the sheet over a tab, a refused request of its own, Name resolution) say where such a name opens.
+- **An app cannot learn which domains your proxy resolves.** A refusal an app sees (Nym's provider, Chromium's resolver for a direct dial,
+  a routed app's `orivon.net` on a route that is not your proxy's, an app's third-party `https` and its web context) reads as a name that
+  does not resolve, so an app on no route learns nothing of the domains found for your proxy. Orivon's own surfaces (the sheet over a tab,
+  a refused request of its own, Name resolution) say where such a name opens.
+- **A local IPFS or Swarm node can look up a name under a found domain.** A peer that advertises such a name in its address has it looked up
+  by the node's own resolver (this computer's, a DNS-over-HTTPS endpoint, or the node's tunnel): Orivon does not tell the node which
+  domains are found, as it tells the verifier, so it cannot stop that lookup.
+- **A site your proxy could not connect to is named as the site only for the answers that name it.** The sheet over a tab on your proxy
+  says the site refused the connection, or that the tunnel could not reach it, for the SOCKS5 answers that say so (connection refused,
+  network or host unreachable, time to reach it ran out). Any other answer keeps the tunnel's words: the proxy's own failure or rules,
+  and the extended replies Tor adds (0xF0 to 0xF7), which carry no name in the SOCKS5 library Orivon uses. What a proxy answered is kept
+  for half a minute by the site's host and port, not by tab or session, and for 256 sites at most, so a second tab that fails on the same
+  site in that time reads the same answer.
 - **The default secure DNS tells Quad9 the names you open.** Orivon looks site names up at Quad9
   over HTTPS, so the network you are on no longer sees them, and Quad9 does. When Quad9 cannot be
   reached the lookup goes to this computer's own DNS, so a network that blocks Quad9 still loads

@@ -36,9 +36,12 @@
   in its own words and not in those of a guard that would answer first. A session whose proxy is being changed is judged once the change ends
   (the wait is bounded), and a route that cannot be told is no carrier's: the fence fails closed.
 - **Every other way out refuses such a name unasked.** Nym's provider, Orivon's own requests (unless they leave through the carrier), an
-  unrouted app's resolver (in the words of a name that does not resolve, so an app learns nothing of which domains a proxy resolves), a
-  tab's icon, the name relay, the bridge, the page reader and a Swarm node's address all refuse it before any lookup; the page reader also
-  refuses a proxy host under a found domain without looking it up, since the lookup would put the name to DNS.
+  unrouted app's resolver and a routed app's calls on a route that is not the carrier, an app's third-party `https` and its web context, the
+  address checks made before an app is read or a hosted service is called, the question put to the system's proxy script, a page an app shows,
+  a tab's icon, the name relay, the bridge, the page reader and a Swarm node's address all refuse it before any lookup. What an app sees is in
+  the words of a name that does not resolve, so an app learns nothing of which domains a proxy resolves; the page reader also refuses a proxy
+  host under a found domain without looking it up, since the lookup would put the name to DNS. A local IPFS or Swarm node is not told the
+  found domains, so a peer that advertises such a name has it looked up by the node's own resolver: an open limit, in T89.
 - **The verifier host is told the found domains and refuses them on every road.** The host has no tab and so no route, so main sends it the
   found domains, on or off, with its other name paths (`NamePaths.found`), and its URL fence, its resolvers and `fetch`, its DNS-over-HTTPS
   lookups and its DNSLink and DDOC reads refuse a name under one.
@@ -51,8 +54,11 @@
   Discovery reads the response of a main frame only (`onResponseStarted`), skips an answer the front made itself (marked `x-orivon-front`,
   which the front strips from anything it forwards) and a cached one, and asks nothing of where a navigation came from, which would stop a
   domain being found by a link the person clicks.
-- **Names under a found domain open over http.** A bare name typed in the address bar defaults to http, the https upgrade skips it (no public
-  certificate can cover a name outside the root zone), and a bug report keeps only the domain of such an address.
+- **A name no public DNS serves opens over http when typed bare.** A name typed in the address bar with no scheme defaults to http when it is
+  under a found domain, or under any top-level domain the root zone does not hold that the name router puts on the engine path and no
+  integration answers (the router is read, never a list of domains); a site that serves https redirects there itself. The https upgrade skips
+  a found domain (a site under it seldom holds a public certificate, and the proxy that resolves it carries the connection), and a bug report
+  keeps only the domain of such an address.
 - **The core holds no rule for any one domain.** Nothing in `src/` names `.onion`, `.i2p` or any other domain of this kind.
   `onion` leaves `RESERVED_TOP_LEVEL_DOMAINS`, so a name resolver may claim it like any domain the root zone does not hold. The
   codec names `onion` and `onion3` in `src/protocols/ens/contenthash.ts` stay: they are ENS's record format, not a rule about a name.
@@ -98,6 +104,10 @@ whole of the rule, it holds for every domain, and the person's own choice of rou
 - **Found from use.** A domain is found only after a tab on the proxy opened a name under it. A proxy that answers for names
   it should not can be found to hold a domain the root zone lacks; it already hears every name that goes through it, a domain
   DNS serves is never found, and the person sees the domain in Name resolution and can switch it off or forget it.
+- **The first visit loads when typed bare.** A name typed with no scheme opens over http, so the first visit to a site the proxy resolves,
+  in a tab on that proxy, loads and finds its domain with no `http://` typed. With "Always use secure connections" on, the upgrade does not
+  skip a domain not found yet: the first visit is upgraded to https and, where the site serves none, stops at the sheet whose Continue opens it
+  over http. A name only the local network answers (`wiki.corp`) typed bare opens over http too.
 - **Refused elsewhere, never re-routed.** Once a domain is found, a name under it is refused on every other route before any
   lookup, so neither DNS nor Nym's resolver hears it, and the sheet points at the tunnel button. No tab is moved to the proxy:
   the person puts a tab on it. Removing the proxy, or uninstalling the tunnel integration, forgets its domains.

@@ -201,9 +201,18 @@ switched off is refused everywhere, its carrier's route included. The words say 
 | The verifier host's CCIP-Read, record-server, DNSLink, DDOC and resolver lookups, and its own requests | Main tells the host the found domains, on or off, with its other name paths (`NamePaths.found`, in its config and at each change). `url-fence.ts` refuses a CCIP-Read address and the web server a name's record names, `integration-guard.ts` refuses a Node lookup and a `fetch` of the host, `doh.ts` sends no query, and `dnslink.ts` reads no DNSLink or DDOC record, so neither a resolver nor a DNS-over-HTTPS server hears the name. The host has no tab and so no route, which is why it refuses on every road |
 | Any name Chromium would resolve itself, from any session, process or code path | The `--host-resolver-rules` switch ends with a pair of clauses, `MAP *.<label> ~NOTFOUND` with and without the root dot, for each domain the record held when the browser started (`resolver-rules.ts`), after the rules already given. A request that goes through a proxy is not resolved here at all, so a name sent on to the carrier is unaffected. This is the floor under the rows above, and under the internal-pages session. A domain found after the start has no clause until the next one, and the rows above cover it meanwhile |
 
-**Conveniences.** A bare name under a found domain typed in the address bar opens over `http://` on port 80, the https upgrade
-skips it (no public certificate can cover a name outside the root zone), and a bug report keeps only the domain of an address under
-one (`isFoundHost`). A site that serves https still redirects there itself.
+One way out is not covered, and T89 says so: a local IPFS or Swarm node looks up the names its peers' addresses carry with its own resolver,
+and is not told the found domains as the verifier host is.
+
+**Conveniences.** A name typed in the address bar with no scheme opens over `http://` on port 80 when no public DNS serves it and no
+integration answers it: a name under a found domain, or under any top-level domain the root zone does not hold that the name router
+puts on the engine path (`outside-dns.ts`, `isNameOutsideDns`). So the first visit to a site a proxy resolves, in a tab on that proxy, loads and finds its domain
+(a name only the local network answers, such as `wiki.corp`, opens the same way), a name an integration answers keeps https, and so does one
+under a domain the root zone holds. A site that serves https still redirects there itself. The https upgrade skips a name under a found
+domain (`isFoundHost`), since a site under such a domain seldom holds a public certificate and the proxy that resolves it carries the
+connection, and a bug report keeps only the domain of an address under one. A domain not found yet is not skipped: with "Always use secure
+connections" on, the first visit is upgraded to https and, where the site serves none, stops at the sheet whose Continue opens it over http
+([`known-limitations.md`](../known-limitations.md)).
 
 **The accepted risk is the name before a domain is found.** Until a tab on a proxy has opened a name under the domain, Orivon does
 not know it, so a name under it typed in a tab on another route is looked up like any name there: by the internet's DNS or the

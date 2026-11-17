@@ -190,11 +190,13 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
   }, 4 * QA_TEST_TIMEOUT_MS)
 
   it('[app:found-domain-opens-only-through-its-proxy] a domain switched off opens nowhere, the proxy\'s tab included, and opens there again once it is switched on', async () => {
-    const before = socks.requests.length
+    // Only what the proxy was asked for this name counts: the proxy's own tab may make requests of its own for other destinations, and the count is of the name's.
+    const askedForTheName = (): typeof socks.requests => socks.requests.filter((request) => request.destination === PLAIN)
+    const before = askedForTheName().length
     expect(await setFoundDomainState(app, '.tunnelled', 'off')).toBe(true)
     await clickAddressBarRetrying(chrome, `http://${PLAIN}/off`)
     expect(await waitFor(async () => await sheetShown(app), 60_000), 'the sheet over the tab says the page could not load').toBe(true)
-    expect(socks.requests.length, 'the proxy was asked for the name though it is switched off').toBe(before)
+    expect(askedForTheName().length, `the proxy was asked for the name though it is switched off: ${JSON.stringify(askedForTheName())}`).toBe(before)
     expect(resolved.connections(), 'the name was looked up').toBe(0)
     const text = await sheetText(app)
     expect(text, 'the sheet says the domain is switched off in Name resolution').toMatch(/Names ending \.tunnelled are switched off in Name resolution/)
@@ -204,7 +206,7 @@ describe('with the proxy set, a domain found for it and no tunnel on', () => {
     expect(await setFoundDomainState(app, '.tunnelled', 'on')).toBe(true)
     await clickAddressBarRetrying(chrome, `http://${PLAIN}/on`)
     expect((await waitForTab(chrome, { address: `http://${PLAIN}/on`, title: 'carried-unresolved' }, 60_000)).ok, 'the page loaded through the proxy again').toBe(true)
-    expect(socks.requests.length, 'the proxy was asked once more').toBeGreaterThan(before)
+    expect(askedForTheName().length, `the proxy was asked once more: ${JSON.stringify(askedForTheName())}`).toBeGreaterThan(before)
   }, 4 * QA_TEST_TIMEOUT_MS)
 })
 
