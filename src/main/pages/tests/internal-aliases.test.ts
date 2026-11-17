@@ -32,7 +32,7 @@ describe('aliasToInternal', () => {
     ['orvint://gui/com.example.prices/', 'com.example.prices'],
     ['  ORVINT://Gui/orivon.swarm  ', 'orivon.swarm']
   ])('reads a typed %s as the GUI page of the package, as orivon://integrations/GUI/%s is read', (input, name) => {
-    expect(aliasToInternal(input)).toEqual({ page: 'settings', path: `/integrations/GUI/${name}` })
+    expect(aliasToInternal(input)).toEqual({ page: 'package-gui', path: `/GUI/${name}` })
     expect(parseInternalUrl(`orivon://integrations/GUI/${name}`)).toEqual(aliasToInternal(input))
   })
 
