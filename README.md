@@ -331,8 +331,11 @@ issue privately, as [`SECURITY.md`](SECURITY.md) describes, never in a public is
 
 ## Licence
 
-[AGPL-3.0-only](LICENSE). Copyright (C) 2026 Davide Martinico.
+[Business Source License 1.1](LICENSE) (`BUSL-1.1`). Copyright (C) 2026 Davide Martinico.
 
-Use it, fork it, build on it. If you distribute a modified version, or let others use one over a
-network, its complete source goes out under the same licence. [`vendor/`](vendor/) holds
+Use it, change it, and build apps, sites and integrations for it, for any purpose except one:
+offering it, or a work made from it, in a commercial product or service that competes with Orivon.
+[`LICENSE`](LICENSE) says exactly what that covers, and where to ask for other terms. Each version
+becomes [AGPL-3.0-only](https://www.gnu.org/licenses/agpl-3.0.html) one year after its release, and
+a version first released under AGPL-3.0-only keeps that licence. [`vendor/`](vendor/) holds
 third-party code under its own licences, beside each package: GPL-3.0, MIT and BSD-3-Clause.
