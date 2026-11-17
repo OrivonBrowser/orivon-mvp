@@ -76,6 +76,14 @@ describe('what the two pages of the built-in agent say to each other', () => {
       for (const compacted of [-1, 1.5, '1', null, [1]]) expect(parsed({ ...conversation, tasks: [{ ...task, compacted }] }), String(compacted)).toBeNull()
     })
 
+    it('is read with the reasoning of a step as text, and refused when it is anything else', () => {
+      const thought = (thinking: unknown): unknown => parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'model', text: 'Hi', calls: [], tokens: 1, thinking }] }] })
+      expect(thought('I will read it.')).toMatchObject({ conversation: { tasks: [{ steps: [{ thinking: 'I will read it.' }] }] } })
+      expect(thought('')).not.toBeNull()
+      expect(thought(undefined)).not.toBeNull()
+      for (const wrong of [7, null, ['I will'], { text: 'I will' }]) expect(thought(wrong), String(wrong)).toBeNull()
+    })
+
     it('is read in each of the seven states a task can be in', () => {
       for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']) expect(parsed({ ...conversation, tasks: [{ ...task, state }] }), state).not.toBeNull()
     })

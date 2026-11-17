@@ -50,8 +50,16 @@ export const READ_TOOLS = [
 export const toolStep = (id: string, text = 'Working.', wait = 0): Script =>
   ({ steps: [{ text }, ...(wait > 0 ? [{ wait }] : []), { toolCall: { id, name: 'get_time', arguments: '{}' } }], stop: 'tool', usage: USAGE })
 
+/** A step that thinks, writes `text` and then asks for a tool the agent was not given, after `wait` milliseconds. The reasoning comes as the items `reasoning` gives, in the order given. */
+export const thoughtStep = (id: string, reasoning: readonly string[], text = 'Working.', wait = 0): Script =>
+  ({ steps: [...reasoning.map((piece) => ({ reasoning: piece })), { text }, ...(wait > 0 ? [{ wait }] : []), { toolCall: { id, name: 'get_time', arguments: '{}' } }], stop: 'tool', usage: USAGE })
+
 /** The last step of a task: the words it ends with. */
 export const finalStep = (text: string): Script => ({ steps: [{ text }], stop: 'end', usage: USAGE })
+
+/** The last step of a task that thinks first: its reasoning as the items `reasoning` gives, then the words it ends with. */
+export const thoughtFinal = (reasoning: readonly string[], text: string): Script =>
+  ({ steps: [...reasoning.map((piece) => ({ reasoning: piece })), { text }], stop: 'end', usage: USAGE })
 
 /** A step that writes `Starting` and goes on until the browser withdraws the call. */
 export const hangStep: Script = { steps: [{ text: 'Starting' }, { wait: 600_000 }], stop: 'end', usage: USAGE }
@@ -68,7 +76,18 @@ export interface Card {
   readonly wait: string
   /** The line that says how many of the first steps keep no words, or ''. */
   readonly kept: string
-  readonly steps: ReadonlyArray<{ readonly kind: string, readonly label: string, readonly text: string, readonly calls: readonly string[] }>
+  readonly steps: ReadonlyArray<{
+    readonly kind: string
+    readonly label: string
+    readonly text: string
+    /** The reasoning under the step, or '' when the step shows none. */
+    readonly thinking: string
+    /** The words on the disclosure of the reasoning, or '' when the step shows none. */
+    readonly thinkingLabel: string
+    /** Whether that disclosure is open, or null when the step shows none. */
+    readonly thinkingOpen: boolean | null
+    readonly calls: readonly string[]
+  }>
 }
 
 /** The task cards of the conversation on show, in order. */
@@ -83,6 +102,9 @@ export const cardsOf = async (panel: Page): Promise<Card[]> =>
       kind: (step as HTMLElement).dataset.kind ?? '',
       label: step.querySelector('.step-label')?.textContent ?? '',
       text: step.querySelector(':scope > .step-text')?.textContent ?? '',
+      thinking: step.querySelector(':scope > .step-thinking > .step-thinking-text')?.textContent ?? '',
+      thinkingLabel: step.querySelector(':scope > .step-thinking > summary')?.textContent ?? '',
+      thinkingOpen: (step.querySelector(':scope > .step-thinking') as HTMLDetailsElement | null)?.open ?? null,
       calls: [...step.querySelectorAll('.call')].map((call) => `${call.querySelector('.call-name')?.textContent ?? ''} ${call.querySelector('.call-summary')?.textContent ?? ''}`.trim())
     }))
   })))
