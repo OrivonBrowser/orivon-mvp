@@ -1,8 +1,8 @@
 // A server that speaks a language-model service's wire format on a loopback port, for the specs and unit tests of the model providers: the OpenAI
 // chat-completions stream by default, and with `flavor` the format of OpenAI's Responses, Anthropic's Messages, Gemini's OpenAI-compatible endpoint
 // and native model list, xAI, OpenRouter and Ollama, each with its own model list and its own way of sending a key. It streams text, a tool call and
-// usage, and fails in each way a provider can fail, one plan per request (the queue, or `text` once it is empty). It records what each request
-// carried and which sockets the client closed before the answer was over.
+// usage (and, in Anthropic's format, a block of summarized thinking before the text), and fails in each way a provider can fail, one plan per request
+// (the queue, or `text` once it is empty). It records what each request carried and which sockets the client closed before the answer was over.
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import { createServer as createSecureServer } from 'node:https'
@@ -21,7 +21,7 @@ export const FLAVOR_MODEL: Readonly<Record<Flavor, string>> = {
   ollama: 'llama3.2:latest'
 }
 
-export type Plan = 'text' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
+export type Plan = 'text' | 'thinking' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
 
 export interface RecordedRequest {
   readonly method: string
@@ -254,8 +254,8 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
   function playMessages (plan: Plan, response: ServerResponse): void {
     sse(response)
     response.write(eventLine('message_start', { message: { id: 'msg_fixture', type: 'message', role: 'assistant', content: [], model: FLAVOR_MODEL.anthropic, stop_reason: null, stop_sequence: null, usage: { input_tokens: 10, output_tokens: 1 } } }))
-    const finish = (reason: string): void => {
-      response.write(eventLine('content_block_stop', { index: 0 }))
+    const finish = (reason: string, index = 0): void => {
+      response.write(eventLine('content_block_stop', { index }))
       response.write(eventLine('message_delta', { delta: { stop_reason: reason, stop_sequence: null }, usage: { output_tokens: 4 } }))
       response.end(eventLine('message_stop', {}))
     }
@@ -264,6 +264,16 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
       response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: '{"zo' } }))
       response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: 'ne":"UTC"}' } }))
       finish('tool_use')
+      return
+    }
+    if (plan === 'thinking') {
+      response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }))
+      for (const part of ['Weighing ', 'the two options.']) response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: part } }))
+      response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'signature_delta', signature: 'fixture-signature' } }))
+      response.write(eventLine('content_block_stop', { index: 0 }))
+      response.write(eventLine('content_block_start', { index: 1, content_block: { type: 'text', text: '' } }))
+      for (const part of ['Hello', ', ', 'world']) response.write(eventLine('content_block_delta', { index: 1, delta: { type: 'text_delta', text: part } }))
+      finish('end_turn', 1)
       return
     }
     response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }))

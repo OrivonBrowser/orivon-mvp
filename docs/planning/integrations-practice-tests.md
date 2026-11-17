@@ -11595,3 +11595,18 @@ PT-SHOT-4-1  With the person's own Claude Code, the agent builds a site with one
   Evidence:  The card of both tasks, the Files view after the first, the last words of each, a screen recording of step 5 on each system, and the report's lines
   Status:    open
 ````
+
+### THINK-2 The API-key route asks the Claude models that think adaptively to think, and shows the summary
+
+````
+PT-THINK-2-1  With a real Anthropic key, a model that thinks adaptively is accepted with thinking asked for, shows a summary, and goes on through a conversation with tool calls
+  Added:     2026-11-17, THINK-2, branch wip/think-2
+  Check:     That the real service accepts the request this build sends to a model its library marks as thinking adaptively (thinking adaptive with its summary shown, no effort, no budget, no thinking block of earlier turns), that the summary comes back as reasoning items, that a conversation with tool calls goes on over several requests without a refusal, and that a model the library does not mark is sent as before
+  Why here:  The unit and end-to-end specs read the request this build builds against a fixture of the Messages format. Only the real service shows whether it takes the summary request on each model (Sonnet 5.5, Opus 5.5, Opus 4.8, Fable 5.1), whether it takes a conversation whose earlier turns carry no thinking block while thinking is asked for, whether a small output limit is spent in thinking, and what a thinking token adds to the count of a call
+  Setup:     A build of this branch with a real Anthropic API key connected on the Models page, first in the order, with AI agents on and the first question answered with Allow; the models claude-sonnet-5-5, claude-opus-4-8 and claude-sonnet-4-5 each in turn as the agent's model
+  Steps:     1. For each model, send the agent "Make a one-page site with a title and a form with a name field, and build it", and read the card while it works. 2. Read the call record in orivon://report for the three runs. 3. From a page of a site that holds the code, call respond with the model and a question that needs a little reasoning ("Which is larger, 9.11 or 9.9?"), once with no output limit and once with maxOutputTokens 64, and read the items and the stop
+  Expected:  Step 1: each run ends without a refusal at any request of its several steps, whatever the model; the two adaptive models stream reasoning that reads as a summary of what they weighed, and claude-sonnet-4-5 streams none. Step 2: each call is counted by its outcome, the usage includes the thinking, and the report names no word of the conversation or of the summary. Step 3: with no limit, the reasoning items come first and then the answer; with 64, the call may end as length before any text, and says so
+  Failure:   A request refused with a message about thinking or a thinking block on any step after the first: the service wants the earlier turns' thinking blocks and the history this build sends is not accepted. A reasoning item with no text: the display was not summarized. A refusal that names budget_tokens or disabled: a model the library marks adaptive takes neither. An answer cut at 64 with no text and no word that the limit was spent: the stop was not told
+  Evidence:  The cards of the three runs, the items and stops of step 3, and the report's lines
+  Status:    open
+````
