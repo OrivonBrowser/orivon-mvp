@@ -224,6 +224,28 @@ describe('a name under a found domain asked for by Orivon itself', () => {
     expect(tunnel).not.toHaveBeenCalled()
   })
 
+  it('is made for a tab with a tunnel choice only in that tunnel when it is the carrier, asked which for the choice and not for the default tunnel', async () => {
+    const profile = vi.fn((kind: string) => async () => new Response(`profile ${kind}`))
+    const asked: Array<readonly [string | undefined, string | undefined]> = []
+    const carriesOnly = (carrier: string) => (origin: string | undefined, _entry: FoundDomain, tunnel?: string): boolean => { asked.push([origin, tunnel]); return tunnel === carrier }
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, profileFetch: profile, ...found(), carries: carriesOnly('socks5') })
+    expect(await (await ownFetchForTab(ordinary, 'socks5')(FOUND)).text()).toBe('profile socks5')
+    await expect(ownFetchForTab(ordinary, 'nym')(FOUND)).rejects.toThrow(refusal)
+    await expect(ownFetchForTab(ordinary, 'integration')(FOUND)).rejects.toThrow(refusal)
+    expect(asked).toEqual([[undefined, 'socks5'], [undefined, 'nym'], [undefined, 'integration']])
+    expect(profile).toHaveBeenCalledTimes(1)
+    expect(await (await ownFetchForTab(ordinary, 'nym')('https://suggest.example/?q=a')).text(), 'any other name is as before').toBe('profile nym')
+  })
+
+  it('is refused for a tab with a tunnel choice while the domain is switched off, or when nothing says which tunnel carries it', async () => {
+    const profile = vi.fn(() => async () => new Response('profile'))
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, profileFetch: profile, ...found('off'), carries: carries(true) })
+    await expect(ownFetchForTab(ordinary, 'socks5')(FOUND)).rejects.toThrow(refusal)
+    setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, profileFetch: profile, ...found() })
+    await expect(ownFetchForTab(ordinary, 'socks5')(FOUND)).rejects.toThrow(refusal)
+    expect(profile).not.toHaveBeenCalled()
+  })
+
   it('is refused when nothing says whether a tunnel carries it', async () => {
     setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, ...found() })
     await expect(ownFetch(ordinary)(FOUND)).rejects.toThrow(refusal)

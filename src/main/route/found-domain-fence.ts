@@ -1,7 +1,8 @@
 // What keeps a name under a found domain (`../../protocols/found-domains.ts`) to the sessions that go through its carrier: the person's own SOCKS5 proxy, or the tunnel
 // integration the domain was found for. Any other session would look the name up on its own route, which tells a resolver that does not hold it what the person is
 // about to open, or sends the tab to whatever such a resolver answers; so the request is cancelled before anything is resolved. A domain switched off is refused on every
-// route, its carrier's included. Pure: no `electron`, the sessions and the record are handed in.
+// route, its carrier's included. A way out that has no session, an app's reach and the route the broker hands its names to, asks the same judgement of the route the app
+// leaves by (`createFoundNameJudge`). Pure: no `electron`, the sessions and the record are handed in.
 
 import { MinuteCap } from '../diagnostics/minute-cap.js'
 import type { MinuteCapOptions } from '../diagnostics/minute-cap.js'
@@ -90,6 +91,56 @@ const WHY: Readonly<Record<FoundRefusal, string>> = {
   'found-proxy': 'the session is not on the proxy it was found for',
   'found-tunnel': 'the session is not on the tunnel integration it was found for',
   'found-off': 'it is switched off'
+}
+
+/** What `createFoundNameJudge` reads: the record, the tunnel an origin's route goes through, and the tunnel integration that is active now. */
+export interface FoundNameJudgeOptions {
+  readonly found: () => FenceRecord | undefined
+  /** The tunnel the route of `key` goes through now, or undefined when it has none (`RouteHub.kindOf`, read for the app a call is made for). */
+  readonly kindOf: (key: string) => TunnelKind | undefined
+  /** The principal of the tunnel integration that is active now. */
+  readonly principal: () => string | undefined
+  /** Where the line for a refused name goes; main's log by default, which `orivon://report` reads. */
+  readonly log?: (line: string) => void
+  /** Testing only. */
+  readonly clock?: Pick<MinuteCapOptions, 'now' | 'setTimer'>
+}
+
+/** What decides, for a way out of an app that has no session, whether a name is refused: one line in the log for each refusal, naming the domain and why and no host, at most `FENCED_LOADS_LOGGED_PER_MINUTE` a minute. */
+export interface FoundNameJudge {
+  /** Whether `host` is refused for the route of `key`. */
+  readonly refuses: (key: string, host: string) => boolean
+}
+
+const ROUTE_WHY: Readonly<Record<FoundRefusal, string>> = {
+  'found-proxy': 'its route is not the proxy the domain was found for',
+  'found-tunnel': 'its route is not the tunnel integration the domain was found for',
+  'found-off': 'the domain is switched off'
+}
+
+/**
+ * The judgement of `foundRefusal` for the ways out of an app that are not a session's requests: its third-party reach and the route the broker hands its names to. A name under a
+ * found domain is looked up by the carrier alone, so it is refused unless the route `key` leaves by now is that carrier (an app on no route is none), and on every route while the
+ * domain is switched off. It asks nothing while no domain is found. The route and the active tunnel integration are read at every call, so a change is followed at once.
+ */
+export function createFoundNameJudge (options: FoundNameJudgeOptions): FoundNameJudge {
+  const log = options.log ?? ((line: string) => { console.warn(line) })
+  const cap = new MinuteCap({ ...options.clock, limit: FENCED_LOADS_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[route] ${String(count)} more requests of apps for names under found domains were refused in the last minute`) } })
+  const refusalOf = (key: string, host: string): { readonly record: FoundDomain, readonly refusal: FoundRefusal } | undefined => {
+    const record = options.found()
+    if (record === undefined || record.list().length === 0) return undefined
+    const found = record.foundFor(host)
+    const refusal = foundRefusal(found, options.kindOf(key), options.principal())
+    return found === undefined || refusal === undefined ? undefined : { record: found, refusal }
+  }
+  return {
+    refuses: (key, host) => {
+      const refused = refusalOf(key, host)
+      if (refused === undefined) return false
+      if (cap.admit()) log(`[route] an app's request for a name under ${refused.record.domain} was refused: ${ROUTE_WHY[refused.refusal]}`)
+      return true
+    }
+  }
 }
 
 /**

@@ -21,6 +21,9 @@ afterEach(() => { forgetSystemSettings() })
 // assert what they hand `net.request`/`net.resolveHost`, and how they treat
 // each redirect, without a real network call or a real Electron process.
 // test/app-loading/e2e-loader-adapter.test.ts proves the same against a real server.
+/** Which names the browser's record holds as found: the names under `.tunnelled`. */
+vi.mock('../../../main/route/found-names.js', async (original) => ({ ...await original<typeof import('../../../main/route/found-names.js')>(), isFoundName: (host: string) => host.endsWith('.tunnelled') }))
+
 vi.mock('electron', () => ({
   net: { request: vi.fn(), resolveHost: vi.fn(), fetch: vi.fn() },
   session: { defaultSession: { name: 'default', resolveProxy: vi.fn() } }
@@ -210,6 +213,20 @@ describe('electronFetch', () => {
       expect(requestMock).toHaveBeenCalledOnce()
     } finally {
       setOwnRequests(undefined)
+    }
+  })
+
+  it('looks a name under a found domain up nowhere and never calls net.request, whatever resolver would answer it', async () => {
+    resolveHostMock.mockResolvedValue({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } as never)
+    const relay = vi.fn(async () => ['93.184.216.34'])
+    installRelayCallers({ lookup: relay, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
+    try {
+      await expect(electronFetch('https://shop.tunnelled/a.js', ['93.184.216.34'], new AbortController().signal)).rejects.toThrow(/found for your proxy/)
+      expect(resolveHostMock).not.toHaveBeenCalled()
+      expect(relay).not.toHaveBeenCalled()
+      expect(requestMock).not.toHaveBeenCalled()
+    } finally {
+      installRelayCallers(undefined)
     }
   })
 

@@ -19,6 +19,7 @@
 // not because Rule 3 was skipped.
 
 import type { FarEndResolver } from '../fetch/install-origin.js'
+import { FOUND_NAME_REFUSED, isFoundName } from '../../main/route/found-names.js'
 import { ownRouteFor } from '../../main/route/own-requests.js'
 import { relayLookup } from '../../main/route/name-relay/pinned-endpoint.js'
 import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
@@ -31,6 +32,8 @@ import { refuseIntegrationHost } from '../../protocols/integration-path-host.js'
 export const electronResolveHost: FarEndResolver = Object.assign(async (host: string): Promise<string[]> => {
   // A name on the integration path is dialled by a front, which judges its addresses: neither this computer's resolver nor the relay's lookup is asked for it.
   refuseIntegrationHost(host)
+  // A name under a found domain is looked up by its carrier alone: neither Chromium's resolver nor the relay's lookup is asked for it (through a tunnel the far end resolves it, and this is never called).
+  if (isFoundName(host)) throw new Error(FOUND_NAME_REFUSED)
   const relay = relayLookup()
   if (relay !== undefined) return [...await relay(host, `https://${host}/`)]
   // Dynamically imported: outside a real Electron process (i.e. under

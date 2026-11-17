@@ -16,7 +16,8 @@ import { codeGrantStorageFor } from '../grants/node-code-grant-storage.js'
 import { meterStorageFor } from '../grants/node-meter-storage.js'
 import { nodeLedgerStorage } from '../grants/node-ledger-storage.js'
 import { cachingProxyProbe } from './proxy-probe.js'
-import { withoutIntegrationNames } from '../../main/route/integration-names.js'
+import { foundNameJudge } from '../../main/route/found-domain-reading.js'
+import { withoutIntegrationNames, withoutNames } from '../../main/route/integration-names.js'
 import { systemProxyForApp } from '../../main/route/system-proxy.js'
 import { chromiumResolvers } from '../../main/privacy/chromium-resolver.js'
 import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.js'
@@ -93,6 +94,7 @@ export const brokerIpcSubsystem: Subsystem = {
     // `resolveHost` and `resolveLookup` use the system's, which never hears of that setting. A routed app resolves nothing
     // here: the name goes to its route.
     const resolvers = chromiumResolvers(async (host) => await net.resolveHost(host))
+    const foundNames = foundNameJudge(routes)
     const deps: CreateBrokerOptions = {
       dial: dialTcp,
       // `dialTls` -- ADR-0017's real node:tls stack, no override, no new
@@ -105,7 +107,8 @@ export const brokerIpcSubsystem: Subsystem = {
       resolve: resolvers.resolveHost,
       resolveLookup: resolvers.resolveLookup,
       // An app the person routed is carried by its route and by nothing else; the others keep the direct path and T20. A route is never handed a name on the integration path: its far end would look the name up.
-      routeFor: withoutIntegrationNames(routes.hub.routeFor),
+      // Nor a name under a domain found for a carrier other than the route, which would tell that route's far end what the person is about to open.
+      routeFor: withoutNames(withoutIntegrationNames(routes.hub.routeFor), (key, host) => foundNames.refuses(key, host)),
       // An integration reaches the network only while its record holds what carries the reach (the type's grant, or for a protocol the servers it declared), read at every call. A test build may reach loopback (the local network never).
       integrationEgress: {
         holds: (principal) => ctx.integrations !== undefined && holdsEgress(ctx.integrations, principal),
