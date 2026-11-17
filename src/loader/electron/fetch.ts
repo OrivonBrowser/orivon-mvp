@@ -12,6 +12,7 @@ import { answeredByVerifierNow } from '../fetch/verifier-origin.js'
 import { asOwnRead } from '../fetch/own-read.js'
 import { answerRouteChallenge } from '../../main/route/lookup-session.js'
 import { fetchSigningInToNames, ownDirectSession, ownRequestsSettled, ownRouteFor, ownSiteSession } from '../../main/route/own-requests.js'
+import { FOUND_NAME_REFUSED, isFoundName } from '../../main/route/found-names.js'
 import { relayLookup } from '../../main/route/name-relay/pinned-endpoint.js'
 import { decideBeforeOwnRead } from '../../main/route/own-read-decision.js'
 import { namesVerifierHost, refuseWhenProxySees } from '../../main/route/verifier-name-guard.js'
@@ -70,6 +71,8 @@ export const electronFetch: Fetch = async (url, pinnedAddresses, signal, headers
   if (classifyAddress(hostname) === 'unparseable') {
     // A name on the integration path is dialled by a front, which judges its addresses: this computer's resolver is never asked for it.
     refuseIntegrationHost(hostname)
+    // A name under a found domain is looked up by its carrier alone, never by Chromium's resolver here: the tunnel that carries it resolves it at the far end, which is the branch above.
+    if (isFoundName(hostname)) throw new Error(FOUND_NAME_REFUSED)
     // While the name relay runs it carries this request and looks the name up through the proxy: this computer's resolver is not asked, and the addresses judged are the ones the relay dials.
     const relay = relayLookup()
     const addresses = relay === undefined
