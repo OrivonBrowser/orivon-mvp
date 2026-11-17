@@ -38,6 +38,12 @@ describe('integrations.installed', () => {
     expect(response).toMatchObject({ ok: false, code: 'denied' })
   })
 
+  it('crosses the list\'s unavailable refusal (a private window) as the closed code, once granted', async () => {
+    const ctx = { requestGrant: undefined, installedIntegrations: async () => { throw fail('unavailable', 'the installed list is not available in a private window') } }
+    const response = await handleControlRequest(stubBroker([], HELD('integrations.list')), frameFor(APP), envelope('integrations.installed', undefined), undefined, undefined, ctx)
+    expect(response).toEqual({ id: 'req-1', ok: false, code: 'unavailable', message: 'the installed list is not available in a private window' })
+  })
+
   it('fails internal when the list was never wired, instead of answering for it', async () => {
     const response = await handleControlRequest(stubBroker([], HELD('integrations.list')), frameFor(APP), envelope('integrations.installed', undefined), undefined, undefined, { requestGrant: undefined })
     expect(response).toMatchObject({ ok: false, code: 'internal' })
@@ -72,9 +78,9 @@ describe('app.clientId', () => {
   })
 
   it('crosses the lookup\'s unavailable refusal as the closed code, once granted', async () => {
-    const ctx = { requestGrant: undefined, clientId: async () => { throw fail('unavailable', 'this browser has no id for this site now') } }
+    const ctx = { requestGrant: undefined, clientId: async () => { throw fail('unavailable', 'this computer has no id for this site now') } }
     const response = await handleControlRequest(stubBroker([], HELD('install.id')), frameFor(APP), envelope('app.clientId', undefined), undefined, undefined, ctx)
-    expect(response).toEqual({ id: 'req-1', ok: false, code: 'unavailable', message: 'this browser has no id for this site now' })
+    expect(response).toEqual({ id: 'req-1', ok: false, code: 'unavailable', message: 'this computer has no id for this site now' })
   })
 
   it('fails internal when the lookup was never wired', async () => {

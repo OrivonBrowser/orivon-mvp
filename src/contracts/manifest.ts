@@ -221,7 +221,7 @@ export interface Capabilities {
   readonly trust?: TrustCapability
   /** Which packages and integrations are installed in this browser (`OrivonIntegrations`, `installed.ts`). `list: true` is the only value the loader accepts, like `trust`. */
   readonly integrations?: IntegrationsCapability
-  /** This browser's id for this site alone (`OrivonApp.clientId`, `app.ts`). `id: true` is the only value the loader accepts, like `trust`. */
+  /** This computer's id for this site alone (`OrivonApp.clientId`, `app.ts`). `id: true` is the only value the loader accepts, like `trust`. */
   readonly install?: InstallCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability

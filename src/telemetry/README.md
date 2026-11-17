@@ -30,7 +30,10 @@ consent file and, only where the machine ID cannot be read, a fallback ID live i
 reads the consent fresh on each send tick, so one switch governs them all. The install ID is a
 keyed one-way hash of the operating system's machine ID, computed after consent; each profile
 keeps its own accounting, history, queue and random `stream` under its own data directory, so
-two profiles open together are both counted and summed as one computer on the server.
+two profiles open together are both counted and summed as one computer on the server. The install ID
+also keys the id a site the person allows gets for this computer (`liveInstallId`, read by
+[`src/main/browser-reads/`](../main/browser-reads/README.md) only while the acceptance is live), so erasing the
+statistics does not change that id and the notice says that a site can get one.
 
 **Two messages and an erase.** A usage report (install ID, stream, country from the time zone, the profile's first-run app,
 version, month, active and background seconds, seconds per site class) and a site report (the

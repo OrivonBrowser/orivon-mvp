@@ -133,6 +133,6 @@ export const subsystems: Subsystem[] = [
   // build step 7: trust     -> src/trust/
   // nostr -> src/nostr/: NIP-07 mapping only; window.nostr is answered by src/main/wallet/compat-nostr.ts through the compat slot
   telemetrySubsystem, // build step 8: telemetry -> src/telemetry/
-  browserReadsSubsystem, // what a page granted `integrations.list` or `install.id` reads of the browser: the installed packages and this browser's id for the site -> src/main/browser-reads/. Publishes ctx.installedIntegrations and ctx.clientId. Reads ctx.integrations, ctx.loader and the telemetry's install ID, each when a page asks, so it has no ordering constraint.
+  browserReadsSubsystem, // what a page granted `integrations.list` or `install.id` reads of the browser: the installed packages and this computer's id for the site -> src/main/browser-reads/. Publishes ctx.installedIntegrations and ctx.clientId. Reads ctx.integrations, ctx.integrationInstall and the telemetry's install ID, each when a page asks, so it has no ordering constraint.
   pagesSubsystem // the shell's own pages: their scheme and session -> src/main/pages/. Reads neither ctx.broker nor ctx.loader.
 ]

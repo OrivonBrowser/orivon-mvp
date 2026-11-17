@@ -8,7 +8,7 @@ import { createPublishedSlot } from './published-slot.js'
 export interface BrowserReadsContext {
   /** The packages installed in this browser, built-ins included, for `orivon.integrations.installed`. Published by `browserReadsSubsystem`. */
   readonly installedIntegrations: (() => Promise<readonly InstalledPackage[]>) | undefined
-  /** This browser's id for an origin, for `orivon.app.clientId`: rejects `unavailable` while usage statistics are off. Published by `browserReadsSubsystem`. */
+  /** This computer's id for an origin, for `orivon.app.clientId`: rejects `unavailable` while usage statistics are off. Published by `browserReadsSubsystem`. */
   readonly clientId: ((origin: string) => Promise<string>) | undefined
   /** What `orivon.integrations.install` reaches (`./page-install/`): the sheet, the rules and the install. Published by `pageInstallSubsystem`. */
   readonly installHost: InstallHost | undefined
