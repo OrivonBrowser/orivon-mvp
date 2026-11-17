@@ -118,6 +118,9 @@ it('[app:found-domain-never-looked-up-for-a-shown-page] a name under a domain fo
   expect(shown.url, 'the ordinary site was shown').toBe(`${ORDINARY_ORIGIN}/`)
   expect(shown.title, 'the page asked for the found name three ways, and every ask ended without a reply').toBe('asked:refused,refused,refused')
 
+  // Every ask has ended, and a request the server saw is logged before its answer, so this is read once with nothing left to wait for.
+  expect(seen.filter((host) => host.endsWith('.tunnelled')), 'the found name was looked up for a fetch, a picture or a WebSocket').toEqual([])
+
   // ---- (2) the app asks its element to load the found name as a document.
   const attempt = await pageCall(appServer, view, async (foundUrl: string): Promise<Attempt> => {
     const el = (window as unknown as { __shown: HTMLElement & { loadURL: (url: string) => Promise<void>, getURL: () => string } }).__shown
