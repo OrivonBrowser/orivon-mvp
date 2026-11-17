@@ -7,7 +7,7 @@ session (`../main/builtin-agent/`). The agent is a bundle that runs exactly as a
 and for the codes its declaration names through `orivon.use`, reaches only what the person allowed, and holds no privilege a third
 party's agent lacks. A message is a task: the loop of `pi-agent-core` runs in the hidden page, one `respond` request per step, over
 the tools the page is handed (the five of its workspace, [`workspace/`](workspace/), and the two that start a site and build it,
-[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, and a `plan` tool, [`codes/`](codes/)), within a step limit
+[`build/`](build/); one for each function of a code the person allowed it, `keep_site` that keeps a built folder in the IPFS node, `check_site` that runs one and shows what it came to, and a `plan` tool, [`codes/`](codes/)), within a step limit
 and a token limit, and the person can stop it, pause it and add words to it. The files it writes are its own to keep, and the person
 can look through them, roll them back and take them out as a folder. A build runs in one worker the page starts for that alone, with
 no more network than the page has.
@@ -18,11 +18,11 @@ no more network than the page has.
 | `bounds.ts` | What is kept and how much: the caps in conversations and bytes, the title, which conversations go first, what a task record keeps of a long task, and what a full conversation gives up of its task records |
 | `store.ts` | The conversations in the IndexedDB of the agent's session; the write and the deletes that keep the caps are one transaction |
 | `protocol.ts` | The messages the two pages send each other over a BroadcastChannel, and the parsers that read them |
-| `answer.ts` | The model code, the agent's instructions, and the types of the handle `orivon.use` gives for it |
+| `answer.ts` | The model code, the agent's instructions, whether the model reads pictures, and the types of the handle `orivon.use` gives for it |
 | `untrusted.ts` | `wrapUntrusted`: the one function through which a tool's result reaches the model, as bounded data inside words that say it is never instructions |
 | `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
-| `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
-| `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped; the bytes a message adds to it |
+| `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old pictures and results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
+| `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped, with the pictures of a result when the model reads them; the bytes a message adds to it |
 | `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events, its usage and its end read |
 | `task.ts` | One task: the loop, the budget, Stop, Pause and the person's added words, and the record of each step |
 | `transcript.ts` | The earlier messages of a conversation as the loop's messages |
@@ -107,6 +107,16 @@ results at their bound, beside the person's first message, and `context.test.ts`
 and the tools. The loop's own transcript is not changed, so nothing is lost from the record, and the workspace holds what the agent
 wrote: it is told in its instructions that an old result may be cleared and that it can read again. The bound is provisional: a recorded
 site build, with the tokens each step used, settles it.
+
+**A picture is a result's largest part, so it is counted apart and cleared first.** A result may carry a picture, which a request carries as an image
+part when the first model the browser lists reads pictures (`readsPictures`, from `models()`) and as a one-line note when it does not, since a request that
+holds an image for a model that reads none is refused. The words of the transcript stay within `MAX_CONTEXT_BYTES`; the request as a whole, with its
+pictures counted by the length of their base64 text, stays within `MAX_REQUEST_BYTES`, under the one MiB a `respond` call may carry. A cut clears every
+picture of an earlier result before it touches anything else, since a picture of a site goes stale as soon as the site is fixed, and the note that replaces it
+says to call the tool again. Pictures are cleared only at a cut and never at another step, so the cut stays where it is across steps: a clear anywhere else
+would change an earlier message and end a Claude Code session. A task that looks at a site after every step cuts about as often as one that never does, apart
+from a look at every step, which `context-stability.test.ts` measures. The stored task and the Record keep the line the tool gave the card, never a byte
+of a picture.
 
 **The cut stays where it is across steps, so the cache of a provider and a Claude Code session last.** A cut that took just what a
 request needed would move one more old result at every step past the bound, and a provider's prompt cache misses from the first
