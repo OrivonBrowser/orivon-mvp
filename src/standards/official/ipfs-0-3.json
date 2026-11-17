@@ -46,11 +46,11 @@
       "coreAnswered": true
     },
     "address": {
-      "words": "Keep a lasting IPFS address for your site",
+      "words": "Keep a lasting IPFS address for your site, valid for up to a year",
       "risk": 6,
       "section": "write",
-      "learns": "the keys the site makes and the names they publish, held in that site's own space on this computer, and the folder each name points at",
-      "privacy": "that this computer publishes records under these names to the relay you set and to peers; a record can be replaced but not taken back",
+      "learns": "the keys the site makes, the names they publish, the folder each points at and how long its record is valid; a node that missed a newer record is served the older one until it ends, up to a year",
+      "privacy": "that this computer publishes records under these names to the relay you set and to peers; a record can be replaced, never taken back, and a peer holding a long one cannot know it was replaced",
       "coreAnswered": true
     }
   },
@@ -981,6 +981,23 @@
             "kind": "string",
             "maxLength": 200
           }
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "lifetime": {
+                "kind": "integer",
+                "min": 1,
+                "max": 31536000
+              }
+            },
+            "optional": [
+              "lifetime"
+            ]
+          },
+          "optional": true
         }
       ],
       "result": {
@@ -1063,7 +1080,7 @@
     "id": "ipfs-store"
   },
   "behaviour": {
-    "text": "IPFS_0_2's functions, meaning the same, and a read of an IPNS name. get answers the bytes of the file the content id and optional path name, at most 4 MiB, checked against it (a larger file is limit). stat answers its size and kind. nameGet answers the bytes of the file the IPNS name and optional path name, at most 4 MiB, from the content the name's newest record points at; resolve answers that content's id (cid) and the record's sequence, which it leaves out when it is past 2^53, and reads no block. A name is an IPNS key in the base36 spelling the node and the address bar write; a DNS name, a content id and any other spelling are invalid. Both prove the name again at each call as the address bar proves ipns://<key>: the record's signature and validity are checked, a record with a lower sequence than one already seen for the key is never used, and a file's blocks are checked against their content ids. A name no source has a good record for is unavailable, and so is one whose newest record is expired, forged or older than one seen before; a file not in the content is unavailable and a larger one is limit. Read the files of one version together by resolve and then get of the cid, since the name may move between two calls. add stores bytes (at most 1 MiB with the name) in the site's own space and answers their content id; pin fetches every block of a content id into it, keeps them pinned and answers the bytes held; unpin releases them; pins lists the pinned content ids. importBegin, importChunk, importEnd, previewOpen, previewInspect, previewInspectFolder, provide, unprovide, published, keyCreate and namePublish behave as IPFS_0_2 says, with the same groups, answers, refusals and limits.",
+    "text": "IPFS_0_2's functions, meaning the same, and a read of an IPNS name. get answers the bytes of the file the content id and optional path name, at most 4 MiB, checked against it (a larger file is limit). stat answers its size and kind. nameGet answers the bytes of the file the IPNS name and optional path name, at most 4 MiB, from the content the name's newest record points at; resolve answers that content's id (cid) and the record's sequence, which it leaves out when it is past 2^53, and reads no block. A name is an IPNS key in the base36 spelling the node and the address bar write; a DNS name, a content id and any other spelling are invalid. Both prove the name again at each call as the address bar proves ipns://<key>: the record's signature and validity are checked, a record with a lower sequence than one already seen for the key is never used, and a file's blocks are checked against their content ids. A name no source has a good record for is unavailable, and so is one whose newest record is expired, forged or older than one seen before; a file not in the content is unavailable and a larger one is limit. Read the files of one version together by resolve and then get of the cid, since the name may move between two calls. add stores bytes (at most 1 MiB with the name) in the site's own space and answers their content id; pin fetches every block of a content id into it, keeps them pinned and answers the bytes held; unpin releases them; pins lists the pinned content ids. importBegin, importChunk, importEnd, previewOpen, previewInspect, previewInspectFolder, provide, unprovide, published, keyCreate and namePublish behave as IPFS_0_2 says, with the same groups, answers, refusals and limits. namePublish also takes options with a lifetime, in whole seconds from 1 to 31536000 (a year), for how long the record it makes stays valid: 48 hours without one, and a value outside the range is invalid. A lifetime the node cannot make is unavailable, and the record is still replaceable but not revocable: a node that holds it and never saw a newer one serves the older until it ends.",
     "vectors": [
       {
         "fn": "get",
@@ -1340,6 +1357,20 @@
         "args": [
           "site",
           "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "namePublish",
+        "args": [
+          "site",
+          "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
+          {
+            "lifetime": 31536001
+          }
         ],
         "expect": {
           "kind": "error",

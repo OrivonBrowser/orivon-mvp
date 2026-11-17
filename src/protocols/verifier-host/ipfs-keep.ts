@@ -19,13 +19,13 @@ import { allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { IPFS_NOT_TUNNELLED } from './tunnel-protocols.js'
 
-/** The node's answer to `GET /health` names what it can do beyond reading, in this header: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish. */
+/** The node's answer to `GET /health` names what it can do beyond reading, in this header: `add,pin,car`, and `provide,ipns,sealed-keys` after them when it was started to publish, then `ipns-lifetime` when a name's record may be made valid for the time the caller names and `ipns-put` when the node keeps and puts again a record somebody else signed. */
 export const FEATURES_HEADER = 'x-orivon-node-features'
 /** The most a node's answer to a keep request is read to. */
 const MAX_ANSWER_BYTES = 1024 * 1024
 const KEEP_DEADLINE_MS = 120_000
 
-export type Feature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys'
+export type Feature = 'add' | 'pin' | 'car' | 'provide' | 'ipns' | 'sealed-keys' | 'ipns-lifetime' | 'ipns-put'
 
 /**
  * The node pins one DAG at a time for every partition and answers 429 to a second, so a site that loops pins of content nobody serves would keep
@@ -113,7 +113,7 @@ export async function prepare (deps: KeepDeps, partition: string, route: TunnelR
   return { endpoint: node.endpoint, headers: { [PARTITION_HEADER]: partitionStoreKey(node.partitionSalt, partition) }, signal, write: deps.link.writing(deps.send) }
 }
 
-const FEATURE_VERBS: Readonly<Record<Feature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed' }
+const FEATURE_VERBS: Readonly<Record<Feature, string>> = { add: 'add content', pin: 'keep content', car: 'import a folder', provide: 'announce content', ipns: 'publish a name', 'sealed-keys': 'keep keys sealed', 'ipns-lifetime': 'make a name valid longer than its default', 'ipns-put': 'keep a record somebody else signed' }
 
 export const isFailure = (value: Prepared | CodeReply<never>): value is CodeReply<never> => 'ok' in value
 

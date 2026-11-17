@@ -34,7 +34,8 @@ export interface LightClientView {
   /** The Swarm node Orivon runs, when this run uses it. */
   readonly swarmNode?: SwarmNodeView
   /** Orivon's IPFS node, when the person reads IPFS from it. */
-  readonly ipfsNode?: IpfsNodeView
+  /** The node's state in words, and how many IPNS names pages read that it keeps findable now. */
+  readonly ipfsNode?: IpfsNodeView & { readonly keptNames: number }
 }
 
 /** A head this old means the light client has stopped following the chain, whatever it last reported. */
@@ -57,7 +58,7 @@ export interface VerifierFacts {
   readonly gnosis?: { readonly status: LightClientState, readonly view: GnosisClientView }
   readonly swarmNode?: SwarmNodeState
   /** Present when the person reads IPFS from the node: what it is doing, and whether it may ask a lookup service. */
-  readonly ipfsNode?: { readonly state: IpfsNodeState, readonly lookupService: boolean }
+  readonly ipfsNode?: { readonly state: IpfsNodeState, readonly lookupService: boolean, readonly keptNames: number }
   readonly endpoints: {
     readonly executionRpcs: readonly string[]
     readonly consensusRpc: string
@@ -192,7 +193,7 @@ export function lightClientView (facts: VerifierFacts, now: number): LightClient
     about: ABOUT,
     ...(facts.gnosis !== undefined && { gnosis: facts.gnosis.view }),
     ...(facts.swarmNode !== undefined && { swarmNode: swarmNodeView(facts.swarmNode) }),
-    ...(facts.ipfsNode !== undefined && { ipfsNode: ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService) }),
+    ...(facts.ipfsNode !== undefined && { ipfsNode: { ...ipfsNodeView(facts.ipfsNode.state, facts.ipfsNode.lookupService), keptNames: facts.ipfsNode.keptNames } }),
     endpoints: [
       // Shown masked: an address the person typed may hold a key.
       { label: facts.ownServers?.execution === true ? 'Your Ethereum RPCs' : 'Ethereum RPCs', urls: facts.endpoints.executionRpcs.map(displayEndpoint) },

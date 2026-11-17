@@ -449,6 +449,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
+    case 'names-kept': return isCount(message['count'])
     case 'shell-serves-applied': return isCount(message['seq'])
     case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])

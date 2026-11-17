@@ -21,11 +21,12 @@ import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameReso
 import type { ProtocolSchemeConfig, ProtocolSchemesMessage } from './scheme-claim-protocol.js'
 import type { ProtocolCallMessage, ProtocolCancelMessage, ProtocolReplyMessage } from './protocol-call-protocol.js'
 import type { RelayFromHost, RelayToHost } from './relay-protocol.js'
-import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished } from './keep-protocol.js'
+import type { IpfsImport, IpfsPin, IpfsPublishOp, IpfsPublished, KeepNamesMessage, NamesKeptMessage } from './keep-protocol.js'
 import type { ServedFile } from './served-file.js'
 import type { LoadProgressNotice, SourceHeldNotice } from './load-notices-protocol.js'
 import type { CallProgressMessage } from './call-progress-protocol.js'
 import type { AddressAnswer, AddressLookupAsk } from './address-lookup-protocol.js'
+import type { EndpointSource } from './endpoint-source-protocol.js'
 
 export * from './checkpoint-protocol.js'
 export * from './gather-protocol.js'
@@ -40,6 +41,7 @@ export * from './keep-protocol.js'
 export * from './load-notices-protocol.js'
 export * from './call-progress-protocol.js'
 export * from './address-lookup-protocol.js'
+export * from './endpoint-source-protocol.js'
 
 /** The longest URL a pointer may carry, as a browser's own address limit is. */
 export const MAX_POINTER_URL = 2048
@@ -117,25 +119,6 @@ export const MAX_HELD_SERVER = 261
 export interface NodeWanted { readonly type: 'node-wanted', readonly node: string }
 /** What main says the local node `node` is doing, as its answer to `node-wanted` and whenever it changes. */
 export interface NodeNotice { readonly type: 'node', readonly node: string, readonly state: LocalNodeState['state'], readonly reason?: string }
-
-/** The most sources installed integrations may bring that the host loads through, and the longest name one is shown under. */
-export const MAX_ENDPOINT_SOURCES = 32
-export const MAX_ENDPOINT_SOURCE_NAME = 80
-
-/**
- * A source an installed integration brought that the host loads through by asking a server: a trustless IPFS gateway (`ipfs`) or a Bee API (`bzz`),
- * the `endpoint` its declaration names. The host checks every block and chunk it gets, so the server is trusted for availability only
- * (`endpoint-sources.ts`).
- */
-export interface EndpointSource {
-  /** The row of the load order it is: the registry's id for it (`<origin>#<declarationId>`, and `@<record type>` when its declaration lists several). Any id the load order accepts fits `MAX_SOURCE_ID`, since a reply names the row. */
-  readonly row: string
-  readonly record: 'ipfs' | 'bzz'
-  /** An `https:` origin; the host checks it again before every request (`endpoint-fence.ts`). */
-  readonly endpoint: string
-  /** The name the person reads for the row, from the declaration. */
-  readonly name: string
-}
 
 /**
  * The origins the shell serves from a copy it keeps, whole each time: a request for one of their hosts is handed to the shell.
@@ -231,6 +214,8 @@ export interface HostConfig extends NameResolverConfig, ProtocolSchemeConfig {
     readonly keyScopeSalt?: string
     /** Whether a name service may be asked for an IPNS record after the node. It follows the lookup-service setting; `ipfs-lookup` changes it while the host runs. */
     readonly lookupService: boolean
+    /** Whether the names pages read are kept findable through the node. It follows the setting of that name; `ipfs-keep-names` changes it while the host runs. Absent counts as on. */
+    readonly keepReadNames?: boolean
     /** Test builds only: the wait before a block the node could not give is asked for again, in place of the node's own memory. */
     readonly retryWaitMs?: number
   }
@@ -437,6 +422,7 @@ export type ToHost =
   | NodeNotice
   /** The person changed whether IPFS may ask a lookup service: from the next IPNS lookup, a name service is asked or not. */
   | { readonly type: 'ipfs-lookup', readonly allowed: boolean }
+  | KeepNamesMessage
   /** The person changed the load order: from the next mount, sources are tried in this order. */
   | { readonly type: 'load-order', readonly order: readonly LoadRow[] }
   /** The person cleared what Orivon kept of where each name's content lives: the host spells names as these schemes say, and as their origins when none is given. */
@@ -469,6 +455,7 @@ export type FromHost =
   | { readonly type: 'shell-serves-applied', readonly seq: number }
   | CheckpointFound
   | { readonly type: 'ipns-sequence', readonly key: string, readonly sequence: string }
+  | NamesKeptMessage
   | { readonly type: 'swarm-feed-index', readonly feed: string, readonly index: string }
   | NodeWanted
   /** What the host has read from the local node `node` this session: reads in flight now, and bytes read in all. Sent at most once a second, and only while the node is read. */

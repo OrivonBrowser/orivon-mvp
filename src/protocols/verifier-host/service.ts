@@ -49,6 +49,8 @@ import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
 import { ipnsGet, ipnsResolve } from './ipns-reads.js'
+import type { NameSites } from './ipns-reads.js'
+import { createNameKeeper } from './ipns-keeping.js'
 import { swarmFeedGet } from './feed-reads.js'
 import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { ipfsPublish } from './ipfs-publish.js'
@@ -155,6 +157,8 @@ export interface RunningHost {
   node: (notice: NodeNotice) => void
   /** Whether a name service may be asked for an IPNS record after the IPFS node, from the next lookup. */
   ipfsLookup: (allowed: boolean) => void
+  /** Whether the names pages read are kept findable (`ipns-keeping.ts`) from the next read; off lets go of every name kept. */
+  ipfsKeepNames: (on: boolean) => void
   /** Main cleared what it kept of where each name's content lives, or replaced it: the pages spell names by these from the next one. */
   nameSchemes: (schemes: Readonly<Record<string, string>>) => void
   /** The person changed the load order: no mount made under the old one is served again, and the next one follows this. */
@@ -319,6 +323,11 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
   }
 
   const keep = keepDepsOf(config, deps.fetch, nodes.to(IPFS_NODE_IDENTITY, IPFS_NODE_WORDS), nodeGatherer)
+  /** Keeps the names a page's read proved findable through the node (`ipns-keeping.ts`), unless the person switched it off. */
+  const nameKeeper = createNameKeeper(keep, stores.ipnsRecords, { on: config.ipfsNode?.keepReadNames !== false, changed: (count) => { deps.post({ type: 'names-kept', count }) } })
+  // A host that has just started keeps none, whatever the one before it said.
+  deps.post({ type: 'names-kept', count: 0 })
+  const nameSites: NameSites = { proveNow: async (host, partition, route) => await codeSites.proveNow(host, partition, route), keep: (partition, route, name, sequence) => { nameKeeper.read(partition, route, name, sequence) } }
 
   /**
    * The nodes a name's account is asked of. On the direct route, the person's order, with the light client of the route among them when it runs. For a tunnel's websites only the
@@ -366,8 +375,8 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
-      case 'ipns-get': return await ipnsGet(request, codeSites, cancelled)
-      case 'ipns-resolve': return await ipnsResolve(request, codeSites, cancelled)
+      case 'ipns-get': return await ipnsGet(request, nameSites, cancelled)
+      case 'ipns-resolve': return await ipnsResolve(request, nameSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
       case 'swarm-feed-get': return await swarmFeedGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
@@ -405,6 +414,7 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
     answer,
     node: (notice) => { nodes.notice(notice) },
     ipfsLookup: (allowed) => { controls.lookupService = allowed },
+    ipfsKeepNames: (on) => { nameKeeper.switchTo(on) },
     nameSchemes: (schemes) => {
       learned.clear()
       for (const [name, scheme] of Object.entries(schemes)) learned.set(name, scheme)

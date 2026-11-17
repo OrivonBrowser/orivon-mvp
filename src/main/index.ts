@@ -373,6 +373,7 @@ export function boot (runtime: Runtime): void {
       ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
       ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
       ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),
+      ipfsKeepReadNames: () => shell.settings.get('web3.ipfsKeepReadNames'),
       ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
@@ -402,6 +403,7 @@ export function boot (runtime: Runtime): void {
       if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
       else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
       else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
+      else if (key === 'web3.ipfsKeepReadNames') ipfsSettingsChanged('names')
       else if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
       else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.

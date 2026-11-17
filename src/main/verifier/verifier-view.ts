@@ -31,6 +31,8 @@ export interface VerifierViewInputs {
   /** The order the host loads by (a test seam's conversion applied). */
   readonly loadOrder: () => readonly LoadRow[]
   readonly ipfsLookupService: () => boolean
+  /** How many IPNS names the running host keeps findable for pages. */
+  readonly ipfsKeptNames: () => number
 }
 
 export function createVerifierView (inputs: VerifierViewInputs): () => LightClientView {
@@ -53,7 +55,7 @@ export function createVerifierView (inputs: VerifierViewInputs): () => LightClie
       ownServers: servers.own,
       ...(gnosis !== undefined && { gnosis: { status: gnosis, view: gnosisClientView(gnosis, Date.now(), inputs.gnosisServers.current().own) } }),
       ...(ethTestSeam() === undefined && { swarmNode: swarmNodeState() }),
-      ...(nodeUsed && { ipfsNode: { state: ipfsNodeState(), lookupService: inputs.ipfsLookupService() } }),
+      ...(nodeUsed && { ipfsNode: { state: ipfsNodeState(), lookupService: inputs.ipfsLookupService(), keptNames: hostAsleep || hostDown !== undefined ? 0 : inputs.ipfsKeptNames() } }),
       endpoints: { ...DEFAULT_ENDPOINTS, executionRpcs: servers.executionRpcs, consensusRpc: servers.consensusRpc, checkpointBeaconApis: renewal.servers(), swarmEndpoints: swarmEndpoints(ethTestSeam()), ...(nodeUsed && { ipfsNodeEndpoints: [ipfsNodeEndpoint()] }) }
     }, Date.now())
   }

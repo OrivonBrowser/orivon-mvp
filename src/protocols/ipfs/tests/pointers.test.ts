@@ -205,7 +205,7 @@ describe('resolveIpnsKey', () => {
     gw.ipns(name, await signed(key, `/ipfs/${dag.root.toString()}`, 5n))
     const sequences = memorySequenceStore()
     const record = await resolveIpnsKey(name, gw.fetch, { pool: new GatewayPool([A, B], 4), nameServices: [] }, sequences, LIMITS, signal, () => {})
-    expect(record).toEqual({ key: name, sequence: 5n, value: `/ipfs/${dag.root.toString()}` })
+    expect(record).toEqual({ key: name, sequence: 5n, value: `/ipfs/${dag.root.toString()}`, bytes: expect.any(Uint8Array), validUntil: expect.any(Number) })
     expect(sequences.highest(name)).toBe(5n)
   })
 
@@ -370,7 +370,7 @@ describe('resolveIpnsKey: the highest sequence within a grace, not the first rec
     expect(run.outcome.at).toBeUndefined()
     await vi.advanceTimersByTimeAsync(1)
     await run.promise
-    expect(run.outcome.value).toEqual({ key: name, sequence: 3n, value: `/ipfs/${dag.root.toString()}` })
+    expect(run.outcome.value).toEqual({ key: name, sequence: 3n, value: `/ipfs/${dag.root.toString()}`, bytes: expect.any(Uint8Array), validUntil: expect.any(Number) })
     expect(run.outcome.at).toBe(IPNS_SETTLE_GRACE_MS)
     expect(run.sequences.highest(name)).toBe(3n)
   })
