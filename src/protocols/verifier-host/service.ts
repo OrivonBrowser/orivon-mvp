@@ -48,6 +48,8 @@ import { recordTypeOf } from '../resolution/walk.js'
 import type { RecordType } from '../resolution/records.js'
 import type { SiteRecord, TunnelOfTable } from './serve/sites.js'
 import { codeOrderOf, ipfsFolder, ipfsGet, swarmGet } from './code-reads.js'
+import { ipnsGet, ipnsResolve } from './ipns-reads.js'
+import { swarmFeedGet } from './feed-reads.js'
 import { ipfsAdd, ipfsImport, ipfsPin, ipfsPins, keepDepsOf } from './ipfs-keep.js'
 import { ipfsPublish } from './ipfs-publish.js'
 import { IPFS_NODE_IDENTITY, IPFS_NODE_WORDS } from '../ipfs-node/protocol.js'
@@ -364,7 +366,10 @@ export async function startHost (config: HostConfig, deps: HostDeps): Promise<Ru
       }
       case 'ipfs-get': return await ipfsGet(request, codeSites, cancelled)
       case 'ipfs-folder': return await ipfsFolder(request, codeSites, cancelled)
+      case 'ipns-get': return await ipnsGet(request, codeSites, cancelled)
+      case 'ipns-resolve': return await ipnsResolve(request, codeSites, cancelled)
       case 'swarm-get': return await swarmGet(request, codeSites, cancelled)
+      case 'swarm-feed-get': return await swarmFeedGet(request, codeSites, cancelled)
       case 'record-fetch': return await recordFetch(request, codeSites, fetchSlots, registryOf(request.route).installedRows(), cancelled)
       case 'swarm-forget':
         if (request.sites.length > MAX_FORGET_SITES) throw new Error(`more than ${String(MAX_FORGET_SITES)} partitions to forget at once`)

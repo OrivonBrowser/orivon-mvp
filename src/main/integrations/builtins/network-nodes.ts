@@ -12,8 +12,8 @@ export const GNOSIS_LIGHT_CLIENT_NAME = 'Gnosis Chain light client'
 export const HELIOS_NAME = 'Helios'
 
 export const networkNodesSource = (): readonly NewBuiltIn[] => [
-  { builtIn: true, id: IPFS_NODE_ID, type: 'network-node', key: 'IPFS_0_1', name: "Orivon's IPFS node", provides: ['IPFS_0_1', 'IPFS_0_2'], installedAt: 0 },
-  { builtIn: true, id: SWARM_NODE_ID, type: 'network-node', key: 'SWARM_0_1', name: "Orivon's Swarm node", provides: ['SWARM_0_1', 'SWARM_0_2'], installedAt: 0 },
+  { builtIn: true, id: IPFS_NODE_ID, type: 'network-node', key: 'IPFS_0_1', name: "Orivon's IPFS node", provides: ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'], installedAt: 0 },
+  { builtIn: true, id: SWARM_NODE_ID, type: 'network-node', key: 'SWARM_0_1', name: "Orivon's Swarm node", provides: ['SWARM_0_1', 'SWARM_0_2', 'SWARM_0_3'], installedAt: 0 },
   { builtIn: true, id: HELIOS_ID, type: 'network-node', key: 'ETH_NET_0_1_READONLY', name: HELIOS_NAME, provides: ['ETH_NET_0_1_READONLY', 'ETH_NET_0_1'], installedAt: 0 },
   { builtIn: true, id: GNOSIS_LIGHT_CLIENT_ID, type: 'network-node', key: 'GNOSIS_NET_0_1_READONLY', name: GNOSIS_LIGHT_CLIENT_NAME, provides: ['GNOSIS_NET_0_1_READONLY', 'GNOSIS_NET_0_1'], installedAt: 0 }
 ]

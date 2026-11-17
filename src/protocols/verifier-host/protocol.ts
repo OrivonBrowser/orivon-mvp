@@ -14,6 +14,7 @@ import type { LightClientNetwork } from './chain-params.js'
 import type { GnosisHostConfig, LightClientConfig, LightClientState } from './light-client-protocol.js'
 import type { CheckpointFound, CheckpointGiven, CheckpointWanted } from './checkpoint-protocol.js'
 import type { GatherCall, GatherConfig, GatherFailure, GatherRecordType } from './gather-protocol.js'
+import type { MutableReadRequest } from './mutable-read-protocol.js'
 import type { DnslinkValuesAnswer, NameOwnerAnswer, NamePayToAnswer, NamePayToRequest, NameRecordsAnswer, PublisherRequest } from './name-owner-protocol.js'
 import type { CodeCallMessage, CodeCancelMessage, CodeReply, CodeReplyMessage, ETH_READONLY_CODE, EthProviderEntry, EthProvidersMessage, EthRpcReply, EthTestNetwork } from './eth-node-protocol.js'
 import type { NameOutcomeRequest, NamePathsMessage, NameResolverConfig, NameResolversMessage, RequestsCarriedMessage } from './name-resolver-protocol.js'
@@ -357,6 +358,8 @@ export type HostRequest =
   | { readonly kind: 'status' }
   /** One file of IPFS content, every block checked, read in `partition` (a principal's own, `code:<principal>`): `maxBytes` at most `MAX_CODE_READ_BYTES`. The reply names the file that was served and the type the source gave it, so a page of the browser's own can serve it as a site would. */
   | { readonly kind: 'ipfs-get', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute, readonly maxBytes: number }
+  /** The reads of what an IPNS key or a Swarm feed points at now (`ipns-get`, `ipns-resolve`, `swarm-feed-get`). */
+  | MutableReadRequest
   /** What `path` of IPFS content holds (the root when none): a file, or a folder's entries each typed and at most `MAX_FOLDER_ENTRIES` of them, every block checked, read in `partition`. */
   | { readonly kind: 'ipfs-folder', readonly cid: string, readonly path?: string, readonly partition: string, readonly route?: TunnelRoute }
   /** Adds `bytes` (at most `MAX_ADD_BYTES`) to the IPFS node in `partition`; the CID is answered only after the bytes were read back and compared. */
@@ -399,12 +402,15 @@ export interface HostReplies {
   'eth-rpc': EthRpcReply
   'ipfs-get': CodeReply<ServedFile>
   'ipfs-folder': CodeReply<FolderEntries>
+  'ipns-get': CodeReply<ServedFile>
+  'ipns-resolve': CodeReply<{ readonly cid: string, readonly sequence?: number }>
   'ipfs-add': CodeReply<{ readonly cid: string }>
   'ipfs-import': CodeReply<{ readonly imported: IpfsImport }>
   'ipfs-pin': CodeReply<{ readonly pin: IpfsPin }>
   'ipfs-pins': CodeReply<{ readonly pins: readonly IpfsPin[] }>
   'ipfs-publish': CodeReply<{ readonly published: IpfsPublished }>
   'swarm-get': CodeReply<{ readonly bytes: Uint8Array }>
+  'swarm-feed-get': CodeReply<{ readonly bytes: Uint8Array }>
   /** `removed`: the chunk rows deleted. */
   'swarm-forget': { readonly removed: number }
   /** `forgotten`: the mounts dropped. */

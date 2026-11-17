@@ -31,9 +31,12 @@ interface Shape {
   readonly kind: ReadKind
   readonly address: string
   readonly path?: string
+  /** The scheme the address is shown with, when it is not its network's own (an IPNS name is read from the IPFS network and shown as `ipns://`). */
+  readonly scheme?: string
 }
 
 const IPFS: Shape = { kind: 'ipfs', address: 'cid', path: 'path' }
+const IPNS: Shape = { kind: 'ipfs', address: 'name', path: 'path', scheme: 'ipns' }
 const SWARM: Shape = { kind: 'swarm', address: 'reference', path: 'path' }
 
 /** The functions that send an address out, by the module that defines them. */
@@ -41,8 +44,10 @@ const SHAPES: Readonly<Record<string, Readonly<Record<string, Shape>>>> = {
   WEB_FETCH_0_1: { fetchText: { kind: 'page', address: 'url' } },
   IPFS_0_1: { get: IPFS, stat: IPFS },
   IPFS_0_2: { get: IPFS, stat: IPFS },
+  IPFS_0_3: { get: IPFS, stat: IPFS, nameGet: IPNS, resolve: IPNS },
   SWARM_0_1: { get: SWARM },
-  SWARM_0_2: { get: SWARM }
+  SWARM_0_2: { get: SWARM },
+  SWARM_0_3: { get: SWARM, feedGet: SWARM }
 }
 
 const NETWORKS = { ipfs: { scheme: 'ipfs', target: 'the IPFS network' }, swarm: { scheme: 'bzz', target: 'the Swarm network' } } as const
@@ -74,6 +79,7 @@ export function addressReadOf (view: ReadShapes, code: string, fn: string, args:
   const named = field(shape.path)
   const path = typeof named === 'string' ? named : undefined
   const inside = (path ?? '').replace(/^\/+|\/+$/gu, '')
-  const { scheme, target } = NETWORKS[shape.kind]
+  const { scheme: networkScheme, target } = NETWORKS[shape.kind]
+  const scheme = shape.scheme ?? networkScheme
   return { kind: shape.kind, key: readKey(address, path), shown: `${scheme}://${address}${inside === '' ? '' : `/${inside}`}`, target }
 }

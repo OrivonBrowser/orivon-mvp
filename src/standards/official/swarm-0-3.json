@@ -1,0 +1,363 @@
+{
+  "format": "orivon-standard/1",
+  "code": "SWARM_0_3",
+  "kind": "network-node",
+  "nodeKind": "network",
+  "title": "Swarm",
+  "waitWords": "your Swarm node",
+  "description": "Read files from Swarm, and from the content the newest update of a feed names, publish a folder kept on this computer to Swarm with the storage you bought, and keep a lasting address for it that only this browser can update.",
+  "groups": {
+    "read": {
+      "words": "Read files from Swarm",
+      "risk": 2,
+      "section": "read",
+      "learns": "the references, feeds and paths the site asks for; peers can see which content is fetched and which feeds are looked up",
+      "privacy": "which content and feeds you can reach, and how fast"
+    },
+    "publish": {
+      "words": "Publish files to Swarm",
+      "risk": 7,
+      "section": "write",
+      "learns": "the folders the site publishes and when, the references and feed addresses it gets, and how much storage is left, in that site's own space on this computer; never another site's, nor a batch's number",
+      "privacy": "that this computer uploads these files to the Swarm network and pays for it with the storage you bought; what is uploaded stays fetchable until that storage expires and cannot be taken back",
+      "coreAnswered": true
+    }
+  },
+  "functions": {
+    "get": {
+      "group": "read",
+      "args": [
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "feedGet": {
+      "group": "read",
+      "args": [
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "upload": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "ok",
+              "uploading",
+              "exclude",
+              "ask-agent",
+              "dismissed",
+              "declined",
+              "unscanned"
+            ]
+          },
+          "reference": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "files": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "state": {
+            "kind": "enum",
+            "values": [
+              "sending",
+              "paused"
+            ]
+          },
+          "paths": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          },
+          "kinds": {
+            "kind": "array",
+            "items": {
+              "kind": "enum",
+              "values": [
+                "secret",
+                "location",
+                "image-metadata",
+                "source-map",
+                "other-server",
+                "limit",
+                "unreadable"
+              ]
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "invalid",
+              "not-kept",
+              "unavailable",
+              "cancelled"
+            ]
+          }
+        },
+        "optional": [
+          "reference",
+          "bytes",
+          "files",
+          "state",
+          "paths",
+          "kinds",
+          "reason"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "feedCreate": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "owner": {
+            "kind": "string",
+            "maxLength": 40
+          },
+          "topic": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "manifest": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "sealed": {
+            "kind": "boolean"
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "feedUpdate": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "reference",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "owner": {
+            "kind": "string",
+            "maxLength": 40
+          },
+          "index": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "batches": {
+      "group": "publish",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "maxItems": 16,
+        "items": {
+          "kind": "object",
+          "fields": {
+            "state": {
+              "kind": "enum",
+              "values": [
+                "waiting",
+                "usable",
+                "nearly-full",
+                "nearly-expired",
+                "full",
+                "expired",
+                "rejected"
+              ]
+            },
+            "holds": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "used": {
+              "kind": "integer",
+              "min": 0,
+              "max": 9007199254740991
+            },
+            "secondsLeft": {
+              "kind": "integer",
+              "min": -1,
+              "max": 9007199254740991
+            }
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    }
+  },
+  "decoder": {
+    "kind": "builtin",
+    "id": "swarm-publish"
+  },
+  "behaviour": {
+    "text": "The functions of SWARM_0_2, meaning the same, and a read of a feed's newest update. get answers the bytes of the file the Swarm reference (64 hexadecimal characters, or 128 for an encrypted one) and the optional path name, at most 4 MiB, every chunk checked against the reference; a larger file is refused with limit. feedGet takes the reference of a feed's manifest (the manifest feedCreate answers, or a bzz:// address names) and an optional path, and answers the bytes of that file of the content the feed's newest update names, at most 4 MiB. It looks the feed up through the node again at each call, as the address bar does for bzz://<manifest>: the update's signature must recover to the feed's owner, its index is never lower than one seen before, and every chunk is checked against its reference; an update signed by anyone else, a feed with no update and a node that cannot be asked are unavailable, a path the content lacks is unavailable, and a reference that is not a feed's manifest, or a feed that is not a sequence feed, is invalid. get of the same manifest answers the file of a verified update that may be older than the newest, since the browser keeps what it read for a short while, so a site that must see an update when it lands calls feedGet. The files of one update are read together by the reference the update names, with get. publish is a group only the browser answers (an installed integration is never asked). upload needs the folder's content id to be one the site keeps in its own space on this computer (a content id it has not kept, or text that is no content id, is invalid, as one never imported) and Swarm storage the person bought. With no usable batch, or a folder larger than the room the batch has, upload answers unavailable in words that send the person to Settings, Swarm storage, and nothing is sent. Before an upload the browser scans the files and asks the person, in a sheet it draws, once for each site and folder: the sheet names the site, the folder, that it goes to Swarm, the batch, the room the upload takes and the days the batch has left, and says that what is uploaded stays fetchable at least until the batch expires and cannot be taken back. A refusal is the answer, never an error: verdict exclude, with paths to leave out; ask-agent, with the kinds of finding; dismissed, the scan sheet closed; declined, the person chose Not now; unscanned, with a reason, when the files could not be read. Only ok uploads. The folder goes up as a collection with its index.html as the index document, under the person's batch, and ok carries the Swarm reference, the bytes and the number of files. An upload takes as long as the network gives credit: a call that is not done in time answers uploading with state sending, or paused while the network gives credit back, and the same call again joins it; a stalled upload is never an error while chunks may still move. It ends as unavailable only when no peer takes a chunk for the time the browser names, or the node refuses the batch. feedCreate makes the key of a feed for the site and a label (1 to 64 letters, digits, dots, hyphens or underscores), posts the feed's manifest under the person's batch and answers the feed's owner address, its topic and the reference of its manifest, which a name's record can point at, and sealed, whether the secret store keeps the key past this run; asked again with the same label it answers the same feed. feedUpdate points the feed at a Swarm reference (64 hexadecimal characters) as its next update and answers the owner and the index it wrote at; the browser signs every update with a key that never leaves it, the node never holds one, and a label the site did not make is invalid. batches lists the person's batches as state, holds, used (bytes) and secondsLeft (-1 for no end), never a batch's number.",
+    "vectors": [
+      {
+        "fn": "get",
+        "args": [
+          "not a reference"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedGet",
+        "args": [
+          "not a reference"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "upload",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedCreate",
+        "args": [
+          "not a label!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedUpdate",
+        "args": [
+          "not a label!",
+          "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "feedUpdate",
+        "args": [
+          "site",
+          "not a reference"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "batches",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      }
+    ]
+  }
+}

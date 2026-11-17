@@ -1,6 +1,6 @@
-// IPFS_0_2's publish and address groups answered by the browser itself, for the site that asked: a folder it keeps, announced from this computer
+// IPFS_0_2's and IPFS_0_3's publish and address groups answered by the browser itself, for the site that asked: a folder it keeps, announced from this computer
 // after the check before publishing and the person's yes, and an IPNS name that points at it. It is registered as a core provider, so the router
-// asks it and no installed integration, whichever integrations declare IPFS_0_2: the order of those checks is the browser's own business
+// asks it and no installed integration, whichever integrations declare IPFS_0_2 or IPFS_0_3: the order of those checks is the browser's own business
 // (`../../announce/`), and a provider that skipped them would announce what the person never saw.
 
 import { fail } from '../../../broker/errors.js'
@@ -15,10 +15,10 @@ export function createIpfsAnnounceProvider (announcer: Announcer, env: BuiltinEn
     id: IPFS_ANNOUNCE_PROVIDER_ID,
     name: "Orivon's IPFS publishing",
     where: 'this computer',
-    codes: ['IPFS_0_2'],
-    groups: { IPFS_0_2: ['publish', 'address'] },
+    codes: ['IPFS_0_2', 'IPFS_0_3'],
+    groups: { IPFS_0_2: ['publish', 'address'], IPFS_0_3: ['publish', 'address'] },
     async call (code, fn, args, context) {
-      if (code !== 'IPFS_0_2') throw fail('unavailable', 'no provider can answer this call now')
+      if (code !== 'IPFS_0_2' && code !== 'IPFS_0_3') throw fail('unavailable', 'no provider can answer this call now')
       const parties = servedForHost(env, context)
       const call = { caller: parties.caller, origin: routeOriginOf(parties), sender: parties.sender, ms: msLeft(env, context), signal: context.signal }
       switch (fn) {
