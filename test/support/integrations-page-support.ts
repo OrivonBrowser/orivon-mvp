@@ -7,7 +7,6 @@ import type { Integration } from '../../src/contracts/index.js'
 import type { IntegrationGrant } from '../../src/integrations/grant-record.js'
 import type { NewBuiltIn, NewInstalled } from '../../src/integrations/registry-edit.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
-import { INTERNAL_EVENT_CHANNEL } from '../../src/main/channels.js'
 import { createIntegrationsService } from '../../src/main/integrations/integrations-service.js'
 import { waitFor } from './smoke-helpers.mjs'
 
@@ -126,13 +125,13 @@ export async function redraw (page: Page): Promise<void> {
   await page.waitForSelector(DRAWN)
 }
 
-/** Main announces a change of the registry to the open Settings pages, as it does when a score answers or a health read ends, so each draws again. Resolves once the announcement is sent; the page draws when it hears it. */
-export async function announceRegistryChange (app: ElectronApplication): Promise<void> {
-  await app.evaluate(({ webContents }, channel) => {
-    for (const contents of webContents.getAllWebContents()) {
-      if (!contents.isDestroyed() && contents.getURL().startsWith('orivon://settings')) contents.send(channel, { topic: 'integrations.changed', payload: undefined })
-    }
-  }, INTERNAL_EVENT_CHANNEL)
+/**
+ * The second press of a control a first press armed. An armed control waits four seconds, and a click that first waits for the page's
+ * frames to hold still can outlast them on a loaded machine, so the press is sent as soon as the control is there.
+ */
+export async function pressArmed (armed: Locator): Promise<void> {
+  await armed.waitFor({ state: 'attached' })
+  await armed.dispatchEvent('click')
 }
 
 /** The row of the index that opens `label`. */

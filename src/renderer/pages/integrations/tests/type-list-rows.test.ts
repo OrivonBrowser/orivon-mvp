@@ -123,6 +123,32 @@ describe('the rows of the list across a draw for a change main announced', () =>
   })
 })
 
+describe('the marks of the list when only a verdict landed', () => {
+  const asking = { level: null, why: 'asking' as const }
+  const mark = { level: 4 as const, by: 'Attila' }
+
+  it('draws each new mark on the row element that stands, for a row of the generic list and for one a type controls itself', () => {
+    for (const view of [typeListView, typeList({ control: () => [] })]) {
+      const root = new FakeNode('div')
+      const first = draw(root, snapshot(row('a', 0, { mark: asking }), row('b', 1), row('c', 2)), false, view)
+      expect(view.remark?.(snapshot(row('a', 0, { mark }), row('b', 1, { mark }), row('c', 2)), INFO)).toBe(true)
+      expect(root.querySelectorAll('.irow').every((element, at) => element === first[at])).toBe(true)
+      expect(markWords(first[0])[0]).toContain('Attila')
+      expect(markWords(first[1])[0]).toContain('Attila')
+      expect(markWords(first[2])).toEqual([])
+      view.leave?.()
+    }
+  })
+
+  it('says it cannot when a row the registry lists has no element in the last draw, and after the view was left', () => {
+    const root = new FakeNode('div')
+    draw(root, snapshot(row('a', 0), row('b', 1)), false)
+    expect(typeListView.remark?.(snapshot(row('a', 0), row('b', 1), row('c', 2)), INFO)).toBe(false)
+    typeListView.leave?.()
+    expect(typeListView.remark?.(snapshot(row('a', 0), row('b', 1)), INFO)).toBe(false)
+  })
+})
+
 describe('the engine row of a group of name resolvers', () => {
   const NAMES: IntegrationGroup = { ...GROUP, type: 'name-resolution', key: '*', heading: 'Every other name', engineFirst: true }
   const resolver = (id: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow => row(id, order, { type: 'name-resolution', key: '*', builtIn: false, site: 'site.example', ...extra })

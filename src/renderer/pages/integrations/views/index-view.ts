@@ -34,6 +34,8 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
         ...indexGroups(items, ctx.snapshot).map((group) => h('ul', { className: 'index-list' }, ...group.map((link) => h('li', null, indexRow(link, ctx))))))
       index.setAttribute('aria-label', 'Sections of Integrations')
       replaceChildren(root, index)
-    }
+    },
+    // A line of the index shows a count and a dot, never a mark.
+    remark: () => true
   }
 }

@@ -93,6 +93,8 @@ export class FakeNode {
 
   before (node: FakeNode): void { this.parent?.insertBefore(node, this) }
 
+  after (node: FakeNode): void { this.parent?.insertBefore(node, this.nextElementSibling) }
+
   remove (): void { this.detach() }
 
   replaceChildren (...nodes: FakeNode[]): void {
