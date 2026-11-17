@@ -1,5 +1,6 @@
 // What the built-in agent's panel shows, as a function of what has happened: the messages of its hidden page and what the person pressed.
 // Pure, so the rules (which conversation an answer belongs to, when the person can send or must stop) run under plain vitest.
+import { describeFailure } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, isOpen } from './bounds.js'
 import type { CallEnd, ConversationSummary, StoredConversation, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS } from './budget.js'
@@ -165,6 +166,8 @@ export interface ShownTask {
   readonly id: string
   readonly state: TaskState
   readonly heading: string
+  /** Why a failed task could not go on, in the words of `describeFailure` and read from the stored task, so it is there when the panel is opened again; null for any other task. */
+  readonly failure: string | null
   readonly tokens: string
   readonly steps: readonly ShownStep[]
   /** How many of the first steps no longer hold their words. */
@@ -209,9 +212,9 @@ const hasThinking = (step: StoredStep): boolean => step.kind === 'model' && (ste
 /** What names the disclosure of a step's reasoning on the card of a task, so the card keeps it open when it is drawn again. */
 export const thinkingKey = (task: string, step: number): string => `${task}:${String(step)}`
 
-/** Whether a task is worth a card: a plain answer to a message needs none, and the answer itself says if it was stopped. A step with reasoning to read is more than an answer, and a task the person has added words to gets a card at once, to show them waiting. */
+/** Whether a task is worth a card: a plain answer to a message needs none, and the answer itself says if it was stopped. A step with reasoning to read is more than an answer, a task the person has added words to gets a card at once, to show them waiting, and a task that failed gets one to say why, which no answer does. */
 export function worthShowing (task: StoredTask): boolean {
-  return task.steps.length >= 2 || task.steps.some((step) => step.kind !== 'model' || hasCalls(step) || hasThinking(step)) ||
+  return task.state === 'failed' || task.steps.length >= 2 || task.steps.some((step) => step.kind !== 'model' || hasCalls(step) || hasThinking(step)) ||
     task.state === 'paused' || task.state === 'step-limit' || task.state === 'token-limit' || task.interrupted === true
 }
 
@@ -228,7 +231,7 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
-  return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
+  return { id: task.id, state: task.state, heading: taskHeading(task), failure: task.state === 'failed' ? describeFailure(task.error ?? '') : null, tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }
 }
 
 export type ShownItem =

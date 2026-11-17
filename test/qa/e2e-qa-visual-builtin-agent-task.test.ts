@@ -1,5 +1,6 @@
 // Visual QA of the task states in the panel of the AI agent that comes with the browser: a task at work with its first step on the card and
-// its second being written, the same task stopped, a task paused between steps, and a task ended at its token limit, each in light and in dark,
+// its second being written, the same task stopped, a task paused between steps, a task ended at its token limit, and a task that failed with the words
+// that say why under its heading, each in light and in dark,
 // audited, compared with a machine-local pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them).
 //
 // Run: npm run qa:visual      First run on a machine records baselines;
@@ -10,11 +11,12 @@ import { runPhase } from '../support/e2e-helpers.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { describeFailure } from '../../src/builtin-agent/answer.js'
 import { MAX_TASK_TOKENS } from '../../src/builtin-agent/budget.js'
 import { captureState, checkState, prepareWindow, type Check, type Rect, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { lastAnswer, say } from '../integrations/builtin-agent-support.js'
-import { cardIn, finalStep, hangStep, lastCard, queueScripts, startAgent, toolStep } from '../integrations/builtin-agent-task-support.js'
+import { LIMIT_ROW, cardIn, finalStep, hangStep, lastCard, openLimitPage, queueScripts, setDailyLimit, startAgent, toolStep } from '../integrations/builtin-agent-task-support.js'
 import { launchModels } from '../integrations/model-support.js'
 import type { ModelRun } from '../integrations/model-support.js'
 
@@ -31,13 +33,16 @@ const FIXTURE_ADDRESS: Rect = { x: 240, y: 44, width: 260, height: 24 }
 /** The scroll bar of the Settings sidebar behind the panel: its thumb is as long as the sidebar is short of the window, so it moves whenever Settings gains an entry. */
 const SETTINGS_SCROLL: Rect = { x: 262, y: 72, width: 12, height: 728 }
 
+/** The page the person has open behind the panel, which is the Integrations entry the limit was set on and not what this state is about; the panel is the right 340 pixels of the window. */
+const BEHIND_THE_PANEL: Rect = { x: 0, y: 0, width: 940, height: 800 }
+
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
   await prepareWindow(app)
   checkState(check, await captureState(app, name, spec))
 }
 
 for (const scheme of SCHEMES) {
-  it(`the panel of the agent that comes with the browser shows a task at work, stopped, paused and ended at its token limit (${scheme})`, async () => {
+  it(`the panel of the agent that comes with the browser shows a task at work, stopped, paused, ended at its token limit and failed (${scheme})`, async () => {
     let run: ModelRun | undefined
     try {
       run = await launchModels({ scheme })
@@ -97,6 +102,21 @@ for (const scheme of SCHEMES) {
           action: 'Started a new conversation and sent a message the scripted model answered with a tool call that used half the task\'s tokens, twice, until the limit.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS, SETTINGS_SCROLL]
+        })
+
+        // ---- a task the day's budget refuses ----
+        await panel.locator('#new').click()
+        const entry = await openLimitPage(run!)
+        await setDailyLimit(entry, '1')
+        check('a limit of one token on the agent\'s entry is passed already', await waitFor(async () => /of 1 tokens used today$/.test((await entry.locator(`${LIMIT_ROW} .budget-use`).textContent()) ?? ''), 30_000))
+        await say(panel, 'Summarise the page once more')
+        const failed = await cardIn(panel, 'failed')
+        check('the refusal ends it, and the card says how far it got and why', failed?.heading === 'Failed after 0 steps' && failed.failure === describeFailure('budget'), JSON.stringify([failed?.heading, failed?.failure]))
+        await state(check, app, `builtin-agent-task-failed-${scheme}`, {
+          expected: `The agent's page shows the message "Summarise the page once more" and under it a card with a red bar at its left edge that reads "Failed after 0 steps" in bold, and directly under it the sentence "The budget your AI model may spend for the agent is used up." in the card's own text colour and size, on two lines at most, then "0 of 3,000,000 tokens" dimmer, and no steps. The same sentence shows once more in the red notice line near the top of the page. The text box shows the hint "Write a message" and a filled "Send" button only. Nothing overlaps and nothing is cut.`,
+          action: 'Started a new conversation, set a daily limit of one token on the agent\'s entry in Integrations, which the day\'s use had passed, and sent a message.',
+          pointer: 'keep',
+          ignore: [BEHIND_THE_PANEL]
         })
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })

@@ -4,8 +4,9 @@
 import { fail, isOrivonErrorLike } from '../../broker/errors.js'
 import { measureClonedBytes } from '../../broker/transport/use-validation.js'
 import type { RoutedStream, UseAuthorization, UseCall, UseRouter } from '../../broker/use-contracts.js'
-import { USE_LIMITS } from '../../contracts/index.js'
+import { BUDGET_REASON, USE_LIMITS } from '../../contracts/index.js'
 import type { OrivonErrorCode } from '../../contracts/index.js'
+import { budgetReasonOf } from '../../integrations/host-protocol.js'
 import type { FromIntegration, ToIntegration } from '../../integrations/host-protocol.js'
 
 /** The stream a call of the integration answered with: each value is an item and the value it returns is the final value. */
@@ -15,6 +16,12 @@ type Step = Extract<FromIntegration, { type: 'step' }>
 type Read = IteratorResult<unknown, unknown>
 
 const codeOf = (error: unknown): OrivonErrorCode => isOrivonErrorLike(error) ? error.code : 'unavailable'
+
+/** A failure as the document is told it: the error's code, and the budget reason when it is a `limit` that is a spent daily budget (`budgetReasonOf`). */
+export const failureOf = (error: unknown): { readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON } => {
+  const code = codeOf(error)
+  return { ok: false, code, ...budgetReasonOf(code, isOrivonErrorLike(error) ? error.platformCode : undefined) }
+}
 
 export interface InboundStreamOptions {
   /** The id of the call the integration answered. */
@@ -193,8 +200,8 @@ export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundSt
     held.set(id, { opening, reading: false, end, authorization: () => authorization })
   }
 
-  function step (id: number, outcome: { readonly ok: true, readonly done: boolean, readonly value: unknown } | { readonly ok: false, readonly code: OrivonErrorCode }): void {
-    deps.send(outcome.ok ? { type: 'step', id, ok: true, done: outcome.done, value: outcome.value } : { type: 'step', id, ok: false, code: outcome.code })
+  function step (id: number, outcome: { readonly ok: true, readonly done: boolean, readonly value: unknown } | ReturnType<typeof failureOf>): void {
+    deps.send(outcome.ok ? { type: 'step', id, ok: true, done: outcome.done, value: outcome.value } : { type: 'step', id, ok: false, code: outcome.code, ...(outcome.platformCode === undefined ? {} : { platformCode: outcome.platformCode }) })
   }
 
   function pull (id: number): void {
@@ -222,7 +229,7 @@ export function createOutboundStreams (deps: OutboundStreamsOptions): OutboundSt
         step(id, { ok: true, done: read.done === true, value: read.value })
       } catch (error) {
         stream.end(true)
-        step(id, { ok: false, code: codeOf(error) })
+        step(id, failureOf(error))
       }
     })().catch((error: unknown) => { console.error('[integration-host] a stream read could not be answered:', error) })
   }

@@ -422,6 +422,17 @@ describe('a task that fails', () => {
     expect(result.task).toMatchObject({ state: 'failed', error: 'timeout' })
   })
 
+  it('keeps how the call ended it, `budget` apart from every other limit, and no word an error carried', async () => {
+    for (const code of ['budget', 'limit', 'denied', 'timeout', 'invalid']) {
+      const result = await begin([{ fail: code }]).task.done
+      expect(result, code).toMatchObject({ error: code, stopReason: 'failed' })
+      expect(result.task, code).toMatchObject({ state: 'failed', error: code })
+    }
+    const unknown = await begin([{ fail: 'sk-secret words of a provider' }]).task.done
+    expect(unknown.task.error).toBe('unavailable')
+    expect(JSON.stringify(unknown.task)).not.toContain('secret')
+  })
+
   it('does not count a request that failed before it began as a step', async () => {
     const result = await begin([{ fail: 'denied' }]).task.done
     expect(result.task).toMatchObject({ state: 'failed', error: 'denied', steps: [], tokens: 0 })

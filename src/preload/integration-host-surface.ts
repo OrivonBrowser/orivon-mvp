@@ -78,7 +78,7 @@ export function declaredNetServers (argv: readonly string[], prefix: string): re
   }
 }
 
-const refusal = (code: OrivonErrorCode, message: string): ReturnType<typeof toOrivonError> => toOrivonError(code, { message })
+const refusal = (code: OrivonErrorCode, message: string, platformCode?: string): ReturnType<typeof toOrivonError> => toOrivonError(code, platformCode === undefined ? { message } : { message, platformCode })
 
 /** What a function of a provided code is run through, in the main world: the answer, `{ ok: true, stream: true }` when it returned an async iterable, or the code it threw. */
 export type HostDispatch = (id: number, fn: string, depth: number, deadlineAt: number, args: readonly unknown[]) => Promise<unknown>
@@ -208,7 +208,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     waiting.delete(message.id)
     clearTimeout(pending.timer)
     if (message.ok) pending.resolve(message.value)
-    else pending.reject(refusal(message.code, 'the browser refused the request'))
+    else pending.reject(refusal(message.code, 'the browser refused the request', message.platformCode))
   }
 
   const sendLatest = (id: number, lines: Lines): void => {
@@ -306,7 +306,7 @@ export function createHostRuntime (allowed: HostProvides = {}, makeTunnel?: (pos
     reads.delete(message.id)
     clearTimeout(read.timer)
     if (message.ok) read.resolve({ done: message.done, value: message.value })
-    else read.reject(refusal(message.code, 'the browser refused the request'))
+    else read.reject(refusal(message.code, 'the browser refused the request', message.platformCode))
   }
 
   const receive = (event: { readonly data: unknown, readonly ports?: readonly unknown[] }): void => {

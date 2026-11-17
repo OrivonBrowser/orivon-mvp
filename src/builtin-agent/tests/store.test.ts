@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { describe, expect, it } from 'vitest'
-import { MAX_CONVERSATIONS, MAX_STORED_BYTES } from '../bounds.js'
+import { MAX_CONVERSATIONS, MAX_STORED_BYTES, NO_FAILURES } from '../bounds.js'
 import type { StoredConversation, StoredTask } from '../bounds.js'
 import { openConversationStore } from '../store.js'
 
@@ -59,7 +59,7 @@ describe('the conversations of the built-in agent, in the IndexedDB of its own s
       const store = await openConversationStore(new IDBFactory())
       await store.save(withTasks('a', [task('1', 'done'), task('2', 'stopped'), task('3', 'step-limit')]))
       await store.save(withTasks('b', [task('4', 'token-limit'), task('5', 'failed'), task('6', 'paused'), task('7', 'running')]))
-      expect((await store.usage()).tasks).toEqual({ done: 1, stopped: 1, paused: 1, stepLimit: 1, tokenLimit: 1, failed: 1, running: 1, steps: 7, tokens: 700 })
+      expect((await store.usage()).tasks).toEqual({ done: 1, stopped: 1, paused: 1, stepLimit: 1, tokenLimit: 1, failed: 1, running: 1, steps: 7, tokens: 700, failures: { ...NO_FAILURES, unavailable: 1 } })
     })
 
     it('gives back the reasoning of a step as it kept it, after a reopen of the database', async () => {
@@ -72,7 +72,7 @@ describe('the conversations of the built-in agent, in the IndexedDB of its own s
     it('counts none for conversations that kept no task', async () => {
       const store = await openConversationStore(new IDBFactory())
       await store.save(conversation('a', 1))
-      expect((await store.usage()).tasks).toEqual({ done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0 })
+      expect((await store.usage()).tasks).toEqual({ done: 0, stopped: 0, paused: 0, stepLimit: 0, tokenLimit: 0, failed: 0, running: 0, steps: 0, tokens: 0, failures: NO_FAILURES })
     })
 
     it('marks a task a restart cut off as stopped and interrupted, keeps its steps, and touches no other', async () => {

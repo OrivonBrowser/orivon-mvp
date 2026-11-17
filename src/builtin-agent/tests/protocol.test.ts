@@ -84,6 +84,15 @@ describe('what the two pages of the built-in agent say to each other', () => {
       for (const wrong of [7, null, ['I will'], { text: 'I will' }]) expect(thought(wrong), String(wrong)).toBeNull()
     })
 
+    it('is read when it failed, with the way the call to the model ended it or with none, so a task kept before it said why still reads', () => {
+      const failed = { ...task, state: 'failed', steps: [] }
+      expect(parsed({ ...conversation, tasks: [{ ...failed, error: 'budget' }] })).toMatchObject({ conversation: { tasks: [{ state: 'failed', error: 'budget' }] } })
+      expect(parsed({ ...conversation, tasks: [{ ...failed, error: 'limit' }] })).toMatchObject({ conversation: { tasks: [{ error: 'limit' }] } })
+      expect(parsed({ ...conversation, tasks: [failed] })).toMatchObject({ conversation: { tasks: [{ state: 'failed' }] } })
+      expect((parsed({ ...conversation, tasks: [failed] }) as { conversation: { tasks: Array<{ error?: string }> } }).conversation.tasks[0]?.error).toBeUndefined()
+      for (const error of [7, null, ['budget'], { code: 'budget' }]) expect(parsed({ ...conversation, tasks: [{ ...failed, error }] }), String(error)).toBeNull()
+    })
+
     it('is read in each of the seven states a task can be in', () => {
       for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit', 'failed']) expect(parsed({ ...conversation, tasks: [{ ...task, state }] }), state).not.toBeNull()
     })

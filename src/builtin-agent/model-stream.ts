@@ -4,9 +4,11 @@
 import { createAssistantMessageEventStream } from '@earendil-works/pi-ai'
 import type { Api, AssistantMessage, AssistantMessageEventStream, JsonObject, Model, ToolCall } from '@earendil-works/pi-ai'
 import type { StreamFn } from '@earendil-works/pi-agent-core'
+import { BUDGET_REASON } from '../contracts/index.js'
 import { MODEL_CODE } from './answer.js'
 import type { ModelHandle, ModelStream } from './answer.js'
-import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS } from './bounds.js'
+import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS, isFailureEnd } from './bounds.js'
+import type { FailureEnd } from './bounds.js'
 import { MAX_CALLS_PER_STEP } from './budget.js'
 import type { TokenUsage } from './budget.js'
 import { requestFromTranscript } from './request.js'
@@ -56,10 +58,15 @@ export function usageOf (value: unknown): Reported | undefined {
   return { inputTokens: countOf(inputTokens), outputTokens: countOf(outputTokens), cachedInputTokens: countOf(cachedInputTokens), reasoningTokens: typeof reasoningTokens === 'number' ? countOf(reasoningTokens) : undefined }
 }
 
-/** The code of the error that ended a call, as the browser gave it. */
-export function codeOf (error: unknown): string {
-  const code = isRecord(error) ? error.code : undefined
-  return typeof code === 'string' ? code : 'unavailable'
+/**
+ * How the error that ended a call ended it, as a task keeps it (`FAILURE_ENDS`): the browser's code, `budget` for the `limit` whose `platformCode` is `BUDGET_REASON`
+ * (the one value of it a page may rely on), and `unavailable` for anything else. The words of the error are never read.
+ */
+export function codeOf (error: unknown): FailureEnd {
+  if (!isRecord(error)) return 'unavailable'
+  const { code } = error
+  if (code === 'limit' && error.platformCode === BUDGET_REASON) return BUDGET_REASON
+  return isFailureEnd(code) && code !== BUDGET_REASON ? code : 'unavailable'
 }
 
 function argumentsOf (text: unknown): { readonly arguments: JsonObject, readonly error?: string } {

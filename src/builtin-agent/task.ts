@@ -6,8 +6,8 @@ import type { AgentEvent, AgentMessage, AgentTool, StreamFn } from '@earendil-wo
 import { contentText } from '@earendil-works/pi-ai'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { INSTRUCTIONS } from './answer.js'
-import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, MAX_STEP_THINKING_CHARS, isOpen } from './bounds.js'
-import type { StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
+import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, MAX_STEP_THINKING_CHARS, isFailureEnd, isOpen } from './bounds.js'
+import type { FailureEnd, StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
 import type { LimitHit } from './budget.js'
 import { boundContext } from './context.js'
@@ -43,8 +43,8 @@ export interface TaskResult {
   readonly answer: { readonly text: string, readonly cut: boolean } | null
   /** How the last request ended, or why the task did: `end`, `length`, `refused`, `cancelled`, `failed`, `step-limit` or `token-limit`. */
   readonly stopReason: string
-  /** The code of the error that ended a failed task. */
-  readonly error?: string
+  /** How the call to the model that ended a failed task ended it (`FAILURE_ENDS`). */
+  readonly error?: FailureEnd
   /** Words the person added that no step read, because the task had already ended. */
   readonly unread: readonly string[]
 }
@@ -168,12 +168,12 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     }
   })
 
-  const ending = (): { state: TaskState, error?: string } => {
+  const ending = (): { state: TaskState, error?: FailureEnd } => {
     if (stopRequested) return { state: 'stopped' }
     if (limit !== null) return { state: limit }
     if (last?.stopReason === 'aborted') return { state: 'stopped' }
     if (last?.stopReason === 'error') {
-      const code = last.errorMessage ?? 'unavailable'
+      const code = isFailureEnd(last.errorMessage) ? last.errorMessage : 'unavailable'
       // The browser ending the agent's calls (its Stop, or the switch for AI agents) is a stop, not a fault.
       return code === 'closed' ? { state: 'stopped' } : { state: 'failed', error: code }
     }

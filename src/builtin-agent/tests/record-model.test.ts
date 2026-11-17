@@ -69,6 +69,13 @@ describe('the record of what the built-in agent did', () => {
     expect(shown[0]?.steps[0]?.calls[0]).toEqual({ text: 'write_file: done', outcome: 'ok', answer: '', plan: [] })
   })
 
+  it('says the budget for the budget alone, and that calls were held back for any other limit', () => {
+    const ended = (error: 'budget' | 'limit'): string | null | undefined => recordOf(conversation([task('t1', 'failed', [model()], { error })]))[0]?.ended
+    expect(ended('budget')).toBe('The budget your AI model may spend for the agent is used up.')
+    expect(ended('limit')).toContain('held back')
+    expect(ended('limit')).not.toContain('budget')
+  })
+
   it('names a failed task by what the browser said, and a stopped one when the agent was closed', () => {
     const [failed] = recordOf(conversation([task('t1', 'failed', [model()], { error: 'timeout' })]))
     expect(failed?.ended).toBe('Your AI model took too long to answer.')
