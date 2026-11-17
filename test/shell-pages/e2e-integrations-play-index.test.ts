@@ -8,7 +8,7 @@ import { afterAll, expect, it } from 'vitest'
 import { CODE, describeBuiltIns, entryPath, indexRow, installedRow, MINE, NODES, openIntegrations, seedInstalled } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { tabIds, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
+import { activeTabInfo, tabIds, waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -105,8 +105,9 @@ it('ends the shelf with "Find more in Orivon Store", which opens the store in a 
     const before = (await tabIds(chrome)).length
     await store.click()
     expect(await waitFor(async () => (await tabIds(chrome)).length === before + 1)).toBe(true)
-    const opened = await waitForTab(chrome, { address: 'ipfs://store.orivonstack.eth/' })
-    expect(opened.ok, JSON.stringify(opened.info)).toBe(true)
+    // The tab is on the store's own address: written as ipfs:// once the site loads, as the https origin that serves it until then (and for good while the name does not resolve).
+    let shown: unknown
+    expect(await waitFor(async () => { shown = (await activeTabInfo(chrome)).address; return /^(ipfs|https):\/\/store\.orivonstack\.eth\/$/.test(String(shown)) }), String(shown)).toBe(true)
     expect(page.url()).toBe(indexAddress)
   } finally {
     await closeElectron(app)

@@ -144,6 +144,8 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
 
     // The controls are on the keyboard's path: a tile that is not hovered or focused shows none, and once the tile has the
     // keyboard the next Tab reaches them.
+    // The pointer rests where the display put it, which can be over a tile: park it in a corner so that none is hovered.
+    await dashboard.mouse.move(2, 2)
     const hideWebTorrent = control(dashboard, 'Hide WebTorrent')
     const controlsShown = async (): Promise<string> => await hideWebTorrent.evaluate((el) => getComputedStyle(el.parentElement as HTMLElement).visibility)
     expect(await controlsShown()).toBe('hidden')
