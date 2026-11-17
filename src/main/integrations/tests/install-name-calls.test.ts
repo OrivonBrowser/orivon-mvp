@@ -11,7 +11,7 @@ import { createInstallRunner } from '../install-runner.js'
 import { installedOf, planUpdate } from '../update-plan.js'
 import type { InstallRunDeps, InstallRunResult } from '../install-runner.js'
 import { add } from '../../../integrations/registry-edit.js'
-import { ORIGIN, createRig } from './install-rig.js'
+import { ORIGIN, createRig, refusingNodes } from './install-rig.js'
 import type { Rig } from './install-rig.js'
 import { updatesRig } from './updates-rig.js'
 import { installed, OTHER_ORIGIN } from './support.js'
@@ -33,7 +33,7 @@ const withPage = (declaration: Integration): Integration => ({ ...declaration, e
 function install (integrations: readonly Integration[], world: Readonly<Record<string, Deployed>> = WORLD, chain?: InstallRunDeps['chain']): { readonly made: Rig, readonly run: () => Promise<InstallRunResult> } {
   const made = createRig({ site: { integrations: integrations.map(withPage), files: FILES }, chain: chain ?? { provenRead: nodeOver(world).read } })
   rigs.push(made)
-  const runner = createInstallRunner({ ...made.deps, invokeFor: conformanceStandIn(made.registry.view) })
+  const runner = createInstallRunner({ ...made.deps, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
   return { made, run: async () => await runner.install({ hintedUrl: ORIGIN }) }
 }
 
@@ -85,7 +85,7 @@ describe('adding a name resolver that declares the contracts of its name system'
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     const made = createRig({ site: { integrations: [withPage(resolverOf(honest()))], files: FILES } })
     rigs.push(made)
-    const runner = createInstallRunner({ ...made.deps, invokeFor: conformanceStandIn(made.registry.view) })
+    const runner = createInstallRunner({ ...made.deps, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
     expect(await runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
   })
 
@@ -148,7 +148,7 @@ describe('a new version of a name resolver that declares contracts', () => {
   async function installedThenServing (next: Integration, accepted: readonly NameCallContract[] = [describing(held)]) {
     const made = createRig({ site: { integrations: [withPage(resolverOf(accepted))], files: FILES }, chain: { provenRead: nodeOver(WORLD).read } })
     rigs.push(made)
-    const up = updatesRig(made, { skipRunnableGate: true, invokeFor: conformanceStandIn(made.registry.view) })
+    const up = updatesRig(made, { skipRunnableGate: true, nodes: refusingNodes, invokeFor: conformanceStandIn(made.registry.view) })
     expect(await up.runner.install({ hintedUrl: ORIGIN })).toMatchObject({ outcome: 'installed' })
     made.asked.length = 0
     made.serve({ version: '2.0.0', integrations: [next], files: FILES })
