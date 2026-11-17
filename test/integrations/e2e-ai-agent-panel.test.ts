@@ -5,7 +5,8 @@
 // opens beside the page in the agent's own host session (never a second host), under a frame the browser draws (the agent's name and site,
 // a full view, Stop), reaches the agent's hidden page over a BroadcastChannel, and has no network either. Stop, and the Settings switch
 // turned off, each answer a code call the agent held open `closed`, end its panel and its host, and the agent starts fresh when opened
-// again. A private window offers the entry only for an agent the person allowed there. The bug report states the switch, the agent in use,
+// again. The toolbar button is there with no agent set up, and in a private window, which says no agent is allowed there until the person
+// allows one and then opens it. The bug report states the switch, the agent in use,
 // whether a panel is open and how its work last ended.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-ai-agent-panel.test.ts
@@ -79,9 +80,9 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       await settings.waitForSelector('#row-ai-agent')
       check('the switch of AI agents is there, on the AI agent place of Integrations, and off in a fresh profile', await settings.locator('#row-ai-agent').textContent().then((text) => (text ?? '').includes('AI agent')) && !(await aiSwitch(settings).isChecked()))
       check('and no agent host runs', (await live(app)).length === 0 && (await hostPages(app)).length === 0)
-      check('no toolbar button is offered while AI agents are off, though the browser\'s own agent is the one chosen', !(await chrome.locator('#ai-agent').isVisible()))
+      check('the toolbar button is there while AI agents are off', await chrome.locator('#ai-agent').isVisible())
 
-      await toggleAgent(app)
+      await chrome.click('#ai-agent')
       const noAgent = await waitOverlay(app, 'side-panel')
       await noAgent.waitForSelector('.sp-notice:not([hidden])')
       const noAgentText = (await noAgent.locator('.sp-notice-text').textContent()) ?? ''
@@ -108,7 +109,7 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       await settings.reload()
       await settings.waitForSelector('#row-ai-agent')
       check('and the Settings row shows it on', await waitFor(async () => await aiSwitch(settings).isChecked(), 20_000))
-      check('the toolbar now offers the agent', await waitFor(async () => await chrome.locator('#ai-agent').isVisible(), 20_000))
+      check('the toolbar button is still there', await chrome.locator('#ai-agent').isVisible())
 
       // ---- 3. the panel opens beside the page under the browser's frame ----
       await runCommand(chrome, 'aiAgent.toggle')
@@ -209,17 +210,19 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       await closeElectron(app, { keepProfile: true })
       app = undefined
 
-      // ---- 10. a private window offers the entry only for an agent the person allowed there ----
+      // ---- 10. a private window says no agent is allowed there, and opens the agent once it is ----
       const installedFile = join(userData, 'integrations', 'installed.json')
       const installed = JSON.parse(readFileSync(installedFile, 'utf8')) as { entries: Array<{ id: string, privateWindows?: boolean }> }
       const privateWindow = await launchShell({ args: ['--orivon-private'], reuseProfile: userData })
       try {
-        const none = await sidePanel(privateWindow.app)
-        check('a private window has no AI agent entry for an agent it was not allowed', !none.accepts)
-        check('no toolbar button offers one', !(await privateWindow.chrome.locator('#ai-agent').isVisible()))
-        await runCommand(privateWindow.chrome, 'aiAgent.toggle')
+        check('a private window has the AI agent entry and its toolbar button, with no agent allowed there', (await sidePanel(privateWindow.app)).accepts && await waitFor(async () => await privateWindow.chrome.locator('#ai-agent').isVisible(), 20_000))
+        await privateWindow.chrome.click('#ai-agent')
+        const notAllowed = await waitOverlay(privateWindow.app, 'side-panel')
+        await notAllowed.waitForSelector('.sp-notice:not([hidden])')
+        const notAllowedText = (await notAllowed.locator('.sp-notice-text').textContent()) ?? ''
+        check(`the button opens the entry, which says no agent is allowed in private windows, with no link (${notAllowedText})`, notAllowedText.includes('No AI agent is allowed in private windows') && !(await notAllowed.locator('.sp-notice-link').isVisible()))
         await delay(ABSENCE_SETTLE_MS)
-        check('and the shortcut opens nothing', !(await sidePanel(privateWindow.app)).open && panelPages(privateWindow.app).length === 0)
+        check('and no page of the agent opens', panelPages(privateWindow.app).length === 0)
       } finally {
         await closeElectron(privateWindow.app, { keepProfile: true })
       }
@@ -227,8 +230,9 @@ it('[app:ai-agent-panel-beside-page-framed-by-browser] [app:ai-agent-off-by-defa
       writeFileSync(installedFile, JSON.stringify(installed))
       const allowed = await launchShell({ args: ['--orivon-private'], reuseProfile: userData })
       try {
-        check('an agent allowed in private windows is offered there', await waitFor(async () => (await sidePanel(allowed.app)).accepts, 30_000))
-        check('with its toolbar button', await waitFor(async () => await allowed.chrome.locator('#ai-agent').isVisible(), 20_000))
+        check('an agent allowed in private windows has its toolbar button there', await waitFor(async () => await allowed.chrome.locator('#ai-agent').isVisible(), 20_000))
+        await allowed.chrome.click('#ai-agent')
+        check('which opens the agent\'s page', await waitFor(() => panelPages(allowed.app).length === 1, 30_000))
       } finally {
         await closeElectron(allowed.app)
       }

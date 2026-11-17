@@ -51,8 +51,9 @@ describe('which AI agent the panel asks', () => {
     expect(agentStateOf(source(seeded(installed(outside, 'ai-agent'))), true)).toEqual({ kind: 'unavailable', name: 'Helper' })
   })
 
-  it('is none in a private window unless the person allowed the agent there', () => {
-    expect(agentStateOf(source(one(), { privateSession: true }), true)).toEqual({ kind: 'none' })
+  it('is none in a private window unless the person allowed the agent there, and says it is a private window', () => {
+    expect(agentStateOf(source(one(), { privateSession: true }), true)).toEqual({ kind: 'none', privateWindow: true })
+    expect(agentStateOf(source([], { privateSession: true }), true)).toEqual({ kind: 'none', privateWindow: true })
     const allowed = one().map((row) => ({ ...row, privateWindows: true }))
     expect(agentStateOf(source(allowed, { privateSession: true }), true).kind).toBe('ready')
   })

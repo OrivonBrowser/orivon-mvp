@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import type { InspectWatcher } from '../preview-inspect-rules.js'
 import {
-  MAX_PREVIEWS, MAX_PREVIEWS_PER_CALLER, PreviewBook, navigationStaysInside, previewHost, previewOrigin, previewPartition, previewTitle, requestStaysInside, shortCid, slotOfPartition,
+  MAX_INSPECTIONS, MAX_INSPECTIONS_PER_CALLER, MAX_PREVIEWS, MAX_PREVIEWS_PER_CALLER, PreviewBook, navigationStaysInside, previewHost, previewOrigin, previewPartition, previewTitle, requestStaysInside, shortCid, slotOfPartition,
   type PreviewOwner
 } from '../preview-rules.js'
 
@@ -153,5 +154,79 @@ describe('the book of previews', () => {
     book.noteBlocked(2)
     expect(lines).toEqual([])
     expect(book.counts.closed).toBe(0)
+  })
+})
+
+describe('the book of inspections', () => {
+  const watcher: InspectWatcher = { blockedRequest: () => {}, answered: () => {}, console: () => {}, loadFailed: () => {}, documentStatus: () => {}, crashed: () => {} }
+
+  it('runs in sessions of its own after the previews\', never in a tab\'s slot, and in a name no preview has', () => {
+    expect(previewPartition(MAX_PREVIEWS)).toBe('orivon-inspect-0')
+    expect(previewPartition(MAX_PREVIEWS + 1)).toBe('orivon-inspect-1')
+    expect(previewPartition(MAX_PREVIEWS).startsWith('persist:')).toBe(false)
+    expect(slotOfPartition('orivon-inspect-1')).toBe(MAX_PREVIEWS + 1)
+    for (const name of ['orivon-inspect-2', 'orivon-inspect--1', 'orivon-inspect-01', 'orivon-inspect-', 'persist:orivon-inspect-0']) expect(slotOfPartition(name), name).toBeUndefined()
+    const { book } = bookOf()
+    for (const name of ['site:a', 'site:b', 'site:c', 'site:d']) expect(book.open(ownerOf(name)).ok).toBe(true)
+    const inspection = book.inspect(ownerOf('site:a'), watcher)
+    expect(inspection.ok && inspection.preview.slot).toBe(MAX_PREVIEWS)
+  })
+
+  it('stops a site at its own share of the inspections, and the computer at all of them, in the report\'s words', () => {
+    const { book, lines } = bookOf()
+    expect(MAX_INSPECTIONS).toBe(2)
+    expect(MAX_INSPECTIONS_PER_CALLER).toBe(1)
+    expect(book.inspect(ownerOf('site:a'), watcher).ok).toBe(true)
+    expect(book.inspect(ownerOf('site:a', OTHER), watcher)).toEqual({ ok: false, limit: 'caller' })
+    expect(book.inspect(ownerOf('site:b'), watcher).ok).toBe(true)
+    expect(book.inspect(ownerOf('site:c'), watcher)).toEqual({ ok: false, limit: 'all' })
+    expect(lines).toEqual(['[ipfs-preview] refused: a site runs at most 1 inspection at a time', '[ipfs-preview] refused: every inspection this computer allows is running'])
+  })
+
+  it('is not a tab: it is not brought forward by a preview of the same folder, takes no preview\'s place and is not counted among them', () => {
+    const { book } = bookOf()
+    book.inspect(ownerOf('site:a'), watcher)
+    expect(book.existing('site:a', CID)).toBeUndefined()
+    expect(book.counts).toEqual({ opened: 0, closed: 0, refused: 0, open: 0 })
+    for (let n = 0; n < MAX_PREVIEWS_PER_CALLER; n++) expect(book.open(ownerOf('site:a', `${CID}${String(n)}`)).ok).toBe(true)
+  })
+
+  it('hands the session\'s answers to the watcher of whoever holds the slot', () => {
+    const { book } = bookOf()
+    const opening = book.inspect(ownerOf('site:a'), watcher)
+    expect(opening.ok && book.occupant(opening.preview.slot)?.watcher).toBe(watcher)
+    const tab = book.open(ownerOf('site:b'))
+    expect(tab.ok && tab.preview.watcher).toBeUndefined()
+  })
+
+  it('frees the slot once the session was emptied and reports how it went with sizes and a word, never a content id', () => {
+    const { book, lines, at } = bookOf()
+    const opening = book.inspect(ownerOf('site:a'), watcher)
+    const slot = opening.ok ? opening.preview.slot : -1
+    book.noteServed(slot)
+    book.noteServed(slot)
+    book.noteBlocked(slot)
+    at.now += 1_234
+    book.finish(slot, true, 'loaded, 900 bytes of picture')
+    expect(lines.at(-1)).toBe('[ipfs-preview] inspected: loaded, 900 bytes of picture after 1234 ms, 2 files served, 1 requests refused')
+    expect(lines.join('\n')).not.toContain(CID)
+    expect(book.occupant(slot)).toBeUndefined()
+    const again = book.inspect(ownerOf('site:b'), watcher)
+    expect(again.ok && again.preview.slot).toBe(slot)
+  })
+
+  it('never uses again a slot whose session could not be emptied', () => {
+    const { book, lines } = bookOf()
+    const first = book.inspect(ownerOf('site:a'), watcher)
+    book.finish(first.ok ? first.preview.slot : -1, false, 'timeout, 0 bytes of picture')
+    expect(lines.at(-1)).toBe('[ipfs-preview] inspected: timeout, 0 bytes of picture after 0 ms, 0 files served, 0 requests refused, its session could not be emptied and is not used again')
+    expect(book.inspect(ownerOf('site:b'), watcher).ok).toBe(true)
+    expect(book.inspect(ownerOf('site:c'), watcher)).toEqual({ ok: false, limit: 'all' })
+  })
+
+  it('ignores the end of an inspection nobody runs', () => {
+    const { book, lines } = bookOf()
+    book.finish(MAX_PREVIEWS, true, 'loaded')
+    expect(lines).toEqual([])
   })
 })

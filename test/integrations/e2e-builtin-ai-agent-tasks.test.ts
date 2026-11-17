@@ -77,7 +77,9 @@ it('[app:builtin-ai-agent-works-a-task-in-steps-within-its-limits] a message is 
 
       // ---- 2. a task that would run on ends at its step limit and says so ----
       await run.reset()
-      await queueScripts(run, Array.from({ length: MAX_TASK_STEPS + 2 }, (_, index) => toolStep(`call-${String(index + 1)}`)))
+      // Each answer takes a moment, as a model's does: a hundred answered at once outrun the calls a page may make of one code in a while
+      // (rate-buckets.ts), and the browser refuses a request before the step limit is reached.
+      await queueScripts(run, Array.from({ length: MAX_TASK_STEPS + 2 }, (_, index) => toolStep(`call-${String(index + 1)}`, 'Working.', 150)))
       await say(panel, 'Keep going until you are told to stop')
       const limited = await cardIn(panel, 'step-limit', 180_000)
       check(`the card says which limit ended it (${limited?.heading ?? ''})`, limited?.heading === `Stopped at the step limit of ${String(MAX_TASK_STEPS)} after ${String(MAX_TASK_STEPS)} steps` && limited.steps.length === MAX_TASK_STEPS)
