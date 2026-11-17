@@ -24,6 +24,15 @@ const NO_AMBIENT = { env: async () => await Promise.resolve(undefined), fileExis
 /** The provider of an OpenAI-compatible service, whatever it runs (a hosted API, Ollama, llama.cpp, vLLM). */
 const OPENAI_COMPATIBLE_COMPAT = { supportsStore: false, supportsDeveloperRole: false, supportsReasoningEffort: false, supportsUsageInStreaming: true, maxTokensField: 'max_tokens' } as const
 
+/** What the library is told of a model it asks for adaptive thinking: the model decides when and how much, and no effort or budget is sent. */
+const ADAPTIVE_THINKING = { forceAdaptiveThinking: true } as const
+
+/**
+ * What a call to a model that thinks asks for: thinking, shown as a summary. These models send their reasoning with no text unless asked, and the
+ * library's own default is not relied on.
+ */
+const SUMMARIZED_THINKING = { thinkingEnabled: true, thinkingDisplay: 'summarized' } as const
+
 /**
  * What a kind's service does not take of what the library sends by default. The plan's route takes no output limit, no long cache retention and no
  * developer role; `plan-request.ts` removes what is left that it rejects.
@@ -33,8 +42,11 @@ const COMPAT: Readonly<Partial<Record<ConnectionKind, object>>> = {
   [PLAN_KIND]: { supportsMaxOutputTokens: false, supportsLongCacheRetention: false, supportsDeveloperRole: false }
 }
 
-/** What the library knows of the models of the services it has a catalogue for: their windows, output limits and whether they read pictures. */
-interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[] }
+/**
+ * What the library knows of the models of the services it has a catalogue for: their windows, output limits, whether they read pictures, and whether it
+ * asks them to think adaptively (the model decides how much; there is no budget to give).
+ */
+interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[], readonly compat?: { readonly forceAdaptiveThinking?: boolean } }
 const CATALOGUES: Readonly<Partial<Record<ConnectionKind, () => Promise<Readonly<Record<string, unknown>>>>>> = {
   openai: async () => (await import('@earendil-works/pi-ai/providers/openai.models')).OPENAI_MODELS,
   anthropic: async () => (await import('@earendil-works/pi-ai/providers/anthropic.models')).ANTHROPIC_MODELS,
@@ -42,6 +54,7 @@ const CATALOGUES: Readonly<Partial<Record<ConnectionKind, () => Promise<Readonly
   gemini: async () => (await import('@earendil-works/pi-ai/providers/google.models')).GOOGLE_MODELS
 }
 const catalogues = new Map<ConnectionKind, Catalogue>()
+const adaptives = new Map<ConnectionKind, ReadonlySet<string>>()
 
 /** The library's catalogue of a kind's models, which all call tools; empty for a kind it has none for. Read the first time a kind is asked for. */
 async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
@@ -50,7 +63,17 @@ async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
   const models = Object.values(await (CATALOGUES[kind]?.() ?? Promise.resolve({}))) as CatalogueModel[]
   const made: Catalogue = new Map(models.map((model) => [model.id, { name: model.name, contextTokens: model.contextWindow, outputTokens: model.maxTokens, tools: true, images: model.input.includes('image') }]))
   catalogues.set(kind, made)
+  adaptives.set(kind, new Set(KINDS[kind].api === 'anthropic-messages' ? models.filter((model) => model.compat?.forceAdaptiveThinking === true).map((model) => model.id) : []))
   return made
+}
+
+/**
+ * The ids of a kind's models that the library's catalogue marks as thinking adaptively. A model it does not name, one it names without that mark (those
+ * take thinking only as a budget of tokens, which is never sent) and every kind not spoken through the Messages adapter are not among them.
+ */
+export async function adaptiveModels (kind: ConnectionKind): Promise<ReadonlySet<string>> {
+  await catalogueOf(kind)
+  return adaptives.get(kind) ?? new Set()
 }
 
 export interface PiCall {
@@ -73,20 +96,25 @@ export interface PiRunner {
   catalogue (kind: ConnectionKind): Promise<Catalogue>
 }
 
-const modelOf = (connection: ModelConnection, entry: ModelEntry): Model<ApiShape> => {
+/**
+ * The model as the library takes it. One that thinks adaptively gets `reasoning` and the library's mark for it and nothing else the catalogue says of
+ * it (its other marks would add per-message effort and binding controls to the request).
+ */
+export const modelOf = (connection: ModelConnection, entry: ModelEntry, thinks = false): Model<ApiShape> => {
   const api = KINDS[connection.kind].api
+  const compat = api === 'openai-completions' ? OPENAI_COMPATIBLE_COMPAT : { ...COMPAT[connection.kind], ...(thinks ? ADAPTIVE_THINKING : {}) }
   return {
     id: entry.id,
     name: entry.name,
     api,
     provider: connection.id,
     baseUrl: connection.baseUrl,
-    reasoning: false,
+    reasoning: thinks,
     input: entry.images ? ['text', 'image'] : ['text'],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: entry.contextTokens,
     maxTokens: entry.outputTokens,
-    ...(api === 'openai-completions' ? { compat: OPENAI_COMPATIBLE_COMPAT } : COMPAT[connection.kind] === undefined ? {} : { compat: COMPAT[connection.kind] })
+    ...(Object.keys(compat).length === 0 ? {} : { compat })
   } as unknown as Model<ApiShape>
 }
 
@@ -169,7 +197,7 @@ export function createPiRunner (): PiRunner {
   }
 
   /** One provider for each connection, made when it is first called and kept while the connection stands and lists the same models. */
-  function providerFor ({ pi, models, adapters }: Library, connection: ModelConnection): void {
+  function providerFor ({ pi, models, adapters }: Library, connection: ModelConnection, thinking: ReadonlySet<string>): void {
     const existing = models.getProvider(connection.id)
     const listed = connection.models.map((entry) => entry.id).join('\n')
     if (existing?.baseUrl === connection.baseUrl && existing.getModels().map((model) => model.id).join('\n') === listed) return
@@ -178,7 +206,7 @@ export function createPiRunner (): PiRunner {
       name: connection.name,
       baseUrl: connection.baseUrl,
       auth: { apiKey: { name: connection.name, resolve: async ({ credential }) => await Promise.resolve(credential?.key === undefined ? undefined : { auth: { apiKey: credential.key } }) } },
-      models: connection.models.map((entry) => modelOf(connection, entry)),
+      models: connection.models.map((entry) => modelOf(connection, entry, thinking.has(entry.id))),
       api: adapters[KINDS[connection.kind].api]()
     }))
     known.add(connection.id)
@@ -193,8 +221,9 @@ export function createPiRunner (): PiRunner {
         return
       }
       const lib = await loaded()
-      providerFor(lib, call.connection)
-      const model = modelOf(call.connection, call.entry)
+      const thinking = await adaptiveModels(call.connection.kind)
+      providerFor(lib, call.connection, thinking)
+      const model = modelOf(call.connection, call.entry, thinking.has(call.entry.id))
       const maxTokens = Math.min(call.request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, call.entry.outputTokens)
       const events = lib.models.stream(model, conversationOf(call.request), {
         apiKey: call.apiKey,
@@ -202,6 +231,7 @@ export function createPiRunner (): PiRunner {
         signal: call.signal,
         maxRetries: 0,
         maxTokens,
+        ...(model.reasoning ? SUMMARIZED_THINKING : {}),
         ...(call.connection.kind === PLAN_KIND ? { onPayload: planRequestBody } : {}),
         ...(call.request.conversationId === undefined || !KINDS[call.connection.kind].cacheHint ? {} : { sessionId: call.request.conversationId })
       })
