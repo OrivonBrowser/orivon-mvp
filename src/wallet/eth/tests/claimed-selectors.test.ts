@@ -133,8 +133,8 @@ describe('a reader added later cannot be shadowed', () => {
 })
 
 const SENTINELS = ['0x0000000000000000000000000000000000000001', '0x0000000000000000000000000000000000000002']
-/** A literal that is no contract anyone is asked to trust: a development executor's made-up payee. */
-const NOT_A_PIN: ReadonlySet<string> = new Set(['0x2222222222222222222222222222222222222222'])
+/** A literal that is no contract anyone is asked to trust: a development executor's made-up payee, and the account that publishes a pre-installed site (an account, never called). */
+const NOT_A_PIN: ReadonlySet<string> = new Set(['0x2222222222222222222222222222222222222222', '0x0c8b0442753e888b6261bc94a02cefed4c56b90c'])
 
 function sourceFiles (directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {

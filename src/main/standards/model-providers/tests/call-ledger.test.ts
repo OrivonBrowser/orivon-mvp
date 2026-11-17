@@ -42,6 +42,16 @@ describe('what an entry holds', () => {
   it('counts tokens as whole non-negative numbers', () => {
     expect(sanitize({ ...entry(), inputTokens: -5, outputTokens: 2.6 })).toMatchObject({ inputTokens: 0, outputTokens: 3 })
   })
+
+  it('keeps how many turns of thinking a call gave back as a whole number above zero, and no field at all for none', () => {
+    expect(sanitize({ ...entry(), thinkingGiven: 3 })).toMatchObject({ thinkingGiven: 3 })
+    expect(sanitize({ ...entry(), thinkingGiven: 2.6 })).toMatchObject({ thinkingGiven: 3 })
+    for (const none of [0, -4, Number.NaN, 'many', undefined, null]) expect(sanitize({ ...entry(), thinkingGiven: none })).not.toHaveProperty('thinkingGiven')
+    const ledger = createCallLedger({ now: () => NOW })
+    ledger.record({ ...entry({ thinkingGiven: 5 }), thinking: 'what the model weighed' } as LedgerEntry)
+    expect(ledger.entries()[0]).toMatchObject({ thinkingGiven: 5 })
+    expect(JSON.stringify(ledger.entries())).not.toContain('weighed')
+  })
 })
 
 describe('how long and how much it keeps', () => {

@@ -3,7 +3,7 @@
 // a model, never to make a provider), turns an `LLM_0_1` request into the library's conversation, and hands back the library's events for
 // `stream-mapping.ts`. Every request the library makes goes through the `fetch` it is given; it reads no environment variable, no file and no
 // stored credential of its own. The library is loaded when a connection is first asked, not when the browser starts (README.md's Design notes).
-import type { Context, ImageContent, Message, Model, MutableModels, TextContent, Tool, ToolCall, ToolResultMessage } from '@earendil-works/pi-ai'
+import type { AssistantMessage, Context, ImageContent, Message, Model, MutableModels, TextContent, Tool, ToolCall, ToolResultMessage } from '@earendil-works/pi-ai'
 import type { LibraryFetch } from './guarded-fetch.js'
 import type { ModelConnection } from './connection.js'
 import { KINDS, keyProblem } from './connection-kinds.js'
@@ -13,7 +13,9 @@ import { DEFAULT_OUTPUT_TOKENS } from './model-types.js'
 import type { ModelEntry, ModelMessage, ModelRequest } from './model-types.js'
 import { PLAN_KIND } from './plan-connection.js'
 import { planRequestBody } from './plan-request.js'
+import { finishedTurn, turnHash } from './replay-turns.js'
 import type { PiEvent } from './stream-mapping.js'
+import type { TurnScope } from './thinking-store.js'
 
 /** What the service is told of the browser: its name alone, never the platform or a version of the library. */
 const IDENTITY = { userAgent: { custom: 'Orivon' }, attribution: null } as const
@@ -33,6 +35,9 @@ const ADAPTIVE_THINKING = { forceAdaptiveThinking: true } as const
  */
 const SUMMARIZED_THINKING = { thinkingEnabled: true, thinkingDisplay: 'summarized' } as const
 
+/** The service's mark for a request whose thinking blocks are bound to what came before them: a block whose prefix changed is dropped, not refused. */
+const BINDING_BETA = 'thinking-binding-controls-2026-08-01'
+
 /**
  * What a kind's service does not take of what the library sends by default. The plan's route takes no output limit, no long cache retention and no
  * developer role; `plan-request.ts` removes what is left that it rejects.
@@ -46,7 +51,7 @@ const COMPAT: Readonly<Partial<Record<ConnectionKind, object>>> = {
  * What the library knows of the models of the services it has a catalogue for: their windows, output limits, whether they read pictures, and whether it
  * asks them to think adaptively (the model decides how much; there is no budget to give).
  */
-interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[], readonly compat?: { readonly forceAdaptiveThinking?: boolean } }
+interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[], readonly compat?: { readonly forceAdaptiveThinking?: boolean, readonly supportsMidConvoEffort?: boolean } }
 const CATALOGUES: Readonly<Partial<Record<ConnectionKind, () => Promise<Readonly<Record<string, unknown>>>>>> = {
   openai: async () => (await import('@earendil-works/pi-ai/providers/openai.models')).OPENAI_MODELS,
   anthropic: async () => (await import('@earendil-works/pi-ai/providers/anthropic.models')).ANTHROPIC_MODELS,
@@ -55,6 +60,7 @@ const CATALOGUES: Readonly<Partial<Record<ConnectionKind, () => Promise<Readonly
 }
 const catalogues = new Map<ConnectionKind, Catalogue>()
 const adaptives = new Map<ConnectionKind, ReadonlySet<string>>()
+const replays = new Map<ConnectionKind, ReadonlySet<string>>()
 
 /** The library's catalogue of a kind's models, which all call tools; empty for a kind it has none for. Read the first time a kind is asked for. */
 async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
@@ -63,7 +69,9 @@ async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
   const models = Object.values(await (CATALOGUES[kind]?.() ?? Promise.resolve({}))) as CatalogueModel[]
   const made: Catalogue = new Map(models.map((model) => [model.id, { name: model.name, contextTokens: model.contextWindow, outputTokens: model.maxTokens, tools: true, images: model.input.includes('image') }]))
   catalogues.set(kind, made)
-  adaptives.set(kind, new Set(KINDS[kind].api === 'anthropic-messages' ? models.filter((model) => model.compat?.forceAdaptiveThinking === true).map((model) => model.id) : []))
+  const messages = KINDS[kind].api === 'anthropic-messages'
+  adaptives.set(kind, new Set(messages ? models.filter((model) => model.compat?.forceAdaptiveThinking === true).map((model) => model.id) : []))
+  replays.set(kind, new Set(messages ? models.filter((model) => model.compat?.forceAdaptiveThinking === true && model.compat.supportsMidConvoEffort === true).map((model) => model.id) : []))
   return made
 }
 
@@ -76,6 +84,16 @@ export async function adaptiveModels (kind: ConnectionKind): Promise<ReadonlySet
   return adaptives.get(kind) ?? new Set()
 }
 
+/**
+ * The ids of a kind's models whose signed thinking may be given back in a later call: the models the library's catalogue marks as thinking adaptively that it
+ * also marks `supportsMidConvoEffort`, which is the mark of the models that take the service's binding controls (it sends their beta for them). The mark
+ * itself is never given to the model the library is asked about (`modelOf`). A model not named, or named without both, is not among them.
+ */
+export async function replayModels (kind: ConnectionKind): Promise<ReadonlySet<string>> {
+  await catalogueOf(kind)
+  return replays.get(kind) ?? new Set()
+}
+
 export interface PiCall {
   readonly connection: ModelConnection
   readonly entry: ModelEntry
@@ -83,6 +101,8 @@ export interface PiCall {
   readonly request: ModelRequest
   readonly fetch: LibraryFetch
   readonly signal: AbortSignal
+  /** The turns kept of this call's conversation, when the provider knows whose it is. Absent: nothing is given back and nothing is kept. */
+  readonly turns?: TurnScope
 }
 
 export interface PiRunner {
@@ -140,12 +160,21 @@ function parsedArguments (text: string | undefined): ToolCall['arguments'] {
 
 /**
  * What the earlier turns of a conversation are said to have been made by. `LLM_0_1` carries no signature, reasoning or item id of any model, so every
- * earlier turn is another model's to the library: it keeps the text and the calls and gives the calls the ids the service takes.
+ * earlier turn is another model's to the library unless it was kept (`Replay`): it keeps the text and the calls and gives the calls the ids the service takes.
  */
 const HISTORY = { api: 'orivon-history', provider: 'orivon-history', model: 'history' } as const
 
-/** The conversation of a request in the library's terms. The names of the calls a tool message answers are found among the calls before it. */
-export function conversationOf (request: ModelRequest): Context {
+/** What gives a model its own earlier turns back: the turns kept of the conversation, and the names the library knows the model by. */
+export interface Replay {
+  readonly turns: TurnScope
+  readonly own: { readonly api: ApiShape, readonly provider: string, readonly model: string }
+}
+
+/**
+ * The conversation of a request in the library's terms. The names of the calls a tool message answers are found among the calls before it. An earlier turn
+ * that `replay` holds, found by the hash of its words and calls, is the model's own message with the blocks it sent, thinking included; every other turn is history.
+ */
+export function conversationOf (request: ModelRequest, replay?: Replay): Context {
   const names = new Map<string, string>()
   const messages: Message[] = request.input.map((message): Message => {
     if (message.role === 'user') return { role: 'user', content: userContent(message), timestamp: 0 }
@@ -159,11 +188,27 @@ export function conversationOf (request: ModelRequest): Context {
       names.set(part.id ?? '', part.name ?? '')
       return [{ type: 'toolCall', id: part.id ?? '', name: part.name ?? '', arguments: parsedArguments(part.arguments) }]
     })
-    const calls = content.some((block) => block.type === 'toolCall')
-    return { role: 'assistant', content, ...HISTORY, usage: ZERO_USAGE, stopReason: calls ? 'toolUse' : 'stop', timestamp: 0 }
+    const calls = content.filter((block): block is ToolCall => block.type === 'toolCall')
+    const stopReason = calls.length > 0 ? 'toolUse' : 'stop'
+    const kept = replay?.turns.find(turnHash(content.flatMap((block) => block.type === 'text' ? [block.text] : []), calls))
+    if (replay !== undefined && kept !== undefined) return { role: 'assistant', content: [...kept] as AssistantMessage['content'], ...replay.own, usage: ZERO_USAGE, stopReason, timestamp: 0 }
+    return { role: 'assistant', content, ...HISTORY, usage: ZERO_USAGE, stopReason, timestamp: 0 }
   })
   const tools: Tool[] = (request.tools ?? []).map((tool) => ({ name: tool.name, description: tool.description, parameters: parsedArguments(tool.parameters) }))
   return { ...(request.instructions === undefined ? {} : { systemPrompt: request.instructions }), messages, ...(tools.length === 0 ? {} : { tools }) }
+}
+
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/**
+ * The request body when thinking blocks are given back: the service is told that a block whose prefix no longer matches (the caller cut or edited the
+ * history before it) is dropped, not refused, and the beta that allows it is added to the library's own list. This is not the library's `headers` option, because
+ * a header it is given for `anthropic-beta` replaces the library's whole list of betas.
+ */
+function bindThinking (body: unknown): unknown {
+  if (!isRecord(body) || !isRecord(body['thinking'])) return body
+  const betas = Array.isArray(body['betas']) ? body['betas'] as unknown[] : []
+  return { ...body, betas: [...new Set([...betas, BINDING_BETA])], thinking: { ...body['thinking'], block_binding: { prefix_mismatch_behavior: 'drop_block' } } }
 }
 
 type Adapter = typeof import('@earendil-works/pi-ai/api/openai-completions.lazy').openAICompletionsApi
@@ -225,17 +270,25 @@ export function createPiRunner (): PiRunner {
       providerFor(lib, call.connection, thinking)
       const model = modelOf(call.connection, call.entry, thinking.has(call.entry.id))
       const maxTokens = Math.min(call.request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, call.entry.outputTokens)
-      const events = lib.models.stream(model, conversationOf(call.request), {
+      const turns = (await replayModels(call.connection.kind)).has(call.entry.id) ? call.turns : undefined
+      const conversation = conversationOf(call.request, turns === undefined ? undefined : { turns, own: { api: KINDS[call.connection.kind].api, provider: model.provider, model: model.id } })
+      const gives = conversation.messages.some((message) => message.role === 'assistant' && message.provider === model.provider)
+      const events = lib.models.stream(model, conversation, {
         apiKey: call.apiKey,
         fetch: call.fetch,
         signal: call.signal,
         maxRetries: 0,
         maxTokens,
         ...(model.reasoning ? SUMMARIZED_THINKING : {}),
-        ...(call.connection.kind === PLAN_KIND ? { onPayload: planRequestBody } : {}),
+        ...(call.connection.kind === PLAN_KIND ? { onPayload: planRequestBody } : gives ? { onPayload: bindThinking } : {}),
         ...(call.request.conversationId === undefined || !KINDS[call.connection.kind].cacheHint ? {} : { sessionId: call.request.conversationId })
       })
       for await (const event of events) {
+        // Only a call that finished: a stream that was cancelled or failed ends in an `error` event and keeps nothing.
+        if (turns !== undefined && event.type === 'done' && (event.message?.stopReason === 'stop' || event.message?.stopReason === 'toolUse')) {
+          const turn = finishedTurn(event.message.content ?? [])
+          if (turn !== undefined) turns.keep(turn)
+        }
         yield event.type === 'error' ? { ...event, overflow: lib.pi.isContextOverflow(event.error, call.entry.contextTokens) } : event
       }
     })(),

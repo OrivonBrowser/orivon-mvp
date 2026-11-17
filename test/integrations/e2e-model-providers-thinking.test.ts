@@ -1,17 +1,22 @@
 // A connection to Anthropic in the real shell, against a fixture of its Messages format (test/integrations/model-server.ts) reached at the service's own
 // name, as e2e-model-providers-kinds does. A Claude model the library's catalogue marks as thinking adaptively is asked to think with its summary shown,
 // and the summary the fixture streams reaches the integration that asked as `reasoning` items before the text; a model the catalogue does not mark is
-// asked as before, with no thinking in the request and no reasoning in the answer.
+// asked as before, with no thinking in the request and no reasoning in the answer. In a conversation with an id, the signed thinking of a step is given
+// back to the model that wrote it at the next step, and to no other model or conversation; the integration never sees the signature, and orivon://report
+// says, in counts, how many calls gave thinking back beside how each ended and what is kept. (A second caller that writes the
+// same id is proven apart in the unit specs: every site this spec opens reaches the model through the one asker integration, which is the caller the router names.)
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-thinking.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { LedgerEntry } from '../../src/main/standards/model-providers/call-ledger.js'
 import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { startModelServer } from './model-server.js'
 import type { ModelServer } from './model-server.js'
 import { FIXTURE_KEY, KEYRING_ENV, addConnection, hook, placeFirst } from './model-provider-support.js'
@@ -22,6 +27,9 @@ const HOST = 'api.anthropic.com'
 /** A model the library's catalogue marks as thinking adaptively, and one it names without that mark (it thinks only with a budget, which is never sent). */
 const THINKS = 'claude-sonnet-5-5'
 const PLAIN = 'claude-sonnet-4-5'
+/** A model it marks as thinking adaptively but not as taking the service's binding controls: its thinking is shown and never given back. */
+const UNBOUND = 'claude-opus-4-8'
+const SIGNATURE = 'fixture-signature'
 
 let dir: string
 let server: ModelServer
@@ -31,14 +39,14 @@ let asker: Awaited<ReturnType<ModelRun['consumer']>>
 beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'orivon-model-thinking-e2e-'))
   const certificate = selfSigned(dir, [HOST])
-  server = await startModelServer({ flavor: 'anthropic', key: FIXTURE_KEY, tls: certificate, models: [THINKS, PLAIN] })
+  server = await startModelServer({ flavor: 'anthropic', key: FIXTURE_KEY, tls: certificate, models: [THINKS, PLAIN, UNBOUND] })
   run = await launchModels({
     env: KEYRING_ENV,
     args: [`--host-resolver-rules=${[`MAP ${HOST} 127.0.0.1:${String(server.port)}`, 'MAP * ~NOTFOUND', 'EXCLUDE 127.0.0.1'].join(', ')}`, `--ignore-certificate-errors-spki-list=${certificate.spki}`]
   })
   asker = await run.consumer('model-asker')
   const connection = await addConnection(run.app, { kind: 'anthropic', name: 'Fixture thinking' }, FIXTURE_KEY)
-  expect(connection.models.map((model) => model.id)).toEqual([THINKS, PLAIN])
+  expect(connection.models.map((model) => model.id)).toEqual([THINKS, PLAIN, UNBOUND])
   await placeFirst(run.app, connection.id)
 }, 300_000)
 
@@ -85,4 +93,100 @@ it('[app:model-provider-claude-model-without-adaptive-thinking-is-asked-as-befor
   expect(sent().thinking).toBeUndefined()
   expect(sent().output_config).toBeUndefined()
   expect(server.requests[0]?.body).not.toMatch(/thinking|budget_tokens|disabled/)
+}, QA_TEST_TIMEOUT_MS)
+
+const toolItem = { type: 'toolCall', id: 'toolu_1', name: 'get_time', arguments: '{"zone":"UTC"}' }
+const asked = (prompt: string): Record<string, unknown> => ({ role: 'user', parts: [{ type: 'text', text: prompt }] })
+/** The next request of a conversation as an integration writes it from what it was handed: the words and the call of the step, then the tool's answer. */
+const afterStep = (prompt: string, items: ReadonlyArray<Record<string, any>>): string => JSON.stringify([
+  asked(prompt),
+  { role: 'assistant', parts: [{ type: 'text', text: items.filter((item) => item.type === 'text').map((item) => item.text).join('') }, ...items.filter((item) => item.type === 'toolCall')] },
+  { role: 'tool', toolCallId: 'toolu_1', parts: [{ type: 'text', text: '12:00' }] }
+])
+const turns = (index: number): Array<Array<Record<string, any>>> => (JSON.parse(server.requests[index]?.body ?? '{}') as { messages: Array<{ role: string, content: Array<Record<string, any>> }> }).messages.filter((message) => message.role === 'assistant').map((message) => message.content)
+
+it('[app:model-provider-signed-thinking-of-a-step-is-given-back-to-the-model-that-wrote-it] In a conversation with an id, the thinking a Claude model signed in one step is given back to that model at the next step of the same integration, as its own turn with the summary and the signature in the order they were sent and with the service told that a block it can no longer bind is dropped, and the integration is never handed the signature; a model whose thinking is not bound, and a turn the integration changed, are sent as history', async () => {
+  server.requests.length = 0
+  server.queue('thinking-tool')
+  const first = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-a' })
+  expect(first.error).toBeNull()
+  expect(first.items).toEqual([reasoning('Weighing '), reasoning('the two options.'), text('Let me '), text('look.'), toolItem, usage])
+  expect(JSON.stringify(first), 'the integration is handed no signature').not.toContain(SIGNATURE)
+  expect(sent().thinking, 'nothing to give back at the first step').toEqual({ type: 'adaptive', display: 'summarized' })
+
+  const second = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-a', input: afterStep('What time is it?', first.items) })
+  expect(second.error).toBeNull()
+  expect(JSON.stringify(second)).not.toContain(SIGNATURE)
+  expect(turns(1), 'the thinking block first, signed, then the words and the call').toEqual([[
+    { type: 'thinking', thinking: 'Weighing the two options.', signature: SIGNATURE },
+    { type: 'text', text: 'Let me look.' },
+    { type: 'tool_use', id: 'toolu_1', name: 'get_time', input: { zone: 'UTC' } }
+  ]])
+  expect(sent().thinking).toEqual({ type: 'adaptive', display: 'summarized', block_binding: { prefix_mismatch_behavior: 'drop_block' } })
+  expect(sent().output_config, 'the model keeps its own effort').toBeUndefined()
+  expect(server.requests[1]?.headers['anthropic-beta']).toContain('thinking-binding-controls-2026-08-01')
+  expect(server.requests[1]?.body).not.toMatch(/input_transformations/)
+  expect(JSON.stringify(await calls()), 'the record holds none of it').not.toMatch(/Weighing|fixture-signature/)
+
+  server.requests.length = 0
+  const changed = first.items.map((item) => item.text === 'look.' ? { ...item, text: 'check.' } : item)
+  await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-a', input: afterStep('What time is it?', changed) })
+  expect(turns(0)[0]?.map((block) => block.type), 'a turn the integration changed is history').toEqual(['text', 'tool_use'])
+  expect(server.requests[0]?.body).not.toContain(SIGNATURE)
+  expect(server.requests[0]?.headers['anthropic-beta'] ?? '').not.toContain('thinking-binding-controls')
+
+  server.requests.length = 0
+  server.queue('thinking-tool')
+  const unbound = await run.chat(asker, 'What time is it?', { model: UNBOUND, tool: true, conversationId: 'think-3-b' })
+  expect(unbound.items.map((item) => item.type)).toEqual(['reasoning', 'reasoning', 'text', 'text', 'toolCall', 'usage'])
+  await run.chat(asker, 'What time is it?', { model: UNBOUND, tool: true, conversationId: 'think-3-b', input: afterStep('What time is it?', unbound.items) })
+  expect(turns(1)[0]?.map((block) => block.type), 'a model whose thinking is not bound is sent no thinking block').toEqual(['text', 'tool_use'])
+  expect(server.requests[1]?.body).not.toMatch(/signature|block_binding/)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:model-provider-signed-thinking-is-kept-only-for-a-conversation-with-an-id] A call that names no conversation id keeps nothing of the thinking its model signed, so the next request of the integration is sent as history', async () => {
+  server.requests.length = 0
+  server.queue('thinking-tool')
+  const first = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true })
+  expect(first.error).toBeNull()
+  await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, input: afterStep('What time is it?', first.items) })
+  expect(turns(1)[0]?.map((block) => block.type)).toEqual(['text', 'tool_use'])
+  expect(server.requests[1]?.body).not.toContain(SIGNATURE)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:model-provider-report-states-the-thinking-given-back] orivon://report states, for the connection, how many calls gave thinking back and how many turns they gave beside how each call ended, a call that failed included, and how much is kept, in counts and none of the thinking, a signature or a conversation', async () => {
+  server.requests.length = 0
+  server.queue('thinking-tool')
+  const first = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-report' })
+  expect(first.error).toBeNull()
+  server.queue('auth')
+  const failed = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-report', input: afterStep('What time is it?', first.items) })
+  expect(failed.error, 'the service refused the key').not.toBeNull()
+  expect(turns(1)[0]?.[0]?.type, 'the refused request carried the thinking of the step before').toBe('thinking')
+  const entries = await calls()
+  expect(entries.at(-1)).toMatchObject({ outcome: 'auth', thinkingGiven: 1 })
+  const expected: Record<string, { calls: number, turns: number }> = {}
+  for (const entry of entries) {
+    const outcome = (expected[entry.outcome] ??= { calls: 0, turns: 0 })
+    if (entry.thinkingGiven !== undefined) { outcome.calls += 1; outcome.turns += entry.thinkingGiven }
+  }
+
+  await run.chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
+  expect(await waitFor(() => run.app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed()))).toBe(true)
+  const page = run.app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
+  await page.waitForSelector('#report-what')
+  let readings: Array<Record<string, any>> = []
+  expect(await waitFor(async () => {
+    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { models?: Array<Record<string, any>> } | null }
+    readings = report.diagnostics?.models ?? []
+    return readings.some((reading) => reading['kind'] === 'anthropic' && reading['thinking'] !== undefined)
+  })).toBe(true)
+  const thinking = readings.find((reading) => reading['kind'] === 'anthropic')?.['thinking']
+  expect(thinking.given, 'every way a call ended, with what each gave back').toEqual(expected)
+  expect(thinking.given.auth, 'the call that failed gave its one turn back').toEqual({ calls: 1, turns: 1 })
+  expect(thinking.given.end.turns, 'the answered calls of the other tests gave theirs').toBeGreaterThanOrEqual(1)
+  expect(thinking.held.conversations).toBeGreaterThanOrEqual(1)
+  expect(thinking.held.turns).toBeGreaterThanOrEqual(1)
+  expect(thinking.held.bytes).toBeGreaterThan(0)
+  expect(JSON.stringify(readings), 'counts only').not.toMatch(new RegExp(`${SIGNATURE}|Weighing|think-3|What time`))
 }, QA_TEST_TIMEOUT_MS)
