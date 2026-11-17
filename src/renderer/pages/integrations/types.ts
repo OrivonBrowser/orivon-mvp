@@ -4,6 +4,7 @@
 import type { IntegrationType } from '../../../contracts/integrations.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
+import type { PackagesFeed } from './packages-feed.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -227,6 +228,8 @@ export interface PageContext {
    * gesture on it is not cut. Any other draw (a place, a command's answer, an armed button) makes every row again.
    */
   readonly keepRows: boolean
+  /** The packages the index draws (the shelf, the providers of each type, the search), read from main while the index is on show. */
+  readonly packages: PackagesFeed
   /** Says something to a screen reader. */
   announce: (words: string) => void
   /** The words for the last thing main refused, shown above the list. */
@@ -292,6 +295,8 @@ export interface Host {
 export interface IndexLink {
   readonly id: string
   readonly label: string
+  /** The place the row opens. */
+  readonly place: Place
   /** What follows the section's name in the address it opens. */
   readonly rest: string
   readonly count: number | null
@@ -417,6 +422,8 @@ export interface PackageCard {
   /** The `data:` URL of the picture the package's manifest names, vetted by main. */
   readonly picture?: string
   readonly summary?: string
+  /** The manifest names a picture: `picture` carries it when the cards were asked with pictures, `packagePicture` answers it by name. */
+  readonly hasPicture?: true
   /** In the order of the integration types. */
   readonly members: readonly PackageMember[]
   readonly hasGui: boolean
@@ -432,6 +439,11 @@ export interface PackageDetail extends PackageCard {
 export type PackagesAnswer =
   | { readonly ok: true, readonly packages: readonly PackageCard[], readonly icons?: Readonly<Record<string, string>> }
   | { readonly ok: false, readonly reason: 'unavailable' }
+
+/** The answer to the `packagePicture` request, which names a package: no `picture` when it has none or the file was refused. A copy of `PackagePictureReply` in `src/main/integrations/package-commands.ts`. */
+export type PackagePictureAnswer =
+  | { readonly ok: true, readonly picture?: string }
+  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
 
 /** The answer to the `package` request, which names a package: a name no package has is `not-installed`. A copy of `PackageReply` in `src/main/integrations/package-commands.ts`. */
 export type PackageAnswer =

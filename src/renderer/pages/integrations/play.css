@@ -1,0 +1,164 @@
+/* The index of the Integrations section: the shelf of packages and the types of integration as tiles. Its palette is tokens on the section's root, `--pwo-*`, in
+   both themes, switched by the same OS-level setting as the shell's (shared/tokens.css); every other view of the section and every other section of Settings
+   keeps the shell's tokens. The condensed face is bundled (assets/fonts/) and used for titles, headings and tile names only: body text stays the shell's font. */
+
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 500; font-display: swap; src: url('../../assets/fonts/barlow-semi-condensed-latin-500-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 600; font-display: swap; src: url('../../assets/fonts/barlow-semi-condensed-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Barlow Semi Condensed'; font-style: normal; font-weight: 700; font-display: swap; src: url('../../assets/fonts/barlow-semi-condensed-latin-700-normal.woff2') format('woff2'); }
+
+.integrations-body {
+  --pwo-panel: #f6f9fc;
+  --pwo-raised: #ffffff;
+  --pwo-well: #e2e9f1;
+  --pwo-line: #c4d0de;
+  --pwo-text: #142133;
+  --pwo-dim: #43586e;
+  --pwo-acc: #0a5fb8;
+  --pwo-play: #18b98c;
+  --pwo-onplay: #04211a;
+  --pwo-glow: rgba(10, 95, 184, 0.3);
+  --pwo-hover: rgba(10, 95, 184, 0.09);
+  --pwo-shadow: 0 12px 28px rgba(22, 44, 78, 0.22);
+  --pwo-cond: 'Barlow Semi Condensed', 'Arial Narrow', system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  .integrations-body {
+    --pwo-panel: #172231;
+    --pwo-raised: #1d2a3b;
+    --pwo-well: #0e1621;
+    --pwo-line: #26354a;
+    --pwo-text: #d4dde8;
+    --pwo-dim: #8fa3b8;
+    --pwo-acc: #3ea6ff;
+    --pwo-play: #2bd4a4;
+    --pwo-onplay: #04211a;
+    --pwo-glow: rgba(62, 166, 255, 0.42);
+    --pwo-hover: rgba(62, 166, 255, 0.1);
+    --pwo-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+  }
+}
+
+.integrations-body {
+  .cond, .pwo-title, .pwo-sech h2, .pwo-tn, .pwo-tag { font-family: var(--pwo-cond); font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; }
+
+  /* The heading of the index: the title and the line under it at the left, the search at the right, and 'Add from a site...' under the line. */
+  .integrations-head { flex-wrap: wrap; gap: 20px 32px; }
+  .integrations-head-text .btn { margin-top: 4px; }
+  .integrations-head-side:has(.pwo-srch) { flex: 0 1 340px; min-width: min(100%, 240px); }
+  .pwo-title { margin: 0; color: var(--pwo-text); font-size: clamp(36px, 6vw, 62px); font-weight: 700; line-height: 1; letter-spacing: 0.03em; }
+  .integrations-head-text:has(.pwo-title) .intro { max-width: 68ch; margin: 14px 0 14px; font-size: 15px; }
+
+  /* The search box and its results. */
+  .pwo-srch { position: relative; }
+  .pwo-sbox { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border: 1px solid var(--pwo-line); border-radius: 10px; background: var(--pwo-panel); color: var(--pwo-dim); }
+  .pwo-sbox:focus-within { border-color: var(--pwo-acc); box-shadow: 0 0 0 3px var(--pwo-glow); }
+  .pwo-sbox .icon { width: 18px; height: 18px; flex: none; }
+  .pwo-input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; color: var(--pwo-text); font-size: 14px; }
+  .pwo-input::placeholder { color: var(--pwo-dim); }
+  .pwo-res { position: absolute; z-index: 30; right: 0; top: calc(100% + 8px); width: min(420px, calc(100vw - 32px)); max-height: 430px; overflow: auto; padding: 6px; border: 1px solid var(--pwo-line); border-radius: 12px; background: var(--pwo-raised); box-shadow: var(--pwo-shadow); }
+  .pwo-res[hidden], .pwo-rmore[hidden], .pwo-none[hidden] { display: none; }
+  .pwo-list { list-style: none; margin: 0; padding: 0; }
+  .pwo-ri { display: flex; align-items: center; gap: 12px; padding: 9px 10px; border-radius: 8px; cursor: pointer; }
+  .pwo-ri:hover, .pwo-ri.active { background: var(--pwo-hover); }
+  .pwo-ri.active { outline: 2px solid var(--pwo-acc); outline-offset: -2px; }
+  .pwo-rg { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 8px; background: var(--pwo-well); color: var(--pwo-acc); }
+  .pwo-rg .icon { width: 18px; height: 18px; }
+  .pwo-rtext { display: grid; min-width: 0; }
+  .pwo-rn { overflow: hidden; color: var(--pwo-text); font-size: 13.5px; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+  .pwo-rm { overflow: hidden; color: var(--pwo-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .pwo-none, .pwo-rmore { padding: 10px; color: var(--pwo-dim); font-size: 13px; }
+
+  /* A section: its heading and how many it holds. */
+  .pwo-section { min-width: 0; }
+  .pwo-sech { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
+  .pwo-sech h2 { margin: 0; color: var(--pwo-text); font-size: 18px; }
+  .pwo-sech span { color: var(--pwo-dim); font-size: 13px; }
+
+  /* The shelf: cards that scroll sideways and snap, with the arrows over its ends and a thumb that says where it is. */
+  .pwo-shelfwrap { position: relative; }
+  .pwo-shelf { display: flex; gap: 18px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-left: 6px; padding: 10px 6px 14px; scrollbar-width: none; }
+  .pwo-shelf > .pwo-cap { flex: 0 0 min(320px, 100%); scroll-snap-align: start; }
+  .pwo-arr { position: absolute; top: 50%; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; margin-top: -30px; border: 1px solid var(--pwo-line); border-radius: 50%; background: var(--pwo-raised); color: var(--pwo-text); box-shadow: var(--pwo-shadow); cursor: pointer; }
+  .pwo-arr[hidden] { display: none; }
+  .pwo-arr:hover { border-color: var(--pwo-acc); color: var(--pwo-acc); }
+  .pwo-arr.l { left: -16px; }
+  .pwo-arr.r { right: -16px; }
+  .pwo-arr .icon { width: 18px; height: 18px; }
+  .pwo-prog { position: relative; height: 3px; margin: 2px 6px 0; border-radius: 3px; background: var(--pwo-line); }
+  .pwo-prog[hidden] { display: none; }
+  .pwo-thumb { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: var(--pwo-acc); box-shadow: 0 0 10px var(--pwo-glow); }
+  .pwo-seeall { display: flex; justify-content: center; margin: 22px 0 44px; }
+  .pwo-seeall a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; color: var(--pwo-acc); font-size: 15px; font-weight: 600; text-decoration: none; }
+  .pwo-seeall a:hover { background: var(--pwo-hover); text-decoration: underline; }
+  .pwo-seeall .icon { width: 16px; height: 16px; }
+
+  /* A card: the field (a picture, or the mark on the package's tint) fading into the name, the pairs under it, and the bar of links. */
+  .pwo-cap { --tint: #475569; border-radius: 12px; background: var(--pwo-panel); box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28); transition: transform 0.18s ease, box-shadow 0.18s ease; }
+  .pwo-cap:hover, .pwo-cap:focus-within { transform: translateY(-4px); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.42), 0 0 0 1px var(--pwo-acc), 0 0 26px var(--pwo-glow); }
+  .pwo-art { position: relative; height: 180px; overflow: hidden; border-radius: 12px 12px 0 0; background: #0c1420; }
+  .pwo-pic { position: absolute; inset: 0; background: radial-gradient(90% 80% at 74% 10%, var(--tint), transparent 64%), repeating-linear-gradient(115deg, rgba(255, 255, 255, 0.08) 0 1px, transparent 1px 12px), linear-gradient(160deg, color-mix(in srgb, var(--tint) 62%, #0c1420), color-mix(in srgb, var(--tint) 24%, #0c1420)); }
+  .pwo-picture { display: block; width: 100%; height: 100%; object-fit: cover; }
+  .pwo-mk { position: absolute; top: 20px; right: 22px; display: grid; place-items: center; width: 88px; height: 88px; overflow: hidden; border-radius: 20px; background: rgba(255, 255, 255, 0.14); box-shadow: 0 8px 22px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(255, 255, 255, 0.18); }
+  .pwo-mark { width: 100%; height: 100%; object-fit: contain; }
+  .pwo-mark.letter-tile { background: transparent; color: #f4f8fc; font-family: var(--pwo-cond); font-size: 46px; font-weight: 600; text-transform: uppercase; }
+  .pwo-tag { position: absolute; top: 14px; left: 14px; padding: 3px 10px; border: 1px solid rgba(255, 255, 255, 0.2); border-radius: 999px; background: rgba(6, 12, 20, 0.78); color: #e6eef7; font-size: 11px; font-weight: 500; }
+  .pwo-scrim { position: absolute; left: 0; right: 0; bottom: 0; height: 68%; background: linear-gradient(to top, rgba(7, 12, 19, 0.97) 0, rgba(7, 12, 19, 0.84) 40%, rgba(7, 12, 19, 0) 100%); }
+  .pwo-cover { position: absolute; left: 14px; right: 14px; bottom: 12px; }
+  .pwo-cname { margin: 0 0 7px; overflow: hidden; color: #f4f8fc; font-size: 18px; font-weight: 700; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+  .pwo-pairs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; }
+  .pwo-pair { display: inline-flex; align-items: center; gap: 4px; }
+  .pwo-pair + .pwo-pair, .pwo-pair + .pwo-pairs-more { padding-left: 9px; border-left: 1px solid rgba(255, 255, 255, 0.22); }
+  .pwo-pairs-more { color: #c6d4e4; font-size: 12px; font-weight: 600; }
+  .pwo-pg { width: 15px; height: 15px; color: #c6d4e4; }
+  .pwo-join { width: 6px; height: 2px; border-radius: 1px; background: rgba(255, 255, 255, 0.5); }
+  .pwo-pm { display: inline-grid; place-items: center; width: 18px; height: 18px; overflow: hidden; border-radius: 5px; background: rgba(255, 255, 255, 0.16); object-fit: contain; }
+  .pwo-pm.letter-tile { color: #f4f8fc; font-size: 11px; font-weight: 700; }
+  .pwo-bar { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--pwo-line); border-top: 0; border-radius: 0 0 12px 12px; background: var(--pwo-panel); }
+  .pwo-play { display: inline-flex; align-items: center; gap: 7px; padding: 7px 14px 7px 11px; border-radius: 8px; background: var(--pwo-play); color: var(--pwo-onplay); font-size: 13px; font-weight: 700; text-decoration: none; }
+  .pwo-play:hover { filter: brightness(1.08); box-shadow: 0 0 16px var(--pwo-glow); }
+  .pwo-play .icon { width: 13px; height: 13px; fill: currentColor; }
+  .pwo-info { padding: 6px 14px; border: 1px solid var(--pwo-line); border-radius: 8px; color: var(--pwo-text); font-size: 13px; font-weight: 500; text-decoration: none; }
+  .pwo-info:hover { border-color: var(--pwo-acc); background: var(--pwo-hover); }
+  .pwo-orig { display: inline-flex; align-items: center; gap: 5px; min-width: 0; margin-left: auto; overflow: hidden; color: var(--pwo-dim); font-size: 12px; text-overflow: ellipsis; white-space: nowrap; }
+  .pwo-verified { display: inline-flex; flex: none; color: var(--pwo-acc); }
+  .pwo-verified .icon { width: 14px; height: 14px; }
+
+  /* The types: tiles in a grid that fills the column, each a link to the type's place. Thin corner marks turn to the accent on hover and focus. */
+  .index { display: grid; gap: 16px; }
+  .index-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 16px; list-style: none; margin: 0; padding: 0; }
+  .index-list.pwo-wide { grid-template-columns: minmax(0, 1fr); }
+  .index-list > li { display: flex; min-width: 0; }
+  .pwo-tl { position: relative; display: flex; flex: 1 1 auto; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 13px; border: 1px solid var(--pwo-line); border-radius: 10px; background: var(--pwo-panel); color: var(--pwo-text); text-decoration: none; transition: background 0.15s, border-color 0.15s, box-shadow 0.15s; }
+  .pwo-tl:hover, .pwo-tl:focus-visible { border-color: var(--pwo-acc); background: var(--pwo-raised); box-shadow: 0 0 18px var(--pwo-glow); }
+  .pwo-tl::before, .pwo-tl::after { content: ''; position: absolute; width: 14px; height: 14px; border: 0 solid var(--pwo-line); pointer-events: none; transition: border-color 0.15s; }
+  .pwo-tl::before { top: -5px; left: -5px; border-top-width: 1px; border-left-width: 1px; border-top-left-radius: 4px; }
+  .pwo-tl::after { right: -5px; bottom: -5px; border-right-width: 1px; border-bottom-width: 1px; border-bottom-right-radius: 4px; }
+  .pwo-tl:hover::before, .pwo-tl:hover::after, .pwo-tl:focus-visible::before, .pwo-tl:focus-visible::after { border-color: var(--pwo-acc); }
+  .pwo-tt { display: flex; align-items: center; gap: 12px; min-width: 0; }
+  .pwo-tg { display: grid; place-items: center; flex: none; width: 34px; height: 34px; border-radius: 8px; background: var(--pwo-well); color: var(--pwo-acc); }
+  .pwo-tg .icon { width: 18px; height: 18px; }
+  .pwo-tn { display: flex; align-items: center; gap: 8px; min-width: 0; color: var(--pwo-text); font-size: 16px; }
+  .pwo-tn .index-label { min-width: 0; overflow-wrap: anywhere; }
+  .pwo-bdg { min-width: 24px; padding: 1px 8px; border: 1px solid var(--pwo-line); border-radius: 999px; background: var(--pwo-raised); color: var(--pwo-dim); font: 600 11.5px/18px system-ui, sans-serif; letter-spacing: 0; text-align: center; text-transform: none; font-variant-numeric: tabular-nums; }
+  .pwo-chev { flex: none; width: 16px; height: 16px; margin-left: auto; color: var(--pwo-dim); }
+  .pwo-warn { display: inline-flex; align-items: center; gap: 8px; margin-left: auto; color: var(--wwarn-text); font-size: 13px; font-weight: 600; }
+  .pwo-warn + .pwo-chev { margin-left: 0; }
+  .pwo-chps { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px 5px; padding-top: 12px; border-top: 1px dashed var(--pwo-line); }
+  .pwo-chp { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 54px; }
+  .pwo-cm { display: grid; place-items: center; width: 40px; height: 40px; overflow: hidden; border: 1px solid var(--pwo-line); border-radius: 8px; background: #ffffff; transition: border-color 0.15s; }
+  .pwo-cmi { width: 100%; height: 100%; padding: 5px; object-fit: contain; }
+  .pwo-cm.lt, .pwo-cm.more { background: var(--pwo-well); color: var(--pwo-text); font-family: var(--pwo-cond); font-size: 18px; font-weight: 600; line-height: 1; text-transform: uppercase; }
+  .pwo-cm.more { background: var(--pwo-raised); color: var(--pwo-acc); font: 600 13px/1 system-ui, sans-serif; text-transform: none; }
+  .pwo-cmi.letter-tile { width: 100%; height: 100%; background: transparent; color: var(--pwo-text); font-family: var(--pwo-cond); font-size: 18px; font-weight: 600; }
+  .pwo-tl:hover .pwo-cm, .pwo-tl:focus-visible .pwo-cm { border-color: var(--pwo-acc); }
+  .pwo-cn { width: 100%; overflow: hidden; color: var(--pwo-dim); font: 10px/1.2 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; text-align: center; text-overflow: ellipsis; white-space: nowrap; }
+
+  @media (max-width: 900px) {
+    .integrations-head-side:has(.pwo-srch) { flex: 0 0 auto; width: min(100%, 340px); }
+  }
+  @media (max-width: 640px) {
+    .pwo-arr { display: none; }
+    .pwo-tn { font-size: 14px; }
+  }
+}

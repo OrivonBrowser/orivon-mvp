@@ -799,8 +799,12 @@ is on for it.
 
 The Integrations section of Settings, `orivon://settings/integrations`, is where the registry is read and changed. Settings' own
 sidebar has one line for it, lit on every page of the section, with the amber dot when something needs the person. The section opens on an
-index: a row for each type, each with an icon of its own, how many integrations it holds and a chevron, then Loading, Models and Libraries among them in
-the registry's order, and Health last in a group of its own, with the dot when something needs the person. A row opens that place, which shows the
+index headed Play with Ownership: a search box, a shelf of packages, and the types as tiles. The search is client-side over the registry's rows and the package
+cards, and lists at most eight integrations with a count of the rest. The shelf is the `packages` answer of the `integrations` domain, asked with `pictures: false`
+because a package's picture can be 512 KiB: each card shows `hasPicture` until the card is in view, when the page asks `packagePicture` for that one name, once per page.
+A tile is a type with an icon of its own, how many integrations it holds and a chevron, then Loading, Models and Libraries among them in
+the registry's order, with the packages whose members include the type as mark chips (five, then a count), and Health last in a group of its own, with the dot when something needs the person.
+The look is scoped to the section's body (`--pwo-*` tokens, light and dark with the shell's own switch) and the condensed face is bundled, never fetched. A tile opens that place, which shows the
 chosen type with its rows under a heading for each key, in the person's order, across the full width, under a link "< Integrations" that returns to the
 index (the Back button does too). Every place is below the
 section (`/integrations/type/<type>`, `/entry/<id>`, `/health`, `/loading`, `/models`), the bare address is the index, and `orivon://integrations/...` and
@@ -1014,7 +1018,9 @@ profile folder. A name that is held is also refused to an update that would take
 origin's reversed host or under it is shown as verified, and every page that shows a package shows its origin.
 
 The Integrations page asks main for the packages as cards (`packages`) and for one package's Info page (`package`, with the
-description, the homepage, the member of each integration and the Web3 Score of the offering site). A built-in package is a line
+description, the homepage, the member of each integration and the Web3 Score of the offering site). `packages` with `pictures: false` leaves
+every picture out and marks a card that has one with `hasPicture`; `packagePicture` answers the vetted `data:` URL of one package's picture, read from
+that package's origin alone, so the index draws every card at once and asks for a picture only when its card is in view. A built-in package is a line
 of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which holds the rows of IPFS, Swarm, Ethereum and the rest and
 the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
 one origin. A row of the registry that is no integration of its own (the engine row of a group of name resolvers, a stand-in of

@@ -1,0 +1,226 @@
+// The index of Settings > Integrations, headed "Play with Ownership": the shelf of built-in packages (a card for IPFS with Open GUI and Info, one for a
+// package with no page of its own with Info alone), "See all packages", the integration types as tiles that preview the packages providing each type,
+// and the search box that lists integrations as the person types and opens one with Enter. Keyboard order: the search, the shelf's cards, the tiles.
+//
+//   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/shell-pages/e2e-integrations-play-index.test.ts
+import type { Page } from 'playwright'
+import { afterAll, expect, it } from 'vitest'
+import { describeBuiltIns, entryPath, indexRow, NODES, openIntegrations } from '../support/integrations-page-support.js'
+import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
+import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
+
+afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
+
+const card = (page: Page, name: string) => page.locator(`.pwo-cap[data-package="${name}"]`)
+
+/** Two animation frames: the shelf's own scroll handler has run, so the arrows say what the shelf can do now. */
+const afterFrames = async (page: Page): Promise<void> => {
+  await page.evaluate(async () => { await new Promise<void>((resolve) => { requestAnimationFrame(() => { requestAnimationFrame(() => { resolve() }) }) }) })
+}
+
+/** What the keyboard is on, in the words of the index: the search, the shelf, a card's link, an arrow, See all, or a tile. */
+const focusedPart = async (page: Page): Promise<string> => await page.evaluate(() => {
+  const element = document.activeElement
+  if (!(element instanceof HTMLElement)) return 'none'
+  if (element.matches('.pwo-input')) return 'search'
+  if (element.matches('.pwo-shelf')) return 'shelf'
+  if (element.matches('.pwo-arr')) return element.classList.contains('l') ? 'arrow-left' : 'arrow-right'
+  if (element.closest('.pwo-cap') !== null) return 'card'
+  if (element.closest('.pwo-seeall') !== null) return 'all'
+  if (element.matches('a.index-row')) return 'tile'
+  return `${element.tagName.toLowerCase()}.${element.className}`
+})
+
+it('is headed "Play with Ownership", with a card for IPFS that has Open GUI and Info and a card with Info alone, See all packages and the types as tiles', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome)
+    expect(await page.locator('.integrations-head h2').textContent()).toBe('Play with Ownership')
+    expect(await page.locator('.integrations-head .intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
+    expect(await page.getByRole('button', { name: 'Add from a site…' }).isVisible()).toBe(true)
+    // The condensed face is bundled and loads from the page's own files (its Content Security Policy allows no other source).
+    const loaded = await page.evaluate(async () => (await document.fonts.load('700 40px "Barlow Semi Condensed"')).map((face) => face.status))
+    expect(loaded.length).toBeGreaterThan(0)
+    expect(loaded.every((status) => status === 'loaded')).toBe(true)
+
+    const ipfs = card(page, 'orivon.ipfs')
+    await ipfs.waitFor()
+    expect(await ipfs.locator('.pwo-cname').textContent()).toBe('IPFS')
+    const play = ipfs.getByRole('link', { name: 'Open GUI of IPFS' })
+    expect(await play.getAttribute('href')).toBe('orivon://integrations/GUI/orivon.ipfs')
+    expect(await play.textContent()).toBe('Open GUI')
+    const info = ipfs.getByRole('link', { name: 'Info about IPFS' })
+    expect(await info.getAttribute('href')).toBe('/integrations/package/orivon.ipfs')
+    expect(await ipfs.locator('.pwo-orig').textContent()).toBe('Built in')
+    expect(await ipfs.locator('.pwo-pair').count()).toBeGreaterThan(0)
+
+    // A built-in with no page of its own offers Info and nothing to open.
+    const ens = card(page, 'orivon.ens')
+    expect(await ens.getByRole('link', { name: 'Info about ENS' }).getAttribute('href')).toBe('/integrations/package/orivon.ens')
+    expect(await ens.locator('.pwo-play').count()).toBe(0)
+    expect(await page.locator('.pwo-cap .pwo-play').count()).toBeLessThan(await page.locator('.pwo-cap').count())
+
+    const all = page.getByRole('link', { name: 'See all packages' })
+    expect(await all.getAttribute('href')).toBe('/integrations/packages')
+
+    // The types are tiles, Health the last and the wide one; the shelf and the tiles are the only things that hold the column.
+    expect(await page.locator('.pwo-types h2').textContent()).toBe('Integration types')
+    expect(await page.locator('ul.index-list').count()).toBe(2)
+    expect(await page.locator('ul.index-list.pwo-wide a.index-row .index-label').allTextContents()).toEqual(['Health'])
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('shows the IPFS mark on the tile of the network nodes, among the packages that provide them, and lists what it leaves out under "+N"', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    const tile = indexRow(page, 'Network nodes')
+    const chip = tile.locator('.pwo-cm[title="IPFS"]')
+    await chip.waitFor()
+    const mark = chip.locator('img.service-mark')
+    // The same mark as the IPFS card's own: the page bundles each service's mark once and both draw it.
+    const cardMark = await card(page, 'orivon.ipfs').locator('img.pwo-mark').getAttribute('src')
+    expect(cardMark).not.toBeNull()
+    expect(await mark.getAttribute('src')).toBe(cardMark)
+    expect(await waitFor(async () => await mark.evaluate((image) => image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0))).toBe(true)
+    expect(await chip.getAttribute('aria-label')).toBe('IPFS')
+    expect(await tile.locator('.pwo-chp').first().locator('.pwo-cn').textContent()).toBe('IPFS')
+
+    const chips = await tile.locator('.pwo-chp').count()
+    const more = tile.locator('.pwo-cm.more')
+    // At most five packages are shown as chips; the rest are one "+N" whose title names them.
+    expect(chips).toBeLessThanOrEqual(6)
+    if (await more.count() > 0) {
+      expect(chips).toBe(6)
+      expect(await more.getAttribute('title')).toMatch(/^\d+ more: .+/)
+      expect(await more.textContent()).toMatch(/^\+\d+$/)
+    }
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('lists integrations as a name is typed, moves through them with the arrow keys, opens one with Enter and closes the list with Escape', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    await describeBuiltIns(app, NODES)
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    const box = page.getByRole('combobox', { name: 'Search integrations' })
+    expect(await box.getAttribute('aria-expanded')).toBe('false')
+
+    await box.fill('alpha')
+    const options = page.getByRole('option')
+    expect(await waitFor(async () => (await options.count()) === 1)).toBe(true)
+    expect(await box.getAttribute('aria-expanded')).toBe('true')
+    expect(await options.first().locator('.pwo-rn').textContent()).toBe('Alpha feed')
+    expect(await options.first().locator('.pwo-rm').textContent()).toContain('Network nodes')
+
+    // Escape closes the list and leaves the page where it is; a second one is the page's.
+    await box.press('Escape')
+    expect(await box.getAttribute('aria-expanded')).toBe('false')
+    expect(await page.locator('.pwo-res').isHidden()).toBe(true)
+    expect(page.url()).toMatch(/orivon:\/\/settings\/integrations\/?$/)
+
+    // Typing again lists it again; the arrow key makes the first result the active one, which the box names.
+    await box.fill('feed')
+    expect(await waitFor(async () => (await options.count()) >= 3)).toBe(true)
+    await box.press('ArrowDown')
+    const active = await box.getAttribute('aria-activedescendant')
+    expect(active).toBe('pwo-result-0')
+    expect(await page.locator(`#${active ?? ''}`).getAttribute('aria-selected')).toBe('true')
+    await box.press('ArrowDown')
+    expect(await box.getAttribute('aria-activedescendant')).toBe('pwo-result-1')
+    await box.press('ArrowUp')
+    await box.press('ArrowUp')
+    // Up from the first goes round to the last.
+    expect(await box.getAttribute('aria-activedescendant')).toBe(`pwo-result-${String((await options.count()) - 1)}`)
+
+    await box.fill('alpha')
+    expect(await waitFor(async () => (await options.count()) === 1)).toBe(true)
+    await box.press('Enter')
+    expect(await waitFor(() => page.url().endsWith(`/integrations${entryPath('builtin:alpha-feed')}`))).toBe(true)
+    await page.locator('.integrations-body .back-link').waitFor()
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('lists at most eight results and counts the rest, and says so when nothing matches', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    await describeBuiltIns(app, NODES)
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    const box = page.getByRole('combobox', { name: 'Search integrations' })
+    // "network nodes" is a type's label: every network node answers it.
+    await box.fill('network nodes')
+    const options = page.getByRole('option')
+    expect(await waitFor(async () => (await options.count()) === 8)).toBe(true)
+    expect(await page.locator('.pwo-rmore').textContent()).toMatch(/^\d+ more integrations? match(es)?$/)
+    await box.fill('zzzz no such integration')
+    expect(await waitFor(async () => await page.locator('.pwo-none').isVisible())).toBe(true)
+    expect(await options.count()).toBe(0)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('is reached by Tab in order: the search, the shelf and its cards, See all packages, then the tiles; an arrow that cannot move is out of the tab order', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    await afterFrames(page)
+    const arrow = async (side: 'l' | 'r'): Promise<{ hidden: boolean, tabIndex: number }> =>
+      await page.locator(`.pwo-arr.${side}`).evaluate((button: HTMLButtonElement) => ({ hidden: button.hidden === true, tabIndex: button.tabIndex }))
+    expect(await arrow('l')).toEqual({ hidden: true, tabIndex: -1 })
+    expect(await arrow('r')).toEqual({ hidden: false, tabIndex: 0 })
+
+    await page.locator('.pwo-input').focus()
+    const seen: string[] = ['search']
+    for (let presses = 0; presses < 400 && seen[seen.length - 1] !== 'tile'; presses++) {
+      await page.keyboard.press('Tab')
+      await afterFrames(page)
+      const part = await focusedPart(page)
+      if (seen[seen.length - 1] !== part) seen.push(part)
+    }
+    // The right arrow is only in the way while the shelf has room to move: at the last card it is gone.
+    expect(seen.filter((part) => part !== 'arrow-right').join(',')).toBe('search,shelf,card,all,tile')
+    expect(seen).not.toContain('arrow-left')
+    expect(await page.evaluate(() => document.activeElement?.querySelector('.index-label')?.textContent)).toBe('Network nodes')
+
+    // The shelf has scrolled by the keyboard: the way back is offered, the way on is not.
+    expect(await waitFor(async () => (await arrow('l')).hidden === false)).toBe(true)
+    expect(await arrow('l')).toEqual({ hidden: false, tabIndex: 0 })
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)
+
+it('scrolls the shelf by its arrows, and keeps the arrows that cannot move out of sight', async () => {
+  const { app, chrome } = await launchShell()
+  try {
+    const page = await openIntegrations(app, chrome)
+    await card(page, 'orivon.ipfs').waitFor()
+    await afterFrames(page)
+    const left = page.locator('.pwo-arr.l')
+    const right = page.locator('.pwo-arr.r')
+    const at = async (): Promise<number> => await page.locator('.pwo-shelf').evaluate((row) => row.scrollLeft)
+    expect(await left.isHidden()).toBe(true)
+    await right.click()
+    expect(await waitFor(async () => await at() > 0)).toBe(true)
+    expect(await waitFor(async () => await left.isVisible())).toBe(true)
+    // At the end of the shelf the way on is gone, and the progress thumb still says where the shelf is.
+    await page.locator('.pwo-shelf').evaluate((row) => { row.scrollTo({ left: row.scrollWidth, behavior: 'instant' }) })
+    expect(await waitFor(async () => await right.isHidden())).toBe(true)
+    expect(await page.locator('.pwo-thumb').evaluate((thumb) => thumb.parentElement?.hidden)).toBe(false)
+  } finally {
+    await closeElectron(app)
+  }
+}, QA_TEST_TIMEOUT_MS)

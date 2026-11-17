@@ -4,6 +4,7 @@
 @import '../shared/row-menu.css';
 @import '../shared/load-order.css';
 @import './types/extensions/extensions.css';
+@import './play.css';
 
 /* Everything below applies inside the Integrations section's body only: Settings draws the same class names (.row-control, .muted, ...) for its own rows. */
 .integrations-body {
@@ -19,23 +20,6 @@
   .back-link { display: inline-flex; align-items: center; gap: 2px; padding-left: 0; font-size: 14px; text-decoration: none; }
   .back-link:hover { text-decoration: underline; }
   .back-link .icon { width: 16px; height: 16px; flex: none; }
-
-  /* The index: the section's places, one row each, in the groups the registry gives. */
-  .index { display: grid; gap: 22px; max-width: 760px; }
-  .index-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--wborder); border-radius: var(--wradius); background: var(--wpanel); }
-  .index-list > li + li { border-top: 1px solid var(--wborder); }
-  .index-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 8px 14px; color: var(--wink-strong); font-size: 14px; text-decoration: none; }
-  .index-list > li:first-child > .index-row { border-radius: 9px 9px 0 0; }
-  .index-list > li:last-child > .index-row { border-radius: 0 0 9px 9px; }
-  .index-list > li:only-child > .index-row { border-radius: 9px; }
-  .index-row:hover { background: var(--whover); }
-  .index-row:focus-visible { outline-offset: -2px; }
-  .index-row .icon { width: 18px; height: 18px; flex: none; color: var(--wink-dim); }
-  .index-row .index-label { min-width: 0; overflow-wrap: anywhere; }
-  .index-row .dot { flex: none; }
-  .index-count { margin-left: auto; color: var(--wink-dim); font-size: 13px; font-variant-numeric: tabular-nums; }
-  .index-row > .icon:last-child { margin-left: auto; width: 16px; height: 16px; color: var(--wink-off); }
-  .index-row .index-count + .icon { margin-left: 0; }
 
   /* A type's name, its line, and its groups. */
   .type-title { font-size: 18px; font-weight: 600; }

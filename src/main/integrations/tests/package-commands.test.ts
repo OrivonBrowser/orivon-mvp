@@ -3,7 +3,7 @@ import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { packageCommands } from '../package-commands.js'
-import type { PackageFacts, PackageReply, PackagesReply } from '../package-commands.js'
+import type { PackageFacts, PackagePictureReply, PackageReply, PackagesReply } from '../package-commands.js'
 import { createPackageNames } from '../package-names.js'
 import { builtinEnv, seedBuiltins } from '../seed-builtins.js'
 import { cryptoDeclaration, installed, nodeDeclaration, profile } from './support.js'
@@ -54,6 +54,16 @@ describe('the packages request', () => {
     expect(answer.ok && answer.packages.find((card) => card.origin === PRICES)?.picture).toBe('data:image/svg+xml;base64,AAAA')
   })
 
+  it('leaves the pictures out when asked to, and still says which package has one', async () => {
+    const picturesFor = vi.fn(async () => new Map([[PRICES, 'data:image/svg+xml;base64,AAAA']]))
+    const answer = await commands({ picturesFor }).handle({ type: 'packages', pictures: false }) as PackagesReply
+    expect(picturesFor).not.toHaveBeenCalled()
+    const prices = answer.ok ? answer.packages.find((card) => card.origin === PRICES) : undefined
+    expect(prices?.hasPicture).toBe(true)
+    expect(prices).not.toHaveProperty('picture')
+    expect(answer.ok && answer.packages.filter((card) => card.hasPicture === true).map((card) => card.name)).toEqual(['com.example.prices'])
+  })
+
   it('carries the icons of the installed members by their registry ids, and none when there are none', async () => {
     const iconsOf = vi.fn(async () => new Map([[`${PRICES}#feed`, 'data:image/png;base64,BBBB']]))
     const answer = await listOf(commands({ iconsOf }).handle)
@@ -75,6 +85,34 @@ describe('the packages request', () => {
     expect(await handle({ type: 'packages' })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await handle({ type: 'package', name: 'orivon.ipfs' })).toEqual({ ok: false, reason: 'unavailable' })
     expect(await commands().handle({ type: 'list' })).toBeUndefined()
+  })
+})
+
+describe('the packagePicture request', () => {
+  const pictureOf = async (handle: ReturnType<typeof commands>['handle'], name: unknown): Promise<PackagePictureReply> => await handle({ type: 'packagePicture', name }) as PackagePictureReply
+
+  it('answers the vetted picture of the one package named, reading only its site\'s file', async () => {
+    const picturesFor = vi.fn(async () => new Map([[PRICES, 'data:image/svg+xml;base64,AAAA']]))
+    const { handle, service } = commands({ picturesFor })
+    expect(await pictureOf(handle, 'com.example.prices')).toEqual({ ok: true, picture: 'data:image/svg+xml;base64,AAAA' })
+    expect(picturesFor).toHaveBeenCalledExactlyOnceWith([{ origin: PRICES, title: 'Prices', path: 'banner.svg' }], service.entries())
+  })
+
+  it('answers no picture for a built-in, for a name no package has, and for a file that is refused or cannot be read', async () => {
+    const picturesFor = vi.fn(async () => new Map<string, string>())
+    const { handle } = commands({ picturesFor })
+    expect(await pictureOf(handle, 'orivon.ipfs')).toEqual({ ok: true })
+    expect(await pictureOf(handle, 'com.example.nothing')).toEqual({ ok: true })
+    expect(await pictureOf(handle, 'com.example.prices')).toEqual({ ok: true })
+    expect(picturesFor).toHaveBeenCalledTimes(1)
+    const failing = commands({ picturesFor: async () => { throw new Error('the files are gone') } }).handle
+    expect(await pictureOf(failing, 'com.example.prices')).toEqual({ ok: true })
+  })
+
+  it('refuses a name that is not written as a package name without looking, and is unavailable without what it reads', async () => {
+    const { handle } = commands()
+    for (const name of [undefined, 5, '', 'Not A Name', 'x'.repeat(300)]) expect(await pictureOf(handle, name), String(name)).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await pictureOf(packageCommands(open(), undefined, {}).handle, 'orivon.ipfs')).toEqual({ ok: false, reason: 'unavailable' })
   })
 })
 
