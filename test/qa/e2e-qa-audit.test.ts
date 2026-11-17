@@ -62,6 +62,32 @@ const EDGE = `<!doctype html><meta charset="utf-8"><title>edge</title>
 <div class="box"><button class="edge">Cut by the box</button><div class="tall"></div></div><div class="foot">Footer</div>
 <div class="box"><button class="edge">Veiled in the box</button><div class="veil"></div><div class="tall"></div></div><div class="foot">Footer</div>`
 
+// A page like the package page: a header above a body that scrolls, and a card that clips its own overflow inside the body. The body is scrolled so the
+// first card's button sits under the header, which is out of view and not covered; the third card has a veil over its button inside the visible part of the
+// body, which is a real cover and must still be found.
+const NESTED = `<!doctype html><meta charset="utf-8"><title>nested</title>
+<style>
+  body { margin: 0; font: 16px sans-serif }
+  .page { display: flex; flex-direction: column; height: 100vh; overflow: clip }
+  .head { flex: none; height: 80px; background: #ddd }
+  .body { flex: 1 1 auto; min-height: 0; overflow-y: auto; position: relative }
+  .card { overflow: hidden; border-radius: 8px; margin-top: 200px }
+  .first { margin-top: 0 }
+  .veil { position: absolute; left: 0; width: 100%; height: 40px; background: red }
+  .tall { height: 1200px }
+</style>
+<div class="page"><div class="head">Header</div><div class="body" id="body">
+<div class="card first"><button>Under the header</button></div>
+<div class="card"><button>In view</button></div>
+<div class="card"><button id="veiled">Veiled in view</button></div><div class="veil" id="veil"></div>
+<div class="tall"></div></div></div>
+<script>
+  const body = document.getElementById('body')
+  body.scrollTop = 30
+  const target = document.getElementById('veiled').getBoundingClientRect()
+  document.getElementById('veil').style.top = (target.top - body.getBoundingClientRect().top + body.scrollTop - 5) + 'px'
+</script>`
+
 const OK_PNG = PNG.sync.write(new PNG({ width: 2, height: 2 }))
 const EXPECTED_RULES = ['outside-viewport', 'clipped-text', 'overlapped-control', 'invisible-control', 'unexpected-scroll', 'broken-image', 'modal-placement', 'disabled-mismatch']
 
@@ -71,6 +97,7 @@ beforeAll(async () => {
     if (req.url === '/broken') html(res, BROKEN)
     else if (req.url === '/clean') html(res, CLEAN)
     else if (req.url === '/edge') html(res, EDGE)
+    else if (req.url === '/nested') html(res, NESTED)
     else if (req.url === '/ok.png') { res.setHeader('content-type', 'image/png'); res.end(OK_PNG) }
     else html(res, 'not found', 404)
   })
@@ -101,6 +128,12 @@ it('fires every audit rule on a page broken on purpose, and none on a clean page
       const covered = edge.findings.filter((f) => f.rule === 'overlapped-control')
       check('a control cut by its scroll box is not reported as covered by what starts where the box ends', !covered.some((f) => f.selector.includes('Cut by the box')), JSON.stringify(covered))
       check('a control cut by its scroll box is still reported when something covers the part in view', covered.some((f) => f.selector.includes('Veiled in the box') && f.detail.includes('div.veil')), JSON.stringify(covered))
+
+      const nested = await auditLayout(await visit(app, chrome, `${server.origin}/nested`))
+      const nestedCovered = nested.findings.filter((f) => f.rule === 'overlapped-control')
+      check('a control scrolled out of the body, under the header above it, is not reported as covered by the header', !nestedCovered.some((f) => f.selector.includes('Under the header')), JSON.stringify(nestedCovered))
+      check('a control in view in the same body is not reported', !nestedCovered.some((f) => f.selector.includes('In view')), JSON.stringify(nestedCovered))
+      check('a control in view of the body is still reported when something covers it', nestedCovered.some((f) => f.selector.includes('Veiled in view') && f.detail.includes('#veil')), JSON.stringify(nestedCovered))
 
       const clean = await visit(app, chrome, `${server.origin}/clean`)
       await clean.waitForFunction(() => Array.from(document.images).every((i) => i.complete))
