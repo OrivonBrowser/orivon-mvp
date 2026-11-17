@@ -173,7 +173,7 @@ describe('the shelf of the index', () => {
   it('previews the providers of a type on its tile, and none on Health', async () => {
     const { root } = draw(snapshot, await feedOf())
     const tile = (label: string): Node | undefined => root.all('index-row').find((link) => labelOf(link) === label)
-    expect(tile('Network nodes')?.all('pwo-cn').map((each) => each.textContent)).toEqual(['IPFS', 'Prices'])
+    expect(tile('Nodes')?.all('pwo-cn').map((each) => each.textContent)).toEqual(['IPFS', 'Prices'])
     expect(tile('Protocols')?.all('pwo-cn').map((each) => each.textContent)).toEqual(['IPFS'])
     expect(tile('Loading')?.all('pwo-cn').map((each) => each.textContent)).toEqual(['IPFS'])
     expect(tile('Health')?.all('pwo-chps')).toHaveLength(0)

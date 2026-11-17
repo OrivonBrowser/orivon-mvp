@@ -62,14 +62,14 @@ describe('the list of every package', () => {
 
   it('has the chip All pressed first, then a chip for each type some package holds with how many it keeps', async () => {
     const { root } = draw(await feedOf())
-    expect(chips(root).map(chipText)).toEqual(['All 3', 'Network nodes 2', 'Name resolution 1', 'Protocols 1'])
+    expect(chips(root).map(chipText)).toEqual(['All 3', 'Nodes 2', 'Name resolution 1', 'Protocols 1'])
     expect(chips(root).map((chip) => chip.attrs['aria-pressed'])).toEqual(['true', 'false', 'false', 'false'])
     expect(root.all('pwo-chips')[0]?.attrs['aria-label']).toBe('Filter by type')
   })
 
   it('keeps the packages of the chip pressed, says how many, and gives the keyboard back to the chip', async () => {
     const { root, repaint, again } = draw(await feedOf())
-    const nodes = chips(root).find((chip) => chipText(chip).startsWith('Network nodes')) as Node
+    const nodes = chips(root).find((chip) => chipText(chip).startsWith('Nodes')) as Node
     expect(nodes.dataset['focus']).toBe('grid:chip:network-node')
     nodes.click()
     expect(repaint).toHaveBeenCalledTimes(1)

@@ -94,7 +94,7 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
     // The integrations of the package by type, each a link to its own page.
     await page.locator('.pwo-grp').first().waitFor()
     const labels = await groupLabels(page)
-    expect(labels).toContain('Network nodes')
+    expect(labels).toContain('Nodes')
     expect(labels).toContain('Protocols')
     const linked = page.locator('a.pwo-irow.linked')
     expect(await linked.count()).toBeGreaterThan(1)

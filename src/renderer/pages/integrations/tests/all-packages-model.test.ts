@@ -34,7 +34,7 @@ describe('the chips over the list', () => {
   it('start with All, which keeps every package, then one for each type some package holds, in the index\'s order, with how many it keeps', () => {
     expect(filters.map((filter) => [filter.id, filter.label, filter.count])).toEqual([
       [ALL_FILTER, 'All', 4],
-      ['network-node', 'Network nodes', 3],
+      ['network-node', 'Nodes', 3],
       ['name-resolution', 'Name resolution', 1],
       ['loading', 'Loading', 1],
       ['protocol', 'Protocols', 1],

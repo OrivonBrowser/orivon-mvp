@@ -110,7 +110,7 @@ describe('the Info page of a package', () => {
     const page = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: IPFS } }, { node: entry('node', [], ['IPFS_0_1']) })
     await loaded(page)
     const groups = page.root.all('pwo-grp')
-    expect(groups.map((group) => group.all('pwo-gl')[0]?.text())).toEqual(['Network nodes1', 'Protocols1'])
+    expect(groups.map((group) => group.all('pwo-gl')[0]?.text())).toEqual(['Nodes1', 'Protocols1'])
     const linked = page.root.all('pwo-irow').filter((row) => row.tag === 'a')
     expect(linked.map((row) => row.href)).toEqual(['/integrations/entry/node'])
     expect(linked[0]?.text()).toContain('IPFS_0_1')

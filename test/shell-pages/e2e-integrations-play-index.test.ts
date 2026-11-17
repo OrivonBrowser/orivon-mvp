@@ -110,7 +110,7 @@ it('shows the IPFS mark on the tile of the network nodes, among the packages tha
   try {
     const page = await openIntegrations(app, chrome)
     await card(page, 'orivon.ipfs').waitFor()
-    const tile = indexRow(page, 'Network nodes')
+    const tile = indexRow(page, 'Nodes')
     const chip = tile.locator('.pwo-cm[title="IPFS"]')
     await chip.waitFor()
     const mark = chip.locator('img.service-mark')
@@ -150,7 +150,7 @@ it('lists integrations as a name is typed, moves through them with the arrow key
     expect(await waitFor(async () => (await options.count()) === 1)).toBe(true)
     expect(await box.getAttribute('aria-expanded')).toBe('true')
     expect(await options.first().locator('.pwo-rn').textContent()).toBe('Alpha feed')
-    expect(await options.first().locator('.pwo-rm').textContent()).toContain('Network nodes')
+    expect(await options.first().locator('.pwo-rm').textContent()).toContain('Nodes')
 
     // Escape closes the list and leaves the page where it is; a second one is the page's.
     await box.press('Escape')
@@ -224,7 +224,7 @@ it('is reached by Tab in order: the search, the shelf and its cards, See all pac
     // The right arrow is only in the way while the shelf has room to move: at the last card it is gone.
     expect(seen.filter((part) => part !== 'arrow-right').join(',')).toBe('search,shelf,card,all,tile')
     expect(seen).not.toContain('arrow-left')
-    expect(await page.evaluate(() => document.activeElement?.querySelector('.index-label')?.textContent)).toBe('Network nodes')
+    expect(await page.evaluate(() => document.activeElement?.querySelector('.index-label')?.textContent)).toBe('Nodes')
 
     // The shelf has scrolled by the keyboard: the way back is offered, the way on is not.
     expect(await waitFor(async () => (await arrow('l')).hidden === false)).toBe(true)

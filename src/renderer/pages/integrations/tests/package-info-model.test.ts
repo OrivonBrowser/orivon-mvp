@@ -32,9 +32,9 @@ describe('the integrations of a package, by type', () => {
 
   it('makes one group for each type in the members\' order, named as the registry names the type, with a link to the type\'s place', () => {
     const groups = groupsOf(ipfs, {}, TYPES, details)
-    expect(groups.map((group) => [group.type, group.label, group.members.length])).toEqual([['network-node', 'Network nodes', 1], ['data-gathering', 'Loading', 2], ['protocol', 'Protocols', 1]])
+    expect(groups.map((group) => [group.type, group.label, group.members.length])).toEqual([['network-node', 'Nodes', 1], ['data-gathering', 'Loading', 2], ['protocol', 'Protocols', 1]])
     expect(groups.map((group) => group.place)).toEqual(['/integrations/type/network-node', '/integrations/loading', '/integrations/type/protocol'])
-    expect(groups.map((group) => group.linkWords)).toEqual(['Open Network nodes', 'Open Loading', 'Open Protocols'])
+    expect(groups.map((group) => group.linkWords)).toEqual(['Open Nodes', 'Open Loading', 'Open Protocols'])
   })
 
   it('opens an integration\'s own page from its row, and a protocol the browser always serves opens nothing and reads "always on"', () => {
