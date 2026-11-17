@@ -1,6 +1,6 @@
 // Which route, if any, the third-party reach of an app's requests goes through, and which hosts it never dials. Main supplies
-// each answer once, for the whole process; the loader reads it per request, so an app switched on or off, and a namespace
-// claimed or released, are followed at once.
+// each answer once, for the whole process; the loader reads it per request, so an app switched on or off, a namespace
+// claimed or released, and a domain found or forgotten, are followed at once.
 
 import type { RouteFor, RouteProvider } from '../../broker/route/provider.js'
 import { isIntegrationHost } from '../../protocols/integration-path-host.js'
@@ -37,4 +37,21 @@ export function reachIntegrationHost (host: string): boolean {
 /** For `nodeReachDial`'s `integrationRoute`: the way to open a host on the path over `origin`'s app's route, once main has given one. */
 export function reachIntegrationOf (origin: string): () => Pick<RouteProvider, 'connect'> | undefined {
   return () => integration?.through(reachRouteOf(origin), origin)
+}
+
+/** Whether the third-party reach of the app at `origin` refuses a name: one under a domain found for a proxy or a tunnel integration (`protocols/found-domains.ts`) that the app's route does not carry, or under one switched off. Main answers; a refusal is noted in its log. */
+export interface ReachFoundNames {
+  readonly refuses: (origin: string, host: string) => boolean
+}
+
+let foundNames: ReachFoundNames | undefined
+
+/** Called once at start by whoever holds the record of found domains. Until it is, no domain is found. */
+export function setReachFoundNames (next: ReachFoundNames | undefined): void {
+  foundNames = next
+}
+
+/** For `nodeReachDial`'s `foundName`: whether the request about to be dialled for `origin`'s app is for a name that is refused, read for every request. */
+export function reachFoundNameOf (origin: string): (host: string) => boolean {
+  return (host) => foundNames?.refuses(origin, host) === true
 }

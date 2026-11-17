@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { startSocks5Fixture } from '../../../../broker/route/tests/socks5-fixture.test-helpers.js'
 import { routeDomains, routeNothing } from '../../../../protocols/tests/name-router.test-helpers.js'
 import { createRunCertificate } from '../../../../protocols/verifier-host/serve/certificate.js'
+import { FOUND_NAME_REFUSED } from '../../found-names.js'
 import type { FrontTarget } from '../../front.js'
 import { LookupRefusal } from '../proxied-lookup.js'
 import type { LookupAnswer, NameLookup, ProxyEntry } from '../proxied-lookup.js'
@@ -47,6 +48,7 @@ function rig (options: {
   maxOpen?: number
   roots?: readonly string[]
   connected?: RelayOpenerDeps['connected']
+  found?: RelayOpenerDeps['found']
 }) {
   const asked: string[] = []
   const lookups: Array<{ host: string, via: string }> = []
@@ -99,7 +101,8 @@ function rig (options: {
     failures,
     ...(options.maxOpen === undefined ? {} : { maxOpen: options.maxOpen }),
     ...(options.roots === undefined ? {} : { upstream: { roots: options.roots } }),
-    ...(options.connected === undefined ? {} : { connected: options.connected })
+    ...(options.connected === undefined ? {} : { connected: options.connected }),
+    ...(options.found === undefined ? {} : { found: options.found })
   })
   return { open, asked, lookups, drops, directLookups, failures }
 }
@@ -327,14 +330,22 @@ describe('the host the relay reads', () => {
   })
 })
 
-describe('a name the verifier serves, and an onion address', () => {
-  it.each(['vitalik.eth', 'vitalik.eth.', 'Vitalik.ETH', 'abc.onion', 'abc.onion.', 'onion'])('is refused before the system, a lookup or a proxy is asked: %s', async (host) => {
+describe('a name the verifier serves, and a name under a found domain', () => {
+  const found = (host: string): boolean => host.toLowerCase().replace(/\.$/, '').endsWith('.tunnelled')
+
+  it.each(['vitalik.eth', 'vitalik.eth.', 'Vitalik.ETH', 'abc.tunnelled', 'abc.tunnelled.', 'ABC.Tunnelled'])('is refused before the system, a lookup or a proxy is asked: %s', async (host) => {
     const proxy = await startConnectProxy({ targets: {} })
-    const { open, asked, lookups, directLookups } = rig({ answer: viaHttp(proxy.port), lookup: () => ({ 4: [PUBLIC_A] }) })
+    const { open, asked, lookups, directLookups } = rig({ answer: viaHttp(proxy.port), lookup: () => ({ 4: [PUBLIC_A] }), found })
     const error = await refusal(open(targetOf(host)))
     expect(error.word).toBe('refused')
     expect(error.status).toBe(403)
     expect({ asked, lookups, directLookups, seen: proxy.seen }).toEqual({ asked: [], lookups: [], directLookups: [], seen: [] })
+  })
+
+  it('says in words that the name opens only through its carrier, for a name under a found domain', async () => {
+    const proxy = await startConnectProxy({ targets: {} })
+    const { open } = rig({ answer: viaHttp(proxy.port), found })
+    expect((await refusal(open(targetOf('abc.tunnelled')))).reason).toBe(FOUND_NAME_REFUSED)
   })
 })
 

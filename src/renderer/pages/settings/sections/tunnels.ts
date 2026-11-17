@@ -74,7 +74,7 @@ const rows: readonly Row[] = [
     id: 'route-kind',
     label: 'Default tunnel',
     help: 'The tunnel for everything that has no choice of its own: what Orivon sends for itself and the whole browser when you send all of it through a tunnel, and the Ethereum and IPFS nodes Orivon runs when they follow it. Each site can use any of the tunnels whatever this says: you choose for a tab from the tunnel button in the address bar and keep it for a website with Always use for this site, and for a site kept offline under Web3sites; until you do, nothing goes through a tunnel. Nym is a mixnet built into Orivon: each site gets a tunnel of its own, and the sites it reaches see an exit address, not this computer. Your own proxy is a SOCKS5 address, such as Tor\'s. A tunnel you installed from a site is a third choice while it is the active one, named with the site it came from.',
-    keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'onion', 'route', 'vpn', 'anonymous', 'network', 'apps', 'sites', 'websites', 'nym', 'mixnet', 'built in', 'installed', 'integration', 'third-party'],
+    keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'route', 'vpn', 'anonymous', 'network', 'apps', 'sites', 'websites', 'nym', 'mixnet', 'built in', 'installed', 'integration', 'third-party'],
     group: TUNNEL,
     below: (state) => heldLine(state) ?? installedTunnelNote(state),
     control: { type: 'choice', key: KIND, options: defaultTunnelChoices, intercept: askBeforeInstalled, locked: held(KIND) }
@@ -147,7 +147,7 @@ const rows: readonly Row[] = [
     id: 'route-proxy',
     label: 'SOCKS5 address',
     help: 'Your own SOCKS5 server, such as Tor\'s 127.0.0.1:9050. Each site kept offline signs in with a user name of its own, so a server that separates circuits by it keeps them apart. A site uses it when you choose Your proxy for it, or when it is the default tunnel.',
-    keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'onion', 'route', 'anonymous', 'network', 'apps', 'host', 'port', 'address'],
+    keywords: ['tunnel', 'proxy', 'socks', 'socks5', 'tor', 'route', 'anonymous', 'network', 'apps', 'host', 'port', 'address'],
     group: OWN,
     below: heldLine,
     control: { type: 'text', key: 'network.route.proxy', placeholder: '127.0.0.1:9050', problem: 'Enter an address as host:port, like 127.0.0.1:9050', locked: held('network.route.proxy') }

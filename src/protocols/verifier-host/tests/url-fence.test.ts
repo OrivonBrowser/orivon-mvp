@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { NAME_ROUTER } from '../../name-router.js'
 import { checkUrl, namesItsAddress } from '../url-fence.js'
 import type { FenceHost } from '../url-fence.js'
-import { routeDomains, routeNothing } from '../../tests/name-router.test-helpers.js'
+import { routeDomains, routeFound, routeNothing } from '../../tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -117,14 +117,34 @@ describe('checkUrl, a name for this computer', () => {
   })
 })
 
-describe('checkUrl, an onion name', () => {
-  it('is refused without resolving it, under either scheme, on the far end of the tunnel and where loopback is allowed', async () => {
-    const dns = { 'abc.onion': ['93.184.216.34'] }
-    for (const [url, policy, farEnd] of [['https://abc.onion/x', HTTPS, undefined], ['https://ABC.onion./x', HTTPS, undefined], ['http://abc.onion/x', HTTP, undefined], ['https://abc.onion/x', HTTPS, true as const], ['http://abc.onion/x', { ...HTTP, allowLoopback: true }, undefined]] as const) {
+describe('checkUrl, a name under a domain found for a proxy', () => {
+  beforeEach(() => { routeFound('tunnelled') })
+
+  it('is refused without resolving it, under either scheme, on the far end of the tunnel and where loopback is allowed, in words that name the domain and say where it opens', async () => {
+    const dns = { 'abc.tunnelled': ['93.184.216.34'] }
+    for (const [url, policy, farEnd] of [['https://abc.tunnelled/x', HTTPS, undefined], ['https://ABC.tunnelled./x', HTTPS, undefined], ['http://abc.tunnelled/x', HTTP, undefined], ['https://abc.tunnelled/x', HTTPS, true as const], ['http://abc.tunnelled/x', { ...HTTP, allowLoopback: true }, undefined], ['https://a.b.tunnelled../x', HTTPS, undefined], ['https://abc.tunnelled\u3002/x', HTTPS, undefined]] as const) {
       const h = host(dns, farEnd)
-      expect(await refusal(url, h, policy), url).toMatch(/is an onion address/)
+      const why = await refusal(url, h, policy)
+      expect(why, url).toMatch(/under \.tunnelled, a domain found for a proxy/)
+      expect(why, url).toMatch(/opens only through the proxy it was found for/)
       expect(h.asked, url).toEqual([])
     }
+  })
+
+  it('leaves a name under no found domain to the checks it always had, and an address alone', async () => {
+    expect(await checkUrl('https://site.example/x', host(), HTTPS)).toMatchObject({ ok: true })
+    expect(await checkUrl('https://93.184.216.34/x', host(), HTTPS)).toMatchObject({ ok: true })
+    expect(await checkUrl('https://abc.tunnelled.example/x', host({ 'abc.tunnelled.example': ['93.184.216.34'] }), HTTPS)).toMatchObject({ ok: true })
+  })
+
+  it('is refused with the found domain\'s own words while the domain is switched off, which puts it on the integration path', async () => {
+    NAME_ROUTER.setPaths({ integration: ['eth', 'tunnelled'], engine: [], other: 'engine', found: ['tunnelled'] })
+    expect(await refusal('https://abc.tunnelled/x', host(), HTTPS)).toMatch(/a domain found for a proxy/)
+  })
+
+  it('is no refusal at all while this process was told of no found domain', async () => {
+    routeNothing()
+    expect(await checkUrl('https://abc.tunnelled/x', host({ 'abc.tunnelled': ['93.184.216.34'] }), HTTPS)).toMatchObject({ ok: true })
   })
 })
 

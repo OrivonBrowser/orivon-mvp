@@ -23,6 +23,8 @@ import { blockedWords, isBlockedFile } from './blocked-lists.js'
 import { builtInExtensionIdOf } from './builtins/extensions.js'
 import { applyLoadOrder } from './builtins/loading.js'
 import { entryCommands } from './entry-commands.js'
+import { foundCommands } from './found-commands.js'
+import type { FoundRecord } from './found-commands.js'
 import type { DetailFacts } from './entry-detail.js'
 import type { ChangeRefusal, IntegrationsService } from './integrations-service.js'
 import type { RemoveRefusal, RemoveResult } from './remove-integration.js'
@@ -118,6 +120,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly scoreFilters?: BlockListFacts & { readonly set: (id: string, on: boolean) => boolean }
   /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
   readonly marks?: MarkFacts
+  /** The record of the domains found for a proxy or a tunnel integration, which Name resolution lists. Read at each ask: it exists once the browser is ready. Without it the page lists none. */
+  readonly found?: () => FoundRecord | undefined
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
@@ -128,6 +132,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
   const kept = keptCommands(service, deps)
+  const found = foundCommands(service, deps.found ?? (() => undefined))
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -205,7 +210,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)
           return {
-            ...(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters)),
+            ...found.withGroups(deps.scoreFilters === undefined ? marked : withBlockLists(marked, deps.scoreFilters), entries),
             ...(deps.scoreMix === undefined ? {} : { scoreMix: deps.scoreMix.get() }),
             ...(deps.agentSwitch === undefined ? {} : { agentsOn: deps.agentSwitch.get() }),
             ...(icons.size === 0 ? {} : { icons: Object.fromEntries(icons) }),
@@ -478,7 +483,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return await kept.handle(request)
+          return found.handle(request) ?? await kept.handle(request)
       }
     }
   }

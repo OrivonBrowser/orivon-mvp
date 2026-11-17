@@ -7,6 +7,7 @@ import { NAME_ROUTER } from '../../protocols/name-router.js'
 import { setNameRouterReader } from '../diagnostics/name-router-hook.js'
 import { noteProblem } from '../diagnostics/problem-hook.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
+import { foundDomains } from '../route/found-domains-subsystem.js'
 import { followNamesFrom } from './name-router-feed.js'
 import { nameRouterFeedDelayMs, noteNameRouterFed, startNameRouterProbe } from './name-router-test-seam.js'
 
@@ -15,7 +16,7 @@ function feed (ctx: SubsystemContext): void {
   setNameRouterReader(() => NAME_ROUTER.snapshot())
   try {
     if (ctx.integrations === undefined) throw new Error('the registry of integrations did not start')
-    followNamesFrom(ctx.integrations)
+    followNamesFrom(ctx.integrations, foundDomains())
   } catch (error) {
     console.error('[name-router] the registry of integrations could not be read, so the name router is closed:', error)
     NAME_ROUTER.failClosed()

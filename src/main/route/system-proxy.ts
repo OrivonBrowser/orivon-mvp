@@ -8,9 +8,10 @@
 // are (`NAME_ROUTER`), including a domain whose row was revoked; the question is refused before any session is asked. A dial to an
 // address the chain gave is asked about the address, which the script cannot resolve, and a name the chain released to the engine is
 // asked by `systemProxyForEngineName`, whose name is Chromium's own. An app's own call is asked about a placeholder address in place of
-// such a name, so that it cannot tell which top-level domains the person's integrations take from a name nobody has.
+// such a name, or of a name under a domain found for a proxy, so that it cannot tell which top-level domains the person's integrations take, or a proxy resolves, from a name nobody has.
 
 import { isIntegrationHost } from '../../protocols/integration-path-host.js'
+import { isFoundName } from './found-names.js'
 import { urlAboutAddress } from './front-addresses.js'
 
 type SystemProxyProbe = (url: string) => Promise<string>
@@ -26,6 +27,15 @@ export function setSystemProxyProbe (next: SystemProxyProbe | undefined): void {
 function namesIntegrationHost (url: string): boolean {
   try {
     return isIntegrationHost(new URL(url).hostname)
+  } catch {
+    return false
+  }
+}
+
+/** Whether `url` names a host under a found domain, switched on or off, in any spelling of the name. A URL that does not parse names none. */
+function namesFoundHost (url: string): boolean {
+  try {
+    return isFoundName(new URL(url).hostname)
   } catch {
     return false
   }
@@ -51,11 +61,12 @@ export async function systemProxyForEngineName (url: string): Promise<string> {
 const PLACEHOLDER_ADDRESS = '192.0.2.1'
 
 /**
- * The question T20 asks for a net call of an app. A name on the integration path is asked about `PLACEHOLDER_ADDRESS`, so the answer is the one a name
- * nobody has gets: an app holding every host would otherwise read the refusal of the first and the miss of the second, and learn which top-level domains the
- * person's integrations take. The name never reaches a script of the system, and the call itself ends as a name that does not resolve (`chromium-resolver.ts`).
- * A host-specific script may answer the placeholder otherwise than it would the name.
+ * The question T20 asks for a net call of an app, and for the loader's third-party reach. A name on the integration path, and a name under a found domain (which only its
+ * carrier looks up, and an app asked about here is on no route), is asked about `PLACEHOLDER_ADDRESS`, so the answer is the one a name nobody has gets: an app holding every host would otherwise read
+ * the refusal of the first and the miss of the second, and learn which top-level domains the person's integrations take or which a proxy was found to resolve. The name never
+ * reaches a script of the system, which could resolve it, and the call itself ends as a name that does not resolve (`chromium-resolver.ts`, `reach.ts`). A host-specific script may
+ * answer the placeholder otherwise than it would the name.
  */
 export async function systemProxyForApp (url: string): Promise<string> {
-  return await systemProxyFor(namesIntegrationHost(url) ? urlAboutAddress(url, PLACEHOLDER_ADDRESS) : url)
+  return await systemProxyFor(namesIntegrationHost(url) || namesFoundHost(url) ? urlAboutAddress(url, PLACEHOLDER_ADDRESS) : url)
 }

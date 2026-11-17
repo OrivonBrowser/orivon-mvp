@@ -152,11 +152,25 @@ export interface PathSets {
   readonly integration: readonly string[]
   readonly engine: readonly string[]
   readonly other: NamePath
+  /** The top-level domains found for a proxy, without dots, which a process that has no tab route never looks a name up under. Absent: none. */
+  readonly found?: readonly string[]
 }
 
 /** The path of `host` in `paths`, read exactly as `NameRouter.pathOf` reads it. */
 export function pathInSets (paths: PathSets, host: string): NamePath {
   return pathIn({ integration: new Set(paths.integration), engine: new Set(paths.engine), other: paths.other }, spell(host))
+}
+
+/** The top-level domain `host` is a name under, without its dot and spelled as the table reads it (any case, the full stops of other scripts, a trailing dot and an empty label read as the domain they hide); undefined for an address, a single label and anything that is no name. */
+export function topLevelDomainOf (host: string): string | undefined {
+  const spelling = spell(host)
+  return spelling.kind === 'name' ? spelling.labels[spelling.labels.length - 1] : undefined
+}
+
+/** The domain among `found` (without dots) that `host` is a name under, as a namespace (`.tunnelled`), read as the table reads a host; undefined when it is under none, an address and a single label included. */
+export function foundDomainIn (found: readonly string[], host: string): string | undefined {
+  const domain = topLevelDomainOf(host)
+  return domain !== undefined && found.includes(domain) ? `.${domain}` : undefined
 }
 
 /** A decision is held under the host and the route it was made on; a host's key holds no line break, so the two never run together. */
@@ -189,6 +203,8 @@ export class NameRouter {
   #revoked: ReadonlySet<string> = new Set()
   #rows: ReadonlyMap<string, readonly NameRow[]> = new Map()
   #sets: Sets = { integration: new Set([ADDRESS_SUFFIX]), engine: new Set(), other: 'engine' }
+  /** The domains a process that holds only the table's contents was told were found for a proxy (`setPaths`); a table computed from groups holds none: main reads the record itself. */
+  #found: readonly string[] = []
   #table: NameTable = 'waiting'
   readonly #tabled: Promise<void>
   #tableGiven: () => void = () => {}
@@ -250,6 +266,7 @@ export class NameRouter {
     }
     const revokedNow = [...revoked].filter((key) => !this.#revoked.has(key)).map((key) => key.slice(0, key.indexOf('\n')))
     this.#revoked = revoked
+    this.#found = []
     this.#given(table)
     this.#replace({ integration, engine, other }, rowsOf)
     if (revokedNow.length > 0) this.#forgetDecisionsOf(new Set(revokedNow))
@@ -270,9 +287,11 @@ export class NameRouter {
   /**
    * Replaces the table with the sets another process computed from its groups and sent (the verifier host, which holds no registry), read exactly as `setGroups`
    * leaves them: `orivon` is on the integration path whatever the sets say. A decision of a host whose path changed is forgotten; listeners hear of a change.
+   * The domains found for a proxy replace the ones held and tell no listener: a name under one is no path of its own.
    */
   setPaths (paths: PathSets): void {
     this.#given('fed')
+    this.#found = Object.freeze([...paths.found ?? []])
     this.#replace({ integration: new Set([...paths.integration, ADDRESS_SUFFIX]), engine: new Set(paths.engine), other: paths.other }, new Map())
   }
 
@@ -304,6 +323,11 @@ export class NameRouter {
   /** The domains an explicit group put on the engine path. */
   engineDomains (): readonly string[] {
     return [...this.#sets.engine].sort()
+  }
+
+  /** The domain found for a proxy that `host` is a name under, as a namespace (`.tunnelled`), when the process was told of it with its paths; undefined otherwise. */
+  foundDomainOf (host: string): string | undefined {
+    return foundDomainIn(this.#found, host)
   }
 
   /** The path of every name no group names: the engine when no group of `*` exists. */

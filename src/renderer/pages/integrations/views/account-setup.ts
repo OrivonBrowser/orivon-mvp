@@ -9,6 +9,8 @@ import { command } from './command.js'
 
 /** What main last said of each Account, and the snapshot it was last asked against: a new snapshot asks again and the last answer stays drawn meanwhile. */
 const known = new Map<string, { readonly snapshot: Snapshot, readonly accounts: number | null }>()
+/** The context the buttons were last drawn with, which `askSetupsAgain` asks through. */
+let drawnWith: PageContext | null = null
 
 function ask (id: string, ctx: PageContext): void {
   const asked = ctx.snapshot
@@ -24,6 +26,7 @@ function ask (id: string, ctx: PageContext): void {
 /** The button for an installed Account's row, or null: a built-in, an Account main offers no setup, or one main has not yet answered for. */
 export function setupButton (row: IntegrationRow, ctx: PageContext, place: string = rowKey(row)): HTMLElement | null {
   if (row.type !== 'account' || row.builtIn) return null
+  drawnWith = ctx
   const held = known.get(row.id)
   if (held?.snapshot !== ctx.snapshot) ask(row.id, ctx)
   if (held?.accounts === null || held === undefined) return null
@@ -32,4 +35,15 @@ export function setupButton (row: IntegrationRow, ctx: PageContext, place: strin
   button.setAttribute('aria-label', `${words}: ${row.name}`)
   button.dataset['focus'] = `${place}:setup`
   return button
+}
+
+/**
+ * Asks main again for each Account a button was drawn for, as a new snapshot does. A change that gives rows only new marks keeps the
+ * buttons where they stand, and the count can have changed with it (accounts added in the Account's own page); the page is drawn
+ * again only when an answer differs.
+ */
+export function askSetupsAgain (): void {
+  const ctx = drawnWith
+  if (ctx === null) return
+  for (const id of known.keys()) ask(id, ctx)
 }

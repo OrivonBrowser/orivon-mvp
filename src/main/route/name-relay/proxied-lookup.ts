@@ -5,9 +5,10 @@
 
 import { isIP } from 'node:net'
 import type { Session } from 'electron'
-import { isOnionHost } from '../../../broker/route/onion.js'
 import { isIntegrationHost } from '../../../protocols/integration-path-host.js'
 import type { SecureDnsValue } from '../../privacy/secure-dns.js'
+import { isFoundName } from '../found-names.js'
+import type { IsFoundName } from '../found-names.js'
 import { markOwnProxy } from '../own-proxy.js'
 import { dohQuery, readDohAnswer } from './doh-message.js'
 import type { AddressFamily } from './doh-message.js'
@@ -72,6 +73,8 @@ export interface ProxiedLookupOptions {
   readonly queryTimeoutMs?: number
   /** The server to ask instead of the provider's, for a test build. */
   readonly dohUrl?: () => string | undefined
+  /** Whether a name is under a domain found for a proxy or a tunnel integration, which only its carrier looks up: the browser's record unless given. */
+  readonly found?: IsFoundName
 }
 
 export type DohProvider = 'quad9' | 'cloudflare'
@@ -132,6 +135,7 @@ interface Slot {
 type Settled = { readonly value: CachedResult } | { readonly error: unknown }
 
 export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLookup {
+  const found = options.found ?? isFoundName
   const cache = options.cache ?? createNameCache()
   const timeoutMs = options.queryTimeoutMs ?? QUERY_TIMEOUT_MS
   const dohUrl = options.dohUrl ?? dohUrlOverride
@@ -285,8 +289,8 @@ export function createProxiedLookup (options: ProxiedLookupOptions): ProxiedLook
   return {
     async lookup (host, via, about) {
       const name = normalise(host)
-      // A name on the integration path or an onion name reaches nothing: not a lookup, not the proxy, not a DNS provider. A name the chain handed to the engine is looked up like any other.
-      if (name === '' || (isIntegrationHost(name) && about?.engine !== true) || isOnionHost(name)) throw new LookupRefusal('refused')
+      // A name on the integration path or one under a found domain reaches nothing: not a lookup, not the proxy, not a DNS provider. A name the chain handed to the engine is looked up like any other.
+      if (name === '' || (isIntegrationHost(name) && about?.engine !== true) || found(name)) throw new LookupRefusal('refused')
       if (isIP(name) !== 0) return { addresses: [name] }
       const slot = await slotFor(via)
       const own = await ownMappings(slot.session, name)

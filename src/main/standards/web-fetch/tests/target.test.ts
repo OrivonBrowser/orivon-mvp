@@ -67,10 +67,13 @@ describe('an address as written', () => {
     expect(parseTarget('https://[::ffff:8.8.8.8]/').ok).toBe(true)
   })
 
-  it('refuses the names the verifier serves from this computer, and onion names', () => {
+  it('refuses the names the verifier serves from this computer, and a name under a found domain', () => {
+    const found = (host: string): boolean => host.endsWith('.tunnelled')
     expect(refusal('https://vitalik.eth/')).toBe('not-public')
     expect(refusal('https://abc.ipfs.orivon/')).toBe('not-public')
-    expect(refusal('https://expyuzz4wqqyqhjn.onion/')).toBe('not-public')
+    const parsed = parseTarget('https://expyuzz4wqqyqhjn.tunnelled/', ['443'], undefined, found)
+    expect(parsed).toEqual({ ok: false, refusal: 'not-public' })
+    expect(parseTarget('https://expyuzz4wqqyqhjn.tunnelled.example/', ['443'], undefined, found).ok).toBe(true)
   })
 
   it('refuses a name of a top-level domain a resolver put on the integration path while the browser runs, and takes it again on the engine path', () => {

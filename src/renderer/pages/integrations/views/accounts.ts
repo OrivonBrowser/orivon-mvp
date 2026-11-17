@@ -6,7 +6,7 @@ import { serviceIcon } from '../../shared/service-icon.js'
 import { rowKey } from '../model.js'
 import type { IntegrationRow, PageContext, TypeView } from '../types.js'
 import { MANAGE_WORDS, BUILT_IN_ACCOUNT, NOT_AVAILABLE_HOW, NOT_AVAILABLE_WORDS, accountUnavailable, rowWords, walletPlace } from '../wallet-words.js'
-import { setupButton } from './account-setup.js'
+import { askSetupsAgain, setupButton } from './account-setup.js'
 import { switchCell } from './row.js'
 import { typeList } from './type-list.js'
 
@@ -33,9 +33,19 @@ export function unavailableAccount (ctx: PageContext): HTMLElement | null {
     h('p', { className: 'muted unavailable-how', textContent: NOT_AVAILABLE_HOW }))
 }
 
-export const accountsView: TypeView = typeList({
+const list = typeList({
   words: rowWords,
   control: (row, _group, ctx, place) => [manageButton(row, ctx, place), setupButton(row, ctx, place), switchCell(row, ctx, place)],
   controlWidth: 176,
   lead: unavailableAccount
 })
+
+/** The list, whose setup buttons ask main again when a change keeps the rows where they stand: the count they follow is not in the registry. */
+export const accountsView: TypeView = {
+  ...list,
+  remark: (snapshot, info) => {
+    if (list.remark?.(snapshot, info) !== true) return false
+    askSetupsAgain()
+    return true
+  }
+}

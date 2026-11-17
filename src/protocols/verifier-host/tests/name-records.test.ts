@@ -80,7 +80,7 @@ describe('the records of a name, written as addresses', () => {
 
   it('leaves out what this build cannot read and what is only a link, and answers no default for such a contenthash', () => {
     const answer = answerOfRecords(fixtureRecords([
-      ['contenthash', { kind: 'unsupported', protocol: 'onion' }],
+      ['contenthash', { kind: 'unsupported', protocol: 'skynet' }],
       ['link', { kind: 'link', url: 'https://example.com/about' }],
       ['bzz', { kind: 'unsupported', protocol: 'swarm (encrypted)' }],
       ['https', { kind: 'url', scheme: 'https', url: 'https://example.com/site' }]
@@ -94,7 +94,7 @@ describe('the records of a name, written as addresses', () => {
     expect(answerOfRecords(fixtureRecords(many)).records).toHaveLength(MAX_NAME_RECORDS)
     const long = `https://example.com/${'a'.repeat(2100)}`
     expect(answerOfRecords(fixtureRecords([['https', { kind: 'url', scheme: 'https', url: long }]])).records).toEqual([])
-    expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'unsupported', protocol: 'onion' }]])).provenance).toEqual({ by: 'fixture', proven: false })
+    expect(answerOfRecords(fixtureRecords([['contenthash', { kind: 'unsupported', protocol: 'skynet' }]])).provenance).toEqual({ by: 'fixture', proven: false })
   })
 
   it('says a fixture answer is unproven, and a node\'s answer is proven only as far as the node proves', () => {

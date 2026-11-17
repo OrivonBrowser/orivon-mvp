@@ -2,9 +2,11 @@
 // one channel a shown page's preload asks on: which script its app set.
 
 import { ipcMain } from 'electron'
-import type { WebContents } from 'electron'
+import type { Session, WebContents } from 'electron'
 import type { Broker } from '../../broker/broker-contracts.js'
 import { EMBED_SCRIPT_CHANNEL } from '../channels.js'
+import { createFoundDomainJudge } from '../route/found-domain-fence.js'
+import { foundDomainReading } from '../route/found-domain-reading.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
 import { installEmbedHost } from './embed-host.js'
 import type { EmbedHost } from './embed-host.js'
@@ -37,8 +39,11 @@ export const embedSubsystem: Subsystem = {
   afterReady: (ctx: SubsystemContext) => {
     if (ctx.broker === undefined) throw new Error('embed subsystem requires ctx.broker -- check its position in subsystems.ts')
     const broker = ctx.broker
+    const routes = ctx.routes
     // Read per request: a shown page's name is resolved here, unless the app is routed and its proxy resolves it.
-    const host = installEmbedHost(broker, undefined, (appOrigin) => ctx.routes?.hub.isRouted(appOrigin) === true)
+    // A name under a found domain is cancelled here unless the embed session goes through that domain's carrier, as the fence of every other session judges it; without the routes the host refuses every such name.
+    const foundNameFence = routes === undefined ? undefined : createFoundDomainJudge<Session>(foundDomainReading(routes)).refuses
+    const host = installEmbedHost(broker, undefined, (appOrigin) => ctx.routes?.hub.isRouted(appOrigin) === true, foundNameFence)
     ipcMain.on(EMBED_SCRIPT_CHANNEL, (event) => {
       event.returnValue = embedScriptReply(host, broker, event.sender as WebContents)
     })

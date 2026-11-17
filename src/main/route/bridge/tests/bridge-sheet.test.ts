@@ -5,6 +5,8 @@ import { afterEach, describe, expect, it } from 'vitest'
 import { REFUSAL_WORDS } from '../../name-relay/relay-failures.js'
 import type { RefusalWord } from '../../name-relay/relay-failures.js'
 import type { NameRefusalWord } from '../../name-refusals.js'
+import { SITE_REFUSAL_WORDS, siteRefusalSentence } from '../../site-refusals.js'
+import type { SiteRefusalWord } from '../../site-refusals.js'
 import { BRIDGE_SIGN_IN } from '../bridge-opener.js'
 import { bridgeSentence, bridgeSheetWordFor, bridgeTitle, isBridgeSheetWord, setBridgeSheetSource } from '../bridge-sheet.js'
 
@@ -13,7 +15,7 @@ afterEach(() => { setBridgeSheetSource(undefined) })
 const SESSION = {}
 const OTHER = {}
 
-function asked (noted: ReadonlyMap<string, RefusalWord | NameRefusalWord> = new Map()): string[] {
+function asked (noted: ReadonlyMap<string, RefusalWord | NameRefusalWord | SiteRefusalWord> = new Map()): string[] {
   const seen: string[] = []
   setBridgeSheetSource({
     reasonFor: (host, port) => { seen.push(`${host}:${String(port)}`); return noted.get(`${host}:${String(port)}`) },
@@ -56,6 +58,14 @@ describe('why a session on the bridge failed to load a page', () => {
     expect(bridgeSheetWordFor(OTHER, 'https://other.example/', -111)).toBeUndefined()
     expect(bridgeSheetWordFor(OTHER, 'https://name.eth./', -111)).toBe('spelling')
   })
+
+  it('is, for a session that is on no front, the word for a site the proxy of its tunnel could not connect to', () => {
+    asked(new Map<string, RefusalWord | NameRefusalWord | SiteRefusalWord>([['closed.example:443', 'site-refused'], ['far.example:8443', 'site-unreachable']]))
+    expect(bridgeSheetWordFor(OTHER, 'https://closed.example/', -111)).toBe('site-refused')
+    expect(bridgeSheetWordFor(OTHER, 'https://far.example:8443/', -130)).toBe('site-unreachable')
+    expect(bridgeSheetWordFor(OTHER, 'https://far.example/', -111), 'the port the proxy was asked for').toBeUndefined()
+    expect(bridgeSheetWordFor(OTHER, 'https://closed.example/', -105), 'a failure that is not a tunnel\'s').toBeUndefined()
+  })
 })
 
 describe('what the sheet says', () => {
@@ -76,8 +86,15 @@ describe('what the sheet says', () => {
     expect(bridgeTitle('unreachable')).toBe('This site can\'t be reached')
   })
 
+  it('titles a site the proxy could not connect to as a site that cannot be reached, with the words of the site\'s refusal', () => {
+    for (const word of SITE_REFUSAL_WORDS) {
+      expect(bridgeTitle(word), word).toBe('This site can\'t be reached')
+      expect(bridgeSentence(word), word).toBe(siteRefusalSentence(word))
+    }
+  })
+
   it('knows its own words and no others', () => {
-    for (const word of WORDS) expect(isBridgeSheetWord(word), word).toBe(true)
+    for (const word of [...WORDS, ...SITE_REFUSAL_WORDS]) expect(isBridgeSheetWord(word), word).toBe(true)
     for (const word of ['', 'tunnel', 3, null, undefined]) expect(isBridgeSheetWord(word), String(word)).toBe(false)
   })
 })

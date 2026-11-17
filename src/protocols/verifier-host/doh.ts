@@ -11,6 +11,7 @@ import { canonicalAddress, isPublicUnicast } from '../../broker/policy/address.j
 import type { WebFetch } from './egress.js'
 import { DIRECT_ROUTE } from '../route-pace.js'
 import type { RoutePace } from '../route-pace.js'
+import { foundDomainOfHost, foundNameWords } from './found-names.js'
 
 const TXT = 16
 
@@ -26,11 +27,20 @@ export function txtStrings (data: string): string[] {
   return strings
 }
 
+/** Throws for a name under a domain found for a proxy, before any resolver is asked: the host has no tab route, and the query would name it to a resolver that is not to learn it. */
+function refuseFoundName (name: string): void {
+  const found = foundDomainOfHost(name)
+  if (found !== undefined) throw new Error(foundNameWords(name, found))
+}
+
+/** TXT records over DNS-over-HTTPS. It refuses, with no query, a name under a domain found for a proxy, and says so in `refuses` for the readers that can answer in their own words. */
 export function dohTxtResolver (endpoints: readonly string[], fetch: WebFetch, route: RoutePace = DIRECT_ROUTE, timeoutMs = 10_000): ResolveTxt {
-  return async (name, signal) => {
+  const resolve = async (name: string, signal: AbortSignal): Promise<string[][]> => {
+    refuseFoundName(name)
     const answers = await dohQuery(endpoints, fetch, name, 'TXT', signal, route.firstWait(timeoutMs))
     return answers.filter((a) => a.type === TXT && typeof a.data === 'string').map((a) => txtStrings(a.data as string))
   }
+  return Object.assign(resolve, { refuses: (domain: string): boolean => foundDomainOfHost(domain) !== undefined })
 }
 
 /**
@@ -45,6 +55,7 @@ export function dohTxtResolver (endpoints: readonly string[], fetch: WebFetch, r
  */
 export function dohAddressResolver (endpoints: readonly string[], fetch: WebFetch, timeoutMs = 5_000): (host: string, signal: AbortSignal) => Promise<string[]> {
   return async (host, signal) => {
+    refuseFoundName(host)
     const addresses: string[] = []
     for (const { address } of (await dohHostAddresses(endpoints, fetch, host, signal, timeoutMs)).addresses) {
       if (!isPublicUnicast(address)) continue

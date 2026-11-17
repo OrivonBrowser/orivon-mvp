@@ -45,7 +45,7 @@ async function status (running: Pick<RunningHost, 'port' | 'routePorts'>, host: 
 
 const NOT_SERVED = 421
 
-const pathsOf = (...integration: string[]): Pick<HostConfig, 'namePaths'> => ({ namePaths: { integration, engine: [], other: 'engine' } })
+const pathsOf = (...integration: string[]): Pick<HostConfig, 'namePaths'> => ({ namePaths: { integration, engine: [], other: 'engine', found: [] } })
 
 describe('the domains on the integration path an installed resolver brought', () => {
   it('are served by the direct registry and by each tunnel set alike, as names nothing resolves yet', async () => {
@@ -66,7 +66,7 @@ describe('the domains on the integration path an installed resolver brought', ()
 
   it('are none when the list is not what main sends, whatever else it names', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const host = await startHost(config(pathsOf('fixturens', 'a,b', '.onion')), deps())
+    const host = await startHost(config(pathsOf('fixturens', 'a,b', '.tunnelled')), deps())
     running.push(host)
     expect(await status(host, 'site.fixturens')).toBe(NOT_SERVED)
   })

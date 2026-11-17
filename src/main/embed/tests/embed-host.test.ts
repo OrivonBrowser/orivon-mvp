@@ -1,8 +1,12 @@
 import { EventEmitter } from 'node:events'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { Session } from 'electron'
 import { forgetSystemSettings, systemSettingsAre } from '../../route/tests/mirror-status.test-helpers.js'
 import type { Broker } from '../../../broker/broker-contracts.js'
+import type { FoundNameFence } from '../embed-host.js'
 import { webRequestOwnerFor } from '../../sessions/web-request-owner.js'
 
 beforeEach(() => { systemSettingsAre() })
@@ -56,6 +60,7 @@ const { installEmbedHost } = await import('../embed-host.js')
 const { installRelayCallers } = await import('../../route/name-relay/pinned-endpoint.js')
 const { NAME_ROUTER } = await import('../../../protocols/name-router.js')
 const { setNameFrontAnswer } = await import('../../route/verifier-name-guard.js')
+const { foundDomainsSubsystem } = await import('../../route/found-domains-subsystem.js')
 const { EMBED_EVENT_CHANNEL } = await import('../../channels.js')
 const { embedPartitionFor } = await import('../embed-guard.js')
 const { NOTICES_PER_SECOND } = await import('../embed-events.js')
@@ -230,10 +235,10 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
     sessionsByPartition.clear()
   })
 
-  function attachAndGetSession (appOrigin: string, routed = false): FakeSession {
+  function attachAndGetSession (appOrigin: string, routed = false, patterns: readonly string[] = ['*'], foundNameFence?: FoundNameFence): FakeSession {
     const attach = vi.fn((_origin: string, _destroy: () => void) => ({ release: vi.fn() }))
-    const broker = fakeBroker(new Set([appOrigin]), attach)
-    installEmbedHost(broker, '/preload/embed.js', () => routed)
+    const broker = fakeBroker(new Set([appOrigin]), attach, patterns)
+    installEmbedHost(broker, '/preload/embed.js', () => routed, foundNameFence)
     const embedder = fakeEmbedder(`${appOrigin}/tab`)
     fakeApp.emit('web-contents-created', {}, embedder)
     embedder.emit('will-attach-webview', { preventDefault: vi.fn() }, {}, {})
@@ -367,6 +372,77 @@ describe('configureEmbedSession -- onBeforeRequest resolves through the guest se
       }
       expect(lookup).not.toHaveBeenCalled()
       expect(session.resolveHost).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('a name under a found domain', () => {
+    const EXACT = ['https://shop.tunnelled']
+    const FOUND = { domain: '.tunnelled', carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1, state: 'on' }
+
+    beforeEach(async () => {
+      const dir = mkdtempSync(join(tmpdir(), 'embed-found-'))
+      writeFileSync(join(dir, 'found-domains.json'), JSON.stringify({ version: 1, found: [FOUND] }))
+      await foundDomainsSubsystem.afterReady?.({ app: { getPath: () => dir }, privateSession: false, integrations: undefined } as never)
+    })
+    afterEach(async () => { installRelayCallers(undefined); await foundDomainsSubsystem.beforeQuit?.() })
+
+    async function request (session: FakeSession, url: string, resourceType = 'mainFrame'): Promise<ReturnType<typeof vi.fn>> {
+      const onBeforeRequest = session.webRequest.onBeforeRequest.mock.calls[0]?.[0] as
+        (details: { url: string, resourceType: string, webContentsId: number }, callback: (r: { cancel: boolean }) => void) => void
+      const callback = vi.fn()
+      onBeforeRequest({ url, resourceType, webContentsId: 7 }, callback)
+      await new Promise((resolve) => { setImmediate(resolve) })
+      return callback
+    }
+
+    it('is cancelled in a host handed no fence, for a grant of the exact origin and for every subresource, and nothing is looked up', async () => {
+      const lookup = vi.fn(async () => ['93.184.216.34'])
+      installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
+      const session = attachAndGetSession(ORIGIN_A, false, EXACT)
+      session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] }))
+      expect(await request(session, 'https://shop.tunnelled/')).toHaveBeenCalledWith({ cancel: true })
+      expect(await request(session, 'https://shop.tunnelled/a.js', 'script')).toHaveBeenCalledWith({ cancel: true })
+      expect(lookup).not.toHaveBeenCalled()
+      expect(session.resolveHost).not.toHaveBeenCalled()
+    })
+
+    it('is asked of the fence with the embed session and the request, before the grant is read, and is cancelled when the fence says so', async () => {
+      const fence = vi.fn(async () => true)
+      const session = attachAndGetSession(ORIGIN_A, false, EXACT, fence)
+      expect(await request(session, 'https://shop.tunnelled/')).toHaveBeenCalledWith({ cancel: true })
+      expect(fence).toHaveBeenCalledExactlyOnceWith(session, expect.objectContaining({ url: 'https://shop.tunnelled/', resourceType: 'mainFrame', webContentsId: 7 }))
+    })
+
+    it('goes on to the grant when the fence passes it, which a session through the carrier is', async () => {
+      const fence = vi.fn(() => false)
+      const session = attachAndGetSession(ORIGIN_A, true, EXACT, fence)
+      expect(await request(session, 'https://shop.tunnelled/')).toHaveBeenCalledWith({ cancel: false })
+      expect(fence).toHaveBeenCalledOnce()
+    })
+
+    it('is cancelled by a name outside the exact origin granted even when the fence passes it', async () => {
+      const session = attachAndGetSession(ORIGIN_A, true, EXACT, () => false)
+      expect(await request(session, 'https://other.tunnelled/')).toHaveBeenCalledWith({ cancel: true })
+    })
+
+    it('is never looked up to check a "*" grant, in a session the fence passes, or by the relay', async () => {
+      const lookup = vi.fn(async () => ['93.184.216.34'])
+      installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
+      const session = attachAndGetSession(ORIGIN_A, false, ['*'], () => false)
+      session.resolveHost.mockImplementation(async () => ({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] }))
+      expect(await request(session, 'https://shop.tunnelled/')).toHaveBeenCalledWith({ cancel: true })
+      expect(lookup).not.toHaveBeenCalled()
+      expect(session.resolveHost).not.toHaveBeenCalled()
+    })
+
+    it('is cancelled when the fence cannot tell', async () => {
+      const session = attachAndGetSession(ORIGIN_A, true, EXACT, async () => { throw new Error('the session\'s proxy was still being set') })
+      expect(await request(session, 'https://shop.tunnelled/')).toHaveBeenCalledWith({ cancel: true })
+    })
+
+    it('leaves a name under no found domain to the grant', async () => {
+      const session = attachAndGetSession(ORIGIN_A, false, ['https://good.example'])
+      expect(await request(session, 'https://good.example/')).toHaveBeenCalledWith({ cancel: false })
     })
   })
 
