@@ -3,7 +3,8 @@
 // proxy unresolved, and `.tunnelled` is recorded for the proxy: it is a group of the name router's table on the engine path and the file the profile keeps lists it.
 // Discovery only watches, so what is found is what a site answered:
 //   - a name under a domain the root zone holds loads and records nothing, and so does a picture or a frame under a domain no DNS holds (only the page itself counts);
-//   - a name the proxy did not know is answered by Orivon's own page ("the tunnel did not carry this page"), which is an HTTP answer too and records nothing;
+//   - a name the proxy did not know is answered by Orivon's own page, which says the tunnel could not reach the site and names no tunnel failure; it is an HTTP answer too and
+//     records nothing;
 //   - once found, the domain opens through the proxy and by no other route: with the whole browser taken off the proxy the same address is refused before anything looks it up;
 //   - a tab on no proxy opens the same kind of name, fails on the computer's DNS as any name does, asks the proxy nothing and records nothing, and so does a name the
 //     computer's DNS does answer (the launch maps it, as a resolver would): only a tab that goes through the proxy finds a domain for it.
@@ -34,9 +35,10 @@ const ROOT_ZONE = 'page.example.com'
 /** Names a page asks for as a picture and a frame, under domains no DNS holds. */
 const PICTURE = 'picture.tunnelledpicture'
 const FRAME = 'frame.tunnelledframe'
-/** A name the proxy was not told, so it refuses it. */
+/** A name the proxy was not told, so it answers "host unreachable" to it. */
 const UNKNOWN = 'other.tunnelled2'
-const NOT_CARRIED_TITLE = 'The tunnel did not carry this page'
+const SITE_UNREACHABLE_TITLE = 'This site can\'t be reached'
+const SITE_UNREACHABLE = 'The tunnel could not reach this site. It may be down, or the address may have a typing mistake.'
 /** A name under a domain no DNS holds that the launch's resolver rules do answer, standing for a computer whose DNS knows it. */
 const BY_DNS = 'answered.tunnelleddns'
 
@@ -103,9 +105,12 @@ describe('with the whole browser on the person\'s own SOCKS5 proxy', () => {
     expect(await found(), 'only the page itself is a name a tab opened').toEqual([])
   }, 4 * QA_TEST_TIMEOUT_MS)
 
-  it('records nothing for the answer Orivon gives when the proxy did not know the name', async () => {
+  it('records nothing for the answer Orivon gives when the proxy did not know the name, which names the site and not the tunnel', async () => {
     await clickAddressBarRetrying(chrome, `http://${UNKNOWN}/`)
-    expect((await waitForTab(chrome, { address: `http://${UNKNOWN}/`, title: NOT_CARRIED_TITLE }, 60_000)).ok, 'the tab shows the page Orivon answered with').toBe(true)
+    expect((await waitForTab(chrome, { address: `http://${UNKNOWN}/`, title: SITE_UNREACHABLE_TITLE }, 60_000)).ok, 'the tab shows the page Orivon answered with').toBe(true)
+    const shown = app.windows().find((window) => window.url() === `http://${UNKNOWN}/` && !window.isClosed())
+    expect(await shown?.locator('body').innerText(), 'the proxy answered "host unreachable", so the page says the tunnel could not reach the site').toContain(SITE_UNREACHABLE)
+    expect(await shown?.locator('body').innerText()).not.toContain('did not carry')
     expect(socks.requests.some((request) => request.destination === UNKNOWN), 'the proxy was asked, and refused').toBe(true)
     expect(await found(), 'an answer that says nothing of the name finds nothing').toEqual([])
   }, 4 * QA_TEST_TIMEOUT_MS)
