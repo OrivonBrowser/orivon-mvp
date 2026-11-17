@@ -6,6 +6,8 @@
 //
 // The page is a loopback origin made an app by the developer-only registration, so the e2e build is required:
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-app-installed-list.test.ts
+import { existsSync, readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { INTEGRATION_TYPES } from '../../src/contracts/index.js'
@@ -17,9 +19,9 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { visit } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { findChrome } from '../support/smoke-helpers.mjs'
-import { launchPhase, pinOf, startRig } from '../web3/app-update-support.js'
+import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { outcome, startInstall } from './install-seam-support.js'
+import { bundleDirectory, outcome, startInstall } from './install-seam-support.js'
 import { ORIGIN_A, SITE_A } from './protocol-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEOUT_MS * 20 + APP_CLOSE_RACE_MS * 2 + 240_000
@@ -62,6 +64,12 @@ async function requestAndAnswer (app: ElectronApplication, server: AppServer, vi
   const question = await readQuestion(await waitQuestion(app))
   await answerQuestion(app, label)
   return { granted: await asking, asked: JSON.stringify(question) }
+}
+
+/** The pin the integrations' own store holds for the offering site: what the installed list reads its version, hash and source from. */
+function bundlePinOf (app: ElectronApplication, origin: string): { content?: { cid: string, via: string, record?: string }, version: string } | undefined {
+  const file = join(bundleDirectory(profileOf(app), origin), 'pin.json')
+  return existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) as { content?: { cid: string, via: string, record?: string }, version: string } : undefined
 }
 
 const typeOrder = (type: string): number => (INTEGRATION_TYPES as readonly string[]).indexOf(type)
@@ -107,7 +115,7 @@ it('[app:installed-list-needs-the-grant] [app:installed-list-names-what-is-insta
       check(`[app:installed-list-names-what-is-installed] a granted page reads the list (${answer.ok ? `${String(list.length)} packages` : String(answer.code)})`, answer.ok && list.length > 0)
 
       const shelf = list.find((entry) => entry.package === PACKAGE_NAME)
-      const pin = pinOf(running, ORIGIN_A)
+      const pin = bundlePinOf(running, ORIGIN_A)
       const expectedSource = pin?.content === undefined ? ORIGIN_A : `${pin.content.via === 'swarm' || pin.content.record === 'bzz' ? 'bzz' : 'ipfs'}://${pin.content.cid}`
       check(`[app:installed-list-names-what-is-installed] the added site is one package, named by its manifest and counted by its members (${JSON.stringify(shelf)})`,
         shelf !== undefined && shelf.name === 'Shelf' && !shelf.builtIn && shelf.members === 2 && shelf.version === '1.0.0')

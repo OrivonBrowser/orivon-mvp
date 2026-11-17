@@ -80,6 +80,7 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
   await system.writeConsent(ACCEPTED)
   const first = await startAppServer()
   const second = await startAppServer()
+  const refused = await startAppServer()
   const manifest = appManifest('client-id', { secrets: {}, install: { id: true } })
   const grants = [{ capability: 'secrets', patterns: [] }, { capability: 'install.id', patterns: [] }] as const
   const running: { app?: ElectronApplication, profile?: string } = {}
@@ -94,15 +95,17 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
       check(`the statistics server hears the install id the id is made under (${String(installId)})`, installId !== undefined && /^[0-9a-f]{32}$/.test(installId))
       if (installId === undefined) return
 
-      // Declared, but never granted: refused whatever the statistics say.
+      // Declared, but never granted: refused whatever the statistics say, also after the person answered Deny.
+      await grantApp(shell.app, refused.origin, manifest, [{ capability: 'secrets', patterns: [] }])
+      const refusedView = await visit(shell.app, shell.chrome, `${refused.origin}/`)
+      const deny = await requestAndAnswer(shell.app, refused, refusedView, 'Deny')
+      check(`[app:client-id-needs-the-grant] the question says what the site gets, in the row's words, and that it needs usage statistics (${deny.asked})`, deny.asked.includes(ROW_WORDS) && deny.asked.includes('usage statistics'))
+      const afterDeny = await pageCall(refused, refusedView, idOrCode)
+      check(`[app:client-id-needs-the-grant] and it stays refused after a Deny (${JSON.stringify(afterDeny)})`, !deny.granted && !afterDeny.ok && afterDeny.code === 'denied')
       await grantApp(shell.app, first.origin, manifest, [{ capability: 'secrets', patterns: [] }])
       const view = await visit(shell.app, shell.chrome, `${first.origin}/`)
       const before = await pageCall(first, view, idOrCode)
       check(`[app:client-id-needs-the-grant] a page that declared install.id but was not granted it is refused: denied (${JSON.stringify(before)})`, !before.ok && before.code === 'denied')
-      const deny = await requestAndAnswer(shell.app, first, view, 'Deny')
-      check(`[app:client-id-needs-the-grant] the question says what the site gets, in the row's words, and that it needs usage statistics (${deny.asked})`, deny.asked.includes(ROW_WORDS) && deny.asked.includes('usage statistics'))
-      const afterDeny = await pageCall(first, view, idOrCode)
-      check(`[app:client-id-needs-the-grant] and it stays refused after a Deny (${JSON.stringify(afterDeny)})`, !deny.granted && !afterDeny.ok && afterDeny.code === 'denied')
 
       // Granted by answering the question the way a person does.
       const allow = await requestAndAnswer(shell.app, first, view, 'Allow')
@@ -170,6 +173,7 @@ it('[app:client-id-needs-the-grant] [app:client-id-is-this-browsers-id-for-this-
     if (running.app !== undefined) await closeElectronApp(running.app)
     await first.close()
     await second.close()
+    await refused.close()
     await ingest.close()
     await folder.remove()
   }
