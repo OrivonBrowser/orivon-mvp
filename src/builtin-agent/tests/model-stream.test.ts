@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AssistantMessage, AssistantMessageEvent, Message, TranscriptContext } from '@earendil-works/pi-ai'
 import { INSTRUCTIONS } from '../answer.js'
-import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS } from '../bounds.js'
+import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS } from '../bounds.js'
 import { MAX_CALLS_PER_STEP } from '../budget.js'
 import { AGENT_MODEL, respondStreamFn } from '../model-stream.js'
 import { openModel, settled } from './fake-model.js'
@@ -43,6 +43,83 @@ describe('the pictures of a result in the request of a step', () => {
   })
 })
 
+describe('the reasoning of a step', () => {
+  it('becomes thinking content as it is given, one block for each run, between the words and the calls it came between', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: 'Let me ' })
+    model.push({ type: 'reasoning', text: 'look.' })
+    model.push({ type: 'text', text: 'Hel' })
+    model.push({ type: 'text', text: 'lo' })
+    model.push({ type: 'reasoning', text: 'Now a call.' })
+    model.push({ type: 'toolCall', id: 'call-1', name: 'read_page', arguments: '{}' })
+    model.finish({ stopReason: 'tool', usage: { inputTokens: 40, outputTokens: 6 } })
+    const message = await final
+    expect(kinds(events)).toEqual([
+      'start', 'thinking_start', 'thinking_delta', 'thinking_delta', 'thinking_end', 'text_start', 'text_delta', 'text_delta', 'text_end',
+      'thinking_start', 'thinking_delta', 'thinking_end', 'toolcall_start', 'toolcall_delta', 'toolcall_end', 'done'
+    ])
+    expect(message.content).toEqual([
+      { type: 'thinking', thinking: 'Let me look.' }, { type: 'text', text: 'Hello' }, { type: 'thinking', thinking: 'Now a call.' }, { type: 'toolCall', id: 'call-1', name: 'read_page', arguments: {} }
+    ])
+    expect(events.filter((event) => event.type === 'thinking_delta').map((event) => event.type === 'thinking_delta' ? event.delta : '')).toEqual(['Let me ', 'look.', 'Now a call.'])
+    expect(events.find((event) => event.type === 'thinking_end')).toMatchObject({ contentIndex: 0, content: 'Let me look.' })
+  })
+
+  it('is closed before a call that follows it, and when the step ends on it', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: 'Only thinking.' })
+    model.finish({ stopReason: 'end' })
+    const message = await final
+    expect(kinds(events)).toEqual(['start', 'thinking_start', 'thinking_delta', 'thinking_end', 'done'])
+    expect(message.content).toEqual([{ type: 'thinking', thinking: 'Only thinking.' }])
+  })
+
+  it('starts nothing when it is empty, as an answer that hides it gives, or blank before it begins', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: '' })
+    model.push({ type: 'reasoning', text: ' \n' })
+    model.push({ type: 'text', text: 'Hi' })
+    model.push({ type: 'reasoning', text: '' })
+    model.finish({ stopReason: 'end' })
+    const message = await final
+    expect(kinds(events)).toEqual(['start', 'text_start', 'text_delta', 'text_end', 'done'])
+    expect(message.content).toEqual([{ type: 'text', text: 'Hi' }])
+  })
+
+  it('keeps its start up to the bound and ignores the rest, and the step goes on to its words', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: 'a'.repeat(MAX_STEP_THINKING_CHARS - 5) })
+    model.push({ type: 'reasoning', text: 'bbbbbbbbbb' })
+    model.push({ type: 'reasoning', text: 'never kept' })
+    model.push({ type: 'text', text: 'The answer.' })
+    model.push({ type: 'reasoning', text: 'Nor this, after the words.' })
+    model.finish({ stopReason: 'end' })
+    const message = await final
+    expect(message.content).toEqual([{ type: 'thinking', thinking: `${'a'.repeat(MAX_STEP_THINKING_CHARS - 5)}bbbbb` }, { type: 'text', text: 'The answer.' }])
+    expect(message.stopReason).toBe('stop')
+  })
+
+  it('is no part of the words: the cap on the answer counts the words alone, and cuts them with the reasoning already closed', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: 'x'.repeat(MAX_STEP_THINKING_CHARS) })
+    model.push({ type: 'text', text: 'w'.repeat(MAX_ANSWER_CHARS + 100) })
+    const message = await final
+    expect(kinds(events)).toEqual(['start', 'thinking_start', 'thinking_delta', 'thinking_end', 'text_start', 'text_delta', 'text_end', 'done'])
+    expect(message.stopReason).toBe('length')
+    expect(message.content.map((block) => block.type === 'text' ? block.text.length : block.type)).toEqual(['thinking', MAX_ANSWER_CHARS])
+  })
+})
+
 describe('a step of the loop, answered by one request of the model code', () => {
   it('asks once with the transcript and the bound it was given, and gives the words as they are written', async () => {
     const model = openModel()
@@ -51,7 +128,6 @@ describe('a step of the loop, answered by one request of the model code', () => 
     expect(model.requests).toHaveLength(1)
     expect(model.requests[0]).toMatchObject({ conversationId: 'conv', maxOutputTokens: 500, instructions: INSTRUCTIONS })
     model.push({ type: 'text', text: 'Hel' })
-    model.push({ type: 'reasoning', text: 'thinking' })
     model.push({ type: 'text', text: 'lo' })
     model.finish({ stopReason: 'end', usage: { inputTokens: 40, outputTokens: 6 } })
     const message = await final

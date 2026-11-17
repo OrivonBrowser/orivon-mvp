@@ -77,6 +77,7 @@ function inputOf (message: Message, images: boolean): ModelInput | null {
     case 'assistant': {
       const parts = message.content.flatMap((block): ModelPart[] => {
         if (block.type === 'text') return textPart(block.text)
+        // The reasoning of a step (a `thinking` block) is shown to the person and never sent back, so a request is the same with it or without it.
         if (block.type !== 'toolCall') return []
         const encoded = JSON.stringify(block.arguments)
         return [{ type: 'toolCall', id: block.id, name: block.name, arguments: encoded.length <= MAX_ARGUMENT_CHARS ? encoded : '{}' }]
