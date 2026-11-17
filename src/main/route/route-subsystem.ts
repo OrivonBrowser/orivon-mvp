@@ -36,7 +36,7 @@ import { createNameFence } from './name-fence.js'
 import { createSignInHold } from './sign-in-hold.js'
 import { createNameHoldGuard } from './name-hold-guard.js'
 import { installDecisionGate } from './decision-gate-wiring.js'
-import { setSpellingNote } from './front.js'
+import { setReplyNote, setSpellingNote } from './front.js'
 import { lastProxyConfig, proxySetInFlight, proxySetOverran, proxySettled, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
 import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
@@ -81,6 +81,7 @@ import { holdForFirstNameTable } from './first-name-table.js'
 import { createProxiedLookup, providerFor } from './name-relay/proxied-lookup.js'
 import { setNameLookupForgetter } from './name-relay/lookup-forget.js'
 import { createRelayFailures } from './name-relay/relay-failures.js'
+import { createSiteRefusals } from './site-refusals.js'
 import type { RefusalWord } from './name-relay/relay-failures.js'
 import { installRelayCallers } from './name-relay/pinned-endpoint.js'
 import { createRelayLookup } from './name-relay/relay-lookup.js'
@@ -270,6 +271,8 @@ export const routeSubsystem: Subsystem = {
       return port !== undefined && routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port: Number(port) }) !== undefined
     })
     setSpellingNote(integrationFronts.noteSpelling)
+    const siteRefusals = createSiteRefusals()
+    setReplyNote(siteRefusals.note)
     // The first request of a session for a name on the integration path waits for its front's decision: Chromium stamps it before it connects. So does the shell's own read of one.
     installDecisionGate({ credentialsOfFront: routes.controller.challengeCredentials, refusalNoted: (host) => integrationFronts.nameReasonFor(host, 443) !== undefined, fronted: (session) => routes.controller.askRouteOf(session) !== undefined, defaultSession: () => session.defaultSession })
     // A change of the router composes the script again at once, and the sessions take it.
@@ -322,7 +325,7 @@ export const routeSubsystem: Subsystem = {
     nameRelay = relay.link
     setNameRelayStatusSource(relay.status)
     setRelayReasonSource(relayFailures.reasonFor)
-    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port), onBridge: routes.controller.onFront })
+    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port) ?? siteRefusals.reasonFor(host, port), onBridge: routes.controller.onFront })
     // Before the first read, so the first pass already finds the relay waiting for it.
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     // Listening from the start, though no session is pointed at it yet.

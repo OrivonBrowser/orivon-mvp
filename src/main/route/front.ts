@@ -10,6 +10,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { RouteProvider } from '../../broker/route/provider.js'
+import { proxyReplyOf } from '../../broker/route/socks5.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
 
@@ -189,6 +190,16 @@ export function setSpellingNote (note: ((host: string, port: number) => void) | 
   spellingNote = note
 }
 
+let replyNote: ((host: string, port: number, reply: number | undefined) => void) | undefined
+
+/**
+ * Called once at start: `note` is told, for each connection the route was asked for, the reply code of a proxy that refused it (RFC 1928 section 6), or undefined when the route carried it or
+ * failed another way, so the sheet over the tab can say what the proxy answered: a `CONNECT` the front answers with a failure drops its body.
+ */
+export function setReplyNote (note: ((host: string, port: number, reply: number | undefined) => void) | undefined): void {
+  replyNote = note
+}
+
 export async function startRouteFront (options: RouteFrontOptions): Promise<RouteFront> {
   const secret = options.secret ?? randomBytes(24).toString('hex')
   const pathOf = options.pathOf ?? ((host: string): NamePath => NAME_ROUTER.pathOf(host))
@@ -237,8 +248,11 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     const provider = options.provider?.()
     if (provider === undefined) return { status: '503 Service Unavailable' }
     try {
-      return { socket: await provider.connect(host, port, signal) }
-    } catch {
+      const socket = await provider.connect(host, port, signal)
+      replyNote?.(host, port, undefined)
+      return { socket }
+    } catch (error) {
+      replyNote?.(host, port, proxyReplyOf(error))
       return { status: '502 Bad Gateway' }
     }
   }

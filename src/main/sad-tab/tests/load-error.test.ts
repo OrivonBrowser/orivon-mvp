@@ -104,6 +104,19 @@ describe('what the load-error sheet says', () => {
     expect(loadErrorText(-111, undefined, { word: 'no-answer', provider: 'Quad9' }, 'carry').body, 'the relay\'s word comes first: a session is on one or the other').toBe(refusalSentence('no-answer', 'Quad9'))
   })
 
+  it('says the site refused the connection, or could not be reached, when the proxy of the tab\'s tunnel answered so, in place of the tunnel\'s words, which are false then', () => {
+    expect(loadErrorText(-111, undefined, undefined, 'site-refused')).toEqual({
+      title: 'This site can\'t be reached',
+      body: 'The tunnel tried to reach this site, and the site refused the connection. If the site serves its pages over plain http, open the address with http:// in front.'
+    })
+    expect(loadErrorText(-130, undefined, undefined, 'site-unreachable')).toEqual({
+      title: 'This site can\'t be reached',
+      body: 'The tunnel could not reach this site. It may be down, or the address may have a typing mistake.'
+    })
+    for (const word of ['site-refused', 'site-unreachable'] as const) expect(loadErrorText(-111, undefined, undefined, word).body, word).not.toMatch(/did not carry|Settings|Tunnels/)
+    expect(loadErrorText(-111).body, 'every other failure keeps the tunnel\'s words').toContain('The tunnel did not carry this page')
+  })
+
   it('shows an error name only when it is one of Chromium\'s', () => {
     for (const name of ['ERR_NAME_NOT_RESOLVED', 'ERR_CONNECTION_REFUSED', 'ERR_HTTP2_PROTOCOL_ERROR']) expect(isErrorName(name), name).toBe(true)
     for (const name of ['', 'err_x', 'ERR_', 'ERR_<b>', 'Send money ERR_X', 42, undefined, `ERR_${'A'.repeat(61)}`]) expect(isErrorName(name), String(name)).toBe(false)
@@ -370,6 +383,17 @@ describe('Report this problem on the load-error sheet', () => {
       expect(s.seen, name).toHaveLength(1)
       expect(s.seen[0], name).toMatchObject({ area: 'load', code: name })
     }
+  })
+
+  it('offers no report for a site the proxy refused or could not reach, which the sheet words as the site\'s, and still offers one for the tunnel failing with no word', () => {
+    for (const bridge of ['site-refused', 'site-unreachable'] as const) {
+      const s = setup()
+      expect(s.handler.show?.({ code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', url: 'https://a.example/', bridge }), bridge).toMatchObject({ body: loadErrorText(-111, undefined, undefined, bridge).body, canReport: false })
+      expect(s.seen, bridge).toEqual([])
+    }
+    const bare = setup()
+    expect(bare.handler.show?.({ code: -111, name: 'ERR_TUNNEL_CONNECTION_FAILED', url: 'https://a.example/' })).toMatchObject({ body: loadErrorText(-111).body, canReport: true })
+    expect(bare.seen).toHaveLength(1)
   })
 
   it('offers the report for a bridge failure it has no word for, and not for one whose word names a setting', () => {

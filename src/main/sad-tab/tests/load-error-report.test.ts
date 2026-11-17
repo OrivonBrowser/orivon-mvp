@@ -34,6 +34,13 @@ describe('which load failures may be Orivon\'s', () => {
     expect(isTunnelRefusal(-105)).toBe(false)
   })
 
+  it('stays out of a connection the proxy of the tunnel answered for the site, which is the site\'s to fix and the sheet says so', () => {
+    for (const bridge of ['site-refused', 'site-unreachable']) {
+      for (const code of [-111, -130]) expect(mayBeOrivonsFailure({ code, url: 'https://news.example/', bridge }), `${bridge} ${String(code)}`).toBe(false)
+    }
+    expect(mayBeOrivonsFailure({ code: -111, url: 'https://news.example/' }), 'with no word the tunnel is still the suspect').toBe(true)
+  })
+
   it('offers the report for an address Orivon resolves itself, even for a code that is a site\'s usual', () => {
     for (const url of ['https://vitalik.eth/', 'http://vitalik.eth/path?q=1', 'https://abc.ipfs.orivon/', 'https://sub.name.eth/', 'ipfs://abc/', 'ipns://name/', 'bzz://abc/', 'orivon://settings', 'orivon://nothing-here']) {
       expect(fails(-105, url), url).toBe(true)
