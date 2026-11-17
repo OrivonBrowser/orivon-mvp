@@ -76,7 +76,8 @@ it('[app:builtin-ai-agent-shows-the-models-thinking-under-each-step] the reasoni
       await say(panel, 'Answer plainly, after a thought')
       const plain = await cardIn(panel, 'done')
       check(`its card holds the one step with the thought, shut (${JSON.stringify(plain)})`, plain?.heading === 'Done in 1 step' && plain.steps.length === 1 && plain.steps[0]?.thinking === ONE && plain.steps[0].thinkingLabel === 'Thinking' && plain.steps[0].thinkingOpen === false)
-      check('the thought is not drawn while it is shut, and the answer is the words alone', !(await panel.locator('#messages .step-thinking-text').first().isVisible()) && await waitFor(async () => (await lastAnswer(panel)) === 'A plain answer.', 20_000))
+      check('the card does not say the answer\'s words again, and the thought is not drawn while it is shut', plain?.steps[0]?.text === '' && !(await panel.locator('#messages .step-thinking-text').first().isVisible()))
+      check('and the answer is the words alone', await waitFor(async () => (await lastAnswer(panel)) === 'A plain answer.', 20_000))
 
       // ---- 3. a task of three steps, each thinking before it acts ----
       await panel.locator('#new').click()

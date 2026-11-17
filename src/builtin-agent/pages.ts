@@ -130,7 +130,7 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 .task-steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .step-label { display: block; }
 .step-text, .call-summary { white-space: pre-wrap; overflow-wrap: anywhere; display: block; }
-.step-thinking { margin: 2px 0; }
+.step-thinking { margin: 2px 0 4px; }
 .step-thinking-label { color: var(--muted); font-size: 12px; cursor: pointer; width: fit-content; }
 .step-thinking-label:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .step-thinking-text { display: block; margin: 2px 0 2px 4px; padding-left: 8px; border-left: 2px solid var(--line); color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }

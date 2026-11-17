@@ -166,7 +166,7 @@ the model not reachable when the model's own host ended first, because the page 
 **The panel draws a card only for a task that is more than an answer.** A task of one step with no tool call and no added words is
 the answer itself, so it gets no card; the card appears once a step asked for a tool, the person added words, there was a second
 step, the task paused, a limit ended it, or a restart cut it off. A task the person has just added words to gets its card at once, so
-the words are seen waiting, and so does a step that gave reasoning, since that is more than the answer. The card of a task whose first steps keep only their calls says how many (`compactedWords`).
+the words are seen waiting, and so does a step that gave reasoning, since that is more than the answer (the card of such a plain answer leaves the answer's words to the conversation, which shows them under it, and holds the reasoning alone). The card of a task whose first steps keep only their calls says how many (`compactedWords`).
 
 **What the model thought is shown to the person and never given back to it.** The `reasoning` items of a `respond` call become thinking content of the step's
 message (`model-stream.ts`), a block for each run of them, as they come; the stream keeps the first `MAX_STEP_THINKING_CHARS` of a step's reasoning and ignores the

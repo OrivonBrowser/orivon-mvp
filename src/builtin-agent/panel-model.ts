@@ -215,13 +215,17 @@ export function worthShowing (task: StoredTask): boolean {
     task.state === 'paused' || task.state === 'step-limit' || task.state === 'token-limit' || task.interrupted === true
 }
 
+/** A task of one step with no call is its own answer, which the conversation shows under the card, so the card does not say its words again. */
+const isPlainAnswer = (task: StoredTask): boolean => task.steps.length === 1 && task.steps.every((step) => step.kind === 'model' && step.calls.length === 0)
+
 function shownTask (task: StoredTask, steered: number): ShownTask {
+  const answered = isPlainAnswer(task)
   let number = 0
   const steps = task.steps.map((step): ShownStep => {
     if (step.kind === 'steer') return { kind: 'steer', label: 'You added', text: step.text }
     if (step.kind === 'restore') return { kind: 'restore', label: 'You restored', text: step.text }
     number += 1
-    return { kind: 'model', label: `Step ${String(number)}`, text: step.text, thinking: step.thinking ?? '', calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
+    return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
   return { id: task.id, state: task.state, heading: taskHeading(task), tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }

@@ -323,6 +323,13 @@ describe('what the built-in agent panel shows of the reasoning of a step', () =>
     expect(card?.steps.map((step) => step.kind === 'model' ? step.thinking : null)).toEqual(['I will <b>read</b> the page.', '', ''])
   })
 
+  it('leaves the words out of the card of a plain answer, which the conversation shows under it, and keeps them in every other step', () => {
+    expect(cardOf(taskOf('done', [thought('Considering.')]))?.steps).toEqual([{ kind: 'model', label: 'Step 1', text: '', thinking: 'Considering.', calls: [] }])
+    expect(cardOf(taskOf('done', [thought('Considering.'), thought('Again.')]))?.steps.map((step) => step.kind === 'model' ? step.text : null)).toEqual(['Looking.', 'Looking.'])
+    expect(cardOf(taskOf('done', [{ ...call('read_page'), text: 'Reading.', thinking: 'First.' }]))?.steps.map((step) => step.kind === 'model' ? step.text : null)).toEqual(['Reading.'])
+    expect(cardOf(taskOf('done', [thought('Considering.'), { kind: 'steer', text: 'and then?' }]))?.steps.map((step) => step.text)).toEqual(['Looking.', 'and then?'])
+  })
+
   it('is reason enough for a card, because it is more than the answer, and an empty one is not', () => {
     expect(worthShowing(taskOf('done', [thought('Considering.')]))).toBe(true)
     expect(worthShowing(taskOf('done', [thought('')]))).toBe(false)
