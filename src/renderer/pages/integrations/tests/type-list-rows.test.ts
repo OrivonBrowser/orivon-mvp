@@ -20,7 +20,7 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-const INFO: TypeInfo = { type: 'network-node', label: 'Network nodes', blurb: 'Nodes.' }
+const INFO: TypeInfo = { type: 'network-node', label: 'Nodes', blurb: 'Nodes.' }
 const asked = 'the providers are still being asked'
 
 function row (id: string, order: number, extra: Partial<IntegrationRow> = {}): IntegrationRow {

@@ -110,7 +110,7 @@ it('offers an installed integration that cannot answer the built-in instead, on 
     await card(page, NEEDY_ID).locator('.btn.armed').click()
     // The built-ins are above it again, so the way back is gone and the card stays: it still cannot answer.
     expect(await waitFor(async () => (await buttons(page, NEEDY_ID)).join() === 'Details,Find one')).toBe(true)
-    await openPlace(page, 'Network nodes')
+    await openPlace(page, 'Nodes')
     await page.waitForSelector('section.group')
     const names = await namesUnder(page, CODE)
     expect(names).toEqual(['Alpha feed', 'Beta feed', 'Gamma feed', 'My feed'])

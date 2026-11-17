@@ -116,6 +116,7 @@ it('[name-outcome-routes] each front asks the verifier host on its own route: th
     const content = `ipfs://${cid}`
     const plain = await withDeclaredTree(fixturensResolverFiles({ names: { [ANSWERED]: { ownerDefault: { type: 'ipfs', value: content } } } }))
     const reaching = await withDeclaredTree(fixturensResolverFiles({
+      appId: 'fixturens.reaching.example',
       namespaces: ['.reachns'],
       title: 'Reaching names',
       uses: [{ code: 'CLOCK_0_1', optional: true, why: 'tells the time' }],

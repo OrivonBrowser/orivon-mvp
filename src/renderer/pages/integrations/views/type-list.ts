@@ -5,7 +5,7 @@
 // Another view for a type replaces this one (`TYPE_VIEWS`).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
-import { dropIndex, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, servedRowsOf } from '../model.js'
+import { dropIndex, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, runsOf, servedRowsOf } from '../model.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
 import { endEngineAsk, engineSheet, moveRow } from './engine-sheet.js'
@@ -117,7 +117,8 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], group:
   }))
 }
 
-function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowParts): HTMLElement {
+/** `kind` is the heading of the kind of node the group opens, when it is the first of its kind: it stands over the group's own heading, as close to it as that is to its rows. */
+function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowParts, kind: string | null = null): HTMLElement {
   const rows = rowsOf(ctx.snapshot, group)
   const served = servedRowsOf(ctx.snapshot, group)
   const list = h('ul', { className: 'rows', role: 'list' },
@@ -127,6 +128,7 @@ function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowPart
   if (parts.controlWidth !== undefined) list.style.setProperty('--control-width', `${parts.controlWidth}px`)
   if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, group, ctx)
   return h('section', { className: 'group' },
+    kind === null ? null : h('h3', { className: 'group-head', textContent: kind }),
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
     group.note === undefined ? null : h('p', { className: 'group-note', textContent: group.note }),
     rows.length === 0 && served.length === 0 ? emptyKey(group, ctx) : list,
@@ -149,7 +151,7 @@ export function typeList (parts: RowParts = {}): TypeView {
         lead,
         groups.length === 0
           ? (lead === null ? h('div', { className: 'empty-state compact' }, h('strong', { textContent: 'Nothing here yet' })) : null)
-          : h('div', { className: 'groups' }, ...groups.map((group) => groupSection(group, ctx, parts))))
+          : h('div', { className: 'groups' }, ...runsOf(groups).flatMap((run) => run.groups.map((group, at) => groupSection(group, ctx, parts, at === 0 ? run.heading : null)))))
     },
     leave: () => {
       endDrags()

@@ -216,7 +216,7 @@ describe('the Bitcoin node as a built-in', () => {
   })
   const requested: string[] = []
 
-  it('is one row of the Network nodes list, keyed BTC_NET_0_1, named for the server it asks', () => {
+  it('is one row of the Nodes list, keyed BTC_NET_0_1, named for the server it asks', () => {
     expect(NETWORK_NODE_PROVIDERS['builtin:esplora']).toBe(ESPLORA_PROVIDER_ID)
     expect(networkNodeRows().filter((row) => row.id === 'builtin:esplora')).toEqual([{ builtIn: true, id: 'builtin:esplora', type: 'network-node', key: 'BTC_NET_0_1', name: 'mempool.space (Bitcoin)', provides: ['BTC_NET_0_1'], installedAt: 0 }])
     expect(NETWORK_NODES.map((node) => node.providerId)).toContain(ESPLORA_PROVIDER_ID)
