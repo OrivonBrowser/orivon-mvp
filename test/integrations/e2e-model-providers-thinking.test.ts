@@ -53,13 +53,14 @@ const calls = async (): Promise<readonly LedgerEntry[]> => await hook<readonly L
 const sent = (): Record<string, unknown> => JSON.parse(server.requests.at(-1)?.body ?? '{}') as Record<string, unknown>
 const reasoning = (text: string): Record<string, unknown> => ({ type: 'reasoning', text })
 const text = (value: string): Record<string, unknown> => ({ type: 'text', text: value })
+const usage = { type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } }
 
 it('[app:model-provider-adaptive-claude-model-asks-to-think-and-its-summary-is-read] A Claude model the library marks as thinking adaptively is asked for thinking whose summary is shown, with no effort, no budget and no way to switch it off, and the summary it streams reaches the integration as reasoning items, in order, before the text, while the record of the call holds none of it', async () => {
   server.requests.length = 0
   server.queue('thinking')
   const answer = await run.chat(asker, 'script:plain', { model: THINKS })
   expect(answer.error).toBeNull()
-  expect(answer.items).toEqual([reasoning('Weighing '), reasoning('the two options.'), text('Hello'), text(', '), text('world')])
+  expect(answer.items).toEqual([reasoning('Weighing '), reasoning('the two options.'), text('Hello'), text(', '), text('world'), usage])
   expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
 
   expect(server.requests, 'one request, to the Messages endpoint').toHaveLength(1)
@@ -78,7 +79,7 @@ it('[app:model-provider-claude-model-without-adaptive-thinking-is-asked-as-befor
   server.requests.length = 0
   const answer = await run.chat(asker, 'script:plain', { model: PLAIN })
   expect(answer.error).toBeNull()
-  expect(answer.items).toEqual([text('Hello'), text(', '), text('world')])
+  expect(answer.items).toEqual([text('Hello'), text(', '), text('world'), usage])
   expect(server.requests).toHaveLength(1)
   expect(server.requests[0]).toMatchObject({ model: PLAIN })
   expect(sent().thinking).toBeUndefined()
