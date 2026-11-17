@@ -1,6 +1,10 @@
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cachingProxyProbe } from '../../../broker/transport/proxy-probe.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
+import { foundDomainsSubsystem } from '../found-domains-subsystem.js'
 import { setSystemProxyProbe, systemProxyFor, systemProxyForApp, systemProxyForEngineName } from '../system-proxy.js'
 
 afterEach(() => { setSystemProxyProbe(undefined) })
@@ -116,5 +120,41 @@ describe('the question for an app\'s own net call', () => {
     setSystemProxyProbe(ordinary)
     for (const url of [NOBODYS, 'https://93.184.216.34/', 'https://peer.example/']) await systemProxyForApp(url)
     expect(ordinary.mock.calls.map(([url]) => url)).toEqual([NOBODYS, 'https://93.184.216.34/', 'https://peer.example/'])
+  })
+})
+
+// A domain found for a proxy or a tunnel integration is looked up by that carrier alone, and an app that asks this question is on no route, so a script of the system is never shown such a name either.
+describe('the question about a name under a found domain', () => {
+  afterEach(async () => { await foundDomainsSubsystem.beforeQuit?.() })
+
+  async function open (...found: Array<{ domain: string, state: 'on' | 'off' }>): Promise<void> {
+    const dir = mkdtempSync(join(tmpdir(), 'system-proxy-found-'))
+    writeFileSync(join(dir, 'found-domains.json'), JSON.stringify({ version: 1, found: found.map((entry) => ({ ...entry, carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1 })) }))
+    await foundDomainsSubsystem.afterReady?.({ app: { getPath: () => dir }, privateSession: false, integrations: undefined } as never)
+  }
+
+  it('is asked of an app about a placeholder address in place of the name, in any spelling, a domain switched off included, and the scheme and the port stay', async () => {
+    await open({ domain: '.tunnelled', state: 'on' }, { domain: '.hushed', state: 'off' })
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    for (const url of ['https://shop.tunnelled/', 'https://SHOP.Tunnelled.:8443/', 'http://a.b.tunnelled/', 'https://x.hushed/']) await systemProxyForApp(url)
+    expect(ordinary.mock.calls.map(([url]) => (url as string)).sort()).toEqual(['http://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1/', 'https://192.0.2.1:8443/'])
+  })
+
+  it('is asked about the name for every other host, and for any asker but an app\'s call', async () => {
+    await open({ domain: '.tunnelled', state: 'on' })
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    await systemProxyForApp('https://shop.example/')
+    await systemProxyForApp('https://tunnelled.example/')
+    await systemProxyFor('https://shop.tunnelled/')
+    expect(ordinary.mock.calls.map(([url]) => url)).toEqual(['https://shop.example/', 'https://tunnelled.example/', 'https://shop.tunnelled/'])
+  })
+
+  it('is asked about the name while no domain is found, as before the record opens', async () => {
+    const ordinary = vi.fn(async () => 'DIRECT')
+    setSystemProxyProbe(ordinary)
+    await systemProxyForApp('https://shop.tunnelled/')
+    expect(ordinary).toHaveBeenCalledExactlyOnceWith('https://shop.tunnelled/')
   })
 })
