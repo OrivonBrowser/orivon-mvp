@@ -47,6 +47,7 @@ import { softeningFromContext } from '../consent/score-softening.js'
 import type { AppRoutes } from '../permissions/apps-domain.js'
 import { probeSocks5 } from '../../broker/route/socks5-probe.js'
 import { routeDomain } from '../route/route-domain.js'
+import { foundDomains } from '../route/found-domains-subsystem.js'
 import { forgetChoicesWhenGrantEnds } from '../scheme-routing/grant-watch.js'
 import { identityKeyStorage } from '../keyring/electron-keychain.js'
 import { forgetKeptProvenance } from '../verifier/kept-provenance.js'
@@ -321,6 +322,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       showFile: (path) => { shell.showItemInFolder(path) },
       ...(health === undefined ? {} : { healthOf: health.healthOf }),
       marks: integrationMarks,
+      found: foundDomains,
       ...librariesFacts(ctx),
       ...detailDeps(ctx)
     }),
@@ -419,10 +421,8 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
   })
   extensions.prefs.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
   extensions.commandKeys.onChange(() => { services.internalPages.publish('extensions.changed', undefined, ['settings']) })
-  integrations.onChange(integrationsChanged)
-  integrations.grants.onChange(integrationsChanged)
-  services.hidIntegrationDevices.onChange(integrationsChanged)
-  health?.onChange(integrationsChanged)
+  // What the page lists or says of a row follows each of these, the domains found for a proxy included.
+  for (const source of [integrations, integrations.grants, services.hidIntegrationDevices, health, foundDomains()]) source?.onChange(integrationsChanged)
   watchWallet(services, ctx)
   // The Scores list shows the switch of `web3.scoreMix` and each provider's block list switch, whoever changed them, and what the browser holds of each list; the AI agent list shows `ai.agent`.
   services.settings.onChange((change) => { if (change.key === 'web3.scoreMix' || change.key === 'ai.agent' || change.key === FILTER_OFF_SETTING) integrationsChanged() })

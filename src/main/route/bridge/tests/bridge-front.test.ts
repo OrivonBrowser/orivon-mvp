@@ -92,9 +92,9 @@ describe('any other host', () => {
     expect(counts.reading().refused.inside).toBe(1)
   })
 
-  it('refuses an onion address without asking the system', async () => {
-    const { front, systemAsked } = await rig({ answer: 'DIRECT' })
-    expect((await connectThrough(front, 'hidden.onion:443')).status).toBe('HTTP/1.1 403 Forbidden')
+  it('refuses a name under a found domain without asking the system', async () => {
+    const { front, systemAsked } = await rig({ answer: 'DIRECT', found: (host) => host.endsWith('.tunnelled') })
+    expect((await connectThrough(front, 'hidden.tunnelled:443')).status).toBe('HTTP/1.1 403 Forbidden')
     expect(systemAsked).toEqual([])
   })
 })

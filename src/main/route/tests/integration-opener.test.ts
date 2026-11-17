@@ -19,7 +19,6 @@ import { RelayRefusal } from '../name-relay/relay-failures.js'
 import type { AskLimit } from '../ask-limit.js'
 import { NameOutcomeBusy } from '../../verifier/name-outcome-asker.js'
 import type { TunnelKind } from '../route-state.js'
-import { ONION_NEEDS_TOR } from '../../../broker/route/onion.js'
 import type { IntegrationRoute, IntegrationShared } from '../integration-opener.js'
 
 afterEach(() => { vi.useRealTimers() })
@@ -138,25 +137,29 @@ describe('what the opener refuses before it asks the chain anything', () => {
   })
 })
 
-describe('an onion name', () => {
-  // A `*` group with an integration row above the engine puts every name on the path, an onion name among them: the chain is never told which hidden service a front was asked for.
-  const everyName = [{ key: '*', rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] }]
+describe('a name under a found domain', () => {
+  // A `*` group with an integration row above the engine puts every name on the path; a domain found for a proxy is a group of its own with the engine row alone, so its names are not.
+  const groups = [
+    { key: '*', rows: [{ kind: 'integration' as const, id: 'resolver', state: 'on' as const }] },
+    { key: '.tunnelled', rows: [{ kind: 'engine' as const, id: 'found:.tunnelled', state: 'on' as const }] }
+  ]
 
-  it.each(['abcdefghijklmnop.onion', 'sub.abcdefghijklmnop.onion', 'ABCDEFGHIJKLMNOP.ONION'])('is refused with the words of a name that needs Tor before the chain is asked about %s', async (host) => {
-    const { open, route, asked, dials, counts } = rig({ groups: everyName })
+  it.each(['shop.tunnelled', 'sub.shop.tunnelled', 'SHOP.TUNNELLED'])('is no host of the integration path, so the chain is never asked about %s', async (host) => {
+    const { open, route, asked, dials, counts } = rig({ groups })
     const refused = await refusal(open(targetOf(host), route))
     expect(refused.status).toBe(403)
-    expect(refused.reason).toBe(ONION_NEEDS_TOR)
+    expect(refused.reason).toBe(NAME_NOT_HERE)
     expect({ asked, dials }).toEqual({ asked: [], dials: [] })
-    expect(counts.reading()).toMatchObject({ refused: 1, lastRefusal: 'onion' })
+    expect(counts.reading()).toMatchObject({ refused: 1, lastRefusal: 'not-integration' })
   })
 
-  it('does not stop an ordinary name under the same group', async () => {
-    const { open, route, asked } = rig({ groups: everyName })
+  it('does not stop an ordinary name under the same groups', async () => {
+    const { open, route, asked } = rig({ groups })
     await open(targetOf('example.com'), route)
     expect(asked).toEqual(['example.com'])
   })
 })
+
 
 describe('content and every way the chain ends without something to dial', () => {
   it.each<NameOutcome>([

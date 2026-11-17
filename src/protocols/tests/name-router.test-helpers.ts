@@ -10,5 +10,10 @@ export function routeNothing (): void {
   NAME_ROUTER.setGroups([])
 }
 
+/** Tells the process's name router, as the verifier host's is told, that `domains` (without dots) are found for a proxy; `.eth` stays on the integration path as `routeDomains('eth')` has it. `routeNothing` ends it. */
+export function routeFound (...domains: readonly string[]): void {
+  NAME_ROUTER.setPaths({ integration: ['eth'], engine: domains, other: 'engine', found: domains })
+}
+
 /** The `namePaths` of a verifier host's config for a run where `.eth` is on the integration path, as main sends them. */
-export const ETH_PATHS = { integration: ['eth'], engine: [], other: 'engine' } as const
+export const ETH_PATHS = { integration: ['eth'], engine: [], other: 'engine', found: [] } as const

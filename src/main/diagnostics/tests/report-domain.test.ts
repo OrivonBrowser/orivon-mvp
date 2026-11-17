@@ -56,6 +56,7 @@ function setup (overrides: Partial<ReportDeps> = {}): Harness {
     logLines: (source) => source === 'current' ? ['line one'] : ['line one', 'crash log'],
     readDump: () => { harness.dumpReads += 1; return 'AAECAw==' },
     agentTask: async () => { harness.taskReads += 1; return harness.task },
+    isFoundHost: () => false,
     newReportId: () => { counter += 1; const id = counter.toString(16).padStart(32, '0'); harness.ids.push(id); return id },
     post: async (url, body) => {
       harness.posts.push({ url, body })
@@ -117,6 +118,17 @@ describe('the report domain', () => {
     expect((await h.handle({ type: 'preview', choices: withDump }))['text']).toContain('<4 bytes of binary>')
     await h.handle({ type: 'send', choices: withDump })
     expect(JSON.parse(h.posts[0]?.body ?? '').dump).toEqual({ base64: 'AAECAw==', bytes: 4 })
+  })
+
+  it('keeps the domain of an address under one found for a proxy in the log, as the browser holds the record when the report is made', async () => {
+    const line = 'could not open http://key.a-found-domain-longer-than-any-kind-of-site/forum?id=7'
+    const log = async (isFoundHost: (host: string) => boolean): Promise<unknown> => {
+      const h = setup({ logLines: () => [line], isFoundHost })
+      await h.handle({ type: 'state' })
+      return JSON.parse((await h.handle({ type: 'preview', choices: CHOICES }))['text'] as string).log
+    }
+    expect(await log((host) => host.endsWith('.a-found-domain-longer-than-any-kind-of-site'))).toEqual(['could not open http://••••.a-found-domain-longer-than-any-kind-of-site/••••'])
+    expect(await log(() => false)).toEqual(['could not open http://••••/••••'])
   })
 
   it('uses the facts and the log of the moment the page asked for its state, not later ones', async () => {

@@ -3,6 +3,7 @@
 // integrations (which adds the ICANN names and the schemes of the built-in protocols to it) read one list.
 
 import iana from './iana-uri-schemes.json'
+import rootZone from './iana-root-zone.json'
 
 /**
  * The names home and office networks use for their own machines (RFC 6762 appendix G, and the names ICANN set aside as
@@ -13,14 +14,30 @@ import iana from './iana-uri-schemes.json'
 export const HOME_NETWORK_SUFFIXES: readonly string[] = ['local', 'localdomain', 'lan', 'internal', 'home.arpa', 'home', 'corp', 'intranet', 'private']
 
 /**
- * Special-use names (RFC 6761, 6762, 7686, 8375) that Chromium or the network already routes elsewhere, the names of
+ * Special-use names (RFC 6761, 6762, 8375, 9476) that Chromium or the network already routes elsewhere, the names of
  * `HOME_NETWORK_SUFFIXES` (`mail`, which networks use as well, is not a suffix a host is upgraded under), and the address suffix
- * `orivon` that every address scheme is served under (`ADDRESS_SUFFIX` in `protocol.ts`).
+ * `orivon` that every address scheme is served under (`ADDRESS_SUFFIX` in `protocol.ts`). A domain that only a proxy resolves is not
+ * here: a name under it goes where the tab's route sends it, as any name does.
  */
 export const RESERVED_TOP_LEVEL_DOMAINS: ReadonlySet<string> = new Set([
-  'alt', 'arpa', 'example', 'invalid', 'localhost', 'mail', 'onion', 'orivon', 'test',
+  'alt', 'arpa', 'example', 'invalid', 'localhost', 'mail', 'orivon', 'test',
   ...HOME_NETWORK_SUFFIXES.filter((suffix) => !suffix.includes('.'))
 ])
+
+/**
+ * The top-level domains the internet's root zone holds, as a pinned snapshot in `iana-root-zone.json` (the label of each, lower-case,
+ * an internationalised one in punycode). Refresh the file from the registry's list, as its `source` says, and keep the version line it names.
+ */
+export const IANA_ROOT_ZONE: ReadonlySet<string> = new Set(rootZone.tlds)
+
+/**
+ * True when the internet's DNS serves the top-level domain `domain` (`com`, or `.com` as a namespace is written; any case): the root
+ * zone holds it. A domain it does not hold is answered by no DNS, so a name under it can be answered only by a name resolver or by what
+ * the route's far end resolves for itself. The special-use names (`localhost`, `alt`) are not in the root zone either.
+ */
+export function rootZoneHolds (domain: string): boolean {
+  return typeof domain === 'string' && IANA_ROOT_ZONE.has((domain.startsWith('.') ? domain.slice(1) : domain).toLowerCase())
+}
 
 /** Schemes the browser already means something by. A protocol descriptor may not serve one either. */
 export const RESERVED_SCHEMES: ReadonlySet<string> = new Set([

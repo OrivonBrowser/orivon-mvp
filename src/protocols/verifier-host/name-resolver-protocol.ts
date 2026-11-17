@@ -53,14 +53,18 @@ export type NameChainEntry = NameResolverEntry | NameEngineEntry
 
 export const isEngineEntry = (entry: NameChainEntry): entry is NameEngineEntry => 'kind' in entry
 
-/** The top-level domains each path takes, as main's name router computes them: without dots, `orivon` always among the integration ones. `other` is the path of every name no list names. */
+/**
+ * The top-level domains each path takes, as main's name router computes them: without dots, `orivon` always among the integration ones. `other` is the path of every name no list
+ * names. `found` is the domains found for a proxy (on or off), which the host, with no tab route, never looks a name up under or dials.
+ */
 export interface NamePaths {
   readonly integration: readonly string[]
   readonly engine: readonly string[]
   readonly other: 'integration' | 'engine'
+  readonly found: readonly string[]
 }
 
-/** The most domains either list of `NamePaths` may hold: the registry holds at most 1024 rows, each naming one domain, and `orivon` is one more. */
+/** The most domains any list of `NamePaths` may hold: the registry holds at most 1024 rows, each naming one domain, and `orivon` is one more. */
 export const MAX_NAME_PATH_DOMAINS = 1100
 
 /** The part of the host's config that names the rows of the groups of name resolvers and the paths of the top-level domains. */

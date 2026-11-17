@@ -4,9 +4,9 @@
 
 import { join } from 'node:path'
 import { app, net, session, webContents } from 'electron'
-import type { Session, WebRequestFilter } from 'electron'
+import type { Session } from 'electron'
 import { AppNotReady, beforeAppSessionServes } from '../../loader/electron/app-partitions.js'
-import { setReachIntegration, setReachRoute } from '../../loader/electron/reach-route.js'
+import { setReachFoundNames, setReachIntegration, setReachRoute } from '../../loader/electron/reach-route.js'
 import { embedPartitionFor } from '../embed/embed-guard.js'
 import { publishRoutes } from '../registry.js'
 import type { Subsystem, SubsystemContext } from '../registry.js'
@@ -30,13 +30,14 @@ import { createRequestFetch } from '../../loader/electron/request-fetch.js'
 import { prepareProfileSession, wakeProfileSession } from '../extensions/extensions-subsystem.js'
 import { servedOrigin } from './served-origin.js'
 import { ensureSiteSession, mustLeaveSession, setSiteRoutes, setMadeSiteSessions, setSiteSessionEnsurer, siteProfileOf } from './site-routes.js'
-import { onionRefused } from './onion-guard.js'
+import { createFoundDomainFence, foundRefusal } from './found-domain-fence.js'
+import { foundDomainReading, foundNameJudge } from './found-domain-reading.js'
+import { foundDomains } from './found-domains-subsystem.js'
 import { createNameFence } from './name-fence.js'
 import { createSignInHold } from './sign-in-hold.js'
 import { createNameHoldGuard } from './name-hold-guard.js'
 import { installDecisionGate } from './decision-gate-wiring.js'
-import { setSpellingNote } from './front.js'
-import { loadRefusals } from './load-refusals.js'
+import { setReplyNote, setSpellingNote } from './front.js'
 import { lastProxyConfig, trackProxySet } from './proxy-answers.js'
 import type { RouteProxyConfig } from './route-controller.js'
 import { reapplyAfterNetworkServiceRestart, reapplyToSessionsAfterNetworkServiceRestart } from '../sessions/network-service-runner.js'
@@ -53,9 +54,8 @@ import type { ProxyMirror } from './proxy-mirror/proxy-mirror.js'
 import { settingsReader } from './proxy-mirror/settings-reader.js'
 import { rememberStartProxy, startedWithProxy } from './start-proxy.js'
 import { createSystemSessions } from './system-sessions.js'
-import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
+import { guardOfSession, namesVerifierHost, setBridgeAnswer, setNameFrontAnswer, setOwnFrontAnswer, setRelayAnswer, VERIFIER_NAME_GUARD_ORDER, verifierNameFilter, verifierNameGuard } from './verifier-name-guard.js'
 import { holdResolver } from '../privacy/resolver-hold.js'
-import { isOnionUrl } from '../../broker/route/onion.js'
 import { createSiteSessions } from './site-sessions.js'
 import { mergeOf } from './cookie-mirror/session-ready.js'
 import { kindOfProfile, profilePartition, profilePartitionFor } from './site-partition.js'
@@ -82,6 +82,7 @@ import { holdForFirstNameTable } from './first-name-table.js'
 import { createProxiedLookup, providerFor } from './name-relay/proxied-lookup.js'
 import { setNameLookupForgetter } from './name-relay/lookup-forget.js'
 import { createRelayFailures } from './name-relay/relay-failures.js'
+import { createSiteRefusals } from './site-refusals.js'
 import type { RefusalWord } from './name-relay/relay-failures.js'
 import { installRelayCallers } from './name-relay/pinned-endpoint.js'
 import { createRelayLookup } from './name-relay/relay-lookup.js'
@@ -94,13 +95,6 @@ import { setBridgeSheetSource } from './bridge/bridge-sheet.js'
 import { createRelaySwitch } from './name-relay/relay-switch.js'
 import type { RelaySwitch } from './name-relay/relay-switch.js'
 import type { DeadEnd } from './dead-end.js'
-
-/** Where an onion guard runs among a session's `onBeforeRequest` handlers: after the main-frame guard (-2) and the hold on a session not yet pointed (-1). */
-const ONION_GUARD_ORDER = 0
-/** Where the guard for names the verifier serves runs: after the hold on a session not yet pointed (-1), ahead of the verifier's listening gate (0), so a refused request wakes nothing. */
-const VERIFIER_NAME_GUARD_ORDER = -0.5
-/** Every scheme a request for an onion host can use; the root-dot spelling is a host of its own to a match pattern. */
-const ONION_FILTER: WebRequestFilter = { urls: ['http://*.onion/*', 'https://*.onion/*', 'ws://*.onion/*', 'wss://*.onion/*', 'http://*.onion./*', 'https://*.onion./*', 'ws://*.onion./*', 'wss://*.onion./*'] }
 
 /** Sessions created before the controller exists, and after: each is adopted by the shared identity (`route-controller.ts`). */
 const created: object[] = []
@@ -211,20 +205,19 @@ export const routeSubsystem: Subsystem = {
     // A session that follows the computer holds a name on the integration path that its script does not send to the name front, before any lookup.
     const signInHold = createSignInHold({ status: () => proxyMirror?.status() ?? { reason: 'starting' }, pathOf: (host) => NAME_ROUTER.pathOf(host) })
     const holdGuard = createNameHoldGuard<Session>(createNameFence({ pathOf: (host) => NAME_ROUTER.pathOf(host), developerHost: isDevEthName, tunnelOf: routes.controller.tunnelOf, routingOf: (config) => proxyMirror?.routingOf(config), isBridge: (config) => proxyMirror?.isBridge(config) === true, isRelay: (config) => nameRelay?.carries(config) === true, signedIn: signInHold.standing }), webRequestOwnerFor)
+    // A name under a domain found for the proxy or a tunnel integration is looked up by that carrier alone.
+    // A session whose proxy is being set, or was set by a call that outlasted the wait for it, is not the controller's to describe (the guard for names the verifier serves reads it the same way).
+    const foundFence = createFoundDomainFence<Session>({ ...foundDomainReading(routes), ownerOf: webRequestOwnerFor })
     const guardLoads = (target: Session): void => {
       if (guarded.has(target)) return
       guarded.add(target)
       webRequestOwnerFor(target).onBeforeRequest(-2, { urls: ['http://*/*', 'https://*/*'], types: ['mainFrame'] }, () => true, (details, current) =>
         details.resourceType === 'mainFrame' && mustLeaveSession(details.url, { shared: target === session.defaultSession, via: routes.controller.tunnelOf(target), temporary: isTemporary(target) }, hasOwnPartition, routes.hub.kindOf, details.webContentsId === undefined ? undefined : tabChoiceOfContents(details.webContentsId)) ? { cancel: true } : current)
-      // After the hold on a profile session that is not yet pointed (order -1), so that a session coming up through the person's tunnel is judged by the tunnel it ends up on.
-      webRequestOwnerFor(target).onBeforeRequest(ONION_GUARD_ORDER, ONION_FILTER, isOnionUrl, (details, current) => {
-        if (!onionRefused(details.url, routes.controller.tunnelOf(target))) return current
-        if (details.resourceType === 'mainFrame') loadRefusals.note(details.webContentsId, details.url, 'onion')
-        return { cancel: true }
-      })
+      // Between the hold on a profile session that is not yet pointed (-1) and the guard for names the verifier serves (-0.5), so a domain switched off is refused in the words of a domain switched off.
+      foundFence.attach(target)
       holdGuard.attach(target)
     }
-    // The guards first: a session the controller fails to take over still holds a name on the integration path and an onion address.
+    // The guards first: a session the controller fails to take over still holds a name on the integration path and a name under a found domain.
     adopt = (made) => { holdNewSession(made); guardLoads(made); routes.controller.adopt(made) }
     for (const earlier of created.splice(0)) adopt(earlier as Session)
     // The default session is the shared identity's, and is stopped before anything else is done while the whole browser is on the tunnel.
@@ -279,6 +272,8 @@ export const routeSubsystem: Subsystem = {
       return port !== undefined && routes.controller.challengeCredentials({ isProxy: true, host: '127.0.0.1', port: Number(port) }) !== undefined
     })
     setSpellingNote(integrationFronts.noteSpelling)
+    const siteRefusals = createSiteRefusals()
+    setReplyNote(siteRefusals.note)
     // The first request of a session for a name on the integration path waits for its front's decision: Chromium stamps it before it connects. So does the shell's own read of one.
     installDecisionGate({ credentialsOfFront: routes.controller.challengeCredentials, refusalNoted: (host) => integrationFronts.nameReasonFor(host, 443) !== undefined, fronted: (session) => routes.controller.askRouteOf(session) !== undefined, defaultSession: () => session.defaultSession })
     // A change of the router composes the script again at once, and the sessions take it.
@@ -331,7 +326,7 @@ export const routeSubsystem: Subsystem = {
     nameRelay = relay.link
     setNameRelayStatusSource(relay.status)
     setRelayReasonSource(relayFailures.reasonFor)
-    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port), onBridge: routes.controller.onFront })
+    setBridgeSheetSource({ reasonFor: (host, port) => integrationFronts.nameReasonFor(host, port) ?? integrationFronts.bridgeReasonFor(host, port) ?? siteRefusals.reasonFor(host, port), onBridge: routes.controller.onFront })
     // Before the first read, so the first pass already finds the relay waiting for it.
     relay.setEnabled(readSettingBeforeReady(join(userData, 'settings.json'), 'privacy.resolveBehindProxy'))
     // Listening from the start, though no session is pointed at it yet.
@@ -368,7 +363,7 @@ export const routeSubsystem: Subsystem = {
       ensureSiteSession(partition, false)
       return createRequestFetch({ net, session: session.fromPartition(partition), answer: answerRouteChallenge })
     }
-    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, carriesOnion: (origin) => lookupKind(origin) === 'socks5' })
+    setOwnRequests({ everywhere: routes.everywhere, isRouted: routes.hub.isRouted, tunnel: tunnelFetch, direct: directFetch, names: { carries: onIntegrationPath, signedIn: tunnelFetch }, directSession: systemMirrorSession, settled: routes.controller.sharedSettled, siteTunnelled, siteSession, through, profileFetch, nodeEndpoint: routes.nodeEndpoint, onNodeRouteMoved: routes.onNodeRouteMoved, foundFor: (host) => foundDomains()?.foundFor(host), carries: (origin, record, tunnel) => foundRefusal(record, tunnel ?? lookupKind(origin), routes.activeTunnel()?.principal) === undefined })
 
     const siteSessions = createSiteSessions({
       controller: routes.controller,
@@ -427,6 +422,8 @@ export const routeSubsystem: Subsystem = {
     setSiteSessionEnsurer(siteSessions.ensure)
     setMadeSiteSessions(siteSessions.made)
     setReachRoute(routes.hub.routeFor)
+    // An app's reach looks a name up with Node's own resolver unless it is routed, so a name under a found domain is refused before any lookup there unless the route is the domain's carrier.
+    setReachFoundNames(foundNameJudge(routes))
     setReachIntegration({ through: (route, origin) => integrationFronts.reach.through(route, () => routes.hub.kindOf(origin), origin) })
     setRouteChallengeSource(routes.controller.challengeCredentials)
     setHostLoginCredentials(hostFrontCredentials({ nameFront: integrationFronts.nameFrontCredentials, bridge: integrationFronts.bridgeCredentials, sharedFront: routes.hub.credentialsForPort }))

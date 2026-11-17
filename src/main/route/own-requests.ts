@@ -5,8 +5,9 @@
 // instead, as that website does. Main supplies the pieces once; with the browser-wide setting off, or before they are
 // supplied, the caller's own `fetch` is used as it always was.
 
-import { isOnionUrl, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
+import type { FoundDomain } from '../../protocols/found-domains.js'
 import type { RouteEndpoint } from '../../protocols/local-node/protocol.js'
+import { FOUND_NAME_REFUSED, foundRecordOf } from './found-names.js'
 import type { TunnelKind } from './route-state.js'
 
 export type OwnFetch = (url: string, init?: RequestInit) => Promise<Response>
@@ -50,11 +51,14 @@ export interface OwnRequests {
   readonly nodeEndpoint?: (key: string) => Promise<RouteEndpoint>
   /** Called when an address `nodeEndpoint` handed out is no longer the tunnel's (its process restarted on another port, or stopped). Returns the unsubscribe. */
   readonly onNodeRouteMoved?: (listener: () => void) => () => void
+  /** The record of the found domain `host` is a name under, or undefined. Absent, none is found. */
+  readonly foundFor?: (host: string) => FoundDomain | undefined
   /**
    * Whether a request through the tunnel that carries a request about `origin` (the default tunnel for none) is carried by the
-   * person's own SOCKS5 address, the one tunnel that passes an onion name on unresolved. Absent, no tunnel is taken to be.
+   * carrier of `record`, the one way out that looks up a name under a found domain. `tunnel`, when given, is the tunnel of a request made for a tab with
+   * a tunnel choice, which is not the one `origin` is on. Absent, no tunnel is taken to be.
    */
-  readonly carriesOnion?: (origin: string | undefined) => boolean
+  readonly carries?: (origin: string | undefined, record: FoundDomain, tunnel?: TunnelKind) => boolean
   /** Resolves when every session follows the browser-wide setting as it stands now. */
   readonly settled?: () => Promise<void>
   /** How long a request waits for that before it is refused; for a test. */
@@ -150,15 +154,26 @@ export async function ownSessionFor (origin: string): Promise<object | undefined
   return (await ownSiteSession(origin)) ?? (ownRouteFor(origin) === 'direct' ? ownDirectSession() : undefined)
 }
 
-/** Runs `send` unless the request is for an onion address, which no way out but the person's own SOCKS5 tunnel carries. */
-async function refusingOnion (onion: boolean, send: () => Promise<Response>): Promise<Response> {
-  if (onion) throw new Error(ONION_NEEDS_TOR)
+/** The record of the found domain the host of `url` is a name under: read as the routes read it, and as the browser holds it before they run. */
+function foundUnder (current: OwnRequests | undefined, url: string): FoundDomain | undefined {
+  let host: string
+  try {
+    host = new URL(url).hostname
+  } catch {
+    return undefined
+  }
+  return current === undefined ? foundRecordOf(host) : current.foundFor?.(host)
+}
+
+/** Runs `send` unless the request is for a name under a found domain, which no way out but that domain's carrier looks up. */
+async function refusingFound (record: FoundDomain | undefined, send: () => Promise<Response>): Promise<Response> {
+  if (record !== undefined) throw new Error(FOUND_NAME_REFUSED)
   return await send()
 }
 
-/** Runs `send` through a tunnel, which carries an onion address only when it is the person's own SOCKS5 one. */
-async function carryingOnion (onion: boolean, current: OwnRequests, origin: string | undefined, send: () => Promise<Response>): Promise<Response> {
-  if (onion && current.carriesOnion?.(origin) !== true) throw new Error(ONION_NEEDS_TOR)
+/** Runs `send` through a tunnel, which looks up a name under a found domain only when it is that domain's carrier, and the domain is on. */
+async function carryingFound (record: FoundDomain | undefined, current: OwnRequests, origin: string | undefined, send: () => Promise<Response>, tunnel?: TunnelKind): Promise<Response> {
+  if (record !== undefined && (record.state === 'off' || current.carries?.(origin, record, tunnel) !== true)) throw new Error(FOUND_NAME_REFUSED)
   return await send()
 }
 
@@ -178,21 +193,21 @@ export function fetchSigningInToNames (plain: OwnFetch): OwnFetch {
  * `ordinary`, unless the whole browser is on the tunnel, when the request goes through it. `origin` is the website or app
  * the request is about, if any: one the person set to off is asked for directly, and a website with a tunnel of its own is asked
  * about through that tunnel's profile whatever the browser-wide setting says, since the request would otherwise show the
- * person's address (or another tunnel's exit) to a site they only open through that tunnel. An onion address is refused unless
- * the request leaves through the person's own SOCKS5 tunnel: no other way out passes the name on unresolved.
+ * person's address (or another tunnel's exit) to a site they only open through that tunnel. A name under a found domain is refused unless
+ * the request leaves through that domain's carrier and the domain is on: no other way out looks the name up where it is held.
  */
 export function ownFetch (ordinary: OwnFetch, origin?: string): OwnFetch {
   return async (url, init) => {
-    const onion = isOnionUrl(url)
     if (source !== undefined) await sessionsFollowSetting(source)
     const current = source
-    if (current === undefined) return await refusingOnion(onion, async () => await ordinary(url, init))
+    const record = foundUnder(current, url)
+    if (current === undefined) return await refusingFound(record, async () => await ordinary(url, init))
     // A website with a tunnel of its own is asked about in that tunnel, whichever tunnel the browser-wide setting names.
     const routed = origin === undefined ? undefined : await current.through?.(origin)
-    if (routed !== undefined) return await carryingOnion(onion, current, origin, async () => await routed(url, init))
-    if (!current.everywhere()) return await refusingOnion(onion, async () => await ordinary(url, init))
-    if (origin !== undefined && !current.isRouted(origin)) return await refusingOnion(onion, async () => await current.direct(url, init))
-    return await carryingOnion(onion, current, origin, async () => await current.tunnel(url, init))
+    if (routed !== undefined) return await carryingFound(record, current, origin, async () => await routed(url, init))
+    if (!current.everywhere()) return await refusingFound(record, async () => await ordinary(url, init))
+    if (origin !== undefined && !current.isRouted(origin)) return await refusingFound(record, async () => await current.direct(url, init))
+    return await carryingFound(record, current, origin, async () => await current.tunnel(url, init))
   }
 }
 
@@ -205,7 +220,9 @@ export function ownFetchForTab (ordinary: OwnFetch, choice: TunnelKind | undefin
   if (choice === undefined) return ownFetch(ordinary)
   return async (url, init) => {
     if (source !== undefined) await sessionsFollowSetting(source)
-    if (source?.profileFetch === undefined) throw new Error('the tunnel is not available, so this is not asked')
-    return await source.profileFetch(choice)(url, init)
+    const current = source
+    if (current?.profileFetch === undefined) throw new Error('the tunnel is not available, so this is not asked')
+    const profileFetch = current.profileFetch
+    return await carryingFound(foundUnder(current, url), current, undefined, async () => await profileFetch(choice)(url, init), choice)
   }
 }

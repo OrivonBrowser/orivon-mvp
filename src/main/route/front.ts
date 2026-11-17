@@ -10,9 +10,10 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo, Socket } from 'node:net'
 import type { Duplex } from 'node:stream'
 import type { RouteProvider } from '../../broker/route/provider.js'
-import { isOnionHost } from '../../broker/route/onion.js'
+import { proxyReplyOf } from '../../broker/route/socks5.js'
 import { NAME_ROUTER } from '../../protocols/name-router.js'
 import type { NamePath } from '../../protocols/name-router.js'
+import { SITE_REFUSAL_TITLE, siteRefusalSentence, siteWordOfReply } from './site-refusals.js'
 
 export interface RouteFront {
   readonly port: number
@@ -60,7 +61,7 @@ export interface RouteFrontOptions {
   readonly provider?: () => RouteProvider | undefined
   /**
    * Reaches a target in place of `provider().connect`, with the same contract: the stream comes back paused. A rejection refuses the request, with the reason when it is a `FrontRefusal`.
-   * The front refuses only a wrong secret, a malformed target and a name on the integration path written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other such name, and an onion name, itself.
+   * The front refuses only a wrong secret, a malformed target and a name on the integration path written with the root dot (with `ROUTED_NAME_NOT_CARRIED` as the reason) before calling it, so `open` refuses every other such name itself.
    */
   readonly open?: (target: FrontTarget) => Promise<Socket>
   /**
@@ -82,8 +83,15 @@ export const EARLY_LIMIT_BYTES = 64 * 1024
 
 const USERNAME = 'orivon'
 const PROXY_AUTHENTICATE = 'Basic realm="orivon-route"'
-/** Hop-by-hop headers and the credentials of this hop: none reaches the target. */
-const NOT_FORWARDED = new Set(['proxy-authorization', 'proxy-connection', 'proxy-authenticate', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade'])
+/**
+ * Set on every answer the front makes itself to a plain http request: a refusal, a caller without the secret, a route that failed. A listener on the session sees
+ * the front's answer as it sees a site's, so this is how the two are told apart (`found-discovery.ts`). An answer forwarded from the route never carries it: the
+ * front drops it from what it forwards, in either direction.
+ */
+export const FRONT_ANSWER_HEADER = 'x-orivon-front'
+const OWN_ANSWER = { [FRONT_ANSWER_HEADER]: 'answer' }
+/** Hop-by-hop headers and the credentials of this hop, and the front's own mark: none reaches the target or the page. */
+const NOT_FORWARDED = new Set(['proxy-authorization', 'proxy-connection', 'proxy-authenticate', 'connection', 'keep-alive', 'te', 'trailer', 'upgrade', FRONT_ANSWER_HEADER])
 
 function same (a: string, b: string): boolean {
   const left = Buffer.from(a)
@@ -154,10 +162,11 @@ const PAGE_STYLE = 'font:16px system-ui,sans-serif;max-width:32em;margin:4em aut
 /** What a page asked for as plain http sees when the route could not carry the request: Chromium draws an empty answer as a blank page. */
 export const NOT_CARRIED_PAGE = `<!doctype html><meta charset="utf-8"><title>The tunnel did not carry this page</title><body style="${PAGE_STYLE}"><h1>The tunnel did not carry this page</h1><p>Nothing was sent outside it. Open Settings, then Tunnels, to see why it is not working, and try again.</p></body>`
 
-/** The page for a plain http request that `open` refused: the reason, as text. */
-export function refusalPage (reason: string): string {
-  const text = reason.replace(/[&<>"']/g, (character) => `&#${String(character.charCodeAt(0))};`)
-  return `<!doctype html><meta charset="utf-8"><title>Orivon did not load this page</title><body style="${PAGE_STYLE}"><h1>Orivon did not load this page</h1><p>${text}</p></body>`
+const asText = (value: string): string => value.replace(/[&<>"']/g, (character) => `&#${String(character.charCodeAt(0))};`)
+
+/** The page for a plain http request that was not carried: the reason, as text, under `title`. */
+export function refusalPage (reason: string, title = 'Orivon did not load this page'): string {
+  return `<!doctype html><meta charset="utf-8"><title>${asText(title)}</title><body style="${PAGE_STYLE}"><h1>${asText(title)}</h1><p>${asText(reason)}</p></body>`
 }
 
 /** The words for an `open` that failed without saying why. */
@@ -166,10 +175,10 @@ const NOT_REACHED = 'Orivon could not reach this site.'
 /** Why a front with `open` refuses a name a protocol serves, which the page of a tunnel front would not say. */
 export const ROUTED_NAME_NOT_CARRIED = 'Orivon opens this name itself, so it is never sent through your proxy.'
 
-/** The page a plain http request is answered with when it was not carried: the reason as text, or the tunnel's own page where none was given. */
-function showRefusal (res: ServerResponse, status: number, reason: string | undefined): void {
-  const page = reason === undefined ? NOT_CARRIED_PAGE : refusalPage(reason)
-  res.writeHead(status, { Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
+/** The page a plain http request is answered with when it was not carried: the reason as text under `title` where one was given, or the tunnel's own page where none was. */
+function showRefusal (res: ServerResponse, status: number, reason: string | undefined, title?: string): void {
+  const page = reason === undefined ? NOT_CARRIED_PAGE : refusalPage(reason, title)
+  res.writeHead(status, { ...OWN_ANSWER, Connection: 'close', 'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(page) }).end(page)
 }
 
 function refuse (socket: Duplex, status: string, extraHeaders = ''): void {
@@ -181,6 +190,16 @@ let spellingNote: ((host: string, port: number) => void) | undefined
 /** Called once at start: `note` is told the host and port of each root-dot spelling a front refuses itself, so the sheet over the tab can say why. */
 export function setSpellingNote (note: ((host: string, port: number) => void) | undefined): void {
   spellingNote = note
+}
+
+let replyNote: ((host: string, port: number, reply: number | undefined) => void) | undefined
+
+/**
+ * Called once at start: `note` is told, for each connection the route was asked for, the reply code of a proxy that refused it (RFC 1928 section 6), or undefined when the route carried it or
+ * failed another way, so the sheet over the tab can say what the proxy answered: a `CONNECT` the front answers with a failure drops its body.
+ */
+export function setReplyNote (note: ((host: string, port: number, reply: number | undefined) => void) | undefined): void {
+  replyNote = note
 }
 
 export async function startRouteFront (options: RouteFrontOptions): Promise<RouteFront> {
@@ -200,14 +219,15 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
   }
 
   /**
-   * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason when `open` gave one.
+   * The stream to the target through the app's route (or `open`), or the status line that says why there is none, and the reason when `open` gave one, or when the route's proxy
+   * answered that the site is why not (the title, then, is the site's: a plain http page is not blamed on the tunnel).
    * A host the table puts on the integration path, in any spelling the table reads, is refused before the route is asked, unless the front's `integration` carries it:
    * the route's far end would look the name up. That holds for a domain whose row was revoked and for every other name once `*` has a chain as it does for `.eth`.
    * A front with `open` refuses only the root-dot spelling of such a name, which is another origin for the same name: `open` refuses every other one itself.
-   * An onion name is no such host: a tunnel that speaks to Tor carries it, and the chain is never asked about a hidden service.
+   * A name under a domain found for a proxy is no such host: the router puts it on the engine path, so the route carries it and the chain is never asked about it.
    */
-  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string }> {
-    const onPath = pathOf(host) === 'integration' && !isOnionHost(host)
+  async function reach (host: string, port: number, urls: readonly string[] | undefined, signal: AbortSignal, plain = false): Promise<{ socket: Socket } | { status: string, reason?: string, title?: string }> {
+    const onPath = pathOf(host) === 'integration'
     const open = options.open ?? (options.integration !== undefined && onPath ? options.integration : undefined)
     if (open === undefined) {
       if (onPath) {
@@ -231,14 +251,19 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     const provider = options.provider?.()
     if (provider === undefined) return { status: '503 Service Unavailable' }
     try {
-      return { socket: await provider.connect(host, port, signal) }
-    } catch {
-      return { status: '502 Bad Gateway' }
+      const socket = await provider.connect(host, port, signal)
+      replyNote?.(host, port, undefined)
+      return { socket }
+    } catch (error) {
+      const reply = proxyReplyOf(error)
+      replyNote?.(host, port, reply)
+      const word = reply === undefined ? undefined : siteWordOfReply(reply)
+      return word === undefined ? { status: '502 Bad Gateway' } : { status: '502 Bad Gateway', reason: siteRefusalSentence(word, true), title: SITE_REFUSAL_TITLE }
     }
   }
 
   const server: Server = createServer((req, res) => {
-    forward(req, res).catch(() => { if (!res.headersSent) res.writeHead(502).end(); else res.destroy() })
+    forward(req, res).catch(() => { if (!res.headersSent) res.writeHead(502, OWN_ANSWER).end(); else res.destroy() })
   })
 
   server.on('connection', (socket) => {
@@ -290,19 +315,19 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
 
   async function forward (req: IncomingMessage, res: ServerResponse): Promise<void> {
     if (!authorised(req)) {
-      res.writeHead(407, { 'Proxy-Authenticate': PROXY_AUTHENTICATE, Connection: 'close', 'Content-Length': 0 }).end()
+      res.writeHead(407, { ...OWN_ANSWER, 'Proxy-Authenticate': PROXY_AUTHENTICATE, Connection: 'close', 'Content-Length': 0 }).end()
       return
     }
     const target = absoluteHttpTarget(req.url ?? '')
     if (target === undefined) {
-      res.writeHead(400, { Connection: 'close', 'Content-Length': 0 }).end()
+      res.writeHead(400, { ...OWN_ANSWER, Connection: 'close', 'Content-Length': 0 }).end()
       return
     }
     const abandoned = new AbortController()
     res.once('close', () => { abandoned.abort() })
     const opened = await reach(target.host, target.port, [target.url], abandoned.signal, true)
     if ('status' in opened) {
-      showRefusal(res, Number.parseInt(opened.status, 10), opened.reason)
+      showRefusal(res, Number.parseInt(opened.status, 10), opened.reason, opened.title)
       return
     }
     const carrier = opened.socket
@@ -342,7 +367,7 @@ export async function startRouteFront (options: RouteFrontOptions): Promise<Rout
     })
     upstream.on('error', () => {
       if (res.headersSent) res.destroy()
-      else res.writeHead(502, { Connection: 'close', 'Content-Length': 0 }).end()
+      else res.writeHead(502, { ...OWN_ANSWER, Connection: 'close', 'Content-Length': 0 }).end()
     })
     // A route hands its stream over paused (the provider's contract); the request reads it from here on.
     upstream.on('socket', (socket) => { socket.resume() })

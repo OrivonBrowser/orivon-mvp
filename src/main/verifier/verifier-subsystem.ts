@@ -112,7 +112,7 @@ const hostAsks = createHostAsks({
 })
 
 /** The address schemes integrations claim and the paths of the top-level domains, as the host is told them: in its config at each start, and when they change while it runs. */
-const addressFeeds = followAddressFeeds((message) => { supervisor?.send(message) })
+const { followFound, ...addressInputs } = followAddressFeeds((message) => { supervisor?.send(message) })
 
 /** The person's integrations changed (a node added, moved, turned off or removed): the host is told the order its names are read in, if it changed. */
 export const ethereumNodesChanged = hostAsks.ethereumNodes.changed
@@ -299,7 +299,7 @@ const hostConfigInputs: HostConfigInputs = {
   routesOf: () => routesOf(),
   ethProviders: () => hostAsks.ethereumNodes.entries(),
   nameResolvers: () => hostAsks.nameResolvers.entries(),
-  ...addressFeeds,
+  ...addressInputs,
   renewal,
   ethServers,
   gnosis: gnosis.hostInputs,
@@ -372,6 +372,7 @@ export const verifierSubsystem: Subsystem = {
   },
   afterReady: (ctx) => {
     routesOf = () => ctx.routes
+    followFound() // the host never looks up a name under a domain found for a proxy: the record opens before this subsystem, and a host starts after it
     choices = new LoadChoicesStore(ctx.privateSession ? null : join(app.getPath('userData'), 'verifier', 'load-choices.json'), rowKnownIn(ctx.integrations))
     // Whatever the change, from the popover or not: a worker the old source registered must not outlive the choice of another.
     const workers = createChoiceWorkers(websiteSessions, guardsWorkerScripts, { take: takeUncheckedAnswer, restore: noteUncheckedAnswer })

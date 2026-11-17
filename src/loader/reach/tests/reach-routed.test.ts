@@ -1,10 +1,11 @@
 // nodeReachDial for a routed origin: the TLS connection to the granted host is carried by the origin's route, the name
 // is passed to the route unresolved, and a route that cannot carry it fails the request instead of letting it go direct.
 
+import dns from 'node:dns'
 import { connect as netConnect } from 'node:net'
 import { createServer as createHttpsServer } from 'node:https'
 import type { Server as HttpsServer } from 'node:https'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { generateTlsFixture } from '../../../broker/adapters/tests/tls-adapter.test-helpers.js'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import { nodeReachDial } from '../reach.js'
@@ -124,6 +125,56 @@ describe('nodeReachDial over a route', () => {
       await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.toThrow('no front carries it')
       listed = false
       await expect(dial(new Request('https://shop.orv/x'), 'shop.orv', 443)).rejects.not.toThrow('no front carries it')
+    })
+  })
+
+  describe('a name that only another route may look up', () => {
+    const refused = (host: string): boolean => host === 'shop.tunnelled'
+    afterEach(() => { vi.restoreAllMocks() })
+
+    it('fails as a name no resolver holds does, before the route is read or the name is looked up, for an app on no route', async () => {
+      const lookups: string[] = []
+      const original = dns.lookup
+      vi.spyOn(dns, 'lookup').mockImplementation(((host: string, ...rest: unknown[]) => { lookups.push(host); return (original as (...args: unknown[]) => unknown)(host, ...rest) }) as typeof dns.lookup)
+      const dial = nodeReachDial({ ca, foundName: refused })
+
+      await expect(dial(new Request('https://shop.tunnelled/x'), 'shop.tunnelled', 443)).rejects.toMatchObject({ code: 'ENOTFOUND', message: 'getaddrinfo ENOTFOUND shop.tunnelled' })
+      expect(lookups, 'the name was looked up').toEqual([])
+      // The spy sees a lookup when there is one to see.
+      await expect(dial(new Request('https://localhost:9/x'), 'localhost', 9)).rejects.toThrow()
+      expect(lookups).toEqual(['localhost'])
+    })
+
+    it('is carried by a route that is its carrier, by name, with nothing looked up here, and is not carried by a route that is not', async () => {
+      const lookups: string[] = []
+      const original = dns.lookup
+      vi.spyOn(dns, 'lookup').mockImplementation(((host: string, ...rest: unknown[]) => { lookups.push(host); return (original as (...args: unknown[]) => unknown)(host, ...rest) }) as typeof dns.lookup)
+      const asked: string[] = []
+      let carrier = true
+      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer(asked), foundName: (host) => refused(host) && !carrier })
+
+      // The certificate is for localhost, so TLS refuses the name once the route carried it; what matters is that the route was asked, by name.
+      await expect(dial(new Request('https://shop.tunnelled/x'), 'shop.tunnelled', 443)).rejects.toThrow()
+      expect(asked).toEqual(['shop.tunnelled:443'])
+      carrier = false
+      await expect(dial(new Request('https://shop.tunnelled/x'), 'shop.tunnelled', 443)).rejects.toMatchObject({ code: 'ENOTFOUND' })
+      expect(asked, 'a route that is no carrier was asked').toEqual(['shop.tunnelled:443'])
+      expect(lookups).toEqual([])
+    })
+
+    it('is refused before the integration path is asked about it, whichever the domain is on, in the same words', async () => {
+      const opened: string[] = []
+      const dial = nodeReachDial({ ca, foundName: refused, integrationHost: () => true, integrationRoute: () => ({ connect: async (host) => { opened.push(host); throw new Error('unused') } }) })
+      await expect(dial(new Request('https://shop.tunnelled/x'), 'shop.tunnelled', 443)).rejects.toMatchObject({ code: 'ENOTFOUND' })
+      expect(opened).toEqual([])
+    })
+
+    it('leaves every other name to the route or the network, and is asked for every request', async () => {
+      let judged = 0
+      const dial = nodeReachDial({ ca, routeProvider: () => routeToServer([]), foundName: (host) => { judged += 1; return refused(host) } })
+      expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
+      expect((await dial(new Request('https://localhost:9/x'), 'localhost', 9)).status).toBe(200)
+      expect(judged).toBe(2)
     })
   })
 })

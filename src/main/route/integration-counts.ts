@@ -13,7 +13,6 @@ export type FrontOutcome = 'content' | 'address' | 'engine' | 'refused'
 /** Why a front carried nothing, in words that name no host. */
 export type RefusalReason =
   | 'not-integration'
-  | 'onion'
   | 'spelling'
   | 'port'
   | 'no-listener'

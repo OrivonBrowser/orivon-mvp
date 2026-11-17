@@ -13,6 +13,7 @@ import type { RelayFailures } from '../name-relay/relay-failures.js'
 import { createRelayCarrier, NO_LOOKUP } from '../name-relay/relay-opener.js'
 import type { DirectLookup } from '../name-relay/relay-opener.js'
 import type { UpstreamOptions } from '../name-relay/upstream.js'
+import type { IsFoundName } from '../found-names.js'
 import { createBridgeOpener } from './bridge-opener.js'
 import type { BridgeCounts } from './bridge-counts.js'
 import { bypassesProxies, createDirectAddresses } from './direct-addresses.js'
@@ -34,6 +35,8 @@ export interface BridgeFrontDeps {
   readonly upstream?: UpstreamOptions
   /** Where the words for each refusal are noted, for the sheet over a tab; the bridge's own when left out. */
   readonly failures?: RelayFailures
+  /** Whether a host is a name under a found domain, which the bridge refuses: the browser's record when left out. */
+  readonly found?: IsFoundName
   /** Testing only. */
   readonly secret?: string
 }
@@ -71,7 +74,8 @@ export async function startBridgeFront (deps: BridgeFrontDeps): Promise<BridgeFr
     integration,
     ordinary: async (target, forwarded) => await ordinary(target, { forwarded }),
     onSignIn: deps.onSignIn,
-    counts
+    counts,
+    ...(deps.found === undefined ? {} : { found: deps.found })
   })
   const front = await startRouteFront({ open, ...(deps.secret === undefined ? {} : { secret: deps.secret }) })
   return {

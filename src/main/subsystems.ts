@@ -28,9 +28,11 @@ import { localFilesSubsystem } from './local-files/local-files-subsystem.js'
 import { verifierSubsystem } from './verifier/verifier-subsystem.js'
 import { nameOutcomeSubsystem } from './verifier/name-outcome-subsystem.js'
 import { nameRouterSubsystem } from './verifier/name-router-subsystem.js'
+import { foundDomainsSubsystem } from './route/found-domains-subsystem.js'
 import { signInIdentitySubsystem } from './shell/sign-in-identity-headers.js'
 import { extensionsSubsystem } from './extensions/extensions-subsystem.js'
 import { routeSubsystem } from './route/route-subsystem.js'
+import { foundDiscoverySubsystem } from './route/found-discovery-subsystem.js'
 import { standardsSubsystem } from './standards/standards-subsystem.js'
 import { brokerIpcSubsystem } from '../broker/transport/ipc-subsystem.js'
 import { devGrantSubsystem } from './dev/dev-grant.js'
@@ -74,6 +76,8 @@ export const subsystems: Subsystem[] = [
   networkServiceSubsystem, // sends the settings Chromium's network service starts without to every session again, and holds requests until then -> src/main/sessions/network-service-runner.ts. Listed ahead of the other subsystems so it hears of every session. Reads neither ctx.broker nor ctx.loader.
   // The registry of integrations: built-ins and installed ones, and what the person accepted for each -> src/main/integrations/. Publishes ctx.integrations. Reads neither ctx.broker nor ctx.loader. Listed this high on purpose, with the name router's feed below it: every subsystem after them, the route first, reads a name router that has its table.
   integrationsSubsystem,
+  // The domains a proxy or a tunnel integration is found to resolve, kept across runs -> src/main/route/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above nameRouterSubsystem, which feeds the router from it. Reads neither ctx.broker nor ctx.loader.
+  foundDomainsSubsystem,
   // The name router and the address schemes' claims follow the registry of integrations; a registry that cannot be read closes the router -> src/main/verifier/. Reads ctx.integrations -- must stay below integrationsSubsystem, and above every subsystem that applies a route, starts the verifier host or serves an app allowed before a restart again: each reads which path a name takes.
   nameRouterSubsystem,
   permissionGateSubsystem, // security -> src/main/permission-gate.ts
@@ -94,6 +98,8 @@ export const subsystems: Subsystem[] = [
   signInIdentitySubsystem, // Firefox request headers on Google's sign-in hosts -> src/main/shell/sign-in-identity-headers.ts. Reads neither ctx.broker nor ctx.loader.
   // The network route an app can have: its store, fronts and Chromium sessions -> src/main/route/. Critical. Publishes ctx.routes, which brokerIpcSubsystem reads -- must stay above it. Reads ctx.broker only when a route changes. Listed ahead of the extensions on purpose: with the whole browser on the tunnel, the default session is stopped and pointed at the front before the first extension loads into it.
   routeSubsystem,
+  // The domains a proxy or a tunnel integration is found to resolve, recorded from the pages a tab on it loads -> src/main/route/. Reads ctx.routes AND the record foundDomainsSubsystem opens -- must stay below both. Reads neither ctx.broker nor ctx.loader.
+  foundDiscoverySubsystem,
   // The standards: the live registry checked against the pins of the official modules, the router, tracker and providers -> src/main/standards/. Critical. Publishes ctx.standards, for the broker to be given -- must stay above brokerIpcSubsystem. Reads neither ctx.broker nor ctx.loader.
   standardsSubsystem,
   // extensions -> src/main/extensions/. Listed here, before anything else

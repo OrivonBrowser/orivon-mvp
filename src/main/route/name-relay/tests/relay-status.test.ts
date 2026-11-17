@@ -102,6 +102,6 @@ describe('the reason the sheet reads', () => {
 
   it('knows its words', () => {
     for (const word of REFUSAL_WORDS) expect(isRefusalWord(word)).toBe(true)
-    expect([isRefusalWord('onion'), isRefusalWord(3), isRefusalWord(undefined)]).toEqual([false, false, false])
+    expect([isRefusalWord('tunnelled'), isRefusalWord(3), isRefusalWord(undefined)]).toEqual([false, false, false])
   })
 })

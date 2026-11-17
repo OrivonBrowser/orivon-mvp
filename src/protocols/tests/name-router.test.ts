@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter } from '../name-router.js'
+import { DECISION_TTL_MS, MAX_DECISIONS, NameRouter, foundDomainIn, topLevelDomainOf } from '../name-router.js'
 import type { NameGroup, NameRow } from '../name-router.js'
 
 const integration = (id: string, state: NameRow['state'] = 'on'): NameRow => ({ kind: 'integration', id, state })
@@ -562,6 +562,40 @@ describe('the paths another process computed', () => {
   })
 })
 
+describe('the domains found for a proxy a process was told of', () => {
+  it('are the ones the last paths named, read as the table reads a host, and none before any were', () => {
+    const router = new NameRouter()
+    expect(router.foundDomainOf('shop.tunnelled')).toBeUndefined()
+    router.setPaths({ integration: [], engine: ['tunnelled'], other: 'engine', found: ['tunnelled', 'alt'] })
+    for (const host of ['shop.tunnelled', 'SHOP.Tunnelled', 'shop.tunnelled.', 'a.b.tunnelled..', 'shop.tunnelled\u3002', 'a..tunnelled']) expect(router.foundDomainOf(host), host).toBe('.tunnelled')
+    expect(router.foundDomainOf('x.alt')).toBe('.alt')
+    for (const host of ['shop.example', 'tunnelled', 'tunnelled.example', 'nottunnelled', '10.0.0.1', '[::1]', '', 'shop.tunnelled.example']) expect(router.foundDomainOf(host), host).toBeUndefined()
+  })
+
+  it('are replaced whole by the next paths, which tell no listener when only they changed, and are dropped by a table computed from groups', () => {
+    const router = new NameRouter()
+    const heard = vi.fn()
+    router.onChange(heard)
+    router.setPaths({ integration: [], engine: ['tunnelled'], other: 'engine', found: ['tunnelled'] })
+    heard.mockClear()
+    router.setPaths({ integration: [], engine: ['tunnelled'], other: 'engine', found: ['alt'] })
+    expect(heard).not.toHaveBeenCalled()
+    expect(router.foundDomainOf('shop.tunnelled')).toBeUndefined()
+    expect(router.foundDomainOf('shop.alt')).toBe('.alt')
+    router.setPaths({ integration: [], engine: [], other: 'engine' })
+    expect(router.foundDomainOf('shop.alt')).toBeUndefined()
+    router.setPaths({ integration: [], engine: [], other: 'engine', found: ['alt'] })
+    router.setGroups([])
+    expect(router.foundDomainOf('shop.alt')).toBeUndefined()
+  })
+
+  it('give the same answer through foundDomainIn for a list held elsewhere', () => {
+    expect(foundDomainIn(['tunnelled'], 'x.Tunnelled.')).toBe('.tunnelled')
+    expect(foundDomainIn(['tunnelled'], 'x.other')).toBeUndefined()
+    expect(foundDomainIn([], 'x.tunnelled')).toBeUndefined()
+  })
+})
+
 describe('the first table', () => {
   it('is not there until a set of groups, a set of paths or a closed table is given', () => {
     const router = new NameRouter()
@@ -613,5 +647,19 @@ describe('the first table', () => {
     router.onChange(heard)
     router.failClosed()
     expect(heard).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('the top-level domain of a host', () => {
+  it('is its last label as the table reads it, in any spelling', () => {
+    expect(topLevelDomainOf('shop.example-tld')).toBe('example-tld')
+    expect(topLevelDomainOf('SHOP.Example-TLD.')).toBe('example-tld')
+    expect(topLevelDomainOf('a.example-tld:8080')).toBe('example-tld')
+    expect(topLevelDomainOf('a\u3002example-tld')).toBe('example-tld')
+    expect(topLevelDomainOf('a..example-tld')).toBe('example-tld')
+  })
+
+  it('is nothing for an address, a single label and what is no name', () => {
+    for (const host of ['example-tld', '127.0.0.1', '[::1]', '::1', '1.2.3.0x10', '', '.']) expect(topLevelDomainOf(host), host).toBeUndefined()
   })
 })
