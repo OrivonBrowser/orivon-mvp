@@ -185,6 +185,7 @@
     { "prefix": "resources/swarm-node", "run": ["web3"] },
     { "prefix": "resources/gnosis-light-client", "run": ["web3"] },
     { "prefix": "resources/ipfs-node", "run": ["web3"] },
+    { "prefix": "resources/preinstalled-sites", "run": ["integrations"] },
     { "prefix": "resources/nym-tunnel", "run": [] },
     { "prefix": "resources/wit", "run": [] },
     { "prefix": "vendor/nym-smolmix", "run": [] },
