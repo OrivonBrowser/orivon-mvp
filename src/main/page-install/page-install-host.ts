@@ -8,7 +8,8 @@ import type { DialogCaller } from '../consent/request-grant.js'
 import type { InstallRunner } from '../integrations/install-runner.js'
 import type { PageSheetAsk } from '../integrations/page-install.js'
 import type { ShellWindow } from '../shell/window-registry.js'
-import { contentOrigin, isBundleHash } from './install-address.js'
+import { contentName, isBundleHash } from './install-address.js'
+import type { ContentName } from './install-address.js'
 import type { BubbleAsk } from './install-bubble-overlay.js'
 import { createInstallRules } from './install-rules.js'
 import type { InstallRules } from './install-rules.js'
@@ -53,7 +54,7 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
   const rules = deps.rules ?? createInstallRules()
   const log = deps.log ?? ((message: string) => { console.warn(message) })
 
-  async function run (call: InstallBegin, tab: { readonly window: ShellWindow, readonly tabId: string }, install: Pick<InstallRunner, 'install'>, at: string): Promise<Done> {
+  async function run (call: InstallBegin, tab: { readonly window: ShellWindow, readonly tabId: string }, install: Pick<InstallRunner, 'install'>, at: ContentName): Promise<Done> {
     const { origin, request, sender } = call
     // The sheet and the files go when the page's own call ends or its tab shows another document.
     const stop = new AbortController()
@@ -64,11 +65,12 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
     const seen: { answer?: SheetAnswer, shown?: { readonly view: SheetView, readonly update: boolean, readonly package: string, readonly hasGui: boolean } } = {}
     try {
       const result = await install.install({
-        hintedUrl: `${at}/`,
+        hintedUrl: `${at.origin}/`,
         caller: deps.callerFor(sender),
         signal: stop.signal,
         askedBy: origin,
         page: {
+          cid: at.cid,
           sha256: request.sha256,
           package: request.package,
           askedBy: origin,
@@ -108,7 +110,7 @@ export function createPageInstallHost (deps: PageInstallDeps): InstallHost {
       const giveBack = deps.spendInput(call.sender)
       const refuse = (why: string): InstallOutcome => { giveBack(); log(`[page-install] ${call.origin}'s request was refused: ${why}`); return 'refused' }
       const tab = deps.tabOf(call.sender)
-      const at = contentOrigin(call.request.address)
+      const at = contentName(call.request.address)
       const install = deps.installer()
       if (deps.privateSession) return refuse('a private window')
       if (tab === undefined || install === undefined) return refuse('no tab or no installer')

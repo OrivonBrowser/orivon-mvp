@@ -75,10 +75,26 @@ describe('an origin the person turned away', () => {
     expect(rules.begin(fresh, A)).toEqual({ ok: false, reason: 'silenced' })
   })
 
-  it('keeps counting each origin up to the many it remembers', () => {
+  it('keeps counting each site up to the many it remembers', () => {
     const rules = createInstallRules()
     for (let i = 0; i < 1500; i++) dismiss(rules, `https://o${String(i)}.example`, 1)
     dismiss(rules, A, MAX_DISMISSALS)
     expect(rules.begin({}, A).ok).toBe(false)
+  })
+
+  it('counts the subdomains of one registrable domain as one asker, so a new subdomain does not start the count again', () => {
+    const rules = createInstallRules()
+    dismiss(rules, 'https://a.shop.example', 1)
+    dismiss(rules, 'https://b.shop.example', 1)
+    dismiss(rules, 'https://shop.example', 1)
+    expect(rules.begin({}, 'https://c.shop.example')).toEqual({ ok: false, reason: 'silenced' })
+    expect(rules.begin({}, 'https://other.example').ok).toBe(true)
+  })
+
+  it('counts an origin with no registrable domain by itself, as a page of one machine says nothing of the others', () => {
+    const rules = createInstallRules()
+    dismiss(rules, 'http://localhost:3000', MAX_DISMISSALS)
+    expect(rules.begin({}, 'http://localhost:3000')).toEqual({ ok: false, reason: 'silenced' })
+    for (const other of ['http://localhost:4000', 'http://127.0.0.1:3000', 'http://127.0.0.1:4000']) expect(rules.begin({}, other).ok, other).toBe(true)
   })
 })

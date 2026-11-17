@@ -1,6 +1,7 @@
 // What a page-started install's tests share: a site that offers a package of two integrations, the root hash of the files it serves, a page as the
 // runner takes it, a version of the package held under another origin, and the runner as the browser builds it, which takes a replaced version away.
 import { expect, vi } from 'vitest'
+import type { ContentAddress } from '../../../broker/policy/pin.js'
 import type { Integration } from '../../../contracts/index.js'
 import { keysOf } from '../../../integrations/registry-model.js'
 import { createInstallRunner } from '../install-runner.js'
@@ -14,10 +15,13 @@ export const PACKAGE = 'com.example.pkg'
 export const STORE = 'https://store.example'
 export const OTHER = 'https://holder.example'
 export const NO_HASH = `sha256:${'0'.repeat(64)}`
+/** The content identifier a page names the files by, and the address the rig reads the manifest at: the same, as the address of an immutable bundle is. */
+export const PAGE_CID = 'bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi'
+export const PAGE_CONTENT: ContentAddress = { cid: PAGE_CID, via: 'ipfs', pointersVerified: true }
 
-/** A site that offers `PACKAGE`, made of a score provider and a search engine. */
-export const site = (over: Record<string, unknown> = {}): { site: { manifest: Record<string, unknown>, integrations: readonly Integration[] } } =>
-  ({ site: { manifest: { id: PACKAGE, name: 'Example package', ...over }, integrations: [scoreDeclaration(), searchDeclaration()] } })
+/** A site that offers `PACKAGE`, made of a score provider and a search engine, served at `PAGE_CONTENT`. */
+export const site = (over: Record<string, unknown> = {}): { site: { manifest: Record<string, unknown>, integrations: readonly Integration[] }, content: ContentAddress } =>
+  ({ site: { manifest: { id: PACKAGE, name: 'Example package', ...over }, integrations: [scoreDeclaration(), searchDeclaration()] }, content: PAGE_CONTENT })
 
 /** The root hash of the files the rig serves, as a page would have been told it. */
 export async function rootOf (made: Rig): Promise<string> {
@@ -34,7 +38,7 @@ export type Sheet = ReturnType<typeof vi.fn<(ask: PageSheetAsk) => Promise<boole
 /** A page's request as the runner takes it, whose sheet answers `answer` and remembers what it was asked. */
 export function pageOf (sha256: string, over: Partial<PageInstall> = {}, answer = true): PageInstall & { readonly sheet: Sheet } {
   const sheet: Sheet = vi.fn(async () => answer)
-  return { sha256, package: PACKAGE, askedBy: STORE, ...over, sheet }
+  return { cid: PAGE_CID, sha256, package: PACKAGE, askedBy: STORE, ...over, sheet }
 }
 
 export const askOf = (page: { readonly sheet: Sheet }): PageSheetAsk => {

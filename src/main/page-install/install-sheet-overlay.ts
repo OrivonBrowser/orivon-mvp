@@ -1,11 +1,15 @@
 // The sheet a page's request to install a package is answered by: drawn by the shell under the address bar, so the page cannot style it, move it
 // or press it. `askInstallSheet` queues it in the tab's address slot and settles with what the person did. Add answers only after the guard (the
-// page's draw and a quiet keyboard), and a package with a High or Severe row needs a second press, as the question panel's Add does.
+// page's draw, a quiet keyboard and no press since), once the pointer or the focus has arrived on it, and a package with a High or Severe row, or a
+// provider's warning, needs a second press, as the question panel's Add does.
 import { createKeyQuiet } from '../overlays/key-quiet.js'
+import { createPressGate } from '../overlays/press-gate.js'
 import type { OverlayDef, OverlayHandler, OverlayWindow } from '../overlays/overlay-types.js'
 import { requestSlot, slotClosed } from '../overlays/tab-slots.js'
 import { crossingAnchor } from '../shell/actions/prompt-anchor.js'
+import { DOUBLE_PRESS_MS } from '../shell/question/question-spec.js'
 import type { ShellWindow } from '../shell/window-registry.js'
+import { ADD_GUARD_MS } from './sheet-view.js'
 import type { SheetView } from './sheet-view.js'
 
 export const INSTALL_SHEET_OVERLAY = 'install-sheet'
@@ -59,15 +63,29 @@ export async function askInstallSheet (window: ShellWindow, tabId: string, view:
   })
 }
 
-type Command = { readonly type: 'drawn' } | { readonly type: 'answer', readonly answer: 'add' | 'cancel' }
+type Command =
+  | { readonly type: 'drawn' }
+  | { readonly type: 'enter' }
+  | { readonly type: 'leave' }
+  | { readonly type: 'press', readonly detail: number }
+  | { readonly type: 'answer', readonly answer: 'cancel' }
+  | { readonly type: 'answer', readonly answer: 'add', readonly detail: number }
 
-/** Only the two fixed shapes, with no extra keys: anything else is not a command of this overlay. */
+/** The most a click count may be to be a count: the platform's own never comes near it. */
+const MAX_DETAIL = 100
+
+const isDetail = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= MAX_DETAIL
+
+/** Only the fixed shapes, with no extra keys: anything else is not a command of this overlay. */
 function asCommand (command: unknown): Command | undefined {
   if (typeof command !== 'object' || command === null) return undefined
   const { type, ...rest } = command as Record<string, unknown>
-  const keys = Object.keys(rest).join(',')
-  if (type === 'drawn' && keys === '') return { type }
-  if (type === 'answer' && keys === 'answer' && (rest['answer'] === 'add' || rest['answer'] === 'cancel')) return { type, answer: rest['answer'] }
+  const keys = Object.keys(rest).sort().join(',')
+  if ((type === 'drawn' || type === 'enter' || type === 'leave') && keys === '') return { type }
+  if (type === 'press' && keys === 'detail' && isDetail(rest['detail'])) return { type, detail: rest['detail'] }
+  if (type !== 'answer') return undefined
+  if (rest['answer'] === 'cancel' && keys === 'answer') return { type, answer: 'cancel' }
+  if (rest['answer'] === 'add' && keys === 'answer,detail' && isDetail(rest['detail'])) return { type, answer: 'add', detail: rest['detail'] }
   return undefined
 }
 
@@ -79,18 +97,30 @@ const tokenOf = (payload: unknown): number | undefined => {
 
 export function createInstallSheet ({ window, close, send }: OverlayWindow, now: () => number = Date.now): OverlayHandler {
   let shown: Pending | undefined
-  // The guard counts from the page drawing the sheet, never from the show: the page loads cold, so the show can come long before anything is on screen.
-  let drawnAt: number | null = null
-  let armed = false
+  // The guard runs from the last of: the page drawing the sheet (never the show: the page loads cold), a press that came before Add was armed, and the sheet
+  // moving under the pointer. The press that restarts it is how a person who clicks as fast as they can ends up with nothing: it never ends while they click.
+  let guardFrom: number | null = null
   const keys = createKeyQuiet(now)
+  // Add answers only once the pointer or the focus has arrived on it after the guard, and, with a High or Severe row, on its second press.
+  const presses = createPressGate<'add'>(now, DOUBLE_PRESS_MS, ADD_GUARD_MS)
+  const over = (): boolean => guardFrom !== null && shown !== undefined && now() - guardFrom >= shown.view.guardMs
+  const restart = (): void => {
+    guardFrom = now()
+    presses.disarm()
+    send({ type: 'arm' })
+  }
   return {
-    key: keys.onKey,
+    key: (key) => {
+      // Enter and Space press the focused button; any other key leaves an arrival and a first press behind.
+      if (key.key !== 'Enter' && key.key !== ' ') presses.disarm()
+      return keys.onKey(key)
+    },
     show: (payload): SheetView | undefined => {
       const token = tokenOf(payload)
       const entry = token === undefined ? undefined : pending.get(token)
       shown = entry
-      drawnAt = null
-      armed = false
+      guardFrom = null
+      presses.disarm()
       keys.reset()
       return entry?.view
     },
@@ -98,7 +128,18 @@ export function createInstallSheet ({ window, close, send }: OverlayWindow, now:
       const asked = asCommand(command)
       if (asked === undefined || shown === undefined) return undefined
       if (asked.type === 'drawn') {
-        drawnAt ??= now()
+        guardFrom ??= now()
+        return true
+      }
+      if (asked.type === 'enter' || asked.type === 'leave') {
+        // An arrival inside the guard arms nothing: a pointer that was on Add as the sheet appeared has to leave and arrive again.
+        if (asked.type === 'leave') presses.leave('add')
+        else if (over()) presses.arrive('add')
+        return true
+      }
+      if (asked.type === 'press') {
+        // A double click is one intention and its second press is not a new one; any other press before Add is armed starts the guard over.
+        if (asked.detail <= 1 && guardFrom !== null && !(over() && presses.isArmed('add'))) restart()
         return true
       }
       if (asked.answer === 'cancel') {
@@ -106,11 +147,17 @@ export function createInstallSheet ({ window, close, send }: OverlayWindow, now:
         close()
         return undefined
       }
-      const guard = shown.view.guardMs
-      if (drawnAt === null || now() - drawnAt < guard || keys.quietFor() < guard) return undefined
-      if (shown.view.risky && !armed) {
-        armed = true
-        return { armed: true }
+      if (asked.detail > 1 || guardFrom === null) return undefined
+      if (!over() || !presses.isArmed('add')) {
+        const waited = over()
+        restart()
+        if (waited) send({ type: 'hint' })
+        return undefined
+      }
+      if (keys.quietFor() < shown.view.guardMs) return undefined
+      if (shown.view.risky && presses.press('add') === 'first') {
+        send({ type: 'pressed', ms: DOUBLE_PRESS_MS })
+        return undefined
       }
       shown.settle('add')
       close()
@@ -118,15 +165,12 @@ export function createInstallSheet ({ window, close, send }: OverlayWindow, now:
     },
     // A resize moves the sheet under the person's pointer: the guard starts over.
     moved: () => {
-      if (drawnAt === null) return
-      drawnAt = now()
-      armed = false
-      send({ type: 'arm' })
+      if (guardFrom !== null) restart()
     },
     closed: (reason) => {
       const was = shown
       shown = undefined
-      drawnAt = null
+      guardFrom = null
       // The slot decides what the close means: a tab switch only hides the sheet, anything else ends it as a dismissal.
       if (was !== undefined) slotClosed(window, INSTALL_SHEET_OVERLAY, reason)
     },

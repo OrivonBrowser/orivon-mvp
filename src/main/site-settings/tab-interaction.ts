@@ -3,9 +3,16 @@
 // sees counts: a script's `dispatchEvent` never reaches it. Keyed weakly by
 // the tab's webContents. No `electron` import: a tab is used only through `on`.
 
+/** What this reads of an input event of a tab's webContents: a key event names its key (`Escape`, `a`, `Shift`) and the modifiers held, though Electron's typings leave the key out. */
+export interface PressInput {
+  readonly type: string
+  readonly key?: string
+  readonly modifiers?: readonly string[]
+}
+
 /** The two events of a tab's webContents this reads, typed as Electron emits them. */
 export interface InputTab {
-  on: ((event: 'input-event', listener: (event: unknown, input: { type: string }) => void) => unknown) &
+  on: ((event: 'input-event', listener: (event: unknown, input: PressInput) => void) => unknown) &
   ((event: 'did-navigate', listener: () => void) => unknown)
 }
 
@@ -14,8 +21,26 @@ export interface Interaction {
   readonly consumed: boolean
 }
 
-/** Input the person has to make on purpose; pointer movement, scrolling and key release are not. */
-export const DELIBERATE_INPUT: ReadonlySet<string> = new Set(['mouseDown', 'pointerDown', 'touchStart', 'rawKeyDown', 'keyDown'])
+/**
+ * Input the person has to make on purpose; pointer movement, scrolling and key release are not. A touch or a pen counts when it is lifted, as in
+ * Chromium: one that turns into a scroll has not pressed anything, and a touch that has only started is not yet a press. A key counts through
+ * `isDeliberate`, which leaves out the keys that are not one.
+ */
+export const DELIBERATE_INPUT: ReadonlySet<string> = new Set(['mouseDown', 'pointerUp', 'touchEnd', 'rawKeyDown', 'keyDown'])
+
+/** Keys that press nothing: they only hold a modifier, or the browser takes them for its own (the function keys: reload, full screen, tools). */
+const NOT_A_PRESS = /^(?:escape|esc|control|ctrl|shift|alt|altgraph|meta|command|cmd|super|os|hyper|fn|fnlock|capslock|numlock|scrolllock|f(?:[1-9]|1\d|2[0-4]))$/i
+/** A key held with one of these is a shortcut of the browser or the system, never a press at the page. */
+const SHORTCUT_MODIFIERS = new Set(['control', 'ctrl', 'alt', 'meta', 'command', 'cmd'])
+const KEY_DOWN = new Set(['rawKeyDown', 'keyDown'])
+
+/** Whether `input` is the person's own press at the page: a click, a lifted touch, or a key that is no Escape, no modifier alone, no function key and no shortcut. */
+export function isDeliberate (input: PressInput): boolean {
+  if (!DELIBERATE_INPUT.has(input.type)) return false
+  if (!KEY_DOWN.has(input.type)) return true
+  if (input.key !== undefined && NOT_A_PRESS.test(input.key)) return false
+  return !(input.modifiers ?? []).some((modifier) => SHORTCUT_MODIFIERS.has(modifier.toLowerCase()))
+}
 
 /** `spender` is who spent the input, so a spend is given back by its own hand alone. */
 interface Mark { at: number | null, consumed: boolean, spender: object | undefined }
@@ -31,7 +56,7 @@ export class TabInteraction<T extends InputTab & object> {
     const mark: Mark = { at: null, consumed: false, spender: undefined }
     this.marks.set(tab, mark)
     tab.on('input-event', (_event, input) => {
-      if (!DELIBERATE_INPUT.has(input.type)) return
+      if (!isDeliberate(input)) return
       mark.at = this.clock()
       mark.consumed = false
       mark.spender = undefined

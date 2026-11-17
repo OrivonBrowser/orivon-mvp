@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { describe, expect, it } from 'vitest'
-import { DELIBERATE_INPUT, TabInteraction } from '../tab-interaction.js'
+import { DELIBERATE_INPUT, TabInteraction, isDeliberate } from '../tab-interaction.js'
 import type { InputTab } from '../tab-interaction.js'
 
 class FakeTab extends EventEmitter implements InputTab {
-  input (type: string): void { this.emit('input-event', {}, { type }) }
+  input (type: string, key: { key?: string, modifiers?: string[] } = {}): void { this.emit('input-event', {}, { type, ...key }) }
 }
 
 function rig () {
@@ -26,10 +26,60 @@ describe('TabInteraction', () => {
     expect(interaction.read(tab)).toEqual({ at: 1000, consumed: false })
   })
 
-  it.each(['mouseMove', 'mouseUp', 'mouseWheel', 'keyUp', 'char', 'gestureScrollUpdate'])('does not count %s', (type) => {
+  it.each(['mouseMove', 'mouseUp', 'mouseWheel', 'keyUp', 'char', 'gestureScrollUpdate', 'touchStart', 'touchMove', 'touchCancel', 'pointerDown', 'pointerMove'])('does not count %s', (type) => {
     const { interaction, tab } = rig()
     tab.input(type)
     expect(interaction.read(tab).at).toBeNull()
+  })
+
+  it('counts a touch when it is lifted, as Chromium does, and not when it only starts', () => {
+    const { interaction, tab, advance } = rig()
+    tab.input('touchStart')
+    expect(interaction.read(tab).at).toBeNull()
+    advance(30)
+    tab.input('touchEnd')
+    expect(interaction.read(tab).at).toBe(1030)
+  })
+
+  it.each(['Escape', 'Esc', 'escape', 'Shift', 'Control', 'Alt', 'Meta', 'AltGraph', 'CapsLock', 'NumLock', 'F1', 'F5', 'F11', 'F12', 'F24'])('does not count the key %s, which presses nothing at the page', (key) => {
+    for (const type of ['rawKeyDown', 'keyDown']) {
+      const { interaction, tab } = rig()
+      tab.input(type, { key })
+      expect(interaction.read(tab).at, `${type} ${key}`).toBeNull()
+    }
+  })
+
+  it.each(['A', 'a', 'Enter', 'Space', 'Tab', 'Backspace', 'ArrowDown', '5', 'Delete', 'F25'])('counts the key %s', (key) => {
+    const { interaction, tab } = rig()
+    tab.input('rawKeyDown', { key })
+    expect(interaction.read(tab).at).toBe(1000)
+  })
+
+  it('does not count a key held with Control, Alt or Meta, which is a shortcut of the browser or the system, and counts one held with Shift', () => {
+    for (const modifier of ['control', 'ctrl', 'alt', 'meta', 'command', 'cmd', 'Control']) {
+      const { interaction, tab } = rig()
+      tab.input('rawKeyDown', { key: 'L', modifiers: [modifier] })
+      expect(interaction.read(tab).at, modifier).toBeNull()
+    }
+    const { interaction, tab } = rig()
+    tab.input('rawKeyDown', { key: 'A', modifiers: ['shift'] })
+    expect(interaction.read(tab).at).toBe(1000)
+  })
+
+  it('leaves a click alone whichever modifiers it carries: a click with Control held is still a click', () => {
+    expect(isDeliberate({ type: 'mouseDown', modifiers: ['control', 'leftbuttondown'] })).toBe(true)
+  })
+
+  it('keeps the press an Escape came after, and an Escape does not give a spent press back as a fresh one', () => {
+    const { interaction, tab, advance } = rig()
+    tab.input('mouseDown')
+    advance(100)
+    tab.input('rawKeyDown', { key: 'Escape' })
+    expect(interaction.read(tab)).toEqual({ at: 1000, consumed: false })
+    interaction.consume(tab)
+    advance(100)
+    tab.input('rawKeyDown', { key: 'Escape' })
+    expect(interaction.read(tab)).toEqual({ at: 1000, consumed: true })
   })
 
   it('spends an input once, and a new one is fresh again', () => {

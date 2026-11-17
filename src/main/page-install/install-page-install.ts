@@ -10,10 +10,12 @@ import { sitePopups } from '../site-settings/site-popups.js'
 import { showInstalledBubble } from './install-bubble-overlay.js'
 import { askInstallSheet } from './install-sheet-overlay.js'
 import { createPageInstallHost } from './page-install-host.js'
+import { installSheetTestHook } from './sheet-test-hook.js'
 
 export const installPageInstall: ShellInstaller = {
   name: 'page-install',
   install: (_app, services, ctx) => {
+    installSheetTestHook(services.windows)
     publishInstallHost(ctx, createPageInstallHost({
       privateSession: services.isPrivate,
       tabOf: (sender) => services.windows.findTab(sender as WebContents) ?? undefined,
