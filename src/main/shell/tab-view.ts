@@ -33,7 +33,7 @@ import { markFirstDashboardLoad } from '../pages/dashboard-first-load.js'
 import { parseInternalUrl } from '../pages/internal-pages.js'
 import { canViewSource } from '../page-tools/view-source.js'
 import { sitePopups } from '../site-settings/site-popups.js'
-import { askExternalLink } from '../sessions/permission-gate.js'
+import { askExternalLink, openGuiLink } from '../sessions/permission-gate.js'
 import { refuseHeldNavigation, refuseHeldWindow } from './navigation-hold.js'
 import { openScopedLink, joinScope } from './scoped-links.js'
 import { loadServedAddresses } from './served-address.js'
@@ -428,6 +428,7 @@ export function wireView (id: string, record: TabRecord): void {
     personInput: () => sitePopups.personInput(wc),
     spendInput: () => { sitePopups.spendInput(wc) },
     openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
+    openGuiLink: (url) => { openGuiLink(wc, url) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
   }, () => { const url = wc.getURL(); return { url, partition: record.partition, websitePageOfApp: isWebsitePageOfApp(url, appTabViews.has(record.view)) } }))

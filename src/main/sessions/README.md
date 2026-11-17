@@ -11,9 +11,9 @@ only for a tab, and answers `undefined` otherwise, so the gate's rules decide. A
 it must see a request before the general askers do, and may hear every grant once the gate has told
 Electron (`afterGrant`). `device-permission-handler.ts` is the slot `setDevicePermissionHandler` points at: it answers no for every device until [`../devices/`](../devices/) binds the handler for a HID device, and no for USB and serial always. `integration-hid.ts` is the slot an installed Account's host session asks for its USB questions, and the mark that says whose session it is: the host session closes its device handlers over its principal, and [`../devices/`](../devices/) binds the answer (types and two slots; no `electron` value). `display-media-handler.ts` is the slot `setDisplayMediaRequestHandler`
 points at on every session: it answers no stream (the page's call fails) until
-[`../display-capture/`](../display-capture/) binds the handler that gives the source the person picked. `wake-lock-asker.ts` is the asker that owns `screen-wake-lock` (`ADR-0090`): yes for a tab's top frame, no for any other contents or frame, never a question.
+[`../display-capture/`](../display-capture/) binds the handler that gives the source the person picked. `wake-lock-asker.ts` owns `screen-wake-lock` (`ADR-0090`): yes for a tab's top frame, no for any other contents or frame, and never asks.
 `external-links.ts` and
-`site-notifications.ts` decide the two that ask the person; `notification-decisions.ts` remembers
+`site-notifications.ts` decide the two that ask the person, and `gui-links.ts` the link into a package's page (`orvint://GUI/<package>`); `notification-decisions.ts` remembers
 each site's notification answer; `tab-prompts.ts` is what each tab remembers between questions.
 `web-context-host.ts` is `ADR-0019`'s Electron half of the isolated `WebContext`: the real
 `WebContextHost` [`../../broker/capabilities/web.ts`](../../broker/capabilities/web.ts) calls
@@ -22,7 +22,7 @@ registers Electron's own `onBeforeRequest`/`onBeforeSendHeaders`/`onHeadersRecei
 it covers, composing every registered handler through `web-request-compose.ts`'s pure ordering
 logic; see this file's Design notes below. `own-listener-media-gate.ts` is `ADR-0069`'s Electron half:
 it cancels a loopback image or media request from a page that holds a `tcp.listen` grant when the
-port is not one its own listeners hold, on the default session and on each session an app is served
+port is not one its own listeners hold, on the default session and each session an app is served
 from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](../../broker/policy/own-listener-media.ts).
 `score-filter-gate.ts` cancels, in every session a website loads in, a page's request that a Web3 Score provider's block list names (`../browsing/score-filter-lists.ts` holds the lists, `../browsing/score-filter-enforcer.ts` decides which requests a list may cancel); it runs after the extension handlers, so it counts only what they let through, and registers itself only while a list is in use.
 `local-node-port-gate.ts` cancels, in every session, a request from any page to a loopback port a local node holds
@@ -32,17 +32,17 @@ can carry, since a match pattern names hosts one by one and cannot say them all.
 `own-node-gate.ts` does the same for the Swarm node the person named in Settings when it is on this computer or a home network, under every scheme a page can use. Their node may listen on every
 interface, which Orivon's own do not, so for a node on this computer it refuses the node's port at every address of this computer (the loopback class and each address of its interfaces, read afresh
 at each decision), not at the spellings of one; `../swarm-publish/own-node/README.md` lists the class. `own-node-place.ts` is the pure decision, told where the node is by `../swarm-publish/own-node/`,
-and the gate drops its rule when the node is forgotten or moves to an address on the internet.
+and the gate drops its rule when the node is forgotten or moves to an internet address.
 `network-service-restart.ts`, `network-service-recovery.ts`, `network-service-hold.ts` and `network-service-runner.ts` keep what Orivon set on Chromium's network service across its restart (the first Design note below): the hold on requests and its bound, the order of a recovery with the probe of each session that says its context is the new one, the one hold of the process, and the Electron wiring that listens for the process ending and sends each registered setting again (`reapplyAfterNetworkServiceRestart` for secure DNS and the verifier host, `reapplyToSessionsAfterNetworkServiceRestart` for the verifier's certificate check). `network-service-test-seam.ts` is what a test build exposes of all this.
 `app-files-by-url.ts` is `ADR-0070`'s Electron half: on the same sessions it redirects an app page's image or
 media request for `/orivon/app/<path>` to the `orivon-file:` scheme and answers that scheme with the app's own
 file (`app-file-response.ts`, no Electron in it), with the pure decision in
 [`../../broker/policy/app-files-by-url.ts`](../../broker/policy/app-files-by-url.ts).
 `shell-answered.ts` notes which main-frame document the shell answered, for `session-attribution.ts`. `worker-control.ts` keeps what a tab's top frame reported about a controlling service worker (`../../preload/worker-control.ts`), and `app-workers.ts` is the rule that, for an origin the shell serves where websites run, only a worker script the shell served may be registered (`ADR-0113`; the response hook is `../verifier/partition-stamp.ts`'s `installWorkerScriptGuard`, and `website-workers-subsystem.ts` arms it for an origin just before the serving is prepared; `guardsWorkerScripts` says an origin is armed, which is how `../verifier/choice-workers.ts` leaves such an app's workers in place when the person changes the source it loads from; that is sound because the shell's handler asks the host for a worker's script as one, and the host refuses it while the source is a server nothing checks, so no worker is made of bytes the person's later choice would not have allowed; a worker that keeps what it fetches can still hold a page such a server sent, so once one reached the app the next change of source takes the workers and their caches off after all, `../../loader/electron/unchecked-answers.ts`). `worker-settle.ts` is the order in which an origin the shell serves where websites run settles before a worker's answer counts as the app's, and `stale-pages.ts` is what runs it for each origin newly served and the way a page is loaded again (see the paragraph on `worker-settle.ts` below).
-`website-sessions.ts` is the list of sessions a website runs in (the default one, and the tunnel profile and the direct profile a website with an entry of its own lives in, `../route/`): a control that guards or adjusts a website's requests installs through `forEachWebsiteSession`, so a website that moves into a profile keeps it, and a session missing one is refused. An installer is also told the name of a profile session (`persist:tunnel-profile`, `direct-profile-memory`, ...), which is how [`../route/cookie-mirror/`](../route/cookie-mirror/README.md) picks the kept ones.
+`website-sessions.ts` lists the sessions a website runs in (the default one, and the tunnel profile and the direct profile a website with an entry of its own lives in, `../route/`): a control that guards or adjusts a website's requests installs through `forEachWebsiteSession`, so a website that moves into a profile keeps it, and a session missing one is refused. An installer is also told the name of a profile session (`persist:tunnel-profile`, `direct-profile-memory`, ...), which is how [`../route/cookie-mirror/`](../route/cookie-mirror/README.md) picks the kept ones.
 `session-attribution.ts` publishes
 `ctx.senderAttributed` (`../registry.ts`): whether a WebContents is attributed to the origin it
-claims, decided at that document's own commit and reused afterward rather than re-decided live (except a cache-served origin and a local file, checked live),
+claims, decided at that document's commit and reused, not re-decided live (except a cache-served origin and a local file, checked live),
 reusing [`../shell/tab-partition.ts`](../shell/tab-partition.ts)'s own `partitionForTab` rule (with the tunnel choice of the tab the contents belongs to) so every
 renderer-reachable broker channel can refuse a call whose WebContents never committed the origin
 it claims in the session it belongs in. A local file's key is attributed only while the tab's session is the
@@ -63,7 +63,7 @@ included, are unit-tested under plain vitest.
 **What it must never import.** Nothing security-relevant about an isolated context may live in
 [`../../broker/capabilities/web.ts`](../../broker/capabilities/web.ts) instead: that file stays
 Electron-free by its own rule, which is why this directory exists. The partition, the view
-construction and the network confinement have to live somewhere Electron-shaped, and this is it.
+construction and the network confinement live somewhere Electron-shaped.
 
 **Durable or tied to Electron.** `permission-gate.ts`, `web-context-host.ts`,
 `web-request-owner.ts`, `score-filter-gate.ts`, `own-listener-media-gate.ts`, `app-files-by-url.ts` and `session-attribution.ts` are tied to Electron's `Session`; the decision

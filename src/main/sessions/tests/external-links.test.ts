@@ -32,8 +32,11 @@ describe('askableScheme', () => {
       'chrome://settings', 'chrome-extension://abc/page.html', 'chrome-untrusted://x', 'devtools://devtools/x',
       'about:blank', 'view-source:https://a.example', 'filesystem:https://a.example/temporary/x',
       'http://a.example', 'https://a.example', 'ws://a.example', 'wss://a.example',
-      'orivon://settings', 'orivon-app://x'
-    ]) expect(askableScheme(url), url).toBeNull()
+      'orivon://settings', 'orivon-app://x', 'orvint://GUI/orivon.ipfs', 'orvint://settings', 'orvint:GUI/orivon.ipfs', 'orvints://x'
+    ]) {
+      expect(askableScheme(url), url).toBeNull()
+      expect(readableScheme(url), url).toBeNull()
+    }
   })
 
   it("never offers a protocol's address scheme, which loads in the browser whatever app claims it", () => {
@@ -295,7 +298,7 @@ describe('createExternalLinks with a built-in that holds the scheme', () => {
 describe('isHandableScheme', () => {
   it('is the scheme half of askableScheme: nothing the browser serves, nothing that runs code', () => {
     expect(isHandableScheme('magnet')).toBe(true)
-    for (const scheme of ['http', 'https', 'file', 'javascript', 'data', 'orivon', 'orivon-app', 'ipfs', 'Magnet', '', '1x']) expect(isHandableScheme(scheme), scheme).toBe(false)
+    for (const scheme of ['http', 'https', 'file', 'javascript', 'data', 'orivon', 'orivon-app', 'orvint', 'orvints', 'orvint-x', 'ipfs', 'Magnet', '', '1x']) expect(isHandableScheme(scheme), scheme).toBe(false)
   })
 })
 
@@ -442,5 +445,69 @@ describe('createExternalLinks with a site that serves the scheme for the pages i
     const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, offered: () => undefined })
     expect(await request(fakeTab(), { externalURL: LINK, requestingUrl: PAGE })).toBe(true)
     expect(confirm).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('createExternalLinks with a link of the orvint scheme', () => {
+  const GUI = 'orvint://GUI/orivon.ipfs'
+
+  function withDoor () {
+    const guiLink = vi.fn<(tab: unknown, url: string, from: string | null) => void>()
+    const confirm = vi.fn(async () => true)
+    const { routing } = routed({ builtIn: true, apps: [TORRENT_APP], fallback: TORRENT_APP.origin })
+    const offered = vi.fn(async () => true)
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW>, offered: () => offered, guiLink })
+    return { request, guiLink, confirm, routing, offered }
+  }
+
+  it('goes to the door for a package GUI, with the page it came from, and never to a built-in, an app, the offer of a site or the system', async () => {
+    const { request, guiLink, confirm, routing, offered } = withDoor()
+    const tab = fakeTab()
+    expect(await request(tab, { externalURL: GUI, requestingUrl: PAGE })).toBe(false)
+    expect(guiLink).toHaveBeenCalledTimes(1)
+    expect(guiLink).toHaveBeenCalledWith(tab, GUI, 'https://shop.example')
+    for (const step of [confirm, routing.builtIn, routing.appsFor, routing.choose, routing.open, offered]) expect(step).not.toHaveBeenCalled()
+  })
+
+  it('hands the door a link it will refuse as it came, and answers the system no for it', async () => {
+    const { request, guiLink, confirm } = withDoor()
+    for (const url of ['orvint://settings', 'orvint://GUI/a.b?x=1', 'orvint:GUI/x', 'ORVINT://GUI/orivon.ipfs']) {
+      expect(await request(fakeTab(), { externalURL: url, requestingUrl: PAGE }), url).toBe(false)
+    }
+    expect(guiLink.mock.calls.map((call) => call[1])).toEqual(['orvint://settings', 'orvint://GUI/a.b?x=1', 'orvint:GUI/x', 'ORVINT://GUI/orivon.ipfs'])
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('tells the door when the page has no origin, and a question is never drawn for it', async () => {
+    const { request, guiLink, confirm } = withDoor()
+    for (const requestingUrl of ['file:///home/person/page.html', 'about:blank', undefined]) {
+      expect(await request(fakeTab(), { externalURL: GUI, requestingUrl })).toBe(false)
+    }
+    expect(guiLink.mock.calls.map((call) => call[2])).toEqual([null, null, null])
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('does not use up the one question a tab may ask, and is not held back by one that is open', async () => {
+    const { request, guiLink } = withDoor()
+    const tab = fakeTab()
+    tabPromptState(tab).prompting = true
+    tabPromptState(tab).touched = false
+    expect(await request(tab, { externalURL: GUI, requestingUrl: PAGE })).toBe(false)
+    expect(guiLink).toHaveBeenCalledTimes(1)
+    expect(tabPromptState(tab).prompting).toBe(true)
+    expect(tabPromptState(tab).touched).toBe(false)
+  })
+
+  it('does nothing, and asks nothing, before the door exists', async () => {
+    const confirm = vi.fn(async () => true)
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm })
+    expect(await request(fakeTab(), { externalURL: GUI, requestingUrl: PAGE })).toBe(false)
+    expect(confirm).not.toHaveBeenCalled()
+  })
+
+  it('answers no, and tells the door nothing, when the door throws', async () => {
+    const guiLink = vi.fn(() => { throw new Error('broken') })
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm: vi.fn(async () => true), guiLink })
+    expect(await request(fakeTab(), { externalURL: GUI, requestingUrl: PAGE })).toBe(false)
   })
 })

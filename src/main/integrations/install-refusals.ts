@@ -220,6 +220,10 @@ export const reservedNamespace = (namespace: string): Refusal =>
 export const reservedScheme = (scheme: string): Refusal =>
   refusal('reserved-scheme', `${scheme} is not an address scheme an integration can serve here: the internet or Orivon already uses it.`)
 
+/** A link scheme that is, or starts with, a name the browser keeps for its own pages and links: no app takes its links, whatever the person would choose. */
+export const reservedLinkScheme = (scheme: string): Refusal =>
+  refusal('reserved-scheme', `${scheme}: Orivon keeps the links of this scheme for itself, so no app can take them.`)
+
 /** A link scheme an integration already serves as an address: its links open in the browser, so no app can take them. */
 export const claimedScheme = (scheme: string, by: string): Refusal =>
   refusal('claimed-scheme', `${scheme}: links open in the browser through ${by}, which serves ${scheme}:// addresses, so no app can take them.`)

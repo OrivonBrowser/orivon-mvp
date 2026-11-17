@@ -91,11 +91,11 @@ describe('the servers a protocol reaches, in a plan', () => {
 })
 
 describe('the schemes a protocol may claim', () => {
-  it.each(['https', 'http', 'data', 'file', 'about', 'blob', 'mailto', 'chrome', 'orivon', 'orivonid', 'devtools', 'javascript', 'magnet', 'bitcoin', 'nostr', 'ftp', 'ws', 'wss', 'tel', 'urn', 'crx'])('is refused the scheme %s, which the internet or Orivon already uses', async (scheme) => {
+  it.each(['https', 'http', 'data', 'file', 'about', 'blob', 'mailto', 'chrome', 'orivon', 'orivonid', 'orvint', 'orvints', 'devtools', 'javascript', 'magnet', 'bitcoin', 'nostr', 'ftp', 'ws', 'wss', 'tel', 'urn', 'crx'])('is refused the scheme %s, which the internet or Orivon already uses', async (scheme) => {
     expect(await codesOf(protocol([scheme]))).toEqual(['reserved-scheme'])
   })
 
-  it.each(['chrome-extension', 'orivon-internal', 'view-source'])('is refused the scheme %s as one that cannot be an address host label, before it is held against the reserved ones', async (scheme) => {
+  it.each(['chrome-extension', 'orivon-internal', 'orvint-gui', 'view-source'])('is refused the scheme %s as one that cannot be an address host label, before it is held against the reserved ones', async (scheme) => {
     expect(await codesOf(protocol([scheme]))).toEqual(['bad-scheme'])
   })
 
