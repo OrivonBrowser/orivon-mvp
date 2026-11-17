@@ -2,7 +2,7 @@
 // asked for when its card comes into view, and kept for the life of the page.
 import { h } from '../../shared/dom.js'
 import { chevronLeftIcon, chevronRightIcon } from '../../shared/icons.js'
-import { ALL_PACKAGES_PATH, shelfCardOf } from '../package-model.js'
+import { ALL_PACKAGES_PATH, shelfCardOf, STORE_ADDRESS } from '../package-model.js'
 import type { TypeFacts } from '../index-model.js'
 import type { IntegrationType, PageContext } from '../types.js'
 import { cardView, link, watchPictures } from './package-card.js'
@@ -29,7 +29,8 @@ export const shelfKey = (part: string): string => `shelf:${part}`
 const WORDS = {
   title: 'Packages',
   none: 'Packages are not available here.',
-  all: 'See all packages'
+  all: 'See all packages',
+  store: 'Find more in Orivon Store'
 }
 
 export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationType, TypeFacts>, scroll: ShelfScroll): Shelf {
@@ -96,6 +97,9 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
 
   const all = link('', ALL_PACKAGES_PATH, shelfKey('all'), WORDS.all, chevronRightIcon())
   all.addEventListener('click', (event) => { event.preventDefault(); ctx.navigate(ALL_PACKAGES_PATH) })
+  // The store is a site: main opens a link of an internal page in a tab of its own, so the index stays where it is.
+  const store = h('a', { className: 'pwo-store', href: STORE_ADDRESS, textContent: WORDS.store, target: '_blank', rel: 'noopener noreferrer' })
+  store.dataset['focus'] = shelfKey('store')
   const heading = h('h2', { className: 'cond', id: 'pwo-packages-h', textContent: WORDS.title })
   const section = h('section', { className: 'pwo-section pwo-packages' },
     h('div', { className: 'pwo-sech' }, heading, h('span', { textContent: feed.available ? `${String(cards.length)} packages` : '' })),
@@ -103,7 +107,7 @@ export function packageShelf (ctx: PageContext, types: ReadonlyMap<IntegrationTy
       ? h('div', { className: 'pwo-shelfwrap' }, left, row, right)
       : h('p', { className: 'muted', textContent: WORDS.none }),
     feed.available ? progress : null,
-    feed.available ? h('div', { className: 'pwo-seeall' }, all) : null)
+    feed.available ? h('div', { className: 'pwo-seeall' }, all, store) : null)
   section.setAttribute('aria-labelledby', 'pwo-packages-h')
 
   return {

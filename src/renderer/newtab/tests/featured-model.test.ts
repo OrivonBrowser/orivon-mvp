@@ -66,8 +66,8 @@ describe('the shipped Featured data', () => {
     expect(featuredProblems(shipped, (file) => existsSync(join(FOLDER, file)))).toEqual([])
   })
 
-  it('names the five apps, in this order', () => {
-    expect(ids(featuredRow(shipped, NO_PREFS).tiles)).toEqual(['explore', 'webtorrent', 'asgardex', 'ledgerwallet', 'thelounge'])
+  it('names the six apps, in this order', () => {
+    expect(ids(featuredRow(shipped, NO_PREFS).tiles)).toEqual(['explore', 'store', 'webtorrent', 'asgardex', 'ledgerwallet', 'thelounge'])
   })
 
   it('has no entry held back for lagging a security or funds fix', () => {

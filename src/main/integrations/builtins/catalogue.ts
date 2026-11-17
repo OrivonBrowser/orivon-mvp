@@ -11,6 +11,7 @@ export const FEATURED_CATALOGUE_NAME = 'Orivon Featured'
 /** The apps `src/renderer/newtab/featured/featured.json` ships, by id; a test keeps the two lists level. */
 export const FEATURED_APPS: ReadonlyArray<{ readonly id: string, readonly name: string, readonly summary: string }> = [
   { id: 'explore', name: 'Explore', summary: 'Find Web3sites and see how they score.' },
+  { id: 'store', name: 'Orivon Store', summary: 'Find integrations to add to your browser.' },
   { id: 'webtorrent', name: 'WebTorrent', summary: 'Download and share files over BitTorrent.' },
   { id: 'asgardex', name: 'ASGARDEX', summary: 'Swap assets across blockchains with THORChain.' },
   { id: 'ledgerwallet', name: 'Ledger Wallet', summary: 'Manage the crypto kept on a Ledger device.' },
