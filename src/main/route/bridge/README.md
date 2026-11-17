@@ -10,7 +10,7 @@ Chromium would hand it, or straight to an address Chromium's resolver gave.
 
 | File | Job | Durable or tied to Electron |
 |---|---|---|
-| `bridge-opener.ts` | The whole per-host decision, over the calls it is handed: found name refused, integration-path host to the chain's opener, held name refused, any other host to the computer's road; a 407 from the computer's proxy is counted, told to `onSignIn` (with whether its challenge is NTLM or Negotiate) and refused with its sentence | Durable: pure |
+| `bridge-opener.ts` | The whole per-host decision, over the calls it is handed: found name refused, integration-path host to the chain's opener, held name refused, any other host to the computer's road; a 407 from the computer's proxy is counted, told to `onSignIn` (NTLM or Negotiate) and refused with its sentence | Tied to Electron: it reads the live record |
 | `direct-addresses.ts` | Which addresses a straight connection may be made to: public ones, and for a host the computer itself treats as local, any | Durable: pure |
 | `bridge-counts.ts` | What `orivon://report` says of the bridge: whether it listens, the name front's words for the integration-path hosts, the ordinary connections carried and made straight, each refusal word, the sign-ins met, and how many sessions were given the bridge's sign-in in advance and how many were not | Durable: pure |
 | `bridge-sheet.ts` | What the sheet over a tab says when a load in a session on the bridge fails with Chromium's tunnel or proxy code: the word the bridge noted for the host and port, or `carry` when it noted none, as a fixed sentence | Durable: pure |

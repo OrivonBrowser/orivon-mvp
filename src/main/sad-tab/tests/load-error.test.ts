@@ -52,7 +52,7 @@ describe('what the load-error sheet says', () => {
     const text = loadErrorText(-20, 'would-see')
     expect(text.title).toBe('This name was not opened')
     expect(text.body).toBe('Your system proxy would see this name, so Orivon did not open it. Names like this open when your system has no proxy, when the proxy\'s exceptions list names like *.eth, or with a tunnel turned on.')
-    expect(text.body).not.toMatch(/extension|content filter|onion/)
+    expect(text.body).not.toMatch(/extension|content filter/)
   })
 
   it('says it could not tell, apart from saying the proxy would see the name, and where the exceptions go', () => {
@@ -314,7 +314,7 @@ describe('the load-error overlay', () => {
     })
     setNameRelayStatusSource(undefined)
     expect(s.handler.show?.({ code: -111, name: '', relay: 'no-answer' })).toMatchObject({ body: refusalSentence('no-answer', 'Quad9') })
-    for (const relay of ['onion', 'yes', 3, null]) expect(s.handler.show?.({ code: -111, name: '', relay }), String(relay)).toMatchObject(loadErrorText(-111))
+    for (const relay of ['tunnelled', 'yes', 3, null]) expect(s.handler.show?.({ code: -111, name: '', relay }), String(relay)).toMatchObject(loadErrorText(-111))
   })
 
   it('draws the bridge\'s sentence for the word the watcher gives, and ignores a word that is not one of its own', () => {

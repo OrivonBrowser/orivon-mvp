@@ -57,7 +57,7 @@ describe('spelling a contenthash', () => {
     const ipfsCid = bytes(EIP_1577_IPFS).subarray(2)
     expect(spellContenthash(bytes(`0xe501${bytesToHex(ipfsCid)}`)), 'a dag-pb CID is not a key').toBeNull()
     expect(spellContenthash(bytes(`0xe401${bytesToHex(ipfsCid)}`)), 'a dag-pb CID is not a swarm manifest').toBeNull()
-    expect(spellContenthash(bytes(`0xe801${bytesToHex(ipfsCid)}`)), 'onion-ns').toBeNull()
+    expect(spellContenthash(bytes(`0xe801${bytesToHex(ipfsCid)}`)), 'a namespace the spelling does not know').toBeNull()
   })
 
   it('reads a CID of version 1 only', () => {

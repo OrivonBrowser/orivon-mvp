@@ -11,7 +11,7 @@ is wrong with a tab's page off its record (a crash is on the record, a hang is r
 
 The sheet over a page that failed to load is the second surface here. `load-error-watch.ts` follows each tab's
 main-frame loads and asks for the sheet through the tab's slot queue ([`../overlays/tab-slots.ts`](../overlays/tab-slots.ts)),
-`load-error-text.ts` is its fixed table per network error (and the sentence for each load Orivon cancelled before sending it: an onion address, or a name the verifier serves that a system proxy would see, that could not be asked about, that the session's script does not carry to the name front (`../route/name-hold-guard.ts`), or that was asked for over plain http, which `../route/load-refusals.ts` remembers), `load-error-overlay.ts` declares it and runs Try again and Report this problem,
+`load-error-text.ts` is its fixed table per network error (and the sentence for each load Orivon cancelled before sending it: a found domain the tab's tunnel does not carry, or a name the verifier serves that a system proxy would see, that could not be asked about, that the session's script does not carry to the name front (`../route/name-hold-guard.ts`), or that was asked for over plain http, which `../route/load-refusals.ts` remembers), `load-error-overlay.ts` declares it and runs Try again and Report this problem,
 `load-error-report.ts` decides which failures offer that report and what is noted for it,
 and `install-load-errors.ts` wires the watcher to every tab. Its page is
 [`../../renderer/overlay/load-error/`](../../renderer/overlay/load-error/).
@@ -47,7 +47,7 @@ showed the card.
 be reached is the site's problem, and a button on every such sheet would fill the reports with them. `load-error-report.ts`
 offers it for a code the table has no words for (the sheet then says only that something went wrong), for a tunnel that
 did not carry the page, and for an address Orivon resolves itself (a scheme it handles, a Web3 name); a load cancelled for
-being an onion address is a tunnel setting the sheet explains, so it offers none. The sheet notes the failure as it is shown,
+a found domain its tab's tunnel does not carry is a tunnel setting the sheet explains, so it offers none. The sheet notes the failure as it is shown,
 with the sheet's own words, and the page asks for the report with a fixed word: it never names the note.
 
 **A dead view is painted in the shell's own surface colour**, so a dark theme does not show Electron's white

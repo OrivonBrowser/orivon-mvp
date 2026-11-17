@@ -28,11 +28,6 @@ describe('the reserved namespaces', () => {
     expect(isReservedNamespace(namespace)).toBe(true)
   })
 
-  it('leaves .onion to a resolver, which the public suffix list reads as a delegated domain: its row is installed below the engine row', () => {
-    expect(isReservedNamespace('.onion')).toBe(false)
-    expect(isEngineFirstNamespace('.onion')).toBe(true)
-  })
-
   it.each(['.ox', '.OX', '.zy', '.vx', '.ww'])('leave %s, a two-letter label no country has, to a resolver', (namespace) => {
     expect(isReservedNamespace(namespace)).toBe(false)
   })

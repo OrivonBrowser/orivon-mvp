@@ -66,7 +66,7 @@ describe('the domains on the integration path an installed resolver brought', ()
 
   it('are none when the list is not what main sends, whatever else it names', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
-    const host = await startHost(config(pathsOf('fixturens', 'a,b', '.onion')), deps())
+    const host = await startHost(config(pathsOf('fixturens', 'a,b', '.tunnelled')), deps())
     running.push(host)
     expect(await status(host, 'site.fixturens')).toBe(NOT_SERVED)
   })
