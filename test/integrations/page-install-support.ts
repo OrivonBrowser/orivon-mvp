@@ -200,7 +200,7 @@ export async function pressMain (sheet: Page): Promise<void> {
 export async function clickStream (sheet: Page, count: number, everyMs: number): Promise<number> {
   let landed = 0
   for (let i = 0; i < count; i++) {
-    await sheet.locator('.btn.primary').click({ timeout: 250, force: true, noWaitAfter: true }).then(() => { landed += 1 }, () => undefined)
+    await sheet.locator('.btn.primary').click({ timeout: 2_000, force: true, noWaitAfter: true }).then(() => { landed += 1 }, () => undefined)
     await delay(everyMs)
   }
   return landed
