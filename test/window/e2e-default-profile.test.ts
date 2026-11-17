@@ -18,6 +18,7 @@ const UBLOCK_ORIGIN_ID = 'fkgkibajhfbepljeaefdnfnegdcjomkh'
 const BAR = ['Uniswap', 'James Carnley', 'ENS Interviews', 'Web3 Compass', 'Vitalik Buterin']
 const FEATURED = [
   ['Explore', 'ipfs://explore.orivonstack.eth'],
+  ['Orivon Store', 'ipfs://store.orivonstack.eth'],
   ['WebTorrent', 'ipfs://webtorrent.orivonstack.eth'],
   ['ASGARDEX', 'ipfs://asgardex.orivonstack.eth'],
   ['Ledger Wallet', 'ipfs://ledgerwallet.orivonstack.eth'],
@@ -151,7 +152,7 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
     await dashboard.keyboard.press('Tab')
     expect(await dashboard.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Hide WebTorrent')
     await dashboard.keyboard.press('Enter')
-    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
+    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'Orivon Store', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
     expect(await dashboard.locator('#featured-show-hidden').innerText()).toBe('Show hidden (1)')
     // The keyboard stays in the row, on the tile that took the place.
     expect(await dashboard.evaluate(() => document.activeElement?.closest('.tile')?.querySelector('.tile-label')?.textContent ?? null)).toBe('ASGARDEX')
@@ -167,11 +168,11 @@ it('hides a Featured tile and brings it back, and shows the app a profile was gi
   try {
     expect(await waitFor(() => dashboardOf(second) !== undefined)).toBe(true)
     const dashboard = dashboardOf(second) as Page
-    expect(await waitFor(async () => (await featuredNames(dashboard)).length === 4)).toBe(true)
-    expect(await featuredNames(dashboard)).toEqual(['Ledger Wallet', 'Explore', 'ASGARDEX', 'The Lounge'])
+    expect(await waitFor(async () => (await featuredNames(dashboard)).length === 5)).toBe(true)
+    expect(await featuredNames(dashboard)).toEqual(['Ledger Wallet', 'Explore', 'Orivon Store', 'ASGARDEX', 'The Lounge'])
 
     await pressControl(dashboard, 'Unpin Ledger Wallet')
-    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
+    expect(await waitFor(async () => (await featuredNames(dashboard)).join() === ['Explore', 'Orivon Store', 'ASGARDEX', 'Ledger Wallet', 'The Lounge'].join())).toBe(true)
     await dashboard.locator('#featured-show-hidden').click()
     expect(await waitFor(async () => (await featuredNames(dashboard)).join() === FEATURED.map(([title]) => title).join())).toBe(true)
     expect(await dashboard.locator('#featured-show-hidden').isHidden()).toBe(true)
