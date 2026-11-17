@@ -61,9 +61,14 @@ export type FindPackageReply =
   | { readonly ok: true, readonly state: 'missing', readonly candidates: readonly PackageCandidate[] }
   | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
 
+/** The vetted picture of one package, absent when the name is a built-in's or no package's, the manifest names none, or the file is refused. */
+export type PackagePictureReply =
+  | { readonly ok: true, readonly picture?: string }
+  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
+
 export interface PackageCommands {
-  /** Answers `packages`, `package` and `findPackage`; any other request: undefined. */
-  readonly handle: (request: Request) => Promise<PackagesReply | PackageReply | FindPackageReply | undefined>
+  /** Answers `packages`, `package`, `packagePicture` and `findPackage`; any other request: undefined. */
+  readonly handle: (request: Request) => Promise<PackagesReply | PackageReply | PackagePictureReply | FindPackageReply | undefined>
 }
 
 const UNAVAILABLE = { ok: false, reason: 'unavailable' } as const
@@ -79,11 +84,11 @@ async function readOrNothing<T> (read: () => Promise<T>, what: string): Promise<
 }
 
 export function packageCommands (service: Pick<IntegrationsService, 'entries' | 'holdsUnreadable'>, facts: PackageFacts | undefined, extras: PackageExtras): PackageCommands {
-  /** The pictures the installed packages that hold something here name, by their origins. */
-  async function picturesOf (): Promise<ReadonlyMap<string, string> | undefined> {
+  /** The pictures the installed packages that hold something here name, by their origins; `only` asks for one origin's. */
+  async function picturesOf (only?: string): Promise<ReadonlyMap<string, string> | undefined> {
     if (facts?.picturesFor === undefined) return undefined
     const live = liveOriginsOf(service)
-    const named: PackagePicture[] = facts.names.list().flatMap((record) => record.info?.picture === undefined || !live.has(record.origin) ? [] : [{ origin: record.origin, title: record.title, path: record.info.picture }])
+    const named: PackagePicture[] = facts.names.list().flatMap((record) => record.info?.picture === undefined || !live.has(record.origin) || (only !== undefined && record.origin !== only) ? [] : [{ origin: record.origin, title: record.title, path: record.info.picture }])
     if (named.length === 0) return undefined
     const { picturesFor } = facts
     return await readOrNothing(async () => await picturesFor(named, service.entries()), 'the pictures of the installed packages')
@@ -100,9 +105,21 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     return icons === undefined || icons.size === 0 ? undefined : Object.fromEntries(icons)
   }
 
-  async function detailsOf (): Promise<readonly PackageDetail[] | undefined> {
+  /** Every package; `withPictures` false leaves each picture's data out (a card still says it has one), for a shelf that loads them as they come into view. */
+  async function detailsOf (withPictures = true): Promise<readonly PackageDetail[] | undefined> {
     if (facts === undefined) return undefined
-    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(await picturesOf().then((pictures) => pictures === undefined ? {} : { pictures })) })
+    const pictures = withPictures ? await picturesOf() : undefined
+    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }) })
+  }
+
+  async function pictureReply (request: Request): Promise<PackagePictureReply> {
+    if (typeof request.name !== 'string' || request.name.length > PACKAGE_LIMITS.nameLength || !isPackageName(request.name)) return { ok: false, reason: 'invalid-request' }
+    const details = await detailsOf(false)
+    if (details === undefined) return UNAVAILABLE
+    const origin = details.find((each) => each.name === request.name && each.hasPicture === true)?.origin
+    if (origin === undefined) return { ok: true }
+    const picture = (await picturesOf(origin))?.get(origin)
+    return picture === undefined ? { ok: true } : { ok: true, picture }
   }
 
   async function levelOf (origin: string | undefined): Promise<LevelFact | undefined> {
@@ -128,6 +145,7 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
 
   return {
     handle: async (request) => {
+      if (request.type === 'packagePicture') return await pictureReply(request)
       if (request.type === 'findPackage') {
         if (typeof request.name !== 'string') return { ok: false, reason: 'invalid-request' }
         const { name } = request
@@ -140,7 +158,7 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
       }
       if (request.type !== 'packages' && request.type !== 'package') return undefined
       if (request.type === 'package' && (typeof request.name !== 'string' || request.name.length > PACKAGE_LIMITS.nameLength || !isPackageName(request.name))) return { ok: false, reason: 'invalid-request' }
-      const details = await detailsOf()
+      const details = await detailsOf(request.type !== 'packages' || request.pictures !== false)
       if (details === undefined) return UNAVAILABLE
       if (request.type === 'packages') {
         const cards = details.map(toCard)

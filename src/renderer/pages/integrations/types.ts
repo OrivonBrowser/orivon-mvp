@@ -5,6 +5,8 @@ import type { IntegrationType } from '../../../contracts/integrations.js'
 import type { NodeKind } from '../../../standards/module-format.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
+import type { GrantIconKind } from '../shared/grant-icons.js'
+import type { PackagesFeed } from './packages-feed.js'
 import type { Place } from './router.js'
 
 export type { IntegrationType }
@@ -230,6 +232,8 @@ export interface PageContext {
    * gesture on it is not cut. Any other draw (a place, a command's answer, an armed button) makes every row again.
    */
   readonly keepRows: boolean
+  /** The packages the index draws (the shelf, the providers of each type, the search), read from main while the index is on show. */
+  readonly packages: PackagesFeed
   /** Says something to a screen reader. */
   announce: (words: string) => void
   /** The words for the last thing main refused, shown above the list. */
@@ -295,6 +299,8 @@ export interface Host {
 export interface IndexLink {
   readonly id: string
   readonly label: string
+  /** The place the row opens. */
+  readonly place: Place
   /** What follows the section's name in the address it opens. */
   readonly rest: string
   readonly count: number | null
@@ -327,7 +333,10 @@ export interface LevelFact {
 /** One group of a code an integration uses, with the words and risk the install question drew it with. */
 export interface DetailUseGroup {
   readonly id: string
+  /** The module's own words for what the group lets the integration do. */
   readonly words: string
+  /** The row's words as the site-info popup words a site's row of the group: "Ethereum network (read)". */
+  readonly rowWords: string
   readonly risk: 'low' | 'medium' | 'high' | 'severe'
   /** The integration cannot do without it. */
   readonly required: boolean
@@ -338,6 +347,10 @@ export interface DetailUseGroup {
 
 export interface DetailUse {
   readonly code: string
+  /** The module's title, or the code itself when no module describes it. */
+  readonly title: string
+  /** The glyph of the code's rows. */
+  readonly icon: GrantIconKind
   readonly words: string
   readonly optional: boolean
   readonly why?: string
@@ -358,6 +371,7 @@ export interface DetailGrant {
   readonly id: string
   readonly words: string
   readonly detail?: string
+  readonly icon: GrantIconKind
   readonly risk: number
   readonly optional: boolean
   readonly on: boolean
@@ -420,6 +434,8 @@ export interface PackageCard {
   /** The `data:` URL of the picture the package's manifest names, vetted by main. */
   readonly picture?: string
   readonly summary?: string
+  /** The manifest names a picture: `picture` carries it when the cards were asked with pictures, `packagePicture` answers it by name. */
+  readonly hasPicture?: true
   /** In the order of the integration types. */
   readonly members: readonly PackageMember[]
   readonly hasGui: boolean
@@ -435,6 +451,11 @@ export interface PackageDetail extends PackageCard {
 export type PackagesAnswer =
   | { readonly ok: true, readonly packages: readonly PackageCard[], readonly icons?: Readonly<Record<string, string>> }
   | { readonly ok: false, readonly reason: 'unavailable' }
+
+/** The answer to the `packagePicture` request, which names a package: no `picture` when it has none or the file was refused. A copy of `PackagePictureReply` in `src/main/integrations/package-commands.ts`. */
+export type PackagePictureAnswer =
+  | { readonly ok: true, readonly picture?: string }
+  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' }
 
 /** The answer to the `package` request, which names a package: a name no package has is `not-installed`. A copy of `PackageReply` in `src/main/integrations/package-commands.ts`. */
 export type PackageAnswer =

@@ -167,7 +167,8 @@ it('lists Integrations in the Privacy and accounts group of the sidebar as one l
     expect(await page.locator('.nav-group').allTextContents()).toContain('Privacy and accounts')
     expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
     expect(await page.locator('.nav-item.current svg').count()).toBe(1)
-    expect(await page.locator('.integrations-body h2').first().textContent()).toBe('Integrations')
+    // The index is headed by the feature's own name; every place under it keeps the section's.
+    expect(await page.locator('.integrations-body h2').first().textContent()).toBe('Play with Ownership')
     expect(await page.locator('.integrations-body p.intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
     expect(await page.title()).toBe('Integrations')
     expect(await page.locator('#row-integrations-open').count()).toBe(0)

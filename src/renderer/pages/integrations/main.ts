@@ -7,7 +7,8 @@
 import { h, replaceChildren } from '../shared/dom.js'
 import { chevronLeftIcon } from '../shared/icons.js'
 import { redrawKeepingFocus } from '../shared/keep-focus.js'
-import { rowFor } from './index-model.js'
+import { backFor, hasOwnTitle, isListPlace } from './back-link.js'
+import { rowFor, typeFacts } from './index-model.js'
 import { needsAttention } from './model.js'
 import { infoFor, INDEX, PAGE_VIEWS, viewFor } from './registry.js'
 import { RedrawGate } from './redraw-gate.js'
@@ -18,9 +19,14 @@ import { PageState } from './state.js'
 import type { Host, PageContext, TypeInfo } from './types.js'
 import { addFromSite } from './views/add-from-site.js'
 import { indexKey } from './views/index-view.js'
+import { integrationSearch } from './views/integration-search.js'
+import { shelfKey } from './views/package-shelf.js'
+import { gridKey } from './views/packages.js'
 import { disarm, onArmChange } from './views/two-press.js'
 
 export const SUBTITLE = 'What your browser uses for each job. Sites ask for these; you choose who answers.'
+/** The index is headed by the section's name as the person knows the feature; every other place keeps the plain name. */
+const PLAY_TITLE = 'Play with Ownership'
 /** The key under which a redraw gives the keyboard back to the link above a section's title. */
 const BACK_KEY = 'index-back'
 const PRIVATE_WORDS = 'Integrations are added, removed and allowed in a normal window.'
@@ -30,6 +36,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const state = new PageState()
   const gate = new RedrawGate()
   const adding = addFromSite()
+  const search = integrationSearch(typeFacts(INDEX))
   const notice = h('div', { className: 'banner error', role: 'alert', hidden: true })
   const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
   /** Over every view but Health, which says the same in its first card: the words are main's, with the file and the way out. */
@@ -38,6 +45,15 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const crumb = h('nav', { className: 'crumb', hidden: true })
   crumb.setAttribute('aria-label', 'Back')
   const content = h('div', { className: 'view' })
+  const title = h('h2')
+  const intro = h('p', { className: 'intro', textContent: SUBTITLE })
+  const headText = h('div', { className: 'integrations-head-text' })
+  const headSide = h('div', { className: 'integrations-head-side' })
+  const head = h('header', { className: 'integrations-head' }, headText, headSide)
+  /** Which heading is drawn: the index has its own, with the search box at the right and 'Add from a site...' under the line, and a place that draws its own title has none; only a change of view moves them. */
+  let headNow: 'index' | 'none' | 'plain' | null = null
+  /** The index or the list of every package, whichever was drawn last: where a package's Info page goes back to. */
+  let lastList: Place | null = null
   const live = h('p', { className: 'visually-hidden', role: 'status' })
   live.setAttribute('aria-live', 'polite')
 
@@ -59,13 +75,14 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     return place.view === 'type' && infoFor(place.type) === undefined ? { view: 'index' } : place
   }
 
-  function backLink (): HTMLElement {
+  function backLink (current: Place): HTMLElement {
+    const back = backFor(current, lastList)
     const link = h('a', {
       className: 'link-btn back-link',
-      href: SECTION_PATH,
-      onclick: (event: MouseEvent) => { event.preventDefault(); navigate(SECTION_PATH) }
-    }, chevronLeftIcon(), 'Integrations')
-    link.setAttribute('aria-label', 'Back to Integrations')
+      href: back.path,
+      onclick: (event: MouseEvent) => { event.preventDefault(); navigate(back.path) }
+    }, chevronLeftIcon(), back.words)
+    link.setAttribute('aria-label', `Back to ${back.words}`)
     link.dataset['focus'] = BACK_KEY
     return link
   }
@@ -73,16 +90,23 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   /**
    * The keyboard stays with the person across a move between the index and a section: a row they opened is gone, so it goes to
    * the link back, and the link they used is gone, so it goes to the row of the section they left (for an integration's own page,
-   * the row of its type). A move that did not take the keyboard from this page leaves it where it is.
+   * the row of its type; for the list of every package, "See all packages"; for a package's Info page, its card). A move that did
+   * not take the keyboard from this page leaves it where it is.
    */
   function settleFocus (before: Place, hadFocus: boolean): void {
     if (!hadFocus || root.contains(document.activeElement)) return
     const now = drawnPlace()
-    if (before.view === 'index' && now.view !== 'index') root.querySelector<HTMLElement>(`[data-focus="${BACK_KEY}"]`)?.focus()
+    const focus = (key: string): void => { root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus() }
+    if (before.view === 'index' && now.view !== 'index') focus(BACK_KEY)
     else if (before.view !== 'index' && now.view === 'index') {
-      const id = rowFor(INDEX, before, state.snapshot.rows)
-      if (id !== null) root.querySelector<HTMLElement>(`[data-focus="${CSS.escape(indexKey(id))}"]`)?.focus()
-    }
+      if (before.view === 'packages') focus(shelfKey('all'))
+      else if (before.view === 'package') focus(shelfKey(`${before.name}:info`))
+      else {
+        const id = rowFor(INDEX, before, state.snapshot.rows)
+        if (id !== null) focus(indexKey(id))
+      }
+    } else if (before.view === 'package' && now.view === 'packages') focus(gridKey(`${before.name}:info`))
+    else if (before.view !== 'index' && now.view !== 'index' && (hasOwnTitle(before) || hasOwnTitle(now))) focus(BACK_KEY)
   }
 
   function context (keepRows: boolean): PageContext {
@@ -102,6 +126,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
       repaint: () => { rebuildRows = true; gate.request(() => { redrawKeepingFocus(root, draw) }) },
       holdRedraws: () => gate.hold(),
       keepRows,
+      packages: state.packages,
       announce: (words) => { live.textContent = words },
       say: (words) => {
         notice.hidden = words === null
@@ -110,21 +135,36 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     }
   }
 
+  function setHead (current: Place): void {
+    const mode = current.view === 'index' ? 'index' : hasOwnTitle(current) ? 'none' : 'plain'
+    if (headNow === mode) return
+    headNow = mode
+    head.hidden = mode === 'none'
+    const onIndex = mode === 'index'
+    title.textContent = onIndex ? PLAY_TITLE : 'Integrations'
+    title.className = onIndex ? 'pwo-title cond' : ''
+    replaceChildren(headText, title, intro, onIndex ? adding.element : null)
+    replaceChildren(headSide, onIndex ? search.element : adding.element)
+  }
+
   function draw (): void {
     if (ended) return
     const current = drawnPlace()
+    setHead(current)
+    if (isListPlace(current)) lastList = current
     const id = pathFor(current)
     // A place drawn from scratch lists the copies that serve it as they serve now: one switched off in the last view is gone from it.
     if (shown !== null && shown.id !== id) state.forgetServed()
     const ctx = context(!rebuildRows)
     rebuildRows = false
     host.attention(needsAttention(state.snapshot))
-    replaceChildren(crumb, current.view === 'index' ? null : backLink())
+    replaceChildren(crumb, current.view === 'index' ? null : backLink(current))
     crumb.hidden = current.view === 'index'
     banner.hidden = !state.isPrivate
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
     blocked.textContent = state.snapshot.blocked ?? ''
     adding.update(ctx)
+    search.update(ctx)
     if (shown !== null && shown.id !== id) shown.leave?.()
     if (current.view === 'type') {
       const info = infoFor(current.type) as TypeInfo
@@ -176,6 +216,9 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     const resolved = placeFor(...addressParts())
     place = resolved.place
     if (resolved.canonical !== null) host.replace(restOfAddress(resolved.canonical) ?? '')
+    // The first draw of the index and of the list of every package has its cards: they are one read away.
+    if (isListPlace(drawnPlace())) await state.packages.refresh()
+    if (ended) { state.dispose(); return }
     onArmChange(() => { rebuildRows = true; gate.request(() => { redrawKeepingFocus(root, draw) }) })
     draw()
     state.onChange(() => { void reload() })
@@ -194,11 +237,10 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
 
   root.classList.add('integrations-body')
   replaceChildren(root,
-    h('header', { className: 'integrations-head' },
-      h('div', { className: 'integrations-head-text' }, h('h2', { textContent: 'Integrations' }), h('p', { className: 'intro', textContent: SUBTITLE })),
-      adding.element),
+    head,
     h('div', { className: 'pane' }, crumb, notice, blocked, banner, content),
     live)
+  setHead(drawnPlace())
   void start()
 
   return () => {

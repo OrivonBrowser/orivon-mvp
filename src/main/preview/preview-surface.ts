@@ -1,11 +1,13 @@
 // The windows and sessions behind a preview: the tab beside the one that asked, the view with no preload, the session that serves it and
-// the emptying of that session when the tab is gone. Tied to Electron and to the shell's tabs; what decides whether a preview opens at
-// all is `preview-host.ts`.
+// the emptying of that session when the tab is gone, and the view of an inspection, which no window holds. Tied to Electron and to the
+// shell's tabs; what decides whether a preview opens or an inspection runs at all is `preview-host.ts`.
 
 import type { Session, WebContents } from 'electron'
 import { endOf } from '../shell/tab-commands.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
-import type { PreviewHooks, PreviewSurface, ShownPreview } from './preview-ports.js'
+import { runInspection } from './preview-inspect-view.js'
+import type { InspectPlan, InspectWatcher } from './preview-inspect-rules.js'
+import type { InspectionReading, PreviewHooks, PreviewSurface, ShownPreview } from './preview-ports.js'
 import { previewOrigin, previewPartition, shortCid, type PreviewOwner } from './preview-rules.js'
 import { configurePreviewSession, lockPreview, makePreviewView, wipePreviewSession } from './preview-session.js'
 
@@ -68,5 +70,11 @@ export function createPreviewSurface (inputs: PreviewSurfaceInputs): PreviewSurf
     return { closed }
   }
 
-  return { reveal, show }
+  /** Runs the folder in a view no window holds, in the session of its slot, which every close of an inspection empties as a tab's does. */
+  async function inspect (slot: number, owner: PreviewOwner, hooks: PreviewHooks, plan: InspectPlan, budgetMs: number, signal: AbortSignal, watcher: InspectWatcher): Promise<InspectionReading> {
+    const session = await sessionOf(slot, hooks)
+    return await runInspection({ session, cid: owner.cid, hooks, plan, budgetMs, signal, watcher })
+  }
+
+  return { reveal, show, inspect }
 }

@@ -20,6 +20,29 @@ function begin (model: ReturnType<typeof openModel>, signal?: AbortSignal, limit
 }
 const kinds = (events: readonly AssistantMessageEvent[]): string[] => events.map((event) => event.type)
 
+describe('the pictures of a result in the request of a step', () => {
+  const withPicture = (): TranscriptContext => ({
+    messages: [
+      { role: 'system', content: INSTRUCTIONS, timestamp: 0 }, { role: 'user', content: 'go', timestamp: 1 },
+      { role: 'assistant', content: [{ type: 'toolCall', id: 'c', name: 'check_site', arguments: {} }], api: AGENT_MODEL.api, provider: AGENT_MODEL.provider, model: AGENT_MODEL.id, stopReason: 'toolUse', timestamp: 2, usage: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0, cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 } } },
+      { role: 'toolResult', toolCallId: 'c', toolName: 'check_site', isError: false, timestamp: 3, content: [{ type: 'text', text: 'report' }, { type: 'image', data: 'AAAA', mimeType: 'image/png' }] }
+    ] satisfies Message[]
+  }) as unknown as TranscriptContext
+
+  it('go in the request when the model reads pictures, and only then', async () => {
+    for (const images of [true, false, undefined]) {
+      const model = openModel()
+      const stream = respondStreamFn({ model: model.handle, conversationId: 'conv', outputLimit: () => 100, ...(images === undefined ? {} : { images }) })
+      const started = Promise.resolve(stream(AGENT_MODEL, withPicture(), undefined)).then(async (each) => { for await (const event of each) void event })
+      await settled()
+      const parts = model.requests[0]?.input.at(-1)?.parts ?? []
+      expect(parts.map((part) => part.type), `images: ${String(images)}`).toEqual(images === true ? ['text', 'image'] : ['text'])
+      model.finish({ stopReason: 'end', usage: { inputTokens: 1, outputTokens: 1 } })
+      await started
+    }
+  })
+})
+
 describe('a step of the loop, answered by one request of the model code', () => {
   it('asks once with the transcript and the bound it was given, and gives the words as they are written', async () => {
     const model = openModel()

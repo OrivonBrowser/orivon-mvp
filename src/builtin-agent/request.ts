@@ -1,8 +1,9 @@
 // The request to the person's AI model, made from the transcript of a task. The loop keeps the transcript in its own message types; this turns it
 // into the one shape `LLM_0_1.respond` takes. It is the one place a tool's result becomes text for the model, and it does so only through
-// `wrapUntrusted`, so no result reaches the model unmarked.
+// `wrapUntrusted`, so no result reaches the model unmarked. A picture a result carries goes with it only when the model reads pictures; otherwise
+// the model is told there was one.
 import { contentText, getCurrentSystemPrompt, getCurrentTools } from '@earendil-works/pi-ai'
-import type { Message, Tool } from '@earendil-works/pi-ai'
+import type { ImageContent, Message, Tool } from '@earendil-works/pi-ai'
 import type { ModelInput, ModelPart, ModelRequest, ModelTool } from './answer.js'
 import { wrapUntrusted } from './untrusted.js'
 
@@ -17,6 +18,31 @@ export const MAX_TOOL_DESCRIPTION_CHARS = 2048
 export const MAX_TOOL_PARAMETER_CHARS = 16_384
 
 const NO_IMAGES = '[an image was returned and is not shown]'
+const NOT_SHOWN_TO_MODEL = '[a picture was returned and could not be shown to this model]'
+
+/** The pictures `LLM_0_1` takes in a message: these kinds, and at most one MiB of bytes each. */
+const PICTURE_TYPES: readonly string[] = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+const MAX_PICTURE_BYTES = 1024 * 1024
+/** The longest base64 text of such a picture, so a longer one is never decoded. */
+const MAX_PICTURE_BASE64_CHARS = Math.ceil(MAX_PICTURE_BYTES / 3) * 4
+
+/** The bytes of a picture a result holds, or null when it is not one the code takes. Decoded once, however many requests carry it. */
+const decoded = new WeakMap<ImageContent, Uint8Array | null>()
+function picture (part: ImageContent): Uint8Array | null {
+  const known = decoded.get(part)
+  if (known !== undefined) return known
+  let bytes: Uint8Array | null = null
+  if (PICTURE_TYPES.includes(part.mimeType) && part.data.length <= MAX_PICTURE_BASE64_CHARS) {
+    try {
+      bytes = Uint8Array.from(atob(part.data), (char) => char.charCodeAt(0))
+    } catch { /* not base64: no picture */ }
+  }
+  if (bytes !== null && (bytes.length === 0 || bytes.length > MAX_PICTURE_BYTES)) bytes = null
+  decoded.set(part, bytes)
+  return bytes
+}
+
+const imagesOf = (content: ReadonlyArray<{ readonly type: string }>): ImageContent[] => content.filter((part): part is ImageContent => part.type === 'image')
 
 const textPart = (text: string): ModelPart[] => text.trim() === '' ? [] : [{ type: 'text', text }]
 
@@ -29,13 +55,19 @@ function toolOf (tool: Tool): ModelTool {
   }
 }
 
-/** The text of a tool's result: its words, and a line for each picture the agent does not show. */
-function resultText (content: ReadonlyArray<{ readonly type: string }>): string {
+/** The text of a tool's result: its words, and a line saying so when a picture of it is not shown. `images`: whether the model reads pictures. */
+function resultText (content: ReadonlyArray<{ readonly type: string }>, images: boolean): string {
   const words = contentText(content as Parameters<typeof contentText>[0], '\n')
-  return content.some((part) => part.type === 'image') ? `${words}${words === '' ? '' : '\n'}${NO_IMAGES}` : words
+  const pictures = imagesOf(content)
+  const note = pictures.length === 0 ? '' : !images ? NOT_SHOWN_TO_MODEL : pictures.some((each) => picture(each) === null) ? NO_IMAGES : ''
+  return note === '' ? words : `${words}${words === '' ? '' : '\n'}${note}`
 }
 
-function inputOf (message: Message): ModelInput | null {
+/** The pictures of a result that go to the model: none when it does not read them. */
+const picturesOf = (content: ReadonlyArray<{ readonly type: string }>, images: boolean): ModelPart[] =>
+  !images ? [] : imagesOf(content).flatMap((each): ModelPart[] => { const data = picture(each); return data === null ? [] : [{ type: 'image', mediaType: each.mimeType, data }] })
+
+function inputOf (message: Message, images: boolean): ModelInput | null {
   switch (message.role) {
     case 'system': return null
     case 'user': {
@@ -52,7 +84,7 @@ function inputOf (message: Message): ModelInput | null {
       return parts.length === 0 ? null : { role: 'assistant', parts }
     }
     case 'toolResult':
-      return { role: 'tool', toolCallId: message.toolCallId, parts: [{ type: 'text', text: wrapUntrusted(message.toolName, message.toolCallId, resultText(message.content)) }] }
+      return { role: 'tool', toolCallId: message.toolCallId, parts: [{ type: 'text', text: wrapUntrusted(message.toolName, message.toolCallId, resultText(message.content, images)) }, ...picturesOf(message.content, images)] }
   }
 }
 
@@ -62,20 +94,30 @@ const bytesOf = (text: string): number => encoder.encode(text).length
 const INPUT_OVERHEAD_BYTES = 64
 
 /**
- * The bytes `message` adds to the request made of the transcript: the words of the input it becomes (a result as it is wrapped, a call's name, id and
- * arguments as they are sent), or for a system message its instructions and the tools it declares. Zero for a message that makes no input.
+ * The bytes of the pictures `message` carries into the request, each counted as the base64 text it is held as, which is more than the bytes it sends: the
+ * request as a whole is bounded, and a picture is most of it. Zero unless the model reads pictures (`images`).
  */
-export function requestBytes (message: Message): number {
-  if (message.role === 'system') return bytesOf(JSON.stringify(message))
-  const input = inputOf(message)
-  if (input === null) return 0
-  return INPUT_OVERHEAD_BYTES + input.parts.reduce((sum, part) => sum + (part.type === 'text' ? bytesOf(part.text) : bytesOf(part.id) + bytesOf(part.name) + bytesOf(part.arguments)), 0)
+export function pictureBytes (message: Message, images: boolean): number {
+  return message.role !== 'toolResult' || !images ? 0 : imagesOf(message.content).reduce((sum, each) => sum + (picture(each) === null ? 0 : each.data.length), 0)
 }
 
-/** The request for the next step of a task: its instructions and tools as the transcript declares them now, and the newest messages that fit. */
-export function requestFromTranscript (messages: readonly Message[], conversationId: string, maxOutputTokens: number): ModelRequest {
+/**
+ * The bytes `message` adds to the request made of the transcript: the words of the input it becomes (a result as it is wrapped, a call's name, id and
+ * arguments as they are sent), its pictures when the model reads them (`images`), or for a system message its instructions and the tools it declares.
+ * Zero for a message that makes no input.
+ */
+export function requestBytes (message: Message, images = false): number {
+  if (message.role === 'system') return bytesOf(JSON.stringify(message))
+  const input = inputOf(message, images)
+  if (input === null) return 0
+  const words = input.parts.reduce((sum, part) => sum + (part.type === 'text' ? bytesOf(part.text) : part.type === 'image' ? 0 : bytesOf(part.id) + bytesOf(part.name) + bytesOf(part.arguments)), 0)
+  return INPUT_OVERHEAD_BYTES + words + pictureBytes(message, images)
+}
+
+/** The request for the next step of a task: its instructions and tools as the transcript declares them now, and the newest messages that fit. `images`: whether the model reads the pictures that results carry. */
+export function requestFromTranscript (messages: readonly Message[], conversationId: string, maxOutputTokens: number, images = false): ModelRequest {
   const tools = getCurrentTools(messages).slice(0, MAX_TOOLS).map(toolOf)
-  const input = messages.flatMap((message) => inputOf(message) ?? []).slice(-MAX_INPUT_MESSAGES)
+  const input = messages.flatMap((message) => inputOf(message, images) ?? []).slice(-MAX_INPUT_MESSAGES)
   return {
     instructions: getCurrentSystemPrompt(messages).slice(0, MAX_INSTRUCTION_CHARS),
     maxOutputTokens,

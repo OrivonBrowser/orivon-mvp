@@ -41,6 +41,8 @@ export interface PackageCard {
   /** The `data:` URL of the picture the package's manifest names, once vetted by its content; absent when it names none or the file was refused. */
   readonly picture?: string
   readonly summary?: string
+  /** The package's manifest names a picture. Its `data:` URL is `picture` when the cards were asked with pictures, and what `packagePicture` answers for the name. */
+  readonly hasPicture?: true
   /** In the order of the integration types, then of the package's own order. */
   readonly members: readonly PackageMember[]
   readonly hasGui: boolean
@@ -156,6 +158,7 @@ function installedPackages (input: PackagesInput): PackageDetail[] {
         site: siteOf(origin),
         verified: isVerifiedName(name, origin),
         ...(picture === undefined ? {} : { picture }),
+        ...(info?.picture === undefined ? {} : { hasPicture: true as const }),
         ...(info?.summary === undefined ? {} : { summary: info.summary }),
         ...(info?.description === undefined ? {} : { description: info.description }),
         ...(info?.homepage === undefined ? {} : { homepage: info.homepage }),

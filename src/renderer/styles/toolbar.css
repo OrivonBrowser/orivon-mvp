@@ -311,6 +311,10 @@ browser-action-list::part(badge) {
 }
 .toolbar-slot:not(:has(> :not([hidden]))) { display: none; }
 .toolbar-slot > [hidden] { display: none; }
+/* The two cluster buttons index.html holds, placed among the ones features add: Extensions (5), Downloads (10), these two,
+   AI agent (19), Side panel (20). */
+#networks-btn { order: 12; }
+#identity { order: 15; }
 
 /* A toggle in the cluster that stays tinted while what it opens is open. */
 .iconbtn[aria-pressed='true'] { color: var(--wfocus); background: color-mix(in srgb, var(--wfocus) 16%, transparent); }

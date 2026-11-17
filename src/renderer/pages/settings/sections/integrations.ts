@@ -3,10 +3,12 @@
 import { watchAttention } from '../../integrations/attention.js'
 import { mountIntegrations, SUBTITLE } from '../../integrations/main.js'
 import { MODELS_BLURB } from '../../integrations/model-words.js'
+import { watchPackages } from '../../integrations/packages-watch.js'
 import { INDEX, TYPES } from '../../integrations/registry.js'
 import { restFor } from '../../integrations/router.js'
-import type { IndexItem } from '../../integrations/types.js'
+import type { IndexItem, PackageCard } from '../../integrations/types.js'
 import type { Row, Section } from '../model.js'
+import { ALL_PACKAGES_ROW, packageRow } from './integration-packages.js'
 
 /** What the index's rows that are not a type say of themselves. */
 const OTHER_WORDS: Readonly<Record<string, string>> = {
@@ -51,21 +53,30 @@ function rowOf (item: IndexItem): Row {
   }
 }
 
+const ROWS: readonly Row[] = [
+  {
+    id: 'integrations-add',
+    label: 'Add an integration from a site',
+    help: 'Install a node, name resolver, Web3 Score provider, tunnel, search engine or link handler that a site offers.',
+    keywords: ['integrations', 'add', 'install', 'from a site', 'remove', 'back to the built-in'],
+    rest: '',
+    control: { type: 'info', text: () => '' }
+  },
+  ALL_PACKAGES_ROW,
+  ...INDEX.filter((item): item is IndexItem => item !== 'separator').map(rowOf)
+]
+
+/** The rows of the packages the browser holds, which the page reads after it opens. */
+let packageRows: readonly Row[] = []
+
 export const integrations: Section = {
   id: 'integrations',
   title: 'Integrations',
   intro: SUBTITLE,
-  rows: [
-    {
-      id: 'integrations-add',
-      label: 'Add an integration from a site',
-      help: 'Install a node, name resolver, Web3 Score provider, tunnel, search engine or link handler that a site offers.',
-      keywords: ['integrations', 'add', 'install', 'from a site', 'remove', 'back to the built-in'],
-      rest: '',
-      control: { type: 'info', text: () => '' }
-    },
-    ...INDEX.filter((item): item is IndexItem => item !== 'separator').map(rowOf)
-  ],
+  get rows () { return [...ROWS, ...packageRows] },
   body: mountIntegrations,
-  watchAttention: (set, shown) => { watchAttention(set, shown) }
+  watchAttention: (set, shown) => {
+    watchAttention(set, shown)
+    watchPackages((cards: readonly PackageCard[]) => { packageRows = cards.map(packageRow) })
+  }
 }

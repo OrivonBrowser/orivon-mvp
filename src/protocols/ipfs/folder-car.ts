@@ -14,6 +14,8 @@ export interface FolderCar {
   /** The root's content id, as a base32 CIDv1. */
   readonly cid: string
   readonly car: Uint8Array
+  /** The blocks of the CAR: the root's, the folders' and every file's. */
+  readonly blocks: number
 }
 
 /** CIDv1, raw leaves, the importer's own chunker and layout: what a publisher using the importer's defaults makes, and what the tests' DAG helper makes. */
@@ -36,5 +38,5 @@ export async function carOfFolder (files: readonly FolderFile[]): Promise<Folder
   const rootBlock = blocks.get(root.toString())
   if (rootBlock === undefined) throw new Error('the import made no root block')
   const rest = [...blocks].filter(([key]) => key !== root.toString()).map(([, block]): [CID, Uint8Array] => [block.cid, block.bytes])
-  return { cid: root.toString(), car: carOf([root], [[rootBlock.cid, rootBlock.bytes], ...rest]) }
+  return { cid: root.toString(), car: carOf([root], [[rootBlock.cid, rootBlock.bytes], ...rest]), blocks: blocks.size }
 }

@@ -35,3 +35,15 @@ describe('the icons of a code-grant question', () => {
     expect(new Set(signatures).size).toBe(3)
   })
 })
+
+describe('the icons of an integration\'s grants', () => {
+  it('knows the two glyphs only an integration needs, and draws each as a glyph of its own', () => {
+    for (const id of ['grant-background', 'grant-names']) expect(isGrantIconKind(id)).toBe(true)
+    const glyphs = ['grant-background', 'grant-names'].map((id) => drawn(id as 'grant-names'))
+    for (const glyph of glyphs) {
+      expect(glyph.classes.has('grant-icon')).toBe(true)
+      expect(glyph.children.length).toBeGreaterThan(0)
+    }
+    expect(new Set(glyphs.map((glyph) => glyph.children.map((child) => `${child.tag}:${child.attributes.get('d') ?? ''}`).join('|'))).size).toBe(2)
+  })
+})

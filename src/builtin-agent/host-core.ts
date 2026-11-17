@@ -2,12 +2,13 @@
 // AI model, relay the words as they are written and the steps as they are taken, and obey Stop, Pause and the person's added words. Everything
 // outside the page is handed in, so the tests drive it with a store and a model of their own.
 import type { AgentTool } from '@earendil-works/pi-agent-core'
-import { describeFailure, instructionsFor } from './answer.js'
+import { describeFailure, instructionsFor, readsPictures } from './answer.js'
 import type { ModelHandle } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
 import type { StoredConversation, StoredTask } from './bounds.js'
 import { outputLimit } from './budget.js'
 import type { CodeAccess } from './codes/access.js'
+import { CHECK_SITE_TOOL } from './codes/check-site.js'
 import { PLAN_TOOL } from './codes/plan-tool.js'
 import { respondStreamFn } from './model-stream.js'
 import type { HostMessage, PanelMessage } from './protocol.js'
@@ -144,14 +145,15 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     let step = 0
     const scope = { task: started.id, note: titleOf(prompt), step: () => step }
     const own = workspace === undefined ? [] : [...createWorkspaceTools(workspace, scope), ...deps.build === undefined ? [] : createBuildTools(workspace, scope, deps.build)]
-    const made = await deps.codes?.tools().catch(() => undefined)
+    const [made, images] = await Promise.all([deps.codes?.tools().catch(() => undefined), readsPictures(model)])
     const ofCodes = made?.tools ?? []
     const task = startTask({
       id: started.id,
       after: started.after,
       history: conversation.messages.slice(0, -1),
-      streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0) }),
-      instructions: instructionsFor({ planned: ofCodes.some((tool) => tool.name === PLAN_TOOL), notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
+      streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0), images }),
+      images,
+      instructions: instructionsFor({ planned: ofCodes.some((tool) => tool.name === PLAN_TOOL), checks: ofCodes.some((tool) => tool.name === CHECK_SITE_TOOL), notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
       tools: [...own, ...ofCodes, ...deps.tools?.() ?? []],
       stepped: (number) => { step = number },
       now: deps.now,

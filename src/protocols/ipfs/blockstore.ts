@@ -15,7 +15,13 @@ import type { Fetch, GatewayPool } from '../gateways/gateways.js'
 import type { IpfsLimits } from './limits.js'
 import type { PieceTally } from '../resolution/piece-tally.js'
 
-export class BlockSource {
+/** What the exporter's view and a path's read need of a source of blocks: the limits, and a block that is already verified. A source of gateways is one (`BlockSource`); so is a folder held in memory (`car-blocks.ts`). */
+export interface BlockReader {
+  readonly limits: IpfsLimits
+  get: (cid: CID, signal: AbortSignal, onRefusal: (refusal: Refusal) => void) => Promise<Uint8Array>
+}
+
+export class BlockSource implements BlockReader {
   private readonly served: ((gateway: string) => void) | undefined
 
   constructor (
@@ -66,7 +72,7 @@ export interface OpenBudget {
  * open's block and byte limits, cache hits included, since a depth bomb
  * made of cached blocks costs the same walk.
  */
-export function blockstoreFor (source: BlockSource, budget: OpenBudget, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): { get: (cid: CID) => AsyncGenerator<Uint8Array> } {
+export function blockstoreFor (source: BlockReader, budget: OpenBudget, signal: AbortSignal, onRefusal: (refusal: Refusal) => void): { get: (cid: CID) => AsyncGenerator<Uint8Array> } {
   return {
     async * get (cid: CID) {
       budget.blocks++

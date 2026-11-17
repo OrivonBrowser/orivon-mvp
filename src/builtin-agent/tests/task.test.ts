@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { MAX_CONVERSATION_BYTES, conversationBytes } from '../bounds.js'
 import type { StoredMessage, StoredTask } from '../bounds.js'
 import { MAX_TASK_STEPS, MAX_TASK_TOKENS, endWords } from '../budget.js'
-import { CLEARED_RESULT, MAX_CONTEXT_BYTES } from '../context.js'
+import { CLEARED_RESULT, MAX_CONTEXT_BYTES, MAX_REQUEST_BYTES } from '../context.js'
 import { requestBytes } from '../request.js'
 import { startTask } from '../task.js'
 import type { RunningTask, TaskDeps, TaskResult } from '../task.js'
@@ -140,6 +140,50 @@ describe('a task of several steps', () => {
     const run = begin([{ calls: [{ id: 'c1', name: 'read_page' }] }, { text: ['ok'] }], { tools: [wide.tool] })
     const step = modelSteps((await run.task.done).task)[0]
     expect(step?.kind === 'model' ? step.calls[0]?.summary : '').toHaveLength(300)
+  })
+})
+
+describe('a tool whose result carries a picture', () => {
+  const PICTURE = 'QUJD'.repeat(20_000)
+
+  it('keeps no byte of the picture in the record, only the line the tool gave for the card, or the words when it gave none', async () => {
+    for (const details of [{ card: 'checked: loaded, no problems' }, {}]) {
+      const looked = fakeTool('check_site', 'Looked at site/dist running. The page loaded.', { details, picture: PICTURE })
+      const run = begin([{ calls: [{ id: 'c1', name: 'check_site' }] }, { text: ['ok'] }], { tools: [looked.tool] })
+      const { task } = await run.task.done
+      expect(JSON.stringify(task)).not.toContain('QUJD')
+      expect(JSON.stringify(run.records)).not.toContain('QUJD')
+      const step = modelSteps(task)[0]
+      expect(step?.kind === 'model' ? step.calls[0]?.summary : '').toBe('card' in details ? details.card : 'Looked at site/dist running. The page loaded.')
+    }
+  })
+
+  it('hands the next step the picture, which the transcript keeps for the request to carry', async () => {
+    const looked = fakeTool('check_site', 'report', { details: { card: 'checked: loaded, no problems' }, picture: PICTURE })
+    const run = begin([{ calls: [{ id: 'c1', name: 'check_site' }] }, { text: ['ok'] }], { tools: [looked.tool] })
+    await run.task.done
+    const result = run.stream.seen[1]?.find((message) => message.role === 'toolResult')
+    expect(result?.role === 'toolResult' ? result.content.map((part) => part.type) : []).toEqual(['text', 'image'])
+  })
+
+  it('keeps every picture while the model cannot read them, and bounds what a request carries when it can, the newest one always staying', async () => {
+    const looks = Array.from({ length: 8 }, (_, step) => ({ calls: [{ id: `c${String(step)}`, name: 'check_site' }] }))
+    const picture = 'A'.repeat(200 * 1024)
+    for (const images of [false, true]) {
+      const looked = fakeTool('check_site', 'report', { picture })
+      const stream = scripted([...looks, { text: ['done'] }])
+      const task = startTask({ id: 't1', after: 0, history: [], streamFn: stream.fn, tools: [looked.tool], now: () => 1, delta: () => {}, changed: () => {}, images }, 'look')
+      await task.done
+      const last = stream.seen.at(-1) ?? []
+      const results = last.filter((message) => message.role === 'toolResult')
+      const shown = results.filter((message) => message.content.some((part) => part.type === 'image'))
+      expect(shown.length, `images: ${String(images)}`).toBe(images ? shown.length : 8)
+      if (images) {
+        expect(shown.length).toBeLessThan(8)
+        expect(shown.at(-1)).toBe(results.at(-1))
+        expect(shown.length * picture.length).toBeLessThan(MAX_REQUEST_BYTES)
+      }
+    }
   })
 })
 

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { AGENT_NAME } from '../declaration.js'
-import { INSTRUCTIONS, MAX_CONTEXT_MESSAGES, MODEL_CODE, PLAN_INSTRUCTIONS, describeFailure, instructionsFor } from '../answer.js'
+import { CHECK_INSTRUCTIONS, INSTRUCTIONS, MAX_CONTEXT_MESSAGES, MODEL_CODE, PLAN_INSTRUCTIONS, describeFailure, instructionsFor, readsPictures } from '../answer.js'
+import type { ModelHandle } from '../answer.js'
 
 describe('what the built-in agent tells the model and the person', () => {
   it('asks for the model code and nothing else', () => {
@@ -86,10 +87,42 @@ describe('what the built-in agent tells the model and the person', () => {
     expect(MAX_CONTEXT_MESSAGES).toBe(200)
   })
 
+  it('tells the model, when it has the tool that runs a site, to check it after a build, read what it reports and the picture, fix and check again, and never to say it works without a clean check', () => {
+    const words = instructionsFor({ planned: false, notAllowed: [], off: [], checks: true })
+    expect(words).toBe(`${INSTRUCTIONS} ${CHECK_INSTRUCTIONS}`)
+    expect(CHECK_INSTRUCTIONS).toContain('call check_site')
+    expect(CHECK_INSTRUCTIONS).toContain('Read every error, console error and failed load')
+    expect(CHECK_INSTRUCTIONS).toContain('look at the picture against what the person asked')
+    expect(CHECK_INSTRUCTIONS).toContain('build, and check again until the check is clean')
+    expect(CHECK_INSTRUCTIONS).toContain('Never say that a site works unless a check of it came back clean')
+    expect(CHECK_INSTRUCTIONS).toContain('clicking and typing, and anything that needs the network')
+    expect(instructionsFor({ planned: false, notAllowed: [], off: [], checks: false })).toBe(INSTRUCTIONS)
+    expect(instructionsFor({ planned: true, notAllowed: [], off: [], checks: true }).indexOf(CHECK_INSTRUCTIONS)).toBeLessThan(instructionsFor({ planned: true, notAllowed: [], off: [], checks: true }).indexOf(PLAN_INSTRUCTIONS))
+  })
+
   it('says in words why a model did not answer', () => {
     expect(describeFailure('denied')).toContain('not allowed')
     expect(describeFailure('limit')).toContain('budget')
     expect(describeFailure('timeout')).toContain('too long')
     expect(describeFailure('anything')).toContain('did not answer')
+  })
+})
+
+describe('whether the model reads pictures', () => {
+  const handle = (models?: () => Promise<unknown>): ModelHandle => ({ respond: () => { throw new Error('not asked') }, ...(models === undefined ? {} : { models }) })
+  const entry = (images: unknown): Record<string, unknown> => ({ id: 'a', name: 'A', contextTokens: 1000, outputTokens: 100, tools: true, images })
+
+  it('is read from the first model the browser lists, which is the one a request that names none is answered by', async () => {
+    expect(await readsPictures(handle(async () => [entry(true), entry(false)]))).toBe(true)
+    expect(await readsPictures(handle(async () => [entry(false), entry(true)]))).toBe(false)
+  })
+
+  it('is no when nothing says yes: no list, an empty one, one that fails, a handle with no such function, or an entry that does not say it', async () => {
+    expect(await readsPictures(handle())).toBe(false)
+    expect(await readsPictures(handle(async () => []))).toBe(false)
+    expect(await readsPictures(handle(async () => 'nope'))).toBe(false)
+    expect(await readsPictures(handle(async () => [null]))).toBe(false)
+    expect(await readsPictures(handle(async () => [entry('yes')]))).toBe(false)
+    expect(await readsPictures(handle(async () => { throw Object.assign(new Error('x'), { code: 'denied' }) }))).toBe(false)
   })
 })

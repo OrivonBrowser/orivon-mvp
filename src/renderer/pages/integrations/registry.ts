@@ -13,9 +13,12 @@ import { healthView } from './views/health.js'
 import { indexView } from './views/index-view.js'
 import { loadingView } from './views/loading.js'
 import { modelsView } from './views/models.js'
+import { packageInfoView } from './views/package-info.js'
+import { packagesView } from './views/packages.js'
 import { aboutSection } from './views/sections/about.js'
 import { actionsSection } from './views/sections/actions.js'
 import { budgetsSection } from './views/sections/budgets.js'
+import { chosenSection } from './views/sections/chosen.js'
 import { grantsSection } from './views/sections/grants.js'
 import { healthSection } from './views/sections/health.js'
 import { privateWindowsSection } from './views/sections/private-windows.js'
@@ -110,6 +113,7 @@ export const ENTRY_SECTIONS: readonly EntrySection[] = [
   healthSection,
   grantsSection,
   usesSection,
+  chosenSection,
   budgetsSection,
   usedBySection,
   updatesSection,
@@ -127,6 +131,8 @@ type OtherView = Exclude<Place['view'], 'type'>
 export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   index: indexView(INDEX),
   entry: entryView(sortedSections),
+  packages: packagesView(INDEX),
+  package: packageInfoView(INDEX),
   health: healthView,
   loading: loadingView,
   models: modelsView

@@ -1,8 +1,9 @@
 // Which place an address names, below the section's path (`/integrations`, section-path.ts): nothing is the index of the
-// section's places, `/type/<type>` a type's list, `/entry/<id>` one integration, `/health`, `/loading` and `/models`; under
-// `/type/extension`, the details of an extension and its keyboard shortcuts. Pure.
+// section's places, `/type/<type>` a type's list, `/entry/<id>` one integration, `/packages` every package, `/package/<name>` one package's
+// Info, `/health`, `/loading` and `/models`; under `/type/extension`, the details of an extension and its keyboard shortcuts. Pure.
 import { INTEGRATION_TYPES } from '../../../contracts/integrations.js'
 import type { IntegrationType } from '../../../contracts/integrations.js'
+import { isPackageName } from '../../../integrations/package-name.js'
 import { SECTION_PATH } from './section-path.js'
 import { pathFor as extensionPathFor, placeFor as extensionPlaceFor } from './types/extensions/router.js'
 import type { Place as ExtensionPlace } from './types/extensions/router.js'
@@ -13,6 +14,10 @@ export type Place =
   /** `extension` is the place under the Extensions type, absent for its list. */
   | { readonly view: 'type', readonly type: IntegrationType, readonly extension?: ExtensionPlace }
   | { readonly view: 'entry', readonly id: string }
+  /** Every package, as cards. */
+  | { readonly view: 'packages' }
+  /** One package's Info page; `name` is written as a package name is (`isPackageName`). */
+  | { readonly view: 'package', readonly name: string }
   | { readonly view: 'health' }
   | { readonly view: 'loading' }
   | { readonly view: 'models' }
@@ -32,6 +37,8 @@ export function pathFor (place: Place): string {
       if (place.extension !== undefined) return extensionPathFor(place.extension.view, place.extension.id ?? undefined)
       return `${SECTION_PATH}/type/${place.type}`
     case 'entry': return `${SECTION_PATH}/entry/${encodeURIComponent(place.id)}`
+    case 'packages': return `${SECTION_PATH}/packages`
+    case 'package': return `${SECTION_PATH}/package/${encodeURIComponent(place.name)}`
     case 'health': return `${SECTION_PATH}/health`
     case 'loading': return `${SECTION_PATH}/loading`
     case 'models': return `${SECTION_PATH}/models`
@@ -53,6 +60,16 @@ function idFrom (segment: string | undefined): string | null {
   }
 }
 
+function packageNameFrom (segment: string | undefined): string | null {
+  if (segment === undefined || segment === '') return null
+  try {
+    const name = decodeURIComponent(segment)
+    return isPackageName(name) ? name : null
+  } catch {
+    return null
+  }
+}
+
 /** An address that names no place, or a type or an id that is none, is the index. `pathname` starts with the section's path. */
 export function placeFor (pathname: string, search = ''): Resolved {
   const asked = `${pathname}${search}`
@@ -66,6 +83,11 @@ export function placeFor (pathname: string, search = ''): Resolved {
   else if (first === 'health') place = { view: 'health' }
   else if (first === 'loading') place = { view: 'loading' }
   else if (first === 'models') place = { view: 'models' }
+  else if (first === 'packages') place = { view: 'packages' }
+  else if (first === 'package') {
+    const name = packageNameFrom(second)
+    if (name !== null) place = { view: 'package', name }
+  }
   else if (first === 'entry') {
     const id = idFrom(second)
     if (id !== null) place = { view: 'entry', id }

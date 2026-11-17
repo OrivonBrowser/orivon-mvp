@@ -2,7 +2,7 @@
 // with the type's count and whether it needs the person. Pure.
 import type { Place } from './router.js'
 import { restFor } from './router.js'
-import type { IndexGroup, IndexItem, IntegrationRow, Snapshot } from './types.js'
+import type { IndexGroup, IndexItem, IntegrationRow, IntegrationType, Snapshot } from './types.js'
 
 /** The rows of the index in groups: a 'separator' in `items` ends one. */
 export function indexGroups (items: ReadonlyArray<IndexItem | 'separator'>, snapshot: Snapshot): IndexGroup[] {
@@ -17,6 +17,7 @@ export function indexGroups (items: ReadonlyArray<IndexItem | 'separator'>, snap
     rows = [...rows, {
       id: item.id,
       label: item.label,
+      place: item.place,
       rest: restFor(item.place),
       count: item.count?.(snapshot) ?? null,
       attention: item.attention?.(snapshot) === true,
@@ -42,4 +43,20 @@ export function rowFor (items: ReadonlyArray<IndexItem | 'separator'>, place: Pl
   const under: Place = place.view === 'entry' ? (type === undefined ? { view: 'index' } : { view: 'type', type }) : place
   for (const item of items) if (item !== 'separator' && standsFor(item, under)) return item.id
   return null
+}
+
+export interface TypeFacts {
+  readonly label: string
+  readonly icon: IndexItem['icon']
+}
+
+/** What each integration type is called and drawn as, read from the registry's lines: a type's own line, and Loading's for the data-gathering rows. */
+export function typeFacts (items: ReadonlyArray<IndexItem | 'separator'>): ReadonlyMap<IntegrationType, TypeFacts> {
+  const facts = new Map<IntegrationType, TypeFacts>()
+  for (const item of items) {
+    if (item === 'separator') continue
+    const type = item.place.view === 'type' ? item.place.type : item.place.view === 'loading' ? 'data-gathering' : undefined
+    if (type !== undefined && !facts.has(type)) facts.set(type, { label: item.label, icon: item.icon })
+  }
+  return facts
 }

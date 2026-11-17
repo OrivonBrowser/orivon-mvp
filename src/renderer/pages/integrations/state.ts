@@ -4,6 +4,7 @@ import { internalBridge } from '../shared/bridge.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import { keepServed, withIcons } from './model.js'
 import type { ServedLists } from './model.js'
+import { PackagesFeed } from './packages-feed.js'
 import type { Snapshot } from './types.js'
 
 interface ContextReply {
@@ -29,6 +30,8 @@ export class PageState {
   canFindSource = false
   canReportProblem = false
   snapshot: Snapshot = EMPTY
+  /** The packages the index draws; read while the index is on show, and again after each change of the registry. */
+  readonly packages = new PackagesFeed(async (type, body) => await this.request(type, body))
   /** The registry as the last read left it, before `snapshot` was made from it. */
   private fetched: Snapshot = EMPTY
   /** The rows each group has listed as serving it since the page was last drawn from scratch (`keepServed`). */
@@ -60,6 +63,7 @@ export class PageState {
   async fetch (): Promise<void> {
     const list = await readList(this.bridge)
     if (list !== undefined) this.take(withIcons(list))
+    this.packages.invalidate()
   }
 
   /** The page is drawn from scratch: a row that stopped serving a group is no longer listed there from the next draw on. */

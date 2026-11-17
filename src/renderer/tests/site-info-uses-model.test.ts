@@ -5,7 +5,7 @@ import { addLabel, BUDGET_NOT_SET, bringsWords, budgetKeyOf, budgetShown, notAdd
 
 // The words of the Uses page; the DOM is covered by the end-to-end spec that switches a use off and on.
 
-const row = (patch: Partial<CodeUseRow> = {}): CodeUseRow => ({ code: 'ETH_NET_0_1', group: 'read', icon: 'code-network', words: 'Ethereum network (read)', tag: 'ETH_NET_0_1', provider: 'Helios (this computer)', duration: 'remembered', on: true, ...patch })
+const row = (patch: Partial<CodeUseRow> = {}): CodeUseRow => ({ code: 'ETH_NET_0_1', group: 'read', icon: 'code-network', words: 'Ethereum network (read)', tag: 'ETH_NET_0_1', provider: 'Helios (this computer)', duration: 'remembered', on: true, risk: 'low', ...patch })
 
 describe('the row on the main page', () => {
   it('counts the things the site uses, in the singular for one', () => {

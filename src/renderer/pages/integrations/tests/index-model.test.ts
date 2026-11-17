@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { indexGroups, rowFor } from '../index-model.js'
+import { indexGroups, rowFor, typeFacts } from '../index-model.js'
 import { INDEX } from '../registry.js'
 import { restFor } from '../router.js'
 import type { Place } from '../router.js'
-import type { IndexItem, IntegrationRow, Snapshot } from '../types.js'
+import type { IndexItem, IntegrationRow, IntegrationType, Snapshot } from '../types.js'
 
 const row = (id: string, type: IntegrationRow['type'], status: IntegrationRow['health']['status'] = 'working'): IntegrationRow => ({
   id, key: 'k', type, name: id, builtIn: true, state: 'on', order: 1, isDefault: false, health: { status }, privateWindows: false
@@ -32,6 +32,11 @@ describe('indexGroups', () => {
     const item = items[0] as IndexItem
     expect(indexGroups(['separator', item, 'separator', 'separator'], EMPTY).map((group) => group.map((link) => link.id))).toEqual([[item.id]])
     expect(indexGroups([], EMPTY)).toEqual([])
+  })
+
+  it('hands each row the place it opens, so a tile can say whose providers it previews', () => {
+    const links = indexGroups(INDEX, SNAPSHOT).flat()
+    expect(links.map((link) => link.place)).toEqual(items.map((item) => item.place))
   })
 
   it('hands each row the glyph of its registry line', () => {
@@ -86,5 +91,24 @@ describe('rowFor', () => {
 
   it('names no row for the page of an integration whose type the index does not list', () => {
     expect(rowFor(INDEX, { view: 'entry', id: 'g' }, [row('g', 'data-gathering')])).toBeNull()
+  })
+})
+
+describe('typeFacts', () => {
+  it('names and draws each integration type as the registry line that opens its place does, Loading standing for the data-gathering rows', () => {
+    const facts = typeFacts(INDEX)
+    const line = (id: string): IndexItem => items.find((item) => item.id === id) as IndexItem
+    expect(facts.get('network-node')?.label).toBe(line('network-node').label)
+    expect(facts.get('network-node')?.icon).toBe(line('network-node').icon)
+    expect(facts.get('data-gathering')?.label).toBe(line('loading').label)
+    for (const item of items) if (item.place.view === 'type') expect(facts.get(item.place.type)?.label).toBe(item.label)
+  })
+
+  it('gives no facts for a place that is no type\'s (Health, Models), and the first line for a type two lines open', () => {
+    const facts = typeFacts(INDEX)
+    expect([...facts.values()].map((fact) => fact.label)).not.toContain('Health')
+    const one = items.find((item) => item.place.view === 'type') as IndexItem
+    const twin: IndexItem = { ...one, id: 'twin', label: 'Twin' }
+    expect(typeFacts([one, 'separator', twin]).get((one.place as { type: IntegrationType }).type)?.label).toBe(one.label)
   })
 })
