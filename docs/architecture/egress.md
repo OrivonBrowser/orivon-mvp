@@ -167,9 +167,9 @@ never tries another route for a name that failed or puts a tab on a proxy becaus
 **What records a domain.** The main frame of a page loaded in a session on Your proxy or on the active tunnel integration records
 its top-level domain for that carrier once a site answered it (`found-discovery.ts`, which listens to `onResponseStarted` in every
 website session and reads nothing else). A picture, a frame, a script, an answer from the cache and an answer the front made itself
-record nothing: the front marks each plain-http answer of its own (the 502, 503, 407 and 400 it gives when the route cannot carry a
-request or the caller lacks the secret) with `x-orivon-front: answer` and strips the mark from anything it forwards, so its page
-is never taken for a site's. Nothing is tried, retried or reloaded. The record refuses a domain the root zone holds, a reserved
+record nothing: the front marks each plain-http answer of its own (a refusal page, a 502 or 503 when the route failed, a 407 to a caller
+without the secret, a 400 for a malformed request) with `x-orivon-front: answer` and strips the mark from anything it forwards,
+so its page is never taken for a site's. Nothing is tried, retried or reloaded. The record refuses a domain the root zone holds, a reserved
 name, one a built-in protocol serves, one an installed name resolver claims, one it holds already (a domain has one carrier: the
 first proxy to open it), and any domain past 64. It leaves a line naming the domain and the kind of carrier in the log for
 `orivon://report`, never a host. The proxy's address cleared or changed forgets what was found for the old address, a tunnel
