@@ -2,18 +2,21 @@
 // name, as e2e-model-providers-kinds does. A Claude model the library's catalogue marks as thinking adaptively is asked to think with its summary shown,
 // and the summary the fixture streams reaches the integration that asked as `reasoning` items before the text; a model the catalogue does not mark is
 // asked as before, with no thinking in the request and no reasoning in the answer. In a conversation with an id, the signed thinking of a step is given
-// back to the model that wrote it at the next step, and to no other model or conversation; the integration never sees the signature. (A second caller that writes the
+// back to the model that wrote it at the next step, and to no other model or conversation; the integration never sees the signature, and orivon://report
+// says, in counts, how many calls gave thinking back beside how each ended and what is kept. (A second caller that writes the
 // same id is proven apart in the unit specs: every site this spec opens reaches the model through the one asker integration, which is the caller the router names.)
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-thinking.test.ts
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { LedgerEntry } from '../../src/main/standards/model-providers/call-ledger.js'
 import { selfSigned } from '../support/self-signed.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { startModelServer } from './model-server.js'
 import type { ModelServer } from './model-server.js'
 import { FIXTURE_KEY, KEYRING_ENV, addConnection, hook, placeFirst } from './model-provider-support.js'
@@ -149,4 +152,41 @@ it('[app:model-provider-signed-thinking-is-kept-only-for-a-conversation-with-an-
   await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, input: afterStep('What time is it?', first.items) })
   expect(turns(1)[0]?.map((block) => block.type)).toEqual(['text', 'tool_use'])
   expect(server.requests[1]?.body).not.toContain(SIGNATURE)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:model-provider-report-states-the-thinking-given-back] orivon://report states, for the connection, how many calls gave thinking back and how many turns they gave beside how each call ended, a call that failed included, and how much is kept, in counts and none of the thinking, a signature or a conversation', async () => {
+  server.requests.length = 0
+  server.queue('thinking-tool')
+  const first = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-report' })
+  expect(first.error).toBeNull()
+  server.queue('auth')
+  const failed = await run.chat(asker, 'What time is it?', { model: THINKS, tool: true, conversationId: 'think-3-report', input: afterStep('What time is it?', first.items) })
+  expect(failed.error, 'the service refused the key').not.toBeNull()
+  expect(turns(1)[0]?.[0]?.type, 'the refused request carried the thinking of the step before').toBe('thinking')
+  const entries = await calls()
+  expect(entries.at(-1)).toMatchObject({ outcome: 'auth', thinkingGiven: 1 })
+  const expected: Record<string, { calls: number, turns: number }> = {}
+  for (const entry of entries) {
+    const outcome = (expected[entry.outcome] ??= { calls: 0, turns: 0 })
+    if (entry.thinkingGiven !== undefined) { outcome.calls += 1; outcome.turns += entry.thinkingGiven }
+  }
+
+  await run.chrome.evaluate(() => { (window as unknown as { orivonShell: { runCommand: (id: string) => void } }).orivonShell.runCommand('report.open') })
+  expect(await waitFor(() => run.app.windows().some((window) => window.url().startsWith('orivon://report') && !window.isClosed()))).toBe(true)
+  const page = run.app.windows().find((window) => window.url().startsWith('orivon://report') && !window.isClosed()) as Page
+  await page.waitForSelector('#report-what')
+  let readings: Array<Record<string, any>> = []
+  expect(await waitFor(async () => {
+    const report = JSON.parse(await page.locator('#report-preview').textContent() ?? '{}') as { diagnostics?: { models?: Array<Record<string, any>> } | null }
+    readings = report.diagnostics?.models ?? []
+    return readings.some((reading) => reading['kind'] === 'anthropic' && reading['thinking'] !== undefined)
+  })).toBe(true)
+  const thinking = readings.find((reading) => reading['kind'] === 'anthropic')?.['thinking']
+  expect(thinking.given, 'every way a call ended, with what each gave back').toEqual(expected)
+  expect(thinking.given.auth, 'the call that failed gave its one turn back').toEqual({ calls: 1, turns: 1 })
+  expect(thinking.given.end.turns, 'the answered calls of the other tests gave theirs').toBeGreaterThanOrEqual(1)
+  expect(thinking.held.conversations).toBeGreaterThanOrEqual(1)
+  expect(thinking.held.turns).toBeGreaterThanOrEqual(1)
+  expect(thinking.held.bytes).toBeGreaterThan(0)
+  expect(JSON.stringify(readings), 'counts only').not.toMatch(new RegExp(`${SIGNATURE}|Weighing|think-3|What time`))
 }, QA_TEST_TIMEOUT_MS)

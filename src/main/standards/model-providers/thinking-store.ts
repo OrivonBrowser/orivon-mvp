@@ -34,12 +34,19 @@ export interface TurnScope {
   keep (turn: FinishedTurn): void
 }
 
+/** What a store holds, counted: the conversations, the turns of them, and the bytes of those (their JSON). */
+export interface ThinkingHeld {
+  readonly conversations: number
+  readonly turns: number
+  readonly bytes: number
+}
+
 export interface ThinkingStore {
   scope (key: TurnKey): TurnScope
   /** Forgets everything kept for a connection: it was removed. */
   forget (connection: string): void
-  /** What is held now: counts only, for a test. */
-  held (): { readonly conversations: number, readonly turns: number, readonly bytes: number }
+  /** What is held now, of one connection or of all: counts only, for a report and a test. */
+  held (connection?: string): ThinkingHeld
 }
 
 interface Conversation {
@@ -134,6 +141,9 @@ export function createThinkingStore (now: () => number = Date.now, secret: Uint8
       tags.delete(connection)
       forgetTurns(connection)
     },
-    held: () => ({ conversations: conversations.size, turns: [...conversations.values()].reduce((sum, held) => sum + held.turns.size, 0), bytes: total })
+    held: (connection) => {
+      const mine = [...conversations.values()].filter((held) => connection === undefined || held.connection === connection)
+      return { conversations: mine.length, turns: mine.reduce((sum, held) => sum + held.turns.size, 0), bytes: mine.reduce((sum, held) => sum + held.bytes, 0) }
+    }
   }
 }

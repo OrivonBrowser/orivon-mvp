@@ -75,7 +75,8 @@ ids here.
 ## Consequences
 
 - The main process holds model output between calls: up to 16 MiB of it, for at most an hour after a conversation's last
-  use, in memory. A bug report states no content of it.
+  use, in memory. A bug report states counts of it and no content: for each way a call ended, the calls that gave thinking back and the turns
+  they gave, and what is kept for a connection (conversations, turns, bytes), so a failed call can be told from one that carried thinking.
 - A caller is the principal the router names for the call. An integration that asks the model for several sites is one caller and keeps their
   conversations apart by the ids it writes, as it already does for the key a service is given.
 - The request of a step now depends on the steps before it: a turn that was lost (a restart, a bound, an hour) is sent as

@@ -6,9 +6,11 @@ import type { FinishedTurn } from '../replay-turns.js'
 import type { PiCall } from '../pi-bridge.js'
 import { createThinkingStore } from '../thinking-store.js'
 import type { ThinkingStore } from '../thinking-store.js'
-import { ASK, build, context, fakeRunner, read } from './provider-support.js'
+import { ASK, build, context, fakeRunner, message, read } from './provider-support.js'
+import type { PiEvent } from '../stream-mapping.js'
 
 const KEPT = finishedTurn([{ type: 'thinking', thinking: 'Weighing.', thinkingSignature: 'signature' }, { type: 'text', text: 'Hello.' }]) as FinishedTurn
+const SECOND = finishedTurn([{ type: 'thinking', thinking: 'Again.', thinkingSignature: 'signature-2' }, { type: 'text', text: 'Hello again.' }]) as FinishedTurn
 
 /** The turns each call of the provider was handed, in order. */
 function watching () {
@@ -93,5 +95,40 @@ describe('whose turns a call is handed', () => {
     await respond()
     expect(runner.calls[0]?.request.conversationId).toBeDefined()
     expect(runner.calls[0]?.request.conversationId).not.toBe('conversation-1')
+  })
+})
+
+describe('what the record of a call says of the thinking it gave back', () => {
+  it('holds the number of turns the call was given back beside how it ended, a failed call included, and nothing for a call that gave none', async () => {
+    const store = createThinkingStore()
+    const { respond, scopes, runner, ledger } = await asking({ thinking: store })
+    await respond()
+    scopes[0]?.keep(KEPT)
+    scopes[0]?.keep(SECOND)
+    const asks = async (events: readonly PiEvent[]): Promise<void> => {
+      runner.script = (call) => (async function * () {
+        call.turns?.find(KEPT.hash)
+        call.turns?.find(SECOND.hash)
+        call.turns?.find('a turn that is not kept')
+        yield * events
+      })()
+      await respond()
+    }
+    await asks([{ type: 'start' }, { type: 'done', reason: 'stop', message: message('stop') }])
+    await asks([{ type: 'error', reason: 'error', error: message('error', 'the service did not answer') }])
+    const [first, answered, failed] = ledger.entries()
+    expect(first).not.toHaveProperty('thinkingGiven')
+    expect(answered).toMatchObject({ outcome: 'end', thinkingGiven: 2 })
+    expect(failed?.outcome).not.toBe('end')
+    expect(failed).toMatchObject({ thinkingGiven: 2 })
+  })
+
+  it('holds nothing for a call that found no turn, and never a text, a signature, a hash or the key of a conversation', async () => {
+    const { respond, scopes, ledger } = await asking({ thinking: createThinkingStore() })
+    await respond()
+    expect(scopes[0]?.find(KEPT.hash)).toBeUndefined()
+    expect(ledger.entries()).toHaveLength(1)
+    expect(ledger.entries()[0]).not.toHaveProperty('thinkingGiven')
+    expect(JSON.stringify(ledger.entries())).not.toMatch(/Weighing|signature|conversation-1/)
   })
 })

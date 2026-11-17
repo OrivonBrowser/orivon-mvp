@@ -42,6 +42,21 @@ describe('finding a turn', () => {
   })
 })
 
+describe('what it says it holds', () => {
+  it('counts what is kept for one connection apart from the rest, and all of it without a connection', () => {
+    const { store } = rig()
+    const other = { ...KEY, connection: 'model-ba9876543210' }
+    store.scope(KEY).keep(turn('one', 100))
+    store.scope(KEY).keep(turn('two', 30))
+    store.scope({ ...KEY, conversation: 'second' }).keep(turn('three', 20))
+    store.scope(other).keep(turn('four', 7))
+    expect(store.held(KEY.connection)).toEqual({ conversations: 2, turns: 3, bytes: 150 })
+    expect(store.held(other.connection)).toEqual({ conversations: 1, turns: 1, bytes: 7 })
+    expect(store.held('model-ffffffffffff')).toEqual({ conversations: 0, turns: 0, bytes: 0 })
+    expect(store.held()).toEqual({ conversations: 3, turns: 4, bytes: 157 })
+  })
+})
+
 describe('what bounds the store', () => {
   it('keeps the newest turns of a conversation and drops the oldest first', () => {
     const { store } = rig()

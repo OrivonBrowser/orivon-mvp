@@ -97,6 +97,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     const timer = setTimeout(() => { timedOut = true; stop() }, Math.max(0, context.deadlineAt - started))
     let mapped: AsyncGenerator<ModelItem, ModelFinal> | undefined
     let waited = false
+    let given = 0
     const limit = request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS
     const cut = keepsLimit ? createOutputCut(limit) : undefined
     try {
@@ -120,7 +121,9 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
       // The service is given a key of the caller in place of the id the caller wrote (`conversation-key.ts`).
       const asked = request.conversationId === undefined ? request : { ...request, conversationId: keyOf(caller ?? 'unknown', request.conversationId) }
       // The thinking a model signed is kept under that key and nothing else of the caller's: a caller the router does not name, or a conversation with no id, has none kept.
-      const turns = deps.thinking === undefined || caller === undefined || asked.conversationId === undefined ? undefined : deps.thinking.scope({ connection: connection.id, model: entry.id, conversation: asked.conversationId, key: apiKey })
+      const scope = deps.thinking === undefined || caller === undefined || asked.conversationId === undefined ? undefined : deps.thinking.scope({ connection: connection.id, model: entry.id, conversation: asked.conversationId, key: apiKey })
+      // Each turn found is one the call gives back; the record holds that count beside how the call ended, so a report can tell a call that carried thinking from one that did not.
+      const turns = scope === undefined ? undefined : { find: (hash: string) => { const found = scope.find(hash); if (found !== undefined) given += 1; return found }, keep: scope.keep }
       mapped = mapPiEvents(deps.runner.stream({ connection: { ...connection, models: listed() }, entry, apiKey, request: asked, fetch: guard.fetch, signal: controller.signal, ...(turns === undefined ? {} : { turns }) }), controller.signal)
       for (;;) {
         const step = await mapped.next()
@@ -164,7 +167,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
       context.signal.removeEventListener('abort', stop)
       stop()
       await mapped?.return({ stopReason: 'cancelled', usage }).catch(() => undefined)
-      deps.ledger.record({ at: started, caller: caller ?? 'unknown', provider: connection.id, model, destination: guard.origin, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, outcome })
+      deps.ledger.record({ at: started, caller: caller ?? 'unknown', provider: connection.id, model, destination: guard.origin, inputTokens: usage.inputTokens, outputTokens: usage.outputTokens, outcome, ...(given > 0 ? { thinkingGiven: given } : {}) })
     }
   }
 

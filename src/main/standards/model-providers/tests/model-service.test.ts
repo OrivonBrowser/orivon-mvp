@@ -6,6 +6,7 @@ import type { NewBuiltIn } from '../../../../integrations/registry-edit.js'
 import { createFakeKeyring } from '../../../passwords/dev-password-storage.js'
 import type { CodeProvider } from '../../standard-router.js'
 import { createCallLedger } from '../call-ledger.js'
+import type { LedgerEntry } from '../call-ledger.js'
 import { CONNECTION_KINDS } from '../connection-kinds.js'
 import { createConnectionStore } from '../connection-store.js'
 import { createCredentialVault } from '../credential-vault.js'
@@ -206,6 +207,39 @@ describe('what a report may say', () => {
     expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, siteCalls: { end: 2, 'usage-limit': 1 }, inputTokens: 40, outputTokens: 12 })
     const text = JSON.stringify(r.service.statuses())
     for (const secret of [KEY, 'My service', 'api.example.test', 'small', id, 'bisq.eth']) expect(text).not.toContain(secret)
+  })
+})
+
+describe('what a report says of the thinking given back', () => {
+  const CLAUDE_LIST = { data: [{ id: 'claude-sonnet-5-5', display_name: 'Claude' }] }
+  const call = (provider: string, over: Partial<LedgerEntry>): LedgerEntry => ({ at: NOW, caller: 'integration:https://bisq.eth#assistant', provider, model: 'claude-sonnet-5-5', destination: 'https://api.anthropic.com', inputTokens: 10, outputTokens: 3, outcome: 'end', ...over })
+
+  it('counts, for a connection on the Messages route, the calls that gave thinking back and the turns, by how each call ended, and what is kept for it', async () => {
+    const thinking = createThinkingStore()
+    const r = rig({ thinking, fetch: serving(() => new Response(JSON.stringify(CLAUDE_LIST), { status: 200 })).fetch })
+    const claude = await r.service.add({ kind: 'anthropic', name: 'Claude' }, KEY)
+    const home = await r.service.add(HOME, undefined)
+    if (!claude.ok || !home.ok) throw new Error('the connections were not made')
+    const id = claude.connection.id
+    for (const entry of [call(id, { thinkingGiven: 3 }), call(id, {}), call(id, { outcome: 'usage-limit', thinkingGiven: 2 }), call(id, { outcome: 'usage-limit', thinkingGiven: 5 }), call(id, { outcome: 'auth' })]) r.ledger.record(entry)
+    r.ledger.record(call(home.connection.id, { thinkingGiven: 9 }))
+    thinking.scope({ connection: id, model: 'claude-sonnet-5-5', conversation: 'a-key-of-a-conversation', key: KEY }).keep({ hash: 'a-hash-of-a-turn', bytes: 40, content: [{ type: 'thinking', thinking: 'what the model weighed', thinkingSignature: 'a-signature' }, { type: 'text', text: 'its words' }] })
+    thinking.scope({ connection: home.connection.id, model: 'small', conversation: 'c', key: KEY }).keep({ hash: 'other', bytes: 7, content: [{ type: 'text', text: 'x' }] })
+    const [statusOfClaude, statusOfHome] = r.service.statuses()
+    expect(statusOfClaude?.thinking).toEqual({
+      given: { end: { calls: 1, turns: 3 }, 'usage-limit': { calls: 2, turns: 7 }, auth: { calls: 0, turns: 0 } },
+      held: { conversations: 1, turns: 1, bytes: 40 }
+    })
+    expect(statusOfHome, 'a connection on another route has nothing to say of it').not.toHaveProperty('thinking')
+    expect(JSON.stringify(r.service.statuses()), 'counts only').not.toMatch(/weighed|its words|a-signature|a-hash-of-a-turn|a-key-of-a-conversation/)
+  })
+
+  it('says nothing was given for each outcome of a connection that gave none, and nothing is kept for it', async () => {
+    const r = rig({ fetch: serving(() => new Response(JSON.stringify(CLAUDE_LIST), { status: 200 })).fetch })
+    const claude = await r.service.add({ kind: 'anthropic', name: 'Claude' }, KEY)
+    if (!claude.ok) throw new Error('the connection was not made')
+    r.ledger.record(call(claude.connection.id, { outcome: 'usage-limit' }))
+    expect(r.service.statuses()[0]?.thinking).toEqual({ given: { 'usage-limit': { calls: 0, turns: 0 } }, held: { conversations: 0, turns: 0, bytes: 0 } })
   })
 })
 

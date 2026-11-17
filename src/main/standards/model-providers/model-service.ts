@@ -8,7 +8,7 @@ import type { CallLedger, CallUsage } from './call-ledger.js'
 import { MAX_CONNECTIONS, MAX_NAME, addressFor, billingFor, isLocalConnection, rowIdOf } from './connection.js'
 import type { ConnectionKind, ModelConnection } from './connection.js'
 import type { ConnectionStore } from './connection-store.js'
-import { CONNECTION_KINDS, keyNeeded, keyProblem } from './connection-kinds.js'
+import { CONNECTION_KINDS, KINDS, keyNeeded, keyProblem } from './connection-kinds.js'
 import type { CredentialVault } from './credential-vault.js'
 import { FAILURE_WORDS } from './failure-kinds.js'
 import type { FailureKind } from './failure-kinds.js'
@@ -106,6 +106,16 @@ export interface ModelStatus {
   readonly outputTokens: number
   /** For a connection that signs in: whether the sign-in holds tokens that may still be used. Absent for one that holds a key. */
   readonly signIn?: 'signed-in' | 'signed-out' | 'unknown'
+  /** For a connection whose models may be given their own signed thinking back (the Messages route): what a call carried and what is kept. Absent for any other. */
+  readonly thinking?: ThinkingStatus
+}
+
+/** The thinking a connection gives back, in counts: never a word of it, a signature, a hash or the key of a conversation. */
+export interface ThinkingStatus {
+  /** For each way a call of the connection ended: how many of those calls gave thinking back and the turns they gave in all, zero for both where none did. */
+  readonly given: Readonly<Record<string, { readonly calls: number, readonly turns: number }>>
+  /** What is kept for the connection now, in the bytes of the turns (`thinking-store.ts`). */
+  readonly held: { readonly conversations: number, readonly turns: number, readonly bytes: number }
 }
 
 /** Why the row of a connection is not simply working, as the registry's health reads it. */
@@ -389,6 +399,12 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
         const outcomes: Record<string, number> = {}
         for (const entry of mine) outcomes[entry.outcome] = (outcomes[entry.outcome] ?? 0) + 1
         const { state, reason } = stateOf(connection)
+        const given: Record<string, { calls: number, turns: number }> = {}
+        for (const outcome of Object.keys(outcomes)) given[outcome] = { calls: 0, turns: 0 }
+        for (const entry of mine) {
+          const gave = given[entry.outcome]
+          if (gave !== undefined && entry.thinkingGiven !== undefined) { gave.calls += 1; gave.turns += entry.thinkingGiven }
+        }
         return {
           kind: connection.kind,
           billing: connection.billing,
@@ -401,7 +417,8 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
           siteCalls: siteOutcomes(mine),
           inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
           outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
-          ...(connection.kind === PLAN_KIND ? { signIn: deps.plan?.sessions.signInState(connection.id) ?? 'signed-out' } : {})
+          ...(connection.kind === PLAN_KIND ? { signIn: deps.plan?.sessions.signInState(connection.id) ?? 'signed-out' } : {}),
+          ...(KINDS[connection.kind].api === 'anthropic-messages' ? { thinking: { given, held: thinking.held(connection.id) } } : {})
         }
       })
     }
