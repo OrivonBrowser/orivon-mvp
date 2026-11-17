@@ -47,7 +47,8 @@ export interface FenceRecord {
   readonly foundFor: (host: string) => FoundDomain | undefined
 }
 
-export interface FoundDomainFenceOptions<Target extends object> {
+/** What the judge reads: the record, the route of a session and the changes of its proxy. */
+export interface FoundDomainJudgeOptions<Target extends object> {
   readonly found: () => FenceRecord | undefined
   readonly viaOf: (target: Target) => SessionRoute
   /** The principal of the tunnel integration that is active now. */
@@ -56,11 +57,28 @@ export interface FoundDomainFenceOptions<Target extends object> {
   readonly changing?: (target: Target) => boolean
   /** Resolves when no change of the session's proxy is under way, and rejects when one still is after the time allowed (`proxySettled`). Nothing to wait for when left out. */
   readonly settled?: (target: Target) => Promise<void>
-  readonly ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>
   /** Where the line for a cancelled main-frame load goes; main's log by default, which `orivon://report` reads. */
   readonly log?: (line: string) => void
   /** Testing only. */
   readonly clock?: Pick<MinuteCapOptions, 'now' | 'setTimer'>
+}
+
+export interface FoundDomainFenceOptions<Target extends object> extends FoundDomainJudgeOptions<Target> {
+  readonly ownerOf: (target: Target) => Pick<WebRequestOwner, 'onBeforeRequest'>
+}
+
+/** What the judge asks of a request: the address, what it is for, and the web contents it is made for, which a cancelled main-frame load is remembered under. */
+export interface FoundRequest {
+  readonly url: string
+  readonly resourceType: string
+  readonly webContentsId?: number | undefined
+}
+
+export interface FoundDomainJudge<Target extends object> {
+  /** Whether a request for `url` may be refused in `target`, for the owner's test of which requests to run the judge on: no request is made, and nothing is noted. */
+  readonly mayRefuse: (target: Target, url: string) => boolean
+  /** Whether `request` is cancelled in `target`: its name is under a found domain `target` does not carry. A cancelled main-frame load is noted and logged. A session whose proxy is changing is judged once the change ends. */
+  readonly refuses: (target: Target, request: FoundRequest) => boolean | Promise<boolean>
 }
 
 export interface FoundDomainFence<Target extends object> {
@@ -75,18 +93,17 @@ const WHY: Readonly<Record<FoundRefusal, string>> = {
 }
 
 /**
- * The handler that cancels a request for a name under a found domain on each session attached to it, through that session's web-request owner. It runs on every request,
+ * What decides, for a session, whether a request for a name under a found domain is cancelled: the same judgement for every session, whoever runs it. It runs on every request,
  * so it asks for nothing while no domain is found, and then reads the host once to find the record. A session whose proxy is being changed is not judged by the route the
  * controller last recorded for it, which may be the one it is leaving: the request waits, bounded, for the change to end, as the guard for names the verifier serves does, and a
  * route that cannot be told is no carrier's. A cancelled main-frame load is remembered for the sheet over the tab and leaves one line in the log, naming the domain and why and
  * no host, at most `FENCED_LOADS_LOGGED_PER_MINUTE` a minute.
  */
-export function createFoundDomainFence<Target extends object> (options: FoundDomainFenceOptions<Target>): FoundDomainFence<Target> {
+export function createFoundDomainJudge<Target extends object> (options: FoundDomainJudgeOptions<Target>): FoundDomainJudge<Target> {
   const log = options.log ?? ((line: string) => { console.warn(line) })
   const changing = options.changing ?? (() => false)
   const settled = options.settled ?? (async () => {})
   const cap = new MinuteCap({ ...options.clock, limit: FENCED_LOADS_LOGGED_PER_MINUTE, leftOut: (count) => { log(`[route] ${String(count)} more loads of names under found domains cancelled in the last minute`) } })
-  const attached = new WeakSet<Target>()
   /** The record `url` falls under, when one is found and the request is for a page scheme. */
   const recordOf = (url: string): FoundDomain | undefined => {
     const record = options.found()
@@ -112,29 +129,44 @@ export function createFoundDomainFence<Target extends object> (options: FoundDom
     }
     return changing(target) ? foundRefusal(record, undefined, options.principal()) : refusalNow(target, record)
   }
-  const cancel = (details: Parameters<BeforeRequestHandler>[0], record: FoundDomain, refusal: FoundRefusal): { readonly cancel: true } => {
-    if (details.resourceType === 'mainFrame') {
-      loadRefusals.note(details.webContentsId, details.url, refusal)
+  const cancelled = (request: FoundRequest, record: FoundDomain, refusal: FoundRefusal): true => {
+    if (request.resourceType === 'mainFrame') {
+      loadRefusals.note(request.webContentsId, request.url, refusal)
       if (cap.admit()) log(`[route] a load of a name under ${record.domain} was cancelled: ${WHY[refusal]}`)
     }
-    return { cancel: true }
+    return true
   }
+
+  return {
+    mayRefuse: (target, url) => {
+      const record = recordOf(url)
+      return record !== undefined && (changing(target) || refusalNow(target, record) !== undefined)
+    },
+    refuses: (target, request) => {
+      const record = recordOf(request.url)
+      if (record === undefined) return false
+      if (record.state === 'off' || !changing(target)) {
+        const refusal = refusalNow(target, record)
+        return refusal !== undefined && cancelled(request, record, refusal)
+      }
+      return refusalAfterChange(target, record).then((refusal) => refusal !== undefined && cancelled(request, record, refusal))
+    }
+  }
+}
+
+/** The handler that cancels a request for a name under a found domain on each session attached to it, through that session's web-request owner (`createFoundDomainJudge` decides). */
+export function createFoundDomainFence<Target extends object> (options: FoundDomainFenceOptions<Target>): FoundDomainFence<Target> {
+  const judge = createFoundDomainJudge(options)
+  const attached = new WeakSet<Target>()
 
   return {
     attach (target) {
       if (attached.has(target)) return
       attached.add(target)
-      options.ownerOf(target).onBeforeRequest(FENCE_ORDER, { urls: [...FENCE_FILTER_URLS] }, (url) => {
-        const record = recordOf(url)
-        return record !== undefined && (changing(target) || refusalNow(target, record) !== undefined)
-      }, (details, current) => {
-        const record = recordOf(details.url)
-        if (record === undefined) return current
-        if (record.state === 'off' || !changing(target)) {
-          const refusal = refusalNow(target, record)
-          return refusal === undefined ? current : cancel(details, record, refusal)
-        }
-        return refusalAfterChange(target, record).then((refusal) => refusal === undefined ? current : cancel(details, record, refusal))
+      options.ownerOf(target).onBeforeRequest(FENCE_ORDER, { urls: [...FENCE_FILTER_URLS] }, (url) => judge.mayRefuse(target, url), (details, current) => {
+        const refused = judge.refuses(target, details)
+        if (typeof refused === 'boolean') return refused ? { cancel: true } : current
+        return refused.then((cancel) => cancel ? { cancel: true } : current)
       })
     }
   }
