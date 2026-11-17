@@ -5,8 +5,9 @@
 - **Type:** architecture / security
 - **Decided by:** owner (no domain is named in the core; the domains a proxy resolves are found from what the proxy opens,
   never declared or typed; nothing re-routes a tab; `onion` leaves the reserved list); AI recommendation for the shape below
-- **Amends:** the section Onion addresses of `docs/architecture/egress.md` and T89 of `docs/architecture/security-model.md`, which
-  say that an onion address is carried by the person's own SOCKS5 tunnel and by nothing else (decision d-0744)
+- **Amends:** the section Onion addresses of `docs/architecture/egress.md` (now the section Domains a proxy is found to resolve) and T89 of
+  `docs/architecture/security-model.md`, which said that an onion address is carried by the person's own SOCKS5 tunnel and by nothing else
+  (decision d-0744)
 
 ## Decision
 
@@ -25,9 +26,37 @@
 - **A found domain is shown, and kept to its proxy.** Name resolution shows it as a group of its own, with a switch and Forget.
   On every other route a name under it is refused before any lookup, and the sheet that says so points at the tunnel button.
   So an onion address loads in a tab on a Tor proxy (TorSocks), and does not load on Nym or with no proxy.
+- **The fence is a handler on every session, and it answers first.** It cancels a request for a name under a found domain, of any page
+  scheme and resource type (a WebSocket included), unless the session goes through the domain's carrier: the person's SOCKS5 tunnel for a
+  domain found for the proxy, the active tunnel integration for one found for a tunnel integration. A domain switched off is refused on
+  every route, its carrier's included. A cancelled main-frame load leaves a sheet over the tab that says why, in one of three kinds: the
+  session is not on the proxy the domain was found for, it is not on the tunnel integration it was found for, or the domain is switched
+  off. The fence runs between the hold on a session not yet pointed (order -1) and the guard for names the verifier serves (-0.5): a session
+  coming up through the carrier is judged by the tunnel it ends up on, and a switched-off domain, which is on the integration path, is refused
+  in its own words and not in those of a guard that would answer first. A session whose proxy is being changed is judged once the change ends
+  (the wait is bounded), and a route that cannot be told is no carrier's: the fence fails closed.
+- **Every other way out refuses such a name unasked.** Nym's provider, Orivon's own requests (unless they leave through the carrier), an
+  unrouted app's resolver (in the words of a name that does not resolve, so an app learns nothing of which domains a proxy resolves), a
+  tab's icon, the name relay, the bridge, the page reader and a Swarm node's address all refuse it before any lookup; the page reader also
+  refuses a proxy host under a found domain without looking it up, since the lookup would put the name to DNS.
+- **The verifier host is told the found domains and refuses them on every road.** The host has no tab and so no route, so main sends it the
+  found domains, on or off, with its other name paths (`NamePaths.found`), and its URL fence, its resolvers and `fetch`, its DNS-over-HTTPS
+  lookups and its DNSLink and DDOC reads refuse a name under one.
+- **The launch refuses the lookup a second time.** Chromium's resolver rules end with `MAP *.<label> ~NOTFOUND`, with and without the root
+  dot, for each domain found before the browser started, so a name Chromium would resolve itself reaches no resolver from any session or
+  process. It is a second line: the carrier's own tab goes through Orivon's front, which Chromium never resolves for. A domain found after
+  the start has no clause until the next start, and the fence covers it meanwhile.
+- **Found domains are bounded, and discovery only reads.** A domain has one carrier, the first to open a name under it, and the record
+  holds at most 64 domains: a proxy that answers every name could otherwise fill it, and the person forgets entries in Name resolution.
+  Discovery reads the response of a main frame only (`onResponseStarted`), skips an answer the front made itself (marked `x-orivon-front`,
+  which the front strips from anything it forwards) and a cached one, and asks nothing of where a navigation came from, which would stop a
+  domain being found by a link the person clicks.
+- **Names under a found domain open over http.** A bare name typed in the address bar defaults to http, the https upgrade skips it (no public
+  certificate can cover a name outside the root zone), and a bug report keeps only the domain of such an address.
 - **The core holds no rule for any one domain.** Nothing in `src/` names `.onion`, `.i2p` or any other domain of this kind.
   `onion` leaves `RESERVED_TOP_LEVEL_DOMAINS`, so a name resolver may claim it like any domain the root zone does not hold. The
   codec names `onion` and `onion3` in `src/protocols/ens/contenthash.ts` stay: they are ENS's record format, not a rule about a name.
+  `check:no-domain-rules` fails the build when `src/` or `test/` names such a domain, that file excepted.
 - **A domain the root zone holds is never found.** `.com` and every other domain DNS serves are never recorded as a proxy's, so a
   proxy cannot take a name DNS answers.
 

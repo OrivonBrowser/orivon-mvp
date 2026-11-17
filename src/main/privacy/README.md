@@ -1,7 +1,7 @@
 # `src/main/privacy/`: what the browser keeps, and what it lets out
 
 **What lives here.** Two jobs. Forgetting: `clear-data.ts` does "Clear browsing data": history back as far as
-chosen (and, for the same range, the record of calls to the person's AI models, which the history service tells), the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session when this run has made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay), the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), the versions of a site's integrations the person turned down (with site settings and with all history), and (only when asked for
+chosen (and, for the same range, the record of calls to the person's AI models, which the history service tells), the cookies and storage of ordinary websites (the shared session, each profile session a website with a tunnel entry runs in, and a profile's in-memory session if this run made one), the cache, the saved zoom levels, the answers given per site together with the websites' approved devices, the standard-code grants of every site (an integration's stay), the choices of the integrations sites run for themselves (with site settings; their hosts end with the cookies and site data), the versions of a site's integrations the person turned down (with site settings and with all history), and (only when asked for
 by name) the browser storage of every cache-served app that holds permissions; a step whose forget was written down to be made at a later start (it throws an error with `owed` true) is listed under `owed` in the result and not under `failed`; `privacy-domain.ts` is what the
 Settings page may ask: how much is kept, and to clear. `local-files-domain.ts` is what Settings may ask about local files: the recorded files, deleting one's data, and clearing what the others share. Letting out: the network privacy controls, all on the
 default session's one web-request owner. `net-handlers.ts` holds the three handlers (the `DNT` header,
@@ -11,8 +11,8 @@ for the whole process at start, and `dns-prefetch-switch.ts` turns DNS prefetchi
 is followed by `https-fallback.ts` (the per-tab record), `https-fallback-runner.ts` (the tab's events) and
 `https-state.ts` (this run's exemptions), and ends in the sheet `https-warning-overlay.ts`
 ([`../../renderer/overlay/https-warning/`](../../renderer/overlay/https-warning/)). `secure-dns.ts` maps the
-Secure DNS choice to the resolver's options, `secure-dns-fallback.ts` keeps the default choice (Quad9 first, this computer's DNS when Quad9 cannot be reached) by running it in secure mode and checking that Quad9 answers, `chromium-resolver.ts` hands the broker's direct dials and `orivon.net.lookup` the answers of that same resolver (`net.resolveHost`) and puts no found-domain name and no name the verifier serves or is to serve to it (a claimed namespace the launch did not map would go to DNS): such a name is refused in the words and with the platform code of a name Chromium cannot resolve, and leaves one line in the log (at most five a minute, naming the namespace and never the name), and `storage-access.ts` answers the two storage-access permissions
-from the cookie choice. `resolver-hold.ts` is the hold the name relay puts on Chromium's own resolver while it runs (this computer's DNS, and no Quad9 check, whatever the Secure DNS setting says, so no availability probe of a DNS provider leaves from this computer's address), which `install-privacy-net.ts`, the installer `../shell/shell-installers.ts` runs at start, applies and releases.
+Secure DNS choice to the resolver's options, `secure-dns-fallback.ts` keeps the default choice (Quad9 first, this computer's DNS when Quad9 cannot be reached) by running it in secure mode and checking that Quad9 answers, `chromium-resolver.ts` hands the broker's direct dials and `orivon.net.lookup` the answers of that resolver (`net.resolveHost`), and puts no found-domain name and none the verifier serves or is to serve to it (a claimed namespace the launch did not map would reach DNS): such a name is refused in the words and with the platform code of a name Chromium cannot resolve, and leaves one log line (at most five a minute, naming the namespace, never the name); `storage-access.ts` answers the two storage-access permissions
+from the cookie choice. `resolver-hold.ts` is the hold the name relay puts on Chromium's own resolver while it runs (this computer's DNS and no Quad9 check, whatever the Secure DNS setting says, so no probe of a DNS provider leaves this computer), which `install-privacy-net.ts` (the installer `../shell/shell-installers.ts` runs at start) applies and releases.
 
 Showing what sites keep: `cookie-list.ts` is the pure side (which cookies belong to a site, a cookie's view without
 its value, the key a page names it by), `cookie-runner.ts` reads and removes them through a session's cookie jar,
@@ -21,9 +21,9 @@ page may ask about it. The site-info popover uses the first two through
 [`../ipc/site-info-ipc.ts`](../ipc/site-info-ipc.ts).
 
 **What it depends on.** `electron` (types: the sessions cleared; the installer and the runner use it directly);
-[`../sessions/`](../sessions/) (the web-request owner and the site-asker registry, and `network-service-runner.ts`, to which `install-privacy-net.ts` registers secure DNS so a restarted network service is given it again), [`../overlays/`](../overlays/)
+[`../sessions/`](../sessions/) (the web-request owner and the site-asker registry, and `network-service-runner.ts`, to which `install-privacy-net.ts` registers secure DNS so a restarted network service gets it again), [`../overlays/`](../overlays/)
 (`tab-slots.ts`, the overlay types), [`../../protocols/`](../../protocols/) (which names the verifier routes) and [`../dev/eth-resolver.ts`](../dev/eth-resolver.ts)
-(this run's developer names); [`../route/found-domains-subsystem.ts`](../route/found-domains-subsystem.ts) (`isFoundHost`, whether a host is under a domain found for a proxy: such a name is never upgraded to https);
+(this run's developer names); [`../route/found-domains-subsystem.ts`](../route/found-domains-subsystem.ts) (`isFoundHost`: the upgrade skips such a name);
 [`../history/`](../history/) and [`../zoom/`](../zoom/) (what is forgotten through them);
 [`../../broker/grants/origin-hash.ts`](../../broker/grants/origin-hash.ts) (`local-files-domain.ts` names a file by its hash);
 [`../../broker/errors.ts`](../../broker/errors.ts) and the `Resolver` type of [`../../broker/policy/connect.ts`](../../broker/policy/connect.ts) (`chromium-resolver.ts`);
@@ -103,7 +103,7 @@ depends on it, and the answer comes with those rules.
 
 **HTTPS-only upgrades main-frame navigations only.** Mixed content is Chromium's own rule. What is left alone:
 loopback, private and link-local addresses, single-label names and a network's own suffixes (`.local`, `.localdomain`, `.lan`,
-`.internal`, `.home.arpa`, and the never-delegated `.home`, `.corp`, `.intranet`, `.private`, the list the reserved names and the check that a server could be on the internet read as well), `.localhost`, names under a domain found for a proxy (no public certificate can cover a name outside the root zone), the
+`.internal`, `.home.arpa`, and the never-delegated `.home`, `.corp`, `.intranet`, `.private`, the list the reserved names and the check that a server could be on the internet read too), `.localhost`, names under a found domain (no public certificate covers a name outside the root zone), the
 names a protocol routes to the verifier (which includes the developer `.eth` names), a named host with an explicit
 port (port 443 is usually another service there), and a host the person chose to continue to, until Orivon exits.
 An IP address is upgraded with its own port. A load of the
@@ -118,8 +118,8 @@ when the tab starts loading another page, and the error page's own navigation do
 
 **Secure DNS is on by default, as Quad9 with a fallback.** The default asks Quad9 first (resolver mode `automatic` with Quad9's address) and lets this computer's own DNS answer when Quad9 cannot be reached; Cloudflare and Quad9 alone are `secure` mode, with no fallback. Electron's built-in resolver is on by default only on
 macOS, so `off` is applied at launch there and nowhere else (on Linux and Windows `off` leaves the resolver alone); any other choice turns the built-in resolver on
-and sets the mode and the provider. `secure-dns.ts` keeps the options last applied: a network service that restarts starts with secure DNS off, and they are applied to the new one before the requests that waited for it go on (`../sessions/README.md`, the network service's design note). `ORIVON_SECURE_DNS=off` replaces the default with `off` for one run (every test and smoke launch), and a profile that names a choice keeps it. A tunnelled request carries its host name to the tunnel's far end, so no name of a tunnelled site reaches the provider. Names that `--host-resolver-rules` maps (the
-`.eth` names, a test's fixtures) are answered by those rules first and never reach the provider.
+and sets the mode and the provider. `secure-dns.ts` keeps the options last applied: a network service that restarts starts with secure DNS off, so they are applied to the new one before waiting requests go on (`../sessions/README.md`). `ORIVON_SECURE_DNS=off` replaces the default with `off` for one run (every test and smoke launch); a profile that names a choice keeps it. A tunnelled request carries its host name to the tunnel's far end, so no tunnelled site's name reaches the provider. Names that `--host-resolver-rules` maps (the
+`.eth` names, a test's fixtures) are answered by those rules and never reach the provider.
 
 **Storage access follows the cookie choice and never prompts.** The two permissions are answered only for a tab:
 allowed while every cookie is allowed, refused while third-party cookies are blocked. Chromium does not route a

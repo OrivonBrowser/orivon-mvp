@@ -93,6 +93,25 @@ boundary of Orivon today, written down so you meet it here rather than in use. N
   through the proxy and may not connect, and a page that is open when a proxy turns on is loaded again so that no call it began
   before keeps your address; sites the system sends outside the proxy, and a proxy script your system uses, are still
   looked up on this computer; for about two seconds after a proxy is turned on the sessions still follow the system.
+- **A name under a domain no DNS serves is looked up like any name until a proxy has opened one.** Orivon holds no rule for any such domain
+  (`.onion`, which a Tor proxy such as TorSocks opens, is the one you meet); it learns a domain is your proxy's when a tab on Your proxy, or
+  on the tunnel you installed, opens a name under it (Name resolution lists it, found automatically). Until then, and again after you forget
+  it there, the same name opened in a tab on another route goes to that route's resolver: the internet's DNS or your Secure DNS provider
+  with no tunnel, Nym's resolver on Nym, the proxy your system names behind a system proxy. That resolver learns the name and cannot
+  answer it, or answers with an address of its own. Nothing moves a tab to your proxy to avoid it, so put the tab on the proxy before you
+  open such a name for the first time. Once the domain is found, no other route looks its names up: the tab stops before any lookup and
+  the sheet says where the name opens. Two things stay open. A domain found while the browser runs has no rule at launch until the next
+  start, which the stop in each tab covers meanwhile. A domain has one proxy, the first to open a name under it, so a second proxy that resolves
+  the same domain cannot hold it too. Names under a found domain open over http, since no public certificate can cover a name outside the
+  root zone.
+- **A page loaded through your proxy can fill the list of found domains.** A page in a tab on your proxy can send its main frame (a
+  redirect, a script, a link you click) to names under any domain, and each one the proxy really answers is recorded, up to 64. Orivon
+  asks nothing of where the move came from, which would stop a domain being found by a link you click. A proxy that answers every name it
+  is asked could therefore fill the list with domains nobody meant, and a new domain is then not recorded until you forget some in Name
+  resolution. A domain DNS serves is never recorded, so no proxy can take a name DNS answers.
+- **An app cannot learn which domains your proxy resolves.** A refusal an app sees (Nym's provider, Chromium's resolver for a direct dial)
+  reads as a name that does not resolve, so an app on no route learns nothing of the domains found for your proxy. Orivon's own surfaces
+  (the sheet over a tab, a refused request of its own, Name resolution) say where such a name opens.
 - **The default secure DNS tells Quad9 the names you open.** Orivon looks site names up at Quad9
   over HTTPS, so the network you are on no longer sees them, and Quad9 does. When Quad9 cannot be
   reached the lookup goes to this computer's own DNS, so a network that blocks Quad9 still loads
