@@ -388,3 +388,52 @@ export interface EntryDetail {
   /** Said above the Remove button: removing it leaves it unable to be added back for now. */
   readonly removeWarning?: string
 }
+
+/** One integration of a package, or a protocol the browser always serves that has no row. A copy of `PackageMember` in `src/main/integrations/packages.ts`. */
+export interface PackageMember {
+  readonly type: IntegrationType
+  /** The row's name, or the addresses an always-on protocol opens. */
+  readonly name: string
+  /** The bundled mark of a built-in member; an installed member draws the icon main vetted for its `entry` (`PackagesAnswer.icons`). */
+  readonly mark?: string
+  /** The registry id; absent for an always-on protocol, which has no row and no switch. */
+  readonly entry?: string
+  readonly alwaysOn?: true
+}
+
+/** What the shelf of packages draws for each package. A copy of `PackageCard` in `src/main/integrations/packages.ts`. */
+export interface PackageCard {
+  /** `orivon.<x>` for a built-in, else the name its site was added under. */
+  readonly name: string
+  readonly title: string
+  readonly builtIn: boolean
+  /** The origin that offers an installed package; every page that shows a package shows it beside the name. */
+  readonly origin?: string
+  /** The origin as a person reads it. */
+  readonly site?: string
+  /** The name is the site's own reversed host or under it, and the site is https. */
+  readonly verified: boolean
+  readonly mark?: string
+  /** The `data:` URL of the picture the package's manifest names, vetted by main. */
+  readonly picture?: string
+  readonly summary?: string
+  /** In the order of the integration types. */
+  readonly members: readonly PackageMember[]
+  readonly hasGui: boolean
+}
+
+/** What the Info page draws: the card, and what a card leaves out. A copy of `PackageDetail` in `src/main/integrations/packages.ts`. */
+export interface PackageDetail extends PackageCard {
+  readonly description?: string
+  readonly homepage?: string
+}
+
+/** The answer to the `packages` request. A copy of `PackagesReply` in `src/main/integrations/package-commands.ts`. */
+export type PackagesAnswer =
+  | { readonly ok: true, readonly packages: readonly PackageCard[], readonly icons?: Readonly<Record<string, string>> }
+  | { readonly ok: false, readonly reason: 'unavailable' }
+
+/** The answer to the `package` request, which names a package: a name no package has is `not-installed`. A copy of `PackageReply` in `src/main/integrations/package-commands.ts`. */
+export type PackageAnswer =
+  | { readonly ok: true, readonly package: PackageDetail, readonly level?: LevelFact, readonly icons?: Readonly<Record<string, string>> }
+  | { readonly ok: false, readonly reason: 'unavailable' | 'invalid-request' | 'not-installed' }

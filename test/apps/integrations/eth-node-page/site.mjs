@@ -36,16 +36,16 @@ export function ethNodePageFiles ({ table } = {}) {
 
 /**
  * The files of a site that offers the page as a network node that also reads the Web3 Score, so a call it answers can ask for another.
- * @param {{ version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> } }} [options] `table`: the calls the node answers, replacing the empty one
+ * @param {{ appId?: string, version?: string, uses?: Array<{ code: string, why: string }>, table?: { head: number, gateways: string[], calls: Record<string, unknown>, codes?: Record<string, string> } }} [options] `appId`: the package name the manifest declares, which two nodes added to one browser do not share; `table`: the calls the node answers, replacing the empty one
  * @returns {Record<string, string>} path -> content
  */
-export function ethNodePageSiteFiles ({ version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table } = {}) {
+export function ethNodePageSiteFiles ({ appId = 'eth.node.example', version = '1.0.0', uses = [{ code: 'WEB3_SCORE_0_1', why: 'To rate the sites a name it reads points at.' }], table } = {}) {
   const files = ethNodePageFiles({ table })
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
-      id: 'eth.node.example',
+      id: appId,
       name: 'Node site',
       version,
       entry: 'index.html',

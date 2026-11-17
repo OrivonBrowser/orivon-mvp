@@ -1004,8 +1004,21 @@ Loader and a protocol, and is one package. The manifest's `id` is its name, writ
 (`com.example.prices`: 2 to 8 lower-case reverse-DNS labels, 120 characters at most); an `id` that is not such a
 name, or that starts `orivon.` (the browser's own packages), is replaced by the origin's host written backwards
 (`org.uniswap.app`), as [`capability-api.md`](capability-api.md), section `id` and `package`, says. On one browser a
-name belongs to the first origin that installs it, and only that origin installs or updates it. A name equal to the
+name belongs to the first origin that installs it, and only that origin installs or updates it: a second origin that
+declares the name is refused before anything is asked or written, in words that name the first. The hold is read from
+what the registry holds, so it ends with the package: removing the last integration of a package frees its name, and
+nothing else removes it. The profile keeps beside the registry (`package-names.json`) what each origin's package is called,
+the title its manifest gave it and its `package` block, since an origin whose integrations all run from their declaration
+pins no manifest to read them from; a file that cannot be used as a whole stops every install until it is moved out of the
+profile folder. A name that is held is also refused to an update that would take it. A name equal to the
 origin's reversed host or under it is shown as verified, and every page that shows a package shows its origin.
+
+The Integrations page asks main for the packages as cards (`packages`) and for one package's Info page (`package`, with the
+description, the homepage, the member of each integration and the Web3 Score of the offering site). A built-in package is a line
+of [`builtins/packages.ts`](../../src/main/integrations/builtins/packages.ts), which holds the rows of IPFS, Swarm, Ethereum and the rest and
+the always-on protocols (`ipfs://`, `.eth` names) as members that are no row and have no switch; an installed one is the rows of
+one origin. A row of the registry that is no integration of its own (the engine row of a group of name resolvers, a stand-in of
+the load order, the "ask each time" row of a link scheme) is in no package.
 
 **A website links into a package's GUI by `orvint://GUI/<name>`, and by nothing else.** A website cannot navigate to an `orivon://` page, and
 this is the one door it has instead: a click on a link, a script's `window.open` or the typed address opens the GUI page of the package it

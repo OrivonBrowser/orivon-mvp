@@ -47,16 +47,17 @@ export function testNode ({ id = 'node' } = {}) {
 
 /**
  * The files of a site that offers the Account (and `others`, other declarations beside it).
- * @param {{ version?: string, others?: object[] } & Parameters<typeof testAccount>[0]} [options]
+ * @param {{ appId?: string, version?: string, others?: object[] } & Parameters<typeof testAccount>[0]} [options]
+ * `appId` is the package name the manifest declares; two copies of the site added to one browser differ in it, as the first to add a package name holds it.
  * @returns {Record<string, string>} path -> content
  */
-export function testAccountSiteFiles ({ version = '1.0.0', others = [], ...account } = {}) {
+export function testAccountSiteFiles ({ appId = 'keys.fixture.example', version = '1.0.0', others = [], ...account } = {}) {
   const files = testAccountFiles()
   return {
     ...files,
     '.well-known/orivon.json': JSON.stringify({
       orivonApiVersion: 0,
-      id: 'keys.fixture.example',
+      id: appId,
       name: 'Keys fixture',
       version,
       entry: 'index.html',

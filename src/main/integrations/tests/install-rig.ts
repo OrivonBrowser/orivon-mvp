@@ -25,6 +25,8 @@ import { bundlesNamedBy, createIntegrationBundles } from '../integration-bundles
 import type { IntegrationBundles } from '../integration-bundles.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
+import { createPackageNames } from '../package-names.js'
+import type { PackageNames } from '../package-names.js'
 import { profile } from './support.js'
 
 export { ORIGIN }
@@ -64,6 +66,8 @@ export interface Site {
   integrations: readonly Integration[]
   files: Record<string, string | Uint8Array>
   version: string
+  /** The rest of the manifest: its `id`, `name` and `package`. */
+  manifest?: Record<string, unknown>
 }
 
 /** Chooses what the question's script presses: the button, and the ids of the rows left switched on. */
@@ -78,6 +82,8 @@ export interface Rig {
   readonly site: Site
   readonly routes: Record<string, RouteSpec>
   readonly integrations: IntegrationsService
+  /** Which site holds which package name, kept in the profile as the browser keeps it. */
+  readonly packageNames: PackageNames
   readonly bundles: IntegrationBundles
   readonly registry: LiveRegistry
   readonly ledger: CodeGrantLedger
@@ -109,7 +115,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
   const serve = (next: Partial<Site>): void => {
     Object.assign(site, next)
     for (const key of Object.keys(routes)) delete routes[key]
-    routes[MANIFEST_URL] = { body: utf8(manifestJson({ version: site.version, ...(Object.keys(site.files).length === 0 ? {} : { assets: Object.keys(site.files) }), integrations: site.integrations })) }
+    routes[MANIFEST_URL] = { body: utf8(manifestJson({ ...site.manifest, version: site.version, ...(Object.keys(site.files).length === 0 ? {} : { assets: Object.keys(site.files) }), integrations: site.integrations })) }
     routes[`${ORIGIN}/index.html`] = { body: utf8(`<!doctype html><title>${site.version}</title>`) }
     routes[`${ORIGIN}${DDOC_PATH}`] = { status: 404, body: utf8('') }
     for (const [path, body] of Object.entries(site.files)) routes[`${ORIGIN}/${path}`] = { body: typeof body === 'string' ? utf8(body) : body }
@@ -118,6 +124,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
   const fetch = stubFetch(routes)
   const reader = createLoader({ fetch, storage: memoryStorage(), now: () => 5, resolve: PUBLIC_RESOLVER })
   const integrations = createIntegrationsService({ userData, privateSession: over.privateSession ?? false, log: () => {} })
+  const packageNames = createPackageNames({ userData, writable: over.privateSession !== true, log: () => {} })
   const bundles = createIntegrationBundles({ userData, fetch, resolve: PUBLIC_RESOLVER, now: () => 5, named: () => bundlesNamedBy(integrations.grants) })
   const registry = createLiveRegistry()
   const ledger = new CodeGrantLedger({ now: () => 1000 })
@@ -128,6 +135,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
   const deps: InstallRunDeps = {
     loader: reader,
     integrations,
+    packageNames,
     standards: { view: registry.view },
     softeningFor: async () => ({ level: undefined, badge: { level: 3, by: 'Attila' } }),
     now: () => 1234,
@@ -149,6 +157,7 @@ export function createRig (over: { site?: Partial<Site>, privateSession?: boolea
     site,
     routes,
     integrations,
+    packageNames,
     bundles,
     registry,
     ledger,

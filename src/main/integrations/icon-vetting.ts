@@ -131,11 +131,11 @@ export function digestOf (bytes: Uint8Array): string {
 
 /**
  * The `data:` URL `bytes` may be drawn as, or why not. Never a type the contract does not name, never a file over the
- * contract's size, never an SVG that holds anything active or could take more work to draw than an icon needs, never a bitmap
+ * contract's size (`maxBytes`: an icon's, or the larger one a package's picture is given), never an SVG that holds anything active or could take more work to draw than an icon needs, never a bitmap
  * too large to decode.
  */
-export function vetIcon (bytes: Uint8Array): IconVerdict {
-  if (bytes.byteLength > INTEGRATION_LIMITS.iconBytes) return refuse('too-large')
+export function vetIcon (bytes: Uint8Array, maxBytes: number = INTEGRATION_LIMITS.iconBytes): IconVerdict {
+  if (bytes.byteLength > maxBytes) return refuse('too-large')
   const type = sniffImageType(bytes)
   if (type === null || !DRAWN.has(type)) return refuse('not-an-image')
   if (type === 'image/svg+xml') {
