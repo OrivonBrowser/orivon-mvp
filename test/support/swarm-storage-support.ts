@@ -6,7 +6,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import type { ElectronApplication, Page } from 'playwright'
 import { launchShell } from './qa-helpers.js'
-import { openSettings } from './web3sites-kept-support.js'
+import { openPackagePage } from './package-gui-support.js'
 import { BATCH_ID, NODE_ADDRESS, OTHER_ADDRESS, OTHER_KEY, calls, eip1559Tx, legacyTx, toPostage, toToken } from '../../src/main/verifier/tests/node-transactions.test-helpers.js'
 
 export { NODE_ADDRESS, OTHER_ADDRESS }
@@ -120,9 +120,9 @@ export async function launchStorageShell (fixtures: StorageFixtures, scheme?: 'l
   return await launchShell({ ...(scheme === undefined ? {} : { scheme }), env })
 }
 
-/** The Swarm storage section of Settings, drawn. */
+/** The Swarm storage section of the Swarm package page, drawn. */
 export async function openStorage (app: ElectronApplication, chrome: Page): Promise<Page> {
-  const page = await openSettings(app, chrome, '/swarm-storage')
+  const page = await openPackagePage(app, chrome, 'orivon.swarm')
   await page.waitForSelector('#row-swarm-storage-wallet')
   return page
 }

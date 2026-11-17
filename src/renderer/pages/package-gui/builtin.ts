@@ -1,32 +1,18 @@
-// The module of a built-in package, drawn in the package page. Orivon's own IPFS and Swarm packages keep their settings in a section of Settings today, and the package page shows that section as it is: the same rows, over the
-// same state, asking the same domains. The parts they read are loaded here, as Settings loads them, and an event main pushes reaches the part that takes it.
+// The module of a built-in package, drawn in the package page. Orivon's own IPFS and Swarm packages keep theirs in their own folders (src/packages/<name>/renderer/); the page
+// draws their sections as Settings draws any section, with the same rows over the same state, and an event main pushes reaches the part that takes it.
 import { onArmEnded } from '../shared/armed.js'
 import type { OrivonInternal } from '../shared/bridge.js'
 import { h, replaceChildren } from '../shared/dom.js'
 import type { Section } from '../settings/model.js'
-import { PinningPart } from '../settings/pinning-part.js'
 import { renderRow } from '../settings/rows.js'
-import { pinning } from '../settings/sections/pinning.js'
-import { swarmStorage } from '../settings/sections/swarm-storage.js'
-import type { SettingsPartDef } from '../settings/settings-parts.js'
 import { SettingsState } from '../settings/state.js'
-import { SwarmOwnNodePart } from '../settings/swarm-own-node-part.js'
-import { SwarmStoragePart } from '../settings/swarm-storage-part.js'
+import { BUILTIN_MODULES } from './builtin-modules.js'
+import type { PackageGuiModule } from './module.js'
 
-/** The sections that are the module of each built-in package that keeps one. */
-const MODULES: Readonly<Record<string, readonly Section[]>> = {
-  'orivon.ipfs': [pinning],
-  'orivon.swarm': [swarmStorage]
-}
-
-const PARTS: readonly SettingsPartDef[] = [
-  { name: 'pinning', create: (bridge, notify) => new PinningPart(bridge, notify) },
-  { name: 'swarmOwnNode', create: (bridge, notify) => new SwarmOwnNodePart(bridge, notify) },
-  { name: 'swarmStorage', create: (bridge, notify) => new SwarmStoragePart(bridge, notify) }
-]
+const moduleOf = (name: string): PackageGuiModule | undefined => BUILTIN_MODULES.find((each) => each.name === name)
 
 /** Whether the built-in package `name` has a module to draw here. */
-export const hasModule = (name: string): boolean => Object.hasOwn(MODULES, name)
+export const hasModule = (name: string): boolean => moduleOf(name) !== undefined
 
 function drawSection (section: Section, state: SettingsState): HTMLElement {
   return h('section', { className: 'section' },
@@ -37,8 +23,10 @@ function drawSection (section: Section, state: SettingsState): HTMLElement {
 
 /** Draws the module of the built-in package `name` into `host`; returns what ends it. */
 export function mountModule (host: HTMLElement, bridge: OrivonInternal, name: string): () => void {
-  const sections = MODULES[name] ?? []
-  const state = new SettingsState(bridge, PARTS)
+  const module = moduleOf(name)
+  const sections = module?.sections ?? []
+  const parts = module?.parts ?? []
+  const state = new SettingsState(bridge, parts)
   const draw = (): void => { replaceChildren(host, ...sections.map((section) => drawSection(section, state))) }
   // A change made while the person types, or while a confirm waits for its second press, is drawn once they are done: a redraw would throw it away.
   let pending = false
@@ -58,10 +46,10 @@ export function mountModule (host: HTMLElement, bridge: OrivonInternal, name: st
   document.addEventListener('focusout', onFocusOut)
   const stopArm = onArmEnded(drawUnlessBusy)
   const stopEvents = bridge.onEvent((topic, payload) => {
-    for (const part of PARTS) if (state.part(part.name).handle?.(topic, payload) === true) return
+    for (const part of parts) if (state.part(part.name).handle?.(topic, payload) === true) return
   })
   draw()
-  void Promise.allSettled(PARTS.map(async (part) => { await state.part(part.name).load?.() })).then(draw)
+  void Promise.allSettled(parts.map(async (part) => { await state.part(part.name).load?.() })).then(draw)
   return () => {
     stopChanges()
     stopEvents()

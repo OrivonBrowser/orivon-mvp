@@ -29,7 +29,7 @@ from, with the pure decision in [`../../broker/policy/own-listener-media.ts`](..
 (`local-node-ports.ts` is the pure decision), so no page can time a node that keeps what it fetched. It takes every URL,
 drops all but the held ports first and decides the host itself, on every spelling of 127.0.0.1, `0.0.0.0` and `::1` a URL
 can carry, since a match pattern names hosts one by one and cannot say them all.
-`own-node-gate.ts` does the same for the Swarm node the person named in Settings when it is on this computer or a home network, under every scheme a page can use. Their node may listen on every
+`own-node-gate.ts` does the same for the Swarm node the person named on its page when it is on this computer or a home network, under every scheme a page can use. Their node may listen on every
 interface, which Orivon's own do not, so for a node on this computer it refuses the node's port at every address of this computer (the loopback class and each address of its interfaces, read afresh
 at each decision), not at the spellings of one; `../swarm-publish/own-node/README.md` lists the class. `own-node-place.ts` is the pure decision, told where the node is by `../swarm-publish/own-node/`,
 and the gate drops its rule when the node is forgotten or moves to an address on the internet.

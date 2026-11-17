@@ -1,4 +1,4 @@
-// Storage on Swarm, from the person's side and from the node's: the Swarm storage section of Settings shows the node's wallet and, while it is
+// Storage on Swarm, from the person's side and from the node's: the Swarm storage section of the Swarm package page shows the node's wallet and, while it is
 // empty, what the wallet lacks; a price is asked of the node; the browser asks before anything is paid, and Cancel pays nothing; a confirmed
 // purchase is sent to the node, and for as long as the node is paying for it the gate lets through that purchase's approval and creation and
 // nothing else (a price change, a transfer, a call to another contract, a transaction another key signed, a second approval, and every

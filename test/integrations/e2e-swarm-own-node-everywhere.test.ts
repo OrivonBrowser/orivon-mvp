@@ -13,7 +13,7 @@ import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { clickAddressBarRetrying } from '../support/e2e-helpers.js'
 import { ABSENCE_SETTLE_MS, findViewShowing, waitForTab } from '../support/smoke-helpers.mjs'
-import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 import { verifierListening } from './code-support.js'
 import { listenOn, nameNode, OWN_TOKEN, startOwnBee } from './swarm-own-node-support.js'
 import type { OwnBee } from './swarm-own-node-support.js'
@@ -62,7 +62,7 @@ async function answersAt (host: string, port: number): Promise<boolean> {
 }
 
 it('[app:swarm-own-node-closed-on-every-address-of-this-computer] cancels a page\'s request to the node\'s port at every address of this computer when the node listens on every interface, leaves the same hosts open for other ports, and still answers the browser itself', async () => {
-  const settings = await openSettings(app, chrome, '/swarm-storage')
+  const settings = await openPackagePage(app, chrome, 'orivon.swarm')
   await settings.waitForSelector('#own-node-state')
   expect(await nameNode(settings, bee.origin, OWN_TOKEN)).toMatch(/answered as a Swarm node/)
 
@@ -98,7 +98,7 @@ it('[app:swarm-own-node-closed-on-every-address-of-this-computer] cancels a page
     expect(bee.seen.length).toBe(seenBefore)
 
     // The browser's own request to the node is not a page's: it leaves from the main process, and it still answers.
-    const again = await openSettings(app, chrome, '/swarm-storage')
+    const again = await openPackagePage(app, chrome, 'orivon.swarm')
     await again.waitForSelector('#own-node-state')
     expect(await nameNode(again, bee.origin)).toMatch(/answered as a Swarm node/)
     expect(bee.seen.slice(seenBefore).map((each) => each.headers.authorization)).toEqual([`Bearer ${OWN_TOKEN}`, `Bearer ${OWN_TOKEN}`])

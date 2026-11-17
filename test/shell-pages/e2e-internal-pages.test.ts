@@ -75,8 +75,6 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
       'Web3sites',
       'Integrations',
       'Web3',
-      'Swarm storage',
-      'Pinning service',
       'Performance',
       'Keyboard shortcuts',
       'Developer',
@@ -97,6 +95,12 @@ it('opens Settings at its first section, applies a change at once and keeps it, 
     await page.locator('.hit').first().click()
     expect((await waitForTab(chrome, { address: 'orivon://settings/search' })).ok).toBe(true)
     await page.waitForSelector('#row-search-engine')
+
+    // Swarm storage and the pinning service are the pages of their packages: Settings does not list them, and its search finds their rows and opens the package page.
+    await page.fill('input[type=search]', 'pinning')
+    expect(await page.locator('.hit-section', { hasText: 'IPFS package' }).count()).toBeGreaterThan(0)
+    await page.locator('.hit', { hasText: 'IPFS package' }).first().click()
+    expect((await waitForTab(chrome, { address: 'orivon://integrations/GUI/orivon.ipfs' })).ok).toBe(true)
 
     // Reset puts the default back, in the browser as well as on the page.
     await page.locator('.nav-item', { hasText: 'Appearance' }).click()

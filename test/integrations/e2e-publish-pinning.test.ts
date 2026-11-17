@@ -22,6 +22,7 @@ import { activeTabInfo, waitFor } from '../support/smoke-helpers.mjs'
 import { activeTabId, closeSiteTab, deleteButton } from '../support/web3site-data-support.js'
 import { openWeb3site } from '../support/web3sites-support.js'
 import { openSettings } from '../support/web3sites-kept-support.js'
+import { openPackagePage } from '../support/package-gui-support.js'
 import { bytesOf, openSite, runCode, verifierListening } from './code-support.js'
 import type { AppServer, CodeRun, StepOutcome } from './code-support.js'
 
@@ -68,30 +69,33 @@ afterAll(async () => {
   expect(await assertNoElectronSurvivors()).toEqual([])
 })
 
+/** Closes the package page the person was in, which brings them back to the tab they came from. */
+async function leavePackagePage (): Promise<void> {
+  await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://integrations/GUI/')
+}
+
 /** Closes the Settings tab the person was in, which brings them back to the tab they came from. */
 async function leaveSettings (): Promise<void> {
   await closeSiteTab(app, chrome, await activeTabId(chrome), 'orivon://settings')
 }
 
-/** Connects the service through Settings, as the person would, with its own address as the gateway. */
+/** Connects the service on the IPFS package's page, as the person would, with its own address as the gateway. */
 async function connectService (): Promise<void> {
-  const page = await openSettings(app, chrome, '/pinning')
+  const page = await openPackagePage(app, chrome, 'orivon.ipfs')
   await page.waitForSelector('#pinning-connect')
-  // The rail draws an icon beside Swarm storage and the pinning service, as it does beside every other entry.
-  for (const entry of ['Swarm storage', 'Pinning service']) expect(await page.locator('.nav-item', { hasText: entry }).locator('svg.icon').count(), entry).toBe(1)
   await page.fill('#pinning-url', service.url)
   await page.fill('#pinning-gateway-url', service.url)
   await page.fill('#pinning-token', service.token)
   await page.click('#pinning-connect')
   expect(await waitFor(async () => (await page.locator('#pinning-host').count()) === 1)).toBe(true)
-  await leaveSettings()
+  await leavePackagePage()
 }
 
 async function forgetService (): Promise<void> {
-  const page = await openSettings(app, chrome, '/pinning')
+  const page = await openPackagePage(app, chrome, 'orivon.ipfs')
   await page.click('#pinning-forget')
   expect(await waitFor(async () => (await page.locator('#pinning-url').count()) === 1)).toBe(true)
-  await leaveSettings()
+  await leavePackagePage()
 }
 
 /** A site that keeps `files` in its own space as a folder, and the content id it was answered. */

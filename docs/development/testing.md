@@ -597,6 +597,8 @@ fails while an entry of the shipped Featured list (`src/renderer/newtab/featured
 maintainer sets by hand while the app lags a security or funds fix, and it checks the list's ids, addresses and icons.
 Setting `hold` is how a lagging app is kept off the new tab: the change cannot merge until the entry is removed or the flag is cleared.
 
+The boundary of `src/packages/` is held the same way, by `src/packages/tests/boundary.test.ts`: it fails when a file outside a package imports anything of it but its two doors (`main/index.ts` and `renderer/index.ts`), when a package imports another, and when a package folder has no `README.md`.
+
 A guard imports `node:*` builtins and nothing from `src/` -- one that depended on the code it
 guards could be disabled by the change it exists to catch. The one exception to "builtins only" is
 `check:floating-promises`, which needs the type checker and so drives the `typescript` dev dependency's

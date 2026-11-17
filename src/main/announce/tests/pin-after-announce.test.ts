@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import type { PinReading } from '../../pinning/pinning-service.js'
+import type { PinReading } from '../pin-port.js'
 import { keepAfterAnnounce, pinsOf, releaseAfterWithdraw } from '../pin-after-announce.js'
 import type { PinningSide } from '../pin-after-announce.js'
 

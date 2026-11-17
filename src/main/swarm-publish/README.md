@@ -38,7 +38,7 @@ with nothing sent.
 3. The node is ready, the folder is read as a list of paths and sizes (a file of more than 4 MiB, more than 2,000 files or 500 folders, a name an
    archive cannot hold, or an archive over what the node takes in one upload is `unavailable`, in words, with nothing sent).
 4. A batch of the person has room for the folder. With none (none bought, full, expired, not yet known to the network), the call is `unavailable`
-   in words that send the person to Settings, Swarm storage, a notice says the same, and nothing is scanned, asked or sent.
+   in words that send the person to the Swarm package page, a notice says the same, and nothing is scanned, asked or sent.
 5. The check before publishing (`../publish-scan/`). Its verdict is the function's value, never an error that varies by reason: `exclude`,
    `ask-agent`, `dismissed`, `unscanned`. Only `ok` goes on. A check that throws has not scanned the folder and reads as `unscanned`.
 6. The person's yes, on a sheet the browser draws (`yes-sheet.ts`): the site, the folder in its short form, that it goes to Swarm, the batch
@@ -55,7 +55,7 @@ A call that ends while a step waits is `unavailable`, and a step that ended afte
 
 ## Through a node of the person's own
 
-A person who runs a Swarm node (Bee) names its API address in Settings, Swarm storage (`own-node/`), and chooses which node publishes: the browser's
+A person who runs a Swarm node (Bee) names its API address on the Swarm package page (`own-node/`), and chooses which node publishes: the browser's
 own, or theirs. The choice is read once when a call begins (`target.ts`), so a change moves the next call and not the one under way. With theirs
 chosen, `upload`, `feedCreate`, `feedUpdate` and `batches` take the same steps in the same order, against their node: the batches are the ones its
 `/stamps` lists, with room and days left in the same words; the sheet says in its opening sentence that the upload goes through their node and shows its address (a key-like part

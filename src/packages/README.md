@@ -1,0 +1,23 @@
+# `src/packages/`: the code of the packages that come with the browser
+
+**What lives here.** One folder for each built-in package, holding that package's own code and nothing of core's. A package is one offering origin under one reverse-DNS name (`orivon.ipfs`),
+and its names under `orivon.` are the browser's alone. Core organises integrations (grouping, naming, the package page, the `orvint://` link) and holds none of what a package serves:
+the IPFS and Swarm code that is still in core's directories is staged to move here, and a service added from now on is added here, never in `src/main/`.
+
+| Folder | What it is |
+|---|---|
+| `ipfs/` | The IPFS package: the pinning service and its page |
+| `swarm/` | The Swarm package: the storage and the own node's page |
+| `tests/boundary.test.ts` | Fails when core imports more of a package than its door, or a package imports another |
+
+A package folder holds `main/` (the code that runs in the main process, tied to Electron) and `renderer/` (its page, durable DOM code over the bridge), as its pieces need, and a `README.md`.
+
+**The door.** Core reaches a package through exactly two files: `<name>/main/index.ts`, called once from where the standards install and where the internal pages start, and `<name>/renderer/index.ts`,
+imported by `../renderer/pages/package-gui/builtin-modules.ts`, the one list of the pages. Everything else under a package is its own: core imports none of it, and a test of core may. What a
+package needs from core it takes from core's own directories, and what core asks of a package it states as types in core (`../main/announce/pin-port.ts` is the pinning service as the announcer asks for it),
+so the dependency runs from the package to core and never the other way.
+
+**What a package may import.** Core's generic machinery (`../main/`, `../renderer/pages/shared/`, `../protocols/`, `../contracts/`) and its own files. **What it must never import.** Another package.
+**What core must never import.** Anything of a package but its two doors.
+
+**Staged.** `src/protocols/ipfs/`, `src/protocols/swarm/`, `src/protocols/ens/`, the verifier and the light client are still core's. They move into packages, run through the integration host, as a feature of their own.

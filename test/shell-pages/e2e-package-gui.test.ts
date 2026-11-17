@@ -27,7 +27,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       await stubNativeDialogs(running)
       const chrome = findChrome(running)
 
-      // A built-in package: its module is the section of Settings it was, drawn in a page of its own.
+      // A built-in package: its module is drawn in a page of its own.
       let page = await openPackagePage(running, chrome, 'orivon.ipfs')
       const shown = await waitForTab(chrome, { address: 'orivon://integrations/GUI/orivon.ipfs' })
       check(`the address bar shows the address of the package page (${JSON.stringify(shown.info)})`, shown.ok)
@@ -35,7 +35,7 @@ it('[app:package-page-draws-the-package-the-address-names] draws the package pag
       check('the header says the package is built in', (await page.locator('.gui-origin').textContent()) === 'Built in')
       check('the header names the package by its title and its name', (await page.locator('.gui-title').textContent()) === 'IPFS' && (await page.locator('.gui-name').textContent()) === 'orivon.ipfs')
       await page.waitForSelector('#row-pinning-service .pinning-form')
-      check('the Pinning service section is drawn, as it is in Settings', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Pinning service')
+      check('the Pinning service section is drawn', (await page.locator('.gui-module-host h2').allTextContents()).join() === 'Pinning service')
       check('Info and Integrations are the header\'s links', (await page.locator('.gui-links button').allTextContents()).join() === 'Info,Integrations')
 
       page = await openPackagePage(running, chrome, 'orivon.swarm')
