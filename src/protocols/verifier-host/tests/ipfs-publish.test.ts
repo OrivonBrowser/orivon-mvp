@@ -214,6 +214,61 @@ describe('making a key and naming a root with it', () => {
   })
 })
 
+describe('naming a root for longer than the node\'s default', () => {
+  const LONG = 90 * 24 * 60 * 60
+  const WITH_LIFETIME = 'add,pin,car,provide,ipns,sealed-keys,ipns-lifetime'
+
+  async function named (lifetimeSeconds: number | undefined, features?: string): Promise<{ reply: Reply, endsInMs: number | undefined, requests: number }> {
+    const network = createFixtureNetwork()
+    const { host, node } = await started({ network, ...(features !== undefined && { features }) })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    const before = node.requests.length
+    const reply = await ask(host, { op: 'name-publish', label: 'site', cid, ...(lifetimeSeconds !== undefined && { lifetimeSeconds }) })
+    const record = network.records.get(name)
+    return { reply, endsInMs: record === undefined ? undefined : Date.parse(unmarshalIPNSRecord(record).validity) - Date.now(), requests: node.requests.length - before }
+  }
+
+  it('asks the node for a record valid that long, and the record a peer resolves ends that far off', async () => {
+    const { reply, endsInMs } = await named(LONG, WITH_LIFETIME)
+    expect(succeeded(reply)).toMatchObject({ op: 'name-publish', sequence: 1 })
+    expect(endsInMs).toBeGreaterThan((LONG - 60) * 1000)
+    expect(endsInMs).toBeLessThanOrEqual(LONG * 1000)
+  })
+
+  it('sends no lifetime when none is asked, so the record is the node\'s own', async () => {
+    const { reply, endsInMs } = await named(undefined, WITH_LIFETIME)
+    succeeded(reply)
+    expect(endsInMs).toBeLessThanOrEqual(60 * 60 * 1000)
+  })
+
+  it('answers unavailable, and names nothing, for a node that does not say it makes a record valid for a lifetime', async () => {
+    const { reply, endsInMs } = await named(LONG)
+    expect(failure(reply)).toMatchObject({ failure: 'unavailable' })
+    expect(endsInMs).toBeUndefined()
+  })
+
+  it.each([0, -1, 1.5, 365 * 24 * 60 * 60 + 1, Number.NaN])('refuses a lifetime of %s before the node is asked', async (lifetime) => {
+    const { reply, requests } = await named(lifetime, WITH_LIFETIME)
+    expect(failure(reply)).toMatchObject({ failure: 'refused' })
+    expect(requests).toBe(0)
+  })
+
+  it('does not tell the page its name lasts longer than the node said: a record that ends sooner than asked is an unexpected answer', async () => {
+    let answer: object | undefined
+    const { host } = await started({
+      network: createFixtureNetwork(),
+      features: WITH_LIFETIME,
+      intercept: (url) => url.pathname === '/orivon/ipns/publish' && answer !== undefined ? new Response(JSON.stringify(answer), { headers: { 'content-type': 'application/json' } }) : undefined
+    })
+    const cid = await keeps(host)
+    const name = (succeeded(await ask(host, { op: 'key-create', label: 'site' })) as { name: string }).name
+    answer = { name, cid, sequence: 1, peers: 1, validUntil: Math.floor(Date.now() / 1000) + 3600 }
+    expect(failure(await ask(host, { op: 'name-publish', label: 'site', cid, lifetimeSeconds: LONG }))).toMatchObject({ failure: 'unavailable', reason: expect.stringContaining('unexpected') })
+    expect(succeeded(await ask(host, { op: 'name-publish', label: 'site', cid }))).toMatchObject({ op: 'name-publish', sequence: 1 })
+  })
+})
+
 /** The node's requests whose path starts with `prefix`, in order. */
 const sent = (node: Gateway, prefix: string): Array<{ method?: string, path: string, partition?: string | string[], keys?: string | string[] }> => node.calls.filter((call: { path: string }) => call.path.startsWith(prefix))
 

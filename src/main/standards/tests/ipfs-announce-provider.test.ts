@@ -62,7 +62,20 @@ describe('IPFS_0_2 publishing over the browser\'s own provider', () => {
     expect(await provider.call('IPFS_0_2', 'published', [], ctx)).toEqual(listed)
     expect(await provider.call('IPFS_0_2', 'keyCreate', ['site'], ctx)).toEqual({ label: 'site', name: NAME })
     expect(await provider.call('IPFS_0_2', 'namePublish', ['site', ROOT], ctx)).toEqual(named)
-    expect(announcer['namePublish']).toHaveBeenCalledWith(expect.objectContaining({ caller: SITE }), 'site', ROOT)
+    expect(announcer['namePublish']).toHaveBeenCalledWith(expect.objectContaining({ caller: SITE }), 'site', ROOT, undefined)
+  })
+
+  it('hands the lifetime a page asks of a name to the announcer under IPFS_0_3, and nothing of it under IPFS_0_2', async () => {
+    const announcer = announcerOf()
+    const provider = createIpfsAnnounceProvider(announcer as never, env)
+    await provider.call('IPFS_0_3', 'namePublish', ['site', ROOT, { lifetime: 86_400 }], ctx)
+    expect(announcer['namePublish']).toHaveBeenLastCalledWith(expect.objectContaining({ caller: SITE }), 'site', ROOT, 86_400)
+    await provider.call('IPFS_0_3', 'namePublish', ['site', ROOT], ctx)
+    expect(announcer['namePublish']).toHaveBeenLastCalledWith(expect.objectContaining({ caller: SITE }), 'site', ROOT, undefined)
+    await provider.call('IPFS_0_3', 'namePublish', ['site', ROOT, {}], ctx)
+    expect(announcer['namePublish']).toHaveBeenLastCalledWith(expect.objectContaining({ caller: SITE }), 'site', ROOT, undefined)
+    await provider.call('IPFS_0_2', 'namePublish', ['site', ROOT, { lifetime: 86_400 }], ctx)
+    expect(announcer['namePublish']).toHaveBeenLastCalledWith(expect.objectContaining({ caller: SITE }), 'site', ROOT, undefined)
   })
 
   it('answers unavailable for a routed app, a function it does not have and a code that is not IPFS_0_2, and asks the announcer nothing', async () => {

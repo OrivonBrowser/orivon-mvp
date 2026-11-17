@@ -9,7 +9,8 @@ export type SiteLane = 'page'
 
 /** What the server asks to mount a site: by the route its fetches take. */
 export interface SiteSource {
-  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice, lane?: SiteLane) => Promise<SiteRecord>
+  /** `share`: for a mount with no partition (nothing is kept), the partition whose share of the mounts it counts against. */
+  get: (host: string, partition: string | undefined, route?: FetchRoute, retry?: boolean, fresh?: boolean, choice?: LoadChoice, lane?: SiteLane, share?: string) => Promise<SiteRecord>
   /** The mount held to one record that serves `root`, when there is one (`Sites.held`). */
   held?: (host: string, partition: string, route: FetchRoute | undefined, root: string) => Promise<SiteRecord | undefined>
 }

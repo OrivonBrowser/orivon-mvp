@@ -32,6 +32,10 @@ export const MAX_ORIGINS = 8
 export const MAX_ORIGIN = 512
 /** An IPNS key's label as the node takes it. */
 export const KEY_LABEL = /^[A-Za-z0-9_.-]{1,64}$/u
+/** How long, in seconds, a record the node makes stays valid when the page names no lifetime: the node's own default. */
+export const NAME_LIFETIME_DEFAULT_SECONDS = 48 * 60 * 60
+/** The longest, in seconds, a page may ask a record to stay valid: a year. */
+export const MAX_NAME_LIFETIME_SECONDS = 365 * 24 * 60 * 60
 
 /** The partition name main asks the node's state under: it names no principal, so no page's code is ever in it and nothing is kept there. */
 export const INTERNAL_PARTITION = 'code:orivon-internal'
@@ -47,7 +51,7 @@ export type IpfsPageOp =
   | { readonly op: 'provided' }
   | { readonly op: 'key-create', readonly label: string }
   | { readonly op: 'keys' }
-  | { readonly op: 'name-publish', readonly label: string, readonly cid: string }
+  | { readonly op: 'name-publish', readonly label: string, readonly cid: string, readonly lifetimeSeconds?: number }
 
 /**
  * What only the browser asks of the node, which no page reaches: how its keys are kept and what it holds, and the removal of a key. A page's call is
@@ -125,3 +129,8 @@ export type IpfsPublished =
   | { readonly op: 'name-publish', readonly name: string, readonly cid: string, readonly sequence: number, readonly peers: number }
   | { readonly op: 'key-delete', readonly label: string }
   | IpfsPublishing
+
+/** The person switched the keeping of the names pages read on or off: from the next read, and an off lets go of what was kept. */
+export interface KeepNamesMessage { readonly type: 'ipfs-keep-names', readonly on: boolean }
+/** How many IPNS names the host keeps findable for the pages that read them, sent when it changes and once when the host starts. */
+export interface NamesKeptMessage { readonly type: 'names-kept', readonly count: number }

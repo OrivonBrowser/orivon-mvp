@@ -18,8 +18,8 @@ export async function swarmFeedGet (request: SwarmFeedGet, sites: SiteSource, ca
   if (reference === undefined) return refuse('the reference is not a Swarm reference')
   const signal = readSignal(cancelled)
   try {
-    // Undefined partition: the mount keeps no update, no chunk and no mount, so the feed is looked up through the node for this read.
-    const { site } = await sites.get(`${referenceCid(reference)}.bzz.orivon`, undefined, request.route)
+    // Undefined partition: the mount keeps no update, no chunk and no mount, so the feed is looked up through the node for this read. It still takes its turn in the principal's share of mounts.
+    const { site } = await sites.get(`${referenceCid(reference)}.bzz.orivon`, undefined, request.route, false, false, undefined, undefined, request.partition)
     // The newest update is the one thing this read is for: a manifest of a site, or one a source other than the browser's own node checked nothing of, is no feed.
     if (site.servedFrom?.checks !== 'verified' || !site.pointers.some((step) => step.step === 'swarm-feed')) return refuse('the reference is not the manifest of a feed')
     const read = await readSiteFile(site, request.path, request.maxBytes, signal)
