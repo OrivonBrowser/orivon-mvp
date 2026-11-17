@@ -128,6 +128,25 @@ describe('the request a task makes of the model', () => {
     expect(JSON.stringify(request)).not.toContain('hmm')
   })
 
+  it('is the same with the reasoning of a step in the transcript as without it, in what it carries and in what it counts', () => {
+    const plain: Message[] = [
+      system(), user('go'),
+      assistant([{ type: 'text', text: 'Looking.' }, { type: 'toolCall', id: 'call-1', name: 'read_page', arguments: { url: 'a' } }]),
+      result('call-1', 'read_page', 'the page'),
+      assistant([{ type: 'text', text: 'Done.' }])
+    ]
+    const thinking = { type: 'thinking' as const, thinking: 'SECRET-REASONING ' + 'x'.repeat(4000), thinkingSignature: 'sig' }
+    const thought = plain.map((message) => message.role === 'assistant' ? { ...message, content: [thinking, ...message.content, thinking] } : message)
+    expect(requestFromTranscript(thought, 'abc', 100)).toEqual(requestFromTranscript(plain, 'abc', 100))
+    expect(JSON.stringify(requestFromTranscript(thought, 'abc', 100))).not.toContain('SECRET-REASONING')
+    expect(thought.map((message) => requestBytes(message))).toEqual(plain.map((message) => requestBytes(message)))
+  })
+
+  it('makes no message of a step that gave reasoning and nothing else', () => {
+    const request = requestFromTranscript([system(), user('go'), assistant([{ type: 'thinking', thinking: 'only this' }]), user('again')], 'abc', 100)
+    expect(request.input.map((each) => each.role)).toEqual(['user', 'user'])
+  })
+
   it('turns arguments the model sent that are too long to carry into an empty object', () => {
     const request = requestFromTranscript([system(), user('go'), assistant([{ type: 'toolCall', id: 'c', name: 't', arguments: { big: 'x'.repeat(70_000) } }]), result('c', 't', 'r')], 'abc', 100)
     expect(request.input[1]?.parts[0]).toEqual({ type: 'toolCall', id: 'c', name: 't', arguments: '{}' })

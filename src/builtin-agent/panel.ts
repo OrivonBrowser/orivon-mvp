@@ -3,7 +3,7 @@
 // conversation of its own and reaches nothing else.
 import { MAX_MESSAGE_CHARS } from './bounds.js'
 import { exportWords, parseExportResult } from './export-result.js'
-import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, kib, reduce, restoreQuestion, shownItems, taskControl, usageLine, waiting, workspaceLine } from './panel-model.js'
+import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, kib, reduce, restoreQuestion, shownItems, taskControl, thinkingKey, usageLine, waiting, workspaceLine } from './panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from './panel-model.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
 import { recordOf, recordTitle } from './record-model.js'
@@ -67,14 +67,23 @@ function show (element: HTMLElement, text: string | null): void {
 
 const element = (tag: string, className: string, text: string): HTMLElement => Object.assign(document.createElement(tag), { className, textContent: text })
 
+/** The reasoning of a step, shut until the person opens it. It is the model's own words, drawn as text and never as markup. */
+function drawThinking (key: string, thinking: string): HTMLElement {
+  const disclosure = Object.assign(document.createElement('details'), { className: 'step-thinking', open: state.unfolded.includes(key) })
+  disclosure.append(element('summary', 'step-thinking-label', 'Thinking'), element('span', 'step-thinking-text', thinking))
+  // The disclosure is already as the person left it, so a card is not drawn again for it (that would also scroll the messages to the end).
+  disclosure.addEventListener('toggle', () => { if (disclosure.open !== state.unfolded.includes(key)) state = reduce(state, { kind: 'unfold', key, open: disclosure.open }) })
+  return disclosure
+}
+
 function drawTask (task: ShownTask): HTMLElement {
   const item = element('li', 'task', '')
   item.dataset.state = task.state
   const steps = element('ol', 'task-steps', '')
-  for (const step of task.steps) {
+  for (const [at, step] of task.steps.entries()) {
     const row = element('li', 'step', '')
     row.dataset.kind = step.kind
-    row.append(element('span', 'step-label', step.label), ...(step.text === '' ? [] : [element('span', 'step-text', step.text)]))
+    row.append(element('span', 'step-label', step.label), ...(step.kind === 'model' && step.thinking !== '' ? [drawThinking(thinkingKey(task.id, at), step.thinking)] : []), ...(step.text === '' ? [] : [element('span', 'step-text', step.text)]))
     if (step.kind === 'model' && step.calls.length > 0) {
       const calls = element('ul', 'calls', '')
       for (const call of step.calls) {
