@@ -10,22 +10,19 @@ import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication, Page } from 'playwright'
 import { shortened } from '../../src/main/page-install/sheet-view.js'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, runPhase } from '../support/e2e-helpers.js'
-import { overlayShown, waitOverlay } from '../support/auth-support.js'
+import { overlayShown } from '../support/auth-support.js'
 import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } from '../support/launch-electron.mjs'
 import { noNativeDialogs, stubNativeDialogs } from '../support/question-support.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 import { visit } from '../support/qa-helpers.js'
 import { profileOf } from '../web3/app-update-support.js'
 import { rowIds } from './install-seam-support.js'
-import { PACKAGE_ID, armInstall, askingPage, callWithoutPress, clickStream, installs, launchWithShelf, noSheet, outcomeOf, pressCancel, pressInstall, pressMain, publishShelf, readBubble, readSheet, waitBubble, waitSheet } from './page-install-support.js'
+import { PACKAGE_ID, armInstall, askingPage, callWithoutPress, clickStream, installs, launchWithShelf, noSheet, outcomeOf, pressCancel, pressInstall, pressMain, publishShelf, readBubble, readSheet, sheetPages, waitBubble, waitNewSheetPage, waitSheet } from './page-install-support.js'
 import type { Published, Shelf } from './page-install-support.js'
 
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 4 + DEFAULT_ACTION_TIMEOUT_MS * 40 + APP_CLOSE_RACE_MS * 4 + 480_000
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
-
-/** The page of the sheet, as soon as it exists: before it has drawn. */
-const waitOverlayPage = async (app: ElectronApplication): Promise<Page> => await waitOverlay(app, 'install-sheet')
 
 const originOf = (version: Published): string => `https://${version.root}.ipfs.orivon`
 const rowsOf = (app: ElectronApplication, version: Published): string[] => rowIds(profileOf(app)).filter((id) => id.startsWith(originOf(version)))
@@ -103,10 +100,11 @@ it('[app:install-asks-the-person] [app:install-needs-a-press] [app:install-check
       const hasty = await askingPage(running, chrome, 'install-hasty')
       toClose.push(hasty.site.close)
       await armInstall(hasty.site, hasty.view, request(shelf.v1))
+      const earlier = sheetPages(running)
       await pressInstall(hasty.view)
-      const hastySheet = await waitOverlayPage(running)
-      await clickStream(hastySheet, 40, 120)
-      check('[app:install-guards-the-add-press] forty clicks, 120 ms apart, from before the sheet drew until well after the guard ended, add nothing and the sheet is still up', (await installs(hasty.site, hasty.view)).length === 0 && await overlayShown(running, 'install-sheet') && rowsOf(running, shelf.v1).length === 0)
+      const hastySheet = await waitNewSheetPage(running, earlier)
+      const landed = await clickStream(hastySheet, 40, 120)
+      check(`[app:install-guards-the-add-press] forty clicks, 120 ms apart, from before the sheet drew until well after the guard ended (${String(landed)} landed on Add), add nothing and the sheet is still up`, landed >= 20 && (await installs(hasty.site, hasty.view)).length === 0 && await overlayShown(running, 'install-sheet') && rowsOf(running, shelf.v1).length === 0)
       await delay(1_200)
       await hastySheet.locator('.btn.primary').dblclick({ force: true, noWaitAfter: true }).catch(() => undefined)
       check('[app:install-guards-the-add-press] a double click on Add, with the pointer resting on it through the guard, adds nothing either', (await installs(hasty.site, hasty.view)).length === 0 && rowsOf(running, shelf.v1).length === 0)

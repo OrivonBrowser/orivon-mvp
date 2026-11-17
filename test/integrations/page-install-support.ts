@@ -141,6 +141,16 @@ export async function waitSheet (app: ElectronApplication): Promise<Page> {
   return page
 }
 
+/** The pages of an install sheet Playwright knows of now, open or lingering after the sheet closed. */
+export const sheetPages = (app: ElectronApplication): Page[] => app.windows().filter((page) => page.url().includes('overlay=install-sheet'))
+
+/** The page of a sheet that `known` did not hold, as soon as it exists: before it has drawn. A sheet's page is a new one each time, and a closed one can linger in the list. */
+export async function waitNewSheetPage (app: ElectronApplication, known: readonly Page[]): Promise<Page> {
+  let page: Page | undefined
+  expect(await waitFor(() => { page = sheetPages(app).find((candidate) => !candidate.isClosed() && !known.includes(candidate)); return page !== undefined }), 'a new install sheet page exists').toBe(true)
+  return page as Page
+}
+
 export async function readSheet (sheet: Page): Promise<SheetText> {
   return await sheet.evaluate(() => {
     const text = (selector: string): string => (document.querySelector(selector)?.textContent ?? '').replace(/\s+/g, ' ').trim()
@@ -184,13 +194,16 @@ export async function pressMain (sheet: Page): Promise<void> {
 
 /**
  * Clicks where Add is, `count` times and `everyMs` apart, from the moment the sheet's page exists: a person who clicks as fast as they can, before the
- * sheet has drawn and after. A click that finds nothing under it is a click at an empty sheet, and counts as one made.
+ * sheet has drawn and after. A click that finds nothing under it is a click at an empty sheet, and is not counted; the result is how many landed on
+ * the button, so a stream that reached nothing cannot pass for one that was refused.
  */
-export async function clickStream (sheet: Page, count: number, everyMs: number): Promise<void> {
+export async function clickStream (sheet: Page, count: number, everyMs: number): Promise<number> {
+  let landed = 0
   for (let i = 0; i < count; i++) {
-    await sheet.locator('.btn.primary').click({ timeout: 250, force: true, noWaitAfter: true }).catch(() => undefined)
+    await sheet.locator('.btn.primary').click({ timeout: 250, force: true, noWaitAfter: true }).then(() => { landed += 1 }, () => undefined)
     await delay(everyMs)
   }
+  return landed
 }
 
 export async function pressCancel (sheet: Page): Promise<void> {
