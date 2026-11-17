@@ -52,7 +52,7 @@ const ask = async (app: ElectronApplication, fn: string, data: Uint8Array): Prom
 /** The site with the glue of its library edited by hand to name a socket. */
 function editedSite (): Record<string, string | Uint8Array> {
   const glue = new TextDecoder().decode(libraryComponentFiles()[LIBRARY_GLUE_PATH])
-  return libraryComponentSiteFiles({ files: { [LIBRARY_GLUE_PATH]: `${glue}\nconst reach = imports['wasi:sockets/tcp']` } })
+  return libraryComponentSiteFiles({ appId: 'library.edited.example', files: { [LIBRARY_GLUE_PATH]: `${glue}\nconst reach = imports['wasi:sockets/tcp']` } })
 }
 
 it('[app:library-linked-into-component] a component links the library its site declares, which is instantiated in its Worker with only the harmless part of what it holds, and a library whose glue names a socket is refused at install', async () => {
