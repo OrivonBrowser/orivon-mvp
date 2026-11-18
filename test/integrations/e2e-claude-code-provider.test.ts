@@ -374,7 +374,7 @@ it('[app:claude-code-lists-its-three-aliases-when-the-program-lists-none] a prog
     expect(silent).toMatchObject({ source: 'fallback', why: 'timeout', defaultId: 'sonnet' })
     expect(await gone(fixture.asks()[0]?.pid ?? 0), 'the program that said nothing was ended').toBe(true)
     expect((await describedModels()).map((model) => model.id)).toEqual(CLAUDE_MODELS.map((model) => model.id))
-    expect(await status()).toMatchObject({ models: 3, program: { modelsFrom: 'fallback', modelsFallback: 'timeout', defaultModel: 'sonnet' } })
+    expect(await status()).toMatchObject({ models: 3, program: { modelsFrom: 'fallback', modelsFallback: 'timeout', defaultModel: 'fallback' } })
     expect((await run.chat(asker, 'script:plain')).error).toBeNull()
     expect(lastModel(), 'a call that names none runs with sonnet, as before').toBe('sonnet')
     expect(fixture.asks(), 'a program that gave no list is not started again for the next call').toHaveLength(1)

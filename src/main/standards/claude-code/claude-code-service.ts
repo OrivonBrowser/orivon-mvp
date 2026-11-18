@@ -81,7 +81,7 @@ export interface ClaudeCodeStatus {
     readonly modelsFrom: string
     /** For a fallback, why: a fixed word (`timeout`, `no-answer`, `too-large`, `refused`, `unreadable`, `no-models`, `not-started`, `no-program`). Empty otherwise. */
     readonly modelsFallback: string
-    /** The id a call that names no model runs with. */
+    /** The id a call that names no model runs with when the program listed its models; for the fallback list the word `fallback` (or `not-asked`), since the fallback list is this build's own and its first model is fixed. */
     readonly defaultModel: string
     /** Calls that reached a program, by the effort they were started with: a level, or `none` when none was passed. */
     readonly efforts: Readonly<Record<string, number>>
@@ -335,7 +335,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
         siteCalls: siteOutcomes(mine),
         inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
         outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
-        program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused }, sessionsRefused: { ...sessionsRefused }, modelsFrom: list.source, modelsFallback: list.why, defaultModel: list.defaultId, efforts: { ...efforts }, effortsDropped }
+        program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused }, sessionsRefused: { ...sessionsRefused }, modelsFrom: list.source, modelsFallback: list.why, defaultModel: list.source === 'detected' ? list.defaultId : list.source, efforts: { ...efforts }, effortsDropped }
       }
     },
     onChange: (listener) => {

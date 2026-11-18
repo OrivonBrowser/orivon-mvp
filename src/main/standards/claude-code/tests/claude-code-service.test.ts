@@ -300,7 +300,7 @@ describe('the models of the program', () => {
   it('are the fallback list, not asked, until the program is asked', async () => {
     await service.connect()
     expect(service.view().modelList).toMatchObject({ source: 'not-asked', defaultId: 'sonnet' })
-    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'not-asked', modelsFallback: '', defaultModel: 'sonnet' } })
+    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'not-asked', modelsFallback: '', defaultModel: 'not-asked' } })
     expect(run.asks()).toEqual([])
   })
 
@@ -336,7 +336,7 @@ describe('the models of the program', () => {
     expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
     expect(modelOfStart()).toBe('sonnet')
     expect(service.view().modelList).toMatchObject({ source: 'fallback', why: 'refused' })
-    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'fallback', modelsFallback: 'refused', defaultModel: 'sonnet' } })
+    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'fallback', modelsFallback: 'refused', defaultModel: 'fallback' } })
     expect(run.asks()).toHaveLength(1)
     await ask('script:plain')
     expect(run.asks(), 'a program that gave no list is not asked for every call').toHaveLength(1)

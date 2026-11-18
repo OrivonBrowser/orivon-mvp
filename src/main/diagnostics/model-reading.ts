@@ -65,7 +65,7 @@ export interface ProgramReading {
   readonly modelsFrom: string
   /** For a fallback, why, as a fixed word; empty otherwise. */
   readonly modelsFallback: string
-  /** The id a call that names no model runs with: an id the program listed, or one of the fallback list. */
+  /** The id a call that names no model runs with when the program listed its models; the word `fallback` or `not-asked` otherwise. */
   readonly defaultModel: string
   /** Calls that reached the program, by the effort they were started with: a level, or `none`. */
   readonly efforts: Readonly<Record<string, number>>
