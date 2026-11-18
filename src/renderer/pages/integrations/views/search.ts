@@ -49,7 +49,7 @@ function choose (ctx: PageContext, key: SearchKey, value: string): void {
 function modeSwitch (page: SearchPage, ctx: PageContext): HTMLElement {
   const label = h('span', { id: 'search-mode-label', className: 'engine-switch-label cond', textContent: 'Address bar searches' })
   const options = MODES.map((mode) => {
-    const input = h('input', { type: 'radio', name: 'search-mode', value: mode, className: 'seg-input visually-hidden', checked: mode === page.mode, onchange: () => { if (input.checked) choose(ctx, 'search.mode', mode) } })
+    const input = h('input', { type: 'radio', name: 'search-mode', value: mode, className: 'seg-input', checked: mode === page.mode, onchange: () => { if (input.checked) choose(ctx, 'search.mode', mode) } })
     input.setAttribute('aria-label', `Address bar searches the ${MODE_NAME[mode]}`)
     input.dataset['focus'] = `search:mode:${mode}`
     return h('label', { className: 'seg-opt' }, input, modeGlyph(mode), h('span', { textContent: MODE_NAME[mode] }))

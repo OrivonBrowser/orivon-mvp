@@ -50,7 +50,8 @@ const engineRadio = (page: Page, mode: 'Web3' | 'Web2', name: string): Locator =
 /** The switch's option: its radio is hidden, so the label is pressed. */
 const modeOption = (page: Page, mode: 'Web3' | 'Web2'): Locator => page.locator('.seg-opt', { hasText: new RegExp(`^${mode}$`) })
 
-const usedPanel = async (page: Page): Promise<string> => await page.locator('.engine-panel.used h3').innerText()
+/** The title of the panel in use, as written: the page draws it in capitals. */
+const usedPanel = async (page: Page): Promise<string> => await page.locator('.engine-panel.used h3').textContent() ?? ''
 
 /** The Search section of Settings, opened over the same window, and the page of the Integrations section again. */
 async function openSettingsSearch (app: ElectronApplication, chrome: Page): Promise<Page> {
@@ -76,7 +77,7 @@ it('draws the switch and both panels, and a choice made here is the one Settings
     // A new profile searches the Web3: the switch says so, and its panel is the one lit.
     expect(await page.locator('input[name="search-mode"]:checked').getAttribute('value')).toBe('web3')
     expect(await page.locator('.engine-switch-help').innerText()).toBe('You can also switch with the Web3 or Web2 button in the address bar while you type.')
-    expect(await page.locator('.engine-panel h3').allInnerTexts()).toEqual(['Web3 search', 'Web2 search'])
+    expect(await page.locator('.engine-panel h3').allTextContents()).toEqual(['Web3 search', 'Web2 search'])
     expect(await usedPanel(page)).toBe('Web3 search')
     expect(await page.locator('.engine-panel-status').allInnerTexts()).toEqual(['Used now', 'Used when you switch to Web2'])
     expect(await page.locator('.engine-foot').innerText()).toBe('Each mode keeps its own default, so switching between Web3 and Web2 never changes the engine of the other.')
@@ -192,7 +193,7 @@ it('draws the person\'s own address, kept in Settings, as the choice of the Web2
     expect(await page.getByRole('radio', { name: /^Your search address as the Web2 search engine/ }).isChecked()).toBe(true)
     expect(await page.locator('.engine-custom-input').inputValue()).toBe(`${server.origin}/search?q=%s`)
     expect(await page.locator('.engine-custom-problem').innerText()).toBe('')
-    expect(await page.locator('.engine-panel.used h3').innerText()).toBe('Web2 search')
+    expect(await usedPanel(page)).toBe('Web2 search')
     expect(await page.locator(PATH_LABEL).getAttribute('aria-label')).toContain(`${server.origin}/search?q=uniswap`)
     expect(mainOutput(app)).not.toContain('uncaught exception')
   } finally {
