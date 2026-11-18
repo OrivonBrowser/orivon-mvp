@@ -84,3 +84,15 @@ export function fallbackOnDisk (profile: string): boolean {
     return false
   }
 }
+
+/** The select of a row that chooses the model, and the one that chooses the effort: found by their labels, as a screen reader finds them. */
+export const modelSelectOf = (page: Page, name: string): Locator => rowOf(page, name).getByLabel('Model', { exact: true })
+export const effortSelectOf = (page: Page, name: string): Locator => rowOf(page, name).getByLabel('Effort', { exact: true })
+
+/** What a select offers, in order, and the option it shows. */
+export const optionsOf = async (select: Locator): Promise<string[]> => await select.locator('option').allTextContents()
+export const shownIn = async (select: Locator): Promise<string> => await select.evaluate((element: HTMLSelectElement) => element.selectedOptions[0]?.textContent ?? '')
+
+/** The line a row says under its choice (a description, or what is gone) and the one that says what main refused. */
+export const choiceNotes = async (page: Page, name: string): Promise<string[]> => await rowOf(page, name).locator('.model-choice-note').allTextContents()
+export const refusalOf = async (page: Page, name: string): Promise<string> => (await rowOf(page, name).locator('.model-choice-refusal').textContent().catch(() => '')) ?? ''
