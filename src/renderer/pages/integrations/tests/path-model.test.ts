@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE, OTHER_NAMES_KEY } from '../../../../integrations/registry-model.js'
-import { ASK_EACH_TIME } from '../../../../main/integrations/builtins/link-schemes.js'
-import { ASK_EACH_TIME_NAME, BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup } from '../path-model.js'
+import { BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup } from '../path-model.js'
 import type { PathChip, PathCause } from '../path-model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from '../types.js'
 
@@ -112,13 +111,6 @@ describe('the path of a group with one row chosen', () => {
     expect(chosen('tunnel', 'https://site.example', [row('a', 0, 'tunnel', 'https://site.example')])).toEqual(['cause: You open site.example', 'first: A', 'answer: your traffic goes through it'])
   })
 
-  it('says a link asks you where to open it when the row that asks is the one on, and that an app opens it otherwise', () => {
-    const ask = row('builtin:ask-magnet', 0, 'link-scheme', 'magnet', { name: 'Ask each time' })
-    const app = row('app', 1, 'link-scheme', 'magnet', { name: 'Torrent app', builtIn: false, state: 'idle' })
-    expect(chosen('link-scheme', 'magnet', [ask, app])).toEqual(['cause: You click a magnet: link', 'first: Ask each time', 'answer: it asks you where to open it'])
-    expect(chosen('link-scheme', 'magnet', [{ ...ask, state: 'idle' }, { ...app, state: 'on' }])).toEqual(['cause: You click a magnet: link', 'first: Torrent app', 'answer: it opens the link'])
-  })
-
   it('says nothing answers when no row is on, with the words of the type', () => {
     expect(chosen('crypto', 'BTC_0_1', [row('a', 0, 'crypto', 'BTC_0_1', { state: 'idle' })])).toEqual(['cause: A site asks for BTC_0_1', `miss: ${NO_ANSWER_WORDS}`])
     expect(chosen('tunnel', 'browser', [row('a', 0, 'tunnel', 'browser', { state: 'idle' })])).toEqual(['cause: You open any site', 'miss: no tunnel is on'])
@@ -164,7 +156,6 @@ describe('the words the page copies from main', () => {
   it('are the ones main uses', () => {
     expect(OTHER_NAMES_GROUP).toBe(OTHER_NAMES_KEY)
     expect(BROWSER_TUNNEL_GROUP).toBe(BROWSER_SCOPE)
-    expect(ASK_EACH_TIME_NAME).toBe(ASK_EACH_TIME)
   })
 })
 
@@ -175,5 +166,58 @@ describe('a group with no path', () => {
       const none = group(type, type, kind)
       expect(pathOfGroup(snapshot(rows, [none]), none), type).toBeNull()
     }
+  })
+})
+
+describe('the path of a link scheme', () => {
+  const ask = row('builtin:ask-magnet', 0, 'link-scheme', 'magnet', { name: 'Ask each time' })
+  const system = row('builtin:system-magnet', 1, 'link-scheme', 'magnet', { name: 'Don\'t open through Orivon', state: 'idle' })
+  const app = row('app', 2, 'link-scheme', 'magnet', { name: 'Torrent app', builtIn: false, state: 'idle' })
+  const scheme = (current: 'ask' | 'orivon' | 'system', rows: IntegrationRow[], openers: string[] = ['app']): { chips: PathChip[], words: string } => {
+    const magnet = group('link-scheme', 'magnet', 'exclusive', { linkChoice: { current, openers: openers.map((id) => ({ id, key: 'magnet' })) } })
+    const path = pathOfGroup(snapshot(rows, [magnet]), magnet)
+    return { chips: [...(path?.chips ?? [])], words: path?.words ?? '' }
+  }
+
+  it('reads the click, the choice and what the choice makes happen, for each of the three choices', () => {
+    expect(read(scheme('ask', [ask, system, app]).chips)).toEqual(['cause: You click a magnet: link', 'first: Ask each time', 'answer: asks you where to open it'])
+    expect(read(scheme('orivon', [{ ...ask, state: 'idle' }, system, { ...app, state: 'on' }]).chips)).toEqual(['cause: You click a magnet: link', 'first: Open through Orivon', 'answer: opens in Torrent app'])
+    expect(read(scheme('system', [{ ...ask, state: 'idle' }, { ...system, state: 'on' }, app]).chips)).toEqual(['cause: You click a magnet: link', 'first: Don\'t open through Orivon', 'answer: opens in your system\'s app'])
+  })
+
+  it('says it as one sentence for a screen reader', () => {
+    expect(scheme('ask', [ask, system, app]).words).toBe('You click a magnet: link, Ask each time, so it asks you where to open it.')
+    expect(scheme('orivon', [{ ...ask, state: 'idle' }, system, { ...app, state: 'on' }]).words).toBe('You click a magnet: link, Open through Orivon, so it opens in Torrent app.')
+    expect(scheme('system', [{ ...ask, state: 'idle' }, { ...system, state: 'on' }, app]).words).toBe('You click a magnet: link, Don\'t open through Orivon, so it opens in your system\'s app.')
+  })
+
+  it('draws a glyph for the two choices no integration stands for, the Orivon mark for the third, and the integration\'s own mark for what opens the link', () => {
+    expect(scheme('ask', [ask, system, app]).chips.map((chip) => chip.mark)).toEqual([{ kind: 'glyph', glyph: 'link' }, { kind: 'glyph', glyph: 'ask' }, { kind: 'glyph', glyph: 'ask' }])
+    expect(scheme('system', [{ ...ask, state: 'idle' }, { ...system, state: 'on' }, app]).chips.map((chip) => chip.mark)).toEqual([{ kind: 'glyph', glyph: 'link' }, { kind: 'glyph', glyph: 'system' }, { kind: 'glyph', glyph: 'system' }])
+    const opened = scheme('orivon', [{ ...ask, state: 'idle' }, system, { ...app, state: 'on', icon: 'bittorrent' }]).chips
+    expect(opened.map((chip) => chip.mark)).toEqual([{ kind: 'glyph', glyph: 'link' }, { kind: 'row', name: 'Orivon', icon: 'orivon' }, { kind: 'row', name: 'Torrent app', icon: 'bittorrent' }])
+  })
+
+  it('lights the arrows a link travels', () => {
+    expect(scheme('ask', [ask, system, app]).chips.map((chip) => chip.lit)).toEqual([true, true, false])
+  })
+
+  it('names the integration that opens the links in use, not the first that could', () => {
+    const second = row('second', 3, 'link-scheme', 'magnet', { name: 'Seedbox', builtIn: false, state: 'on' })
+    expect(read(scheme('orivon', [{ ...ask, state: 'idle' }, system, app, second], ['app', 'second']).chips)).toEqual(['cause: You click a magnet: link', 'first: Open through Orivon', 'answer: opens in Seedbox'])
+  })
+
+  it('says nothing opens the links when the choice is Open through Orivon and no integration is there, or Orivon turned the one in use off', () => {
+    const none = scheme('orivon', [{ ...ask, state: 'idle' }, system], [])
+    expect(read(none.chips)).toEqual(['cause: You click a magnet: link', 'step: Open through Orivon', 'miss: no integration opens it'])
+    expect(none.chips.map((chip) => chip.lit)).toEqual([true, false, false])
+    expect(none.words).toBe('You click a magnet: link, Open through Orivon, so no integration opens it.')
+    const revoked = scheme('orivon', [{ ...ask, state: 'idle' }, system, { ...app, state: 'on', turnedOff: 'it was found unsafe' }], [])
+    expect(read(revoked.chips)).toEqual(['cause: You click a magnet: link', 'step: Open through Orivon', 'miss: Torrent app was turned off by Orivon'])
+  })
+
+  it('reads a scheme main sent with no choice as asking', () => {
+    const bare = group('link-scheme', 'magnet', 'exclusive')
+    expect(read(pathOfGroup(snapshot([ask, system], [bare]), bare)?.chips ?? [])).toEqual(['cause: You click a magnet: link', 'first: Ask each time', 'answer: asks you where to open it'])
   })
 })

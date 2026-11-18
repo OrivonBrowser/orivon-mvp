@@ -108,6 +108,30 @@ describe('placeFor', () => {
     expect(placeFor(`${IN}/type/extension/details`, '?id=a%20b%26c').place).toMatchObject({ extension: { id: 'a b&c' } })
   })
 
+  it('reads the scheme the Link schemes page has chosen, and writes it back the same', () => {
+    expect(placeFor(`${IN}/type/link-scheme`, '?scheme=magnet')).toEqual({ place: { view: 'type', type: 'link-scheme', scheme: 'magnet' }, canonical: null })
+    expect(pathFor({ view: 'type', type: 'link-scheme', scheme: 'magnet' })).toBe(`${IN}/type/link-scheme?scheme=magnet`)
+    expect(pathFor({ view: 'type', type: 'link-scheme' })).toBe(`${IN}/type/link-scheme`)
+    expect(restFor({ view: 'type', type: 'link-scheme', scheme: 'web+x' })).toBe('/type/link-scheme?scheme=web%2Bx')
+    expect(placeFor(`${IN}/type/link-scheme`, '?scheme=web%2Bx').place).toEqual({ view: 'type', type: 'link-scheme', scheme: 'web+x' })
+  })
+
+  it.each([
+    ['?scheme='],
+    ['?scheme=Magnet'],
+    ['?scheme=1magnet'],
+    ['?scheme=mag%20net'],
+    ['?scheme=mag%3Anet'],
+    [`?scheme=${'a'.repeat(65)}`],
+    ['?other=magnet']
+  ])('sends %s, which names no scheme, to the list of link schemes and says the address to show', (search) => {
+    expect(placeFor(`${IN}/type/link-scheme`, search)).toEqual({ place: { view: 'type', type: 'link-scheme' }, canonical: `${IN}/type/link-scheme` })
+  })
+
+  it('reads a scheme only under the Link schemes type', () => {
+    expect(placeFor(`${IN}/type/search`, '?scheme=magnet')).toEqual({ place: { view: 'type', type: 'search' }, canonical: `${IN}/type/search` })
+  })
+
   it('does not read a place under any other type', () => {
     expect(placeFor(`${IN}/type/search/shortcuts`)).toEqual({ place: { view: 'type', type: 'search' }, canonical: `${IN}/type/search` })
   })

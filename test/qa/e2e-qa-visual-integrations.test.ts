@@ -2,8 +2,7 @@
 // High red, Severe black on red with a stop icon, never green), the asker's score beside the origin, short fact lines, the
 // line that says a high-risk row makes a button need two presses, a pick-one list, and the sheet for a code nothing provides;
 // and of orivon://settings/integrations with the network nodes (an ordered list under a code, a row switched off, a code nobody
-// answers) and the link schemes (a built-in and an installed integration for one scheme, and what going back looks like),
-// and of the site info popover's Uses page, reached by a site's real asks. A question is asked through the e2e build's
+// answers), and of the site info popover's Uses page, reached by a site's real asks. A question is asked through the e2e build's
 // test hook and the page's rows are described through its own, in light and in dark, audited, compared with a machine-local
 // pixel baseline and written to qa-artifacts/latest/states/ for a reader (npm run qa:report lists them). The address pill's
 // status chip is drawn while a .eth name's resolution is held.
@@ -34,7 +33,7 @@ import { missingProviderQuestion } from '../../src/main/consent/missing-provider
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import type { ElectronApplication, Locator } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
-import { ALL_BUILT_INS, MINE, CODE, FEEDS, FEEDS_PATH, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, rowFacts, rowNamed, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, FEEDS_PATH, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, rowNamed, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
@@ -393,34 +392,6 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integrations-turned-off-${scheme}`, {
           expected: 'orivon://settings/integrations/type/network-node?code=BTC_PRICE_0_1 is open on "Nodes" under Settings: the window, its tab strip and the address stay as they are. In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted with a small orange dot at its right end, and no line is nested under it. In the pane a small link "Integrations" with a chevron pointing left stands before "Nodes", then the title "NODES" in large capitals with its count pill and a glyph tile, a line of description and, at the right, the button "Add from a site...". Under them a framed box labelled "PATH" reads a request for BTC_PRICE_0_1: "A site asks for BTC_PRICE_0_1", "Alpha feed" lit as the first, "Beta feed" dashed and dimmed with a small tag "skipped", "Gamma feed", "My feed" dashed with "skipped", "Chainlink prices" and last "answered by Alpha feed". Below the box two columns stand side by side. At the left a framed list of codes under the small grey heading "Price nodes": the line "Bitcoin price" is raised (an accent outline and a faint glow) with its code BTC_PRICE_0_1 in small monospace under the name and "Alpha feed" under the code, over the line "Ether price" with the blue Chainlink logo, ETH_PRICE_0_1 and "Chainlink prices"; then the heading "Network nodes" with the lines "IPFS", "Swarm" and "EthFS", the last cut by the foot of the window, each with its mark, its code and the name of its provider and a chevron at the right. At the right a framed panel: "BITCOIN PRICE" with a boxed chip, its "What it serves" line, a dashed rule and "Providers, in the order they are asked" with "5 providers". The first card, "Alpha feed", has an on switch and a green dot with "Working". The second, "Beta feed", is dimmer, has a round "more" button and no switch at all, and its status line reads "Turned off by Orivon: Its provider was compromised." in full-strength text with a grey dot, never green. The third, "Gamma feed", is on and "Working", cut by the foot of the window. Below the window "My feed" reads "Turned off by Orivon: It sent addresses away." with a small red-outlined button "Remove" where a switch would be, and the browser\'s "Chainlink prices" is the fifth card, with no grip or number. No card is lit as if the pointer were on it. Rows share the same left and right edges, nothing overlaps and nothing is cut except what the foot of the window ends.',
           action: 'Described three built-ins for one code, started with an installed integration for it, opened orivon://settings/integrations, marked the second built-in and the installed integration as turned off by Orivon, and drew the page again.'
-        })
-      })
-    } finally {
-      await closeElectron(app)
-    }
-  }, QA_TEST_TIMEOUT_MS)
-
-  it(`orivon://settings/integrations lists the link schemes with the active one marked and what going back says (${scheme})`, async () => {
-    const seedbox: Integration = { type: 'link-scheme', id: 'seedbox', name: 'Seedbox', schemes: ['magnet'] }
-    const relay: Integration = { type: 'link-scheme', id: 'relay-client', name: 'Relay client', schemes: ['nostr'] }
-    const { app, chrome } = await launchShell({
-      scheme,
-      seedProfile: (dir: string) => { seedInstalled(dir, [installedRow(seedbox, 'magnet'), installedRow(relay, 'nostr', 'https://relay.example')], [], [builtIn('Torrents in Orivon', 'link-scheme', 'magnet')]) }
-    })
-    try {
-      await runPhase('visual state of the link schemes on the Integrations page', async (check) => {
-        await describeBuiltIns(app, [builtIn('Torrents in Orivon', 'link-scheme', 'magnet')])
-        const page = await openIntegrations(app, chrome, '/type/link-scheme')
-        await rowNamed(page, 'Seedbox').getByRole('button', { name: 'Make Seedbox the default' }).click()
-        check('Seedbox reads Default', await waitFor(async () => (await rowNamed(page, 'Seedbox').locator('.default-badge').count()) === 1))
-        check('Relay client, the only app for its scheme, reads Default from the start', await rowNamed(page, 'Relay client').locator('.default-badge').count() === 1)
-        await page.mouse.move(1230, 420)
-        check('each group offers its way back: the built-in, and asking each time', (await page.locator('.back-to').allTextContents()).join('|') === 'Back to built-in|Ask each time', (await page.locator('.back-to').allTextContents()).join('|'))
-        const bitcoin = JSON.stringify(await rowFacts(page, 'bitcoin: links'))
-        check('the bitcoin group, which stands under the window, reads the payment sheet as the Default one, then "Ask each time" and "Don\'t open through Orivon" with Make default, each with the Orivon mark', bitcoin === JSON.stringify([{ name: 'Orivon payment sheet (built in)', origin: 'Built in', health: 'Working', badge: 1, makeDefault: false, orivonMark: 1 }, { name: 'Ask each time', origin: 'Built in', health: 'Not the one in use', badge: 0, makeDefault: true, orivonMark: 1 }, { name: 'Don\'t open through Orivon', origin: 'Built in', health: 'Not the one in use', badge: 0, makeDefault: true, orivonMark: 1 }]), bitcoin)
-        await state(check, app, `integrations-link-schemes-${scheme}`, {
-          expected: 'orivon://settings/integrations/type/link-scheme is open on "Link schemes". In the Settings sidebar the one line "Integrations" (a network glyph) is highlighted at the foot of the list with a small orange dot at its right end, and no line is nested under it. The pane starts with the way back, a small link "Integrations" in the accent colour with a chevron pointing left before it and "/ Link schemes" after it, then the title "Link schemes" in large condensed capitals with a round count and a glyph in a small tile and, at the far right of that line, the button "Add from a site...", then the sentence "Links such as mailto: and magnet: open in the one you choose here, or the browser asks each time." Groups, each under a small heading. "magnet: links" holds four rows: "Seedbox" (small grey "site.example", status "Working") with a green "Default" badge where a button would be, then "Torrents in Orivon", "Ask each time" and "Don\'t open through Orivon" (small grey "Built in", status "Not the one in use" with a grey dot), each with a small outlined button "Make default"; no row is lit as if the pointer were on it; each row ends with a round "more" button. Under that group a small link "Back to built-in". "nostr: links" holds "Relay client" ("relay.example", "Working") with the green "Default" badge, then "Ask each time" and "Don\'t open through Orivon", each with "Make default", and under them a small link "Ask each time". A third group, "bitcoin: links", has only its small heading at the foot of the window, with the top edge of its first row, "Orivon payment sheet (built in)" ("Built in", "Working", the green "Default" badge), showing under it; that row and the "Ask each time" and "Don\'t open through Orivon" rows with "Make default" after it are below the window, so the page is read for them: the payment sheet row says "Built in", "Working", wears the green "Default" badge and the round blue Orivon mark, and the "Ask each time" and "Don\'t open through Orivon" rows have "Make default" and the same mark. There is no grip and no number on the rows (the choice is one, not an order) and no switch. The rows of "Ask each time" and "Don\'t open through Orivon" carry the round blue Orivon mark where the other rows have a coloured letter tile (the payment sheet row\'s mark is below the window and is read from the page). Nothing overlaps and nothing is cut except by the window edge.',
-          action: 'Described one built-in for the magnet scheme, started with an installed integration for magnet and one for nostr, opened the Link schemes list and pressed Make default on the one for magnet.'
         })
       })
     } finally {

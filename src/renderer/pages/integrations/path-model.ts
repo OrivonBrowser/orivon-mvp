@@ -3,11 +3,12 @@
 // `RequestPath`; a place that has a path of its own builds one with `orderedPath` or `exclusivePath` (or `RequestPath` by hand)
 // and adds a function and a test here. Pure over the rows the page holds.
 import type { LoadMode } from '../../../protocols/resolution/load-order.js'
+import { CHOICE_NAMES, currentChoice, openerFor } from './link-schemes-model.js'
 import { rowsOf, servedRowsOf } from './model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from './types.js'
 
-/** A picture a chip carries when no integration's mark stands for the step. The view draws each by its own icon. */
-export type PathGlyph = 'request' | 'link' | 'done' | 'miss' | 'shield' | 'power'
+/** A picture a chip carries when no integration's mark stands for the step. The view draws each by its own icon. `ask` and `system` are the two choices of a link scheme that no integration stands for. */
+export type PathGlyph = 'request' | 'link' | 'done' | 'miss' | 'shield' | 'power' | 'ask' | 'system'
 
 /** What stands before a chip's words: the mark of the integration it names, or a glyph of the path's own. */
 export type PathMark =
@@ -59,12 +60,11 @@ export const NO_ANSWER_WORDS = 'no answer'
 
 /**
  * Words main fixes and this page copies, because a page imports types, never values, from main: the key of the group of names no
- * other resolver covers (`OTHER_NAMES_KEY`), the scope of a tunnel for the whole browser (`BROWSER_SCOPE`) and the name of the
- * built-in row that makes the browser ask where to open a link (`ASK_EACH_TIME`). A unit test holds each equal to main's.
+ * other resolver covers (`OTHER_NAMES_KEY`) and the scope of a tunnel for the whole browser (`BROWSER_SCOPE`). A unit test holds each
+ * equal to main's.
  */
 export const OTHER_NAMES_GROUP = '*'
 export const BROWSER_TUNNEL_GROUP = 'browser'
-export const ASK_EACH_TIME_NAME = 'Ask each time'
 
 const chipWords = (chip: { readonly pre?: string | undefined, readonly text: string, readonly post?: string | undefined }): string =>
   [chip.pre, chip.text, chip.post].filter((part) => part !== undefined).join(' ')
@@ -205,11 +205,6 @@ function siteOf (origin: string): string {
 
 type CauseOf = (group: IntegrationGroup) => PathCause
 
-/** What a link scheme's chosen row makes happen: the built-in row that asks leaves the choice to the person. */
-function linkSchemeDone (row: IntegrationRow): string {
-  return row.builtIn && row.name === ASK_EACH_TIME_NAME ? 'it asks you where to open it' : 'it opens the link'
-}
-
 /** The types whose rows are tried in order, with the request each group answers. */
 const ORDERED_CAUSES: Readonly<Partial<Record<IntegrationType, CauseOf>>> = {
   'network-node': (group) => ({ glyph: 'request', pre: 'A site asks for', ...mono(group.key) }),
@@ -245,11 +240,45 @@ const EXCLUSIVE_WORDS: Readonly<Partial<Record<IntegrationType, ExclusiveWords>>
   protocol: {
     cause: (group) => ({ glyph: 'link', pre: 'You open a', ...mono(`${group.key}://`), post: 'address' }),
     done: () => 'it serves the pages'
-  },
-  'link-scheme': {
-    cause: (group) => ({ glyph: 'link', pre: 'You click a', ...mono(`${group.key}:`), post: 'link' }),
-    done: linkSchemeDone
   }
+}
+
+/**
+ * The path of a link scheme: the click, the choice the person made for the scheme, and what the choice makes happen. It reads the choice
+ * main sends on the group (`linkChoice`), so the three choices read the same whatever rows the scheme holds: Ask each time asks where to
+ * open the link, Open through Orivon opens it in the integration that takes it (a miss when none does, or Orivon turned it off), and
+ * Don't open through Orivon hands it to the system's app.
+ */
+export function linkSchemePath (snapshot: Snapshot, group: IntegrationGroup): RequestPath {
+  const cause: PathCause = { glyph: 'link', pre: 'You click a', ...mono(`${group.key}:`), post: 'link' }
+  const choice = currentChoice(group)
+  const name = CHOICE_NAMES[choice]
+  const opener = choice === 'orivon' ? openerFor(snapshot, group) : undefined
+  const open = opener !== undefined && opener.turnedOff === undefined
+  const stuck = choice === 'orivon' && !open
+  const chosen: PathChip = {
+    look: stuck ? 'step' : 'first',
+    mark: choice === 'ask' ? { kind: 'glyph', glyph: 'ask' } : choice === 'system' ? { kind: 'glyph', glyph: 'system' } : { kind: 'row', name: 'Orivon', icon: 'orivon' },
+    text: name,
+    title: `${name} for ${group.key}:`,
+    lit: !stuck
+  }
+  let end: PathChip
+  let outcome: string
+  if (choice === 'ask') {
+    outcome = 'asks you where to open it'
+    end = { look: 'answer', mark: { kind: 'glyph', glyph: 'ask' }, text: outcome, title: `${name}: ${outcome}`, lit: false }
+  } else if (choice === 'system') {
+    outcome = 'opens in your system\'s app'
+    end = { look: 'answer', mark: { kind: 'glyph', glyph: 'system' }, text: outcome, title: `${name}: ${outcome}`, lit: false }
+  } else if (opener !== undefined && open) {
+    outcome = `opens in ${opener.name}`
+    end = { look: 'answer', mark: markOf(opener), text: outcome, title: `${opener.name} opens ${group.key}: links`, lit: false }
+  } else {
+    outcome = opener === undefined ? 'no integration opens it' : `${opener.name} was turned off by Orivon`
+    end = missChip(outcome)
+  }
+  return { chips: [causeChip(cause, true), chosen, end], words: `${chipWords(cause)}, ${name}, so ${stuck ? outcome : `it ${outcome}`}.` }
 }
 
 /**
@@ -258,6 +287,7 @@ const EXCLUSIVE_WORDS: Readonly<Partial<Record<IntegrationType, ExclusiveWords>>
  * then the rows stored under another key that serve it, in the order the list draws them.
  */
 export function pathOfGroup (snapshot: Snapshot, group: IntegrationGroup): RequestPath | null {
+  if (group.type === 'link-scheme') return linkSchemePath(snapshot, group)
   const rows = [...rowsOf(snapshot, group), ...servedRowsOf(snapshot, group)]
   if (group.kind === 'ordered') {
     const cause = ORDERED_CAUSES[group.type]

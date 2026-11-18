@@ -78,9 +78,9 @@ restyles another page's list.
 it in the line with the name (`.row-nameline`), so a long name wraps with its mark and the health dot keeps the right edge. `remark` replaces it in place,
 so a mark that arrives after the draw does not redraw the row.
 
-**The link-scheme path says "it asks you where to open it" only for the row named Ask each time.** A scheme can have two built-in rows (the browser's own sheet for
-`bitcoin:` links and the row that asks), and only the second leaves the choice to the person, so the path reads the row's name, a copy of main's `ASK_EACH_TIME`
-that a unit test holds equal.
+**The link-scheme path reads the scheme's choice, not a row.** `linkSchemePath` takes the choice from `IntegrationGroup.linkChoice` and says what the next link does: it asks, it opens in the integration that opens it, or it leaves for the system's app. Open through Orivon with no integration to carry it, or with the one Orivon turned off, is drawn as a miss. The three names are a copy of main's, held equal by a unit test.
+
+**The Link schemes page sends a choice and draws what main holds.** There is no optimistic update: a choice goes out as `setLinkChoice` and the page is drawn again from the registry's answer, so a refused one returns to what main holds. Main sends no default, so "Default" is the choice the first built-in row of a scheme stands for (Open through Orivon for `bitcoin:`, whose payment sheet is built in, and Ask each time for the rest). The count on the index is the number of schemes, not of rows, since a person chooses per scheme. A row's own controls (Remove, Details, health) stay on the integration's page, which the opener's name links to.
 
 **An integration's page draws its own title, and the link to its type stands in the line of the link back.** Like the Info page it has a hero, so `hasOwnTitle` leaves the section's heading out
 above it. "All integrations of this kind" is a view's own link, which the section puts at the right end of the line that holds the link back (`PageView.crumb`), so the two stand on one line

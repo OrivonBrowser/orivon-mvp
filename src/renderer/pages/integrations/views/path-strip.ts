@@ -8,6 +8,7 @@ import { linkIcon, shieldTickIcon } from '../../shared/integration-icons.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { path } from '../../shared/svg-primitives.js'
 import type { PathChip, PathGlyph, PathMark, RequestPath } from '../path-model.js'
+import { askIcon, systemIcon } from './link-choice-icons.js'
 
 const powerIcon = (): SVGSVGElement => icon((el) => { el.append(path('M12 2v10', '2'), path('M18.4 6.6a9 9 0 1 1-12.77.04', '2')) })
 
@@ -17,7 +18,9 @@ const GLYPHS: Readonly<Record<PathGlyph, () => SVGSVGElement>> = {
   done: checkIcon,
   miss: closeIcon,
   shield: shieldTickIcon,
-  power: powerIcon
+  power: powerIcon,
+  ask: askIcon,
+  system: systemIcon
 }
 
 const arrow = (lit: boolean): SVGSVGElement => {
