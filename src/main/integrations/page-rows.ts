@@ -68,6 +68,12 @@ export interface PageUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type PageFoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
+/** Who holds a grant of a standard that is off, as two counts: a holder is counted once however many of the standard's codes and groups it holds. */
+export interface StandardHolders {
+  readonly sites: number
+  readonly integrations: number
+}
+
 export interface PageRow {
   readonly id: string
   readonly key: string
@@ -97,6 +103,8 @@ export interface PageRow {
   readonly icon?: string
   /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
   readonly code?: string
+  /** The sites and integrations that hold a grant of a standard that is off, which the broker refuses. Set by the domain (`./standard-holders.ts`) on a standard row that is off and has holders, not by `pageList`. */
+  readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration (`found-rows.ts`). It has no grip and no page, and its switch and Forget act on the record of found domains, not on the registry. */
   readonly found?: { readonly carrier: PageFoundCarrier }
   /** The codes the row uses, each with who answers it for the row; absent for a row that uses none. */

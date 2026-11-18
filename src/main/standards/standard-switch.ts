@@ -42,3 +42,12 @@ export function standardOffOf (view: Pick<StandardRegistryView, 'lookup'>, integ
     return moduleCode !== undefined && !on.isOn(moduleCode)
   }
 }
+
+/**
+ * `standardOffOf` for a page that only draws the fact: while the registry that holds the switch cannot be read it marks nothing, because the broker
+ * refuses whatever a page says and a registry that is not up would otherwise make every standard look off.
+ */
+export function standardOffShown (view: Pick<StandardRegistryView, 'lookup'>, integrations: () => Pick<IntegrationsService, 'entries'> | undefined): (code: string) => boolean {
+  const off = standardOffOf(view, integrations)
+  return (code) => integrations() !== undefined && off(code)
+}

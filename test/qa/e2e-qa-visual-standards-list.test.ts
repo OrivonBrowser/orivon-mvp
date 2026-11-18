@@ -8,8 +8,11 @@
 import type { ElectronApplication, Locator, Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../src/standards/official/index.js'
+import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { Integration } from '../../src/contracts/index.js'
 import { runPhase } from '../support/e2e-helpers.js'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { CODE as FEED, SITE, installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
@@ -28,6 +31,9 @@ afterAll(async () => {
 const OFFICIAL = OFFICIAL_MODULES.length
 const NARROW = { width: 700, height: 800 }
 const OFF = 'DATA_GATHERING_0_1'
+/** The code of the standard the held state turns off, and the installed node that holds a grant of it. */
+const HELD = 'CRYPTO_ACCESS_0_1'
+const DESK: Integration = { type: 'network-node', id: 'desk', name: 'Support desk', codes: [FEED], uses: [{ code: HELD, optional: true, why: 'Tells which coins it may offer' }] }
 
 async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, size?: { width: number, height: number }): Promise<void> {
   await prepareWindow(app, size)
@@ -62,6 +68,36 @@ for (const scheme of SCHEMES) {
         await state(check, app, `integrations-standards-table-${scheme}`, {
           expected: 'The same page scrolled so that the field "Filter standards" is at the top of the pane. Under it the table fills the width of the pane, its rows separated by thin lines that are dashed where a row continues the group above, each row with the group, a mark and the code in a fixed-width face, the meaning, the package link "Orivon Standards", "Built in", a status and a switch at the right end. The rows of the group Data and agents show DATA_GATHERING_0_1 dimmed, with a grey dot and "Off" and a switch that is off, and the others with a green dot and "On" and a switch that is on. The table is not wider than the pane and nothing is cut.',
           action: 'Scrolled the Standards page to its filter and table.',
+          audit: { verticalScroll: 'allow' }
+        })
+      })
+    } finally {
+      await closeElectron(app)
+    }
+  }, QA_TEST_TIMEOUT_MS)
+
+  it(`the Standards page says under the row of a standard that is off how many integrations still hold a grant of it (${scheme})`, async () => {
+    const { app, chrome } = await launchShell({
+      scheme,
+      seedProfile: (dir: string) => {
+        seedInstalled(dir, [installedRow(DESK, FEED)], [], [])
+        seedGrant(dir, DESK, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }], uses: [{ code: HELD, groups: ['read'] }] })
+        nodeCodeGrantStorage(dir).write(integrationPrincipal(SITE, DESK.id) ?? '', [{ code: HELD, group: 'read', grantedAt: Date.UTC(2026, 9, 3), askedAtInstall: true }])
+      }
+    })
+    try {
+      await runPhase('visual state of the Standards type page with a held standard that is off', async (check) => {
+        const page = await openIntegrations(app, chrome, '/type/standard')
+        check('a row is drawn for each code the browser defines', await waitFor(async () => (await page.locator('.std-row').count()) === OFFICIAL, 20_000))
+        check('nothing is said under a standard that is on, held or not', (await page.locator('.std-c-held').count()) === 0)
+        await rowOf(page, HELD).locator('.switch input').evaluate((input) => { (input as HTMLInputElement).click() })
+        check('the row says who the switch stopped', await waitFor(async () => (await rowOf(page, HELD).locator('.std-c-held').textContent()) === 'Stopped for 1 integration holding a grant of it.', 20_000))
+        check('no other row has such a line', (await page.locator('.std-c-held').count()) === 1)
+        await rowOf(page, HELD).evaluate((row) => { row.scrollIntoView({ block: 'center' }) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-standards-held-${scheme}`, {
+          expected: 'The Standards table scrolled so that the row CRYPTO_ACCESS_0_1 is near the middle of the pane. Its row is as every row of the table (Accounts in dim words, its mark and the code in a fixed-width face, "Cryptocurrency support", the package link "Orivon Standards", "Built in", a grey dot and "Off", and a switch that is off), with its mark a little faded. Directly under it, inside the same row, stands one dim small line of words, "Stopped for 1 integration holding a grant of it.", starting under the mark and the code (not under the group) and running across the row; it is not a link and has no control. The rows around it have no such line. Nothing overlaps or is cut, the line is readable in this colour scheme, and no row is lit as if the pointer were on it.',
+          action: 'Seeded an installed network node that holds a grant of CRYPTO_ACCESS_0_1, opened the Standards type and turned the switch of that code off.',
           audit: { verticalScroll: 'allow' }
         })
       })

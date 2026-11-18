@@ -169,6 +169,14 @@ describe('an integration\'s page', () => {
     expect(page.root.querySelector('.pwe-used')?.querySelectorAll('.entry-site').map((site) => site.textContent)).toEqual(['app.example' + 'allowed 3 Oct 2026'])
   })
 
+  it('says after the day a site was allowed that none of what it holds serves, when the standard of every grant it holds that this integration answers is off', async () => {
+    const page = open({ answer: { ok: true, entry: { ...DETAIL, usedBy: [{ site: 'app.example', grantedAt: Date.UTC(2026, 9, 3, 12), standardOff: true }, { site: 'live.example', grantedAt: Date.UTC(2026, 9, 3, 12) }] } } })
+    await loaded(page)
+    const sites = page.root.querySelector('.pwe-used')?.querySelectorAll('.entry-site') ?? []
+    expect(sites.map((site) => site.textContent)).toEqual(['app.example' + 'allowed 3 Oct 2026' + 'Off in Standards', 'live.example' + 'allowed 3 Oct 2026'])
+    expect(sites.map((site) => site.querySelector('.use-standard-off') !== null)).toEqual([true, false])
+  })
+
   it('leaves out a turned-off banner until Orivon turned it off, and says why then', async () => {
     const quiet = open()
     await loaded(quiet)

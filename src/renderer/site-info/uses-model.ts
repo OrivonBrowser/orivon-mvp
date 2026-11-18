@@ -12,8 +12,6 @@ export const BRINGS_HEADING = 'Brings its own'
 export const ADD_LABEL = 'Add to browser'
 export const NOT_IN_PRIVATE = 'Not available in a private window'
 export const ON_THE_FLY_WORDS = 'runs only on this site'
-/** What a row says under its words when the person switched off the standard of its code in Settings: the grant is kept and serves nothing. */
-export const STANDARD_OFF_WORDS = 'Off in Standards'
 /** What a metered group given only this time says in place of a box: nothing is kept, so there is no limit to change. */
 export const ONCE_BUDGET_WORDS = 'Only this time, so this limit is not kept.'
 /** What the page says when main did not change a daily limit. */
@@ -54,8 +52,7 @@ export function bringsWords (integrations: number, widgets = 0): string {
 
 /** What the switch of a row is called to a screen reader. */
 export function switchLabel (row: CodeUseRow): string {
-  const label = useSwitchLabel({ words: row.words, tag: row.tag, once: row.duration === 'this-time' })
-  return row.standardOff === true ? `${label}, ${STANDARD_OFF_WORDS.toLowerCase()}` : label
+  return useSwitchLabel({ words: row.words, tag: row.tag, once: row.duration === 'this-time', ...(row.standardOff === true ? { standardOff: true as const } : {}) })
 }
 
 /** What the Add to browser button of a row is called to a screen reader. */

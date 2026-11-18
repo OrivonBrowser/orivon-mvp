@@ -56,6 +56,8 @@ export interface DetailFacts {
   readonly scoreOf?: (origin: string) => Promise<LevelFact | undefined>
   /** Every code grant held by a site now. */
   readonly siteGrants: () => readonly SiteCodeGrant[]
+  /** Whether the person switched off the standard that defines a code, read at each ask; absent, or while the registry that holds the switch cannot be read, no code is marked. */
+  readonly standardOff?: (code: string) => boolean
   /** Why Orivon turned the row off, if it did. */
   readonly revocationOf?: (entry: IntegrationEntry) => string | undefined
   /** Whether the router passes over the host of this principal now, because it keeps failing. */
@@ -132,11 +134,15 @@ export interface DetailUse {
   readonly notAnswering?: string
   /** Each group of the code the install question offered, on or off now, with the words and the risk the person was shown. Absent when the page cannot change them. */
   readonly groups?: readonly DetailUseGroup[]
+  /** Set when the integration holds a grant of the code and the person switched off the standard that defines it in Settings: the grant is kept and serves nothing until the switch is on. */
+  readonly standardOff?: true
 }
 
 export interface DetailSite {
   readonly site: string
   readonly grantedAt: number
+  /** Set when every grant the site holds that this integration answers is of a standard the person switched off: none of them serves now. */
+  readonly standardOff?: true
 }
 
 export interface DetailVerification {
@@ -277,7 +283,9 @@ function usesOf (first: IntegrationEntry, all: readonly IntegrationEntry[], gran
       changeable: grant !== undefined && (fact.options.length > 1 || fact.chosen !== undefined),
       ...(fact.byBrowser ? { byBrowser: true as const } : {}),
       ...(fact.notAnswering === undefined ? {} : { notAnswering: fact.notAnswering.name }),
-      ...(listed === undefined ? {} : { groups: listed.map((group): DetailUseGroup => ({ ...group, rowWords: useGroupWords(title, group.id) })) })
+      ...(listed === undefined ? {} : { groups: listed.map((group): DetailUseGroup => ({ ...group, rowWords: useGroupWords(title, group.id) })) }),
+      // Only a grant the record holds can stop serving: a built-in has none, and the browser's own calls are not gated by the switch.
+      ...(groups.length > 0 && facts.standardOff?.(fact.code) === true ? { standardOff: true as const } : {})
     }
   })
 }
@@ -322,13 +330,14 @@ function grantsOf (first: IntegrationEntry, grant: IntegrationGrant | undefined,
 }
 
 /** The sites holding a code grant that something this integration provides answers, one line for each site. */
-function sitesUsing (provided: readonly StandardCode[], grants: readonly SiteCodeGrant[]): DetailSite[] {
-  const earliest = new Map<string, number>()
+function sitesUsing (provided: readonly StandardCode[], grants: readonly SiteCodeGrant[], standardOff: (code: string) => boolean): DetailSite[] {
+  const earliest = new Map<string, { grantedAt: number, serving: boolean }>()
   for (const held of grants) {
     if (!provided.some((code) => satisfiesCode(code, held.code))) continue
-    earliest.set(held.origin, Math.min(earliest.get(held.origin) ?? held.grantedAt, held.grantedAt))
+    const before = earliest.get(held.origin)
+    earliest.set(held.origin, { grantedAt: Math.min(before?.grantedAt ?? held.grantedAt, held.grantedAt), serving: before?.serving === true || !standardOff(held.code) })
   }
-  return [...earliest].map(([origin, grantedAt]) => ({ site: siteOf(origin), grantedAt })).sort((a, b) => a.site < b.site ? -1 : a.site > b.site ? 1 : 0)
+  return [...earliest].map(([origin, { grantedAt, serving }]): DetailSite => ({ site: siteOf(origin), grantedAt, ...(serving ? {} : { standardOff: true as const }) })).sort((a, b) => a.site < b.site ? -1 : a.site > b.site ? 1 : 0)
 }
 
 const KEY_CHANGED = 'This Account answered a different key for an address it gave before; the new key was refused.'
@@ -392,7 +401,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     grants: grantsOf(first, grant, facts),
     uses: usesOf(first, all, grant, facts),
     budgets: first.principal === undefined ? [] : facts.budgets?.rowsFor(first.principal) ?? [],
-    usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants()),
+    usedBy: rows.every((row) => row.state === 'off') ? [] : sitesUsing(provided, facts.siteGrants(), facts.standardOff ?? (() => false)),
     update: { ...(first.declarationHash === undefined || first.builtIn ? {} : { hash: first.declarationHash }), installedAt: first.installedAt, ...(heldBack === undefined ? {} : { heldBack }) },
     privateWindows: { settable: first.type !== 'payment' && first.type !== 'extension', allowed: allowedInPrivateWindows(first), words: first.widget === undefined ? privateWindowsWords(first) : WIDGET_PRIVATE },
     ...(revoked === undefined ? {} : { turnedOffByOrivon: revoked }),

@@ -46,6 +46,12 @@ export interface RowUse {
 /** Who looks up the names under a found domain: the person's own proxy, or a tunnel integration (`name` is absent while the registry cannot say which). */
 export type FoundCarrier = { readonly kind: 'proxy' } | { readonly kind: 'integration', readonly name?: string }
 
+/** How many sites and integrations hold a grant of a standard that is off; a copy of `StandardHolders` in `src/main/integrations/page-rows.ts`. */
+export interface StandardHolders {
+  readonly sites: number
+  readonly integrations: number
+}
+
 export interface IntegrationRow {
   readonly id: string
   readonly key: string
@@ -71,6 +77,8 @@ export interface IntegrationRow {
   readonly icon?: string
   /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
   readonly code?: string
+  /** The sites and integrations that hold a grant of a standard that is off, which is refused while it is. Set on a standard row that is off and has holders. */
+  readonly held?: StandardHolders
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
   readonly found?: { readonly carrier: FoundCarrier }
   /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */
@@ -390,6 +398,8 @@ export interface DetailUse {
   readonly notAnswering?: string
   /** The groups of the code the entry lists, in the module's order; none for a code with no group to switch. */
   readonly groups?: readonly DetailUseGroup[]
+  /** The integration holds a grant of the code and the standard that defines it is off in Settings: the grant serves nothing until the standard is on. */
+  readonly standardOff?: true
 }
 
 export interface DetailGrant {
@@ -422,7 +432,7 @@ export interface EntryDetail {
   readonly uses: readonly DetailUse[]
   /** The metered groups the integration holds, with today's use; absent from an older answer. */
   readonly budgets?: readonly BudgetRow[]
-  readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number }>
+  readonly usedBy: ReadonlyArray<{ readonly site: string, readonly grantedAt: number, readonly standardOff?: true }>
   readonly update: { readonly hash?: string, readonly installedAt: number, readonly heldBack?: string }
   readonly privateWindows: { readonly settable: boolean, readonly allowed: boolean, readonly words: string }
   readonly turnedOffByOrivon?: string

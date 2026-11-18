@@ -39,6 +39,9 @@ import { linkChoiceCommands } from './link-choice-commands.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
 import type { MarkFacts } from './integration-marks.js'
+import { withStandardHolders } from './standard-holders.js'
+import type { HoldersFacts } from './standard-holders.js'
+import { standardIsOn } from '../standards/standard-switch.js'
 import { defaultHealth, pageList, withBlockLists, withVerified } from './page-rows.js'
 import type { BlockListFacts, ModuleFacts } from './page-rows.js'
 import { extensionIdOf, isPosition, isState, isText, isType, loadRowsOf, MAX_ADDRESS_LENGTH, MAX_ID_LENGTH, MAX_KEY_LENGTH } from './request-fields.js'
@@ -125,6 +128,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly packages?: PackageFacts
   /** What the Web3 Score providers say of each integration, as the mark its row wears. Without it the rows wear none. */
   readonly marks?: MarkFacts
+  /** Who holds a code grant now, so a standard that is off says how many holders it stopped. Read only while a standard is off. Without it no row says so. */
+  readonly standardHolders?: HoldersFacts
   /** The record of the domains found for a proxy or a tunnel integration, which Name resolution lists. Read at each ask: it exists once the browser is ready. Without it the page lists none. */
   readonly found?: () => FoundRecord | undefined
   /** Told of each scheme whose link choice the person just set on the Link schemes page, so an app this session remembered for it gives way. Without it nothing is told. */
@@ -207,7 +212,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           const entries = service.entries()
           const verified = new Set(entries.filter((row) => row.principal !== undefined && isVerifiedImplementation(service.grants.get(row.principal)?.conformance)).map((row) => row.id))
           const listed = withVerified(pageList(entries, deps.modules, deps.healthOf ?? defaultHealth, deps.revocationOf, usesSource), (id) => verified.has(id))
-          const marked = deps.marks === undefined ? listed : withMarks(listed, entries, deps.marks)
+          const held = deps.standardHolders === undefined ? listed : withStandardHolders(listed, deps.standardHolders, (code) => !standardIsOn(entries, code))
+          const marked = deps.marks === undefined ? held : withMarks(held, entries, deps.marks)
           const blocked = service.blockedFiles()
           const aside = service.setAsideFiles()
           const icons = await iconsOf(entries)

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { OFFICIAL_MODULES } from '../../../../standards/official/index.js'
 import { standardPath } from '../path-model.js'
-import { DEFAULT_QUERY, GROUP_OF_CODE, OTHER_GROUP, STANDARD_GROUPS, ariaSortOf, decisionOf, groupOfCode, groupSummaries, isFiltered, pathTarget, shownFacts, sortedBy, sortedWords, standardFacts } from '../standards-model.js'
+import { DEFAULT_QUERY, GROUP_OF_CODE, OTHER_GROUP, STANDARD_GROUPS, ariaSortOf, decisionOf, groupOfCode, groupSummaries, heldWords, isFiltered, pathTarget, shownFacts, sortedBy, sortedWords, standardFacts } from '../standards-model.js'
 import type { StandardFact, StandardsQuery } from '../standards-model.js'
 import type { IntegrationRow, PackageCard, Snapshot } from '../types.js'
 
@@ -48,6 +48,12 @@ describe('the facts of a row', () => {
     const list = facts([row('ETH_0_1', { state: 'off' }), row('BTC_0_1', { state: 'off', turnedOff: 'revoked' })])
     expect(list.find((fact) => fact.code === 'ETH_0_1')).toMatchObject({ status: 'Off', on: false, locked: false })
     expect(list.find((fact) => fact.code === 'BTC_0_1')).toMatchObject({ status: 'Turned off', on: false, locked: true })
+  })
+
+  it('carry who still holds a grant of a standard that is off, and none for one that is on or that nobody holds', () => {
+    const held = { sites: 2, integrations: 1 }
+    const list = facts([row('ETH_NET_0_1', { state: 'off', held }), row('BTC_NET_0_1', { state: 'off' }), row('NAMES_0_1', { held }), row('IPFS_0_1', { state: 'off', turnedOff: 'a revocation', held })])
+    expect(list.map((fact) => [fact.code, fact.held])).toEqual([['BTC_NET_0_1', null], ['ETH_NET_0_1', held], ['NAMES_0_1', null], ['IPFS_0_1', held]])
   })
 
   it('name an installed standard by the site that offered it, in the group Other', () => {
@@ -201,5 +207,17 @@ describe('the path of a code', () => {
 
   it('writes the code in its own face', () => {
     expect(standardPath('ETH_0_1', true).chips[0]?.mono).toBe(true)
+  })
+})
+
+describe('the line under a standard that is off and held', () => {
+  it('says who the switch stopped, the sites and then the integrations, each counted', () => {
+    expect(heldWords({ sites: 2, integrations: 1 })).toBe('Stopped for 2 sites and 1 integration holding a grant of it.')
+    expect(heldWords({ sites: 1, integrations: 3 })).toBe('Stopped for 1 site and 3 integrations holding a grant of it.')
+  })
+
+  it('names only the kind that holds one', () => {
+    expect(heldWords({ sites: 1, integrations: 0 })).toBe('Stopped for 1 site holding a grant of it.')
+    expect(heldWords({ sites: 0, integrations: 2 })).toBe('Stopped for 2 integrations holding a grant of it.')
   })
 })

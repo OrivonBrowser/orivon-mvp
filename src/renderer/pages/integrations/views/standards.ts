@@ -11,7 +11,7 @@ import { offersControls, refusalWords, showsRemove } from '../model.js'
 import { infoPathOf } from '../package-model.js'
 import { standardPath } from '../path-model.js'
 import { pathFor } from '../router.js'
-import { DEFAULT_QUERY, SORT_COLUMNS, ariaSortOf, decisionOf, groupSummaries, isFiltered, pathTarget, shownFacts, sortedBy, sortedWords, standardFacts } from '../standards-model.js'
+import { DEFAULT_QUERY, SORT_COLUMNS, ariaSortOf, decisionOf, groupSummaries, heldWords, isFiltered, pathTarget, shownFacts, sortedBy, sortedWords, standardFacts } from '../standards-model.js'
 import type { GroupSummary, StandardFact, StandardGroup, StandardsQuery } from '../standards-model.js'
 import type { PageContext, Reply, TypeView } from '../types.js'
 import { command } from './command.js'
@@ -116,7 +116,8 @@ function rowView (fact: StandardFact, previous: StandardFact | undefined, ctx: P
     cell('std-c-package', pack),
     cell('std-c-origin std-dim', fact.origin),
     cell('std-c-status', status),
-    cell('std-c-switch', controlOf(fact, ctx)))
+    cell('std-c-switch', controlOf(fact, ctx)),
+    fact.held === null ? null : cell('std-c-held', heldWords(fact.held)))
   element.setAttribute('role', 'row')
   return element
 }

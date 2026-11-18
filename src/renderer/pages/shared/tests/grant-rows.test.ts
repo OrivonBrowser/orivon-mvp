@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
-import { chosenHeading, chosenRow, createSwitch, grantRow, riskChip, stateBadge, useRow, useSwitchLabel, usesIntro } from '../grant-rows.js'
+import { STANDARD_OFF_WORDS, chosenHeading, chosenRow, createSwitch, grantRow, riskChip, stateBadge, useRow, useSwitchLabel, usesIntro } from '../grant-rows.js'
 import type { UseRowParts } from '../grant-rows.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to see what a row is made of.
@@ -27,6 +27,12 @@ describe('the words a holder\'s lists carry', () => {
   it('name a switch by the words, the code and, for a visit-only grant, that it is only this time', () => {
     expect(useSwitchLabel({ words: 'Ethereum network (read)', tag: 'ETH_NET_0_1' })).toBe('Ethereum network (read), ETH_NET_0_1')
     expect(useSwitchLabel({ words: 'Ethereum network (read)', tag: 'ETH_NET_0_1', once: true })).toBe('Ethereum network (read), ETH_NET_0_1, only this time')
+  })
+
+  it('add, last, that the standard of the code is off in Settings', () => {
+    expect(STANDARD_OFF_WORDS).toBe('Off in Standards')
+    expect(useSwitchLabel({ words: 'Ethereum network (read)', tag: 'ETH_NET_0_1', standardOff: true })).toBe('Ethereum network (read), ETH_NET_0_1, off in standards')
+    expect(useSwitchLabel({ words: 'Ethereum network (read)', tag: 'ETH_NET_0_1', once: true, standardOff: true })).toBe('Ethereum network (read), ETH_NET_0_1, only this time, off in standards')
   })
 })
 
@@ -110,6 +116,24 @@ describe('a use row', () => {
     const row = draw({ on: false })
     expect(row.classes.has('off')).toBe(true)
     expect(row.querySelector('.use-words')?.textContent).toBe('Ethereum network (read)')
+  })
+
+  it('is drawn dim, with the standard\'s words under it, when the standard of its code is off, though the grant is held and its switch stays on', () => {
+    const row = draw({ on: true, standardOff: true })
+    expect(row.classes.has('off')).toBe(true)
+    expect(row.querySelectorAll('.use-note').map((note) => note.textContent)).toEqual([STANDARD_OFF_WORDS])
+    expect(row.querySelector('.use-standard-off')?.textContent).toBe('Off in Standards')
+    expect(row.querySelector('.use-words')?.textContent).toBe('Ethereum network (read)')
+  })
+
+  it('keeps the reason the holder uses the code above the standard\'s words, so neither hides the other', () => {
+    const row = draw({ on: true, note: 'It shows your balance.', standardOff: true })
+    expect(row.querySelectorAll('.use-note').map((note) => note.textContent)).toEqual(['It shows your balance.', STANDARD_OFF_WORDS])
+  })
+
+  it('says nothing of the standard when it is on', () => {
+    expect(draw({ on: true }).querySelector('.use-standard-off')).toBeNull()
+    expect(draw({ on: true }).querySelector('.use-note')).toBeNull()
   })
 
   it('wears its chips after the words, in the order: only this time, optional, risk', () => {

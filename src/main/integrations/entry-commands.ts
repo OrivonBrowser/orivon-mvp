@@ -15,7 +15,7 @@ import { groupRowsOf, withUseGroups } from './use-groups.js'
 
 export type EntryReply =
   | { readonly ok: true }
-  | { readonly ok: false, readonly reason: ChangeRefusal | 'invalid-request' | 'unavailable' | 'failed' }
+  | { readonly ok: false, readonly reason: ChangeRefusal | 'invalid-request' | 'unavailable' | 'failed' | 'standard-off' }
 
 export type DetailReply = EntryReply | { readonly ok: true, readonly entry: EntryDetail }
 
@@ -35,7 +35,7 @@ export interface EntryCommands {
   /** `chosen` is the id of the row to answer `code` for the integration `id` alone; null puts the browser's choice back. */
   override: (id: string, code: string, chosen: string | null) => EntryReply
   setGrant: (id: string, grant: string, on: boolean) => EntryReply
-  /** Turns one group of a code the installed integration `id` uses on or off, in the record of what the person accepted and in what the broker holds, as one change. */
+  /** Turns one group of a code the installed integration `id` uses on or off, in the record of what the person accepted and in what the broker holds, as one change; on is refused while the standard of the code is off. */
   setUseGroup: (id: string, code: string, group: string, on: boolean) => EntryReply
   /** Changes the daily budget of a metered group the installed integration `id` holds; `request` is checked here, and the integration is the page's, never named by the request. */
   setBudget: (id: string, request: { readonly code?: unknown, readonly group?: unknown, readonly dailyBudget?: unknown }) => EntryReply
@@ -135,6 +135,8 @@ export function entryCommands (service: IntegrationsService, facts: DetailFacts 
       // A group the integration cannot do without is a label; one the install would not offer now is not a switch to turn on.
       if (row === undefined || use === undefined || row.required || (on && !row.switchable)) return INVALID
       if (row.on === on) return OK
+      // A grant given for a standard the person switched off would serve nothing: it is given once the standard is on. Taking one away is never refused.
+      if (on && facts?.standardOff?.(code) === true) return { ok: false, reason: 'standard-off' }
       const groups = held.grant.uses.find((each) => each.code === code)?.groups ?? []
       const saved = keep({ ...held.grant, uses: withUseGroups(held.grant.uses, use, on ? [...groups, group] : groups.filter((each) => each !== group)) })
       if (!saved.ok) return saved
