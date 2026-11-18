@@ -2,8 +2,8 @@
 // browser asked the person about an agent's plans and calls are counts by section, and its model calls counts by kind, model and ending: never a call, an
 // argument, an address or a word the person or the agent wrote. The mode each agent is in is one of four fixed words.
 import { SECTIONS } from '../../standards/floors.js'
-import { AGENT_MODES, isAgentMode } from '../agent-floor/modes.js'
-import type { AgentMode } from '../agent-floor/modes.js'
+import { AGENT_MODES, isAgentMode, MODE_ORIGINS } from '../agent-floor/modes.js'
+import type { AgentMode, ModeOrigin } from '../agent-floor/modes.js'
 import { modelCallsStated } from './agent-model-calls.js'
 import { builtInStated } from './builtin-agent-reading.js'
 import type { AgentReading } from './diagnostics-facts.js'
@@ -36,6 +36,8 @@ export interface AgentAsksReading {
   readonly read?: AgentAskOutcomes & { readonly malformed?: Readonly<Record<string, number>>, readonly went?: Readonly<Record<string, number>> }
   /** What each mode answered itself, with no question, by section; only a mode that did. */
   readonly byMode?: Readonly<Partial<Record<AgentMode, AgentModeOutcomes>>>
+  /** How many times the person changed an agent's mode, by where the change came from (`frame`: the picker in the panel's frame; `plan-card`: the press on the card that ends Plan mode). */
+  readonly modeChanges?: Readonly<Partial<Record<ModeOrigin, number>>>
 }
 
 /** The outcomes of one kind of question as counts by the name of a section and nothing else: a reader that put any other key or value in its place is dropped. */
@@ -78,6 +80,16 @@ function byModeStated (byMode: NonNullable<AgentAsksReading['byMode']>): NonNull
   return kept
 }
 
+/** The changes of mode by their two origins, each a count above zero: an origin a reader invented is dropped. */
+function modeChangesStated (changes: NonNullable<AgentAsksReading['modeChanges']>): NonNullable<AgentAsksReading['modeChanges']> {
+  const kept: Partial<Record<ModeOrigin, number>> = {}
+  for (const origin of MODE_ORIGINS) {
+    const count = changes[origin]
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) kept[origin] = count
+  }
+  return kept
+}
+
 const AGENT_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
 /** The most agents a report states a mode for. */
@@ -99,6 +111,6 @@ export function agentSummary (reading: AgentReading): AgentReading {
     ...(modelCalls === undefined ? {} : { modelCalls: modelCallsStated(modelCalls) }),
     ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
     ...(modes === undefined ? {} : { modes: modesStated(modes) }),
-    ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }), ...(asks.byMode === undefined ? {} : { byMode: byModeStated(asks.byMode) }) } })
+    ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }), ...(asks.byMode === undefined ? {} : { byMode: byModeStated(asks.byMode) }), ...(asks.modeChanges === undefined ? {} : { modeChanges: modeChangesStated(asks.modeChanges) }) } })
   }
 }

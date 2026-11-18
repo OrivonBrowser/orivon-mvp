@@ -5,9 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
+import { createAgentCounts } from '../counts.js'
+import type { AgentGate } from '../gate.js'
 import { createAgentModeStore } from '../mode-store.js'
 import type { ModeChange } from '../mode-store.js'
-import { acceptAuto, agentModes, autoAccepted, modeOf, onModeChange, seatAgentModes, setMode } from '../seat.js'
+import { acceptAuto, agentModes, autoAccepted, modeOf, onModeChange, seatAgentFloors, seatAgentModes, setMode } from '../seat.js'
 
 const AGENT = integrationPrincipal('https://agent.example', 'helper') ?? ''
 const folders: string[] = []
@@ -19,6 +21,7 @@ const store = () => {
 
 afterEach(() => {
   seatAgentModes(undefined)
+  seatAgentFloors(undefined)
   for (const folder of folders.splice(0)) rmSync(folder, { recursive: true, force: true })
 })
 
@@ -89,5 +92,29 @@ describe('the notice of a change', () => {
     onModeChange((change) => heard.push(change))
     expect(setMode(AGENT, 'plan').ok).toBe(true)
     expect(heard).toHaveLength(1)
+  })
+})
+
+describe('the count of a change by where it came from', () => {
+  it('counts each change made from an origin once, and nothing for a call that names none, changes nothing or is refused', () => {
+    const counts = createAgentCounts()
+    seatAgentFloors({ gate: {} as AgentGate, counts })
+    seatAgentModes(store())
+    expect(counts.reading().modeChanges).toEqual({})
+    setMode(AGENT, 'plan', 'frame')
+    setMode(AGENT, 'plan', 'frame')
+    setMode(AGENT, 'edits', 'plan-card')
+    setMode(AGENT, 'manual', 'frame')
+    setMode(AGENT, 'auto')
+    setMode(AGENT, 'bypass', 'frame')
+    setMode('https://site.example', 'auto', 'plan-card')
+    expect(counts.reading().modeChanges).toEqual({ frame: 2, 'plan-card': 1 })
+    expect(modeOf(AGENT)).toBe('auto')
+  })
+
+  it('counts nothing, and changes nothing, while no counts are seated', () => {
+    seatAgentModes(store())
+    expect(setMode(AGENT, 'plan', 'frame')).toEqual({ ok: true, mode: 'plan' })
+    expect(modeOf(AGENT)).toBe('plan')
   })
 })

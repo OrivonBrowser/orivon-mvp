@@ -5,7 +5,7 @@ import type { Principal } from '../../broker/policy/principal.js'
 import type { AgentCounts } from './counts.js'
 import type { AgentAsks, AgentGate } from './gate.js'
 import { DEFAULT_AGENT_MODE } from './modes.js'
-import type { AgentMode } from './modes.js'
+import type { AgentMode, ModeOrigin } from './modes.js'
 import type { ModeChange, ModeResult, AgentModeStore } from './mode-store.js'
 import type { AgentReads } from './reads.js'
 
@@ -59,8 +59,16 @@ export const agentModes = (): AgentModeStore | undefined => modes
 /** The mode the person put the agent `principal` in; Manual for an agent with none, and while no store is seated. */
 export const modeOf = (principal: Principal): AgentMode => modes?.modeOf(principal) ?? DEFAULT_AGENT_MODE
 
-/** Puts the AI agent `principal` in `mode`. Only main code calls it, for the person's own choice: a page and an agent have no way to. */
-export const setMode = (principal: Principal, mode: unknown): ModeResult => modes?.setMode(principal, mode) ?? { ok: false, reason: 'unknown-agent' }
+/**
+ * Puts the AI agent `principal` in `mode`. Only main code calls it, for the person's own choice: a page and an agent have no way to. A change made from
+ * `origin` is counted for the report; a call that names none (a test seam) is not a choice of the person's and counts nothing.
+ */
+export function setMode (principal: Principal, mode: unknown, origin?: ModeOrigin): ModeResult {
+  const before = modeOf(principal)
+  const result: ModeResult = modes?.setMode(principal, mode) ?? { ok: false, reason: 'unknown-agent' }
+  if (origin !== undefined && result.ok && result.mode !== before) floors?.counts.modeChanged(origin)
+  return result
+}
 
 /** Whether the person accepted Auto's first question for `principal`. */
 export const autoAccepted = (principal: Principal): boolean => modes?.autoAccepted(principal) ?? false

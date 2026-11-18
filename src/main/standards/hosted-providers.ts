@@ -101,7 +101,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     decode: (decoder, payload) => decodeFacts(decoder, payload),
     counts,
     // The person's choice, read at each call from the store the agent panel seats: until it is seated every agent is in Manual.
-    modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode).ok }
+    modes: { modeOf, switchTo: (principal, mode) => setMode(principal, mode, 'plan-card').ok }
   })
   seatAgentFloors({ gate, counts })
   const hub = createChannelHub({

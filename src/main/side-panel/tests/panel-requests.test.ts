@@ -22,6 +22,35 @@ describe('asRequest', () => {
     for (const bad of [undefined, null, 'close', 5, [], {}, { type: 'navigate', url: 'https://x.example/' }, { type: 'setGuest', view: 'a' }]) expect(asRequest(bad)).toBeUndefined()
   })
 
+  describe('a mode picked in a guest\'s frame', () => {
+    const FOUR = ['manual', 'edits', 'plan', 'auto']
+
+    it('is a request only for a mode the guest now shown offers', () => {
+      for (const mode of FOUR) expect(asRequest({ type: 'guest', action: 'mode', mode }, FOUR)).toEqual({ type: 'guest', action: 'mode', mode })
+      expect(asRequest({ type: 'guest', action: 'mode', mode: 'auto' }, ['manual'])).toBeUndefined()
+    })
+
+    it('is none when no guest offers modes, whatever the page writes', () => {
+      expect(asRequest({ type: 'guest', action: 'mode', mode: 'auto' })).toBeUndefined()
+      expect(asRequest({ type: 'guest', action: 'mode', mode: 'manual' }, [])).toBeUndefined()
+    })
+
+    it('refuses anything that is not exactly one of the offered names', () => {
+      for (const mode of ['bypass', 'Auto', ' auto', 'auto ', 'auto\n', '', 'manual,auto', '__proto__', 'constructor', 4, null, undefined, ['auto'], { toString: () => 'auto' }]) {
+        expect(asRequest({ type: 'guest', action: 'mode', mode }, FOUR)).toBeUndefined()
+      }
+      expect(asRequest({ type: 'guest', action: 'mode' }, FOUR)).toBeUndefined()
+    })
+
+    it('keeps no other field of what the page sent', () => {
+      expect(asRequest({ type: 'guest', action: 'mode', mode: 'plan', principal: 'x', confirmed: true }, FOUR)).toEqual({ type: 'guest', action: 'mode', mode: 'plan' })
+    })
+
+    it('leaves the three other guest actions as they were, and gives them no mode', () => {
+      expect(asRequest({ type: 'guest', action: 'stop', mode: 'auto' }, FOUR)).toEqual({ type: 'guest', action: 'stop' })
+    })
+  })
+
   it('refuses a field of the wrong type, and drops fields it does not list', () => {
     expect(asRequest({ type: 'rows', view: 'bookmarks', query: 1, open: [] })).toBeUndefined()
     expect(asRequest({ type: 'rows', view: 'bookmarks', query: '', open: 'bar' })).toBeUndefined()

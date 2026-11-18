@@ -65,5 +65,13 @@ export function planCardShown (mode: AgentMode, verdicts: readonly CallVerdict[]
 /** Whether a read of an address or a reference the model composed asks the person: in every mode but Auto. */
 export const composedReadAsks = (mode: AgentMode): boolean => mode !== 'auto'
 
+/** The mode shown as the loosest, which the picker marks and whose first choice for an agent is asked about. */
+export const LOOSEST_AGENT_MODE: AgentMode = 'auto'
+
+/** Where a change of an agent's mode came from, for the report: the person's choice in the panel's frame, or the press on the card that ends Plan mode. */
+export const MODE_ORIGINS = ['frame', 'plan-card'] as const
+
+export type ModeOrigin = typeof MODE_ORIGINS[number]
+
 /** What a press on a Plan card's Go ahead moves the agent to. */
 export type PlanExit = Extract<AgentMode, 'manual' | 'edits'>
