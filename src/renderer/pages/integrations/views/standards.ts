@@ -56,8 +56,8 @@ function groupCard (summary: GroupSummary, selected: boolean, show: () => void, 
   const bar = h('span', { className: 'std-gbar' }, fill)
   bar.setAttribute('aria-hidden', 'true')
   const nothingToDo = summary.turnable.length === 0
-  const all = h('button', { className: 'std-ga', type: 'button', textContent: WORDS.turnAll, onclick: () => { if (!nothingToDo) turnAll() } })
-  all.setAttribute('aria-disabled', String(nothingToDo))
+  // The button that is about to turn disabled gives the keyboard to the group's name first: a disabled control cannot hold it, and the redraw gives it back to the one it was on.
+  const all = h('button', { className: 'std-ga', type: 'button', disabled: nothingToDo, textContent: WORDS.turnAll, onclick: () => { if (!nothingToDo) { name.focus({ preventScroll: true }); turnAll() } } })
   all.setAttribute('aria-label', `${WORDS.turnAll} in ${summary.name}`)
   all.dataset['focus'] = focusKey(`all:${summary.name}`)
   return h('div', { className: selected ? 'std-gc sel' : 'std-gc' }, name, bar, all)

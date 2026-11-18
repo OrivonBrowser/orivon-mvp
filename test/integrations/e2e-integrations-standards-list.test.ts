@@ -41,12 +41,12 @@ it('lists every code the browser defines in its group, and turns each on or off 
     expect(await page.locator('.std-hn').textContent()).toBe('Off: ETH_PRICE_0_1. Everything else can be asked for.')
     expect(await pathWords(page)).toBe('Path of a request: A site asks for ETH_PRICE_0_1, it is off, so the request is refused.')
     expect(await card(page, 'Money').locator('.std-gb small').textContent()).toBe('3 of 4 on')
-    expect(await card(page, 'Money').locator('.std-ga').getAttribute('aria-disabled')).toBe('false')
-    expect(await card(page, 'Networks').locator('.std-ga').getAttribute('aria-disabled')).toBe('true')
+    expect(await card(page, 'Money').locator('.std-ga').isDisabled()).toBe(false)
+    expect(await card(page, 'Networks').locator('.std-ga').isDisabled()).toBe(true)
 
     await card(page, 'Money').locator('.std-ga').click()
     expect(await waitFor(async () => (await decided(page)) === `${String(OFFICIAL)} of ${String(OFFICIAL)} on`)).toBe(true)
-    expect(await card(page, 'Money').locator('.std-ga').getAttribute('aria-disabled')).toBe('true')
+    expect(await card(page, 'Money').locator('.std-ga').isDisabled()).toBe(true)
     expect(await page.locator('.std-hn').textContent()).toBe('Every standard is on, so every code can be asked for.')
   } finally {
     await closeElectron(app)

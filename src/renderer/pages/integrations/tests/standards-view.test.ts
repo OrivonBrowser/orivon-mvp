@@ -89,6 +89,8 @@ const cardOf = (root: FakeNode, name: string): FakeNode | undefined => all(root,
 const filterOf = (root: FakeNode): FakeNode => all(root, 'std-input')[0] as FakeNode
 const strip = (root: FakeNode): string => all(root, 'path-strip')[0]?.attrs.get('aria-label') ?? ''
 
+const disabled = (button: FakeNode): boolean => (button as FakeNode & { disabled?: boolean }).disabled === true
+
 describe('the Standards list', () => {
   it('draws a row for each code in the order of its groups, the code first as a link to the standard\'s own page', () => {
     const { root } = draw()
@@ -200,7 +202,7 @@ describe('the group cards', () => {
     const rows = [row('NAMES_0_1', { state: 'off' }), row('NAMES_0_2', { state: 'off' }), row('NAMES_0_3')]
     const { root, asked, announced, refreshed, said } = draw(rows)
     const button = all(cardOf(root, 'Names') as FakeNode, 'std-ga')[0] as FakeNode
-    expect(button.attrs.get('aria-disabled')).toBe('false')
+    expect(disabled(button)).toBe(false)
     press(button)
     await vi.waitFor(() => { expect(announced).toEqual(['Every standard in Names is on']) })
     expect(asked).toEqual([
@@ -214,10 +216,10 @@ describe('the group cards', () => {
   it('is disabled for a group that has all of its codes on, and sends nothing when pressed', () => {
     const { root, asked } = draw([row('NAMES_0_1'), row('BTC_0_1', { state: 'off' })])
     const names = all(cardOf(root, 'Names') as FakeNode, 'std-ga')[0] as FakeNode
-    expect(names.attrs.get('aria-disabled')).toBe('true')
+    expect(disabled(names)).toBe(true)
     press(names)
     expect(asked).toEqual([])
-    expect(all(cardOf(root, 'Networks') as FakeNode, 'std-ga')[0]?.attrs.get('aria-disabled')).toBe('false')
+    expect(disabled(all(cardOf(root, 'Networks') as FakeNode, 'std-ga')[0] as FakeNode)).toBe(false)
   })
 
   it('stops at a refusal, says why, and still reads the registry', async () => {

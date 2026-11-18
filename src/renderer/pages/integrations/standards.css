@@ -29,8 +29,8 @@
   .std-gbar i { display: block; height: 100%; background: var(--wok); }
   .std-ga { align-self: flex-start; padding: 3px 10px; border: 1px solid var(--pwo-line); border-radius: 7px; background: var(--pwo-well); color: var(--pwo-text); font: inherit; font-size: 12px; font-weight: 500; cursor: pointer; }
   .std-ga:hover { border-color: var(--pwo-acc); background: var(--pwo-hover); }
-  .std-ga[aria-disabled='true'] { color: var(--pwo-dim); cursor: default; }
-  .std-ga[aria-disabled='true']:hover { border-color: var(--pwo-line); background: var(--pwo-well); }
+  .std-ga:disabled { border-style: dashed; background: transparent; color: var(--pwo-dim); cursor: default; }
+  .std-ga:disabled:hover { border-color: var(--pwo-line); background: transparent; }
 
   /* The filter, how many rows it leaves, and how the table is sorted. */
   .std-tool { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 0 0 12px; }
