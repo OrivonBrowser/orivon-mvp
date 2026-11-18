@@ -229,6 +229,18 @@ describe('use', () => {
     expect(error).toMatchObject({ name: 'OrivonError', code: 'denied' })
   })
 
+  it('keeps the budget reason on the error a refused call rejects with, and gives any other refusal none', async () => {
+    const bridge = fakeBridge()
+    const { api } = stand(bridge)
+    const handle = await api.use(CODE)
+    bridge.callCode = async () => await Promise.reject({ name: 'OrivonError', message: 'spent', code: 'limit', platformCode: 'budget' })
+    await expect(handle.getBalance('0xabc')).rejects.toMatchObject({ name: 'OrivonError', code: 'limit', platformCode: 'budget' })
+    bridge.callCode = async () => await Promise.reject({ name: 'OrivonError', message: 'busy', code: 'limit' })
+    const held = await handle.getBalance('0xabc').catch((caught: unknown) => caught)
+    expect(held).toMatchObject({ code: 'limit' })
+    expect(held).not.toHaveProperty('platformCode')
+  })
+
   it('rejects a handle call the browser refused with a real Error carrying the code', async () => {
     const bridge = fakeBridge()
     const { api } = stand(bridge)

@@ -159,6 +159,15 @@ describe('buildDiagnostics', () => {
     expect(none.browser.aiAgent.builtIn?.tasks).toBeNull()
   })
 
+  it('states the failed tasks by how each ended, the budget apart from every other limit, only for the endings a task can have and only when it happened', () => {
+    const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 4, running: 0, steps: 14, tokens: 5200 }
+    const failures = { budget: 1, limit: 2, timeout: 1, denied: 0, 'https://evil.example/?d=secret': 9, unavailable: -1 }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, failures }, workspace: null, builds: null, codes: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
+    expect(report.browser.aiAgent.builtIn?.tasks).toEqual({ ...counts, failures: { budget: 1, limit: 2, timeout: 1 } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+  })
+
   it('states the workspace of the built-in agent and how its saves as a folder ended as counts, and never a path or a word of a file', () => {
     const call = (ok: number, error: number): { ok: number, error: number, path: string } => ({ ok, error, path: 'index.html' })
     const workspace = { files: 4, bytes: 5120, checkpoints: 3, restores: 1, calls: { list_files: call(2, 0), read_file: call(5, 1), write_file: call(6, 2), edit_file: call(3, 4), search_files: call(7, 8) }, lastFile: 'index.html' }

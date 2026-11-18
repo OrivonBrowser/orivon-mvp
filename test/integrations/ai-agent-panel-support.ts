@@ -138,8 +138,8 @@ export interface AgentReport {
     readonly bundleHash: string | null
     readonly conversations: number | null
     readonly storageBytes: number | null
-    /** The tasks it keeps by how they ended, with their steps and tokens. */
-    readonly tasks: { readonly done: number, readonly stopped: number, readonly paused: number, readonly stepLimit: number, readonly tokenLimit: number, readonly failed: number, readonly running: number, readonly steps: number, readonly tokens: number } | null
+    /** The tasks it keeps by how they ended, with their steps and tokens, and the failed ones by how the call to the model ended each (`budget` apart from every other `limit`). */
+    readonly tasks: { readonly done: number, readonly stopped: number, readonly paused: number, readonly stepLimit: number, readonly tokenLimit: number, readonly failed: number, readonly running: number, readonly steps: number, readonly tokens: number, readonly failures?: Readonly<Record<string, number>> } | null
     /** What its workspace holds and how its tools were called, as counts. */
     readonly workspace: {
       readonly files: number

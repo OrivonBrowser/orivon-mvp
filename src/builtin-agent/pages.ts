@@ -126,7 +126,8 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 .task[data-state="step-limit"], .task[data-state="token-limit"], .task[data-state="failed"] { border-left-color: var(--limit); }
 .task-heading { display: block; font-weight: 600; }
 .task-tokens, .task-wait, .task-kept, .step-label, .call-summary { color: var(--muted); font-size: 12px; }
-.task-kept { display: block; }
+.task-kept, .task-failure { display: block; }
+.task-failure { overflow-wrap: anywhere; }
 .task-steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .step-label { display: block; }
 .step-text, .call-summary { white-space: pre-wrap; overflow-wrap: anywhere; display: block; }

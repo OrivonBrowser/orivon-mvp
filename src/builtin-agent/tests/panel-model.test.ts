@@ -119,6 +119,37 @@ describe('what the built-in agent panel shows of a task', () => {
     expect(worthShowing(taskOf('stopped', [plain], { interrupted: true }))).toBe(true)
   })
 
+  it('draws a card for a task that failed, whatever its steps, to say why', () => {
+    expect(worthShowing(taskOf('failed', []))).toBe(true)
+    expect(worthShowing(taskOf('failed', [plain], { error: 'timeout' }))).toBe(true)
+  })
+
+  describe('the words of a failed task, read from the stored task', () => {
+    const failure = (more: Partial<StoredTask>, steps: readonly StoredStep[] = []): string | null => {
+      const state = run([host({ type: 'conversation', conversation: withTask(taskOf('failed', steps, more)), streaming: '' })])
+      const card = shownItems(state).find((item) => item.kind === 'task')
+      return card?.kind === 'task' ? card.task.failure : 'no card'
+    }
+
+    it('say the budget is used up for the budget only, and that calls were held back for every other limit', () => {
+      expect(failure({ error: 'budget' })).toBe('The budget your AI model may spend for the agent is used up.')
+      expect(failure({ error: 'limit' })).toContain('held back')
+      expect(failure({ error: 'limit' })).not.toContain('budget')
+    })
+
+    it('say what ended a task that had already taken steps, and keep to the stored task, so they are there when the panel is opened again', () => {
+      expect(failure({ error: 'timeout' }, [plain, call('read_page')])).toBe('Your AI model took too long to answer.')
+      expect(failure({})).toBe('Your AI model did not answer.')
+    })
+
+    it('are no part of any other task\'s card', () => {
+      for (const state of ['running', 'paused', 'done', 'stopped', 'step-limit', 'token-limit'] as const) {
+        const shown = run([host({ type: 'conversation', conversation: withTask(taskOf(state, [plain, call('read_page')], { error: 'budget' })), streaming: '' })])
+        expect(shownItems(shown).flatMap((item) => item.kind === 'task' ? [item.task.failure] : []), state).toEqual([null])
+      }
+    })
+  })
+
   it('heads each task with how it stands or ended and how far it got', () => {
     const steps = [plain, call('read_page')]
     expect(taskHeading(taskOf('running', steps))).toBe('Working: 2 steps so far')

@@ -3,7 +3,7 @@ import type { AssistantMessage, AssistantMessageEvent, Message, TranscriptContex
 import { INSTRUCTIONS } from '../answer.js'
 import { MAX_ANSWER_CHARS, MAX_OUTPUT_TOKENS, MAX_STEP_THINKING_CHARS } from '../bounds.js'
 import { MAX_CALLS_PER_STEP } from '../budget.js'
-import { AGENT_MODEL, respondStreamFn } from '../model-stream.js'
+import { AGENT_MODEL, codeOf, respondStreamFn } from '../model-stream.js'
 import { openModel, settled } from './fake-model.js'
 
 const transcript = (): TranscriptContext => ({ messages: [{ role: 'system', content: INSTRUCTIONS, timestamp: 0 }, { role: 'user', content: 'go', timestamp: 1 }] satisfies Message[] }) as unknown as TranscriptContext
@@ -281,6 +281,19 @@ describe('a step of the loop, answered by one request of the model code', () => 
     expect(await final).toMatchObject({ stopReason: 'error', errorMessage: 'timeout', content: [{ type: 'text', text: 'Half' }] })
   })
 
+  it('ends as an error that says the budget was spent only for the limit whose platformCode is the budget\'s', async () => {
+    const ended = async (error: Error): Promise<AssistantMessage> => {
+      const model = openModel()
+      const { final } = begin(model)
+      await settled()
+      model.fail(error)
+      return await final
+    }
+    expect(await ended(Object.assign(new Error('x'), { code: 'limit', platformCode: 'budget' }))).toMatchObject({ stopReason: 'error', errorMessage: 'budget' })
+    expect(await ended(Object.assign(new Error('x'), { code: 'limit' }))).toMatchObject({ stopReason: 'error', errorMessage: 'limit' })
+    expect(await ended(Object.assign(new Error('x'), { code: 'limit', platformCode: 'ENOSPC' }))).toMatchObject({ errorMessage: 'limit' })
+  })
+
   it('ends as aborted when the provider says it cancelled the call', async () => {
     const model = openModel()
     const { final } = begin(model)
@@ -296,5 +309,21 @@ describe('a step of the loop, answered by one request of the model code', () => 
     for await (const event of events) seen.push(event.type)
     expect(seen).toEqual(['error'])
     expect(await events.result()).toMatchObject({ stopReason: 'error', errorMessage: 'denied' })
+  })
+})
+
+describe('how the error that ended a call is kept', () => {
+  it('keeps the browser\'s code, and `budget` for the limit that is the spent budget alone', () => {
+    expect(codeOf({ code: 'limit', platformCode: 'budget' })).toBe('budget')
+    expect(codeOf({ code: 'limit' })).toBe('limit')
+    expect(codeOf({ code: 'limit', platformCode: 'something else' })).toBe('limit')
+    expect(codeOf({ code: 'timeout', platformCode: 'budget' })).toBe('timeout')
+    expect(codeOf({ code: 'denied' })).toBe('denied')
+  })
+
+  it('keeps nothing a provider or a person could have written in its place', () => {
+    for (const value of [null, undefined, 'limit', 7, {}, { code: 7 }, { code: 'budget' }, { code: 'sk-live-secret' }, { code: 'LIMIT' }, { code: 'limit ', platformCode: 'budget' }]) expect(codeOf(value), JSON.stringify(value)).toMatch(/^(unavailable|limit)$/)
+    expect(codeOf({ code: 'sk-live-secret' })).toBe('unavailable')
+    expect(codeOf({ code: 'budget' })).toBe('unavailable')
   })
 })

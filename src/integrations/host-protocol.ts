@@ -2,7 +2,7 @@
 // Plain structured clones only: no function, no port, no object that is not data. Who is speaking is the port a message
 // arrived on, so no message names a caller, an origin or a declaration; the browser does not tell the integration whom a
 // call serves either (IntegrationCallContext).
-import { AGENT_PLAN_LIMITS, USE_LIMITS } from '../contracts/index.js'
+import { AGENT_PLAN_LIMITS, BUDGET_REASON, USE_LIMITS } from '../contracts/index.js'
 import type { OrivonErrorCode } from '../contracts/index.js'
 import { isGroupId, parseStandardCode } from '../broker/policy/standard-code.js'
 import { isUsableName } from '../standards/type-spec.js'
@@ -31,9 +31,10 @@ export type ToIntegration =
   | { readonly type: 'pull', readonly id: number }
   /** The answer to the integration's own `pull` of the stream it opened with the `call-code` `id`. */
   | { readonly type: 'step', readonly id: number, readonly ok: true, readonly done: boolean, readonly value: unknown }
-  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
+  | { readonly type: 'step', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON }
   | { readonly type: 'answer', readonly id: number, readonly ok: true, readonly value: unknown }
-  | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode }
+  /** `platformCode` is `BUDGET_REASON` when the failure is a `limit` that is a spent daily budget, the one `platformCode` a document may rely on, and is absent otherwise. */
+  | { readonly type: 'answer', readonly id: number, readonly ok: false, readonly code: OrivonErrorCode, readonly platformCode?: typeof BUDGET_REASON }
   | { readonly type: 'tunnel-open', readonly id: number, readonly host: string, readonly port: number, readonly isolation: string }
 
 /**
@@ -80,6 +81,13 @@ const CODES: Readonly<Record<OrivonErrorCode, true>> = {
   denied: true, revoked: true, unreachable: true, timeout: true, reset: true, closed: true,
   limit: true, invalid: true, notFound: true, exists: true, internal: true, unavailable: true
 }
+
+/**
+ * The `platformCode` a failure carries to a document: `BUDGET_REASON` for a `limit` whose engine detail is that one, since it is the one value of
+ * `platformCode` a page may rely on (contracts/errors.ts). Every other is the engine's own detail and stays with the browser.
+ */
+export const budgetReasonOf = (code: OrivonErrorCode, platformCode: unknown): { readonly platformCode?: typeof BUDGET_REASON } =>
+  code === 'limit' && platformCode === BUDGET_REASON ? { platformCode: BUDGET_REASON } : {}
 
 /** The error code to carry for whatever a function threw: its own when it is one of the spellings, `unavailable` for anything else. */
 export function replyCodeOf (candidate: unknown): OrivonErrorCode {
@@ -208,6 +216,13 @@ export function parseFromIntegration (data: unknown): Parsed<FromIntegration> {
   }
 }
 
+/** A failure the browser tells the document: its code, and `BUDGET_REASON` with a `limit` only; any other `platformCode`, or one with another code, is refused. */
+function failureOf (type: 'step' | 'answer', id: number, data: Record<string, unknown>): Parsed<Extract<ToIntegration, { ok: false }>> {
+  const code = replyCodeOf(data.code)
+  if (!Object.hasOwn(data, 'platformCode')) return { ok: true, message: { type, id, ok: false, code } }
+  return code === 'limit' && data.platformCode === BUDGET_REASON ? { ok: true, message: { type, id, ok: false, code, platformCode: BUDGET_REASON } } : refuse(id, 'a failure carries a platformCode only for a limit, and only the budget reason')
+}
+
 /** A message from the browser, as the host document reads it. */
 export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
   if (!isRecord(data)) return refuse(undefined, 'not a message')
@@ -228,18 +243,18 @@ export function parseToIntegration (data: unknown): Parsed<ToIntegration> {
       return extra === undefined ? { ok: true, message: { type, id } } : refuse(id, extra)
     }
     case 'step': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'done', 'value', 'code', 'platformCode'])
       if (extra !== undefined) return refuse(id, extra)
-      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
+      if (data.ok === true) return typeof data.done === 'boolean' && !Object.hasOwn(data, 'code') && !Object.hasOwn(data, 'platformCode') ? { ok: true, message: { type, id, ok: true, done: data.done, value: data.value } } : refuse(id, 'a step says whether the stream is done, and carries no code')
       if (data.ok !== false || Object.hasOwn(data, 'value') || Object.hasOwn(data, 'done')) return refuse(id, 'ok is true or false, and a failure carries a code only')
-      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+      return failureOf(type, id, data)
     }
     case 'answer': {
-      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code'])
+      const extra = keysOnly(data, ['type', 'id', 'ok', 'value', 'code', 'platformCode'])
       if (extra !== undefined) return refuse(id, extra)
-      if (data.ok === true) return Object.hasOwn(data, 'code') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
+      if (data.ok === true) return Object.hasOwn(data, 'code') || Object.hasOwn(data, 'platformCode') ? refuse(id, 'an answer carries no code') : { ok: true, message: { type, id, ok: true, value: data.value } }
       if (data.ok !== false || Object.hasOwn(data, 'value')) return refuse(id, 'ok is true or false, and a failure carries a code only')
-      return { ok: true, message: { type, id, ok: false, code: replyCodeOf(data.code) } }
+      return failureOf(type, id, data)
     }
     case 'tunnel-open': {
       const extra = keysOnly(data, ['type', 'id', 'host', 'port', 'isolation'])
