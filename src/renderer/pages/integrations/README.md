@@ -22,7 +22,7 @@ Health view (`health.ts`) and the Loading view (`loading.ts`). The Extensions ty
 **What it depends on.** [`../shared/`](../shared/) (the DOM helpers, the vertical drag engine, the row menu, the letter
 tile and `service-icon.ts`, which draws the bundled mark a built-in row names, the `data:` icon main vetted for an installed row (`iconUrl`, set from the list's `icons` by `withIcons` in `model.ts`) or the tile, the load order table and the kit styles) the list of integration types in [`../../../contracts/integrations.ts`](../../../contracts/integrations.ts), and the rule and payment-type types of [`src/payments/`](../../../payments/) (`rules.ts`, `types.ts`), types only, and `package-name.ts` of [`../../../integrations/`](../../../integrations/), the pure rule for a package's name, which `router.ts` reads.
 The row and group types in `types.ts` are a copy of the ones in main's `page-rows.ts`, because a page imports types, never
-values, from main; a change to one is made in both. The one exception is the mark a row carries (`IntegrationMark`): it is a pure type of [`../../../trust/integration-mark.ts`](../../../trust/integration-mark.ts), imported as a type, and `../shared/integration-mark-view.ts` reads it again before it draws a chip between a row's name and its health dot, in a Loading row before its mode, after the name on the card of an extension, or beside the entry's name in its header.
+values, from main; a change to one is made in both. The one exception is the mark a row carries (`IntegrationMark`): it is a pure type of [`../../../trust/integration-mark.ts`](../../../trust/integration-mark.ts), imported as a type, and `../shared/integration-mark-view.ts` reads it again before it draws a chip between a row's name and its health dot, in a Loading step on the line of its name, after the name on the card of an extension, or beside the entry's name in its header.
 
 **What it must never import.** `electron`, `node:*`, or a value from [`../../../main/`](../../../main/).
 
@@ -158,17 +158,14 @@ integration Orivon turned off. A built-in has no way back and no Remove. A row O
 (`Could not start in the background`), not as a setup the person owes. The press sends the row's id, and main decides from the health it reads
 whether anything opens, so a row that has recovered opens nothing. The amber dot (on the index's Health row and on Settings' line for the section) is lit exactly when Health has a card or a site that records this version of Orivon cannot read are kept for (`Snapshot.kept`, from main's list): each of those has a card of its own above the others, with the words main wrote and a button that sets the records aside after two presses (`setAsideKept`), which main answers with the copy of grants.json it made first; the page keeps that answer's line until the person leaves the view, as the card goes with the records. The first press adds main's `confirm` sentence under the card, and the line after the second says what could not be finished (`setAsideWords`). The copies stay listed under the cards (`Snapshot.copies`, `copyWords`). A private window lists the card and offers no button.
 
-**Loading is the load order table, drawn as it is in the shared kit.** The table is the registry's data-gathering rows: it reads
-them from the page's snapshot (`registryTable`) and sends each change, a mode (`setState`), a place (`moveInList`) or a whole
-arrangement (`arrangeLoading`), to the integrations domain, which is where the order is kept. `LoadingSettings` follows the two
-settings its notes depend on (the Swarm node's switch and the lookup service's) and writes none, because they are also changed
-from Settings and from the toolbar's Available networks. A redraw that arrives while a row is dragged waits for the drop, as it
-does in a type's list. A record type no row gathers keeps a place in the list, which main sends as a gap beside the rows
-(`Snapshot.gaps`, put with the rows by `loadSources`), and the table draws it where it stands as a 'No source yet' row. The row is
-not a source, so it has a grip and no mode, and it moves like any other: the place a drop names counts the rows as drawn, and
-`listIndexFor` turns it into the registry's own count, which also holds the places of types a source gathers now and the table
-does not draw. Its 'Find one' sends `findSource` when this build has the sheet (`canFindSource`), and a source for the type that is
-installed takes the row's place.
+**Loading is the ladder of loaders.** Under the type frame (`loadingHeadOf` counts the loaders) it says 'First that answers', draws the PATH strip
+of a name opened (`loadingPath`) and the ladder (`../shared/load-order-view.ts`; steps in `load-order-rows.ts`, words and counts in `load-order-model.ts`, look in
+`loading.css`). The ladder is the registry's data-gathering rows, read from the page's snapshot (`registryTable`); each change, a mode (`setState`), a place
+(`moveInList`) or a whole arrangement (`arrangeLoading`), goes to the integrations domain, which keeps the order. A loader is on or off by its switch and asks
+first by a toggle; the HTTP row's switch waits for a second press. The owner's default loads nothing, so the count, the path and 'Answers first' leave it out.
+`LoadingSettings` follows the two settings the notes depend on and writes none: Settings and the toolbar's Available networks change them too. A redraw waits for a drop. A record type no row gathers keeps a place, which main sends as a gap (`Snapshot.gaps`, with the rows in `loadSources`):
+a 'No source yet' step with arrows and no switch, which moves like any other; a drop counts the steps as drawn and `listIndexFor` turns it into the
+registry's count. 'Find one' sends `findSource` when `canFindSource`.
 
 **The Payments list draws an unordered group as an ordered one.** The registry keeps the payment type's rows as an additive group, because a payment uses every
 facilitator that is on; the person's order only ranks the routes they offer. The list therefore draws the group with a grip, a place number and Alt+Up /

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { indexGroups, rowFor, typeFacts } from '../index-model.js'
+import { indexGroups, loadingHeadOf, rowFor, typeFacts } from '../index-model.js'
 import { INDEX } from '../registry.js'
 import { restFor } from '../router.js'
 import type { Place } from '../router.js'
@@ -110,5 +110,24 @@ describe('typeFacts', () => {
     const one = items.find((item) => item.place.view === 'type') as IndexItem
     const twin: IndexItem = { ...one, id: 'twin', label: 'Twin' }
     expect(typeFacts([one, 'separator', twin]).get((one.place as { type: IntegrationType }).type)?.label).toBe(one.label)
+  })
+})
+
+describe('loadingHeadOf', () => {
+  const source = (id: string, key: string, order: number): IntegrationRow => ({ ...row(id, 'data-gathering'), key, order })
+  const loading: Snapshot = {
+    rows: [source('builtin:load-owner', 'contenthash', 0), source('builtin:load-ipfs-node', 'ipfs', 1), source('builtin:load-swarm-node', 'bzz', 2)],
+    groups: [],
+    gaps: [{ id: 'gap:arw', key: 'arw', order: 3 }]
+  }
+
+  it('counts the loaders: not the owner\'s default, nor the place of a record type no source gathers', () => {
+    expect(loadingHeadOf(INDEX, loading)).toMatchObject({ label: 'Loading', count: 2 })
+  })
+
+  it('has the glyph of the index line and no line under the title', () => {
+    const head = loadingHeadOf(INDEX, EMPTY)
+    expect(head.glyph).toBe(items.find((item) => item.id === 'loading')?.icon)
+    expect(head).toMatchObject({ blurb: '', count: 0 })
   })
 })

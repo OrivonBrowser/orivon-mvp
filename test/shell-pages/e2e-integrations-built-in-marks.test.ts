@@ -29,10 +29,10 @@ async function markedRows (page: Page): Promise<Tile[]> {
   return await tilesOf(page)
 }
 
-/** What a row of the load order draws ahead of its name: the image, once it has loaded, or nothing. */
+/** What a row of the load order draws in the tile before its name: the image, once it has loaded, or nothing. */
 async function loadOrderMarks (page: Page): Promise<Array<{ readonly name: string, readonly loaded: boolean }>> {
   return await page.locator('.lo-row, .lo-empty').evaluateAll((rows) => rows.map((row) => {
-    const mark = row.querySelector('.lo-source > img.lo-mark')
+    const mark = row.querySelector('.lo-tile > img.lo-mark')
     return { name: row.querySelector('.lo-source-name')?.textContent?.trim() ?? '', loaded: mark instanceof HTMLImageElement && mark.complete && mark.naturalWidth > 0 }
   }))
 }

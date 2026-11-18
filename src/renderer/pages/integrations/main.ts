@@ -9,7 +9,7 @@ import { h, replaceChildren } from '../shared/dom.js'
 import { chevronLeftIcon } from '../shared/icons.js'
 import { redrawKeepingFocus } from '../shared/keep-focus.js'
 import { backFor, hasOwnTitle, isListPlace } from './back-link.js'
-import { rowFor, typeFacts, typeHeadOf } from './index-model.js'
+import { loadingHeadOf, rowFor, typeFacts, typeHeadOf } from './index-model.js'
 import { needsAttention, shownWithoutMarks } from './model.js'
 import { infoFor, INDEX, PAGE_VIEWS, viewFor } from './registry.js'
 import { RedrawGate } from './redraw-gate.js'
@@ -116,8 +116,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   }
 
   /** Where the person is, after the link back: "Integrations / Nodes". */
-  function crumbTail (info: TypeInfo): HTMLElement[] {
-    const here = h('span', { className: 'crumb-here', textContent: info.label })
+  function crumbTail (label: string): HTMLElement[] {
+    const here = h('span', { className: 'crumb-here', textContent: label })
     here.setAttribute('aria-current', 'page')
     const sep = h('span', { className: 'crumb-sep', textContent: '/' })
     sep.setAttribute('aria-hidden', 'true')
@@ -175,8 +175,9 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     rebuildRows = false
     host.attention(needsAttention(state.snapshot))
     const typeInfo = current.view === 'type' ? infoFor(current.type) : undefined
-    frame.show(typeInfo === undefined ? null : typeHeadOf(INDEX, typeInfo, state.snapshot))
-    replaceChildren(crumb, current.view === 'index' ? null : backLink(current), ...(typeInfo === undefined ? [] : crumbTail(typeInfo)))
+    const framed = current.view === 'loading' ? loadingHeadOf(INDEX, state.snapshot) : typeInfo === undefined ? null : typeHeadOf(INDEX, typeInfo, state.snapshot)
+    frame.show(framed)
+    replaceChildren(crumb, current.view === 'index' ? null : backLink(current), ...(framed === null ? [] : crumbTail(framed.label)))
     crumb.hidden = current.view === 'index'
     banner.hidden = !state.isPrivate
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'

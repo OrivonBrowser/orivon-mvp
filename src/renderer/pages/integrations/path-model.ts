@@ -2,6 +2,7 @@
 // each step in order (a step that is off is skipped), and the outcome ("answered by ..."). `views/path-strip.ts` draws any
 // `RequestPath`; a place that has a path of its own builds one with `orderedPath` or `exclusivePath` (or `RequestPath` by hand)
 // and adds a function and a test here. Pure over the rows the page holds.
+import type { LoadMode } from '../../../protocols/resolution/load-order.js'
 import { rowsOf, servedRowsOf } from './model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from './types.js'
 
@@ -68,7 +69,10 @@ export const ASK_EACH_TIME_NAME = 'Ask each time'
 const chipWords = (chip: { readonly pre?: string | undefined, readonly text: string, readonly post?: string | undefined }): string =>
   [chip.pre, chip.text, chip.post].filter((part) => part !== undefined).join(' ')
 
-const markOf = (row: IntegrationRow): PathMark => ({
+/** What a path reads of a step: any row of a list, or a loader of the load order, which the page maps to these. */
+export type PathRow = Pick<IntegrationRow, 'name' | 'state' | 'turnedOff' | 'icon' | 'iconUrl'>
+
+const markOf = (row: PathRow): PathMark => ({
   kind: 'row',
   name: row.name,
   ...(row.icon === undefined ? {} : { icon: row.icon }),
@@ -76,7 +80,7 @@ const markOf = (row: IntegrationRow): PathMark => ({
 })
 
 /** A row the request can reach: one that is on (or asks first). One that is off, idle in a group of one choice, or that Orivon turned off, is skipped. */
-export const isTried = (row: IntegrationRow): boolean => (row.state === 'on' || row.state === 'ask') && row.turnedOff === undefined
+export const isTried = (row: Pick<PathRow, 'state' | 'turnedOff'>): boolean => (row.state === 'on' || row.state === 'ask') && row.turnedOff === undefined
 
 function causeChip (cause: PathCause, lit: boolean): PathChip {
   return {
@@ -91,7 +95,7 @@ function causeChip (cause: PathCause, lit: boolean): PathChip {
   }
 }
 
-function stepChip (row: IntegrationRow, look: 'step' | 'first' | 'skipped', lit: boolean): PathChip {
+function stepChip (row: PathRow, look: 'step' | 'first' | 'skipped', lit: boolean): PathChip {
   const tag = look === 'skipped' ? 'skipped' : row.state === 'ask' ? 'asks first' : undefined
   const title = row.turnedOff !== undefined
     ? `${row.name} was turned off by Orivon`
@@ -99,8 +103,8 @@ function stepChip (row: IntegrationRow, look: 'step' | 'first' | 'skipped', lit:
   return { look, mark: markOf(row), text: row.name, ...(tag === undefined ? {} : { tag }), title, lit }
 }
 
-function answerChip (row: IntegrationRow): PathChip {
-  return { look: 'answer', mark: markOf(row), pre: 'answered by', text: row.name, title: `Answered by ${row.name}`, lit: false }
+function answerChip (row: PathRow, verb: string): PathChip {
+  return { look: 'answer', mark: markOf(row), pre: verb, text: row.name, title: `${verb[0]?.toUpperCase() ?? ''}${verb.slice(1)} ${row.name}`, lit: false }
 }
 
 /** The end of a path nothing answered. `text` says why when it is not just that nothing is on. */
@@ -114,9 +118,9 @@ function pathOf (chips: readonly PathChip[], cause: PathCause, outcome: string):
 
 /**
  * The path of a group tried in order: the cause, every row in the order given (one that is off skipped), and the first row that
- * is on as the one that answers. A group nothing in is on ends in no answer.
+ * is on as the one that answers, said as `verb` ("answered by"). A group nothing in is on ends in no answer.
  */
-export function orderedPath (cause: PathCause, rows: readonly IntegrationRow[]): RequestPath {
+export function orderedPath (cause: PathCause, rows: readonly PathRow[], verb = 'answered by'): RequestPath {
   const hit = rows.findIndex(isTried)
   const chips: PathChip[] = [causeChip(cause, true)]
   rows.forEach((row, at) => {
@@ -124,8 +128,8 @@ export function orderedPath (cause: PathCause, rows: readonly IntegrationRow[]):
     chips.push(stepChip(row, !isTried(row) ? 'skipped' : at === hit ? 'first' : 'step', lit))
   })
   const answered = rows[hit]
-  chips.push(answered === undefined ? missChip() : answerChip(answered))
-  return pathOf(chips, cause, answered === undefined ? NO_ANSWER_WORDS : `answered by ${answered.name}`)
+  chips.push(answered === undefined ? missChip() : answerChip(answered, verb))
+  return pathOf(chips, cause, answered === undefined ? NO_ANSWER_WORDS : `${verb} ${answered.name}`)
 }
 
 /** What a chosen row makes happen, in words that stand after its own chip. `blocked` is why nothing happens though a row is chosen. */
@@ -150,6 +154,28 @@ export function exclusivePath (cause: PathCause, chosen: IntegrationRow | undefi
   const done = outcome.done(chosen)
   const end: PathChip = { look: 'answer', mark: { kind: 'glyph', glyph: 'done' }, text: done, title: `${chosen.name}: ${done}`, lit: false }
   return pathOf([causeChip(cause, true), stepChip(chosen, 'first', true), end], cause, `${chosen.name}, ${done}`)
+}
+
+/** A loader of the load order, as the Loading page's path reads it: the registry's row and the mode the person gave it. */
+export interface LoadStep {
+  readonly name: string
+  readonly mode: LoadMode
+  readonly icon?: string
+  readonly iconUrl?: string
+}
+
+/**
+ * The path of a name opened: every loader in the person's order, one that is Off skipped, and the first that is On (or asks first)
+ * as the one that loads it. A name has no sample here: the cause reads for any name.
+ */
+export function loadingPath (steps: readonly LoadStep[]): RequestPath {
+  const rows = steps.map((step): PathRow => ({
+    name: step.name,
+    state: step.mode,
+    ...(step.icon === undefined ? {} : { icon: step.icon }),
+    ...(step.iconUrl === undefined ? {} : { iconUrl: step.iconUrl })
+  }))
+  return orderedPath({ glyph: 'request', pre: 'You open', text: 'a name' }, rows, 'loaded by')
 }
 
 const mono = (text: string): { readonly text: string, readonly mono: true } => ({ text, mono: true })

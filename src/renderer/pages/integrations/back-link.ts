@@ -19,5 +19,5 @@ export function backFor (place: Place, lastList: Place | null): BackLink {
 /** The places that list packages, which an Info page goes back to. */
 export const isListPlace = (place: Place): boolean => place.view === 'index' || place.view === 'packages'
 
-/** Whether the place draws its own title, so the section's heading ("Integrations", its line and "Add from a site") is left out above it. A type's list is headed by its frame (`views/type-frame.ts`). */
-export const hasOwnTitle = (place: Place): boolean => place.view === 'packages' || place.view === 'package' || place.view === 'type'
+/** Whether the place draws its own title, so the section's heading ("Integrations", its line and "Add from a site") is left out above it. A type's list and the Loading page are headed by the frame (`views/type-frame.ts`). */
+export const hasOwnTitle = (place: Place): boolean => place.view === 'packages' || place.view === 'package' || place.view === 'type' || place.view === 'loading'

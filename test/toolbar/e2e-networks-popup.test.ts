@@ -13,7 +13,7 @@ import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { shoot } from '../support/auth-support.js'
-import { savedLoadOrder } from '../support/load-order-support.js'
+import { loadRowMode, savedLoadOrder } from '../support/load-order-support.js'
 import { evaluateRetrying, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { seam } from '../integrations/channel-support.js'
 import { integrationCardsOf, launchSites } from '../integrations/lifetime-support.js'
@@ -162,9 +162,8 @@ it('moves the IPFS, Swarm and Nym switches by the settings Settings uses, and Se
     expect(await waitFor(() => app.windows().some((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()))).toBe(true)
     const loading = app.windows().find((w) => w.url().startsWith('orivon://settings/integrations') && !w.isClosed()) as Page
     await loading.waitForSelector('.load-order .lo-row')
-    const nodeRow = loading.locator('.load-order .lo-row[data-id="ipfs-node"]')
-    expect(await nodeRow.locator('.segmented [aria-pressed="true"]').textContent()).toBe('Off')
-    expect(await loading.locator('.load-order .lo-row[data-id="ipfs-gateways"] .segmented [aria-pressed="true"]').textContent()).toBe('On')
+    expect(await loadRowMode(loading, 'ipfs-node')).toBe('off')
+    expect(await loadRowMode(loading, 'ipfs-gateways')).toBe('on')
 
     // Moving it back from the popup is as good as from Settings.
     await chrome.evaluate(() => { document.querySelectorAll<HTMLElement>('.tab')[0]?.click() })

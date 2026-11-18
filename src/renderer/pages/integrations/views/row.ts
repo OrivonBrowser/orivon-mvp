@@ -17,7 +17,7 @@ import { command } from './command.js'
 import { moveRow } from './engine-sheet.js'
 import { arm, isArmed, press } from './two-press.js'
 
-const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
+export const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 'needs-ok': 'warn', failing: 'danger', off: 'idle' } as const
 
 /** What the row uses, the same line under every type's rows: the note and a type's own words stand beside it, never in its place. */
 function usesCells (row: IntegrationRow): Array<HTMLElement | null> {
