@@ -42,14 +42,15 @@ over its message protocol.
    refuses in `resolve` any other spelling: two spellings would be two origins for one site.
 2. **Its descriptor**, `<id>/descriptor.ts`: `describeProtocol({ id, schemes, topLevelDomains })`,
    data only. A name under a top-level domain has no scheme of its own: it is shown under the scheme of the
-   protocol whose row the verifier host chose for its records (`bzz` for the `swarm-node` row), learned through
-   `ProtocolAddresses.learnSchemes`, and as its plain origin (`https://<name>.eth`) until then, so it is never
-   shown under a network it may not live on. The origin stays unchanged. A descriptor may
-   also give `loadingScreen` (a `title` and an optional `detail`): the words of the screen the shell
-   shows over a tab while one of its pages loads. The shell draws the screen and a protocol only
-   words it. A top-level-domain name shows the screen of the protocol serving the scheme learned for
-   it, else its own protocol's; the screen words itself again when a scheme is learned while it shows.
-   A name served by a protocol that words no screen (a namespace an installed integration brought) shows a plain "Loading".
+   source its records were tried on (`bzz` for the `swarm-node` row, `web3` for the Web3 row), learned through
+   `ProtocolAddresses.learnSchemes`; as its own `https` URL when that source names none; and as the bare name
+   (`vitalik.eth/blog`) while nothing was found or is known yet, so never under a network it may not live on. Typing
+   the shown text opens the name's unchanged `https` origin. A descriptor may
+   also give `loadingScreen` (a `title` and an optional `detail`): the words the shell draws over a loading
+   tab. A top-level-domain name shows the screen of whatever serves the scheme learned for it (a protocol, or the
+   claiming integration under its name), else its own protocol's; the screen words itself again when a scheme is learned
+   while it shows. A protocol that words no screen (a namespace an installed integration brought) shows a plain
+   "Loading".
 3. **Its entry in [`builtin.ts`](builtin.ts).** From there the shell routes, shows and
    canonicalises it everywhere: address bar, omnibox, links, consent dialogs, the certificate
    check and the resolver rules.
@@ -58,9 +59,9 @@ over its message protocol.
 5. **Its rows**, which are how a protocol loads anything at all: `defineProtocol`'s
    `sources` pairs a row id with the gatherer that loads the records of that row's type. A row is a
    (record type, source) pair, so a protocol that loads a type some other already loads adds a row
-   beside it, and the person drags it where they want it. `ProtocolRegistry.walk` tries the rows in
+   beside it, and the person drags it where they want it. A row's `scheme` (its protocol's first scheme; none for a web server's) is what a name it loaded is shown under. `ProtocolRegistry.walk` tries the rows in
    that order, one record at a time, each with a share of the load's time, and stops at a row set to
-   ask. `mountCandidate` mounts one (row, record) pair of a walk by itself, for a caller that compares a
+   ask. `mountCandidate` mounts one (row, record) pair by itself, for a caller that compares a
    second source with the one that loaded the page. A row id belongs to one protocol, and it must be one of the built-in ids of
    [`resolution/load-order.ts`](resolution/load-order.ts): `defineProtocol` refuses any other, because
    the walk tries only those rows.
@@ -105,16 +106,14 @@ Nothing else decides it.
 - **Questions.** `integrationDomains()`, `engineDomains()`, `otherPath()` and `pathOf(host)`. `pathOf` reads a host by its last
   label in any spelling: a trailing dot or an empty label (`a..orv`) is the domain it hides, so a front can refuse it; a single label and an address literal are always the engine's.
 - **Per-host decision.** A front records what it answered for a host (`content`, `address` or `engine`) once its dial has resolved, before TLS, and the
-  certificate check reads it. A decision is kept under the host and the route the front asked the chain on (the tunnel profile
-  the front travels in, or none for the name front, the relay and the front of the whole browser's tunnel), because two fronts
-  that asked different chains can be told different things for one host: a check reads the decision of its own session's route
-  and never another front's. A decision expires after a time to live and is forgotten, on every route, for every domain whose
-  path changes and for every domain of a group in which a row has been revoked since (a revoke moves no path while another row
-  stays above the engine, and a name decided by the integration the person took away must be decided again). An `address` decision also keeps the integration rows that could have given the address (`answeredBy`): the
-  rows of the host's group that were on above the engine row when the front decided, because an answer does not say which of
-  them gave it. The site sheet names them and the page is held to the lowest rating among them. Provisional: it is exact where a group has one such
-  row, and it ends when the chain's `address` outcome names the row that gave it. The table does not close a connection kept open under a decision it replaced: the partition stamp reads
-  the decision for every request, so the opener that hands a connection out ends the host's connections of another kind itself (`../main/route/host-connections.ts`).
+  certificate check reads it. A decision is kept under the host and the route the front asked the chain on (its tunnel profile,
+  or none for the name front, the relay and the whole-browser front), since fronts that asked different chains can be told
+  different things for one host: a check reads the decision of its own session's route only. A decision expires after a time to live, and is forgotten on every route for each domain whose
+  path changes or whose group had a row revoked since (a revoke moves no path while another row
+  stays above the engine, yet a name the removed integration decided must be decided again). An `address` decision also keeps the rows that could have given the address (`answeredBy`): the
+  host's group rows that were on above the engine row when the front decided, since an answer does not say which gave it. The site sheet names them and the page is held to the lowest rating among them. Provisional: exact where a group has one such
+  row, until the chain's `address` outcome names the row that gave it. The table does not close a connection kept open under a decision it replaced: the opener that hands a connection out
+  ends the host's connections of another kind itself (`../main/route/host-connections.ts`), since the partition stamp reads the decision for every request.
 - **Report.** `snapshot()` holds the three sets and the count of decisions, never a host (`orivon://report`).
 - **Host spelling.** [`integration-path-host.ts`](integration-path-host.ts) is the pure check a caller outside a front uses (`isIntegrationHost`, `refuseIntegrationHost`, `withoutIntegrationHosts`), over `pathInSets`, which reads the sets the verifier host holds.
 

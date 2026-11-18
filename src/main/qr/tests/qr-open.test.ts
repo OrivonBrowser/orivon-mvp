@@ -13,6 +13,11 @@ describe('qrAddressFor', () => {
     expect(qrAddressFor(tab({ displayUrl: 'ipfs://bafy/x' }) as never)).toBe('ipfs://bafy/x')
   })
 
+  it('is the tab\'s own https address for a name the bar shows with no scheme, which another device could not open', () => {
+    expect(qrAddressFor(tab({ displayUrl: 'vitalik.eth/blog', url: 'https://vitalik.eth/blog' }) as never)).toBe('https://vitalik.eth/blog')
+    expect(qrAddressFor(tab({ displayUrl: 'web3://vitalik.eth/', url: 'https://vitalik.eth/' }) as never)).toBe('web3://vitalik.eth/')
+  })
+
   it('refuses a tab with no page to share', () => {
     expect(qrAddressFor(undefined)).toBeUndefined()
     expect(qrAddressFor(tab({ isNewTab: true }) as never)).toBeUndefined()

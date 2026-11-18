@@ -2,7 +2,7 @@
 // route and show, and the providers the verifier host runs for them.
 // Rationale, and how to add one: README.md.
 
-import { RESERVED_SCHEMES, RESERVED_TOP_LEVEL_DOMAINS } from './reserved-names.js'
+import { RESERVED_SCHEMES, RESERVED_TOP_LEVEL_DOMAINS, isFixedReservedScheme } from './reserved-names.js'
 import { BUILTIN_ROW_IDS, isRowId } from './resolution/load-order.js'
 import type { InstalledRow } from './resolution/load-order.js'
 import type { DataGatherer, NameResolver, Namespace } from './resolution/providers.js'
@@ -46,6 +46,11 @@ export interface LoadSource {
   readonly row: string
   readonly gatherer: DataGatherer
   readonly installed?: InstalledRow
+  /**
+   * The address scheme of what the row serves: a name whose records this row was tried for is shown under it (`<scheme>://<name>`). Left out, it is the first scheme of the
+   * protocol the row is registered with, and none for a protocol that has none or whose scheme names one thing and never a name (`followsNames`); a row with none shows the name as its own `https` URL.
+   */
+  readonly scheme?: string
 }
 
 export interface Protocol {
@@ -131,10 +136,15 @@ export function defineProtocol (descriptor: ProtocolDescriptor, providers: { rea
       throw new Error(`protocol ${checked.id}: ${JSON.stringify(source.row)} is not the id of a row an installed integration brought`)
     }
     if (sources.findIndex((other) => other.row === source.row) !== index) throw new Error(`protocol ${checked.id} declares the row ${source.row} twice`)
+    if (source.scheme !== undefined && (!SCHEME.test(source.scheme) || isFixedReservedScheme(source.scheme))) throw new Error(`protocol ${checked.id}: the scheme ${JSON.stringify(source.scheme)} of row ${source.row} is not one an address can have`)
   }
+  const own = checked.followsNames === false ? undefined : checked.schemes[0]
   return Object.freeze({
     descriptor: checked,
     resolvers: [...resolvers],
-    sources: Object.freeze(sources.map((source) => Object.freeze({ row: source.row, gatherer: source.gatherer, ...(source.installed !== undefined && { installed: Object.freeze({ ...source.installed }) }) })))
+    sources: Object.freeze(sources.map((source) => {
+      const scheme = source.scheme ?? own
+      return Object.freeze({ row: source.row, gatherer: source.gatherer, ...(source.installed !== undefined && { installed: Object.freeze({ ...source.installed }) }), ...(scheme !== undefined && { scheme }) })
+    }))
   })
 }

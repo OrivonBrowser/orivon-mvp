@@ -12,8 +12,8 @@ describe('the sheet entries for a site\'s own integration', () => {
     const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [offer('Price feed'), offer('Other feed', null)], choose: () => true }) })
     const entries = await source(request())
     expect(entries.map((entry) => entry.option)).toEqual([
-      { id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside https://bisq.eth · Score L3', score: 3 },
-      { id: 'on-the-fly-1', message: 'Use the site\'s own Other feed', detail: 'runs only inside https://bisq.eth · Not rated', score: null }
+      { id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside bisq.eth · Score L3', score: 3 },
+      { id: 'on-the-fly-1', message: 'Use the site\'s own Other feed', detail: 'runs only inside bisq.eth · Not rated', score: null }
     ])
     expect(entries.map((entry) => entry.preselected)).toEqual([true, false])
   })
@@ -21,7 +21,7 @@ describe('the sheet entries for a site\'s own integration', () => {
   it('draws no score when it is not known', async () => {
     const source = onTheFlySheetSource({ onTheFly: () => ({ offersFor: async () => [{ ...offer('Price feed'), level: undefined }], choose: () => true }) })
     const [entry] = await source(request())
-    expect(entry?.option).toEqual({ id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside https://bisq.eth' })
+    expect(entry?.option).toEqual({ id: 'on-the-fly-0', message: 'Use the site\'s own Price feed', detail: 'runs only inside bisq.eth' })
   })
 
   it('remembers the choice for the site that asked, when Continue runs it', async () => {

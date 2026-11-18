@@ -6,7 +6,7 @@ import type { MountedSite } from '../../resolution/providers.js'
 import type { SchemeClaim } from '../../scheme-claims.js'
 import { NoIntegrationNow, createSchemeAnswerer } from '../scheme-answerer.js'
 import type { ProtocolAsk, ProtocolAsker } from '../protocol-asker.js'
-import { NO_WEB3_READS, createWeb3Gatherer } from '../web3-row.js'
+import { NO_WEB3_READS, createWeb3Gatherer, web3Row } from '../web3-row.js'
 import type { Web3Reads } from '../web3-row.js'
 
 const ADDRESS = `0x${'ab'.repeat(20)}`
@@ -199,5 +199,11 @@ describe('the Web3 row', () => {
       const { answered } = asked((ask) => ask.call.fn === 'canonical' ? { name: ask.call.name.split(':')[0], refusal: null } : { mountId: 'm1', identity: null, problem: null, detail: null })
       await expect(mountOf(answered)).rejects.toMatchObject({ failure: 'unverifiable', sourceFault: true })
     })
+  })
+})
+
+describe('the scheme the Web3 row names', () => {
+  it('is web3, the scheme of the claim it asks, so a name it loads is shown under whatever integration serves web3://', () => {
+    expect(web3Row(() => NO_WEB3_READS).scheme).toBe('web3')
   })
 })

@@ -7,6 +7,22 @@ const V1 = 'bafybeie5nqv6kd3qnfjupgvz34woh3oksc3iau6abmyajn7qvtf6d2ho34'
 const KEY = 'k51qzi5uqu5dlvj2baxnqndepeb86cbk3ng7n3i46uzyxzyqj2xjonzllnv0v8'
 const PEER = '12D3KooWRBy97UB99e3J6hiPesre1MZeuNQvfan4gBziswrRJsNK'
 
+describe('a name shown with no scheme', () => {
+  it('opens through eth.limo when it is a .eth name, as the https address it opens does', () => {
+    expect(webLinkFor('vitalik.eth')).toBe('https://vitalik.eth.limo/')
+    expect(webLinkFor('vitalik.eth/blog/a?x=1#top')).toBe('https://vitalik.eth.limo/blog/a?x=1#top')
+    expect(webLinkDiffering('vitalik.eth/blog')).toBe('https://vitalik.eth.limo/blog')
+  })
+
+  it('has no link for another name, a word, or a name with a port', () => {
+    expect(webLinkFor('shop.fixturens/a')).toBeUndefined()
+    expect(webLinkFor('example.com')).toBeUndefined()
+    expect(webLinkFor('localhost')).toBeUndefined()
+    expect(webLinkFor('vitalik.eth:8443/x')).toBeUndefined()
+    expect(webLinkFor('some words.eth')).toBeUndefined()
+  })
+})
+
 describe('a .eth name', () => {
   it('opens through eth.limo, whichever way it is shown', () => {
     expect(webLinkFor('ipfs://vitalik.eth')).toBe('https://vitalik.eth.limo/')
@@ -104,7 +120,7 @@ describe('an ordinary web address', () => {
 
 describe('an address with no web link', () => {
   it('is refused: Orivon pages, files, other schemes, Orivon\'s own hosts, text that is no address', () => {
-    for (const none of ['orivon://settings', 'orivon://history', 'file:///home/a/b.html', 'view-source:https://example.com/', 'javascript:alert(1)', 'data:text/html,hi', 'bzz://vitalik.eth', 'swarm://abc', 'chrome-extension://abc/page.html', 'https://abc.ipfs.orivon/x', 'https://ipfs.orivon/name', 'vitalik.eth', 'example.com', '', '   ', 'ftp://example.com/']) {
+    for (const none of ['orivon://settings', 'orivon://history', 'file:///home/a/b.html', 'view-source:https://example.com/', 'javascript:alert(1)', 'data:text/html,hi', 'bzz://vitalik.eth', 'swarm://abc', 'chrome-extension://abc/page.html', 'https://abc.ipfs.orivon/x', 'https://ipfs.orivon/name', 'example.com', '', '   ', 'ftp://example.com/']) {
       expect(webLinkFor(none), none).toBeUndefined()
     }
   })

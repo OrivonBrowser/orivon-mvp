@@ -57,7 +57,7 @@ describe('the widgets of a site, read from its manifest', () => {
     const { adder, asked, rows } = rig(manifest([WEATHER, CLOCK]))
     expect(await adder.add(WIDGET_SITE, 'widget:weather')).toEqual({ outcome: 'installed' })
     expect(asked).toHaveLength(1)
-    expect(asked[0]).toMatchObject({ title: 'Show Weather from https://weather.eth on your new tab?', risk: 'low', buttons: ['Not now', 'Add'], origin: WIDGET_SITE })
+    expect(asked[0]).toMatchObject({ title: 'Show Weather from weather.eth on your new tab?', risk: 'low', buttons: ['Not now', 'Add'], origin: WIDGET_SITE })
     expect(rows().find((entry) => entry.key === 'widget:weather')).toMatchObject({ id: `${WIDGET_SITE}#widget:weather`, type: 'dashboard', state: 'on', widget: WEATHER, installedAt: 42 })
   })
 

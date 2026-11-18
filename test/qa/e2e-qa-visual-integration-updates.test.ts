@@ -103,14 +103,14 @@ for (const scheme of SCHEMES) {
         const panel = await waitQuestion(app)
         await panel.waitForSelector('.q:not(.arming)')
         const said = await readQuestion(panel)
-        check('the title names how many integrations and where they come from', said.title === `Update 2 integrations from ${ORIGIN}?`, said.title)
-        check('the message says the new version asks for more', said.message === `${ORIGIN} has a new version of these integrations that asks for more.`, said.message)
+        check('the title names how many integrations and where they come from', said.title === `Update 2 integrations from ${SITE}?`, said.title)
+        check('the message says the new version asks for more', said.message === `${SITE} has a new version of these integrations that asks for more.`, said.message)
         check('a row for the code and one for the background, and the score beside the origin', said.choices.length === 2 && said.badge === 'L3 · Attila', JSON.stringify(said))
         check('the buttons are Keep the old version and Update', said.buttons.join('|') === 'Keep the old version|Update', JSON.stringify(said.buttons))
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `integration-update-prompt-${scheme}`, {
-          expected: `A question panel floats under the address pill. Its header names "${ORIGIN}" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Update 2 integrations from ${ORIGIN}?" and the message "${ORIGIN} has a new version of these integrations that asks for more." One dim fact line, "Web3 Score: L3 by Attila". Two rows, each with a small icon, its words and a rounded risk chip at the right: "Ethereum network (read) · answered by Helios" with the dim word "Required" under it, the integration it belongs to ("Site score"), the code "ETH_NET_0_1_READONLY" in small grey type and two more dim lines, and no switch; and "Runs while the browser runs" with a Medium chip, a switch that is on and the integration it belongs to ("Site search") under its words. Below the rows two buttons: Keep the old version as plain text and Update filled. Nothing is cut or overlaps.`,
+          expected: `A question panel floats under the address pill. Its header names "${SITE}" and, at the right end of the same line, a small amber shield outline with "L3 · Attila". The title reads "Update 2 integrations from ${SITE}?" and the message "${SITE} has a new version of these integrations that asks for more." One dim fact line, "Web3 Score: L3 by Attila". Two rows, each with a small icon, its words and a rounded risk chip at the right: "Ethereum network (read) · answered by Helios" with the dim word "Required" under it, the integration it belongs to ("Site score"), the code "ETH_NET_0_1_READONLY" in small grey type and two more dim lines, and no switch; and "Runs while the browser runs" with a Medium chip, a switch that is on and the integration it belongs to ("Site search") under its words. Below the rows two buttons: Keep the old version as plain text and Update filled. Nothing is cut or overlaps.`,
           action: 'Asked the panel the question an update of two integrations draws, through the test hook.',
           ignore: [FIXTURE_ADDRESS]
         })
