@@ -91,11 +91,18 @@ describe('the codes at the left', () => {
     expect(lines(root).map((line) => line.attrs.get('aria-label'))[1]).toBe('Bitcoin price, BTC_PRICE_0_1, answered by BETA')
   })
 
-  it('draw the mark of the provider that answers, and a tile for a code nobody answers', () => {
+  it('draw the mark of the provider that answers, and a tile of the name for a code nobody provides', () => {
     const root = draw({ ...SNAPSHOT, rows: SNAPSHOT.rows.map((each) => each.id === 'chainlink' ? { ...each, icon: 'chainlink' } : each) })
     expect(lines(root).map((line) => line.querySelectorAll('.code-tile').length)).toEqual([1, 1, 1, 1])
     expect(lines(root)[0]?.querySelector('.code-tile')?.classes.has('service-mark')).toBe(true)
     expect(lines(root)[3]?.querySelector('.code-tile')?.classes.has('letter-tile')).toBe(true)
+  })
+
+  it('keep the mark of the head of the order when every provider of the code is off', () => {
+    const off = SNAPSHOT.rows.map((each) => each.key === 'IPFS_0_1' ? { ...each, state: 'off' as const, icon: 'ipfs' } : each)
+    const line = lines(draw({ ...SNAPSHOT, rows: off }))[2] as FakeNode
+    expect(line.querySelector('.code-answer')?.textContent).toBe('Nothing is on')
+    expect(line.querySelector('.code-tile')?.classes.has('service-mark')).toBe(true)
   })
 
   it('are links to their own address, and the chosen one is the current one', () => {

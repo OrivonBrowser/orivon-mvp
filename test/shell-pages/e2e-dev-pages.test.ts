@@ -16,6 +16,7 @@ import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
 import { chooseCode, openIntegrations } from '../support/integrations-page-support.js'
 import { privacyNotice } from '../../scripts/privacy-notice-plugin.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
+import { NOBODY_WORDS } from '../../src/renderer/pages/integrations/nodes-model.js'
 import { INTERNAL_PAGES, hostOf } from '../../src/main/pages/internal-pages.js'
 import type { InternalPageId } from '../../src/main/pages/internal-pages.js'
 
@@ -182,13 +183,14 @@ it('draws the real mark beside every built-in search engine and network node und
   try {
     for (const place of ['/type/search', '/type/network-node']) {
       const page = await openIntegrations(app, chrome, place)
-      // The Nodes page draws one code's providers at a time beside the list of codes, each line of which wears the mark of the code's first provider.
+      // The Nodes page draws one code's providers at a time beside the list of codes, each line of which wears the mark of the code's provider.
+      // A code nobody provides is no node: its line wears the letter tile of its name, by design.
       const codes = await page.locator('.code-key').allTextContents()
       const tiles = async (): Promise<Array<{ readonly name: string, readonly drawn: boolean }>> =>
-        await page.locator('.irow, .code-line').evaluateAll((rows) => rows.map((row) => {
+        await page.locator('.irow, .code-line').evaluateAll((rows, nobody) => rows.filter((row) => row.querySelector('.code-answer')?.textContent !== nobody).map((row) => {
           const tile = row.querySelector('.row-tile, .code-tile')
           return { name: row.querySelector('.row-name, .code-title')?.textContent?.trim() ?? '', drawn: tile instanceof HTMLImageElement && tile.complete && tile.naturalWidth > 0 }
-        }))
+        }), NOBODY_WORDS)
       const seen: Array<{ readonly name: string, readonly drawn: boolean }> = []
       for (const code of codes.length === 0 ? [undefined] : codes) {
         if (code !== undefined) await chooseCode(page, code)

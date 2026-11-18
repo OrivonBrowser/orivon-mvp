@@ -50,6 +50,14 @@ describe('the line of a code', () => {
     expect(line.first?.id).toBe('b')
   })
 
+  it('wears the mark of the answering provider, else of the head of the order, else of nobody', () => {
+    expect(lineOf(SNAPSHOT, ETH).mark?.id).toBe('b')
+    const allOff: Snapshot = { ...SNAPSHOT, rows: SNAPSHOT.rows.map((each) => each.key === ETH.key ? { ...each, state: 'off' as const } : each) }
+    expect(lineOf(allOff, ETH)).toMatchObject({ first: undefined, answer: NOTHING_ON_WORDS })
+    expect(lineOf(allOff, ETH).mark?.id).toBe('a')
+    expect(lineOf(SNAPSHOT, MINE).mark).toBeUndefined()
+  })
+
   it('names a code the browser holds no module for by the code alone', () => {
     expect(lineOf(SNAPSHOT, MINE)).toMatchObject({ title: 'MINE_0_1@x.eth', answer: NOBODY_WORDS, label: 'MINE_0_1@x.eth, MINE_0_1@x.eth, nobody provides this yet' })
   })

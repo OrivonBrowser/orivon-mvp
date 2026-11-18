@@ -110,6 +110,7 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await served.locator('.irow.served-row:not(.off)').count()).toBe(1)
 
     // A built-in's menu names where it can move, and has no Remove.
+    await chooseCode(page, CODE)
     expect(await menuOf(page, 'Alpha feed')).toEqual(['Details', 'Move to bottom'])
     await page.keyboard.press('Escape')
     expect(await menuOf(page, 'Beta feed')).toEqual(['Details', 'Move to top', 'Move to bottom'])
@@ -167,7 +168,9 @@ it('keeps a copy that serves a group in it when its switch turns it off, drawn a
     await page.keyboard.press('Space')
     expect(await waitFor(async () => (await copy.locator('.row-health').textContent()) === 'Off')).toBe(true)
     await request(page, { type: 'setState', id: 'builtin:alpha-feed', key: CODE, state: 'off' })
-    expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
+    // Alpha feed's code is not the one drawn, so the change is read from the registry.
+    const alphaState = async (): Promise<string | undefined> => (((await request(page, { type: 'list' })) as { rows: Array<{ id: string, key: string, state: string }> }).rows.find((each) => each.id === 'builtin:alpha-feed' && each.key === CODE))?.state
+    expect(await waitFor(async () => (await alphaState()) === 'off')).toBe(true)
     expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
     await redraw(page)
     expect(await waitFor(async () => (await served.locator('.empty-key span').textContent()) === 'Nobody provides this yet')).toBe(true)
@@ -331,7 +334,7 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
     expect(await row(page, 'Alpha feed').evaluate((each) => each.classList.contains('off'))).toBe(true)
     // The PATH strip over the group reads the same change: Alpha is skipped and Beta answers.
-    const strip = feedsGroup(page).locator('.path-strip')
+    const strip = page.locator('.nodes > .path-strip')
     expect(await waitFor(async () => ((await strip.getAttribute('aria-label')) ?? '').endsWith('answered by Beta feed.'))).toBe(true)
     expect(await strip.locator('.path-chip.skipped').getAttribute('title')).toBe('Alpha feed is off')
     const back = feedsGroup(page).locator('.back-to')

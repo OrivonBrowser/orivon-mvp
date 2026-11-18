@@ -18,6 +18,8 @@ export interface CodeLine {
   readonly code: string
   /** The first provider that is on, which answers a request for the code. */
   readonly first: IntegrationRow | undefined
+  /** The row whose mark the line wears: `first`, else the head of the order when every provider is off; undefined for a code with no provider. */
+  readonly mark: IntegrationRow | undefined
   /** `first`'s name, or why nothing answers. */
   readonly answer: string
   /** The line as a screen reader says it: "Ether price, ETH_PRICE_0_1, answered by Chainlink prices". */
@@ -45,13 +47,15 @@ export function answerOf (rows: readonly IntegrationRow[]): { readonly first: In
 
 /** The code line of `group`. */
 export function lineOf (snapshot: Snapshot, group: IntegrationGroup): CodeLine {
-  const { first, words } = answerOf(providersOf(snapshot, group))
+  const providers = providersOf(snapshot, group)
+  const { first, words } = answerOf(providers)
   const title = group.title ?? group.key
   return {
     group,
     title,
     code: group.key,
     first,
+    mark: first ?? providers[0],
     answer: words,
     label: `${title}, ${group.key}, ${first === undefined ? words.toLowerCase() : `answered by ${words}`}`
   }

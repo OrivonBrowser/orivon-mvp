@@ -36,12 +36,12 @@ export const codeKey = (code: string): string => `code:${code}`
 
 const kindIcon = (kind: NodeKind | null): SVGSVGElement => KIND_ICONS[kind ?? 'other']()
 
-/** The mark of the provider that answers a code, or the tile of its name when none does. */
+/** The mark of the provider that answers a code (the head of its order when none is on), or the tile of the code's name when it has no provider. */
 function lineTile (line: CodeLine): HTMLElement {
-  const first = line.first
-  return first === undefined
+  const row = line.mark
+  return row === undefined
     ? serviceIcon(undefined, line.title, 'code-tile')
-    : serviceIcon(first.icon, first.name, 'code-tile', 'span', first.iconUrl)
+    : serviceIcon(row.icon, row.name, 'code-tile', 'span', row.iconUrl)
 }
 
 /** Brings the chosen code into view when the page is one column and it stands below the list the person pressed in. */
