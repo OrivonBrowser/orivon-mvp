@@ -11,6 +11,7 @@ import type { CliEvent, StartupRefusal } from './cli-events.js'
 import { EventQueue } from './event-queue.js'
 import { bridgeConfigText, instructionsText, launchArguments } from './launch-args.js'
 import { BRIDGE_TOOL_PREFIX, MAX_LINE_BYTES } from './limits.js'
+import type { EffortLevel } from './limits.js'
 import { startBridge } from './mcp-bridge.js'
 import type { Bridge, BridgeCall, Refusal } from './mcp-bridge.js'
 import { killTree } from './process-kill.js'
@@ -32,6 +33,8 @@ export interface OpenParams {
   readonly key: string
   readonly fingerprint: string
   readonly model: string
+  /** The reasoning effort the program is started with; none when it is not set. */
+  readonly effort?: EffortLevel
   readonly instructions: string | undefined
   readonly tools: readonly ModelTool[]
   readonly now: () => number
@@ -121,7 +124,7 @@ export async function openSession (params: OpenParams): Promise<ClaudeSession> {
     throw error
   }
   const toolNames = params.tools.map((tool) => tool.name)
-  const args = [...params.program.leadingArgs, ...launchArguments({ model: params.model, instructionsPath, bridgeConfigPath: configPath, toolNames })]
+  const args = [...params.program.leadingArgs, ...launchArguments({ model: params.model, ...(params.effort === undefined ? {} : { effort: params.effort }), instructionsPath, bridgeConfigPath: configPath, toolNames })]
   const child = startProgram(params.program.path, args, { env: params.env, cwd: dir })
   const live = new ClaudeSession(params.key, params.fingerprint, params.program.version, new Set(toolNames.map((name) => `${BRIDGE_TOOL_PREFIX}${name}`)), queue, child, bridge, dir, params.now())
   if (params.onStartRefused !== undefined) live.onStartRefused = params.onStartRefused

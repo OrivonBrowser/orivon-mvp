@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bridgeConfigText, instructionsText, launchArguments } from '../launch-args.js'
+import { bridgeConfigText, detectionArguments, instructionsText, launchArguments } from '../launch-args.js'
 import { DEFAULT_INSTRUCTIONS } from '../limits.js'
 
 const launch = { model: 'sonnet', instructionsPath: '/run/instructions.txt', bridgeConfigPath: '/run/bridge.json', toolNames: ['get_time', 'search'] }
@@ -24,6 +24,19 @@ describe('launchArguments', () => {
       '--disable-slash-commands',
       '--allowedTools', 'mcp__orivon__get_time,mcp__orivon__search'
     ])
+  })
+
+  it('adds `--effort <level>` after the model when an effort is set, and nothing else changes', () => {
+    const plain = launchArguments(launch)
+    const args = launchArguments({ ...launch, effort: 'xhigh' })
+    expect(args.slice(args.indexOf('--effort'), args.indexOf('--effort') + 2)).toEqual(['--effort', 'xhigh'])
+    expect(args.indexOf('--effort')).toBe(args.indexOf('--model') + 2)
+    expect(args.filter((arg, at) => !(at === args.indexOf('--effort') || at === args.indexOf('--effort') + 1))).toEqual(plain)
+  })
+
+  it('passes no `--effort` when none is set', () => {
+    expect(launchArguments(launch)).not.toContain('--effort')
+    expect(launchArguments({ ...launch, toolNames: [] })).not.toContain('--effort')
   })
 
   it('always carries the flags that switch the program\'s own tools, settings, memory and other servers off', () => {
@@ -66,6 +79,42 @@ describe('launchArguments', () => {
 
   it('keeps the bearer token out of the command line: the flags name a file', () => {
     expect(launchArguments(launch).join(' ')).not.toMatch(/Bearer|http:/)
+  })
+})
+
+describe('detectionArguments', () => {
+  it('is exactly the flags of the question: a session\'s locked-down flags, with no model, no instructions, no tool and no prompt, and a configuration that names no server', () => {
+    expect(detectionArguments()).toEqual([
+      '-p',
+      '--input-format', 'stream-json',
+      '--output-format', 'stream-json',
+      '--verbose',
+      '--tools', '',
+      '--setting-sources', '',
+      '--strict-mcp-config',
+      '--mcp-config', '{"mcpServers":{}}',
+      '--restricted',
+      '--permission-mode', 'dontAsk',
+      '--no-session-persistence',
+      '--disable-slash-commands'
+    ])
+  })
+
+  it('carries every flag of a session that locks the program down', () => {
+    const asked = new Set(detectionArguments())
+    const session = launchArguments(launch)
+    for (const flag of ['--tools', '--setting-sources', '--strict-mcp-config', '--restricted', '--permission-mode', '--no-session-persistence', '--disable-slash-commands']) {
+      expect(asked.has(flag), flag).toBe(true)
+      expect(session.includes(flag), flag).toBe(true)
+    }
+    const after = (flag: string): string | undefined => detectionArguments()[detectionArguments().indexOf(flag) + 1]
+    expect([after('--tools'), after('--setting-sources'), after('--permission-mode')]).toEqual(['', '', 'dontAsk'])
+  })
+
+  it('names no server, so the program has no tool of any', () => {
+    const args = detectionArguments()
+    expect(JSON.parse(args[args.indexOf('--mcp-config') + 1] ?? '')).toEqual({ mcpServers: {} })
+    expect(args.join(' ')).not.toMatch(/Bearer|http:|--model|--effort|--system-prompt|--allowedTools/)
   })
 })
 

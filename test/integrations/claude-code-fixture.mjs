@@ -13,6 +13,12 @@
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`, `script:plan-limit`,
 // `script:signed-out`, `script:crash`, `script:thinking` (a thinking block whose every piece has no words, as the real program prints it when it does not
 // print the model's thinking, then the answer) and `script:thinking-words` (the same block with words in it); any other text is answered `You said: <text>`.
+//
+// Started with an inline `--mcp-config` (a JSON text, the one the browser gives the question) and no prompt, it is asked which models it offers: it reads one
+// `control_request` line (`initialize`) and answers by `config.models` (and records the start in the file `config.asks` names, apart from the sessions' `record`):
+//   an array of entries: a `control_response` that lists them, after a line that is not a response, as the real program prints several;
+//   absent: an error response, as a program that does not take the question answers;
+//   'silent': nothing, ever; 'exit': it ends without a word; 'oversize': more output than the browser reads; 'garbage': a success with a list that is not a list.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -42,6 +48,36 @@ if (args[0] === 'auth' && args[1] === 'status') {
   const auth = config.auth ?? { loggedIn: true, authMethod: 'claude.ai', apiProvider: 'firstParty', email: 'person@example.test', orgId: 'org', orgName: 'Org', subscriptionType: 'max' }
   console.log(JSON.stringify(auth))
   process.exit(auth.loggedIn === true ? 0 : 1)
+}
+
+/** The question the browser asks of the program before any session: which models does it offer. */
+function answerQuestion () {
+  if (config.asks !== undefined) appendFileSync(config.asks, `${JSON.stringify({ pid: process.pid, args, envNames: Object.keys(process.env).sort(), cwd: process.cwd() })}\n`)
+  const asked = createInterface({ input: process.stdin })
+  asked.on('line', (line) => {
+    const message = line.trim() === '' ? {} : JSON.parse(line)
+    if (message.type !== 'control_request' || message.request?.subtype !== 'initialize') return
+    const respond = (response) => emit({ type: 'control_response', response: { request_id: message.request_id, ...response } })
+    if (config.models === 'silent') return
+    if (config.models === 'exit') process.exit(0)
+    if (config.models === 'oversize') {
+      for (let piece = 0; piece < 40; piece += 1) emit({ type: 'system', subtype: 'notice', text: 'x'.repeat(64 * 1024) })
+      return
+    }
+    if (Array.isArray(config.models)) {
+      emit({ type: 'system', subtype: 'status', status: 'ready' })
+      return respond({ subtype: 'success', response: { commands: [], agents: [], models: config.models, claude_code_version: version } })
+    }
+    if (config.models === 'garbage') return respond({ subtype: 'success', response: { models: 'not a list' } })
+    respond({ subtype: 'error', error: 'Unsupported control request: initialize' })
+  })
+  asked.on('close', () => process.exit(0))
+  setInterval(() => {}, 1000)
+}
+const inlineConfig = (flag('--mcp-config') ?? '').trimStart().startsWith('{')
+if (inlineConfig) {
+  answerQuestion()
+  await new Promise(() => {})
 }
 
 const configFile = flag('--mcp-config')

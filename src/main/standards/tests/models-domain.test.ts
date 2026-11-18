@@ -4,6 +4,7 @@ import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import type { ChangeResult, IntegrationsService } from '../../integrations/integrations-service.js'
 import { CLAUDE_ROW_ID } from '../claude-code/claude-code-service.js'
 import type { CheckSummary, ClaudeCodeService, ClaudeCodeView } from '../claude-code/claude-code-service.js'
+import { fallbackList } from '../claude-code/model-list.js'
 import { CLAUDE_CODE_ID } from '../claude-code/limits.js'
 import { rowIdOf } from '../model-providers/connection.js'
 import type { ConnectionView, ConnectResult, ModelService } from '../model-providers/model-service.js'
@@ -48,7 +49,7 @@ function rig (over: { rows?: IntegrationEntry[], connections?: ConnectionView[],
     keysPersist: vi.fn(async () => true)
   }
   const check: CheckSummary = { ok: true, code: 'ok', words: 'Claude Code is ready.', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }
-  const view: ClaudeCodeView = { connected: false, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0, lastCheck: undefined }
+  const view: ClaudeCodeView = { connected: false, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0, lastCheck: undefined, modelList: fallbackList('not-asked') }
   const claude = {
     view: vi.fn(() => view),
     check: vi.fn(async () => check),
