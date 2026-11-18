@@ -1,7 +1,7 @@
-// What an app's route is never handed: a name on the integration path. A routed app resolves nothing on this computer, so the name goes to the route
-// unresolved and the route's far end looks it up in DNS, which is the lookup the name chain exists to answer instead. The route the broker sees is
-// the app's route with `connect`, `resolve` and each datagram refusing such a name in the words of a name that does not resolve, so the call says
-// nothing of which domains are on the path. Electron-free; the table is the browser's unless one is given.
+// What an app's route is never handed: a name on the integration path, or a name under a found domain that the route is not the carrier of. A routed app resolves nothing on this computer, so the
+// name goes to the route unresolved and the route's far end looks it up in DNS, which for the first is the lookup the name chain exists to answer instead, and for the second tells a proxy or a tunnel
+// that does not resolve the domain what the person is about to open. The route the broker sees is the app's route with `connect`, `resolve` and each datagram refusing such a name in the words of a name
+// that does not resolve, so the call says nothing of which domains are on the path or found. Electron-free; the table is the browser's unless one is given.
 
 import { fail } from '../../broker/errors.js'
 import type { Route, RouteFor, RoutedDatagram, RoutedUdp, RouteProvider } from '../../broker/route/provider.js'
@@ -11,8 +11,7 @@ import type { PathOfHost } from '../../protocols/integration-path-host.js'
 /** What a call that names a host on the path is refused with: the words a name that does not resolve has. */
 const unresolved = (host: string): Error => fail('unreachable', `could not resolve ${host}`)
 
-function guardedProvider (provider: RouteProvider, pathOf?: PathOfHost): RouteProvider {
-  const refuse = (host: string): void => { if (isIntegrationHost(host, pathOf)) throw unresolved(host) }
+function guardedProvider (provider: RouteProvider, refuse: (host: string) => void): RouteProvider {
   const { udp, resolve } = provider
   return {
     ...(provider.dialBudgetMs === undefined ? {} : { dialBudgetMs: provider.dialBudgetMs }),
@@ -29,10 +28,15 @@ function guardedProvider (provider: RouteProvider, pathOf?: PathOfHost): RoutePr
   }
 }
 
-/** `routeFor`, whose routes refuse a name on the integration path. The route is read, and wrapped, on every call, as the broker reads it. */
-export function withoutIntegrationNames (routeFor: RouteFor, pathOf?: PathOfHost): RouteFor {
+/** `routeFor`, whose routes refuse every name `refused` says the route of `key` is not to be handed. The route is read, and wrapped, on every call, as the broker reads it. */
+export function withoutNames (routeFor: RouteFor, refused: (key: string, host: string) => boolean): RouteFor {
   return (key) => {
     const route: Route | undefined = routeFor(key)
-    return route === undefined ? undefined : { ...route, provider: guardedProvider(route.provider, pathOf) }
+    return route === undefined ? undefined : { ...route, provider: guardedProvider(route.provider, (host) => { if (refused(key, host)) throw unresolved(host) }) }
   }
+}
+
+/** `routeFor`, whose routes refuse a name on the integration path. */
+export function withoutIntegrationNames (routeFor: RouteFor, pathOf?: PathOfHost): RouteFor {
+  return withoutNames(routeFor, (_key, host) => isIntegrationHost(host, pathOf))
 }

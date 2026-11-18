@@ -1,11 +1,12 @@
 // What a bridge does with a host, which is the whole of its decision: a host the name table puts on the integration path goes to the name chain's
-// opener (the one every front for the sessions that follow the computer has), an onion address is refused before anything is asked, and every other
+// opener (the one every front for the sessions that follow the computer has), a name under a found domain is refused before anything is asked, and every other
 // host goes to the road the computer's own setting gives it. A proxy of the computer's that answers a sign-in is
 // told to `onSignIn`, which puts the sessions back on the system's own handling of it: Orivon passes no sign-in on. Electron-free over the calls it is handed.
 
 import type { Socket } from 'node:net'
-import { isOnionHost, ONION_NEEDS_TOR } from '../../../broker/route/onion.js'
 import type { NamePath } from '../../../protocols/name-router.js'
+import { FOUND_NAME_REFUSED, isFoundName } from '../found-names.js'
+import type { IsFoundName } from '../found-names.js'
 import { FrontRefusal } from '../front.js'
 import type { ForwardJudge, FrontTarget } from '../front.js'
 import { asChromiumReads } from '../name-relay/relay-opener.js'
@@ -36,9 +37,12 @@ export interface BridgeOpenerDeps {
   /** The computer's proxy asked for a sign-in; `connectionBased` says its challenge is one only a connection can answer (NTLM, Negotiate). May be called more than once. */
   readonly onSignIn: (connectionBased: boolean) => void
   readonly counts: BridgeCounting
+  /** Whether a host is a name under a domain found for a proxy or a tunnel integration, which only its carrier looks up: the browser's record unless given. */
+  readonly found?: IsFoundName
 }
 
 export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarget) => Promise<Socket> {
+  const found = deps.found ?? isFoundName
   const refuse = (reason: string, word: RefusalWord): never => {
     deps.counts.refused(word)
     throw new FrontRefusal(403, reason)
@@ -74,8 +78,8 @@ export function createBridgeOpener (deps: BridgeOpenerDeps): (target: FrontTarge
     if (target === undefined) return refuse(NOT_REACHED, 'refused')
     const { host } = target
     if (host === BRIDGE_PRIMING_HOST) throw new FrontRefusal(403, NOT_REACHED)
-    // An onion address is no name to ask a chain about or a proxy to carry: a hidden service is a tunnel's.
-    if (isOnionHost(host)) return refuse(ONION_NEEDS_TOR, 'refused')
+    // A name under a found domain is no name to ask a chain about or the computer's proxy to carry: its carrier alone looks it up.
+    if (found(host)) return refuse(FOUND_NAME_REFUSED, 'refused')
     if (deps.pathOf(host) === 'integration') return await through(async () => await deps.integration(target))
     const socket = await through(async () => await deps.ordinary(target, answered))
     deps.counts.ordinary()

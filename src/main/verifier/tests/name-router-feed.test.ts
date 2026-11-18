@@ -6,7 +6,8 @@ import type { NameGroup } from '../../../protocols/name-router.js'
 import { engineRowOf } from '../../../integrations/engine-order.js'
 import { builtIn, installed, resolverDeclaration, seeded } from '../../integrations/tests/support.js'
 import { followNameRouter, nameGroupsOf } from '../name-router-feed.js'
-import type { NameRouterSource } from '../name-router-feed.js'
+import type { FoundSource, NameRouterSource } from '../name-router-feed.js'
+import type { FoundDomain } from '../../../protocols/found-domains.js'
 
 function resolver (id: string, namespace: string, origin?: string): ReturnType<typeof installed> {
   return installed(resolverDeclaration(id, [namespace]), namespace, origin)
@@ -144,6 +145,89 @@ describe('the name router follows the registry', () => {
     feed.set(entries.map((entry) => entry.builtIn ? entry : { ...entry, state: 'off' as const }))
     expect(heard).not.toHaveBeenCalled()
     feed.set([])
+    expect(heard).toHaveBeenCalledTimes(1)
+  })
+})
+
+const foundRecord = (domain: string, state: FoundDomain['state'] = 'on'): FoundDomain => ({ domain, carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1, state })
+
+function foundSource (initial: readonly FoundDomain[]): FoundSource & { set: (next: readonly FoundDomain[]) => void } {
+  let current = initial
+  const listeners = new Set<() => void>()
+  return { list: () => current, onChange: (listener) => { listeners.add(listener); return () => { listeners.delete(listener) } }, set: (next) => { current = next; for (const listener of [...listeners]) listener() } }
+}
+
+/** Every other name asks one resolver, which the person put above the engine. */
+function everyOtherNameAsksAResolver (): readonly IntegrationEntry[] {
+  const entries = seeded(engineRowOf('*'), resolver('a', '*'))
+  const rows = entries.filter((entry) => entry.key === '*')
+  return entries.map((entry) => entry.key !== '*' ? entry : { ...entry, order: rows.length - 1 - rows.indexOf(entry) })
+}
+
+describe('the domains found for a proxy', () => {
+  it('are a group of their own, the engine row alone with the domain\'s state, for each that no group of the registry names', () => {
+    const groups = nameGroupsOf(source(seeded(ENS)), new Set(), () => {}, [foundRecord('.tunnelled'), foundRecord('.other-tld', 'off')])
+    expect(groups.map((group) => group.key).sort()).toEqual(['.eth', '.other-tld', '.tunnelled'])
+    expect(groups.find((group) => group.key === '.tunnelled')?.rows).toEqual([{ kind: 'engine', id: 'found:.tunnelled', state: 'on' }])
+    expect(groups.find((group) => group.key === '.other-tld')?.rows).toEqual([{ kind: 'engine', id: 'found:.other-tld', state: 'off' }])
+  })
+
+  it('give way to a group the registry has for the same domain, whose rows decide, and the record stays', () => {
+    const groups = nameGroupsOf(source(seeded(resolver('a', '.tunnelled'))), new Set(), () => {}, [foundRecord('.tunnelled')])
+    expect(groups.map((group) => group.key)).toEqual(['.tunnelled'])
+    expect(rowsOf(groups, '.tunnelled').map(([id]) => id.split('#')[1] ?? id)).toEqual(['a', 'builtin:chromium-tunnelled'])
+  })
+
+  it('are fed to a group of a resolver the registry left out, which takes no part', () => {
+    const groups = nameGroupsOf(source(seeded(resolver('a', '.localhost'))), new Set(), () => {}, [foundRecord('.localhost')])
+    expect(groups.map((group) => group.key)).toEqual(['.localhost'])
+  })
+
+  it('take the engine path whatever a resolver above the engine in every other name would ask: no resolver is asked about a found name', () => {
+    const router = new NameRouter()
+    followNameRouter(source(everyOtherNameAsksAResolver()), router, () => {}, foundSource([foundRecord('.tunnelled')]))
+    expect(router.pathOf('shop.example.com'), 'a name no group names goes to the resolver').toBe('integration')
+    expect(router.pathOf('shop.tunnelled')).toBe('engine')
+    expect(router.engineDomains()).toEqual(['tunnelled'])
+    router.record('shop.tunnelled', 'address', undefined)
+    expect(router.answeredBy('shop.tunnelled', undefined), 'an address it gave would be no resolver\'s').toEqual([])
+  })
+
+  it('open nowhere when switched off: the group is the engine row alone, off, which the router keeps on the integration path with nothing above it to answer', () => {
+    const router = new NameRouter()
+    followNameRouter(source(seeded(ENS)), router, () => {}, foundSource([foundRecord('.tunnelled', 'off')]))
+    expect(router.pathOf('shop.tunnelled')).toBe('integration')
+    expect(router.integrationDomains()).toContain('tunnelled')
+    expect(router.engineDomains()).toEqual([])
+    router.record('shop.tunnelled', 'address', undefined)
+    expect(router.answeredBy('shop.tunnelled', undefined), 'no row is asked').toEqual([])
+  })
+
+  it('reach the router at every change of the record, as the registry\'s do, and stop when told to', () => {
+    const found = foundSource([])
+    const router = new NameRouter()
+    const stop = followNameRouter(source(seeded(ENS)), router, () => {}, found)
+    expect(router.pathOf('shop.tunnelled')).toBe('engine')
+    expect(router.engineDomains()).toEqual([])
+    found.set([foundRecord('.tunnelled')])
+    expect(router.engineDomains()).toEqual(['tunnelled'])
+    found.set([foundRecord('.tunnelled', 'off')])
+    expect(router.engineDomains()).toEqual([])
+    expect(router.integrationDomains()).toEqual(['eth', 'orivon', 'tunnelled'])
+    found.set([])
+    expect(router.integrationDomains()).toEqual(['eth', 'orivon'])
+    stop()
+    found.set([foundRecord('.tunnelled')])
+    expect(router.engineDomains()).toEqual([])
+  })
+
+  it('are told to the rows listeners when a record is forgotten, so the connections kept open for its names are closed', () => {
+    const found = foundSource([foundRecord('.tunnelled')])
+    const router = new NameRouter()
+    followNameRouter(source(seeded(ENS)), router, () => {}, found)
+    const heard = vi.fn()
+    router.onRowsChange(heard)
+    found.set([])
     expect(heard).toHaveBeenCalledTimes(1)
   })
 })

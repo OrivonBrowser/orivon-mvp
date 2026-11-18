@@ -33,6 +33,8 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
       shelf?.dispose()
       shelf = undefined
       scroll.left = 0
-    }
+    },
+    // The tiles and the cards show counts, dots and services' marks, never a row's Web3 mark.
+    remark: () => true
   }
 }

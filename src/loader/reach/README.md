@@ -20,6 +20,8 @@ route is asked. Node's lookup in main knows nothing of Chromium's resolver rules
 exit; a web context, a pinned app and a live one all dial here. Main supplies the answer (`../electron/reach-route.ts`), because the
 claimed namespaces are the address table's, which this folder does not import.
 
+**A name under a domain found for a carrier the app's route is not, or switched off, is dialled by no one.** `nodeReachDial`'s `foundName` is read for every request, so for every hop of a redirect, before the route is read or anything is asked, and a host it names fails as a name no resolver holds does (`getaddrinfo ENOTFOUND`), which tells the app nothing of which domains are found. Node's own lookup would otherwise ask this computer's resolver for a reach that is not routed. Main supplies the answer (`../electron/reach-route.ts`), because the record of found domains and the route of each app are main's, which this folder does not import.
+
 **A routed origin's reach is carried by its route, never dialled.** `nodeReachDial`'s `routeProvider` is read for every
 request; when it gives a provider, the connection is `tls.connect` over the stream the provider opens to the granted
 name, unresolved here, with the certificate checked against that name as on a direct dial. A provider that cannot

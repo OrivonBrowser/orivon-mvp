@@ -8,6 +8,7 @@ import { isWalletDeclaration, providesOf } from '../../integrations/dependency-g
 import { effectiveHosting } from '../../loader/manifest/integrations.js'
 import { checkNameContracts, checkNode, checkProvides, checkStandard } from './conformance-at-install.js'
 import type { ConformanceDeps } from './conformance-at-install.js'
+import type { PageIntegration } from './node-hosting.js'
 import { checkCatalogueFeed, checkScoreProvider, checkSearchTemplate } from './provider-checks.js'
 import { checkWalletCode } from './wallet-code-checks.js'
 import type { CheckResult, ProviderCheckDeps } from './provider-checks.js'
@@ -32,6 +33,12 @@ export interface ItemCheckDeps {
 
 const refused = (result: CheckResult): ItemCheck | undefined => result.ok ? undefined : result
 
+/** The tests of a page or a component through a host of its own: what it passes, or why it is refused. */
+async function checkedInHost (declaration: PageIntegration, deps: ConformanceDeps): Promise<ItemCheck> {
+  const tested = await checkNode(declaration, deps)
+  return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
+}
+
 /** Everything an install can find out about `declaration` before it writes: its refusal, or the module and the tests it brings. */
 export async function checkItem (declaration: Integration, deps: ItemCheckDeps): Promise<ItemCheck> {
   switch (declaration.type) {
@@ -54,6 +61,9 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       // The contracts it declares are vetted first: a declaration that claims more than its shape, or that the chain does not bear out, refuses the install.
       const vetted = await checkNameContracts(declaration, deps.conformance)
       if ('refusal' in vetted) return { ok: false, refusal: vetted.refusal }
+      // Then its vectors go through a host of its own, as a node's do: nothing else reaches a page in a build that has no test stand-in.
+      const hosting = effectiveHosting(declaration)
+      if (hosting === 'page' || hosting === 'component') return await checkedInHost(declaration, deps.conformance)
       break
     }
     case 'standard': {
@@ -65,8 +75,7 @@ export async function checkItem (declaration: Integration, deps: ItemCheckDeps):
       // A source that asks a server runs no page: the browser's own gatherer answers for it, so there is nothing to test.
       const throughHost = declaration.type === 'network-node' || declaration.type === 'protocol' ? hosting === 'page' || hosting === 'component' : hosting === 'page' && providesOf(declaration).length > 0
       if (!throughHost) break
-      const tested = await checkNode(declaration, deps.conformance)
-      return 'refusal' in tested ? { ok: false, refusal: tested.refusal } : { ok: true, module: undefined, conformance: tested.report }
+      return await checkedInHost(declaration, deps.conformance)
     }
     case 'crypto': case 'address-list': {
       // The wallet asks them through an interface of its own, so their coin's vectors run through the wallet's proxy and not directly.

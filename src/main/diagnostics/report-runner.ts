@@ -6,6 +6,7 @@ import { app, clipboard, net, screen } from 'electron'
 import type { WebContents } from 'electron'
 import { devModeEnabled } from '../dev/dev-mode.js'
 import { currentOzonePlatform, x11VulkanReading } from '../graphics/x11-vulkan-runner.js'
+import { isFoundHost } from '../route/found-domains-subsystem.js'
 import { ownFetch } from '../route/own-requests.js'
 import { networkServiceRestart } from '../sessions/network-service-hold.js'
 import { cookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
@@ -202,6 +203,7 @@ export function reportDomainFor (services: ShellServices, ctx: SubsystemContext)
     logLines: (source) => service?.logLinesFrom(source) ?? [],
     readDump: readDumpBase64,
     agentTask: agentTaskReading,
+    isFoundHost,
     newReportId: id32,
     post,
     base,

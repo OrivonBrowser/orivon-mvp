@@ -6,11 +6,11 @@ import { loopbackPort } from '../loopback-port.js'
 import { answerNamesHere, composeResolverRules } from '../resolver-rules.js'
 
 describe('composeResolverRules', () => {
-  const ONION = 'MAP *.onion ~NOTFOUND,MAP *.onion. ~NOTFOUND,MAP onion ~NOTFOUND'
+  const TUNNELLED = 'MAP *.tunnelled ~NOTFOUND,MAP *.tunnelled. ~NOTFOUND'
 
   it('puts developer names first, then the rules already given, and maps no name a protocol serves', () => {
     expect(composeResolverRules({ devClauses: 'MAP freetube.eth 127.0.0.1:8875', existing: 'MAP * ~NOTFOUND, EXCLUDE 127.0.0.1' }))
-      .toBe('MAP freetube.eth 127.0.0.1:8875,MAP *.localhost 127.0.0.1,MAP * ~NOTFOUND, EXCLUDE 127.0.0.1,' + ONION)
+      .toBe('MAP freetube.eth 127.0.0.1:8875,MAP *.localhost 127.0.0.1,MAP * ~NOTFOUND, EXCLUDE 127.0.0.1')
   })
 
   it('maps every .localhost name to the IPv4 loopback address, ahead of any rule already given, so a page under one never reaches an IPv6 server', () => {
@@ -19,19 +19,25 @@ describe('composeResolverRules', () => {
     expect(rules.indexOf('MAP *.localhost 127.0.0.1')).toBeLessThan(rules.indexOf('MAP * ~NOTFOUND'))
   })
 
-  it('is the localhost clause and the onion refusals when nothing else is given: no suffix of a protocol, no root-dot spelling, no port of the verifier', () => {
+  it('is the localhost clause alone when nothing else is given: no suffix of a protocol, no root-dot spelling, no port of the verifier', () => {
     const rules = composeResolverRules({ devClauses: '', existing: '' })
-    expect(rules).toBe('MAP *.localhost 127.0.0.1,' + ONION)
+    expect(rules).toBe('MAP *.localhost 127.0.0.1')
     for (const clause of rules.split(',')) {
       expect(clause, clause).not.toMatch(/\.(eth|orivon)\b/)
       expect(clause, clause).not.toMatch(/127\.0\.0\.1:\d/)
     }
   })
 
-  it('refuses every onion name after the rules already given, so no resolver is asked for one and a rule of a test run still wins', () => {
-    const rules = composeResolverRules({ devClauses: '', existing: 'MAP abc.onion 127.0.0.1:9' })
-    expect(rules).toContain(ONION)
-    expect(rules.indexOf('MAP abc.onion 127.0.0.1:9')).toBeLessThan(rules.indexOf('MAP *.onion ~NOTFOUND'))
+  it('refuses every name under each domain found for a proxy, with and without the root dot, after the rules already given, so no resolver is asked for one and a rule of a test run still wins', () => {
+    const rules = composeResolverRules({ devClauses: '', existing: 'MAP abc.tunnelled 127.0.0.1:9', found: ['.tunnelled', 'alt'] })
+    expect(rules).toContain(TUNNELLED)
+    expect(rules).toContain('MAP *.alt ~NOTFOUND,MAP *.alt. ~NOTFOUND')
+    expect(rules.indexOf('MAP abc.tunnelled 127.0.0.1:9')).toBeLessThan(rules.indexOf('MAP *.tunnelled ~NOTFOUND'))
+  })
+
+  it('writes a clause only for a text that is a top-level domain\'s label, so nothing a record held could add a clause or an address', () => {
+    const rules = composeResolverRules({ devClauses: '', existing: '', found: ['.a b', '.x,MAP * 127.0.0.1', '.tunnelled\n', '', '.', '.tunnelled'] })
+    expect(rules).toBe(`MAP *.localhost 127.0.0.1,${TUNNELLED}`)
   })
 })
 

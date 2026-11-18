@@ -58,6 +58,8 @@ export interface ReportDeps {
   readonly readDump: (dump: DumpFile) => string
   /** The AI agent that comes with the browser: its last task, read from its own session. Asked only for a report whose person ticked the box. */
   readonly agentTask: () => Promise<LastTask | null>
+  /** Whether a host is a name under a domain found for a proxy, which a log line's address keeps the domain of. */
+  readonly isFoundHost: (host: string) => boolean
   /** 32 lowercase hex characters, random. */
   readonly newReportId: () => string
   readonly post: Post
@@ -190,6 +192,7 @@ export function reportDomain (deps: ReportDeps): InternalDomain {
       problem,
       problemLine: problem === undefined ? undefined : snapshot.problemLines.get(problem.id),
       diagnostics: snapshot.diagnostics,
+      isFoundHost: deps.isFoundHost,
       log: snapshot.logs.get(source) ?? [],
       dump: dump !== undefined && dumpFits(dump) ? { bytes: dump.bytes, base64: () => readDump(dump) } : undefined,
       ...(agentTask === undefined ? {} : { agentTask })

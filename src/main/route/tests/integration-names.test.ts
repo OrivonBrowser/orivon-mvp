@@ -1,10 +1,14 @@
-// The route the broker hands an app's names to: it carries every name but one on the integration path.
+// The route the broker hands an app's names to: it carries every name but one on the integration path, and but one under a found domain the route is not the carrier of.
 
 import { Socket } from 'node:net'
 import { describe, expect, it } from 'vitest'
 import type { RouteProvider } from '../../../broker/route/provider.js'
 import { NameRouter } from '../../../protocols/name-router.js'
-import { withoutIntegrationNames } from '../integration-names.js'
+import { withoutIntegrationNames, withoutNames } from '../integration-names.js'
+import { createFoundNameJudge } from '../found-domain-fence.js'
+import { foundFor } from '../../../protocols/found-domains.js'
+import type { FoundDomain } from '../../../protocols/found-domains.js'
+import type { TunnelKind } from '../route-state.js'
 
 const router = new NameRouter()
 router.setGroups([{ key: '.foo', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] }])
@@ -58,5 +62,40 @@ describe('a route that carries names', () => {
     expect(routeFor('app')).toBeDefined()
     current = undefined
     expect(routeFor('app')).toBeUndefined()
+  })
+})
+
+describe('a route that is not the carrier of a found domain', () => {
+  const record: FoundDomain[] = [{ domain: '.tunnelled', carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1, state: 'on' }, { domain: '.hidden', carrier: { kind: 'integration', principal: 'integration:https://tunnel.example/' }, foundAt: 1, state: 'on' }]
+  const kinds = new Map<string, TunnelKind>()
+  const judge = createFoundNameJudge({ found: () => ({ list: () => record, foundFor: (host) => foundFor(record, host) }), kindOf: (key) => kinds.get(key), principal: () => 'integration:https://tunnel.example/', log: () => {} })
+  const routeFor = (calls: string[]) => withoutNames(() => ({ provider: provider(calls, { resolve: async (host) => { calls.push(`resolve ${host}`); return [] } }) }), (key, host) => judge.refuses(key, host))
+
+  it('carries a name under the domain found for its own tunnel, by name, and refuses a name under the domain found for the other, in the words of a name that does not resolve and before the route is asked', async () => {
+    kinds.set('app', 'socks5')
+    const calls: string[] = []
+    const route = routeFor(calls)('app')?.provider
+    await route?.connect('shop.tunnelled', 443, signal)
+    await expect(route?.connect('shop.hidden', 443, signal)).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve shop.hidden' })
+    await expect(route?.resolve?.('shop.hidden', signal)).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve shop.hidden' })
+    kinds.set('app', 'integration')
+    await route?.connect('shop.hidden', 443, signal)
+    await expect(route?.connect('shop.tunnelled', 443, signal)).rejects.toMatchObject({ code: 'unreachable', message: 'could not resolve shop.tunnelled' })
+    expect(calls).toEqual(['connect shop.tunnelled:443', 'connect shop.hidden:443'])
+  })
+
+  it('refuses a datagram for a name it is not the carrier of, without sending it, and sends one for any other name', async () => {
+    kinds.set('app', 'nym')
+    const sent: string[] = []
+    const base = provider([], { udp: async () => ({ send: async (datagram) => { sent.push(datagram.host) }, onDatagram: () => {}, onClose: () => {}, close: async () => {} }) })
+    const channel = await withoutNames(() => ({ provider: base }), (key, host) => judge.refuses(key, host))('app')?.provider.udp?.(signal)
+    await channel?.send({ host: 'shop.example', port: 53, data: new Uint8Array(1) })
+    await expect(channel?.send({ host: 'shop.tunnelled', port: 53, data: new Uint8Array(1) })).rejects.toMatchObject({ code: 'unreachable' })
+    expect(sent).toEqual(['shop.example'])
+  })
+
+  it('judges the route of the key it is asked for, at every call, and is no route where the app has none', () => {
+    kinds.delete('other')
+    expect(withoutNames(() => undefined, () => true)('other')).toBeUndefined()
   })
 })

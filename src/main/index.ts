@@ -14,6 +14,7 @@ import { SHELL_PARTITION } from './shell/shell-session.js'
 import { attachExtensionShell } from './extensions/extension-host.js'
 import { createExtensionEntries, restoreExtensionEntries } from './extensions/extension-entries.js'
 import { installCookieMirror } from './route/cookie-mirror/install-cookie-mirror.js'
+import { foundDomains } from './route/found-domains-subsystem.js'
 import { startFirstRunFlavour } from './flavour/start-first-run-flavour.js'
 import { registerNewTabIpc } from './ipc/newtab-ipc.js'
 import { newTabUpdate } from './self-update/update-pill.js'
@@ -343,6 +344,8 @@ export function boot (runtime: Runtime): void {
     applyThemeSetting(shell.settings, nativeTheme)
     // The proxy an app can be routed through is the saved one until now; from here the setting itself.
     ctx.routes?.followSettings(shell.settings)
+    // The domains found for a proxy go with its address.
+    foundDomains()?.followProxy(shell.settings)
     // A Web3 Score provider or a load order the settings file still holds is brought into the registry, which keeps both.
     if (ctx.integrations !== undefined) {
       shell.scoreSources.override(migrateScoreProvider({ service: ctx.integrations, settings: shell.settings, isDevEthName }).override)

@@ -78,12 +78,20 @@ describe('upgradeTarget', () => {
     expect(upgradeTarget('http://abc.ipfs.orivon/', none)).toBeNull()
   })
 
-  it('exempts an onion name, which Tor already encrypts, in every spelling', () => {
-    for (const url of ['http://abcdefghijklmnop.onion/', 'http://ABCDEFGHIJKLMNOP.ONION./x?q=1', 'http://sub.abcdefghijklmnop.onion:8080/']) {
-      expect(upgradeTarget(url, none)).toBeNull()
+  it('exempts a name under a found domain, which no public certificate can cover, in every spelling', () => {
+    const found = (host: string): boolean => host.endsWith('.tunnelled')
+    for (const url of ['http://abcdefghijklmnop.tunnelled/', 'http://ABCDEFGHIJKLMNOP.TUNNELLED./x?q=1', 'http://sub.abcdefghijklmnop.tunnelled:8080/']) {
+      expect(upgradeTarget(url, none, found)).toBeNull()
     }
-    expect(upgradeTarget('http://onion.example.com/', none)).toBe('https://onion.example.com/')
-    expect(upgradeTarget('http://example.com/x.onion', none)).toBe('https://example.com/x.onion')
+    expect(upgradeTarget('http://tunnelled.example.com/', none, found)).toBe('https://tunnelled.example.com/')
+    expect(upgradeTarget('http://example.com/x.tunnelled', none, found)).toBe('https://example.com/x.tunnelled')
+  })
+
+  it('upgrades a name under a domain that is not found, and asks the host as the URL parser normalises it', () => {
+    expect(upgradeTarget('http://abcdefghijklmnop.tunnelled/', none)).toBe('https://abcdefghijklmnop.tunnelled/')
+    const seen: string[] = []
+    upgradeTarget('http://Mixed.Tunnelled./x', none, (host) => { seen.push(host); return false })
+    expect(seen).toEqual(['mixed.tunnelled'])
   })
 
   it('exempts what the caller names, by host only', () => {

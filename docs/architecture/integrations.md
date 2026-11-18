@@ -482,6 +482,7 @@ store of their own (`integrations/bundles/<originHash>/`). They are pinned once 
 | Search | The address is one a search can be made with: `https`, with `%s` where the search goes |
 | Standard | The module is among the site's files, hashes to the declaration's hash, validates, defines the declared code, and a WebAssembly decoder it carries passes its own vectors in the decoder host |
 | Network node | A node that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, so its tests run against what would be added. The standards the site defines in the same install count beside the browser's own, so a node is tested against the code its site defines. A component's Worker is given no network in that host, and each socket it opens is refused, so its glue may name sockets and a test that needs an answer from the network is one the author marks `live` |
+| Name resolver | The contracts it declares are vetted first (section Name resolution). A resolver that runs as a page names its page (an entry), and one that runs as a component names its module. Either is started as a host of its own over the files already pinned for it, with no network and no grant, and the vectors of each names code it lists go through that host's channel, so a resolver whose page answers what the standard says to refuse is refused with the count of the tests it failed, the same as a node. A build that cannot start the host refuses the resolver rather than add it unchecked |
 | Payment | Every route it declares is one the browser's executors can carry out (a swap between a coin or a pinned token and a pinned token on Ethereum), it uses no code that reaches the person's keys or payments, every code it uses is defined beside it or by Orivon, and its page, started as a host of its own over the files just pinned, answers `FACILITATOR_0_1` as the standard says ('This version of Orivon can pay from Ether or a token it knows, into a token it knows, so it cannot offer atomic-swap:BTC>XMR.'). It is never carried into a private window |
 
 An integration that provides a code also runs the vectors of the module that defines it. The tests that passed are kept in
@@ -639,7 +640,7 @@ question naming the integration where it names a server; once a provider rates t
 provider is still asked about the integration the shield shows Level 2 and "still checking", and asks again.
 
 **What a resolver may claim.** The install checks refuse each namespace that is reserved: the special-use names (`.localhost`,
-`.local`, `.test`, `.onion` and the rest of RFC 6761, 6762, 7686 and 8375), the names networks use inside themselves (`.lan`,
+`.local`, `.test` and the rest of RFC 6761, 6762, 8375 and 9476), the names networks use inside themselves (`.lan`,
 `.localdomain`, `.home`, `.corp`, `.mail`, `.intranet`, `.private`), every two-letter label that ISO 3166-1 assigns or reserves,
 delegated by ICANN or not (`.bl`, `.eu`, `.xk`, `.zz`) and `.orivon`. A two-letter label no country has (`.ox`) may be claimed until
 ICANN delegates it. They also refuse each namespace Orivon cannot route: the label starts with a letter, holds letters, digits and
@@ -681,6 +682,18 @@ there. At each start a row that stands above the engine row without that record,
 delegated after the row was installed), moves below the engine row once and records it, so the person may move it back up
 (`settleEngineFirst`). A move among the rows above the engine row, or below it, needs no confirmation, and neither does any move in a group the
 internet does not answer.
+
+**A domain a proxy is found to resolve.** A top-level domain that the internet's root zone does not hold, and that a tab on the person's own
+proxy or on a tunnel integration opened a name under, is found for that proxy (`src/protocols/found-domains.ts`; [`egress.md`](egress.md) section
+Domains a proxy is found to resolve says how it is found and why its names open nowhere else). Name resolution lists each one as a group of its own,
+after the groups of the other namespaces and before "Every other name", with one row: the engine row, "Orivon" tagged "Built in engine", the line
+"Through your proxy, found automatically" (the tunnel integration's name for a domain found for one), a switch and a Forget button. The group has no
+grip and no menu, and its row is never moved: nothing stands above it and the page offers no placement. Switched off, the row keeps the domain's names off
+every lookup, its carrier's included, and says so; Forget removes the record, and the domain is found again the next time a name under it opens
+through a proxy. A private window keeps the record in memory only, switches a domain for that run and forgets none. A name resolver installed for the
+domain takes it over: the record forgets the domain, the resolver's group is the one the page shows, and the resolver lands above the engine row as for
+any namespace the internet does not answer. A proxy's address cleared or changed forgets what was found for the old one, and so does uninstalling the
+tunnel integration the domain was found for.
 
 **The account a name is paid to.** The names standard `NAMES_PAY_0_1` (`src/standards/official/names-pay-0-1.json`) holds one function, `payTo(name, coinType)`,
 which answers the account the name is paid to on one coin: a `recipient`, an account of that coin or `null`, with the provenance of `resolve`. It is a code of its own and
@@ -772,10 +785,10 @@ the chain (serve the content, connect to an address, hand the name to the engine
 [the verifier host's README](../../src/protocols/verifier-host/README.md).
 
 **How a name reaches the verifier.** Nothing is mapped at launch: Chromium's resolver rules hide no namespace (the developer names, `.localhost` and
-the `.onion` rule are the only ones the launch composes), and no session's setting names a namespace or ends in `DIRECT` for one. The name router
+the clauses for the domains found for a proxy before the start are the only ones the launch composes), and no session's setting names a namespace or ends in `DIRECT` for one. The name router
 (`src/protocols/name-router.ts`) is fed with the registry's rows whenever it changes (`src/main/verifier/name-router-feed.ts`) and puts a domain
 on the integration path when an integration row of any state stands above the engine row, or the engine row is off, and on the engine path
-otherwise; `orivon`, the protocols' own suffix, is always on the integration path, and a host no group names takes the path of `*`. A request for a
+otherwise; `orivon`, the protocols' own suffix, is always on the integration path, and a host no group names takes the path of `*`. A domain found for a proxy is a group of its own whose only row is the engine's, so it is on the engine path (and on the integration path while its switch is off, the engine row being off), and the sessions' fence keeps its names to their carrier. A request for a
 host on the integration path reaches a front in every session: a session that follows the computer is set to a script of Orivon's own that answers
 the name front for it (or to the bridge, or to the name relay's listener), and a route's sessions are set to the route's front, which carries every
 host and refuses or opens each name itself ([the route README](../../src/main/route/README.md)). The front asks the name chain on the route it

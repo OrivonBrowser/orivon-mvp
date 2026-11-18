@@ -98,12 +98,18 @@ describe('what is refused as written', () => {
     'https://nas',
     'https://bee.localhost',
     'https://localhost.',
-    'https://thing.onion',
     'https://something.orivon'
   ])('refuses the name %s: it means something only on a network, so the person types the address as numbers', (text) => {
     const parsed = parseNodeAddress(text)
     expect(parsed.ok).toBe(false)
     if (!parsed.ok) expect(parsed.refusal).toBe('inside-name')
+  })
+
+  it('refuses a name under a found domain, which only its carrier looks up, and takes any other', () => {
+    const found = (host: string): boolean => host.endsWith('.tunnelled')
+    const parsed = parseNodeAddress('https://thing.tunnelled', found)
+    expect(parsed).toMatchObject({ ok: false, refusal: 'inside-name' })
+    expect(parseNodeAddress('https://thing.tunnelled.example', found).ok).toBe(true)
   })
 
   it('reads a short spelling of the loopback address as the address it is', () => {

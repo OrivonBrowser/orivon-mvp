@@ -20,12 +20,11 @@ describe('redactAddresses', () => {
     expect(redactAddresses('https://ann@example.org')).toBe('https://••••.org')
   })
 
-  it('names no site of the networks Orivon opens: IPFS, ENS, Swarm and onion keep only their kind', () => {
+  it('names no site of the networks Orivon opens: IPFS, ENS and Swarm keep only their kind', () => {
     expect(redactAddresses('opening ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/private/notes.html')).toBe('opening ipfs://••••/••••')
     expect(redactAddresses('ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi')).toBe('ipfs://••••')
     expect(redactAddresses('ipns://k51qzi5uqu5dgutdk6i1ynyzgkqngpha5xpgia3a5qqp4jsh0u4csozksxel/a')).toBe('ipns://••••/••••')
     expect(redactAddresses('no proof for https://vitalik.eth/blog/2026/post.html?ref=x')).toBe('no proof for https://••••.eth/••••')
-    expect(redactAddresses('refused http://exampleonionaddressexampleonionaddressexampleonionaddre.onion/forum?id=7')).toBe('refused http://••••.onion/••••')
     expect(redactAddresses('bzz://ca829811571209a7ea6e5cf6fa59f5cc1dc7ed8a7c4a9f1e0c7d3f1fbb7a0001/img.png')).toBe('bzz://••••/••••')
     expect(redactAddresses('https://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi.ipfs.localhost:8080/x')).toBe('https://••••.localhost/••••')
   })
@@ -77,8 +76,36 @@ describe('redactAddresses', () => {
     expect(redactAddresses('')).toBe('')
   })
 
+  describe('a name under a domain found for a proxy', () => {
+    const LONG = 'a-found-domain-longer-than-any-kind-of-site'
+    const found = (host: string): boolean => /\.(tunnelled|a-found-domain-longer-than-any-kind-of-site)\.?$/i.test(host)
+    const KEY = 'exampleaddressexampleaddressexampleaddressexampleaddre'
+
+    it('keeps only its top-level domain, whatever the name before it is', () => {
+      expect(redactAddresses(`refused http://${KEY}.tunnelled/forum?id=7`, found)).toBe('refused http://••••.tunnelled/••••')
+      expect(redactAddresses(`http://${KEY}.tunnelled:8080/`, found)).toBe('http://••••.tunnelled/')
+      expect(redactAddresses(`http://www.${KEY}.TUNNELLED./x`, found)).toBe('http://••••.TUNNELLED/••••')
+    })
+
+    it('keeps a domain longer than the kinds of site a report keeps, which a name not found is cut to nothing at', () => {
+      expect(redactAddresses(`http://${KEY}.${LONG}/x`, found)).toBe(`http://••••.${LONG}/••••`)
+      expect(redactAddresses(`http://${KEY}.${LONG}/x`)).toBe('http://••••/••••')
+      expect(redactAddresses(`http://${KEY}.${LONG}./x`, found)).toBe(`http://••••.${LONG}/••••`)
+    })
+
+    it('leaves the rule for every other host as it is', () => {
+      expect(redactAddresses('https://www.example.org/a http://192.168.1.20:8080/admin http://localhost:3000', found)).toBe('https://••••.org/•••• http://••••/•••• http://localhost:3000')
+      expect(redactAddresses(`https://shop.${LONG}x/a`, found)).toBe('https://••••/••••')
+    })
+
+    it('changes nothing in a second pass', () => {
+      const once = redactAddresses(`http://${KEY}.${LONG}/x?y=1 and http://${KEY}.tunnelled/`, found)
+      expect(redactAddresses(once, found)).toBe(once)
+    })
+  })
+
   it('changes nothing in a second pass, so an address cut elsewhere stays as it was cut', () => {
-    for (const line of ['https://mainnet.infura.io/••••', 'ERROR https://a.example/x?y=1 and file:///home/ann/x', 'http://[::1]:8080/p', 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/x', 'http://abc.onion', 'orivon://settings/a']) {
+    for (const line of ['https://mainnet.infura.io/••••', 'ERROR https://a.example/x?y=1 and file:///home/ann/x', 'http://[::1]:8080/p', 'ipfs://bafybeigdyrzt5sfp7udm7hu76uh7y26nf3efuylqabf3oclgtqy55fbzdi/x', 'http://abc.tunnelled', 'orivon://settings/a']) {
       const once = redactAddresses(line)
       expect(redactAddresses(once)).toBe(once)
     }

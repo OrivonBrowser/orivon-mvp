@@ -22,7 +22,7 @@ export function isOrivonAddress (url: string): boolean {
   return scheme === INTERNAL_SCHEME || BUILTIN_ADDRESSES.servesScheme(scheme)
 }
 
-/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load Orivon refused on purpose (an onion address outside the person's tunnel, a name the system's proxy would see) is a setting the sheet explains; a connection the name relay did not carry, or one the bridge noted a reason for, is a setting it explains. */
+/** Whether a failed load may be Orivon's: a code the sheet has no words for, a tunnel that did not carry the page, or an address Orivon resolves itself. A load Orivon refused on purpose (a name under a found domain outside the proxy it was found for, a name the system's proxy would see) is a setting the sheet explains; a connection the name relay did not carry, or one the bridge noted a reason for, is a setting it explains. */
 export function mayBeOrivonsFailure (failure: { readonly code: number, readonly url: string, readonly refusal?: LoadRefusal | undefined, readonly relay?: unknown, readonly bridge?: string | undefined }): boolean {
   if (failure.refusal !== undefined || failure.relay !== undefined) return false
   if (failure.bridge !== undefined && failure.bridge !== 'carry') return false

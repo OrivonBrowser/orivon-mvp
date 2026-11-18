@@ -20,7 +20,8 @@ import type { Session } from 'electron'
 import { classifyAddress, isPublicUnicast } from '../../broker/policy/address.js'
 import type { Resolver } from '../../broker/policy/connect.js'
 import { isLoopbackHost } from '../../broker/policy/origin.js'
-import { isOnionHost } from '../../broker/route/onion.js'
+import { isFoundName } from '../route/found-names.js'
+import type { IsFoundName } from '../route/found-names.js'
 import { isOriginServedFromCacheSync } from '../../loader/electron/serve.js'
 import { electronResolveHost } from '../../loader/electron/resolve.js'
 import { asOwnRead } from '../../loader/fetch/own-read.js'
@@ -146,7 +147,7 @@ function isLoopbackPage (pageUrl: string): boolean {
  * a hostname is not resolved here at all, because that would be a lookup
  * from this machine; literals are judged as above.
  */
-export async function isSafeFaviconUrl (url: string, pageUrl: string, resolveHost: Resolver, options: { readonly routed?: boolean } = {}): Promise<boolean> {
+export async function isSafeFaviconUrl (url: string, pageUrl: string, resolveHost: Resolver, options: { readonly routed?: boolean, readonly found?: IsFoundName } = {}): Promise<boolean> {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -175,8 +176,8 @@ export async function isSafeFaviconUrl (url: string, pageUrl: string, resolveHos
   if (classifyAddress(host) !== 'unparseable') return isPublicUnicast(host)
   // A routed app's lookups name the host to its route and resolve nothing here: the proxy decides what the name reaches.
   if (options.routed === true) return true
-  // Resolving an onion name here would tell the resolver which hidden service a page names.
-  if (isOnionHost(host)) return false
+  // Resolving a name under a found domain here would tell the resolver which name the person's proxy or tunnel integration was found to resolve a page names.
+  if ((options.found ?? isFoundName)(host)) return false
 
   let answers: readonly string[]
   try {

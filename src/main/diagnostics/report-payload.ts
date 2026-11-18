@@ -85,6 +85,8 @@ export interface ReportSources {
   readonly dump: { readonly bytes: number, readonly base64: () => string } | undefined
   /** The text of the AI agent's last task (`agent-task-text.ts`), put in the report only when `choices.agentTask` is on. */
   readonly agentTask?: string
+  /** Whether a host is a name under a domain found for a proxy, whose domain a log line's address keeps (`address-redact.ts`). With none, no host is. */
+  readonly isFoundHost?: (host: string) => boolean
 }
 
 export function cut (text: string, limit: number): string {
@@ -182,7 +184,7 @@ export function buildPayload (sources: ReportSources): ReportPayload {
     version: wireVersion(sources.version),
     crash: crash ?? null,
     diagnostics: choices.diagnostics ? fitDiagnostics(scrubDeep(redactDeep({ ...sources.diagnostics, ...(sources.problem === undefined ? {} : { problem: sources.problem }) }, home, ignoreCase))) : null,
-    log: choices.log ? logOf(sources).map((line) => cut(redactAddresses(redacted(line, home, ignoreCase)), LIMITS.logLine)) : null,
+    log: choices.log ? logOf(sources).map((line) => cut(redactAddresses(redacted(line, home, ignoreCase), sources.isFoundHost), LIMITS.logLine)) : null,
     page,
     dump: choices.dump && sources.dump !== undefined ? { base64: sources.dump.base64(), bytes: sources.dump.bytes } : null
   }

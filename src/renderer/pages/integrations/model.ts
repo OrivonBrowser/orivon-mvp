@@ -2,7 +2,7 @@
 // a dropped or nudged row lands, and the words said for it. Everything the views decide that a test can pin is here.
 import { recordTypeName } from '../../../protocols/resolution/record-type-words.js'
 import type { NodeKind } from '../../../standards/module-format.js'
-import type { IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
+import type { FoundCarrier, IntegrationGroup, IntegrationRow, IntegrationType, RowHealth, ServingRow, Snapshot } from './types.js'
 
 /** A row, told apart from the others of its integration by its key. */
 export const rowKey = (row: Pick<IntegrationRow, 'id' | 'key'>): string => `${row.id}\n${row.key}`
@@ -32,6 +32,14 @@ export const placeKey = (row: Pick<IntegrationRow, 'id' | 'key'>, group: Pick<In
 export function rowSignature (row: IntegrationRow, group: IntegrationGroup, siblings: readonly IntegrationRow[], served: boolean, isPrivate: boolean, armed: boolean): string {
   const { mark: _mark, ...shown } = row
   return JSON.stringify([shown, group, siblings.findIndex((each) => each.id === row.id), siblings.length, served, isPrivate, armed])
+}
+
+/**
+ * What `snapshot` says apart from the marks its rows wear. Two reads that give the same string differ only in verdicts that landed,
+ * which a view can draw where its nodes stand (`TypeView.remark`), so the page draws nothing again for them.
+ */
+export function shownWithoutMarks (snapshot: Snapshot): string {
+  return JSON.stringify({ ...snapshot, rows: snapshot.rows.map(({ mark: _mark, ...row }) => row) })
 }
 
 /** The integrations of a type: one for each id, however many keys it answers. The engine row of a group of name resolvers is the browser's own networking, not an integration. */
@@ -185,6 +193,24 @@ export function movesAboveEngine (group: Pick<IntegrationGroup, 'engineFirst'>, 
   const engineAt = others.findIndex((row) => row.engine === true)
   return engineAt !== -1 && others.slice(0, engineAt).some((row) => !was.has(row.id))
 }
+
+/** Who the line of a found domain names: the person's proxy, or the tunnel integration (a record whose integration the registry cannot name says only what it is). */
+const foundVia = (carrier: FoundCarrier): string => carrier.kind === 'proxy' ? 'your proxy' : carrier.name ?? 'a tunnel integration'
+
+/** The line under the Orivon row of a found domain: who looks its names up, and that nobody told the browser; switched off, that its names open nowhere. */
+export function foundWords (carrier: FoundCarrier, state: IntegrationRow['state']): string {
+  return state === 'off'
+    ? `Off, so these names open nowhere. Found automatically through ${foundVia(carrier)}`
+    : `Through ${foundVia(carrier)}, found automatically`
+}
+
+/** What a found domain's switch is called for a screen reader: the engine row's name alone would not say which names it is for. */
+export const foundLabel = (row: Pick<IntegrationRow, 'name' | 'key'>): string => `${row.name} for names ending ${row.key}`
+
+/** The words on a found domain's Forget button, and what it does, which is said where the pointer rests. */
+export const FORGET_FOUND_WORDS = 'Forget'
+export const forgetFoundWords = (row: Pick<IntegrationRow, 'key'>, carrier: FoundCarrier): string =>
+  `Forget ${row.key}: it is found again the next time a name under it opens through ${foundVia(carrier)}`
 
 /** What the sheet before a move above the engine row says the integration will do, in plain words. */
 export function engineMoveWords (name: string, groupKey: string): string {

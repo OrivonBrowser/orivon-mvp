@@ -90,5 +90,6 @@ export const dashboardView: TypeView = {
     pending.pick = null
     pending.using = false
     typeListView.leave?.()
-  }
+  },
+  ...(typeListView.remark === undefined ? {} : { remark: typeListView.remark })
 }

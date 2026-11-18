@@ -1,7 +1,8 @@
-# `fonts/`: the condensed face of the Integrations index
+# `fonts/`: the condensed face of the Integrations index and Settings' sidebar
 
 Barlow Semi Condensed, the latin subset in weights 500, 600 and 700, as `woff2`. The index of `orivon://settings/integrations` sets its title, its section
-headings and its tile names in it (`pages/integrations/play.css`). The files are bundled and never fetched: the page's Content Security Policy allows no
+headings and its tile names in it (`pages/integrations/play.css`), and Settings' sidebar its group headings (`pages/settings/sidebar.css`); both take the
+face from `pages/shared/play-tokens.css`. The files are bundled and never fetched: the page's Content Security Policy allows no
 other font source.
 
 | File | What it is and where it came from | Licence |

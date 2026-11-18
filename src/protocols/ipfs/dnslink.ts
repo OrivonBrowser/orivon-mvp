@@ -2,13 +2,18 @@
 // DNS is unauthenticated here, so whatever this returns is only ever a
 // pointer "via DNS", never a verified one.
 
-import { isOnionHost } from '../../broker/route/onion.js'
 import { DNSLINK_VALUE_TEXT, MAX_DNSLINK_VALUE, ResolutionError } from '../resolution/records.js'
 import { dnslinkRecordType, parseDdocTxt } from '../resolution/pointer-text.js'
 import { parseContentPath } from './names.js'
 
-/** Answers a TXT query: each record is the list of its strings. */
-export type ResolveTxt = (name: string, signal: AbortSignal) => Promise<string[][]>
+/**
+ * Answers a TXT query: each record is the list of its strings. A lookup may name `refuses`, the domains whose records it is never asked for because the query would name
+ * the domain to a resolver that is not to learn it (a domain found for a proxy): no DNSLink or DDOC record of one is read.
+ */
+export interface ResolveTxt {
+  (name: string, signal: AbortSignal): Promise<string[][]>
+  readonly refuses?: (domain: string) => boolean
+}
 
 const PREFIX = 'dnslink='
 
@@ -26,8 +31,8 @@ const textsOf = (records: readonly (readonly string[])[]): string[] => records.m
  * Throws `unavailable` when DNS fails and `not-found` when no value is left.
  */
 export async function dnslinkValues (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<string[]> {
-  // The query names the domain to a resolver, which would learn which hidden service an onion name is.
-  if (isOnionHost(domain)) throw new ResolutionError('invalid-name', `${domain} is an onion address, which has no DNSLink`)
+  // The query names the domain to a resolver, which is not to learn it.
+  if (resolveTxt.refuses?.(domain) === true) throw new ResolutionError('invalid-name', `${domain} is not looked up for DNSLink: the domain was found for a proxy, and only that proxy is asked about its names`)
   let records: string[][]
   try {
     records = await resolveTxt(`_dnslink.${domain}`, signal)
@@ -66,8 +71,8 @@ export async function resolveDnslink (domain: string, resolveTxt: ResolveTxt, si
  * empty answer and no valid value all give undefined, because a check that cannot be made must not stop a name from loading.
  */
 export async function ddocTxtOf (domain: string, resolveTxt: ResolveTxt, signal: AbortSignal): Promise<{ readonly version: number, readonly bundleHash: string } | undefined> {
-  // The same query as the DNSLink one would name the onion domain to a resolver.
-  if (isOnionHost(domain)) return undefined
+  // The same query as the DNSLink one would name the domain to a resolver that is not to learn it.
+  if (resolveTxt.refuses?.(domain) === true) return undefined
   let records: string[][]
   try {
     records = await resolveTxt(domain, signal)

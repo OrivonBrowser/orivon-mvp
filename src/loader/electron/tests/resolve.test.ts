@@ -6,6 +6,7 @@ import { setOwnRequests } from '../../../main/route/own-requests.js'
 
 const resolveHost = vi.hoisted(() => vi.fn())
 vi.mock('electron', () => ({ net: { resolveHost } }))
+vi.mock('../../../main/route/found-names.js', async (original) => ({ ...await original<typeof import('../../../main/route/found-names.js')>(), isFoundName: (host: string) => host.endsWith('.tunnelled') }))
 
 const { electronResolveHost } = await import('../resolve.js')
 
@@ -46,6 +47,18 @@ describe('electronResolveHost for a name on the integration path', () => {
     await expect(electronResolveHost('shop.orv')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
     installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
     await expect(electronResolveHost('Shop.ORV.')).rejects.toThrow(INTEGRATION_HOST_NOT_LOOKED_UP)
+    expect(lookup).not.toHaveBeenCalled()
+    expect(resolveHost).not.toHaveBeenCalled()
+  })
+})
+
+describe('electronResolveHost for a name under a found domain', () => {
+  it('rejects before Chromium\'s resolver and the relay\'s lookup are asked, which the name\'s carrier alone may do', async () => {
+    resolveHost.mockResolvedValue({ endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] })
+    const lookup = vi.fn(async () => ['93.184.216.34'])
+    await expect(electronResolveHost('shop.tunnelled')).rejects.toThrow(/found for your proxy/)
+    installRelayCallers({ lookup, systemAnswer: async () => 'PROXY 127.0.0.1:3128' })
+    await expect(electronResolveHost('cdn.shop.tunnelled')).rejects.toThrow(/found for your proxy/)
     expect(lookup).not.toHaveBeenCalled()
     expect(resolveHost).not.toHaveBeenCalled()
   })

@@ -6,13 +6,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ownFetch, ownNodeEndpoint, ownRouteFor, setOwnRequests } from '../own-requests.js'
 import type { OwnRequests } from '../own-requests.js'
+import type { FoundDomain } from '../../../protocols/found-domains.js'
 
 const ordinary = vi.fn(async () => new Response('ordinary'))
 const direct = vi.fn(async () => new Response('direct'))
 const SESSION = { name: 'system' }
+const SOCKS5_RECORD: FoundDomain = { domain: '.tunnelled', carrier: { kind: 'socks5', address: '127.0.0.1:9050' }, foundAt: 1, state: 'on' }
+const foundFor = (host: string): FoundDomain | undefined => host.endsWith('.tunnelled') ? SOCKS5_RECORD : undefined
 
 function onThirdParty (tunnel: (url: string) => Promise<Response>, extra: Partial<OwnRequests> = {}): void {
-  setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, carriesOnion: () => false, ...extra })
+  setOwnRequests({ everywhere: () => true, isRouted: () => true, tunnel, direct, directSession: () => SESSION, foundFor, carries: () => false, ...extra })
 }
 afterEach(() => { setOwnRequests(undefined); vi.clearAllMocks() })
 
@@ -36,11 +39,11 @@ describe('Orivon\'s own requests with the whole browser on the third-party tunne
     expect(direct).not.toHaveBeenCalled()
   })
 
-  it('never carry an onion address, which only the person\'s own SOCKS5 tunnel passes on unresolved', async () => {
+  it('never carry a name under a domain found for the person\'s own proxy, which only that proxy resolves', async () => {
     const tunnel = vi.fn(async () => new Response('integration'))
     onThirdParty(tunnel)
 
-    await expect(ownFetch(ordinary)('http://abc.onion/x')).rejects.toThrow(/onion address opens only through a Tor tunnel/)
+    await expect(ownFetch(ordinary)('http://shop.tunnelled/x')).rejects.toThrow(/opens only through it/)
     expect(tunnel).not.toHaveBeenCalled()
   })
 

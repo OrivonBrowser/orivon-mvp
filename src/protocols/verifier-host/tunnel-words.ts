@@ -6,6 +6,11 @@ import type { TunnelOfTable } from './serve/sites.js'
 
 const TUNNEL_NAMES: Readonly<Record<TunnelRoute, string>> = { nym: 'Nym', socks5: 'your proxy', integration: 'the tunnel you installed' }
 
+/** What `tunnel` is called in a sentence about it: the words the Settings page and the error pages use. */
+export function tunnelNameOf (tunnel: TunnelRoute): string {
+  return TUNNEL_NAMES[tunnel]
+}
+
 /** What the whole browser's tunnel is called, which the host is told no more of than that its front exists. */
 const BROWSER_TUNNEL = 'the tunnel'
 

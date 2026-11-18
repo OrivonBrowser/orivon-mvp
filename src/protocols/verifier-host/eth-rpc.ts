@@ -13,6 +13,7 @@ import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RA
 import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, readLogs, rangeTooLarge } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { displayEndpoint } from './light-client/endpoint-mask.js'
+import { serverTroublesOf } from './light-client/server-troubles.js'
 import { SEND_METHOD, SendFailure, createSingleSend } from './light-client/single-send.js'
 import type { EthAnsweredBy, EthRpcReply, HostRequest, LightClientState } from './protocol.js'
 
@@ -133,10 +134,15 @@ function loggedReason (reason: string): string {
   return masked.length > LOGGED_REASON_CHARS ? `${masked.slice(0, LOGGED_REASON_CHARS - 1)}…` : masked
 }
 
-/** The one line a read that failed leaves in the log, which main's reworded reason for the page does not keep. A revert is the contract's answer, and a read the shell cancelled ended as it asked. */
-function noteFailure (method: string, reply: EthRpcReply, cancelled: AbortSignal | undefined): void {
+/**
+ * The one line a read that failed leaves in the log, which main's reworded reason for the page does not keep. A revert is the contract's answer, and a read the shell cancelled ended
+ * as it asked. `servers` is what each execution server answered while the read was tried (a status or a code, rate limits first, each server masked), which Helios's own words,
+ * the last server's refusal, would hide.
+ */
+function noteFailure (method: string, reply: EthRpcReply, cancelled: AbortSignal | undefined, servers: string | undefined): void {
   if (reply.ok || reply.failure === 'reverted' || cancelled?.aborted === true) return
-  console.error(`[verifier] an Ethereum read (${method}) failed: ${reply.failure}: ${loggedReason(reply.reason)}`)
+  const words = loggedReason(reply.reason)
+  console.error(`[verifier] an Ethereum read (${method}) failed: ${reply.failure}: ${servers === undefined ? words : `${servers} (${words})`}`)
 }
 
 /** The parameters with the block a page left out filled in as `latest`, so what the client is asked is what `answeredBy` reports. */
@@ -239,7 +245,7 @@ export async function answerEthRpc (request: EthRpcRequest, source: EthSource, c
     }
   } catch (error) {
     const reply = failed(error)
-    noteFailure(request.method, reply, cancelled)
+    noteFailure(request.method, reply, cancelled, serverTroublesOf(error))
     return reply
   }
   try {

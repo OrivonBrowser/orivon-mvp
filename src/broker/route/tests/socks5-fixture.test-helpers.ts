@@ -41,6 +41,8 @@ export interface Socks5FixtureOptions {
   readonly coalesceFirstBytes?: boolean
   /** Answer every CONNECT with this reply code (RFC 1928 section 6) and close, whatever the name; the request is still recorded. */
   readonly connectReply?: number
+  /** Answer a CONNECT for `"name:port"` with this reply code instead, whatever else the fixture would have done; every other CONNECT is answered as without it. The request is still recorded. */
+  readonly connectReplies?: Readonly<Record<string, number>>
 }
 
 export interface Socks5Fixture {
@@ -195,7 +197,8 @@ export async function startSocks5Fixture (options: Socks5FixtureOptions = {}): P
 
     if (head[1] === 0x01) {
       record('connect')
-      if (options.connectReply !== undefined) { socket.write(reply(options.connectReply)); socket.end(); return }
+      const code = options.connectReplies?.[`${destination.host}:${String(destination.port)}`] ?? options.connectReply
+      if (code !== undefined) { socket.write(reply(code)); socket.end(); return }
       const target = names[`${destination.host}:${String(destination.port)}`] ?? (destination.type === 'domain' || options.refuseUnmapped === true ? undefined : { host: destination.host, port: destination.port })
       if (target === undefined) { socket.write(reply(0x04)); socket.end(); return }
       const upstream = netConnect(target)
