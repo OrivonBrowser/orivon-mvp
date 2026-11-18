@@ -80,6 +80,41 @@ describe('the rows of a code in an integration\'s entry', () => {
     expect(rows.map((row) => row.classes.has('off'))).toEqual([false, true])
   })
 
+  it('draws a held group of a code whose standard is off as the popup does: dim, "Off in Standards" under it, and the switch still on to take the grant back', () => {
+    const sent: Sent[] = []
+    const rows = draw(use([group('spend', { on: true }), group('publish', { on: false })], { standardOff: true }), true, sent)
+    expect(rows.map((row) => row.classes.has('off'))).toEqual([true, true])
+    expect(rows.map((row) => row.querySelector('.use-standard-off')?.textContent ?? null)).toEqual(['Off in Standards', null])
+    expect(rows.map((row) => switchOf(row)?.getAttribute('aria-label'))).toEqual([`Tokens (spend), ${CODE}, off in standards`, `Tokens (publish), ${CODE}`])
+    const [held] = rows
+    expect(switchOf(held as FakeNode)?.getAttribute('aria-checked')).toBe('true')
+    switchOf(held as FakeNode)?.fire('click')
+    expect(sent).toEqual([{ type: 'setUseGroup', body: { id: ID, code: CODE, group: 'spend', on: false } }])
+  })
+
+  it('keeps the reason for using the code and says the standard is off beside it, on the first row', () => {
+    const [row] = draw(use([group('spend', { on: true })], { standardOff: true, why: 'It spends tokens for you.' }))
+    expect(row?.querySelectorAll('.use-note').map((note) => note.textContent)).toEqual(['It spends tokens for you.', 'Off in Standards'])
+  })
+
+  it('marks a group of a required code the integration holds too, which has no switch to take it back', () => {
+    const [row] = draw(use([group('read', { required: true, on: true, switchable: false })], { optional: false, standardOff: true }))
+    expect(row?.classes.has('off')).toBe(true)
+    expect(row?.querySelector('.use-standard-off')?.textContent).toBe('Off in Standards')
+    expect(row?.querySelector('.grant-state')?.textContent).toBe('Required')
+    expect(switchOf(row as FakeNode)).toBeNull()
+  })
+
+  it('marks the one row of a code that lists no group, and says nothing when the standard is on', () => {
+    expect(draw(use(undefined, { words: 'Tokens', standardOff: true })).map((row) => [row.classes.has('off'), row.querySelector('.use-standard-off')?.textContent])).toEqual([[true, 'Off in Standards']])
+    expect(draw(use(undefined, { words: 'Tokens' })).map((row) => [row.classes.has('off'), row.querySelector('.use-standard-off')])).toEqual([[false, null]])
+  })
+
+  it('draws a plain row for every group while the standard is on', () => {
+    const rows = draw(use([group('spend', { on: true }), group('publish', { on: false })]))
+    expect(rows.map((row) => row.querySelector('.use-standard-off'))).toEqual([null, null])
+  })
+
   it('labels a group the integration cannot do without Required, with no switch', () => {
     const [row] = draw(use([group('read', { required: true, on: true, switchable: false })], { optional: false }))
     expect(switchOf(row as FakeNode)).toBeNull()

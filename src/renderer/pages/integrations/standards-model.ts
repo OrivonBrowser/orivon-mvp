@@ -2,7 +2,7 @@
 // package, origin and status), the filter and the sort, what each group card and "How it decides" say, and which code the PATH strip reads.
 // Pure over the rows the page holds and the packages main sent; `views/standards.ts` draws it.
 import { isTried } from './path-model.js'
-import type { IntegrationRow, PackageCard, Snapshot } from './types.js'
+import type { IntegrationRow, PackageCard, Snapshot, StandardHolders } from './types.js'
 
 /** The groups the browser's own codes fall into, in the order the page draws their cards. */
 export const STANDARD_GROUPS = ['Networks', 'Names', 'Money', 'Accounts', 'Storage', 'Data and agents'] as const
@@ -77,6 +77,8 @@ export interface StandardFact {
   /** Orivon turned the standard off: it has no switch and is never turned on from here. */
   readonly locked: boolean
   readonly status: StandardStatus
+  /** Who still holds a grant of a standard that is off, which the switch stopped; null for a standard that is on and for one nobody holds. */
+  readonly held: StandardHolders | null
   /** Its place in the natural order: by group, then by code. */
   readonly at: number
 }
@@ -91,6 +93,14 @@ export const codeOfRow = (row: IntegrationRow): string => row.code ?? row.name
 function statusOf (row: IntegrationRow): StandardStatus {
   if (row.turnedOff !== undefined) return 'Turned off'
   return isTried(row) ? 'On' : 'Off'
+}
+
+const countOf = (count: number, noun: string): string => `${String(count)} ${noun}${count === 1 ? '' : 's'}`
+
+/** The line under the row of a standard that is off and still held: who the switch stopped, "Stopped for 2 sites and 1 integration holding a grant of it." */
+export function heldWords (held: StandardHolders): string {
+  const who = [held.sites > 0 ? countOf(held.sites, 'site') : null, held.integrations > 0 ? countOf(held.integrations, 'integration') : null].filter((part) => part !== null)
+  return `Stopped for ${who.join(' and ')} holding a grant of it.`
 }
 
 /** The facts of every standard's row, in the natural order. `cards` are the packages main sent; an empty list leaves each package unknown. */
@@ -113,7 +123,8 @@ export function standardFacts (snapshot: Snapshot, cards: readonly PackageCard[]
       origin: row.builtIn ? BUILT_IN_WORDS : row.site ?? '',
       on: status === 'On',
       locked: row.turnedOff !== undefined,
-      status
+      status,
+      held: status === 'On' ? null : row.held ?? null
     }
   })
   return unordered

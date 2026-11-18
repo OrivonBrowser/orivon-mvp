@@ -40,6 +40,8 @@ export interface DetailFactsSources {
   readonly updateHeldBack?: DetailFacts['updateHeldBack']
   /** Whether a record this version cannot read holds the files of a site. */
   readonly keptFiles?: DetailFacts['keptFiles']
+  /** Whether the person switched off the standard that defines a code; read at each ask. */
+  readonly standardOff?: DetailFacts['standardOff']
 }
 
 /** The provider that answers for a row: a built-in's is bound at start, an installed one is told apart by its row's id. */
@@ -87,6 +89,7 @@ export function detailFactsOf (sources: DetailFactsSources): DetailFacts {
     ...(sources.approvedDevices === undefined ? {} : { approvedDevices: sources.approvedDevices }),
     ...(sources.keyChanged === undefined ? {} : { keyChanged: sources.keyChanged }),
     ...(sources.updateHeldBack === undefined ? {} : { updateHeldBack: sources.updateHeldBack }),
-    ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles })
+    ...(sources.keptFiles === undefined ? {} : { keptFiles: sources.keptFiles }),
+    ...(sources.standardOff === undefined ? {} : { standardOff: sources.standardOff })
   }
 }

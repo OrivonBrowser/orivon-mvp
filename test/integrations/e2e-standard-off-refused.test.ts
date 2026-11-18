@@ -2,15 +2,21 @@
 // draws no question and gives no handle, a handle the site took before is refused with the words that say why, and a site that never held the code is told only what
 // it was always told. The grant the site holds is kept, and serves again, with no question, when the switch is put back on. The switch is the person's own: the
 // `setState` the Integrations page sends over the `integrations` domain. The site info popup lists the grant while the switch is off as a row that serves
-// nothing, "Off in Standards", and counts it for nothing on its main page.
+// nothing, "Off in Standards", and counts it for nothing on its main page. Settings says the same: the page of an integration that holds the grant draws its row
+// dim with those words, its switch still on to take the grant back and refused when it would give one, and the Standards list says under the row of the standard
+// how many sites and integrations the switch stopped.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-standard-off-refused.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
+import { nodeCodeGrantStorage } from '../../src/broker/grants/node-code-grant-storage.js'
+import { integrationPrincipal } from '../../src/broker/policy/principal.js'
+import type { Integration } from '../../src/contracts/index.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { CODE as FEED, SITE as DESK_SITE, entryPath, installedRow, openIntegrations, seedGrant, seedInstalled } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
+import { waitFor } from '../support/smoke-helpers.mjs'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { askUse, askUseTracked, callCode, closeSiteInfo, holdHandle, openSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
@@ -20,12 +26,24 @@ const ROW = `builtin:std-${CODE}`
 /** What a holder of the grant is told while the switch is off: the standard is unavailable, and where the person turns it on. */
 const WORDS = 'this standard is turned off in Settings > Integrations > Standards'
 
+/** An installed network node that may use the standard, and holds its one group from the start: the holder whose page and count Settings draws. */
+const DESK: Integration = { type: 'network-node', id: 'desk', name: 'Support desk', codes: [FEED], uses: [{ code: CODE, optional: true, why: 'Tells which coins it may offer' }] }
+const DESK_ID = `${DESK_SITE}#${DESK.id}`
+
+function seedDesk (dir: string): void {
+  seedInstalled(dir, [installedRow(DESK, FEED)], [], [])
+  seedGrant(dir, DESK, { grants: [{ id: 'network-node', risk: 5, optional: false, on: true }], uses: [{ code: CODE, groups: ['read'] }] })
+  nodeCodeGrantStorage(dir).write(integrationPrincipal(DESK_SITE, DESK.id) ?? '', [{ code: CODE, group: 'read', grantedAt: Date.UTC(2026, 9, 3), askedAtInstall: true }])
+}
+
 let app: ElectronApplication
 let chrome: Page
 const servers: AppServer[] = []
+/** How many sites hold the code now: the Standards list counts them with the desk. */
+let sitesHolding = 0
 
 beforeAll(async () => {
-  const launched = await launchShell()
+  const launched = await launchShell({ seedProfile: seedDesk })
   app = launched.app
   chrome = launched.chrome
   await stubNativeDialogs(app)
@@ -80,6 +98,7 @@ it('[app:use-refused-while-standard-off] a standard turned off refuses a site th
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.outcome).toMatchObject({ handles: [{ code: CODE, functions: ['supported'] }] })
+  sitesHolding += 1
   expect(await callCode(site, view, CODE, 'supported', [])).toEqual({ value: ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1'] })
   await holdHandle(site, view, CODE)
 
@@ -155,3 +174,91 @@ it('[app:use-refused-while-standard-off] the site popup lists a grant of a stand
   expect(back.summary).toContain('Uses 1 thing')
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
+
+/** What the desk's page draws for each group it uses: the words, whether the row is dim, the notes under it, and its switch (whether there is one, whether it is on, what it is called). */
+async function deskRows (page: Page): Promise<Array<{ words: string, dim: boolean, notes: string[], switch: boolean, on: boolean | null, label: string | null }>> {
+  return await page.locator('#section-uses .use-row').evaluateAll((items) => items.map((item) => {
+    const toggle = item.querySelector('.switch')
+    return {
+      words: item.querySelector('.use-words')?.textContent ?? '',
+      dim: item.classList.contains('off'),
+      notes: [...item.querySelectorAll('.use-note')].map((note) => note.textContent ?? ''),
+      switch: toggle !== null,
+      on: toggle === null ? null : toggle.getAttribute('aria-checked') === 'true',
+      label: toggle?.getAttribute('aria-label') ?? null
+    }
+  }))
+}
+
+const standardRow = (page: Page): Locator => page.locator('.std-row').filter({ has: page.locator('.std-cd', { hasText: new RegExp(`^${CODE}$`) }) })
+
+/** The line under the standard's row in the Standards list, or null when it has none. */
+async function heldLine (page: Page): Promise<string | null> {
+  const line = standardRow(page).locator('.std-c-held')
+  return await line.count() === 0 ? null : await line.textContent()
+}
+
+/** The Standards list with the standard's row drawn; the person's own switch there is what the rest of this test presses. */
+async function openStandards (): Promise<Page> {
+  const page = await openIntegrations(app, chrome, '/type/standard')
+  await standardRow(page).waitFor()
+  return page
+}
+
+const pressStandard = async (page: Page, on: boolean): Promise<void> => {
+  await standardRow(page).locator('.switch input').evaluate((input) => { (input as HTMLInputElement).click() })
+  expect(await waitFor(async () => (await standardRow(page).locator('.std-hl').textContent()) === (on ? 'On' : 'Off'))).toBe(true)
+}
+
+it('[app:use-refused-while-standard-off] Settings draws a grant of a standard that is off as not serving: the holder\'s page dims its row and keeps its switch, the Standards list counts who was stopped, and no grant is given while it is off', async () => {
+  const { site, view } = await newSite('standard-off-settings')
+  const asked = askUseTracked(site, view, [CODE])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  expect(await asked.outcome).toMatchObject({ handles: [{ code: CODE }] })
+  sitesHolding += 1
+  const holders = (integrations: number): string => `Stopped for ${String(sitesHolding)} site${sitesHolding === 1 ? '' : 's'}${integrations === 0 ? '' : ` and ${String(integrations)} integration${integrations === 1 ? '' : 's'}`} holding a grant of it.`
+
+  // On: the page draws the row as the popup draws a serving row, and the list says nothing under the standard.
+  const entry = await openIntegrations(app, chrome, entryPath(DESK_ID))
+  await entry.waitForSelector('#section-uses .use-row')
+  expect(await deskRows(entry)).toEqual([{ words: 'Cryptocurrency support (read)', dim: false, notes: ['Tells which coins it may offer'], switch: true, on: true, label: `Cryptocurrency support (read), ${CODE}` }])
+  const list = await openStandards()
+  expect(await heldLine(list)).toBeNull()
+
+  // Off, by the person's switch in the list: the line says who the switch stopped, the desk and each site that holds the code.
+  await pressStandard(list, false)
+  expect(await waitFor(async () => (await heldLine(list)) === holders(1))).toBe(true)
+  expect(await standardRow(list).locator('.std-cd').textContent()).toBe(CODE)
+
+  // The desk's page: its grant is kept, so its switch is on and can take it back, but the row is dim and says why, under the reason it uses the code.
+  const off = await openIntegrations(app, chrome, entryPath(DESK_ID))
+  await off.waitForSelector('#section-uses .use-row')
+  expect(await deskRows(off)).toEqual([{ words: 'Cryptocurrency support (read)', dim: true, notes: ['Tells which coins it may offer', 'Off in Standards'], switch: true, on: true, label: `Cryptocurrency support (read), ${CODE}, off in standards` }])
+
+  // Taking the grant back is the person's, and the list counts one holder fewer at its next read.
+  await off.locator('#section-uses .use-row .switch').click()
+  expect(await waitFor(async () => (await deskRows(off))[0]?.on === false)).toBe(true)
+  expect((await deskRows(off))[0]).toMatchObject({ dim: true, notes: ['Tells which coins it may offer'] })
+  expect(await openStandards().then(heldLine)).toBe(holders(0))
+
+  // Giving it again while the standard is off is refused, in words, and the switch goes back off: nothing is given that serves nothing.
+  const again = await openIntegrations(app, chrome, entryPath(DESK_ID))
+  await again.waitForSelector('#section-uses .use-row')
+  await again.locator('#section-uses .use-row .switch').click()
+  await again.locator('.banner.error[role="alert"]:not([hidden])').waitFor()
+  expect(await again.locator('.banner.error[role="alert"]').textContent()).toBe('The standard of this code is off in Standards. Turn it on there first: nothing is given while it is off.')
+  expect(await waitFor(async () => (await deskRows(again))[0]?.on === false)).toBe(true)
+  expect(await openStandards().then(heldLine)).toBe(holders(0))
+
+  // On again: the list's line goes, and the desk may be given the grant, which is then drawn as any serving row.
+  const back = await openStandards()
+  await pressStandard(back, true)
+  expect(await waitFor(async () => (await heldLine(back)) === null)).toBe(true)
+  const last = await openIntegrations(app, chrome, entryPath(DESK_ID))
+  await last.waitForSelector('#section-uses .use-row')
+  await last.locator('#section-uses .use-row .switch').click()
+  expect(await waitFor(async () => (await deskRows(last))[0]?.on === true)).toBe(true)
+  expect((await deskRows(last))[0]).toMatchObject({ dim: false, notes: ['Tells which coins it may offer'] })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS * 2)

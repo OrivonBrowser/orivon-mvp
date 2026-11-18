@@ -1,6 +1,8 @@
-// 'Used by': the sites that hold a code grant this integration answers, and since when, one chip for each with a globe before the site.
+// 'Used by': the sites that hold a code grant this integration answers, and since when, one chip for each with a globe before the site. A site none of whose grants serves,
+// because the person switched off their standard in Settings, says so after the date.
 import { h } from '../../../shared/dom.js'
 import { globeIcon } from '../../../shared/globe-icon.js'
+import { STANDARD_OFF_WORDS } from '../../../shared/grant-rows.js'
 import { dayWords } from '../../entry-words.js'
 import type { EntrySection } from '../../types.js'
 import { frame, line } from './frame.js'
@@ -18,7 +20,8 @@ export const usedBySection: EntrySection = {
       glyph.classList.add('icon')
       return h('li', { className: 'entry-site' }, glyph,
         h('span', { className: 'entry-site-name', textContent: site.site }),
-        h('span', { className: 'muted', textContent: `allowed ${dayWords(site.grantedAt)}` }))
+        h('span', { className: 'muted', textContent: `allowed ${dayWords(site.grantedAt)}` }),
+        site.standardOff === true ? h('span', { className: 'muted use-standard-off', textContent: STANDARD_OFF_WORDS }) : null)
     })))
   }
 }

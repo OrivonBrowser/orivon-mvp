@@ -255,6 +255,7 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'built-in': return 'A built-in can be turned off, but it is never removed.'
     case 'declined': return detail ?? 'Your dashboard stays as it was: you did not allow the new one to see your integrations.'
     case 'turned-off': return 'Orivon turned this off, so it cannot be turned on.'
+    case 'standard-off': return 'The standard of this code is off in Standards. Turn it on there first: nothing is given while it is off.'
     case 'unknown-entry': return 'That integration is no longer here.'
     case 'not-switchable': return 'A payment is never available in a private window.'
     case 'needs-confirmation': return 'Confirm the move first: it changes which names the built-in engine answers.'

@@ -7,7 +7,7 @@ import type { IntegrationsService } from '../../integrations/integrations-servic
 import { seedBuiltins } from '../../integrations/seed-builtins.js'
 import { installed, profile } from '../../integrations/tests/support.js'
 import { standardId } from '../../integrations/builtins/standards.js'
-import { standardIsOn, standardSwitchOf } from '../standard-switch.js'
+import { standardIsOn, standardOffOf, standardOffShown, standardSwitchOf } from '../standard-switch.js'
 
 const CODE = 'ETH_NET_0_1'
 const STORE = 'STORE_0_1@shop.example'
@@ -78,5 +78,26 @@ describe('the switch of a standard, read from its row', () => {
     switchRow(service, standardId(CODE), 'off')
     expect(on.isOn(CODE)).toBe(false)
     expect(reads).toBe(2)
+  })
+})
+
+describe('the switch as a page draws it', () => {
+  const view = { lookup: (code: string) => code.startsWith('ETH_NET_0_1') ? { code: CODE } : null } as unknown as Parameters<typeof standardOffOf>[0]
+
+  it('says a code is off while the standard that defines it is, a profile of it too, and no other code', () => {
+    const service = rig()
+    const off = standardOffShown(view, () => service)
+    expect(off(CODE)).toBe(false)
+    switchRow(service, standardId(CODE), 'off')
+    expect(off(CODE)).toBe(true)
+    expect(off('ETH_NET_0_1_READONLY')).toBe(true)
+    expect(off('NAMES_0_1')).toBe(false)
+    switchRow(service, standardId(CODE), 'on')
+    expect(off(CODE)).toBe(false)
+  })
+
+  it('marks nothing while the registry that holds the switch cannot be read, where the broker reads every standard as off', () => {
+    expect(standardOffOf(view, () => undefined)(CODE)).toBe(true)
+    expect(standardOffShown(view, () => undefined)(CODE)).toBe(false)
   })
 })

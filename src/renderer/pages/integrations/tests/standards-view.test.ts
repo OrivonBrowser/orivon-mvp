@@ -134,6 +134,22 @@ describe('the Standards list', () => {
     expect(all(root, 'std-hn')[0]?.textContent).toBe('Off: NAMES_0_2. Everything else can be asked for.')
   })
 
+  it('draws the line under a row whose standard is off and still held, spanning the row and under the code, and under no other row', () => {
+    const rows = ROWS.map((each) => each.code === 'NAMES_0_2' ? { ...each, held: { sites: 2, integrations: 1 } } : each.code === 'ETH_NET_0_1' ? { ...each, held: { sites: 1, integrations: 0 } } : each)
+    const { root } = draw(rows)
+    const lines = all(root, 'std-row').map((each) => all(each, 'std-c-held').map((line) => line.textContent))
+    // ETH_NET_0_1 is on: a count main sent for it is not drawn, since a standard that is on stopped nobody.
+    expect(lines.filter((line) => line.length > 0)).toEqual([['Stopped for 2 sites and 1 integration holding a grant of it.']])
+    const row = all(root, 'std-row').find((each) => all(each, 'std-c-held').length > 0) as FakeNode
+    expect(all(row, 'std-cd')[0]?.textContent).toBe('NAMES_0_2')
+    expect(all(row, 'std-hl')[0]?.textContent).toBe('Off')
+    expect(all(row, 'std-c-held')[0]?.attrs.get('role')).toBe('cell')
+  })
+
+  it('draws no line while no off standard is held', () => {
+    expect(all(draw().root, 'std-c-held')).toHaveLength(0)
+  })
+
   it('reads the path of the first code that is off: the switch, then refused', () => {
     const { root } = draw()
     expect(strip(root)).toBe('Path of a request: A site asks for NAMES_0_2, it is off, so the request is refused.')

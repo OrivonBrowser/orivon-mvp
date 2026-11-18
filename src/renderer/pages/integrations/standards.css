@@ -61,6 +61,8 @@
   .std-sh .icon { flex: none; width: 13px; height: 13px; }
   .std-hd[aria-sort='none'] .std-sh .icon { opacity: 0.55; }
   .std-c-switch { justify-content: flex-end; }
+  /* The line under a row whose standard is off while sites or integrations still hold a grant of it: under the code, across the rest of the row. */
+  .std-c-held { grid-column: 1 / -1; padding: 0 10px 8px 140px; color: var(--pwo-dim); font-size: 12px; }
   .std-mk { flex: none; width: 22px; height: 22px; padding: 2px; border: 1px solid var(--pwo-line); border-radius: 6px; background: #ffffff; object-fit: contain; }
   .std-mk.letter-tile { padding: 0; background: var(--pwo-raised); color: var(--pwo-text); font-family: var(--pwo-cond); font-size: 12px; font-weight: 600; text-transform: uppercase; }
   .std-row.off .std-mk { opacity: 0.55; }

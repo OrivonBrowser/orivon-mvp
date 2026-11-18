@@ -6,6 +6,7 @@ import { clearBuiltinAgentData } from '../builtin-agent/delete-data.js'
 import { AGENT_PRINCIPAL } from '../builtin-agent/host-spec.js'
 import { GNOSIS_LIGHT_CLIENT_ID, HELIOS_ID, IPFS_NODE_ID, SWARM_NODE_ID } from './builtins/network-nodes.js'
 import type { SubsystemContext } from '../registry.js'
+import { standardOffShown } from '../standards/standard-switch.js'
 import { ipfsNode } from '../verifier/ipfs-node-subsystem.js'
 import { restartLightClient } from '../verifier/verifier-subsystem.js'
 import { accountKeyPinsOf } from '../wallet/account-key-pins.js'
@@ -26,13 +27,32 @@ export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDo
   }
 }
 
-export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail' | 'packages'> {
+/** Who holds a code grant now: each registered site that does and each installed integration, read when the Standards list asks, since the broker is published after the pages start. */
+function holdersFacts (ctx: SubsystemContext, standards: NonNullable<SubsystemContext['standards']>): NonNullable<IntegrationsDomainDeps['standardHolders']> {
+  return {
+    held: () => {
+      const use = ctx.broker?.use
+      const registered = ctx.broker?.app.registeredOriginsSync() ?? []
+      if (use === undefined) return []
+      const principals = new Set((ctx.integrations?.entries() ?? []).flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))
+      return [
+        ...registered.filter((origin) => use.hasGrantsSync(origin)).map((origin) => ({ kind: 'site' as const, codes: use.granted(origin).map((grant) => grant.code) })),
+        ...[...principals].map((principal) => ({ kind: 'integration' as const, codes: use.granted(principal).map((grant) => grant.code) }))
+      ]
+    },
+    moduleOf: (code) => standards.view.lookup(code)?.code
+  }
+}
+
+export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail' | 'packages' | 'standardHolders'> {
   const standards = ctx.standards
   if (standards === undefined) return { packages: packageFacts(ctx) }
   return {
     packages: packageFacts(ctx),
+    standardHolders: holdersFacts(ctx, standards),
     detail: detailFactsOf({
       standards,
+      standardOff: standardOffShown(standards.view, () => ctx.integrations),
       healthOf: ctx.integrationHealth?.healthOf ?? defaultHealth,
       broker: ctx.broker,
       brokerNow: () => ctx.broker,

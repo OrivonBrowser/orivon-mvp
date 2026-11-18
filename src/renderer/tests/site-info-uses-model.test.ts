@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { CodeUseRow } from '../../main/permissions/site-uses.js'
 import type { BudgetRow } from '../../main/standards/budget-rows.js'
-import { addLabel, BUDGET_NOT_SET, bringsWords, budgetKeyOf, budgetShown, notAddedWords, ONCE_BUDGET_WORDS, STANDARD_OFF_WORDS, summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
+import { STANDARD_OFF_WORDS } from '../pages/shared/grant-rows.js'
+import { addLabel, BUDGET_NOT_SET, bringsWords, budgetKeyOf, budgetShown, notAddedWords, ONCE_BUDGET_WORDS, summaryWords, switchLabel, usesOn } from '../site-info/uses-model.js'
 
 // The words of the Uses page; the DOM is covered by the end-to-end spec that switches a use off and on.
 
