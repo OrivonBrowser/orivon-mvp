@@ -44,7 +44,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       await page.waitForSelector('#scheme-detail')
 
       // ---- the list of schemes: one line each, with the choice its links have now ----
-      const lines = async (): Promise<string[]> => (await page.locator('.ls-line').allTextContents()).map((text) => text.replace(/\s+/g, ' ').trim()).sort()
+      const lines = async (): Promise<string[]> => (await page.locator('.ls-line').evaluateAll((each) => each.map((line) => `${line.querySelector('.ls-name')?.textContent ?? ''} ${line.querySelector('.ls-text small')?.textContent ?? ''}`))).sort()
       const listed = (...each: string[]): string => JSON.stringify([...each].sort())
       check('every scheme is listed with its choice in words (bitcoin: opens through the payment sheet)', await waitFor(async () => JSON.stringify(await lines()) === listed('magnet: Ask each time', 'nostr: Ask each time', 'mailto: Ask each time', 'bitcoin: Open through Orivon')), JSON.stringify(await lines()))
       check('the first scheme is the one chosen, and it is the one the address names once another is pressed', await page.locator('.ls-line[aria-current="true"] .ls-name').textContent() === 'magnet:')
@@ -55,7 +55,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       check('the address names the scheme pressed', await waitFor(() => page.url().includes('scheme=nostr')), page.url())
       const nostrOpen = choiceRadio(nostr, 'nostr', 'Open through Orivon')
       check('Open through Orivon is disabled for nostr: and says no integration opens it yet', await nostrOpen.getAttribute('aria-disabled') === 'true' && (await nostr.textContent() ?? '').includes('No integration opens nostr: links yet'))
-      check('with Add from a site... in its place', await nostr.getByRole('button', { name: 'Add from a site...' }).count() > 0 || await nostr.getByText('Add from a site...').count() > 0)
+      check('with Add from a site... in its place', await nostr.getByRole('button', { name: 'Add from a site\u2026' }).isVisible())
       await nostrOpen.click({ force: true })
       check('pressing it sends nothing', (await linkChoiceOf(page, 'nostr'))?.current === 'ask' && await choiceInUse(nostr) === 'Ask each time')
 

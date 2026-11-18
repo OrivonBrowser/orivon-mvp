@@ -97,8 +97,8 @@ export async function showScheme (page: Page, scheme: string): Promise<Locator> 
   return detail
 }
 
-/** The radio of `choice` for `scheme` in the detail `showScheme` returned. */
-export const choiceRadio = (detail: Locator, scheme: string, choice: SchemeChoice): Locator => detail.getByRole('radio', { name: `${choice} for ${scheme}:` })
+/** The radio of `choice` for `scheme` in the detail `showScheme` returned: its name begins with the choice's words, which "Don't open through Orivon" also holds in the middle. */
+export const choiceRadio = (detail: Locator, scheme: string, choice: SchemeChoice): Locator => detail.getByRole('radio', { name: new RegExp(`^${choice.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} for ${scheme}:`) })
 
 /** Which choice of the detail is the one in use, by its radio; empty when none is checked. */
 export async function choiceInUse (detail: Locator): Promise<string> {
