@@ -63,6 +63,39 @@ while no installed or built-in row serves the scheme.
 integration bundled with the browser, as the built-in AI agent is, reading Ethereum only through
 `ETH_NET_0_1_READONLY` and following no offchain lookup, as any integration.
 
+## How a name is shown
+
+This amends the 2026-10-12 text of [ADR-0038](ADR-0038-an-address-scheme-is-shown-as-itself-and-served-over-https.md), which showed a name under a
+top-level domain by the scheme of the built-in protocol whose gatherer loaded it, and as its plain origin until then. A name an integration serves
+(`web3://`) could not be shown that way, and a table in the core that named the schemes would have been one more place to edit for each new one.
+
+A name under a top-level domain is shown by what served it, wherever an address or an origin is shown (the address bar, the loading screen, history,
+the site sheet, a page that says "Nothing here"):
+
+- **A row was tried for the name's records**, whether the page then loaded or failed, and its source names a scheme: `<scheme>://<name>/<path>`. The
+  scheme belongs to the source and is set where the source is made: its protocol's first scheme (`ipfs`, `bzz`), the scheme of the claim the Web3 row
+  asks (`web3`, whichever integration claims it), or the one an installed source declares. A source whose scheme names one thing and never a name (EthFS)
+  names none.
+- **A source that names none served it**, such as the web server rows or an installed source that declares none, or main's front dialled an address
+  the chain gave or handed the name to the engine: `https://<name>/<path>`, the URL itself. The front records this when it decides, only on a change.
+- **Nothing was found, or nothing is known yet**: `<name>/<path>` with no scheme, and `<name>` alone when the path is `/` and no query or hash follows.
+  A load whose name has no records (not found, unavailable, no resolver on, the engine's end) makes the host forget what it reported, so the text
+  does not keep a scheme the name was found under before. A load that finds records and then stops at a row that asks, at a hold, or at records
+  nothing can load keeps what was reported before.
+
+The core writes no scheme to do this. The host reports the scheme of each row when it is tried (the empty word forgets, the word `https` stands for "no scheme"),
+main keeps it per name (4096 names, as before), and the address module reads it back and checks only that it is shaped as a scheme and is not one the
+browser keeps.
+
+**Typing back.** The bare text opens `https://<name>/`, as a host typed with no scheme always has. A shown `<scheme>://<name>/` is an address of that
+scheme and is read as one. For `web3://<name>/` this means the typed address still opens the scheme's own host (`<label>.web3.orivon`), where the
+integration reads the contract by itself, while the page the Web3 row serves lives at the name's own origin. The same shown text can therefore name
+two origins of one contract, each with its own storage and grants. This is accepted: the origin a page was proved at stays the name's own, and the
+scheme's host stays the integration's, so neither can answer for the other.
+
+**What the text is no longer.** A bare name is no URL, so what hands an address to something else (share, QR code, shortcut) uses the tab's own URL
+in that case, and what compares sites by the shown text compares the shown site (`shownSite`).
+
 ## Context
 
 The owner asked that any integration be able to add its own `<name>://` and that `web3://` ship as built-in

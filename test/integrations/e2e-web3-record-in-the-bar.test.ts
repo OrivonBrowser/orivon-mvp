@@ -11,7 +11,9 @@
 //     contract Level 4; each limit in turn is the unrated one and the page shows Level 2, naming the limits that hold it, and once all are rated it shows Level 4.
 //     An installed resolver is judged on the integration subject as every integration is, so a provider can rate it Level 4: the Level 4 end is read at a name it chose,
 //     and the limits of the load row and of the integration are read at a name of the built-in `.eth` resolver;
-//   - a page of a site that holds a broad grant is held before it loads, with the question naming the integration that reads the contract.
+//   - a page of a site that holds a broad grant is held before it loads, with the question naming the integration that reads the contract;
+//   - the address bar writes the name by what served it: `web3://<name>/` once the row that reads the contract was tried, and it stays so when the contract refuses the
+//     read; a name nothing was found for is the page "Nothing here" and the bar writes it bare, as the name.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-web3-record-in-the-bar.test.ts
 import { writeFile } from 'node:fs/promises'
@@ -26,6 +28,7 @@ import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQ
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { ABSENCE_SETTLE_MS, findChrome, findViewShowing, tabViews, waitFor, waitForTab } from '../support/smoke-helpers.mjs'
 import { startWeb3Chain } from '../support/web3-chain-fixture.js'
+import { reasonRevert, withMode } from '../../src/protocols/web3/tests/synthetic.test-helpers.js'
 import type { RunningEthRpcFixture } from '../support/eth-rpc-fixture.js'
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -53,6 +56,10 @@ const BOTH = `both.${NAMESPACE}`
 const ALSO = `also.${NAMESPACE}`
 const OTHER_CHAIN = `chain.${NAMESPACE}`
 const SWITCHED = `off.${NAMESPACE}`
+/** A name whose contract refuses to say how it answers, and a name the resolver holds no record for. */
+const REFUSED = `refused.${NAMESPACE}`
+const NOTHING = `nothing.${NAMESPACE}`
+const REFUSING_SITE = '0x00000000000000000000000000000000000a11ff'
 /** A name the built-in `.eth` resolver chooses a contract for, whose page the table of levels is read at once the installed resolver's own limit is shown. */
 const TABLE = 'table.eth'
 const RESOLVER_NAME = 'Fixture names'
@@ -67,7 +74,7 @@ const LOAD_ROW_NAME = 'Web3 Sites on Ethereum'
 const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 16 + DEFAULT_ACTION_TIMEOUT_MS * 80 + APP_CLOSE_RACE_MS * 4 + LOAD_TIMEOUT_MS * 12 + HELD_BACK_MS * 2 + 600_000
 
 let chain: RunningEthRpcFixture
-beforeAll(async () => { chain = await startWeb3Chain() })
+beforeAll(async () => { chain = await startWeb3Chain(new Map([[REFUSING_SITE, withMode('revert', () => reasonRevert('this contract serves nothing'))]])) })
 afterAll(async () => {
   await chain.close()
   expect(await assertNoElectronSurvivors()).toEqual([])
@@ -135,7 +142,8 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
         [BOTH]: { records: [record('ipfs', `ipfs://${ipfsRoot}`), record('web3', `web3://${MANUAL_SITE}`)] },
         [ALSO]: { records: [record('ipfs', `ipfs://${ipfsRoot}`), record('web3', `web3://${MANUAL_SITE}`)] },
         [OTHER_CHAIN]: { records: [record('web3', `web3://${MANUAL_SITE}:5`)] },
-        [SWITCHED]: { records: [record('web3', `web3://${MANUAL_SITE}`)] }
+        [SWITCHED]: { records: [record('web3', `web3://${MANUAL_SITE}`)] },
+        [REFUSED]: { records: [record('web3', `web3://${REFUSING_SITE}`)] }
       }
     }))
     const rig: Rig = await startRig({ resolver, ipfs: IPFS_PAGE }, {})
@@ -172,6 +180,14 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       const running = app
       const chrome = findChrome(running) as Page
       const go = async (name: string): Promise<void> => { await clickAddressBarRetrying(chrome, `https://${name}/`) }
+      const barIs = async (wanted: string): Promise<{ readonly ok: boolean, readonly shown: string }> => {
+        let shown = ''
+        const ok = await waitFor(async () => {
+          shown = await chrome.evaluate(() => (document.querySelector('#address') as HTMLInputElement | null)?.value ?? '')
+          return shown === wanted
+        }, 20_000)
+        return { ok, shown }
+      }
       const web3Host = (): boolean => (tabViews(running, chrome) as Page[]).some((view) => /\.web3\.orivon/.test(view.url()))
 
       // ---- 1. the name opens at its own address ----
@@ -179,6 +195,8 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       const served = await shownPage(running, chrome, `https://${SERVED}/`, 60_000)
       check(`the name opens the contract's page at its own address (${JSON.stringify(served)})`, served?.title === 'manual' && served.text.includes('manual mode'))
       check('and no tab was sent to a host of the web3:// scheme', !web3Host())
+      const bar = await barIs(`web3://${SERVED}/`)
+      check(`the address bar writes the name by the scheme that served it (${JSON.stringify(bar.shown)})`, bar.ok)
 
       // ---- 2. a source that checks its bytes stands above the contract; the person's order can change that ----
       // The harness has no IPFS node, so the gateways are the IPFS source it reads through, and they stand above the Web3 row by default.
@@ -196,6 +214,18 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       await go(OTHER_CHAIN)
       const other = await shownPage(running, chrome, `https://${OTHER_CHAIN}/`, 60_000)
       check(`a record on another chain is a page that gives the integration's refusal under the integration's name (${JSON.stringify(other)})`, other !== undefined && other.text.includes(`${WEB3_ROW_NAME} says: `) && other.text.includes(ONLY_MAINNET))
+
+      // ---- 3b. the row was tried, so the bar names its scheme whether or not the contract answers; a name with nothing found is bare ----
+      await go(REFUSED)
+      const refused = await shownPage(running, chrome, `https://${REFUSED}/`, 60_000)
+      check(`a contract that refuses to say how it answers is a page that says so, in the integration's name (${JSON.stringify(refused)})`, refused !== undefined && refused.text.includes(WEB3_ROW_NAME))
+      const refusedBar = await barIs(`web3://${REFUSED}/`)
+      check(`and the bar still writes the name under the scheme of the row that read it (${JSON.stringify(refusedBar.shown)})`, refusedBar.ok)
+      await go(NOTHING)
+      const nothing = await waitForTab(chrome, { title: 'Nothing here' }, 60_000)
+      check(`a name the resolver holds no record for is the page "Nothing here" (${JSON.stringify(nothing.info)})`, nothing.ok)
+      const bare = await barIs(NOTHING)
+      check(`and the bar writes it as the bare name, with no scheme and no origin (${JSON.stringify(bare.shown)})`, bare.ok)
 
       // ---- 4. the level: the lowest of the limits the page rests on ----
       const visit = async (name: string): Promise<void> => {

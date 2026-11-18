@@ -111,14 +111,14 @@ it('[app:integration-namespace-live] a resolver for a namespace of its own is in
       // Off, then On, again with no restart.
       check('the row is switched off', await switchRow(app, 'off'))
       check('a name under the namespace is answered "Nothing here" at once', await opensAs('Nothing here', `https://${NAME}/`))
-      // The name loaded, so the address bar writes it by where its content lives: the page and the key's heading write it the same way.
+      // Nothing is found for the name now, so the address bar writes it bare, with no scheme: the page and the key's heading write it the same way.
       const gone = tabViews(app, chrome).filter((candidate: Page) => candidate.url().startsWith(`https://${NAME}`)).at(-1)
       const onPage = gone === undefined ? '' : await evaluateRetrying(gone, () => document.querySelector('code')?.textContent ?? '')
       const inBar = await evaluateRetrying(chrome, () => (document.querySelector('#address') as HTMLInputElement | null)?.value ?? '')
       const key = await openSiteInfo(app, chrome)
       const inKey = (await key.locator('.site-origin').textContent()) ?? ''
       await closeSiteInfo(app, key)
-      check(`the bar, the page and the key spell the name one way (${JSON.stringify({ inBar, onPage, inKey })})`, onPage === `ipfs://${NAME}` && inKey === onPage && inBar.replace(/\/$/, '') === onPage)
+      check(`the bar, the page and the key spell the name one way (${JSON.stringify({ inBar, onPage, inKey })})`, onPage === NAME && inKey === onPage && inBar.replace(/\/$/, '') === onPage)
       check('its page names the name, in words, with no resolver id', (await shownText()).includes(NAME) && !/name-resolver/.test(await shownText()))
       check('the row is switched on', await switchRow(app, 'on'))
       check('and the name opens again', await opensAs(PAGE_TITLE, `https://${NAME}/`))
