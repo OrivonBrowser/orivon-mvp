@@ -14,7 +14,7 @@ import { guiAddressOf, markOf, originWords, tintOf } from '../package-model.js'
 import { isCard, vettedIcons } from '../packages-feed.js'
 import type { EntryDetail, IndexItem, IntegrationType, LevelFact, PackageAnswer, PackageDetail, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { markView } from './mark-view.js'
-import { levelMarkView, link, pictureField, verifiedMark } from './package-card.js'
+import { link, markSlot, pictureField, verifiedMark } from './package-card.js'
 
 type EntryAnswer = Reply | { readonly ok: true, readonly entry: EntryDetail }
 
@@ -82,7 +82,7 @@ function hero (detail: PackageDetail, level: LevelFact | undefined, icons: Reado
   const picture = vettedIcon(detail.picture)
   const score = level === undefined ? null : levelWords(level)
   const meta = h('div', { className: 'pwo-hmeta' },
-    levelMarkView(detail.levelMark),
+    markSlot(detail.levelMark),
     h('code', { className: 'mono', textContent: detail.name }),
     originView(detail),
     score === null ? null : h('span', { className: 'pwo-level', title: 'The Web3 Score of the site that offers this package', textContent: `${score.level} \u00b7 ${score.by}` }))

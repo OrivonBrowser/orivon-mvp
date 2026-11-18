@@ -22,7 +22,7 @@ const TEST_TIMEOUT_MS = ADDRESS_BAR_STABLE_TIMEOUT_MS * 2 + DEFAULT_ACTION_TIMEO
 const PACKAGE_NAME = 'com.example.fixture.shelf'
 
 interface Member { readonly type: string, readonly name: string, readonly entry?: string }
-interface Card { readonly name: string, readonly title: string, readonly origin?: string, readonly builtIn: boolean, readonly members: readonly Member[] }
+interface Card { readonly name: string, readonly title: string, readonly origin?: string, readonly builtIn: boolean, readonly members: readonly Member[], readonly levelMark?: { readonly level: number | null, readonly by?: string, readonly why?: string } }
 type Listed = { readonly ok: true, readonly packages: readonly Card[] }
 type Info = { readonly ok: true, readonly package: Card & { readonly description?: string } } | { readonly ok: false, readonly reason: string }
 
@@ -41,6 +41,9 @@ function offeringTwo (): Record<string, string> {
 
 const request = async (page: Page, command: object): Promise<unknown> =>
   await page.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', body), command)
+
+/** The shelf with the marks the cards wear left out: a verdict lands when a provider answers, which no install changes, so a mark may differ between two reads of the same shelf. */
+const withoutMarks = (reply: Listed): string => JSON.stringify({ ...reply, packages: reply.packages.map(({ levelMark: _mark, ...card }) => card) })
 
 const typeOrder = (type: string): number => (INTEGRATION_TYPES as readonly string[]).indexOf(type)
 
@@ -65,7 +68,6 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
 
       const page = await openIntegrations(running, findChrome(running), '/')
       const listed = await request(page, { type: 'packages' }) as Listed
-      const listedJson = JSON.stringify(listed)
       const shelf = listed.packages.filter((card) => card.origin === ORIGIN_A)
       check(`the packages request lists one card for the site, named by its manifest (${JSON.stringify(shelf)})`, shelf.length === 1 && shelf[0]?.name === PACKAGE_NAME && shelf[0].title === 'Shelf' && !shelf[0].builtIn)
       const members = shelf[0]?.members ?? []
@@ -73,6 +75,9 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
         members.length === 2 && members.map((member) => member.type).sort().join() === 'protocol,search' && members.every((member, at) => at === 0 || typeOrder(members[at - 1]?.type ?? '') <= typeOrder(member.type)))
       check('every member names the registry id of an integration the site added', members.every((member) => member.entry?.startsWith(`${ORIGIN_A}#`) === true) && rowIds(userData).length === 2)
       check('the built-in packages are listed too, before the installed ones', listed.packages[0]?.builtIn === true && listed.packages.findIndex((card) => card.origin === ORIGIN_A) > 0)
+      const worn = shelf[0]?.levelMark
+      check(`the card wears the mark of its weakest member: a level of 1 to 4 with the provider that gave it, or none with why (${JSON.stringify(worn)})`,
+        worn !== undefined && (worn.level === null ? typeof worn.why === 'string' : worn.level >= 1 && worn.level <= 4 && typeof worn.by === 'string'))
 
       const info = await request(page, { type: 'package', name: PACKAGE_NAME }) as Info
       check(`the package request answers the Info detail, with the description the manifest gave (${JSON.stringify(info)})`, info.ok && info.package.description === 'A protocol and a search engine.' && info.package.members.length === 2)
@@ -86,7 +91,7 @@ it('[app:integration-package-groups-by-origin] [app:integration-package-name-hel
       check(`the words name the site that holds the name (${words})`, words.includes(ORIGIN_A) && words.includes(PACKAGE_NAME))
       check('nothing of the refused site was written and no question was asked about it', rowIds(userData).length === 2 && rowIds(userData).every((id) => id.startsWith(`${ORIGIN_A}#`)))
       const after = await request(page, { type: 'packages' }) as Listed
-      check(`the shelf is as it was (${after.packages.map((card) => `${card.name}@${card.origin ?? '-'}`).join(', ')})`, JSON.stringify(after) === listedJson)
+      check(`the shelf is as it was (${after.packages.map((card) => `${card.name}@${card.origin ?? '-'}`).join(', ')})`, withoutMarks(after) === withoutMarks(listed))
       check('no native message box was opened', (await noNativeDialogs(running)).length === 0)
     } finally {
       if (app !== undefined) await closeElectron(app)

@@ -37,10 +37,17 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
       drawnWith = undefined
       scroll.left = 0
     },
-    // A verdict that lands changes no tile, but it can change the Web3 mark of a card: the cards are read again, and the index draws once more only if one did.
+    // A verdict that lands changes no tile, but it can change the Web3 mark of a card: the cards are read again and the new marks are shown on the cards that stand, so a press on
+    // one is never cut by a card drawn again; the index is drawn again only when a card changed in some other way.
     remark: () => {
       const ctx = drawnWith
-      if (ctx !== undefined) void ctx.packages.refresh().then((changed) => { if (changed && drawnWith === ctx) ctx.repaint() })
+      if (ctx !== undefined) {
+        void ctx.packages.refresh().then((changed) => {
+          if (!changed || drawnWith !== ctx) return
+          if (ctx.packages.marksOnly) shelf?.showMarks(ctx.packages.cards)
+          else ctx.repaint()
+        })
+      }
       return true
     }
   }

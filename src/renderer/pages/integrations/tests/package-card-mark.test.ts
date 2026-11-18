@@ -60,13 +60,12 @@ describe('the Web3 mark of a card', () => {
     expect(mark?.attrs['aria-label']).toBe('No Web3 Score provider has judged this integration')
   })
 
-  it('is left out of a card main sent none for, and out of one whose mark is not a mark', async () => {
+  it('is left out of a card main sent none for, and out of one whose mark is not a mark: the slot stays, hidden and empty', async () => {
     const broken = card('com.example.odd', 'Odd', { builtIn: false, levelMark: { level: 9 } as unknown as IntegrationMark })
     const { root } = drawIndex(await feedOf([ENS, broken]))
     for (const name of ['orivon.ens', 'com.example.odd']) {
       expect(marksOf(cardOf(root, name))).toHaveLength(0)
-      expect(cardOf(root, name).all('pwo-wm')).toHaveLength(0)
-      expect(cardOf(root, name).all('pwo-cname')[0]?.textContent).toBeDefined()
+      expect(cardOf(root, name).all('pwo-wm').map((slot) => slot.hidden)).toEqual([true])
     }
   })
 
@@ -88,38 +87,56 @@ describe('the Web3 mark of a card', () => {
 
 describe('the index when a verdict lands', () => {
   const snapshot: Snapshot = { rows: [], groups: [], gaps: [] }
+  const labelOf = (root: Node, name: string): string | undefined => marksOf(cardOf(root, name))[0]?.attrs['aria-label']
 
-  it('reads the cards again, and draws once more only if a card changed', async () => {
+  it('shows a new mark on the card that stands, and draws nothing again', async () => {
+    let cards: readonly PackageCard[] = [IPFS, ENS]
+    const feed = new PackagesFeed(async () => ({ ok: true, packages: cards }))
+    await feed.refresh()
+    const { root, repaint } = drawIndex(feed)
+    await Promise.resolve()
+    expect(repaint).not.toHaveBeenCalled()
+    const element = cardOf(root, 'orivon.ipfs')
+    expect(labelOf(root, 'orivon.ipfs')).toBe('Integration level 3 (Web2.5), judged by Attila')
+    expect(cardOf(root, 'orivon.ens').all('pwo-wm')[0]?.hidden).toBe(true)
+
+    // A verdict landed for a member of IPFS and for one of ENS: main announced it, the page read the registry again and invalidated the cards.
+    feed.invalidate()
+    cards = [{ ...IPFS, levelMark: { level: 1, by: 'Attila' } }, { ...ENS, levelMark: { level: 4, by: 'Attila' } }]
+    expect(PAGE_VIEWS.index.remark?.(snapshot)).toBe(true)
+    await vi.waitFor(() => { expect(labelOf(root, 'orivon.ens')).toBe('Integration level 4 (Web3), judged by Attila') })
+    expect(labelOf(root, 'orivon.ipfs')).toBe('Integration level 1 (Web2), judged by Attila')
+    expect(cardOf(root, 'orivon.ens').all('pwo-wm')[0]?.hidden).toBe(false)
+    expect(cardOf(root, 'orivon.ipfs')).toBe(element)
+    expect(repaint).not.toHaveBeenCalled()
+  })
+
+  it('draws the index again when a card changed in any other way, and when a mark came with it', async () => {
     let cards: readonly PackageCard[] = [IPFS, ENS]
     const feed = new PackagesFeed(async () => ({ ok: true, packages: cards }))
     await feed.refresh()
     const { repaint } = drawIndex(feed)
-    await Promise.resolve()
-    expect(repaint).not.toHaveBeenCalled()
-
-    // A verdict landed for a member of IPFS: main announced it, the page read the registry again and invalidated the cards.
     feed.invalidate()
-    cards = [{ ...IPFS, levelMark: { level: 2, by: 'Attila' } }, ENS]
+    cards = [{ ...IPFS, levelMark: { level: 2, by: 'Attila' } }, ENS, card('com.example.new', 'New', { builtIn: false })]
     expect(PAGE_VIEWS.index.remark?.(snapshot)).toBe(true)
     await vi.waitFor(() => { expect(repaint).toHaveBeenCalledTimes(1) })
-
-    // The same cards again: nothing to draw.
-    feed.invalidate()
-    expect(PAGE_VIEWS.index.remark?.(snapshot)).toBe(true)
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(repaint).toHaveBeenCalledTimes(1)
   })
 
-  it('draws nothing once the index was left', async () => {
+  it('does nothing when the cards did not change, and after the index was left', async () => {
     let cards: readonly PackageCard[] = [IPFS]
     const feed = new PackagesFeed(async () => ({ ok: true, packages: cards }))
     await feed.refresh()
-    const { repaint } = drawIndex(feed)
+    const { root, repaint } = drawIndex(feed)
+    feed.invalidate()
+    expect(PAGE_VIEWS.index.remark?.(snapshot)).toBe(true)
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(repaint).not.toHaveBeenCalled()
     PAGE_VIEWS.index.leave?.()
     feed.invalidate()
     cards = [{ ...IPFS, levelMark: { level: 1, by: 'Attila' } }]
     expect(PAGE_VIEWS.index.remark?.(snapshot)).toBe(true)
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(repaint).not.toHaveBeenCalled()
+    expect(labelOf(root, 'orivon.ipfs')).toBe('Integration level 3 (Web2.5), judged by Attila')
   })
 })

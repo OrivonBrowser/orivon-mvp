@@ -5,6 +5,7 @@
   .pwo-cn1 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin: 0 0 7px; }
   .pwo-cn1 .pwo-cname { min-width: 0; margin: 0; }
   .pwo-wm { display: inline-flex; flex: none; border-radius: 999px; background: var(--pwo-panel); }
+  .pwo-wm[hidden] { display: none; }
 
   @media (prefers-color-scheme: dark) {
     .pwo-wm { background: transparent; }

@@ -78,7 +78,7 @@ describe('the Info page of a package', () => {
     const plain = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: IPFS } }, { node: entry('node') })
     await loaded(plain)
     expect(plain.root.all('web3-mark')).toHaveLength(0)
-    expect(plain.root.all('pwo-hmeta')[0]?.all('pwo-wm')).toHaveLength(0)
+    expect(plain.root.all('pwo-hmeta')[0]?.all('pwo-wm').map((slot) => slot.hidden)).toEqual([true])
   })
 
   it('draws the summary and the description as text, one paragraph for each line, and no Open GUI for a package with no page', async () => {
