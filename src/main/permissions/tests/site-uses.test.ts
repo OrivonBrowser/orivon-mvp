@@ -27,6 +27,13 @@ describe('codeUseRows', () => {
     ])
   })
 
+  it('marks the rows of a code whose standard the person switched off, and no other, by the code a site asked with', () => {
+    const rows = codeUseRows([grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store')], useFactsOf(services()), () => undefined, () => undefined, (code) => code === 'ETH_NET_0_1')
+    expect(rows.map((row) => [row.code, row.standardOff])).toEqual([['ETH_NET_0_1', true], ['IPFS_0_1', undefined]])
+    expect(rows[0]).toMatchObject({ on: true })
+    expect(Object.hasOwn(rows[1] ?? {}, 'standardOff')).toBe(false)
+  })
+
   it('carries the level the question draws each group at, raised to its section\'s floor: a group that signs for an Account is high', () => {
     const rows = codeUseRows([grant('ETH_0_1', 'sign'), grant('ETH_NET_0_1', 'read'), grant('IPFS_0_1', 'store')], useFactsOf(services()))
     expect(rows.map((row) => `${row.code} ${row.group} ${row.risk}`)).toEqual(['ETH_0_1 sign high', 'ETH_NET_0_1 read low', 'IPFS_0_1 store medium'])

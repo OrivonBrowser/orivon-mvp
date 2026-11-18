@@ -5,7 +5,7 @@ import { budgetItem, budgetText } from '../pages/shared/budget-row.js'
 import { backIcon } from './icons.js'
 import { CHANGE_LABEL, chosenRow, createSwitch, useRow } from '../pages/shared/grant-rows.js'
 import { renderWalletSection } from './wallet-view.js'
-import { accountSwitchLabel, accountWords, ADD_LABEL, addLabel, BRINGS_HEADING, budgetKeyOf, budgetShown, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONCE_BUDGET_WORDS, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
+import { accountSwitchLabel, accountWords, ADD_LABEL, addLabel, BRINGS_HEADING, budgetKeyOf, budgetShown, CHOSEN_HEADING, NOT_IN_PRIVATE, ON_THE_FLY_WORDS, ONCE_BUDGET_WORDS, STANDARD_OFF_WORDS, switchLabel, USES_EMPTY, USES_INTRO, USES_TITLE } from './uses-model.js'
 
 // The Uses page of the site-info popup: a switch for each group of a standard code the site holds, under a metered group the
 // day's use against its daily limit with a box to change it, and below them what the browser chose for the site that is not a
@@ -79,9 +79,11 @@ function renderUseRow (row: CodeUseRow, index: number, callbacks: Pick<UsesPageC
     ...(row.detail === undefined ? {} : { detail: row.detail }),
     tag: row.tag,
     provider: row.provider,
-    on: row.on,
+    // A grant of a standard switched off in Settings is drawn as a row that serves nothing, with the reason under it; its switch still takes the grant back.
+    on: row.on && row.standardOff !== true,
     once: row.duration === 'this-time',
-    risk: row.risk
+    risk: row.risk,
+    ...(row.standardOff === true ? { note: STANDARD_OFF_WORDS } : {})
   }, toggle, renderBudget(row, callbacks.onBudget, state))
 }
 
