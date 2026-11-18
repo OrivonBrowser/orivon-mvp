@@ -148,8 +148,8 @@ export async function startAgent (run: ModelRun): Promise<Page> {
   return panel
 }
 
-/** The agent's daily limit row on its entry in Integrations. */
-export const LIMIT_ROW = '#section-budgets li.budget'
+/** The agent's daily limit row on its entry in Integrations: it stands under the row of the group it limits, in 'Uses from your browser'. */
+export const LIMIT_ROW = '#section-uses li.budget'
 
 /** The agent's entry in Integrations, loaded afresh so that it draws the day's use as it stands. */
 export async function openLimitPage (run: ModelRun): Promise<Page> {
