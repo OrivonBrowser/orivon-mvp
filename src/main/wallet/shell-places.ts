@@ -4,7 +4,6 @@
 import { webContents } from 'electron'
 import type { WebContents } from 'electron'
 import { callerKeyFromSenderFrame } from '../../broker/policy/origin.js'
-import { isScoreLevel } from '../../trust/website-level.js'
 import type { WindowRegistry } from '../shell/window-registry.js'
 import { askQuestion } from '../shell/question/ask-question.js'
 import type { PlaceDeps, SiteScore } from './asking-place.js'
@@ -12,6 +11,7 @@ import { noticeQuestion } from './bitcoin-link-plan.js'
 import type { LinkNotice } from './bitcoin-link-plan.js'
 import { isOwnSendRoot } from './own-send-origin.js'
 import { showsWalletPage } from './shows-wallet-page.js'
+import { siteScoreOf } from './site-score.js'
 
 /** How long the sheet waits for the site's score: after it, the site reads as not rated, and the sheet shows. */
 export const SITE_SCORE_WAIT_MS = 1500
@@ -50,10 +50,9 @@ export function shellPlaces (windows: Pick<WindowRegistry, 'findTab'>): ShellPla
     async siteScore (contents, origin) {
       const place = windows.findTab(contents as WebContents)
       const url = place?.window.tabs.getState().tabs.find((tab) => tab.id === place.tabId)?.url
-      const trust = url === undefined ? null : await within(Promise.resolve(place?.window.siteTrustFor?.(url)), SITE_SCORE_WAIT_MS, null)
+      const trust = url === undefined ? null : await within(Promise.resolve(place?.window.siteTrustFor?.(url, (contents as WebContents).id)), SITE_SCORE_WAIT_MS, null)
       if (trust === null || trust === undefined || new URL(url ?? origin).origin !== origin) return { level: null }
-      const level = trust.level.level
-      return { level: isScoreLevel(level) ? level : null, ...(trust.judged.status === 'judged' ? { provider: trust.judged.provider.name } : {}), ...(trust.look === undefined ? {} : { look: trust.look }) }
+      return siteScoreOf(trust)
     }
   }
 }
