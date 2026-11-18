@@ -1,7 +1,8 @@
 // A standard the person switched off (Settings > Integrations > Standards) is asked for by no site: while its row is off a site's `orivon.use` of one of its codes
 // draws no question and gives no handle, a handle the site took before is refused with the words that say why, and a site that never held the code is told only what
 // it was always told. The grant the site holds is kept, and serves again, with no question, when the switch is put back on. The switch is the person's own: the
-// `setState` the Integrations page sends over the `integrations` domain.
+// `setState` the Integrations page sends over the `integrations` domain. The site info popup lists the grant while the switch is off as a row that serves
+// nothing, "Off in Standards", and counts it for nothing on its main page.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-standard-off-refused.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -11,7 +12,7 @@ import { openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { pageCall } from '../app-behaviours/app-behaviour-support.js'
-import { askUse, askUseTracked, callCode, holdHandle, registerBareSite, startAppServer } from './use-support.js'
+import { askUse, askUseTracked, callCode, closeSiteInfo, holdHandle, openSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const CODE = 'CRYPTO_ACCESS_0_1'
@@ -111,5 +112,46 @@ it('[app:use-refused-while-standard-off] a site that never held the code is aske
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await asked.outcome).toEqual({ error: 'denied' })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+/** What the popup says of the site's one row and of its count on the main page, with the Uses page opened. */
+async function usesAsShown (): Promise<{ summary: string, rows: Awaited<ReturnType<typeof readUses>>, notes: string[], dim: boolean[] }> {
+  const popup = await openSiteInfo(app, chrome)
+  const summary = (await popup.textContent('#uses-summary'))?.trim() ?? ''
+  await popup.click('#uses-summary')
+  await popup.waitForSelector('#uses-list .use-row')
+  const rows = await readUses(popup)
+  const notes = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => row.querySelector('.use-note')?.textContent ?? ''))
+  const dim = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => row.classList.contains('off')))
+  await closeSiteInfo(app, popup)
+  return { summary, rows, notes, dim }
+}
+
+it('[app:use-refused-while-standard-off] the site popup lists a grant of a standard that is off as not serving, and as it was once the switch is on', async () => {
+  const { site, view } = await newSite('standard-off-popup')
+  const asked = askUseTracked(site, view, [CODE])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  expect(await asked.outcome).toMatchObject({ handles: [{ code: CODE, functions: ['supported'] }] })
+
+  const serving = await usesAsShown()
+  expect(serving.summary).toContain('Uses 1 thing')
+  expect(serving.notes).toEqual([''])
+  expect(serving.dim).toEqual([false])
+
+  await switchStandardInPlace('off')
+  const off = await usesAsShown()
+  // The grant is still listed, with its switch on so the person can take it back, but it is drawn as serving nothing and is not counted.
+  expect(off.rows.map((row) => [row.tag, row.on])).toEqual([[CODE, true]])
+  expect(off.notes).toEqual(['Off in Standards'])
+  expect(off.dim).toEqual([true])
+  expect(off.summary).toContain('Uses nothing from your browser')
+
+  await switchStandardInPlace('on')
+  const back = await usesAsShown()
+  expect(back.notes).toEqual([''])
+  expect(back.dim).toEqual([false])
+  expect(back.summary).toContain('Uses 1 thing')
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)

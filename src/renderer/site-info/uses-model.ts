@@ -12,6 +12,8 @@ export const BRINGS_HEADING = 'Brings its own'
 export const ADD_LABEL = 'Add to browser'
 export const NOT_IN_PRIVATE = 'Not available in a private window'
 export const ON_THE_FLY_WORDS = 'runs only on this site'
+/** What a row says under its words when the person switched off the standard of its code in Settings: the grant is kept and serves nothing. */
+export const STANDARD_OFF_WORDS = 'Off in Standards'
 /** What a metered group given only this time says in place of a box: nothing is kept, so there is no limit to change. */
 export const ONCE_BUDGET_WORDS = 'Only this time, so this limit is not kept.'
 /** What the page says when main did not change a daily limit. */
@@ -32,9 +34,9 @@ export const accountWords = (label: string): string => `uses ${label}`
 /** What the switch of that account is called to a screen reader. */
 export const accountSwitchLabel = (name: string, label: string): string => `${name} uses ${label}: switch off`
 
-/** How many rows are on: the rows the person switched off in this popup stay listed and do not count. */
+/** How many rows are on: the rows the person switched off in this popup stay listed and do not count, nor do those of a standard switched off in Settings, which serve nothing. */
 export function usesOn (rows: readonly CodeUseRow[]): number {
-  return rows.filter((row) => row.on).length
+  return rows.filter((row) => row.on && row.standardOff !== true).length
 }
 
 /** The main page's row: how many things the site uses now, or that it uses none after the person switched them all off. */
@@ -52,7 +54,8 @@ export function bringsWords (integrations: number, widgets = 0): string {
 
 /** What the switch of a row is called to a screen reader. */
 export function switchLabel (row: CodeUseRow): string {
-  return useSwitchLabel({ words: row.words, tag: row.tag, once: row.duration === 'this-time' })
+  const label = useSwitchLabel({ words: row.words, tag: row.tag, once: row.duration === 'this-time' })
+  return row.standardOff === true ? `${label}, ${STANDARD_OFF_WORDS.toLowerCase()}` : label
 }
 
 /** What the Add to browser button of a row is called to a screen reader. */
