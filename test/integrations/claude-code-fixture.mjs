@@ -11,7 +11,8 @@
 // other shape of a block, or an empty text block, is answered with the 400 the service gives. A tool's reply may hold `{ type: 'image', data, mimeType }` items
 // beside its text, as MCP has them; the fixture says each picture it was given (`<picture image/png 12 bytes>`) where the answer names what a tool said or what the user wrote.
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`, `script:plan-limit`,
-// `script:signed-out`, `script:crash`; any other text is answered `You said: <text>`.
+// `script:signed-out`, `script:crash`, `script:thinking` (a thinking block whose every piece has no words, as the real program prints it when it does not
+// print the model's thinking, then the answer) and `script:thinking-words` (the same block with words in it); any other text is answered `You said: <text>`.
 import { appendFileSync, existsSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
@@ -81,10 +82,18 @@ function startMessage () {
   emit({ type: 'stream_event', event: { type: 'message_start', message: { id, role: 'assistant', usage: usage(1) } } })
   return id
 }
-function text (id, pieces) {
-  emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } } })
-  for (const piece of pieces) emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: piece } } })
+function text (id, pieces, index = 0) {
+  emit({ type: 'stream_event', event: { type: 'content_block_start', index, content_block: { type: 'text', text: '' } } })
+  for (const piece of pieces) emit({ type: 'stream_event', event: { type: 'content_block_delta', index, delta: { type: 'text_delta', text: piece } } })
   emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: pieces.join('') }], usage: usage(1), stop_reason: null } })
+}
+/** A thinking block: with `words` the model's own, in pieces; with none, two pieces with no words and then the signature, as the real program prints it. */
+function thinking (id, words = ['', '']) {
+  emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } } })
+  for (const piece of words) emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: piece } } })
+  emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'fixture-signature' } } })
+  emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'thinking', thinking: words.join(''), signature: 'fixture-signature' }], usage: usage(1), stop_reason: null } })
+  emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } })
 }
 function end (id, said, stop = 'end_turn') {
   emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: stop }, usage: usage(4) } })
@@ -126,6 +135,11 @@ async function answer (prompt, pictures = []) {
   if (long !== null) {
     text(id, Array.from({ length: Number(long[1]) }, () => 'abcdefghij'))
     return end(id, 'long')
+  }
+  if (prompt.includes('script:thinking')) {
+    thinking(id, prompt.includes('script:thinking-words') ? ['I should ', 'greet.'] : undefined)
+    text(id, ['Hello', ', ', 'world'], 1)
+    return end(id, 'Hello, world')
   }
   if (prompt.includes('script:plain')) {
     text(id, ['Hello', ', ', 'world'])

@@ -158,8 +158,8 @@ export interface ShownCall {
 }
 
 export type ShownStep =
-  /** `thinking`: the reasoning the model gave in the step, as plain text, or '' when it gave none. */
-  | { readonly kind: 'model', readonly label: string, readonly text: string, readonly thinking: string, readonly calls: readonly ShownCall[] }
+  /** `thinking`: the reasoning the model gave in the step, as plain text, or '' when it gave none. `thoughtUnshared`: present when it thought and its connection did not share the words, so there is none to read. */
+  | { readonly kind: 'model', readonly label: string, readonly text: string, readonly thinking: string, readonly thoughtUnshared?: true, readonly calls: readonly ShownCall[] }
   | { readonly kind: 'steer' | 'restore', readonly label: string, readonly text: string }
 
 export interface ShownTask {
@@ -209,6 +209,12 @@ export function taskHeading (task: StoredTask): string {
 const hasCalls = (step: StoredStep): boolean => step.kind === 'model' && step.calls.length > 0
 const hasThinking = (step: StoredStep): boolean => step.kind === 'model' && (step.thinking ?? '') !== ''
 
+/**
+ * The line under a step whose reasoning the model did not share: plain, with nothing to open. A plain answer that was thought about this way still gets no card,
+ * since a card for it would hold a heading and this line and nothing to read; the card of a task of more steps says it under each step it applies to.
+ */
+export const THOUGHT_WORDS = { label: 'Thought', note: 'This connection does not share the model\'s reasoning.' } as const
+
 /** What names the disclosure of a step's reasoning on the card of a task, so the card keeps it open when it is drawn again. */
 export const thinkingKey = (task: string, step: number): string => `${task}:${String(step)}`
 
@@ -228,7 +234,7 @@ function shownTask (task: StoredTask, steered: number): ShownTask {
     if (step.kind === 'steer') return { kind: 'steer', label: 'You added', text: step.text }
     if (step.kind === 'restore') return { kind: 'restore', label: 'You restored', text: step.text }
     number += 1
-    return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
+    return { kind: 'model', label: `Step ${String(number)}`, text: answered ? '' : step.text, thinking: step.thinking ?? '', ...(step.thoughtUnshared === true && (step.thinking ?? '') === '' ? { thoughtUnshared: true as const } : {}), calls: step.calls.map((call) => ({ name: callLabel(call.name), outcome: call.outcome, summary: call.summary })) }
   })
   const read = task.steps.filter((step) => step.kind === 'steer').length
   return { id: task.id, state: task.state, heading: taskHeading(task), failure: task.state === 'failed' ? describeFailure(task.error ?? '') : null, tokens: `${task.tokens.toLocaleString('en-US')} of ${MAX_TASK_TOKENS.toLocaleString('en-US')} tokens`, steps, compacted: task.compacted ?? 0, unread: isOpen(task.state) ? Math.max(0, steered - read) : 0 }

@@ -7,7 +7,7 @@
 // call the program makes comes out as a `toolCall` item that ends the turn, and the next `respond` of the same conversation carries the result into the
 // same process; the integration leaving its stream ends the process and the program it started; a spent plan answers `usage-limit` and the call walks on, and
 // the plan rests, starting no program, until the time the Models page names or the person asks again;
-// a picture in a message, or in a tool's result, reaches the program as a picture;
+// a picture in a message, or in a tool's result, reaches the program as a picture; a thinking block the program prints with no word of it is one reasoning item with no text;
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
 // of its commands, and a program that lists commands is refused and counted; disconnecting ends every session and removes the row and the provider.
 //
@@ -158,6 +158,24 @@ it('[app:claude-code-pictures-reach-the-program] a picture in the message of the
   expect(second.error).toBeNull()
   expect(joined(second), 'the program got the picture beside the text of the tool\'s result').toBe('The tools said: The page.<picture image/png 8 bytes>')
   expect(fixture.starts(), 'in the program that waited for the result').toHaveLength(1)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-says-a-thought-it-does-not-share] a thinking block the program prints with none of the model\'s words reaches the integration as one reasoning item with no text before the answer, and one that has its words as the reasoning it gave, and no signature reaches the integration or the record', async () => {
+  fixture.forget()
+  const withheld = await run.chat(asker, 'script:thinking', { conversationId: 'cc-thinking-1' })
+  expect(withheld.error).toBeNull()
+  expect(withheld.items.map((item) => item.type)).toEqual(['reasoning', 'text', 'text', 'text', 'usage'])
+  expect(withheld.items[0]).toEqual({ type: 'reasoning', text: '' })
+  expect(joined(withheld)).toBe('Hello, world')
+  expect(withheld.final).toMatchObject({ stopReason: 'end' })
+
+  fixture.forget()
+  const worded = await run.chat(asker, 'script:thinking-words', { conversationId: 'cc-thinking-2' })
+  expect(worded.error).toBeNull()
+  expect(worded.items.filter((item) => item.type === 'reasoning')).toEqual([{ type: 'reasoning', text: 'I should ' }, { type: 'reasoning', text: 'greet.' }])
+  expect(joined(worded)).toBe('Hello, world')
+  expect(JSON.stringify([withheld, worded, await calls()]), 'no signature and no word of the thinking is in what the record holds').not.toMatch(/fixture-signature/)
+  expect(JSON.stringify(await calls()), 'the record holds no word of the thinking').not.toMatch(/I should|greet/)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-slash-commands-never-reach-the-program] a message that begins with a slash, as the first turn or as a later one, is answered as plain words: the program is started with the flag that turns its commands off, is given the text framed, and runs no command', async () => {

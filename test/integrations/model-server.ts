@@ -22,7 +22,7 @@ export const FLAVOR_MODEL: Readonly<Record<Flavor, string>> = {
   ollama: 'llama3.2:latest'
 }
 
-export type Plan = 'text' | 'thinking' | 'thinking-tool' | 'thinking-hang' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
+export type Plan = 'text' | 'thinking' | 'thinking-tool' | 'thinking-hang' | 'thinking-withheld' | 'thinking-redacted' | 'tool' | 'hang' | 'drop' | 'plan-limit' | 'workplace-limit' | 'quota' | 'rate-limit' | 'auth' | 'too-large' | 'model-missing' | 'server-error' | 'stream-error' | 'refusal' | 'redirect'
 
 export interface RecordedRequest {
   readonly method: string
@@ -265,6 +265,22 @@ export async function startModelServer (options: ModelServerOptions = {}): Promi
       response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: '{"zo' } }))
       response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'input_json_delta', partial_json: 'ne":"UTC"}' } }))
       finish('tool_use')
+      return
+    }
+    if (plan === 'thinking-withheld' || plan === 'thinking-redacted') {
+      // A step that thought and whose words the service does not send: a thinking block whose pieces are empty and that has a signature (the display the model was
+      // asked for is not honoured), or a block it redacted. The text follows.
+      if (plan === 'thinking-withheld') {
+        response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } }))
+        for (let piece = 0; piece < 2; piece++) response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'thinking_delta', thinking: '' } }))
+        response.write(eventLine('content_block_delta', { index: 0, delta: { type: 'signature_delta', signature: 'fixture-signature' } }))
+      } else {
+        response.write(eventLine('content_block_start', { index: 0, content_block: { type: 'redacted_thinking', data: 'fixture-opaque' } }))
+      }
+      response.write(eventLine('content_block_stop', { index: 0 }))
+      response.write(eventLine('content_block_start', { index: 1, content_block: { type: 'text', text: '' } }))
+      for (const part of ['Hello', ', ', 'world']) response.write(eventLine('content_block_delta', { index: 1, delta: { type: 'text_delta', text: part } }))
+      finish('end_turn', 1)
       return
     }
     if (plan === 'thinking' || plan === 'thinking-tool' || plan === 'thinking-hang') {

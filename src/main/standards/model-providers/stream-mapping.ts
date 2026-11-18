@@ -47,6 +47,12 @@ export interface PiToolCall {
 /** One event of the library's stream: only the fields this file reads are named. */
 export interface PiEvent {
   readonly type: string
+  /** On the events of a block of the message: its place in the message's blocks. */
+  readonly contentIndex?: number
+  /** On a block's end: the words it holds. */
+  readonly content?: string
+  /** The message as far as it is written: only the blocks, which a thinking block's end reads to see whether the library marked it redacted. */
+  readonly partial?: { readonly content?: readonly PiBlock[] }
   readonly delta?: string
   readonly toolCall?: PiToolCall
   readonly reason?: string
@@ -99,14 +105,24 @@ function callItem (call: PiToolCall): ModelItem | undefined {
 /**
  * Reads the library's events and yields the items; returns the final value. A stream the person's signal ended is `cancelled` with what was
  * counted; a model that refused is `refused`; a call whose arguments are too long to carry ends the answer as `length` without it. Any other
- * failure, or a stream that ends without a stop, is a `PiStreamFailure`.
+ * failure, or a stream that ends without a stop, is a `PiStreamFailure`. A thinking block that ends with none of its words streamed, because the
+ * service sent it with no text or redacted it, is one reasoning item with no text, at its place: the model thought and its words are not shared.
  */
 export async function * mapPiEvents (events: AsyncIterable<PiEvent>, signal: AbortSignal): AsyncGenerator<ModelItem, ModelFinal> {
   let calls = 0
+  /** The thinking blocks that are open, by their place in the message, each with whether any of its words has streamed. */
+  const thinking = new Map<number, boolean>()
   for await (const event of events) {
     if (event.type === 'text_delta' && event.delta !== undefined) yield * slices('text', event.delta)
-    else if (event.type === 'thinking_delta' && event.delta !== undefined) yield * slices('reasoning', event.delta)
-    else if (event.type === 'toolcall_end' && event.toolCall !== undefined) {
+    else if (event.type === 'thinking_start' && event.contentIndex !== undefined) thinking.set(event.contentIndex, false)
+    else if (event.type === 'thinking_delta' && event.delta !== undefined) {
+      if (event.delta !== '' && event.contentIndex !== undefined && thinking.has(event.contentIndex)) thinking.set(event.contentIndex, true)
+      yield * slices('reasoning', event.delta)
+    } else if (event.type === 'thinking_end' && event.contentIndex !== undefined) {
+      const withheld = thinking.get(event.contentIndex) === false && (event.partial?.content?.[event.contentIndex]?.redacted === true || (event.content ?? '').trim() === '')
+      thinking.delete(event.contentIndex)
+      if (withheld) yield { type: 'reasoning', text: '' }
+    } else if (event.type === 'toolcall_end' && event.toolCall !== undefined) {
       const item = callItem(event.toolCall)
       if (item === undefined) return { stopReason: 'length', usage: { inputTokens: 0, outputTokens: 0 } }
       calls += 1

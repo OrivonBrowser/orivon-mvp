@@ -142,6 +142,15 @@ describe('the request a task makes of the model', () => {
     expect(thought.map((message) => requestBytes(message))).toEqual(plain.map((message) => requestBytes(message)))
   })
 
+  it('is the same with the block of a thought whose words were not shared as without it, and makes no message of a step that has only that', () => {
+    const plain: Message[] = [system(), user('go'), assistant([{ type: 'text', text: 'Looking.' }, { type: 'toolCall', id: 'call-1', name: 'read_page', arguments: { url: 'a' } }]), result('call-1', 'read_page', 'the page')]
+    const unshared = plain.map((message) => message.role === 'assistant' ? { ...message, content: [{ type: 'thinking' as const, thinking: '' }, ...message.content] } : message)
+    expect(requestFromTranscript(unshared, 'abc', 100)).toEqual(requestFromTranscript(plain, 'abc', 100))
+    expect(unshared.map((message) => requestBytes(message))).toEqual(plain.map((message) => requestBytes(message)))
+    const alone = requestFromTranscript([system(), user('go'), assistant([{ type: 'thinking', thinking: '' }]), user('again')], 'abc', 100)
+    expect(alone.input.map((each) => each.role)).toEqual(['user', 'user'])
+  })
+
   it('makes no message of a step that gave reasoning and nothing else', () => {
     const request = requestFromTranscript([system(), user('go'), assistant([{ type: 'thinking', thinking: 'only this' }]), user('again')], 'abc', 100)
     expect(request.input.map((each) => each.role)).toEqual(['user', 'user'])

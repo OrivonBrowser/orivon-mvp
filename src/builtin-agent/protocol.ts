@@ -93,7 +93,8 @@ const isCall = (value: unknown): boolean =>
 const isStep = (value: unknown): boolean => {
   if (!isRecord(value) || typeof value.text !== 'string') return false
   if (value.kind === 'steer' || value.kind === 'restore') return true
-  return value.kind === 'model' && typeof value.tokens === 'number' && Array.isArray(value.calls) && value.calls.every(isCall) && (value.thinking === undefined || typeof value.thinking === 'string')
+  return value.kind === 'model' && typeof value.tokens === 'number' && Array.isArray(value.calls) && value.calls.every(isCall) &&
+    (value.thinking === undefined || typeof value.thinking === 'string') && (value.thoughtUnshared === undefined || value.thoughtUnshared === true)
 }
 
 const isTask = (value: unknown): value is { readonly state: TaskState } =>
