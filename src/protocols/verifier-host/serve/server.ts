@@ -312,7 +312,8 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     res.writeHead(400, { 'content-type': 'text/plain' }).end('the expected leaf is not a leaf')
     return
   }
-  const shown = registry.addresses.displayOrigin(`https://${host}`)
+  // Read when a page is sent: a load that found the name has no records forgets where it lived, and the page then says the bare name.
+  const shownNow = (): string => registry.addresses.displayOrigin(`https://${host}`)
   // Whatever this request set going stops when its client leaves.
   const left = new AbortController()
   res.once('close', () => { left.abort(new Error('the client went away')) })
@@ -466,7 +467,7 @@ async function handle (registry: ProtocolRegistry, sites: ServedSites, routes: S
     else {
       // Told to the shell before the page is sent, so the question is on its way as the holding page arrives.
       if (error instanceof SourceHeld) onHeld({ host, row: error.row, ...(error.server !== undefined && { server: error.server }), ...(error.node !== undefined && { node: error.node }), ...(error.resolver === true && { resolver: true as const }), navigation: asksForPage(req) })
-      sendError(res, shown, error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
+      sendError(res, shownNow(), error, root, gatewayOffer(consent, req.headers, url, partition, error, servedByNode, route !== 'direct'), integration?.claim?.by)
     }
   } finally {
     if (failed || res.statusCode >= 400) page?.failed(unsentWord(res.statusCode, res.statusCode === protocolStatus && expectedLeaf === undefined))

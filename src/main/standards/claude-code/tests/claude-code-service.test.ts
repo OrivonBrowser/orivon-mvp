@@ -397,7 +397,7 @@ describe('the models of the program', () => {
     await service.connect()
     await ask('script:plain')
     const status = service.status()
-    expect(status).toMatchObject({ models: 14, program: { modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: { none: 1 }, effortsDropped: 0 } })
+    expect(status).toMatchObject({ models: 14, program: { modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: { none: 1 }, effortsDropped: 0, answersKeptAlive: 0, apiRetries: 0, apiRetriesBy: {} } })
     expect(JSON.stringify(status)).not.toMatch(/Best for everyday|Efficient for routine|Opus 5\.5|Default \(recommended\)|claude-opus-5-5/)
   })
 
@@ -414,7 +414,7 @@ describe('the models of the program', () => {
     expect(service.status()?.program).toMatchObject({ efforts: { high: 2, none: 2 }, effortsDropped: 1 })
     await service.disconnect()
     await service.connect()
-    expect(service.status()?.program).toMatchObject({ efforts: {}, effortsDropped: 0 })
+    expect(service.status()?.program).toMatchObject({ efforts: {}, effortsDropped: 0, answersKeptAlive: 0, apiRetries: 0, apiRetriesBy: {} })
   })
 })
 
@@ -496,7 +496,7 @@ describe('what the person chose for the connection', () => {
     run.configure({ models: RECORDED_MODELS })
     await service.connect()
     await service.models()
-    expect(service.status()?.choice).toEqual({ model: 'none', effort: 'model-default' })
+    expect(service.status()?.choice).toEqual({ model: 'none', effort: 'default' })
     await service.choose({ model: 'claude-opus-4-7', effort: 'max' })
     expect(service.status()?.choice).toEqual({ model: 'listed', effort: 'max' })
     expect(JSON.stringify(service.status())).not.toMatch(/claude-opus-4-7/)

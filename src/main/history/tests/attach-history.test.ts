@@ -28,6 +28,11 @@ describe('historyAddress', () => {
     expect(historyAddress('http://127.0.0.1:8080/')).toBe('http://127.0.0.1:8080/')
   })
 
+  it('keeps a name the bar shows with no scheme by its own URL, which opens it again', () => {
+    expect(historyAddress('https://vitalik.eth/blog?x=1#top')).toBe('https://vitalik.eth/blog?x=1#top')
+    expect(historyAddress('https://vitalik.eth/')).toBe('https://vitalik.eth/')
+  })
+
   it('keeps a local file by its path, as the page the person could open again', () => {
     expect(historyAddress('file:///home/x/notes/page.html?q=1#top')).toBe('file:///home/x/notes/page.html?q=1#top')
   })

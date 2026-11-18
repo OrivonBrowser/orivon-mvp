@@ -122,7 +122,7 @@ describe('the spelling of the site the sheet names', () => {
 
   it('is the origin itself where the address bar shows it as it is: a name whose network is not learned, and any other site', async () => {
     const parties = { caller: NAME, page: page({}, NAME) }
-    expect(await askingFor(placeOf(parties, deps()), parties, score)).toMatchObject({ asker: { origin: NAME } })
+    expect(await askingFor(placeOf(parties, deps()), parties, score)).toMatchObject({ asker: { origin: 'id.orivonstack.eth' } })
     learnIpfs()
     const shop = { caller: SITE, page: page({}, SITE) }
     expect(await askingFor(placeOf(shop, deps()), shop, score)).toMatchObject({ asker: { origin: SITE } })

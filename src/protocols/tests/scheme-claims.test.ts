@@ -98,12 +98,23 @@ describe('the scheme set of the address table', () => {
     expect(offered.loadingScreenFor('https://hello.fixproto.orivon/')).toEqual({ title: 'Loading', by: 'Orivon from evil.example' })
   })
 
-  it('shows a name under a top-level domain by a descriptor scheme only, never by a claimed one', () => {
+  it('shows a name under a top-level domain by whatever scheme its page was served under, a claimed one as well as a descriptor\'s', () => {
     const addresses = table(claim('fixproto'))
+    expect(addresses.displayUrl('https://vitalik.eth/')).toBe('vitalik.eth')
     addresses.learnSchemes(() => 'fixproto')
-    expect(addresses.displayUrl('https://vitalik.eth/')).toBe('https://vitalik.eth/')
+    expect(addresses.displayUrl('https://vitalik.eth/')).toBe('fixproto://vitalik.eth/')
+    expect(addresses.displayOrigin('https://vitalik.eth')).toBe('fixproto://vitalik.eth')
     addresses.learnSchemes(() => 'ipfs')
     expect(addresses.displayUrl('https://vitalik.eth/')).toBe('ipfs://vitalik.eth/')
+  })
+
+  it('words the loading screen of a name served under a claimed scheme as that integration\'s, and a bare name as the neutral one', () => {
+    const addresses = table(claim('fixproto', { loadingScreen: { title: 'Reading a contract' } }))
+    const neutral = addresses.loadingScreenFor('https://vitalik.eth/')
+    addresses.learnSchemes(() => 'fixproto')
+    expect(addresses.loadingScreenFor('https://vitalik.eth/')).toEqual({ title: 'Reading a contract', by: 'fixproto integration' })
+    addresses.learnSchemes(() => undefined)
+    expect(addresses.loadingScreenFor('https://vitalik.eth/')).toEqual(neutral)
   })
 
   it('serves a claimed scheme at a host under the address suffix and leaves every other host alone', () => {

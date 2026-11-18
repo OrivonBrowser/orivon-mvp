@@ -93,6 +93,11 @@ export interface ClaudeCodeStatus {
     readonly efforts: Readonly<Record<string, number>>
     /** Calls whose chosen effort was left out because the model they ran does not list it. */
     readonly effortsDropped: number
+    /** Answers that went on past a quiet of the program's (a long thought, a long tool call) because usage items were sent in it: without them each would have ended `timeout`. */
+    readonly answersKeptAlive: number
+    /** Retries of a request the program reported making by itself (an overloaded service, a rate limit), and the same by the word it gave for why (a fixed list, `cli-events.ts`). */
+    readonly apiRetries: number
+    readonly apiRetriesBy: Readonly<Record<string, number>>
   }
 }
 
@@ -173,6 +178,9 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
   const countRefusedSession = (why: string): void => { sessionsRefused[why] = (sessionsRefused[why] ?? 0) + 1 }
   const efforts: Record<string, number> = {}
   let effortsDropped = 0
+  let answersKeptAlive = 0
+  let apiRetries = 0
+  const apiRetriesBy: Record<string, number> = {}
   /** What the person chose for the connection: read for each call, kept in the flag's file. */
   let choice: StoredChoice = {}
   let lastCheck: CheckSummary | undefined
@@ -243,6 +251,11 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       onEffort: (ran, dropped) => {
         efforts[ran ?? 'none'] = (efforts[ran ?? 'none'] ?? 0) + 1
         if (dropped) effortsDropped += 1
+      },
+      onKeptAlive: () => { answersKeptAlive += 1 },
+      onApiRetry: (why) => {
+        apiRetries += 1
+        apiRetriesBy[why] = (apiRetriesBy[why] ?? 0) + 1
       }
     }))
     attached = { unbind: places.bind(CLAUDE_ROW_ID, CLAUDE_CODE_ID), manager }
@@ -341,7 +354,9 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       lastProgram = undefined
       detector.reset()
       effortsDropped = 0
-      for (const counts of [refused, sessionsRefused, efforts]) for (const why of Object.keys(counts)) delete counts[why]
+      answersKeptAlive = 0
+      apiRetries = 0
+      for (const counts of [refused, sessionsRefused, efforts, apiRetriesBy]) for (const why of Object.keys(counts)) delete counts[why]
       changed()
     },
     conditionOf: (rowId) => {
@@ -370,7 +385,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
         inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
         outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
         choice: choiceStatusOf(list.models.map((model) => model.entry), choice),
-        program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused }, sessionsRefused: { ...sessionsRefused }, modelsFrom: list.source, modelsFallback: list.why, defaultModel: list.source === 'detected' ? list.defaultId : list.source, efforts: { ...efforts }, effortsDropped }
+        program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused }, sessionsRefused: { ...sessionsRefused }, modelsFrom: list.source, modelsFallback: list.why, defaultModel: list.source === 'detected' ? list.defaultId : list.source, efforts: { ...efforts }, effortsDropped, answersKeptAlive, apiRetries, apiRetriesBy: { ...apiRetriesBy } }
       }
     },
     onChange: (listener) => {

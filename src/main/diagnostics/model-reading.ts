@@ -43,7 +43,7 @@ export interface ModelReading {
 export interface ChoiceReading {
   /** `none` when no model is chosen, `listed` when the one chosen is still on the connection's list, `not-listed` when it is not. */
   readonly model: string
-  /** The effort chosen: a level, or `model-default` when none is. */
+  /** The effort chosen: a level, or `default` when none is. */
   readonly effort: string
 }
 
@@ -84,6 +84,11 @@ export interface ProgramReading {
   readonly efforts: Readonly<Record<string, number>>
   /** Calls whose chosen effort was left out because their model does not list it. */
   readonly effortsDropped: number
+  /** Answers kept going by usage items sent while the program worked and nothing else came. */
+  readonly answersKeptAlive: number
+  /** Retries of a request the program reported making by itself, and the same by the word it gave for why (a fixed list). */
+  readonly apiRetries: number
+  readonly apiRetriesBy: Readonly<Record<string, number>>
 }
 
 /** A reading of the program, restated field by field so a reader that knows more cannot put it in a report. */
@@ -100,7 +105,10 @@ function programStated (program: ProgramReading): ProgramReading {
     modelsFallback: program.modelsFallback,
     defaultModel: program.defaultModel,
     efforts: { ...program.efforts },
-    effortsDropped: program.effortsDropped
+    effortsDropped: program.effortsDropped,
+    answersKeptAlive: program.answersKeptAlive,
+    apiRetries: program.apiRetries,
+    apiRetriesBy: { ...program.apiRetriesBy }
   }
 }
 

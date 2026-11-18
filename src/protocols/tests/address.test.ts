@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { ProtocolAddresses, labelFor } from '../address.js'
+import { PLAIN_ORIGIN, ProtocolAddresses, isShownScheme, labelFor } from '../address.js'
 import { BUILTIN_PROTOCOLS } from '../builtin.js'
 import { NameRouter } from '../name-router.js'
 import type { NameGroup } from '../name-router.js'
@@ -94,9 +94,14 @@ describe('ProtocolAddresses', () => {
     }
   })
 
-  it('shows a .eth name nothing has been learned about as its plain origin, never under a network it may not live on', () => {
-    expect(addresses.displayUrl('https://name.eth/blog/?a=1#b')).toBe('https://name.eth/blog/?a=1#b')
-    expect(addresses.displayOrigin('https://name.eth')).toBe('https://name.eth')
+  it('shows a .eth name nothing is known about as the bare name, never under a network it may not live on', () => {
+    expect(addresses.displayUrl('https://name.eth/blog/?a=1#b')).toBe('name.eth/blog/?a=1#b')
+    expect(addresses.displayUrl('https://name.eth/blog/')).toBe('name.eth/blog/')
+    expect(addresses.displayUrl('https://name.eth/')).toBe('name.eth')
+    expect(addresses.displayUrl('https://name.eth')).toBe('name.eth')
+    expect(addresses.displayUrl('https://name.eth/?a=1')).toBe('name.eth/?a=1')
+    expect(addresses.displayUrl('https://name.eth/#b')).toBe('name.eth/#b')
+    expect(addresses.displayOrigin('https://name.eth')).toBe('name.eth')
   })
 
   it('leaves a .eth name unchanged when it is not https on its default port, or has a trailing dot', () => {
@@ -137,11 +142,41 @@ describe('a learned scheme', () => {
     return learned
   }
 
-  it('shows a .eth name under the scheme learned for it, keeping path, query and hash, and others as their plain origin', () => {
+  it('shows a .eth name under the scheme learned for it, keeping path, query and hash, and a name nothing is known about bare', () => {
     const learned = learning({ 'swarm.eth': 'bzz' })
     expect(learned.displayUrl('https://swarm.eth/a/?b=1#c')).toBe('bzz://swarm.eth/a/?b=1#c')
     expect(learned.displayOrigin('https://swarm.eth')).toBe('bzz://swarm.eth')
-    expect(learned.displayUrl('https://other.eth/')).toBe('https://other.eth/')
+    expect(learned.displayUrl('https://other.eth/')).toBe('other.eth')
+    expect(learned.displayOrigin('https://other.eth')).toBe('other.eth')
+  })
+
+  it('shows a name under whichever scheme was reported for it, a scheme of an integration as well as a built-in one', () => {
+    const learned = learning({ 'a.eth': 'web3', 'b.eth': 'yggdrasil' })
+    expect(learned.displayUrl('https://a.eth/')).toBe('web3://a.eth/')
+    expect(learned.displayUrl('https://b.eth/x?y#z')).toBe('yggdrasil://b.eth/x?y#z')
+    expect(learned.displayOrigin('https://b.eth')).toBe('yggdrasil://b.eth')
+  })
+
+  it('shows a name whose page came from a source with no scheme as its plain https URL', () => {
+    const learned = learning({ 'plain.eth': PLAIN_ORIGIN })
+    expect(learned.displayUrl('https://plain.eth/')).toBe('https://plain.eth/')
+    expect(learned.displayUrl('https://plain.eth/a?b#c')).toBe('https://plain.eth/a?b#c')
+    expect(learned.displayOrigin('https://plain.eth')).toBe('https://plain.eth')
+  })
+
+  it('recognises a name shown in each of its forms as the same site', () => {
+    const learned = learning({ 'a.eth': 'web3', 'p.eth': PLAIN_ORIGIN })
+    expect(learned.shownSite('https://a.eth/x')).toBe('web3://a.eth')
+    expect(learned.shownSite('https://p.eth/x')).toBe('https://p.eth')
+    expect(learned.shownSite('https://other.eth/x')).toBe('other.eth')
+    expect(learned.shownSite('https://example.com/x')).toBe('https://example.com')
+  })
+
+  it('accepts a scheme word, the plain-origin sentinel and nothing that could not be a scheme or is fixed', () => {
+    expect(isShownScheme('web3')).toBe(true)
+    expect(isShownScheme('yggdrasil')).toBe(true)
+    expect(isShownScheme(PLAIN_ORIGIN)).toBe(true)
+    for (const word of ['', 'Web3', '1abc', 'a b', 'a:b', 'a/b', 'http', 'file', 'gopher', 'orivon', 'javascript', 'a'.repeat(40)]) expect(isShownScheme(word)).toBe(false)
   })
 
   it('shows an IPFS-learned name as ipfs and loads the shown address back to the same origin', () => {
@@ -150,9 +185,10 @@ describe('a learned scheme', () => {
     expect(learned.servedUrl(learned.displayUrl('https://b.eth/x'))).toBe('https://b.eth/x')
   })
 
-  it('ignores a scheme no protocol serves, and one learned for an address', () => {
-    const learned = learning({ 'x.eth': 'gopher', [CID]: 'bzz' })
-    expect(learned.displayUrl('https://x.eth/')).toBe('https://x.eth/')
+  it('ignores a scheme that is not shaped as one or is fixed, and one learned for an address', () => {
+    const learned = learning({ 'x.eth': 'Not A Scheme', 'y.eth': 'http', [CID]: 'bzz' })
+    expect(learned.displayUrl('https://x.eth/')).toBe('x.eth')
+    expect(learned.displayUrl('https://y.eth/')).toBe('y.eth')
     expect(learned.displayUrl(`https://${CID}.ipfs.orivon/`)).toBe(`ipfs://${CID}/`)
   })
 

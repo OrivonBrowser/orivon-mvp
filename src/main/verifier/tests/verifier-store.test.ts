@@ -140,13 +140,25 @@ describe('VerifierStore', () => {
     expect(s.saveNameScheme('moved.eth', 'ipfs')).toBe(true)
     expect(s.saveNameScheme('Upper.eth', 'bzz')).toBe(false) // never how the host spells a name
     expect(s.saveNameScheme('example.com', 'bzz')).toBe(false)
-    expect(s.saveNameScheme('x.eth', 'gopher')).toBe(false)
+    expect(s.saveNameScheme('x.eth', 'gopher')).toBe(false) // a scheme the browser keeps
+    expect(s.saveNameScheme('x.eth', 'Not A Scheme')).toBe(false)
     expect(s.nameScheme('moved.eth')).toBe('ipfs')
     await s.flush()
     const again = new VerifierStore(dir)
     expect(again.nameScheme('swarm.eth')).toBe('bzz')
     expect(again.nameScheme('moved.eth')).toBe('ipfs')
     expect(again.nameScheme('x.eth')).toBeUndefined()
+  })
+
+  it('keeps the scheme of any source, an integration\'s as well, and the plain-origin sentinel of a name shown by its own https URL', async () => {
+    const { store: s, dir } = store()
+    expect(s.saveNameScheme('record.eth', 'web3')).toBe(true)
+    expect(s.saveNameScheme('plain.eth', 'https')).toBe(true)
+    expect(s.saveNameScheme('plain.eth', 'https')).toBe(false)
+    await s.flush()
+    const again = new VerifierStore(dir)
+    expect(again.nameScheme('record.eth')).toBe('web3')
+    expect(again.nameScheme('plain.eth')).toBe('https')
   })
 
   it('forgets the scheme of one name and keeps the rest, in memory and in the file', async () => {
@@ -211,7 +223,7 @@ describe('VerifierStore', () => {
     expect(new VerifierStore(dir).nameScheme('swarm.eth')).toBeUndefined()
   })
 
-  it('reads a corrupt name-scheme file, or values no protocol serves, as empty', async () => {
+  it('reads a corrupt name-scheme file, or values that are no scheme a name can be shown under, as empty', async () => {
     const { store: s, dir } = store()
     s.saveNameScheme('swarm.eth', 'bzz')
     await s.flush()
