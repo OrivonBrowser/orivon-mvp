@@ -3,7 +3,7 @@
 import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { ElectronApplication, Page } from 'playwright'
+import type { ElectronApplication, Locator, Page } from 'playwright'
 import { evaluateRetrying, findViewShowing, waitFor } from '../support/smoke-helpers.mjs'
 
 /** Whether a link launched through Chromium's opener can be observed: only Linux runs a program found on PATH. */
@@ -78,4 +78,42 @@ export async function pressAndRead (site: ReturnType<typeof sitePage>, button: '
 export async function backToSite (chrome: Page, siteView: Page, siteTab: string | undefined): Promise<void> {
   await chrome.click(`.tab[data-id="${String(siteTab)}"]`)
   await waitFor(async () => (await evaluateRetrying(siteView, () => document.visibilityState)) === 'visible')
+}
+
+/** The three choices of a link scheme, as the Link schemes page words them. */
+export type SchemeChoice = 'Ask each time' | 'Open through Orivon' | 'Don\'t open through Orivon'
+
+/** The detail of `scheme` on the Link schemes page, once the line of the scheme has been pressed and the detail is drawn for it. */
+export async function showScheme (page: Page, scheme: string): Promise<Locator> {
+  const detail = page.locator('#scheme-detail')
+  const shown = async (): Promise<boolean> => (await detail.locator('.ls-scheme').textContent({ timeout: 1000 }).catch(() => null)) === `${scheme}:`
+  // The page draws again whenever the registry announces a change: the line is pressed until the scheme it names is the one shown.
+  const ok = await waitFor(async () => {
+    if (await shown()) return true
+    await page.locator('.ls-line', { has: page.locator('.ls-name', { hasText: new RegExp(`^${scheme}:$`) }) }).click({ timeout: 3000 }).catch(() => undefined)
+    return await shown()
+  }, 20_000)
+  if (!ok) throw new Error(`the Link schemes page did not show ${scheme}:`)
+  return detail
+}
+
+/** The radio of `choice` for `scheme` in the detail `showScheme` returned. */
+export const choiceRadio = (detail: Locator, scheme: string, choice: SchemeChoice): Locator => detail.getByRole('radio', { name: `${choice} for ${scheme}:` })
+
+/** Which choice of the detail is the one in use, by its radio; empty when none is checked. */
+export async function choiceInUse (detail: Locator): Promise<string> {
+  return await detail.locator('[role="radio"][aria-checked="true"] .ls-ox b').first().textContent({ timeout: 3000 }).catch(() => '') ?? ''
+}
+
+/** What main holds as the choice of `scheme`, asked from Settings the way the page asks: the choice in use and the rows that can open the scheme. */
+export async function linkChoiceOf (page: Page, scheme: string): Promise<{ current: string, openers: Array<{ id: string, name: string }> } | undefined> {
+  type Snapshot = { rows: Array<{ id: string, name: string }>, groups: Array<{ type: string, key: string, linkChoice?: { current: string, openers: Array<{ id: string }> } }> }
+  const list = await page.evaluate(async () => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('integrations', { type: 'list' })) as Snapshot
+  const choice = list.groups.find((group) => group.type === 'link-scheme' && group.key === scheme)?.linkChoice
+  return choice === undefined ? undefined : { current: choice.current, openers: choice.openers.map((opener) => ({ id: opener.id, name: list.rows.find((row) => row.id === opener.id)?.name ?? '' })) }
+}
+
+/** The words of the PATH strip over the Link schemes page: what is clicked, the choice, and what happens. */
+export async function pathWords (page: Page): Promise<string[]> {
+  return (await page.locator('.path-strip .path-word').allTextContents()).map((words) => words.trim())
 }

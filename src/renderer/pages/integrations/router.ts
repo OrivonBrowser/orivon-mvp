@@ -1,6 +1,7 @@
 // Which place an address names, below the section's path (`/integrations`, section-path.ts): nothing is the index of the
 // section's places, `/type/<type>` a type's list, `/entry/<id>` one integration, `/packages` every package, `/package/<name>` one package's
-// Info, `/health`, `/loading` and `/models`; under `/type/extension`, the details of an extension and its keyboard shortcuts. Pure.
+// Info, `/health`, `/loading` and `/models`; under `/type/extension`, the details of an extension and its keyboard shortcuts; and
+// `/type/link-scheme?scheme=<scheme>`, the Link schemes page with that scheme chosen. Pure.
 import { INTEGRATION_TYPES } from '../../../contracts/integrations.js'
 import type { IntegrationType } from '../../../contracts/integrations.js'
 import { isPackageName } from '../../../integrations/package-name.js'
@@ -11,8 +12,8 @@ import type { Place as ExtensionPlace } from './types/extensions/router.js'
 export type Place =
   /** The list of the section's places: the address of the section itself. */
   | { readonly view: 'index' }
-  /** `extension` is the place under the Extensions type, absent for its list. */
-  | { readonly view: 'type', readonly type: IntegrationType, readonly extension?: ExtensionPlace }
+  /** `extension` is the place under the Extensions type, absent for its list; `scheme` is the link scheme the Link schemes page has chosen, absent for the first. */
+  | { readonly view: 'type', readonly type: IntegrationType, readonly extension?: ExtensionPlace, readonly scheme?: string }
   | { readonly view: 'entry', readonly id: string }
   /** Every package, as cards. */
   | { readonly view: 'packages' }
@@ -30,12 +31,18 @@ export interface Resolved {
 
 const MAX_ID_LENGTH = 1024
 
+/** The type whose page chooses one of its schemes, by the `scheme` of the address. */
+const SCHEMED_TYPE: IntegrationType = 'link-scheme'
+
+/** A link scheme as the browser writes it, without its colon (RFC 3986). */
+const SCHEME_NAME = /^[a-z][a-z0-9+.-]{0,63}$/u
+
 export function pathFor (place: Place): string {
   switch (place.view) {
     case 'index': return SECTION_PATH
     case 'type':
       if (place.extension !== undefined) return extensionPathFor(place.extension.view, place.extension.id ?? undefined)
-      return `${SECTION_PATH}/type/${place.type}`
+      return place.scheme === undefined ? `${SECTION_PATH}/type/${place.type}` : `${SECTION_PATH}/type/${place.type}?scheme=${encodeURIComponent(place.scheme)}`
     case 'entry': return `${SECTION_PATH}/entry/${encodeURIComponent(place.id)}`
     case 'packages': return `${SECTION_PATH}/packages`
     case 'package': return `${SECTION_PATH}/package/${encodeURIComponent(place.name)}`
@@ -79,6 +86,9 @@ export function placeFor (pathname: string, search = ''): Resolved {
   if (first === 'type' && second === 'extension') {
     const extension = extensionPlaceFor(`/${below.join('/')}`, search)
     place = extension.view === 'list' ? { view: 'type', type: 'extension' } : { view: 'type', type: 'extension', extension }
+  } else if (first === 'type' && second === SCHEMED_TYPE) {
+    const scheme = new URLSearchParams(search).get('scheme')
+    place = scheme !== null && SCHEME_NAME.test(scheme) ? { view: 'type', type: SCHEMED_TYPE, scheme } : { view: 'type', type: SCHEMED_TYPE }
   } else if (first === 'type' && (INTEGRATION_TYPES as readonly string[]).includes(second ?? '')) place = { view: 'type', type: second as IntegrationType }
   else if (first === 'health') place = { view: 'health' }
   else if (first === 'loading') place = { view: 'loading' }

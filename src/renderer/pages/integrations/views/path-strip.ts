@@ -8,12 +8,15 @@ import { linkIcon } from '../../shared/integration-icons.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { path } from '../../shared/svg-primitives.js'
 import type { PathChip, PathGlyph, PathMark, RequestPath } from '../path-model.js'
+import { askIcon, systemIcon } from './link-choice-icons.js'
 
 const GLYPHS: Readonly<Record<PathGlyph, () => SVGSVGElement>> = {
   request: () => { const globe = globeIcon(); globe.classList.add('icon'); return globe },
   link: linkIcon,
   done: checkIcon,
-  miss: closeIcon
+  miss: closeIcon,
+  ask: askIcon,
+  system: systemIcon
 }
 
 const arrow = (lit: boolean): SVGSVGElement => {

@@ -5,6 +5,7 @@ import { AGENT_BLURB } from './agent-words.js'
 import { activityIcon, agentIcon, bookOpenIcon, puzzleIcon, searchGlassIcon, tunnelIcon } from '../shared/icons.js'
 import { atSignIcon, badgeCheckIcon, bookUserIcon, coinsIcon, cpuIcon, creditCardIcon, keyRoundIcon, layoutDashboardIcon, libraryIcon, linkIcon, listOrderedIcon, networkTreeIcon, protocolIcon, shieldTickIcon } from '../shared/integration-icons.js'
 import { LIBRARIES_BLURB } from './library-words.js'
+import { schemeCount } from './link-schemes-model.js'
 import { countOf, needsAttention } from './model.js'
 import type { Place } from './router.js'
 import type { EntrySection, IntegrationType, PageView, IndexItem, TypeInfo, TypeView } from './types.js'
@@ -32,6 +33,7 @@ import { addressListsView } from './views/address-lists.js'
 import { cryptoView } from './views/crypto.js'
 import { dashboardView } from './views/dashboard.js'
 import { librariesView } from './views/libraries.js'
+import { linkSchemesView } from './views/link-schemes.js'
 import { scoresView } from './views/scores-header.js'
 import { runnerSection } from './views/sections/runner.js'
 import { setupSection } from './views/sections/setup.js'
@@ -77,7 +79,8 @@ export const INDEX: ReadonlyArray<IndexItem | 'separator'> = [
   typeLine('catalogue', bookOpenIcon),
   typeLine('search', searchGlassIcon),
   typeLine('dashboard', layoutDashboardIcon),
-  typeLine('link-scheme', linkIcon),
+  // What a person chooses for is a scheme, and each has several built-in rows, so the line counts schemes.
+  { ...typeLine('link-scheme', linkIcon), count: schemeCount },
   typeLine('protocol', protocolIcon),
   typeLine('ai-agent', agentIcon),
   { id: 'models', label: 'Models', place: { view: 'models' }, icon: cpuIcon },
@@ -99,6 +102,7 @@ export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = 
   library: librariesView(),
   payment: paymentsView(),
   dashboard: dashboardView,
+  'link-scheme': linkSchemesView,
   'ai-agent': aiAgentView,
   extension: extensionsView,
   account: accountsView,

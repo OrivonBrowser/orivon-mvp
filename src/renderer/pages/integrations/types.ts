@@ -219,8 +219,8 @@ export interface PageContext {
   readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
-  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). */
-  navigate: (path: string) => void
+  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`); `stay` is for a move inside one page: its scroll place and the keyboard stay. */
+  navigate: (path: string, stay?: boolean) => void
   /** The address now: path, query and hash, as a link to it would read. */
   address: () => string
   /** Takes the person to another of the browser's pages, through main. */

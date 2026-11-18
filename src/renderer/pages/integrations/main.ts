@@ -225,7 +225,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     }
   }
 
-  function navigate (path: string): void {
+  function navigate (path: string, stay = false): void {
     const rest = restOfAddress(path)
     if (rest === null) return
     const before = drawnPlace()
@@ -234,8 +234,12 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     place = placeNow()
     notice.hidden = true
     rebuildRows = true
-    draw()
-    host.scrollToTop()
+    if (stay) {
+      redrawKeepingFocus(root, draw)
+    } else {
+      draw()
+      host.scrollToTop()
+    }
     settleFocus(before, hadFocus)
   }
 
