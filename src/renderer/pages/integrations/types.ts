@@ -103,6 +103,9 @@ export interface IntegrationGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
   /** The kind of node the group's code is, sent on every group of a network node: the list puts a heading over the groups of each kind. */
   readonly nodeKind?: NodeKind
+  /** What the group's code is called, and what it serves in its module's words, on a group of a network node whose module the browser holds. */
+  readonly title?: string
+  readonly serves?: string
   /** A group of name resolvers whose names the internet's DNS answers: a move above its engine row is confirmed first. */
   readonly engineFirst?: true
   /** A line under the heading, for a scheme whose links open in the browser. */
@@ -221,8 +224,8 @@ export interface PageContext {
   readonly canFindSource: boolean
   /** One request to the integrations domain in main, `type` first. */
   request: <T = Reply>(type: string, body?: object) => Promise<T>
-  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). */
-  navigate: (path: string) => void
+  /** A path of this UI, such as `/integrations/type/network-node` (`pathFor`). `stay` is for a move inside one page (a code chosen): it keeps the scroll place and the keyboard. */
+  navigate: (path: string, stay?: boolean) => void
   /** The address now: path, query and hash, as a link to it would read. */
   address: () => string
   /** Takes the person to another of the browser's pages, through main. */

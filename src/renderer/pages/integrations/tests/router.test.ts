@@ -137,3 +137,32 @@ describe('pathFor', () => {
     expect(restFor({ view: 'package', name: 'orivon.ipfs' })).toBe('/package/orivon.ipfs')
   })
 })
+
+describe('the code of the Nodes page', () => {
+  it('reads the code the address names, and writes it back the same', () => {
+    expect(placeFor(`${IN}/type/network-node`, '?code=ETH_PRICE_0_1')).toEqual({ place: { view: 'type', type: 'network-node', code: 'ETH_PRICE_0_1' }, canonical: null })
+    expect(pathFor({ view: 'type', type: 'network-node', code: 'ETH_PRICE_0_1' })).toBe(`${IN}/type/network-node?code=ETH_PRICE_0_1`)
+    expect(restFor({ view: 'type', type: 'network-node', code: 'ETH_PRICE_0_1' })).toBe('/type/network-node?code=ETH_PRICE_0_1')
+  })
+
+  it('reads the address of the page with no code as the page, which chooses its first code', () => {
+    expect(placeFor(`${IN}/type/network-node`, '')).toEqual({ place: { view: 'type', type: 'network-node' }, canonical: null })
+  })
+
+  it('writes a code an installed integration holds with its characters escaped, and reads it back', () => {
+    const code = 'MINE_0_1@x.eth'
+    const path = pathFor({ view: 'type', type: 'network-node', code })
+    expect(path).toBe(`${IN}/type/network-node?code=MINE_0_1%40x.eth`)
+    expect(placeFor(`${IN}/type/network-node`, '?code=MINE_0_1%40x.eth')).toEqual({ place: { view: 'type', type: 'network-node', code }, canonical: null })
+  })
+
+  it('drops an empty code, and a code that is far too long, from the address it corrects to', () => {
+    expect(placeFor(`${IN}/type/network-node`, '?code=')).toEqual({ place: { view: 'type', type: 'network-node' }, canonical: `${IN}/type/network-node` })
+    const long = 'A'.repeat(2000)
+    expect(placeFor(`${IN}/type/network-node`, `?code=${long}`).place).toEqual({ view: 'type', type: 'network-node' })
+  })
+
+  it('takes no code on the page of another type', () => {
+    expect(placeFor(`${IN}/type/link-scheme`, '?code=ETH_PRICE_0_1')).toEqual({ place: { view: 'type', type: 'link-scheme' }, canonical: `${IN}/type/link-scheme` })
+  })
+})

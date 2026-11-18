@@ -7,7 +7,7 @@ import type { Page } from 'playwright'
 import { afterAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
-import { openIntegrations, settingsPage } from '../support/integrations-page-support.js'
+import { chooseCode, openIntegrations, settingsPage } from '../support/integrations-page-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
@@ -20,6 +20,18 @@ async function tilesOf (page: Page): Promise<Tile[]> {
     const tile = row.querySelector('.row-tile')
     return { name: row.querySelector('.row-name')?.textContent?.trim() ?? '', tag: tile?.tagName.toLowerCase() ?? '', loaded: tile instanceof HTMLImageElement && tile.complete }
   }))
+}
+
+/** The rows of every code of the Nodes page, which draws one code's providers at a time: each is chosen in turn and waited for until its rows have their image. */
+async function nodeTiles (page: Page): Promise<Tile[]> {
+  await page.waitForSelector('.code-line')
+  const tiles: Tile[] = []
+  for (const code of await page.locator('.code-line .code-key').allTextContents()) {
+    await chooseCode(page, code)
+    expect(await waitFor(async () => (await tilesOf(page)).every((tile) => tile.tag === 'img' && tile.loaded), 15_000)).toBe(true)
+    tiles.push(...await tilesOf(page))
+  }
+  return tiles
 }
 
 /** Waits until every row of the place has its image and returns the rows. */
@@ -44,7 +56,7 @@ it('draws the real mark beside every search engine and every network node of a n
     expect(engines.map((tile) => tile.name)).toEqual(expect.arrayContaining(['Google', 'Bing', 'Ecosia']))
     expect(engines.filter((tile) => tile.tag !== 'img').map((tile) => tile.name)).toEqual([])
 
-    const nodes = await markedRows(await openIntegrations(app, chrome, '/type/network-node'))
+    const nodes = await nodeTiles(await openIntegrations(app, chrome, '/type/network-node'))
     expect(nodes.map((tile) => tile.name)).toEqual(expect.arrayContaining(['Gnosis Chain light client']))
     expect(nodes.filter((tile) => tile.tag !== 'img').map((tile) => tile.name)).toEqual([])
   } finally {
