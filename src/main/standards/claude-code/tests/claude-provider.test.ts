@@ -32,6 +32,10 @@ let caller = 'site:https://one.eth'
 let programAsked = 0
 /** How every failed call ended, as the report counts them. */
 let failures: FailureKind[] = []
+/** How many answers were told to the report as kept going by usage items sent in a quiet of the program's. */
+let keptAlive = 0
+/** The retries the report was told the program made, by the word it gave for why. */
+let retried: string[] = []
 /** The models the program lists now, the effort the person chose, and what each call told of the effort it ran with. */
 let list: ClaudeModelList
 let chosenEffort: string | undefined
@@ -44,8 +48,10 @@ function build (over: { program?: () => Promise<never>, healthNow?: () => number
   health = createModelHealth(over.healthNow ?? Date.now)
   programAsked = 0
   failures = []
+  keptAlive = 0
+  retried = []
   manager = createSessionManager({ program: over.program ?? (async () => { programAsked += 1; return run.program }), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now, ...(over.startRefused === undefined ? {} : { onStartRefused: over.startRefused }) })
-  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now, models: async () => list, heldModels: () => list, model: () => chosenModel, effort: () => chosenEffort, onEffort: (ran, dropped) => { efforts.push([ran, dropped]) }, onFailure: (kind) => { failures.push(kind) } })
+  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now, models: async () => list, heldModels: () => list, model: () => chosenModel, effort: () => chosenEffort, onEffort: (ran, dropped) => { efforts.push([ran, dropped]) }, onFailure: (kind) => { failures.push(kind) }, onKeptAlive: () => { keptAlive += 1 }, onApiRetry: (why) => { retried.push(why) } })
 }
 
 const respond = async (req: ReturnType<typeof request>, ctx = context()): Promise<ReturnType<typeof read>> => await read(await provider.call('LLM_0_1', 'respond', [req], ctx))
@@ -632,5 +638,48 @@ describe('failures are kinds', () => {
   it('says nothing the program said in the error it throws', async () => {
     const answer = await respond(request([user('script:plan-limit')]))
     expect(JSON.stringify(answer.error)).not.toMatch(/resets at|Claude usage limit/)
+  })
+})
+
+describe('an answer whose program thinks for longer than the interval of the quiet', () => {
+  it('says so with a usage item before the thought is over, the answer and its usage are as they were, and the report is told once', async () => {
+    const answer = await respond(request([user('script:thinking-for:7')]))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.map((item) => item.type)).toEqual(['usage', 'reasoning', 'text', 'text', 'text', 'usage'])
+    expect(answer.items[0]).toEqual({ type: 'usage', usage: { inputTokens: 10, outputTokens: 1 } })
+    expect(answer.items[1]).toEqual({ type: 'reasoning', text: '' })
+    expect(answer.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Hello, world')
+    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(answer.items.at(-1)).toEqual({ type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(keptAlive).toBe(1)
+    const [recorded] = ledger.entries()
+    expect(recorded).toMatchObject({ inputTokens: 10, outputTokens: 4, outcome: 'end' })
+  })
+
+  it('tells the report nothing for an answer whose program was not quiet', async () => {
+    const answer = await respond(request([user('script:thinking')]))
+    expect(answer.items.map((item) => item.type)).toEqual(['reasoning', 'text', 'text', 'text', 'usage'])
+    expect(keptAlive).toBe(0)
+  })
+})
+
+describe('an answer whose program retries a request of its own for longer than the interval of the quiet', () => {
+  it('says so with a usage item before the answer starts, the answer is as it was without the retries, and the report is told of each retry and once of the answer kept', async () => {
+    const answer = await respond(request([user('script:retry-for:7')]))
+    expect(answer.error).toBeUndefined()
+    expect(answer.items.map((item) => item.type)).toEqual(['usage', 'text', 'text', 'text', 'usage'])
+    expect(answer.items[0], 'nothing of the answer was counted yet').toEqual({ type: 'usage', usage: { inputTokens: 0, outputTokens: 0 } })
+    expect(answer.items.filter((item) => item.type === 'text').map((item) => item.text).join('')).toBe('Hello, world')
+    expect(answer.final).toEqual({ stopReason: 'end', usage: { inputTokens: 10, outputTokens: 4 } })
+    expect(retried).toEqual(['overloaded', 'rate_limit', 'overloaded', 'rate_limit', 'overloaded', 'rate_limit', 'overloaded'])
+    expect(keptAlive).toBe(1)
+    expect(ledger.entries()[0]).toMatchObject({ outcome: 'end' })
+  })
+
+  it('tells the report of the retries of an answer that was over before the interval, and of no answer kept', async () => {
+    const answer = await respond(request([user('script:retry-for:2')]))
+    expect(answer.items.map((item) => item.type)).toEqual(['text', 'text', 'text', 'usage'])
+    expect(retried).toEqual(['overloaded', 'rate_limit'])
+    expect(keptAlive).toBe(0)
   })
 })

@@ -204,7 +204,7 @@ describe('what a report may say', () => {
     r.ledger.record({ at: NOW, caller: 'integration:https://bisq.eth#assistant', provider: id, model: 'small', destination: 'https://api.example.test', inputTokens: 10, outputTokens: 3, outcome: 'end' })
     r.health.failed(id, 'usage-limit')
     const [status] = r.service.statuses()
-    expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, siteCalls: { end: 2, 'usage-limit': 1 }, inputTokens: 40, outputTokens: 12, choice: { model: 'none', effort: 'model-default' } })
+    expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, siteCalls: { end: 2, 'usage-limit': 1 }, inputTokens: 40, outputTokens: 12, choice: { model: 'none', effort: 'default' } })
     const text = JSON.stringify(r.service.statuses())
     for (const secret of [KEY, 'My service', 'api.example.test', 'small', id, 'bisq.eth']) expect(text).not.toContain(secret)
   })
@@ -505,7 +505,7 @@ describe('what the person chose for a connection', () => {
     await r.service.choose(id, { effort: null })
     await respond()
     expect(r.runner.calls.map((call) => call.effort)).toEqual(['high', 'high', undefined, undefined])
-    expect(r.service.statuses()[0]).toMatchObject({ choice: { model: 'listed', effort: 'model-default' } })
+    expect(r.service.statuses()[0]).toMatchObject({ choice: { model: 'listed', effort: 'default' } })
     // The connection speaks the OpenAI-compatible route, where no effort is chosen: the Messages route's counts are not stated for it.
     expect(r.service.statuses()[0]).not.toHaveProperty('efforts')
   })
@@ -553,7 +553,7 @@ describe('what the person chose for a connection', () => {
 
   it('states in a report whether a model is chosen and listed and which effort, and never the id of the model', async () => {
     const { r, id } = await chosen()
-    expect(r.service.statuses()[0]?.choice).toEqual({ model: 'none', effort: 'model-default' })
+    expect(r.service.statuses()[0]?.choice).toEqual({ model: 'none', effort: 'default' })
     await r.service.choose(id, { model: 'large', effort: 'max' })
     expect(r.service.statuses()[0]?.choice).toEqual({ model: 'listed', effort: 'max' })
     expect(JSON.stringify(r.service.statuses())).not.toContain('large')
