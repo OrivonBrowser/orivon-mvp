@@ -1,7 +1,8 @@
 # `src/main/agent-floor/`: what the browser asks the person before an AI agent writes or spends
 
 **What lives here.** The floors for every call an AI agent makes through a code: the core decides, from the section of the group a
-function belongs to and its effect, whether the person must press for the call, and the agent's own code never decides it. An
+function belongs to and its effect, whether the person must press for the call, and the agent's own code never decides it. The person
+may put each agent in a mode that answers some of those questions for them (section Modes). An
 agent is an integration whose registry row is of type `ai-agent`; the built-in agent and an installed one are alike. A site that
 calls the same group keeps the rules it has, so nothing here touches a call whose caller is not such an agent.
 
@@ -9,15 +10,17 @@ calls the same group keeps the rules it has, so nothing here touches a call whos
 |---|---|
 | `gate.ts` | Pure over its dependencies: `declare` (the plan), `admit` (a call), `end` (Stop). Asks one question at a time per agent, refuses past four waiting, and turns every no into the same `denied` |
 | `plan.ts` | Pure: reads a declared plan (`readPlan`), keeps the accepted one per agent, says which call it covers and when it ends (`PLAN_VALID_MS`) |
-| `plan-card.ts` | Pure: the card drawn for a plan, or for a call outside the plan, as a question the shell draws |
+| `plan-card.ts` | Pure: the card drawn for a plan, or for a call outside the plan, as a question the shell draws; the card that ends Plan mode has three presses |
+| `modes.ts` | Pure: the four modes (`manual`, `edits`, `plan`, `auto`), their words, and the table of what each does to a call (`callVerdict`), to a plan card (`planCardShown`) and to a composed read (`composedReadAsks`) |
+| `mode-store.ts` | Each agent's mode, by principal, kept in the profile (`agent-modes.json`), bounded and validated; Manual for anything it cannot read |
 | `agent-confirm.ts` | Pure: the confirmation sheet for one call, with the decoder's facts or the arguments in the shape language's words, and the agent's reason apart |
-| `counts.ts` | Pure: how the questions ended, by section, for `orivon://report`. Counts only |
+| `counts.ts` | Pure: how the questions ended, by section, and what each mode answered itself, for `orivon://report`. Counts only |
 | `address-keys.ts` | Pure: an address or a content id as the record compares it (`normalAddress`, `readKey`), and the ones a text names (`keysIn`), to a bound |
 | `seen-record.ts` | Pure: what the browser showed each agent, and what the person wrote to it, kept in memory and bounded, and ended with the run |
 | `read-calls.ts` | Pure: the address a call sends out, read by the shape of the code that defines it (`addressReadOf`: the field the module names, for `WEB_FETCH_0_1` `fetchText`, `IPFS_0_1`/`IPFS_0_2` `get` and `stat`, `SWARM_0_1`/`SWARM_0_2` `get`), and who receives it. A code or function not listed is no read; a string in the place of an address that no key can be made of (a web address that is no http or https address or is longer than a read can name, an empty content id or reference) is `malformed` |
 | `reads.ts` | Pure over its dependencies: `heard` (an answer the agent was given), `asked` (a request to the model), `admit` (a read of an address or a reference), `admitCall` (the same for a call, read by `read-calls.ts`) and `end`. Asks one question at a time per agent, refuses past four waiting, closes an open or a waiting question when the agent stops, ends a call with a `malformed` address as `denied` at once with no question and no place in the line, and counts how each ended |
 | `reads-question.ts`, `asker-words.ts` | Pure: the question for an address or a reference the model composed, with it in full and who receives it, and the words that name who asks: an integration by its declared name and its site, the agent that comes with the browser by its own name and the fact that it comes with Orivon, never by the origin it is served from |
-| `seat.ts` | Where the gate, the record of what an agent was shown and the person's two questions are kept for the subsystems that start apart |
+| `seat.ts` | Where the gate, the record of what an agent was shown, the person's two questions and the store of modes are kept for the subsystems that start apart; `modeOf`, `setMode` and `onModeChange` are how the shell's UI reaches a mode |
 | `shell-asks.ts`, `install-agent-asks.ts` | The two questions over the shell's windows; the installer seats them |
 
 The floor table itself is [`../../standards/floors.ts`](../../standards/floors.ts) (`agentFloor`), the view of a call that the
@@ -50,7 +53,27 @@ what the agent is for.
 
 **Owner stream.** `integrations`.
 
+## Modes
+
+An agent is in `manual` until the person puts it in another mode; only main code sets one (`setMode` in `seat.ts`), never a page or the agent.
+
+| Question | Manual | Edit automatically | Plan | Auto |
+|---|---|---|---|---|
+| Plan card | asks | only for steps that still ask | always, ends Plan | none |
+| Call of a `gate` floor, effect `none` or `local` | plan, then a sheet each call | goes | refused, no question | goes |
+| Call of a `gate` floor, effect `network` | plan, then a sheet each call | plan, then a sheet each call | refused, no question | goes |
+| Call of an `own-sheet` floor | plan, then the Account's or the payment's sheet | the same | refused, no question | that sheet only |
+| Read of an address the model composed | asks | asks | asks | goes |
+
+Go ahead on the Plan card accepts the plan and moves the agent to Manual or Edit automatically in one press; Keep planning is the way out
+and the mode stays Plan. A refusal in Plan is `denied` like every no. Each answer a mode gave itself is counted by mode and section.
+
 ## Design notes
+
+**A mode skips the agent's questions, never the ones every caller gets.** The Account's signing sheet (`../wallet/sign-flow.ts`, reached through
+`../wallet/code-providers.ts`), the payment sheet (`../payments/ask-payment.ts`), a provider's own question and the grant of a group are outside
+this folder and ask whoever the caller is, so Auto lets the call past the floor and those still ask. A plan the person never saw is not kept as
+accepted, so a later switch to Manual asks for it again; a mode is read at a call's turn, so a switch applies to calls waiting in the line.
 
 **The reason the agent gives is a label, not a fact.** The plan carries a short reason for each step; the sheet shows it apart
 from the facts strip, under a caption that says the agent wrote it, as plain text of one line. The facts are the browser's:
