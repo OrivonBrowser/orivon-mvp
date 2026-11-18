@@ -268,11 +268,11 @@ export function moveInList (entries: readonly IntegrationEntry[], ref: EntryRef,
 }
 
 export interface SetStateOptions {
-  /** An edit Orivon makes to keep a rule, never one the person asked for: a row a revocation list names, or a private window's copy ending with its source. It is turned off whatever that leaves behind. */
+  /** An edit Orivon makes to keep a rule, never one the person asked for: a row a revocation list names, or a private window's copy ending with its source. It is turned off whatever that leaves behind: the last search engine on in its mode, or the only row above the engine row of every other name. */
   readonly enforced?: boolean
 }
 
-/** Sets a row's state. Turning an exclusive group's row on makes the row that was on idle. The last search engine on in its mode is never turned off, since the address bar always searches with one (`last-web3-engine`, `last-web2-engine`), unless the change is Orivon's own, to keep a rule (`enforced`). */
+/** Sets a row's state. Turning an exclusive group's row on makes the row that was on idle. The last search engine on in its mode is never turned off, since the address bar always searches with one (`last-web3-engine`, `last-web2-engine`), unless the change is Orivon's own, to keep a rule (`enforced`), which is also never refused for leaving the group of every other name bare (`engine-needed`). */
 export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, state: EntryState, options: SetStateOptions = {}): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
@@ -284,7 +284,7 @@ export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, s
     if (member.id === row.id) return member.state === state ? member : { ...member, state }
     return group === 'exclusive' && state === 'on' && member.state === 'on' ? { ...member, state: 'idle' as const } : member
   })
-  if (row.key === OTHER_NAMES_KEY && row.type === 'name-resolution' && leavesOtherNamesBare(rows) && !leavesOtherNamesBare(members)) return refuse('engine-needed')
+  if (row.key === OTHER_NAMES_KEY && row.type === 'name-resolution' && options.enforced !== true && leavesOtherNamesBare(rows) && !leavesOtherNamesBare(members)) return refuse('engine-needed')
   const mode = searchModeOf(row)
   if (mode !== undefined && options.enforced !== true && row.state === 'on' && state !== 'on' && !members.some((member) => member.id !== row.id && member.state === 'on' && searchModeOf(member) === mode)) return refuse(mode === 'web3' ? 'last-web3-engine' : 'last-web2-engine')
   return done(commit(entries, row.type, row.key, rows))

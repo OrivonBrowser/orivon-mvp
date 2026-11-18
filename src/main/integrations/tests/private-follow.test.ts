@@ -5,7 +5,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
-import { setState } from '../../../integrations/registry-edit.js'
+import { engineRowOf } from '../../../integrations/engine-order.js'
+import { move, setState } from '../../../integrations/registry-edit.js'
 import { forgetIntegrationDevicesWhenGrantEnds } from '../../devices/hid-grant-watch.js'
 import { hidGrantEnded, hidPatternsOf } from '../hid-grant.js'
 import { createIntegrationsService } from '../integrations-service.js'
@@ -205,5 +206,31 @@ describe('a private session whose copy of a search engine outlives the last othe
     change()
     follow?.check()
     expect(stateOf(session, MINE)).toBe('off')
+  })
+})
+
+describe('a private session whose copy of a name resolver is the only row above an engine row it turned off', () => {
+  const RESOLVER = `${ORIGIN}#names`
+  const names = { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['*'] } as Integration
+
+  it('ends the copy when the profile removes the resolver, though that leaves the names of the group answered by none', () => {
+    profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
+    profile.seedBuiltIns([engineRowOf('*')])
+    expect(profile.install(installed(names, '*')).ok).toBe(true)
+    expect(profile.change((entries) => move(entries, { id: RESOLVER, key: '*' }, 0, { confirmed: true })).ok).toBe(true)
+    expect(profile.setPrivateWindows(RESOLVER, true).ok).toBe(true)
+    mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
+    for (const name of [INSTALLED_FILE, GRANTS_FILE]) if (existsSync(join(from, INTEGRATIONS_DIR, name))) copyFileSync(join(from, INTEGRATIONS_DIR, name), join(into, INTEGRATIONS_DIR, name))
+    writePrivateSource(into, from)
+    session = createIntegrationsService({ userData: into, privateSession: true, log: quiet })
+    session.seedBuiltIns([engineRowOf('*')])
+    expect(session.change((entries) => setState(entries, { id: 'builtin:chromium', key: '*' }, 'off')).ok).toBe(true)
+    expect(session.change((entries) => setState(entries, { id: RESOLVER, key: '*' }, 'off'))).toEqual({ ok: false, reason: 'engine-needed' })
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(session.entries().find((entry) => entry.id === RESOLVER)?.state).toBe('on')
+    expect(profile.uninstall(RESOLVER).ok).toBe(true)
+    follow?.check()
+    expect(session.entries().find((entry) => entry.id === RESOLVER)?.state).toBe('off')
   })
 })
