@@ -1,21 +1,33 @@
 // Between the address a person reads and the URL a page is served at:
 // `ipfs://<cid>/docs/` is served at `https://<cid>.ipfs.orivon/docs/`, and a
-// `.eth` name is its own host, shown under the scheme of where its content
-// was found (`bzz://<name>`, `ipfs://<name>`) and as its plain origin until
-// this install has learned that. Pure string work over the descriptors and the
-// schemes integrations claim while the browser runs, so the shell needs no
-// protocol's code to route or show one.
+// `.eth` name is its own host, shown under the scheme of whatever served its
+// page (`bzz://<name>`, `web3://<name>`), as its plain origin when that
+// source names none, and as the bare name until a source has been tried. Pure
+// string work over the descriptors and the schemes integrations claim while
+// the browser runs, so the shell needs no protocol's code to route or show one.
 // Rationale: README.md.
 
 import { parse } from 'tldts'
 import { ADDRESS_SUFFIX, SCHEME, namespacesOf } from './protocol.js'
 import type { LoadingScreen, ProtocolDescriptor } from './protocol.js'
+import { isFixedReservedScheme } from './reserved-names.js'
 import { acceptedClaims, integrationLabel } from './scheme-claims.js'
 import type { SchemeClaim } from './scheme-claims.js'
 import type { Namespace } from './resolution/providers.js'
 import { isDnsLabel } from './resolution/dns-name.js'
 import { NAME_ROUTER } from './name-router.js'
 import type { NameDecision, NameRouter } from './name-router.js'
+
+/**
+ * What a name is learned as when the page it opens is not served under a scheme: a web server's, an address answer's or the engine's. The name is then
+ * shown as its own `https` URL. No integration can claim this word (it is a scheme the browser keeps), so it never reads as one.
+ */
+export const PLAIN_ORIGIN = 'https'
+
+/** Whether `scheme` may be what a name is shown under: the word a source's scheme is (one a protocol or an integration serves, so never one the browser keeps), or `PLAIN_ORIGIN`. */
+export function isShownScheme (scheme: string): boolean {
+  return scheme === PLAIN_ORIGIN || (SCHEME.test(scheme) && !isFixedReservedScheme(scheme))
+}
 
 /** A host the verifier serves, as the namespace it belongs to and the name within it. */
 export interface ServedName {
@@ -34,6 +46,8 @@ const ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}
 export const MAX_QUALIFIER_DIGITS = 10
 const QUALIFIED_ADDRESS_NAME = new RegExp(`^[A-Za-z0-9._~-]{1,${String(MAX_ADDRESS_NAME)}}:[0-9]{1,${String(MAX_QUALIFIER_DIGITS)}}$`)
 const ADDRESS = /^([A-Za-z][A-Za-z0-9]*):\/\/([^/?#\s]+)([/?#]\S*)?$/
+/** The start of address text a person reads that names its site: a scheme and its authority, or a bare name of at least two labels. */
+const SHOWN_SITE = /^(?:[a-z][a-z0-9+.-]*:\/\/[^/?#]+|[^\s/?#:.]+(?:\.[^\s/?#:.]+)+)/i
 
 /**
  * A name as one host label, the way IPFS subdomain gateways inline a DNSLink
@@ -95,26 +109,18 @@ export class ProtocolAddresses {
   }
 
   /**
-   * Sets where a top-level-domain name's scheme is learned from: the scheme
-   * of the protocol whose gatherer was last chosen for its records. An answer
-   * no protocol serves is ignored, as is any for an address.
+   * Sets where a top-level-domain name's scheme is learned from: what was last reported for it, the scheme of the source tried for its records
+   * or `PLAIN_ORIGIN` when that source names none. Undefined while no source was tried, and an answer that is no scheme word is ignored, as is any for an address.
    */
   learnSchemes (lookup: (name: string) => string | undefined): void {
     this.learnedScheme = lookup
   }
 
-  /** The scheme learned for a top-level-domain name, if one is known and a protocol serves it. */
+  /** The scheme learned for a top-level-domain name, if one is known: a scheme word, or `PLAIN_ORIGIN`. */
   private learnedSchemeOf (served: ServedName): string | undefined {
     if (served.namespace.endsWith(':')) return undefined
     const learned = this.learnedScheme(served.name)
-    // Only where a descriptor's content lives: a name is never shown under a scheme an integration serves.
-    return learned !== undefined && this.schemes.has(learned) ? learned : undefined
-  }
-
-  /** The scheme a served name is shown with: its own for an address; for a top-level-domain name the one learned for it, and none before that, so it is never shown under a network it may not live on. */
-  private shownScheme (served: ServedName): string | undefined {
-    if (served.namespace.endsWith(':')) return served.namespace.slice(0, -1)
-    return this.learnedSchemeOf(served)
+    return learned !== undefined && isShownScheme(learned) ? learned : undefined
   }
 
   /** Whether `scheme`, lowercase and without its colon, is a protocol's address scheme: a descriptor's or one an integration claims. */
@@ -261,7 +267,11 @@ export class ProtocolAddresses {
     return this.loadingScreens.get(namespace)
   }
 
-  /** The URL a person reads: `https://<label>.ipfs.orivon/x` is `ipfs://<name>/x`. Any other URL comes back unchanged. */
+  /**
+   * The URL a person reads: `https://<label>.ipfs.orivon/x` is `ipfs://<name>/x`. A name under a top-level domain is shown by what was learned for it:
+   * under the scheme of the source tried for its records, as its own URL when that source names none, and as `<name>/<path>` (`<name>` for a bare root)
+   * while no source was tried. Any other URL comes back unchanged.
+   */
   displayUrl (url: string): string {
     let parsed: URL
     try {
@@ -281,8 +291,13 @@ export class ProtocolAddresses {
     if (parsed.protocol !== 'https:' || parsed.port !== '') return url
     const tail = `${parsed.search}${parsed.hash}`
     const served = this.servedName(parsed.hostname)
-    const shown = served === undefined ? undefined : this.shownScheme(served)
-    if (served !== undefined && shown !== undefined) return `${shown}://${served.name}${parsed.pathname}${tail}`
+    if (served?.namespace.startsWith('.') === true) {
+      const learned = this.learnedSchemeOf(served)
+      if (learned === PLAIN_ORIGIN) return url
+      if (learned === undefined) return parsed.pathname === '/' && tail === '' ? served.name : `${served.name}${parsed.pathname}${tail}`
+      return `${learned}://${served.name}${parsed.pathname}${tail}`
+    }
+    if (served !== undefined) return `${served.namespace.slice(0, -1)}://${served.name}${parsed.pathname}${tail}`
     const scheme = this.schemeEndpoint(parsed.hostname)
     const endpoint = /^\/([^/]+)(\/.*)?$/.exec(parsed.pathname)
     if (scheme === undefined || endpoint === null) return url
@@ -290,12 +305,18 @@ export class ProtocolAddresses {
     return `${scheme}://${name}${path}${tail}`
   }
 
+  /** The site `url` is shown as, without its path: `ipfs://<name>`, `https://<name>`, or the bare name of a top-level-domain name nothing was learned for. Lower case; undefined when the text names no site. */
+  shownSite (url: string): string | undefined {
+    return SHOWN_SITE.exec(this.displayUrl(url))?.[0].toLowerCase()
+  }
+
   /**
    * The screen to show while `url` loads: that of the protocol serving its
    * host, the scheme endpoint included since it redirects to the origin. A
-   * top-level-domain name uses the screen of the protocol serving the scheme
-   * learned for it first, so a name known to be on Swarm says so before it
-   * loads; else its own protocol's, which names no network. A name served by a
+   * top-level-domain name uses the screen of whatever serves the scheme
+   * learned for it first (a protocol's, or the claiming integration's under its
+   * name), so a name known to be on Swarm says so before it loads; else its own
+   * protocol's, which names no network. A name served by a
    * protocol that words none gets a plain "Loading". Undefined for any other URL.
    */
   loadingScreenFor (url: string): LoadingScreen | undefined {
@@ -315,7 +336,7 @@ export class ProtocolAddresses {
     return scheme === undefined || !/^\/[^/]/.test(parsed.pathname) ? undefined : this.screenOf(`${scheme}:`) ?? GENERIC_SCREEN
   }
 
-  /** displayUrl, for an origin: `https://<label>.ipfs.orivon` is `ipfs://<name>`; a `.eth` origin whose network is not learned stays as it is. */
+  /** displayUrl, for an origin: `https://<label>.ipfs.orivon` is `ipfs://<name>`; a top-level-domain name is its learned scheme and name, its own origin, or the bare name. */
   displayOrigin (origin: string): string {
     let parsed: URL
     try {
@@ -325,8 +346,11 @@ export class ProtocolAddresses {
     }
     if (parsed.protocol !== 'https:' || parsed.port !== '') return origin
     const served = this.servedName(parsed.hostname)
-    const shown = served === undefined ? undefined : this.shownScheme(served)
-    return served === undefined || shown === undefined ? origin : `${shown}://${served.name}`
+    if (served === undefined) return origin
+    if (served.namespace.endsWith(':')) return `${served.namespace.slice(0, -1)}://${served.name}`
+    const learned = this.learnedSchemeOf(served)
+    if (learned === PLAIN_ORIGIN) return origin
+    return learned === undefined ? served.name : `${learned}://${served.name}`
   }
 
   // The schemes integrations claim while the browser runs: a block of its own, apart from the namespaces.

@@ -8,6 +8,9 @@
 // same process; the integration leaving its stream ends the process and the program it started; a spent plan answers `usage-limit` and the call walks on, and
 // the plan rests, starting no program, until the time the Models page names or the person asks again;
 // a picture in a message, or in a tool's result, reaches the program as a picture; a thinking block the program prints with no word of it is one reasoning item with no text;
+// a program that thinks for longer than the interval of the quiet is told to the integration by usage items before the thought ends, and counted in the report once
+// (the think lasts 8 seconds: this shows the item arrives in the quiet, and the router's 60 seconds of idle time are held by `standard-router-keep-alive.test.ts`, with the clock moved);
+// the same for a program that reports retrying a request by itself, counted in the report one by one and by its word for why;
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
 // of its commands, and a program that lists commands is refused and counted; the models an integration is offered are the ones the program itself lists (asked once, with
 // the locked-down flags and no prompt), a call that names none runs with the program's own `default`, and a program that lists none leaves the three aliases it always had;
@@ -188,6 +191,40 @@ it('[app:claude-code-says-a-thought-it-does-not-share] a thinking block the prog
   expect(joined(worded)).toBe('Hello, world')
   expect(JSON.stringify([withheld, worded, await calls()]), 'no signature and no word of the thinking is in what the record holds').not.toMatch(/fixture-signature/)
   expect(JSON.stringify(await calls()), 'the record holds no word of the thinking').not.toMatch(/I should|greet/)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-keeps-a-long-thought-alive] a program that thinks with no word shared for longer than the interval of the quiet sends the integration a usage item before the thought ends, so the router\'s idle time never runs out on a model at work, the answer is the same as without it, and the report counts the answer once and holds no word of it', async () => {
+  fixture.forget()
+  const before = (await status())?.program.answersKeptAlive ?? 0
+  const long = await run.chat(asker, 'script:thinking-for:8', { conversationId: 'cc-thinking-long' })
+  expect(long.error).toBeNull()
+  const kinds = long.items.map((item) => item.type)
+  expect(kinds.indexOf('usage'), 'the first item is a usage item, sent in the quiet').toBe(0)
+  expect(kinds.indexOf('usage'), 'and it comes before the thought is told').toBeLessThan(kinds.indexOf('reasoning'))
+  expect(joined(long)).toBe('Hello, world')
+  expect(long.final).toMatchObject({ stopReason: 'end' })
+  expect(kinds.at(-1)).toBe('usage')
+  const counts = long.items.flatMap((item) => item.type === 'usage' ? [item['usage'] as { inputTokens: number, outputTokens: number }] : [])
+  expect(counts.every((count, at) => at === 0 || (count.inputTokens >= (counts[at - 1]?.inputTokens ?? 0) && count.outputTokens >= (counts[at - 1]?.outputTokens ?? 0))), 'no count is lower than the one before it').toBe(true)
+  expect((await status())?.program.answersKeptAlive).toBe(before + 1)
+  expect(JSON.stringify(await status()), 'the reading names no word of the answer').not.toMatch(/Hello|thinking-for/)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-keeps-an-answer-alive-through-retries] a program that reports retrying a request of its own for longer than the interval of the quiet sends the integration a usage item before the answer starts, the answer is the same as without the retries, and the report counts each retry by the program\'s word for why and names no word of the answer', async () => {
+  fixture.forget()
+  const before = (await status())?.program
+  const retried = await run.chat(asker, 'script:retry-for:7', { conversationId: 'cc-retries' })
+  expect(retried.error).toBeNull()
+  const kinds = retried.items.map((item) => item.type)
+  expect(kinds.indexOf('usage'), 'the first item is a usage item, sent while the program retried').toBe(0)
+  expect(kinds.filter((kind) => kind === 'usage'), 'one in the quiet, one at the end').toHaveLength(2)
+  expect(joined(retried)).toBe('Hello, world')
+  expect(retried.final).toMatchObject({ stopReason: 'end' })
+  const after = (await status())?.program
+  expect(after?.apiRetries).toBe((before?.apiRetries ?? 0) + 7)
+  expect(after?.apiRetriesBy).toEqual({ overloaded: (before?.apiRetriesBy['overloaded'] ?? 0) + 4, rate_limit: (before?.apiRetriesBy['rate_limit'] ?? 0) + 3 })
+  expect(after?.answersKeptAlive).toBe((before?.answersKeptAlive ?? 0) + 1)
+  expect(JSON.stringify(await status()), 'the reading names no word of the answer or of the retries').not.toMatch(/Hello|retry-for|retry-1/)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-slash-commands-never-reach-the-program] a message that begins with a slash, as the first turn or as a later one, is answered as plain words: the program is started with the flag that turns its commands off, is given the text framed, and runs no command', async () => {
@@ -456,7 +493,7 @@ it('[app:claude-code-model-chosen-is-what-a-call-that-names-none-runs] the model
   expect((await calls()).at(-1)).toMatchObject({ provider: CLAUDE_CODE_ID, model: 'claude-opus-4-7', outcome: 'end' })
   expect((await run.chat(asker, 'script:plain', { model: 'sonnet' })).error).toBeNull()
   expect(lastModel(), 'a call that names a model keeps it').toBe('sonnet')
-  expect((await status())?.choice).toEqual({ model: 'listed', effort: 'model-default' })
+  expect((await status())?.choice).toEqual({ model: 'listed', effort: 'default' })
 
   fixture.configure(MAX_PLAN, { models: withoutModel('claude-opus-4-7') })
   expect(await modelsRequest(page, { type: 'detectAgain' })).toEqual({ ok: true })
@@ -464,7 +501,7 @@ it('[app:claude-code-model-chosen-is-what-a-call-that-names-none-runs] the model
   expect(stale.choice, 'the page is told the choice is not on the list now, and which model runs instead').toMatchObject({ model: 'claude-opus-4-7', modelListed: false, defaultModel: 'default' })
   expect((await run.chat(asker, 'script:plain')).error, 'a choice the program no longer lists is no error').toBeNull()
   expect(lastModel(), 'the call runs as if none were chosen').toBe('default')
-  expect((await status())?.choice, 'the report says it is not listed, and not which model').toEqual({ model: 'not-listed', effort: 'model-default' })
+  expect((await status())?.choice, 'the report says it is not listed, and not which model').toEqual({ model: 'not-listed', effort: 'default' })
   expect(JSON.stringify(await status())).not.toMatch(/claude-opus-4-7/)
 
   fixture.configure(MAX_PLAN, { models: RECORDED_MODELS })
@@ -478,7 +515,7 @@ it('[app:claude-code-model-chosen-is-what-a-call-that-names-none-runs] the model
   expect(Object.keys(connectionFile()).sort(), 'the file holds none').toEqual(['connectedAt', 'version'])
   expect((await run.chat(asker, 'script:plain')).error).toBeNull()
   expect(lastModel()).toBe('default')
-  expect((await status())?.choice).toEqual({ model: 'none', effort: 'model-default' })
+  expect((await status())?.choice).toEqual({ model: 'none', effort: 'default' })
   await page.close()
 }, QA_TEST_TIMEOUT_MS)
 
@@ -517,7 +554,7 @@ it('[app:claude-code-effort-chosen-reaches-the-program] the effort the person ch
   expect(Object.keys(connectionFile()).sort()).toEqual(['connectedAt', 'version'])
   expect((await run.chat(asker, 'script:plain')).error).toBeNull()
   expect([lastModel(), lastEffort()], 'cleared, the program decides').toEqual(['default', undefined])
-  expect((await status())?.choice).toEqual({ model: 'none', effort: 'model-default' })
+  expect((await status())?.choice).toEqual({ model: 'none', effort: 'default' })
   expect(await modelsRequest(page, { type: 'choose', connectionId: CLAUDE_CODE_ID, model: 'sonnet' })).toEqual({ ok: true })
   await claudeHook<void>(run.app, 'disconnect')
   expect(await modelsRequest(page, { type: 'choose', connectionId: CLAUDE_CODE_ID, effort: 'low' }), 'a connection that is gone cannot be chosen for').toMatchObject({ ok: false, reason: 'unknown-connection' })

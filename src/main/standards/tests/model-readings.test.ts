@@ -8,9 +8,9 @@ import { modelReadings } from '../model-readings.js'
 const A = 'model-0123456789ab'
 const B = 'model-ba9876543210'
 
-const status = (over: Partial<ModelStatus> = {}): ModelStatus => ({ kind: 'anthropic', billing: 'per-request', local: false, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, siteCalls: {}, inputTokens: 9, outputTokens: 4, choice: { model: 'none', effort: 'model-default' }, ...over })
+const status = (over: Partial<ModelStatus> = {}): ModelStatus => ({ kind: 'anthropic', billing: 'per-request', local: false, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, siteCalls: {}, inputTokens: 9, outputTokens: 4, choice: { model: 'none', effort: 'default' }, ...over })
 
-const claude: ClaudeCodeStatus = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 0, outcomes: {}, siteCalls: {}, inputTokens: 0, outputTokens: 0, choice: { model: 'none', effort: 'model-default' }, program: { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {}, sessionsRefused: {}, modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: {}, effortsDropped: 0 } } as ClaudeCodeStatus
+const claude: ClaudeCodeStatus = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 0, outcomes: {}, siteCalls: {}, inputTokens: 0, outputTokens: 0, choice: { model: 'none', effort: 'default' }, program: { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {}, sessionsRefused: {}, modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: {}, effortsDropped: 0, answersKeptAlive: 0, apiRetries: 0, apiRetriesBy: {} } } as ClaudeCodeStatus
 
 describe('what a report says of the model connections', () => {
   it('adds the place each connection has in the order and whether its row is on, so a call that went elsewhere can be explained', () => {
@@ -51,9 +51,9 @@ describe('what a report says of the model connections', () => {
 
   it('states what the person chose for each connection in fixed words, and never the id of a model', () => {
     const chosen = status({ choice: { model: 'listed', effort: 'high' }, efforts: { high: 2, none: 1 }, effortsDropped: 1 })
-    const claudeChosen: ClaudeCodeStatus = { ...claude, choice: { model: 'not-listed', effort: 'model-default' } }
+    const claudeChosen: ClaudeCodeStatus = { ...claude, choice: { model: 'not-listed', effort: 'default' } }
     const readings = modelReadings({ statuses: [chosen, status({ kind: 'ollama', local: true, billing: 'none' })], connections: [{ id: A }, { id: B }], claude: claudeChosen, group: [], keysPersist: true })
-    expect(readings.map((reading) => reading.choice)).toEqual([{ model: 'listed', effort: 'high' }, { model: 'none', effort: 'model-default' }, { model: 'not-listed', effort: 'model-default' }])
+    expect(readings.map((reading) => reading.choice)).toEqual([{ model: 'listed', effort: 'high' }, { model: 'none', effort: 'default' }, { model: 'not-listed', effort: 'default' }])
     expect(readings[0]).toMatchObject({ efforts: { high: 2, none: 1 }, effortsDropped: 1 })
     expect(readings[1]).not.toHaveProperty('efforts')
   })

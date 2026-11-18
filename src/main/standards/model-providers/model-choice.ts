@@ -106,13 +106,13 @@ export type ModelState = typeof MODEL_STATES[number]
 export const modelStateOf = (models: Listed, stored: StoredChoice): ModelState => stored.model === undefined ? 'none' : modelListed(models, stored) ? 'listed' : 'not-listed'
 
 /** The word a report uses for the effort of a connection that has none chosen. */
-export const MODEL_DEFAULT_EFFORT = 'model-default'
+export const MODEL_DEFAULT_EFFORT = 'default'
 
 /** What a bug report says of what the person chose for a connection: fixed words, never the id of a model. */
 export interface ChoiceStatus {
   /** `none` when no model is chosen, else whether the connection still lists the one chosen. */
   readonly model: ModelState
-  /** The level chosen, or `model-default` when none is. */
+  /** The level chosen, or `default` when none is. */
   readonly effort: string
 }
 

@@ -1,14 +1,23 @@
 // The key a site's icon is kept under: the host of the address the person sees, with its port when it is not the
-// scheme's usual one, since two servers on one machine are two sites. Pure, so the tab that delivers an icon and the
-// listing that reads it derive the same key.
-const ICON_SCHEMES = new Set(['http:', 'https:', 'ipfs:', 'ipns:'])
+// scheme's usual one, since two servers on one machine are two sites. A function of the address alone but for which
+// schemes are served now, so the tab that delivers an icon and the listing that reads it derive the same key.
+import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
+
+const RECORDED_SCHEMES = new Set(['http:', 'https:', 'ipfs:', 'ipns:'])
+/** Address text that starts with a scheme: the bare name of a top-level-domain name nothing was learned for does not. */
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
+/** The schemes a person could open again from a list: the web's and IPFS's own, and the ones an integration serves now. */
+export function isRecordedScheme (protocol: string): boolean {
+  return RECORDED_SCHEMES.has(protocol) || BUILTIN_ADDRESSES.claimedSchemes().some((claim) => `${claim.scheme}:` === protocol)
+}
 
 /** The host of `address`, lower-cased, with a port that is not the scheme's usual one, or null when a page at that
- * address is not kept in history. */
+ * address is not kept in history. A bare name is the host of its own `https` site. */
 export function faviconHost (address: string): string | null {
   try {
-    const url = new URL(address)
-    return ICON_SCHEMES.has(url.protocol) && url.hostname !== '' ? url.host : null
+    const url = new URL(HAS_SCHEME.test(address) ? address : `https://${address}`)
+    return isRecordedScheme(url.protocol) && url.hostname !== '' ? url.host : null
   } catch {
     return null
   }

@@ -30,7 +30,9 @@ export function watchLoadFailure (contents: WebContents, changed: () => void, pr
   contents.on('did-start-navigation', (details) => {
     if (details.isMainFrame && !details.isSameDocument) state.started += 1
   })
-  contents.on('did-fail-load', (_event, errorCode, description, url, isMainFrame) => {
+  // Not `did-fail-load`: Electron emits that for a page that showed and then lost its connection as well, which keeps
+  // the page, and the lock it was loaded under.
+  contents.on('did-fail-provisional-load', (_event, errorCode, description, url, isMainFrame) => {
     if (!isMainFrame || errorCode === ERR_ABORTED) return
     console.warn(loadFailureLine(errorCode, description, url, privateWindow()))
     state.failedAt = state.started

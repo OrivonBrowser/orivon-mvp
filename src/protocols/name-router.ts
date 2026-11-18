@@ -198,6 +198,7 @@ export class NameRouter {
   readonly #log: (message: string) => void
   readonly #listeners = new Set<() => void>()
   readonly #rowListeners = new Set<() => void>()
+  readonly #recordedListeners = new Set<(host: string, decision: NameDecision) => void>()
   readonly #decisions = new Map<string, Held>()
   /** The rows that were revoked at the last `setGroups`, as `domain`, a line break and the row's id: a row revoked since is a change no path shows. */
   #revoked: ReadonlySet<string> = new Set()
@@ -358,6 +359,12 @@ export class NameRouter {
     return () => { this.#rowListeners.delete(listener) }
   }
 
+  /** Calls `listener` with the host and the decision each time a front records one, which is once for each connection it carries: whoever acts on it must be cheap when nothing changed. Returns how to stop. */
+  onRecorded (listener: (host: string, decision: NameDecision) => void): () => void {
+    this.#recordedListeners.add(listener)
+    return () => { this.#recordedListeners.delete(listener) }
+  }
+
   /** What the front on `route` decided for `host`, before TLS. A host that is no name is not held. `route` is always stated: `undefined` is the host's own road, a front's own choice and never a default. */
   record (host: string, decision: NameDecision, route: DecisionRoute): void {
     const spelling = spell(host)
@@ -369,6 +376,13 @@ export class NameRouter {
       const oldest = this.#decisions.keys().next()
       if (oldest.done === true) break
       this.#decisions.delete(oldest.value)
+    }
+    for (const listener of [...this.#recordedListeners]) {
+      try {
+        listener(host, decision)
+      } catch (error) {
+        this.#log(`[name-router] a listener failed: ${String(error)}`)
+      }
     }
   }
 

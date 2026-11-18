@@ -122,4 +122,25 @@ describe('defineProtocol sources', () => {
   it('refuses a registry id for a row that says nothing of what an installed integration brought', () => {
     expect(() => defineProtocol(descriptor, { sources: [{ row: 'https://fast.example#gateway', gatherer }] })).toThrow(/source row/)
   })
+
+  describe('the scheme of what a row serves', () => {
+    const own = { id: 'p', schemes: ['ipfs', 'ipns'], topLevelDomains: [] }
+
+    it('is the first scheme of the protocol, unless the row names its own, and none for a protocol with no scheme', () => {
+      const protocol = defineProtocol(own, { sources: [{ row: 'ipfs-node', gatherer }, { row: 'ipfs-gateways', gatherer, scheme: 'ipns' }] })
+      expect(protocol.sources.map((source) => source.scheme)).toEqual(['ipfs', 'ipns'])
+      expect(defineProtocol(descriptor, { sources: [{ row: 'https', gatherer }] }).sources[0]).not.toHaveProperty('scheme')
+    })
+
+    it('is none for a protocol whose scheme names one thing and never a name', () => {
+      const fixed = defineProtocol({ ...own, followsNames: false }, { sources: [{ row: 'ipfs-node', gatherer }] })
+      expect(fixed.sources[0]).not.toHaveProperty('scheme')
+    })
+
+    it('refuses a scheme that is not shaped as one, or is one the browser keeps', () => {
+      for (const scheme of ['Not A Scheme', '1abc', 'http', 'file', 'orivon']) {
+        expect(() => defineProtocol(own, { sources: [{ row: 'ipfs-node', gatherer, scheme }] })).toThrow(/not one an address can have/)
+      }
+    })
+  })
 })
