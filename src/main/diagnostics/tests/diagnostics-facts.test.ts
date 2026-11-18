@@ -165,6 +165,18 @@ describe('buildDiagnostics', () => {
     expect('byMode' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
   })
 
+  it('states how often the mode was changed by where it came from, the two origins only, as counts above zero', () => {
+    const none = { accepted: {}, declined: {}, closed: {} }
+    const modeChanges = { frame: 3, 'plan-card': 1, 'https://evil.example/?d=secret': 9, agent: 4 }
+    const reading = { switchOn: true, inUse: 'helper', panelOpen: true, lastEnd: null, asks: { plan: none, confirm: none, modeChanges } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: reading } })
+    expect(report.browser.aiAgent.asks?.modeChanges).toEqual({ frame: 3, 'plan-card': 1 })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toMatch(/evil\.example|agent\"/)
+    const odd = { ...reading, asks: { plan: none, confirm: none, modeChanges: { frame: Number.NaN, 'plan-card': 0 } } } as unknown as DiagnosticsFacts['browser']['aiAgent']
+    expect(buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: odd } }).browser.aiAgent.asks?.modeChanges).toEqual({})
+    expect('modeChanges' in (buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...reading, asks: { plan: none, confirm: none } } } }).browser.aiAgent.asks ?? {})).toBe(false)
+  })
+
   it('states the reads Auto let go as counts by kind, beside the others', () => {
     const none = { accepted: {}, declined: {}, closed: {} }
     const read = { ...none, went: { page: 2, swarm: 1, 'https://evil.example/?d=secret': 4 } }

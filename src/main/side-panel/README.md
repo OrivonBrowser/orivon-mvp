@@ -28,10 +28,15 @@ adds the entries of one source, `ext:<id>` for extensions and `ai:<id>` for the 
 replaces only its own, and `onGuestChosen(listener)` hears a picker choice, `open(entryId)` or `toggle(entryId)`; the listener owns the view
 and answers with `setGuest`. The answer is for the entry the panel is showing: once the person has picked another
 view, or while the panel is closed, a late `setGuest` is dropped and its `closed` runs at once. The guest steps aside
-while the view picker's list is open, since it sits above the panel's page. All of it is main-side: the page can only
+while the view picker's list or the frame's mode menu is open, since it sits above the panel's page. All of it is main-side: the page can only
 choose an entry the list holds. `canShow()` says whether the window could show a panel now (not a kiosk, wide enough,
 not stopped): a caller that must not fail silently asks it before `open`. `setGuest(null)` for an entry that was chosen
 while nothing answers for it puts the panel back on the last of Orivon's own views, so the body is never left blank.
+
+A frame may carry a mode control, `modes { current, options[] }` (an option is an id, a label, a line and, for the loosest, `loose`): the panel's page draws a button beside Stop and a menu
+under it from main's words, and the person's pick is the guest action `{ type: 'guest', action: 'mode', mode }`. `asRequest` takes the ids the shown frame offers and drops a request for any
+other, `guestMode` runs the guest's `pickMode` for an id the frame offers and for no other, and `updateFrame(id, frame)` redraws the frame of the guest shown when its owner's state changes
+(the mode, in every window). What a pick means is the guest owner's: the panel knows only the ids.
 
 **Who fills the slot.** The AI agent does, through [`../agent-panel/`](../agent-panel/): its entry, `ai:agent`, shows the agent's panel
 page under a frame, or a notice when no agent is in use or AI agents are off. Extensions do, through [`../extensions/side-panel-runner.ts`](../extensions/side-panel-runner.ts):
