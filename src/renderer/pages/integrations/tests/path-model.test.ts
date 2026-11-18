@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { NO_ANSWER_WORDS, exclusivePath, orderedPath, pathOfGroup } from '../path-model.js'
+import { BROWSER_SCOPE, OTHER_NAMES_KEY } from '../../../../integrations/registry-model.js'
+import { ASK_EACH_TIME } from '../../../../main/integrations/builtins/link-schemes.js'
+import { ASK_EACH_TIME_NAME, BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, orderedPath, pathOfGroup } from '../path-model.js'
 import type { PathChip, PathCause } from '../path-model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from '../types.js'
 
@@ -133,6 +135,14 @@ describe('the path of a group with one row chosen', () => {
     const path = exclusivePath({ glyph: 'request', text: 'You type uniswap' }, row('engine', 0, 'search', 'search'), { done: () => 'it searches' }, snapshot([], []))
     expect(read(path.chips)).toEqual(['cause: You type uniswap', 'first: ENGINE', 'answer: it searches'])
     expect(path.words).toBe('You type uniswap, ENGINE, it searches.')
+  })
+})
+
+describe('the words the page copies from main', () => {
+  it('are the ones main uses', () => {
+    expect(OTHER_NAMES_GROUP).toBe(OTHER_NAMES_KEY)
+    expect(BROWSER_TUNNEL_GROUP).toBe(BROWSER_SCOPE)
+    expect(ASK_EACH_TIME_NAME).toBe(ASK_EACH_TIME)
   })
 })
 

@@ -2,7 +2,6 @@
 // each step in order (a step that is off is skipped), and the outcome ("answered by ..."). `views/path-strip.ts` draws any
 // `RequestPath`; a place that has a path of its own builds one with `orderedPath` or `exclusivePath` (or `RequestPath` by hand)
 // and adds a function and a test here. Pure over the rows the page holds.
-import { BROWSER_SCOPE, OTHER_NAMES_KEY } from '../../../integrations/registry-model.js'
 import { rowsOf, servedRowsOf } from './model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from './types.js'
 
@@ -57,8 +56,14 @@ export interface PathCause {
 /** What a path ends in when a step answered or nothing did. */
 export const NO_ANSWER_WORDS = 'no answer'
 
-/** The name of the built-in row that makes the browser ask where to open a link. */
-const ASK_EACH_TIME_NAME = 'Ask each time'
+/**
+ * Words main fixes and this page copies, because a page imports types, never values, from main: the key of the group of names no
+ * other resolver covers (`OTHER_NAMES_KEY`), the scope of a tunnel for the whole browser (`BROWSER_SCOPE`) and the name of the
+ * built-in row that makes the browser ask where to open a link (`ASK_EACH_TIME`). A unit test holds each equal to main's.
+ */
+export const OTHER_NAMES_GROUP = '*'
+export const BROWSER_TUNNEL_GROUP = 'browser'
+export const ASK_EACH_TIME_NAME = 'Ask each time'
 
 const chipWords = (chip: { readonly pre?: string | undefined, readonly text: string, readonly post?: string | undefined }): string =>
   [chip.pre, chip.text, chip.post].filter((part) => part !== undefined).join(' ')
@@ -168,7 +173,7 @@ function linkSchemeDone (row: IntegrationRow): string {
 /** The types whose rows are tried in order, with the request each group answers. */
 const ORDERED_CAUSES: Readonly<Partial<Record<IntegrationType, CauseOf>>> = {
   'network-node': (group) => ({ glyph: 'request', pre: 'A site asks for', ...mono(group.key) }),
-  'name-resolution': (group) => group.key === OTHER_NAMES_KEY
+  'name-resolution': (group) => group.key === OTHER_NAMES_GROUP
     ? { glyph: 'request', text: 'You open any other name' }
     : { glyph: 'request', pre: 'You open a name ending', ...mono(group.key) }
 }
@@ -180,7 +185,7 @@ interface ExclusiveWords extends ExclusiveOutcome {
 /** The types where one row is chosen, with the request each group answers and what the chosen row makes happen. */
 const EXCLUSIVE_WORDS: Readonly<Partial<Record<IntegrationType, ExclusiveWords>>> = {
   tunnel: {
-    cause: (group) => ({ glyph: 'request', pre: 'You open', text: group.key === BROWSER_SCOPE ? 'any site' : siteOf(group.key) }),
+    cause: (group) => ({ glyph: 'request', pre: 'You open', text: group.key === BROWSER_TUNNEL_GROUP ? 'any site' : siteOf(group.key) }),
     done: () => 'your traffic goes through it',
     none: 'no tunnel is on'
   },
