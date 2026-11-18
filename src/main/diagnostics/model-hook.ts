@@ -1,7 +1,7 @@
 // How a report reads where the model connections stand, without importing the standards folder: src/main/standards/ fills the reader once, when
 // the connections are installed. Before that, and in a unit test, there is nothing to read.
 import type { AgentModelCall } from './agent-model-calls.js'
-import type { ModelReading } from './diagnostics-facts.js'
+import type { ModelReading } from './model-reading.js'
 
 let reader: () => readonly ModelReading[] = () => []
 

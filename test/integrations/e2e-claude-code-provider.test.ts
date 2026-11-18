@@ -9,7 +9,9 @@
 // the plan rests, starting no program, until the time the Models page names or the person asks again;
 // a picture in a message, or in a tool's result, reaches the program as a picture; a thinking block the program prints with no word of it is one reasoning item with no text;
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
-// of its commands, and a program that lists commands is refused and counted; disconnecting ends every session and removes the row and the provider.
+// of its commands, and a program that lists commands is refused and counted; the models an integration is offered are the ones the program itself lists (asked once, with
+// the locked-down flags and no prompt), a call that names none runs with the program's own `default`, and a program that lists none leaves the three aliases it always had;
+// disconnecting ends every session and removes the row and the provider.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-claude-code-provider.test.ts
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -18,17 +20,20 @@ import { join } from 'node:path'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { LedgerEntry } from '../../src/main/standards/model-providers/call-ledger.js'
 import type { CheckSummary, ClaudeCodeStatus, ClaudeCodeView, ConnectResult } from '../../src/main/standards/claude-code/claude-code-service.js'
-import { CLAUDE_CODE_ID, CLAUDE_API_ORIGIN, CLAUDE_MODELS } from '../../src/main/standards/claude-code/limits.js'
+import { detectionArguments } from '../../src/main/standards/claude-code/launch-args.js'
+import type { ClaudeModelList } from '../../src/main/standards/claude-code/model-list.js'
+import { CLAUDE_CODE_ID, CLAUDE_API_ORIGIN, CLAUDE_MODELS, DETECT_TIMEOUT_MS } from '../../src/main/standards/claude-code/limits.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import { profileOf } from '../web3/app-update-support.js'
-import { API_KEY_LOGIN, MAX_PLAN, alive, claudeHook, fixtureFiles, gone, pidOf } from './claude-code-support.js'
+import { API_KEY_LOGIN, MAX_PLAN, RECORDED_MODELS, alive, claudeHook, fixtureFiles, gone, pidOf } from './claude-code-support.js'
 import type { FixtureFiles } from './claude-code-support.js'
 import { hook as modelsHook } from './model-provider-support.js'
-import { launchModels, modelWhen } from './model-support.js'
+import { ASK_CODE, launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 import { seam } from './install-seam-support.js'
+import { callCode } from './use-support.js'
 
 const ROW_ID = `builtin:${CLAUDE_CODE_ID}`
 let dir: string
@@ -305,6 +310,82 @@ it('[app:claude-code-refuses-a-program-that-lists-commands] a program whose firs
   const recovered = await run.chat(asker, 'script:plain')
   expect(joined(recovered)).toBe('Hello, world')
   expect((await status())?.state).toBe('connected')
+}, QA_TEST_TIMEOUT_MS)
+
+/** The models an integration of the person's reads from `models()` of the connection that answers first, here the person's Claude Code. */
+const describedModels = async (): Promise<Array<Record<string, unknown>>> => JSON.parse((await callCode(asker.site, asker.view, ASK_CODE, 'describeModels', []) as { value: string }).value) as Array<Record<string, unknown>>
+/** The `--model` the program was last started with. */
+const lastModel = (): string | undefined => { const args = fixture.starts().at(-1)?.args ?? []; return args[args.indexOf('--model') + 1] }
+
+it('[app:claude-code-lists-the-models-the-program-offers] the models an integration reads from the person\'s Claude Code are the ones the program itself lists, asked with the locked-down flags and no prompt before any conversation, each as an entry of LLM_0_1 and nothing more, and the report says where they came from and which one a call that names none uses', async () => {
+  fixture.forget()
+  fixture.configure(MAX_PLAN, { models: RECORDED_MODELS })
+  const detected = await claudeHook<ClaudeModelList>(run.app, 'detectAgain')
+  expect(detected).toMatchObject({ source: 'detected', why: '', defaultId: 'default' })
+  expect(fixture.asks(), 'the program was asked once').toHaveLength(1)
+  expect(fixture.asks()[0]?.args, 'with the flags of a session that lock it down, no prompt, no model and no tool').toEqual(detectionArguments())
+  expect(fixture.asks()[0]?.envNames.filter((name) => /^(ANTHROPIC|CLAUDE|AWS|AZURE|GOOGLE|OPENAI|GITHUB|NODE_OPTIONS|ELECTRON)/.test(name)), 'and the environment of a session').toEqual([])
+  expect(fixture.starts(), 'no conversation was started to ask').toEqual([])
+  expect(await gone(fixture.asks()[0]?.pid ?? 0), 'the program was ended once it had answered').toBe(true)
+
+  const listed = await describedModels()
+  expect(listed.map((model) => model.id)).toEqual(['default', 'opus', 'claude-fable-5-2', 'sonnet', 'haiku', 'fable', 'claude-haiku-4-5-20251001', 'claude-sonnet-5', 'claude-opus-5', 'claude-fable-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-sonnet-4-6'])
+  for (const model of listed) expect(Object.keys(model).sort(), 'an entry of LLM_0_1 and nothing the program said besides').toEqual(['contextTokens', 'id', 'images', 'name', 'outputTokens', 'tools'])
+  expect(listed[0]).toMatchObject({ id: 'default', name: 'Default (recommended)', tools: true, images: true })
+  expect(JSON.stringify(listed)).not.toMatch(/Best for everyday|supportedEffortLevels|resolvedModel/)
+  expect(fixture.asks(), 'listing again asks nothing').toHaveLength(1)
+
+  const reading = await status()
+  expect(reading).toMatchObject({ models: 14, program: { modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default' } })
+  expect(JSON.stringify(reading), 'no word of what the program said of its models').not.toMatch(/Best for everyday|Efficient for routine|Default \(recommended\)|claude-opus-5-5/)
+  expect((await view()).modelList.models, 'the page and the screens that choose a model read the same list').toHaveLength(14)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-runs-a-call-that-names-no-model-with-the-programs-default] a call that names no model starts the person\'s Claude Code with the model the program itself calls default, a call that names a model it lists starts it with that one, one that names a model it does not list is refused before any program is started, and the call record names the model it ran', async () => {
+  fixture.forget()
+  await run.reset()
+  const unnamed = await run.chat(asker, 'script:plain')
+  expect(unnamed.error).toBeNull()
+  expect(joined(unnamed)).toBe('Hello, world')
+  expect(lastModel(), 'the program\'s own default').toBe('default')
+  expect((await calls()).at(-1)).toMatchObject({ provider: CLAUDE_CODE_ID, model: 'default', outcome: 'end' })
+  expect(fixture.starts().at(-1)?.args, 'no effort is passed when none was chosen').not.toContain('--effort')
+
+  const named = await run.chat(asker, 'script:plain', { model: 'claude-opus-4-7' })
+  expect(named.error).toBeNull()
+  expect(lastModel()).toBe('claude-opus-4-7')
+  expect((await calls()).at(-1)).toMatchObject({ model: 'claude-opus-4-7', outcome: 'end' })
+
+  const started = fixture.starts().length
+  const refused = await run.chat(asker, 'script:plain', { model: 'gpt-9' })
+  expect(refused.error, 'a model the program does not list is refused').not.toBeNull()
+  expect(fixture.starts(), 'before any program was started').toHaveLength(started)
+  expect(JSON.stringify(await calls())).not.toMatch(/gpt-9/)
+  expect((await status())?.program.efforts, 'every call is counted by the effort it ran with, none here').toMatchObject({ none: expect.any(Number) })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-lists-its-three-aliases-when-the-program-lists-none] a program that does not answer the question, in the time allowed or at all, leaves the integration the three models the connection always had, a call that names none runs with sonnet, and the report says why the list fell back', async () => {
+  try {
+    fixture.forget()
+    fixture.configure(MAX_PLAN, { models: 'silent' })
+    const asked = Date.now()
+    const silent = await claudeHook<ClaudeModelList>(run.app, 'detectAgain')
+    expect(Date.now() - asked, 'it waited the time allowed').toBeGreaterThanOrEqual(DETECT_TIMEOUT_MS - 500)
+    expect(silent).toMatchObject({ source: 'fallback', why: 'timeout', defaultId: 'sonnet' })
+    expect(await gone(fixture.asks()[0]?.pid ?? 0), 'the program that said nothing was ended').toBe(true)
+    expect((await describedModels()).map((model) => model.id)).toEqual(CLAUDE_MODELS.map((model) => model.id))
+    expect(await status()).toMatchObject({ models: 3, program: { modelsFrom: 'fallback', modelsFallback: 'timeout', defaultModel: 'fallback' } })
+    expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+    expect(lastModel(), 'a call that names none runs with sonnet, as before').toBe('sonnet')
+    expect(fixture.asks(), 'a program that gave no list is not started again for the next call').toHaveLength(1)
+
+    fixture.configure(MAX_PLAN, { models: 'exit' })
+    expect(await claudeHook<ClaudeModelList>(run.app, 'detectAgain')).toMatchObject({ source: 'fallback', why: 'no-answer' })
+    fixture.configure(MAX_PLAN)
+    expect(await claudeHook<ClaudeModelList>(run.app, 'detectAgain')).toMatchObject({ source: 'fallback', why: 'refused' })
+  } finally {
+    fixture.configure(MAX_PLAN)
+  }
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-disconnect-takes-everything-away] disconnecting ends every session, removes the row, the provider, the record and the kept flag, and the next call is answered by the next provider', async () => {

@@ -8,6 +8,8 @@ import { agentSummary } from './agent-summary.js'
 import type { AgentAsksReading } from './agent-summary.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
+import { modelReadingStated } from './model-reading.js'
+import type { ModelReading } from './model-reading.js'
 import type { BuiltInAgentReading } from './builtin-agent-reading.js'
 import type { RestartCounts } from '../sessions/network-service-restart.js'
 import type { CookieMirrorStatus } from '../route/cookie-mirror/mirror-status.js'
@@ -153,69 +155,6 @@ export interface PublishingReading {
   /** What a Delete did to the announces and lasting addresses of a site, by fixed word (`DELETE_WORDS` in `publishing-stated.ts`): counts only, never a key, a content id, a label or a name. */
   readonly delete: Readonly<Record<string, number>>
   readonly pinning: PinningReading
-}
-
-/** One model connection, as a report states it: kinds, counts and fixed words, never a name, an address, a key or what was asked. */
-export interface ModelReading {
-  /** The kind of service it speaks to, such as `openai-compatible`. */
-  readonly kind: string
-  /** How the person pays for its answers: `subscription`, `per-request` or `none`. */
-  readonly billing: string
-  /** Whether it is a server of this computer or a home network. */
-  readonly local: boolean
-  /** How many models the service listed for it. */
-  readonly models: number
-  /** `connected`, `needs-sign-in`, `usage-limit` or `failing`. */
-  readonly state: string
-  /** The kind of failure behind a state that is not `connected` (a fixed word), or an empty string. */
-  readonly reason: string
-  /** Calls kept in the call record, by how each ended (a fixed word), and the tokens they used; `siteCalls` counts only the calls sites made, never which site or what was asked. */
-  readonly calls: number
-  readonly outcomes: Readonly<Record<string, number>>
-  readonly siteCalls?: Readonly<Record<string, number>>
-  readonly inputTokens: number
-  readonly outputTokens: number
-  /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
-  readonly signIn?: string
-  /** Its place among every row that answers `LLM_0_1`, from 1 (a call asks the first that is on): why another connection answers instead. */
-  readonly position?: number
-  /** Whether its row among the integrations is on: a row that is off is never asked. */
-  readonly on?: boolean
-  /** For a connection that holds a key or a sign-in: `kept` when it outlives this run, `this-run` when no system keyring keeps it, so it is asked for again after a restart. */
-  readonly keys?: string
-  /** What a connection to a program on this computer adds: where the program was found (a kind of place, never a path), its version, how its login read, and the sessions it holds. */
-  readonly program?: ProgramReading
-  /** For a connection whose models are given their own signed thinking back: how many calls carried it and what is kept. Absent for any other. */
-  readonly thinking?: ThinkingReading
-}
-
-/** What a connection gives back of the thinking its models signed, in counts: never a word of it, a signature, a hash or the key of a conversation. */
-export interface ThinkingReading {
-  /** For each way a call ended (the keys of `outcomes`): the calls that gave thinking back and the turns they gave in all, zero for both where none did. */
-  readonly given: Readonly<Record<string, { readonly calls: number, readonly turns: number }>>
-  /** The conversations, turns and bytes kept for the connection now. */
-  readonly held: { readonly conversations: number, readonly turns: number, readonly bytes: number }
-}
-
-/** A reading of the thinking given back, restated field by field so a reader that knows more cannot put it in a report. */
-function thinkingStated ({ given, held }: ThinkingReading): ThinkingReading {
-  return {
-    given: Object.fromEntries(Object.entries(given).map(([outcome, { calls, turns }]) => [outcome, { calls, turns }])),
-    held: { conversations: held.conversations, turns: held.turns, bytes: held.bytes }
-  }
-}
-
-/** The state of the program behind a connection that runs one, in fixed words and counts. */
-export interface ProgramReading {
-  readonly pathKind: string
-  readonly version: string
-  readonly login: string
-  readonly plan: string
-  readonly sessions: number
-  /** Requests the program's own tool bridge turned away, by the reason (a fixed word). */
-  readonly bridgeRefused: Readonly<Record<string, number>>
-  /** Sessions that were not started or were ended at their first event, by the reason (a fixed word): a program that is not the person's, one that lists commands, a login that changed. */
-  readonly sessionsRefused: Readonly<Record<string, number>>
 }
 
 /**
@@ -484,7 +423,7 @@ export function buildDiagnostics (facts: DiagnosticsFacts, adapter?: AdapterRead
     browser: { ...facts.browser, aiAgent: agentSummary(facts.browser.aiAgent), logReads: { ethereum: logReadsStated(facts.browser.logReads.ethereum), gnosis: logReadsStated(facts.browser.logReads.gnosis) }, nameChanges: nameChangesStated(facts.browser.nameChanges), nameJudgements: nameJudgementsStated(facts.browser.nameJudgements), nameLookups: nameLookupsStated(facts.browser.nameLookups), nameRouter: nameRouterStated(facts.browser.nameRouter), walletSends: sendsStated(facts.browser.walletSends) },
     networks: facts.networks.map(({ id, status, tone, on }) => ({ id, status, tone, on })),
     integrationScores: facts.integrationScores.map(({ row, type, filedBy, outcome, lead, level, at }) => ({ row, type, filedBy, outcome, ...(lead === undefined ? {} : { lead }), ...(level === undefined ? {} : { level }), ...(at === undefined ? {} : { at }) })),
-    models: facts.models.map(({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program, thinking }) => ({ kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(thinking === undefined ? {} : { thinking: thinkingStated(thinking) }), ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: { pathKind: program.pathKind, version: program.version, login: program.login, plan: program.plan, sessions: program.sessions, bridgeRefused: { ...program.bridgeRefused }, sessionsRefused: { ...program.sessionsRefused } } }) })),
+    models: facts.models.map(modelReadingStated),
     webFetch: { answers: { ...facts.webFetch.answers }, reads: facts.webFetch.reads.map(({ caller, origin, reads, outcomes, bytes }) => ({ caller, origin, reads, outcomes: { ...outcomes }, bytes })), roads: seen(facts.webFetch.roads) },
     hostedRoads: { models: seen(facts.hostedRoads.models), 'sign-in': seen(facts.hostedRoads['sign-in']), pinning: seen(facts.hostedRoads.pinning) },
     publishScan: publishScanStated(facts.publishScan),

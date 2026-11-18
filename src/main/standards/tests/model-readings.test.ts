@@ -10,7 +10,7 @@ const B = 'model-ba9876543210'
 
 const status = (over: Partial<ModelStatus> = {}): ModelStatus => ({ kind: 'anthropic', billing: 'per-request', local: false, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, siteCalls: {}, inputTokens: 9, outputTokens: 4, ...over })
 
-const claude: ClaudeCodeStatus = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 0, outcomes: {}, siteCalls: {}, inputTokens: 0, outputTokens: 0, program: { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {}, sessionsRefused: {} } } as ClaudeCodeStatus
+const claude: ClaudeCodeStatus = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 0, outcomes: {}, siteCalls: {}, inputTokens: 0, outputTokens: 0, program: { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 0, bridgeRefused: {}, sessionsRefused: {}, modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: {}, effortsDropped: 0 } } as ClaudeCodeStatus
 
 describe('what a report says of the model connections', () => {
   it('adds the place each connection has in the order and whether its row is on, so a call that went elsewhere can be explained', () => {

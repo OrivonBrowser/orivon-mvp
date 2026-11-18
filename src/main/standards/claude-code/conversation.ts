@@ -48,8 +48,8 @@ export function startsWith (signatures: readonly string[], kept: readonly string
 }
 
 /** Identifies what a session was started with: it cannot change in a running program, so a call that differs starts another. */
-export function fingerprintOf (model: string, instructions: string | undefined, tools: readonly ModelTool[]): string {
-  return hash([model, instructions ?? '', tools.map((tool) => [tool.name, tool.description, tool.parameters])])
+export function fingerprintOf (model: string, effort: string | undefined, instructions: string | undefined, tools: readonly ModelTool[]): string {
+  return hash([model, effort ?? '', instructions ?? '', tools.map((tool) => [tool.name, tool.description, tool.parameters])])
 }
 
 /** The words put before a turn that would otherwise begin with a slash. They begin with a letter, so the program never reads the turn as one of its commands. */
