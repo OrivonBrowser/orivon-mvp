@@ -6,7 +6,7 @@ import type { LibraryRef } from '../libraries/library-ref.js'
 import { isolationKeyFromUrl } from '../broker/policy/origin.js'
 import { extensionPrincipal, integrationPrincipal } from '../broker/policy/principal.js'
 import { parseStandardCode } from '../broker/policy/standard-code.js'
-import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, scopeOfKey, widgetKey } from './registry-model.js'
+import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, ONE_LIST_TYPES, STATES_BY_GROUP, entriesOf, entriesOfType, findEntry, groupOf, keysOf, OTHER_NAMES_KEY, isEngineRow, scopeOfKey, searchModeOf, widgetKey } from './registry-model.js'
 import type { EntryRef, EntryState, EntryUse, IntegrationEntry } from './registry-model.js'
 import { SHA256, identityOf } from './registry-identity.js'
 import { commit, placeList, refOf } from './registry-commit.js'
@@ -24,6 +24,8 @@ export type RegistryRefusal =
   | 'not-switchable'
   | 'needs-confirmation'
   | 'engine-needed'
+  | 'last-web3-engine'
+  | 'last-web2-engine'
 
 export type RegistryEdit =
   | { readonly ok: true, readonly entries: readonly IntegrationEntry[] }
@@ -265,8 +267,13 @@ export function moveInList (entries: readonly IntegrationEntry[], ref: EntryRef,
   return done(placeList(entries, row.type, others))
 }
 
-/** Sets a row's state. Turning an exclusive group's row on makes the row that was on idle. */
-export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, state: EntryState): RegistryEdit {
+export interface SetStateOptions {
+  /** Orivon's own change, a revocation: the row a list names is turned off whatever that leaves behind. */
+  readonly revoked?: boolean
+}
+
+/** Sets a row's state. Turning an exclusive group's row on makes the row that was on idle. The last search engine on in its mode is never turned off, since the address bar always searches with one (`last-web3-engine`, `last-web2-engine`), unless the change is a revocation. */
+export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, state: EntryState, options: SetStateOptions = {}): RegistryEdit {
   const row = findEntry(entries, ref)
   if (row === undefined) return refuse('unknown-entry')
   if (row.placeholder === true) return refuse('not-switchable')
@@ -278,6 +285,8 @@ export function setState (entries: readonly IntegrationEntry[], ref: EntryRef, s
     return group === 'exclusive' && state === 'on' && member.state === 'on' ? { ...member, state: 'idle' as const } : member
   })
   if (row.key === OTHER_NAMES_KEY && row.type === 'name-resolution' && leavesOtherNamesBare(rows) && !leavesOtherNamesBare(members)) return refuse('engine-needed')
+  const mode = searchModeOf(row)
+  if (mode !== undefined && options.revoked !== true && row.state === 'on' && state !== 'on' && !members.some((member) => member.id !== row.id && member.state === 'on' && searchModeOf(member) === mode)) return refuse(mode === 'web3' ? 'last-web3-engine' : 'last-web2-engine')
   return done(commit(entries, row.type, row.key, rows))
 }
 

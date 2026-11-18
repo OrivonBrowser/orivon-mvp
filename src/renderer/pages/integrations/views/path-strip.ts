@@ -3,7 +3,7 @@
 // follows the controls under it.
 import { h } from '../../shared/dom.js'
 import { globeIcon } from '../../shared/globe-icon.js'
-import { checkIcon, closeIcon, icon } from '../../shared/icons.js'
+import { checkIcon, closeIcon, icon, searchGlassIcon, webIcon } from '../../shared/icons.js'
 import { linkIcon, shieldTickIcon } from '../../shared/integration-icons.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { path } from '../../shared/svg-primitives.js'
@@ -12,15 +12,20 @@ import { askIcon, systemIcon } from './link-choice-icons.js'
 
 const powerIcon = (): SVGSVGElement => icon((el) => { el.append(path('M12 2v10', '2'), path('M18.4 6.6a9 9 0 1 1-12.77.04', '2')) })
 
+const globe = (): SVGSVGElement => { const drawn = globeIcon(); drawn.classList.add('icon'); return drawn }
+
 const GLYPHS: Readonly<Record<PathGlyph, () => SVGSVGElement>> = {
-  request: () => { const globe = globeIcon(); globe.classList.add('icon'); return globe },
+  request: globe,
   link: linkIcon,
   done: checkIcon,
   miss: closeIcon,
   shield: shieldTickIcon,
   power: powerIcon,
   ask: askIcon,
-  system: systemIcon
+  system: systemIcon,
+  search: searchGlassIcon,
+  web3: webIcon,
+  web2: globe
 }
 
 const arrow = (lit: boolean): SVGSVGElement => {

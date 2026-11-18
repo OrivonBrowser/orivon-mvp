@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE, OTHER_NAMES_KEY } from '../../../../integrations/registry-model.js'
-import { BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup } from '../path-model.js'
+import { BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup, searchPath } from '../path-model.js'
 import type { PathChip, PathCause } from '../path-model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from '../types.js'
 
@@ -149,6 +149,46 @@ describe('the path of a name opened', () => {
     expect(read(off.chips)).toEqual(['cause: You open a name', 'skipped: Only: skipped', `miss: ${NO_ANSWER_WORDS}`])
     expect(off.words).toBe('You open a name, no answer.')
     expect(read(loadingPath([]).chips)).toEqual(['cause: You open a name', `miss: ${NO_ANSWER_WORDS}`])
+  })
+})
+
+describe('the path of an address-bar search', () => {
+  const engine = row('engine', 0, 'search', 'search', { icon: 'duckduckgo' })
+
+  it('runs from the word typed through the mode and its engine, whose mark it carries, to the address it opens, every arrow lit but the last', () => {
+    const path = searchPath({ mode: 'web2', engine: { kind: 'row', row: engine }, address: 'https://search.example/?q=%s' })
+    expect(read(path.chips)).toEqual(['cause: You type uniswap', 'first: Web2', 'step: ENGINE', 'answer: https://search.example/?q=uniswap'])
+    expect(path.chips.map((chip) => chip.mark)).toEqual([{ kind: 'glyph', glyph: 'search' }, { kind: 'glyph', glyph: 'web2' }, { kind: 'row', name: 'ENGINE', icon: 'duckduckgo' }, { kind: 'glyph', glyph: 'link' }])
+    expect(path.chips.map((chip) => chip.lit)).toEqual([true, true, true, false])
+    expect(path.chips[0]?.mono).toBe(true)
+    expect(path.chips[3]?.mono).toBe(true)
+    expect(path.words).toBe('You type uniswap, searched on the Web2 with ENGINE, which opens https://search.example/?q=uniswap.')
+  })
+
+  it('draws the Web3 with its own glyph, and the person\'s own address as a link', () => {
+    expect(searchPath({ mode: 'web3', engine: { kind: 'row', row: engine }, address: 'ipfs://x.eth/#/s?q=%s' }).chips[1]?.mark).toEqual({ kind: 'glyph', glyph: 'web3' })
+    const own = searchPath({ mode: 'web2', engine: { kind: 'custom' }, address: 'https://s.example/?q=%s' })
+    expect(own.chips[2]).toMatchObject({ text: 'Your search address', mark: { kind: 'glyph', glyph: 'link' } })
+  })
+
+  it('ends in a miss when the address is not set, with the engine that searches instead when there is one', () => {
+    const bare = searchPath({ mode: 'web2', engine: { kind: 'custom' }, address: undefined })
+    expect(read(bare.chips).at(-1)).toBe('miss: Not set yet')
+    expect(bare.words).toBe('You type uniswap, searched on the Web2 with Your search address, which is not set yet.')
+    const instead = searchPath({ mode: 'web2', engine: { kind: 'custom' }, address: undefined, instead: 'ENGINE' })
+    expect(read(instead.chips).at(-1)).toBe('miss: Not set yet, so ENGINE is used')
+    expect(instead.words).toBe('You type uniswap, searched on the Web2 with Your search address, which is not set yet, so ENGINE is used.')
+  })
+
+  it('names the shipped engine that searches while no engine of the mode is on, and ends in a miss when there is none to name', () => {
+    const none = searchPath({ mode: 'web3', engine: undefined, address: undefined })
+    expect(read(none.chips)).toEqual(['cause: You type uniswap', 'first: Web3', 'miss: No Web3 engine is on'])
+    expect(none.words).toBe('You type uniswap, searched on the Web3, but no Web3 engine is on.')
+    const fallback = row('explore', 0, 'search', 'search', { state: 'off', search: { mode: 'web3', engine: 'explore', address: 'ipfs://x.eth/#/s?q=%s' } })
+    const named = searchPath({ mode: 'web3', engine: undefined, address: undefined, fallback })
+    expect(read(named.chips)).toEqual(['cause: You type uniswap', 'first: Web3', 'step: EXPLORE: none on', 'answer: ipfs://x.eth/#/s?q=uniswap'])
+    expect(named.words).toBe('You type uniswap, searched on the Web3, where no engine is on, so EXPLORE searches and opens ipfs://x.eth/#/s?q=uniswap.')
+    expect(named.chips[2]?.title).toBe('No Web3 engine is on, so EXPLORE searches')
   })
 })
 

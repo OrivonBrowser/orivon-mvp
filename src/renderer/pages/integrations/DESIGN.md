@@ -107,3 +107,30 @@ lacks fails its test, and a code outside it falls in Other, so a standard an ins
 Web3 mark. The switch is the one every list has; the row's own page and its package's Info are reached from its code and its Package cell, and a code Orivon
 turned off keeps the two-press Remove beside its switch, so a row that cannot be switched can still be taken away. The order is the group order and then the code
 by code point, not `localeCompare`, so `WEB3_SCORE` stays before `WEB_FETCH`.
+
+**The Search page writes Settings' values itself, and never through the registry's Make default.** The mode and each mode's engine are Settings' own
+`search.mode`, `search.web3Engine` and `search.engine`, so the page reads and writes them through the `settings` request Settings' Search section sends
+(`views/search-settings.ts`) and follows `settings.changed`: a choice made in Settings, or by the address bar's button, moves the page that is open, and the
+other way round. The registry's `makeDefault` is not used because it also writes the mode, and choosing a Web2 engine while the bar searches the Web3 would
+silently change what the bar does; here choosing an engine of one mode changes no other value. A value main refuses is said above the page and the page is
+drawn again from what main holds, so a radio that was refused goes back.
+
+**Main sends what a search row is, so the page copies no engine list.** A page imports only types from main, so the mode, the id Settings keeps and the address
+a shipped or installed engine opens come on each search row as `search` (`searchFactsOf`, put on the page row by `pageList`). The words the page keeps of its
+own (`CUSTOM_ENGINE_WORDS`, the example a typed search is shown with) are copies that a unit test holds equal to main's.
+
+**The check of the person's own address is advice; main decides.** `customAddressProblem` says what is wrong while the address is typed (not https, no `%s`,
+credentials, too long), and the page sends the address when the person is done, as Settings' field does. When main refuses it, the page says Settings' words for
+that refusal and keeps what was typed. When the address is not usable, main searches with the first engine that is open, which the page does not second-guess.
+
+**An engine's page, switch and Remove stand in a menu, because the radio and the Default chip fill the row.** The row is a native radio inside a label, so the
+arrow keys and the whole of the row's width choose it, with the name, the Web3 mark and where it searches beside it. Make default is the radio itself, Turn off
+and Remove (a site's engine only, taken on a second press, as a row of the other lists) are in the menu, and a row Orivon turned off shows Remove on the row.
+An engine that is off cannot be chosen. The rows keep the classes the other lists' rows have, so what reads those rows reads these.
+
+**The last search engine on in a mode cannot be turned off, so the PATH names a fallback only for a state the switch cannot reach.** Main refuses the change in
+`setState` (`src/integrations/registry-edit.ts`: `last-web3-engine`, `last-web2-engine`), the one seam every request that switches a row goes through, because the address
+bar always searches with one; the page says the refusal in words (`refusalWords`) and draws what main holds, so the row stays on. When the chosen engine of a mode is turned
+off, the choice is read as the first engine still on (`chosenRow` in main, `engineRowOf` here) and Settings keeps what it held. A site's engine removed while it was the only one on,
+or an engine Orivon turned off, can still leave a mode with none on: main then searches with the first engine Orivon ships, and the PATH names it (`FALLBACK_ENGINE`, a copy
+of main's choice that a unit test holds equal) instead of saying nothing is on.
