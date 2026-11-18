@@ -16,7 +16,7 @@ import { claudeFailureKind } from './cli-events.js'
 import { readSegment } from './claude-segment.js'
 import { CLAUDE_API_ORIGIN, CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, MAX_INSTRUCTIONS_CHARS } from './limits.js'
 import type { EffortLevel } from './limits.js'
-import { chosenFrom, effortFor } from './model-list.js'
+import { effortFor, runsFrom } from './model-list.js'
 import type { ClaudeModelList } from './model-list.js'
 import type { Lease, SessionManager } from './session-manager.js'
 
@@ -32,6 +32,8 @@ export interface ClaudeProviderDeps {
   readonly models: () => Promise<ClaudeModelList>
   /** The list last made, without asking the program: what a call that ends before its model is looked up is recorded by. */
   readonly heldModels: () => ClaudeModelList
+  /** The model the person chose for this connection, read for each call: what a request that names none runs while the list still holds it. A request that names a model runs that one. */
+  readonly model?: () => string | undefined
   /** The reasoning effort the person chose for this connection, read for each call. A call runs at it only when its model lists it. */
   readonly effort?: () => string | undefined
   /** Told what effort a call ran with (none when it passed no `--effort`), and whether a chosen effort was left out because the model does not list it. */
@@ -51,7 +53,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
     let usage: ModelUsage = { inputTokens: 0, outputTokens: 0 }
     // The call record names a model only by an id the program is offered: the one the caller asked for is a string the caller chose.
     const unlisted = request.model === undefined ? NO_MODEL : UNLISTED_MODEL
-    let model = chosenFrom(deps.heldModels(), request.model)?.entry.id ?? unlisted
+    let model = runsFrom(deps.heldModels(), request.model, deps.model?.())?.entry.id ?? unlisted
     let lease: Lease | undefined
     let readToEnd = false
     let waited = false
@@ -71,7 +73,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
         outcome = 'invalid'
         throw fail('invalid', refused)
       }
-      const chosen = chosenFrom(await deps.models(), request.model)
+      const chosen = runsFrom(await deps.models(), request.model, deps.model?.())
       model = chosen?.entry.id ?? unlisted
       if (chosen === undefined) throw failureError('model-unavailable')
       const entry = chosen.entry

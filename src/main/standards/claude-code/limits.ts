@@ -59,9 +59,9 @@ export const CLAUDE_API_ORIGIN = 'https://api.anthropic.com'
 /** The id of the model the program itself picks for the person's account: a request that names no model is run with it when the program lists it. */
 export const DEFAULT_MODEL_ID = 'default'
 
-/** The reasoning efforts the program takes (`--effort`), lowest first. A model lists the ones it takes. */
-export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
-export type EffortLevel = typeof EFFORT_LEVELS[number]
+/** The reasoning efforts the program takes (`--effort`) are the ones every connection may be asked for (`../model-providers/model-types.ts`). */
+export { EFFORT_LEVELS } from '../model-providers/model-types.js'
+export type { EffortLevel } from '../model-providers/model-types.js'
 
 /** How long the program is given to say which models it offers, and the most of its output that is read while it does. It answers in well under a second and its whole answer is a few kilobytes. */
 export const DETECT_TIMEOUT_MS = 8 * 1000

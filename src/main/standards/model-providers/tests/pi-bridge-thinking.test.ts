@@ -14,8 +14,9 @@ import { CONNECTION_KINDS, KINDS } from '../connection-kinds.js'
 import { createCredentialVault } from '../credential-vault.js'
 import { createModelHealth } from '../model-health.js'
 import { createModelProvider } from '../model-provider.js'
-import type { ModelEntry, ModelRequest } from '../model-types.js'
-import { adaptiveModels, conversationOf, createPiRunner, modelOf } from '../pi-bridge.js'
+import type { StoredChoice } from '../model-choice.js'
+import type { EffortLevel, ModelEntry, ModelRequest } from '../model-types.js'
+import { adaptiveModels, conversationOf, createPiRunner, effortLevelsOf, modelOf } from '../pi-bridge.js'
 import { NOW, context, read } from './provider-support.js'
 
 const KEY = 'sk-thinking-key-0123456789'
@@ -48,6 +49,21 @@ describe('the models of the catalogue that think adaptively', () => {
 
   it('are none for a kind that is not spoken through the Messages adapter', async () => {
     for (const kind of CONNECTION_KINDS.filter((each) => KINDS[each].api !== 'anthropic-messages')) expect([...await adaptiveModels(kind)], kind).toEqual([])
+  })
+})
+
+describe('the efforts a model takes', () => {
+  it('are every level for a model that thinks adaptively, `xhigh` only where the catalogue maps it natively, and none for any other model', async () => {
+    const levels = await effortLevelsOf('anthropic')
+    for (const id of ADAPTIVE) expect(levels.get(id), id).toEqual(['low', 'medium', 'high', 'xhigh', 'max'])
+    expect(levels.get('claude-opus-4-6'), 'a 4.6 model takes no xhigh').toEqual(['low', 'medium', 'high', 'max'])
+    expect(levels.get('claude-sonnet-4-6')).toEqual(['low', 'medium', 'high', 'max'])
+    for (const id of [...BUDGETED, UNKNOWN]) expect(levels.has(id), id).toBe(false)
+    expect([...levels.keys()].sort(), 'the same models that think').toEqual([...await adaptiveModels('anthropic')].sort())
+  })
+
+  it('are none for a kind that is not spoken through the Messages adapter', async () => {
+    for (const kind of CONNECTION_KINDS.filter((each) => KINDS[each].api !== 'anthropic-messages')) expect((await effortLevelsOf(kind)).size, kind).toBe(0)
   })
 })
 
@@ -84,10 +100,10 @@ describe('what the library sends, read from a fixture of the Messages format', (
   afterAll(async () => { await server.close() })
   beforeEach(() => { server.requests.length = 0 })
 
-  async function provider (held: ModelConnection) {
+  async function provider (held: ModelConnection, choice?: () => StoredChoice, onEffort?: (ran: EffortLevel | undefined, dropped: boolean) => void) {
     const vault = createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-pi-thinking-')), 'credentials.json'), storage: createFakeKeyring() })
     await vault.put(held.id, KEY)
-    return createModelProvider({ connection: held, vault, ledger: createCallLedger({ now: Date.now }), health: createModelHealth(Date.now), runner: createPiRunner(), fetchFor: () => globalThis.fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), now: Date.now })
+    return createModelProvider({ connection: held, vault, ledger: createCallLedger({ now: Date.now }), health: createModelHealth(Date.now), runner: createPiRunner(), fetchFor: () => globalThis.fetch, partiesOf: () => ({ caller: 'https://bisq.eth' }), ...(choice === undefined ? {} : { choice }), ...(onEffort === undefined ? {} : { onEffort }), now: Date.now })
   }
   const anthropic = (ids: readonly string[]): ModelConnection => connectionTo('anthropic', server.baseUrl, ids)
   const call = async (held: ModelConnection, request: ModelRequest) => await read(await (await provider(held)).call('LLM_0_1', 'respond', [request], live()))
@@ -111,6 +127,41 @@ describe('what the library sends, read from a fixture of the Messages format', (
     expect(wire.thinking).toBeUndefined()
     expect(wire.output_config).toBeUndefined()
     expect(server.requests[0]?.body).not.toMatch(/thinking|budget_tokens|disabled/)
+  })
+
+  it.each(['claude-sonnet-5-5', 'claude-opus-5-5', 'claude-opus-4-8', 'claude-opus-4-6'])('sends the effort the person chose to %s as `output_config` alone: thinking is asked as before, with no per-message effort and no binding controls', async (id) => {
+    const told: Array<[EffortLevel | undefined, boolean]> = []
+    const made = await provider(anthropic([...ADAPTIVE, 'claude-opus-4-6']), () => ({ effort: 'max' }), (ran, dropped) => { told.push([ran, dropped]) })
+    const answer = await read(await made.call('LLM_0_1', 'respond', [ask('x', { model: id })], live()))
+    expect(answer.error).toBeUndefined()
+    const wire = sentTo(server)
+    expect(wire.output_config).toEqual({ effort: 'max' })
+    expect(wire.thinking).toEqual({ type: 'adaptive', display: 'summarized' })
+    expect(server.requests[0]?.body).not.toMatch(/budget_tokens|disabled|block_binding|tool_addition/)
+    expect(betas(server), 'no per-message effort and no binding controls').not.toMatch(/thinking-binding|mid-conversation|interleaved-thinking/)
+    expect(JSON.stringify(wire.messages), 'no effort marker among the messages').not.toMatch(/output_config|effort/)
+    expect(told).toEqual([['max', false]])
+  })
+
+  it('sends no effort when none is chosen, when the model that runs does not take the level, or when the model does not think', async () => {
+    const told: Array<[EffortLevel | undefined, boolean]> = []
+    const held = anthropic([...ADAPTIVE, 'claude-opus-4-6', ...BUDGETED])
+    const made = await provider(held, () => ({ effort: 'xhigh' }), (ran, dropped) => { told.push([ran, dropped]) })
+    for (const id of ['claude-opus-4-6', 'claude-sonnet-4-5']) {
+      expect((await read(await made.call('LLM_0_1', 'respond', [ask('x', { model: id })], live()))).error).toBeUndefined()
+      expect(sentTo(server).output_config, id).toBeUndefined()
+    }
+    expect(told).toEqual([[undefined, true], [undefined, true]])
+    const none = await provider(held, () => ({}))
+    await read(await none.call('LLM_0_1', 'respond', [ask('x', { model: 'claude-opus-5-5' })], live()))
+    expect(sentTo(server).output_config, 'the model keeps its own effort').toBeUndefined()
+  })
+
+  it('runs a call that names no model with the model the person chose, at the effort chosen', async () => {
+    const made = await provider(anthropic(ADAPTIVE), () => ({ model: 'claude-opus-4-8', effort: 'low' }))
+    expect((await read(await made.call('LLM_0_1', 'respond', [ask('x')], live()))).error).toBeUndefined()
+    expect(server.requests[0]?.model).toBe('claude-opus-4-8')
+    expect(sentTo(server).output_config).toEqual({ effort: 'low' })
   })
 
   it('reads the summary into reasoning items, in the order it came, before the text', async () => {

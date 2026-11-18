@@ -79,4 +79,10 @@ export interface ModelEntry {
   readonly images: boolean
 }
 
+/** The reasoning efforts a model may be asked to work at, lowest first. A model lists the ones it takes; none is a model's own default. */
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type EffortLevel = typeof EFFORT_LEVELS[number]
+
+export const isEffortLevel = (value: unknown): value is EffortLevel => (EFFORT_LEVELS as readonly unknown[]).includes(value)
+
 export type { Billing } from '../who-pays.js'
