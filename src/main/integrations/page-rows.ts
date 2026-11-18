@@ -16,6 +16,8 @@ import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
+import { linkChoiceOf, linkOpeners } from './link-scheme-rows.js'
+import type { LinkChoice } from './link-scheme-rows.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -139,6 +141,12 @@ export interface ServingRow {
   readonly key: string
 }
 
+/** What a link scheme's links do, in the person's three words, and which rows can open them inside Orivon: none means the choice 'orivon' is unavailable. */
+export interface PageLinkChoice {
+  readonly current: LinkChoice
+  readonly openers: readonly ServingRow[]
+}
+
 export interface PageGroup {
   readonly type: IntegrationType
   readonly key: string
@@ -159,6 +167,8 @@ export interface PageGroup {
   readonly engineFirst?: true
   /** What the group's heading is followed by, for a scheme whose links never reach an app. Absent for any other group. */
   readonly note?: string
+  /** Set on the group of a link scheme, whose rows are the three choices the page offers (`LinkChoice`); absent on any other group. */
+  readonly linkChoice?: PageLinkChoice
 }
 
 /** What a link scheme's group says while a protocol serves that scheme as an address: the browser opens its links itself. */
@@ -315,7 +325,8 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     backWords: asks ? 'Ask each time' : 'Back to built-in',
     ...(type === 'network-node' ? { nodeKind: nodeKindOf(key, modules) } : {}),
     ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {}),
-    ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {})
+    ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {}),
+    ...(type === 'link-scheme' ? { linkChoice: { current: linkChoiceOf(entries, key), openers: linkOpeners(entries, key, revoked).map(({ id, key: storedKey }) => ({ id, key: storedKey })) } } : {})
   }
 }
 

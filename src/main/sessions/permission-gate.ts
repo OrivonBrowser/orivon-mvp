@@ -78,13 +78,18 @@ const externalLinks = createExternalLinks({
   windowShowing,
   confirm: async (_window, question, tab) => await confirmExternalLink({ contents: tab }, question),
   routing: () => linkRouting,
+  // The press a link that skips the question needs: the same input the door of a package's page reads.
+  person: { fresh: (tab) => sitePopups.personInput(tab as unknown as WebContents), spend: (tab) => sitePopups.spendInput(tab as unknown as WebContents), pageOf: (tab) => originFromUrl((tab as unknown as WebContents).getURL()) },
   offered: () => protocolOffer,
   guiLink: (tab, url, from) => { guiLinks(tab as unknown as WebContents, url, from) }
 })
 
-/** The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes. */
-export async function askExternalLink (tab: WebContents, url: string): Promise<boolean> {
-  return await externalLinks(tab, { externalURL: url, requestingUrl: tab.getURL() })
+/**
+ * The question an `openExternal` request raises, asked for a link the page opens itself (a `window.open`), with the same rules as a clicked one: true only when the person said yes,
+ * or when the scheme is set to go to the system and `byPerson` says a press of the person, already spent by the open, led to the link.
+ */
+export async function askExternalLink (tab: WebContents, url: string, byPerson: boolean): Promise<boolean> {
+  return await externalLinks(tab, { externalURL: url, requestingUrl: tab.getURL() }, { byPerson })
 }
 
 let notificationsBlocked: () => boolean = () => false

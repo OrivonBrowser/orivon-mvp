@@ -128,6 +128,16 @@ export function readableScheme (url: string): string | null {
   return schemeOfLink(url, isWellFormedBitcoinUri)
 }
 
+/** A `mailto:` link that names a file to attach, which some mail programs do from a link: it is never sent on without the question, whatever the scheme is set to. */
+export function attachesAFile (url: string): boolean {
+  if (!/^mailto:/iu.test(url)) return false
+  try {
+    return /[?&;]attach(?:ment)?\s*=/iu.test(decodeURIComponent(url))
+  } catch {
+    return true
+  }
+}
+
 /** The longest link handed to an app: far past any real magnet or payment link, short enough that a page cannot queue megabytes in an app's inbox. */
 export const MAX_ROUTED_URL_LENGTH = 4096
 
@@ -154,6 +164,8 @@ export interface BuiltInLinkSource {
 export interface LinkRouting<W> {
   /** Hands `url` to the built-in that is the active row of `scheme`, when there is one with a handler: true when it did, and then neither an app nor the system is asked. */
   builtIn?: (scheme: string, url: string, from: BuiltInLinkSource) => boolean
+  /** Whether the person set `scheme`'s links to go straight to the system's app, with no question and no app offered. Absent: none does. */
+  handsToSystem?: (scheme: string) => boolean
   /** The apps that may take a link of `scheme`, in the order they are offered. */
   appsFor: (scheme: string) => Promise<readonly AppLinkOption[]>
   /** The app the person made the default for `scheme` while it is still among `apps`, else undefined. */
@@ -176,6 +188,12 @@ export interface ExternalLinkDeps<W> {
   /** Absent in a test, and before the shell exists: every link then goes to the OS question alone. */
   routing?: () => LinkRouting<W> | undefined
   /**
+   * The person's own click or key press in the tab (the input the browser process saw, never a script's event), for a link that goes to the system with no
+   * question. `fresh` reads it and spends nothing; `spend` makes the link its use; `pageOf` is the origin of the tab's own page, the only frame the press is
+   * taken to have been made in. Absent in a test, and before the shell exists: no link then skips the question.
+   */
+  person?: { readonly fresh: (tab: PromptingTab) => boolean, readonly spend: (tab: PromptingTab) => () => void, readonly pageOf: (tab: PromptingTab) => string | null }
+  /**
    * A link to a scheme nothing serves, when the page's own site offers an integration that serves it for the pages the site opens: true once the offer took
    * the link, whatever the person answered, and then neither an app nor the OS is asked. False for a site that offers none.
    */
@@ -189,7 +207,25 @@ export interface ExternalLinkDeps<W> {
 
 /** The `openExternal` request handler's decision: true launches the URL in the OS's app. A link the person sent to an app answers false: the OS is not asked, and the app's page gets it. */
 export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
-  return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined }): Promise<boolean> {
+  /**
+   * Whether a press of the person stands behind a link now, spending nothing: one a page opened with `window.open` is told by its opener, which read it (and checked
+   * which frame) before the link got here; any other link reads the tab's own press, and only for a link the tab's own page sent, as a frame of another site
+   * shares the page's press and was not the one the person pressed in.
+   */
+  function pressHeld (tab: PromptingTab, origin: string, byOpener: boolean | undefined): boolean {
+    if (byOpener !== undefined) return byOpener
+    return deps.person?.fresh(tab) === true && deps.person.pageOf(tab) === origin
+  }
+
+  /** Spends the press `pressHeld` found, true when the link may use it: a window's opener spent its own, and any other press must still be there. */
+  function spendPress (tab: PromptingTab, byOpener: boolean | undefined): boolean {
+    if (byOpener !== undefined) return byOpener
+    if (deps.person?.fresh(tab) !== true) return false
+    deps.person.spend(tab)
+    return true
+  }
+
+  return async function request (tab: PromptingTab, details: { externalURL?: string | undefined, requestingUrl?: string | undefined }, opened?: { readonly byPerson: boolean }): Promise<boolean> {
     const url = details.externalURL
     if (url === undefined) return false
     // Ahead of the one question a tab may ask and of everything below: the door has its own rule (a press, once), and the link goes nowhere else.
@@ -218,10 +254,14 @@ export function createExternalLinks<W> (deps: ExternalLinkDeps<W>) {
     try {
       const question = { scheme, url, origin }
       const routing = deps.routing?.()
+      // Read before anything below waits: a press the person made while the checks waited (a page's server can hold them for as long as it likes) never stands behind a link it did not precede.
+      const toSystem = routing?.handsToSystem?.(scheme) === true && url.length <= MAX_ROUTED_URL_LENGTH && !attachesAFile(url) && pressHeld(tab, origin, opened?.byPerson)
       if (routing?.builtIn?.(scheme, url, { tab, origin }) === true) return false
       if (await deps.offered?.()?.(scheme, url, { tab, origin }) === true) return false
       // Past the built-in, the link goes to a program or an app, which draw nothing the person's sheet does.
       if (askableScheme(url) === null) return false
+      // Only the question goes: the checks above stand, and a press of the person comes first, which a script's link has none of. Without one, or for a link too long to route, the person is asked.
+      if (toSystem && spendPress(tab, opened?.byPerson)) return true
       const apps = routing === undefined || url.length > MAX_ROUTED_URL_LENGTH ? [] : await routing.appsFor(scheme)
       if (routing === undefined || apps.length === 0) return await deps.confirm(window, question, tab)
       const chosen = routing.defaultAmong(scheme, apps)

@@ -18,6 +18,7 @@ import { pageMenuItems } from './page-menu-items.js'
 import { forgetNavigation, leaveAllowed } from './leave-page-prompt.js'
 import { watchPageDialogs } from './page-dialogs.js'
 import { windowOpenHandler } from './popups.js'
+import { ownPageOnly } from './own-page-only.js'
 import { watchFileNavigation } from './local-file-navigation.js'
 import { repartitionBeforeCommit, repartitionOnFileBlock } from './pre-partition.js'
 import { askBeforeLeavingRoute, chooseLeave, leaveForOpen } from './leaving-route.js'
@@ -427,7 +428,8 @@ export function wireView (id: string, record: TabRecord): void {
     popupBlocked: (details, from) => refuseHeldWindow(wc, details.url) || sitePopups.check(wc, from.url, details.url),
     personInput: () => sitePopups.personInput(wc),
     spendInput: () => { sitePopups.spendInput(wc) },
-    openExternal: (url) => { void askExternalLink(wc, url).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
+    ownPageOnly: () => ownPageOnly(wc),
+    openExternal: (url, byPerson) => { void askExternalLink(wc, url, byPerson).then((allowed) => { if (allowed) return shell.openExternal(url) }).catch(() => {}) },
     openGuiLink: (url) => { openGuiLink(wc, url) },
     leaveFor: (url, from) => leaveForOpen(record, from.url, url, from.partition),
     chooseLeave: async (leave) => await chooseLeave(wc, leave)
