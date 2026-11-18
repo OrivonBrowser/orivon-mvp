@@ -13,7 +13,8 @@
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`, `script:plan-limit`,
 // `script:signed-out`, `script:crash`, `script:thinking` (a thinking block whose every piece has no words, as the real program prints it when it does not
 // print the model's thinking, then the answer), `script:thinking-words` (the same block with words in it) and `script:thinking-for:<n>` (a piece with no words each
-// second for n seconds, as it prints a long think, then the answer); any other text is answered `You said: <text>`.
+// second for n seconds, as it prints a long think, then the answer) and `script:retry-for:<n>` (n `api_retry` lines, a second apart, an overloaded service and a
+// rate limit in turn, as it prints while it retries a request by itself, then the answer); any other text is answered `You said: <text>`.
 //
 // Started with an inline `--mcp-config` (a JSON text, the one the browser gives the question) and no prompt, it is asked which models it offers: it reads one
 // `control_request` line (`initialize`) and answers by `config.models` (and records the start in the file `config.asks` names, apart from the sessions' `record`):
@@ -135,6 +136,14 @@ async function thinking (id, words = ['', ''], gapMs = 0) {
   emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'thinking', thinking: words.join(''), signature: 'fixture-signature' }], usage: usage(1), stop_reason: null } })
   emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } })
 }
+/** The program waiting to retry a request `count` times, a second apart: one `api_retry` line each time and nothing else, an overloaded service and a rate limit in turn. */
+async function retrying (count) {
+  for (let attempt = 1; attempt <= count; attempt += 1) {
+    const limited = attempt % 2 === 0
+    emit({ type: 'system', subtype: 'api_retry', attempt, max_retries: 10, retry_delay_ms: 1000, error_status: limited ? 429 : 529, error: limited ? 'rate_limit' : 'overloaded', session_id: 'fixture', uuid: `retry-${attempt}` })
+    await new Promise((resolve) => setTimeout(resolve, 1000))
+  }
+}
 function end (id, said, stop = 'end_turn') {
   emit({ type: 'stream_event', event: { type: 'message_delta', delta: { stop_reason: stop }, usage: usage(4) } })
   emit({ type: 'rate_limit_event', rate_limit_info: { rateLimitType: 'five_hour', utilization: 0.17 } })
@@ -168,6 +177,8 @@ async function answer (prompt, pictures = []) {
     process.stderr.write('Error: the program crashed\n')
     process.exit(1)
   }
+  const retries = /script:retry-for:(\d+)/.exec(prompt)
+  if (retries !== null) await retrying(Number(retries[1]))
   const id = startMessage()
   if (prompt.includes('script:signed-out')) return failure(401, 'Invalid API key · Please run /login')
   if (prompt.includes('script:plan-limit')) return failure(429, 'Claude usage limit reached|resets at 5pm')
@@ -183,7 +194,7 @@ async function answer (prompt, pictures = []) {
     text(id, ['Hello', ', ', 'world'], 1)
     return end(id, 'Hello, world')
   }
-  if (prompt.includes('script:plain')) {
+  if (prompt.includes('script:plain') || retries !== null) {
     text(id, ['Hello', ', ', 'world'])
     return end(id, 'Hello, world')
   }

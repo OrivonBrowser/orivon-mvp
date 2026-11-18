@@ -10,6 +10,7 @@
 // a picture in a message, or in a tool's result, reaches the program as a picture; a thinking block the program prints with no word of it is one reasoning item with no text;
 // a program that thinks for longer than the interval of the quiet is told to the integration by usage items before the thought ends, and counted in the report once
 // (the think lasts 8 seconds: this shows the item arrives in the quiet, and the router's 60 seconds of idle time are held by `standard-router-keep-alive.test.ts`, with the clock moved);
+// the same for a program that reports retrying a request by itself, counted in the report one by one and by its word for why;
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
 // of its commands, and a program that lists commands is refused and counted; the models an integration is offered are the ones the program itself lists (asked once, with
 // the locked-down flags and no prompt), a call that names none runs with the program's own `default`, and a program that lists none leaves the three aliases it always had;
@@ -207,6 +208,23 @@ it('[app:claude-code-keeps-a-long-thought-alive] a program that thinks with no w
   expect(counts.every((count, at) => at === 0 || (count.inputTokens >= (counts[at - 1]?.inputTokens ?? 0) && count.outputTokens >= (counts[at - 1]?.outputTokens ?? 0))), 'no count is lower than the one before it').toBe(true)
   expect((await status())?.program.answersKeptAlive).toBe(before + 1)
   expect(JSON.stringify(await status()), 'the reading names no word of the answer').not.toMatch(/Hello|thinking-for/)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-keeps-an-answer-alive-through-retries] a program that reports retrying a request of its own for longer than the interval of the quiet sends the integration a usage item before the answer starts, the answer is the same as without the retries, and the report counts each retry by the program\'s word for why and names no word of the answer', async () => {
+  fixture.forget()
+  const before = (await status())?.program
+  const retried = await run.chat(asker, 'script:retry-for:7', { conversationId: 'cc-retries' })
+  expect(retried.error).toBeNull()
+  const kinds = retried.items.map((item) => item.type)
+  expect(kinds.indexOf('usage'), 'the first item is a usage item, sent while the program retried').toBe(0)
+  expect(kinds.filter((kind) => kind === 'usage'), 'one in the quiet, one at the end').toHaveLength(2)
+  expect(joined(retried)).toBe('Hello, world')
+  expect(retried.final).toMatchObject({ stopReason: 'end' })
+  const after = (await status())?.program
+  expect(after?.apiRetries).toBe((before?.apiRetries ?? 0) + 7)
+  expect(after?.apiRetriesBy).toEqual({ overloaded: (before?.apiRetriesBy['overloaded'] ?? 0) + 4, rate_limit: (before?.apiRetriesBy['rate_limit'] ?? 0) + 3 })
+  expect(after?.answersKeptAlive).toBe((before?.answersKeptAlive ?? 0) + 1)
+  expect(JSON.stringify(await status()), 'the reading names no word of the answer or of the retries').not.toMatch(/Hello|retry-for|retry-1/)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-slash-commands-never-reach-the-program] a message that begins with a slash, as the first turn or as a later one, is answered as plain words: the program is started with the flag that turns its commands off, is given the text framed, and runs no command', async () => {

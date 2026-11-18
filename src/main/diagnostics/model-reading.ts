@@ -86,6 +86,9 @@ export interface ProgramReading {
   readonly effortsDropped: number
   /** Answers kept going by usage items sent while the program worked and nothing else came. */
   readonly answersKeptAlive: number
+  /** Retries of a request the program reported making by itself, and the same by the word it gave for why (a fixed list). */
+  readonly apiRetries: number
+  readonly apiRetriesBy: Readonly<Record<string, number>>
 }
 
 /** A reading of the program, restated field by field so a reader that knows more cannot put it in a report. */
@@ -103,7 +106,9 @@ function programStated (program: ProgramReading): ProgramReading {
     defaultModel: program.defaultModel,
     efforts: { ...program.efforts },
     effortsDropped: program.effortsDropped,
-    answersKeptAlive: program.answersKeptAlive
+    answersKeptAlive: program.answersKeptAlive,
+    apiRetries: program.apiRetries,
+    apiRetriesBy: { ...program.apiRetriesBy }
   }
 }
 

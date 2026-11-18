@@ -1,5 +1,5 @@
-// What an answer says while the program works and prints no item: a thought whose words it does not print, the input of a tool call it is writing. The
-// reader sends a usage item for that quiet, at most one in `KEEP_ALIVE_MS`, so the router's idle time (60 s) does not end an answer whose model is at work.
+// What an answer says while the program works and prints no item: a thought whose words it does not print, the input of a tool call it is writing, a request
+// it waits to retry by itself. The reader sends a usage item for that quiet, at most one in `KEEP_ALIVE_MS`, so the router's idle time (60 s) does not end an answer whose model is at work.
 // Events come with the time they arrive at, and the reader is given that clock: nothing here waits.
 import { describe, expect, it } from 'vitest'
 import { KEEP_ALIVE_MS } from '../../model-providers/keep-alive.js'
@@ -7,9 +7,11 @@ import type { ModelItem } from '../../model-providers/model-types.js'
 import { USE_LIMITS } from '../../../../contracts/index.js'
 import { readSegment } from '../claude-segment.js'
 import type { SegmentFinal, SegmentSession } from '../claude-segment.js'
-import type { CliEvent } from '../cli-events.js'
+import { apiRetry } from '../cli-events.js'
+import type { CliEvent, RetryError } from '../cli-events.js'
 import type { SessionEvent } from '../claude-session.js'
 import { EventQueue } from '../event-queue.js'
+import { failureKindOf } from '../../model-providers/failure-kinds.js'
 import { BRIDGE_TOOL_PREFIX } from '../limits.js'
 
 const TOOL = `${BRIDGE_TOOL_PREFIX}get_secret_word`
@@ -50,14 +52,15 @@ function timed (script: readonly At[]): { session: SegmentSession, now: () => nu
   return { session: { started: false, expectedTools: new Set([TOOL]), version: '2.1.296', queue: new Timed(), pending: new Map(), errors: '' }, now: () => clock }
 }
 
-async function answer (script: readonly At[], cap = 8192): Promise<{ items: ModelItem[], final: SegmentFinal, kept: number }> {
+async function answer (script: readonly At[], cap = 8192): Promise<{ items: ModelItem[], final: SegmentFinal, kept: number, retried: RetryError[] }> {
   const { session, now } = timed(script)
   let kept = 0
+  const retried: RetryError[] = []
   const items: ModelItem[] = []
-  const reading = readSegment(session, new AbortController().signal, cap, { now, onKept: () => { kept += 1 } })
+  const reading = readSegment(session, new AbortController().signal, cap, { now, onKept: () => { kept += 1 }, onRetry: (error) => { retried.push(error) } })
   for (;;) {
     const step = await reading.next()
-    if (step.done === true) return { items, final: step.value, kept }
+    if (step.done === true) return { items, final: step.value, kept, retried }
     items.push(step.value)
   }
 }
@@ -162,5 +165,100 @@ describe('an answer in which the program prints nothing', () => {
   it('sends nothing of its own: with no event of work arriving, no usage item goes out however long the quiet', async () => {
     const { items } = await answer([...head, [0, thinkingBlock], [120 * SECOND, ends(9)], [120 * SECOND, result(9)]])
     expect(types(items)).toEqual(['usage'])
+  })
+})
+
+/** A line the program prints each time it waits to retry a request: the words it uses for it, with the fields it adds that nothing here reads. */
+const retries = (error: unknown, attempt = 1): SessionEvent => line({ type: 'system', subtype: 'api_retry', attempt, max_retries: 10, retry_delay_ms: 1000, error_status: 529, error, session_id: 'fixture', uuid: `retry-${String(attempt)}` })
+
+describe('an answer whose program retries a request of its own', () => {
+  it('sends a usage item for each interval of the retries, over more than the router\'s idle time, counts nothing the answer has not said, and is told of every retry', async () => {
+    const seconds = USE_LIMITS.streamIdleMs / SECOND + 12
+    const { items, final, kept, retried } = await answer([[0, init], ...each(1, seconds, (second) => retries('overloaded', second)), [(seconds + 1) * SECOND, start('m1')], [(seconds + 1) * SECOND, opens(0, { type: 'text', text: '' })], [(seconds + 1) * SECOND, said(0, 'Hi')], [(seconds + 1) * SECOND, ends(5)], [(seconds + 1) * SECOND, result(5)]])
+    const quiet = items.filter((item) => item.type === 'usage').length - 1
+    expect(quiet, 'one for every KEEP_ALIVE_MS of the retries').toBe(Math.floor(seconds * SECOND / KEEP_ALIVE_MS))
+    expect(types(items)).toEqual([...Array.from({ length: quiet }, () => 'usage'), 'text', 'usage'])
+    expect(usages(items).slice(0, quiet), 'the program has said nothing of the answer yet').toEqual(Array.from({ length: quiet }, () => ({ inputTokens: 0, outputTokens: 0 })))
+    expect(neverLower(usages(items))).toBe(true)
+    expect(final.stopReason).toBe('end')
+    expect(kept, 'told once for the answer').toBe(1)
+    expect(retried).toEqual(Array.from({ length: seconds }, () => 'overloaded'))
+  })
+
+  it('never goes longer than the router\'s idle time between two items while the retries go on, and never says a count lower than one it said before', async () => {
+    const { session, now } = timed([[0, init], ...each(1, 40, (second) => retries('rate_limit', second)), [41 * SECOND, start('m1')], [41 * SECOND, opens(0, { type: 'thinking', thinking: '', signature: '' })], ...each(42, 70, () => thought(0, '')), [71 * SECOND, ends(9)], [71 * SECOND, result(9)]])
+    const reading = readSegment(session, new AbortController().signal, 8192, { now })
+    const arrivals: number[] = [0]
+    const counts: Array<{ inputTokens: number, outputTokens: number }> = []
+    for (;;) {
+      const step = await reading.next()
+      if (step.done === true) break
+      arrivals.push(now())
+      counts.push(...usages([step.value]))
+    }
+    const gaps = arrivals.slice(1).map((at, index) => at - (arrivals[index] ?? 0))
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(KEEP_ALIVE_MS)
+    expect(neverLower(counts)).toBe(true)
+    expect(counts.some((count) => count.inputTokens === 0), 'while the retries went on').toBe(true)
+    expect(counts.some((count) => count.inputTokens === 848), 'and once the message began, the count it gave').toBe(true)
+  })
+
+  it('sends none for a run of retries that is over before the interval has passed, and still tells the report of each', async () => {
+    const { items, kept, retried } = await answer([[0, init], ...each(1, 3, (second) => retries('server_error', second)), [4 * SECOND, start('m1')], [4 * SECOND, ends(5)], [4 * SECOND, result(5)]])
+    expect(types(items)).toEqual(['usage'])
+    expect(kept).toBe(0)
+    expect(retried).toEqual(['server_error', 'server_error', 'server_error'])
+  })
+
+  it('sends nothing of its own when the retries stop: with no event arriving, no usage item goes out however long the quiet', async () => {
+    const { items } = await answer([[0, init], ...each(1, 3, (second) => retries('overloaded', second)), [120 * SECOND, start('m1')], [120 * SECOND, ends(5)], [120 * SECOND, result(5)]])
+    expect(types(items)).toEqual(['usage'])
+  })
+
+  it('ends a failure the program gives after its retries as the kind it was before, so the retries change no failure', async () => {
+    const failed = line({ type: 'result', subtype: 'success', is_error: true, api_error_status: 529, result: 'API Error: 529 overloaded_error', usage: usage(0), num_turns: 1 })
+    const { session, now } = timed([[0, init], ...each(1, 12, (second) => retries('overloaded', second)), [13 * SECOND, failed]])
+    const reading = readSegment(session, new AbortController().signal, 8192, { now })
+    const items: ModelItem[] = []
+    let thrown: unknown
+    try {
+      for (;;) {
+        const step = await reading.next()
+        if (step.done === true) break
+        items.push(step.value)
+      }
+    } catch (error) {
+      thrown = error
+    }
+    expect(types(items), 'the usage items sent in the retries').toEqual(['usage', 'usage'])
+    expect(failureKindOf(thrown)).toBe('rate-limit')
+  })
+
+  it('does not read a retry that is no retry: another system line, or a line of another type with the same words', async () => {
+    const { items, kept, retried } = await answer([[0, init], ...each(1, 12, (second) => line({ type: second % 2 === 0 ? 'system' : 'notice', subtype: second % 2 === 0 ? 'status' : 'api_retry', error: 'overloaded' })), [13 * SECOND, start('m1')], [13 * SECOND, ends(5)], [13 * SECOND, result(5)]])
+    expect(types(items)).toEqual(['usage'])
+    expect(kept).toBe(0)
+    expect(retried).toEqual([])
+  })
+})
+
+describe('the line of a retry', () => {
+  const read = (event: CliEvent): unknown => apiRetry(event)
+
+  it('is read by the word for why, one of a closed list, and by nothing else it carries', () => {
+    for (const error of ['overloaded', 'rate_limit', 'authentication_failed', 'server_error', 'cloud_credential_error', 'unknown']) expect(read({ type: 'system', subtype: 'api_retry', error })).toEqual({ error })
+    expect(read({ type: 'system', subtype: 'api_retry', error: 'overloaded', attempt: 'x', max_retries: -1, retry_delay_ms: {}, error_status: null, no_response: { waited_ms: 1 }, extra: [1] })).toEqual({ error: 'overloaded' })
+  })
+
+  it('reads a word it does not know, and a value that is no word, as unknown, so no word of the program reaches a count', () => {
+    for (const error of ['the service said sk-ant-0123 and a name', 'Overloaded', '', 7, null, undefined, { error: 'overloaded' }, ['overloaded']]) expect(read({ type: 'system', subtype: 'api_retry', error })).toEqual({ error: 'unknown' })
+    expect(read({ type: 'system', subtype: 'api_retry' })).toEqual({ error: 'unknown' })
+  })
+
+  it('is no retry unless it is a system line of the subtype', () => {
+    expect(read({ type: 'system', subtype: 'status', error: 'overloaded' })).toBeUndefined()
+    expect(read({ type: 'result', subtype: 'api_retry', error: 'overloaded' })).toBeUndefined()
+    expect(read({ type: 'system', error: 'overloaded' })).toBeUndefined()
+    expect(read({ type: 'system', subtype: ['api_retry'], error: 'overloaded' })).toBeUndefined()
   })
 })

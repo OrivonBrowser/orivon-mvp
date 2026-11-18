@@ -13,6 +13,7 @@ import type { ModelFinal, ModelItem, ModelRequest, ModelUsage } from '../model-p
 import { capabilityProblem, itemProblem, requestProblem } from '../model-providers/request-rules.js'
 import type { CodeProvider, ProviderContext, ServedParties } from '../standard-router.js'
 import { claudeFailureKind } from './cli-events.js'
+import type { RetryError } from './cli-events.js'
 import { readSegment } from './claude-segment.js'
 import { CLAUDE_API_ORIGIN, CLAUDE_CODE_ID, CLAUDE_METER_OVERHEAD, MAX_INSTRUCTIONS_CHARS } from './limits.js'
 import type { EffortLevel } from './limits.js'
@@ -42,6 +43,8 @@ export interface ClaudeProviderDeps {
   readonly onFailure?: (kind: FailureKind) => void
   /** Told once for each answer that was kept going by usage items sent while the program worked and nothing else came (`../model-providers/keep-alive.ts`). */
   readonly onKeptAlive?: () => void
+  /** Told for each retry of a request the program reports it made by itself, with the fixed word for why. */
+  readonly onApiRetry?: (error: RetryError) => void
 }
 
 export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
@@ -89,7 +92,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
       deps.onEffort?.(effort, wanted !== undefined && effort === undefined)
       const caller = deps.partiesOf(context)?.caller ?? 'unknown'
       lease = await deps.manager.lease(request, entry.id, effort, request.conversationId === undefined ? undefined : keyOf(caller, request.conversationId))
-      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, deps.onKeptAlive === undefined ? {} : { onKept: deps.onKeptAlive })
+      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, { ...(deps.onKeptAlive === undefined ? {} : { onKept: deps.onKeptAlive }), ...(deps.onApiRetry === undefined ? {} : { onRetry: deps.onApiRetry }) })
       for (;;) {
         const step = await reading.next()
         if (step.done === true) {

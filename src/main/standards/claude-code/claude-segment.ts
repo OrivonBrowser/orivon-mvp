@@ -2,13 +2,14 @@
 // no word in it, as it does when it does not print the model's thinking, becomes one reasoning item with no text), and the first tool call
 // it makes through the bridge (with the others it makes in the same breath) becomes tool-call items and ends the answer with the stop `tool`,
 // the program left waiting. The next call of the conversation answers the waiting calls and reads the rest. A failure is thrown as the kind it is. While the
-// program thinks with no word shared, or writes a tool call's input, nothing it prints is an item: a usage item goes out now and then in that quiet instead.
+// program thinks with no word shared, writes a tool call's input, or waits to retry a request of its own, nothing it prints is an item: a usage item goes out now and then in that quiet instead.
 import { failureError } from '../model-providers/failure-kinds.js'
 import { createKeepAlive, keepingAlive } from '../model-providers/keep-alive.js'
 import type { KeepAlive, KeepOptions } from '../model-providers/keep-alive.js'
 import type { ModelFinal, ModelItem, StopReason } from '../model-providers/model-types.js'
 import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT } from '../model-providers/stream-mapping.js'
-import { assistantMessage, claudeFailureKind, cliResult, finalUsage, progressWithoutItem, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText } from './cli-events.js'
+import { apiRetry, assistantMessage, claudeFailureKind, cliResult, finalUsage, progressWithoutItem, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText } from './cli-events.js'
+import type { RetryError } from './cli-events.js'
 import type { ClaudeSession } from './claude-session.js'
 import { START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
 import type { BridgeCall } from './mcp-bridge.js'
@@ -29,6 +30,12 @@ function callItem (call: BridgeCall): ModelItem | undefined {
   return text.length > MAX_CALL_ARGUMENTS ? undefined : { type: 'toolCall', id: call.id.slice(0, MAX_ID), name: call.name.slice(0, MAX_ID), arguments: text }
 }
 
+/** What a read is given to measure the quiet (`KeepOptions`) and to say what the program reports of its own retries. */
+export interface SegmentOptions extends KeepOptions {
+  /** Told for each retry of a request the program reports, with the word for why. */
+  readonly onRetry?: (error: RetryError) => void
+}
+
 /** The end of an answer, and whether the read cut it short at the output cap, which leaves the program in the middle of a message. */
 export type SegmentFinal = ModelFinal & { readonly cut?: true }
 
@@ -40,12 +47,12 @@ export type SegmentFinal = ModelFinal & { readonly cut?: true }
  * before its message ends, counts those bytes one for one, an upper bound on the tokens (`message-tally.ts`). The usage items sent for the quiet count what is
  * sure instead (`MessageTally.known`), so none is above the count the answer ends with.
  */
-export function readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number, keep: KeepOptions = {}): AsyncGenerator<ModelItem, SegmentFinal> {
-  const alive = createKeepAlive(keep)
-  return keepingAlive(readItems(session, signal, outputCap, alive), alive)
+export function readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number, options: SegmentOptions = {}): AsyncGenerator<ModelItem, SegmentFinal> {
+  const alive = createKeepAlive(options)
+  return keepingAlive(readItems(session, signal, outputCap, alive, options.onRetry), alive)
 }
 
-async function * readItems (session: SegmentSession, signal: AbortSignal, outputCap: number, alive: KeepAlive): AsyncGenerator<ModelItem, SegmentFinal> {
+async function * readItems (session: SegmentSession, signal: AbortSignal, outputCap: number, alive: KeepAlive, onRetry: SegmentOptions['onRetry']): AsyncGenerator<ModelItem, SegmentFinal> {
   const tally = new MessageTally()
   const streamed = new Set<string>()
   const toolUses = new Set<string>()
@@ -87,6 +94,13 @@ async function * readItems (session: SegmentSession, signal: AbortSignal, output
           }
           session.started = true
         }
+        continue
+      }
+      const retrying = apiRetry(event)
+      if (retrying !== undefined) {
+        onRetry?.(retrying.error)
+        const kept = alive.due(tally.known())
+        if (kept !== undefined) yield kept
         continue
       }
       const begun = startedMessage(event)
