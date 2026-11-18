@@ -12,7 +12,8 @@ import { createModelHealth } from '../model-health.js'
 import type { ModelHealth } from '../model-health.js'
 import { createModelProvider } from '../model-provider.js'
 import type { ModelProviderDeps } from '../model-provider.js'
-import type { ModelFinal, ModelItem, ModelRequest } from '../model-types.js'
+import type { StoredChoice } from '../model-choice.js'
+import type { EffortLevel, ModelFinal, ModelItem, ModelRequest } from '../model-types.js'
 import type { PiCall, PiRunner } from '../pi-bridge.js'
 import type { PiEvent, PiMessage } from '../stream-mapping.js'
 import type { ThinkingStore } from '../thinking-store.js'
@@ -55,17 +56,22 @@ export interface FakeRunner extends PiRunner {
   readonly calls: PiCall[]
   /** Set by the test: what the library does for the next call. */
   script: (call: PiCall) => AsyncIterable<PiEvent>
+  /** Set by the test: the efforts the library's catalogue says each model takes. */
+  readonly levels: Map<string, readonly EffortLevel[]>
 }
 
 export function fakeRunner (events: readonly PiEvent[] = SUCCESS): FakeRunner {
   const calls: PiCall[] = []
+  const levels = new Map<string, readonly EffortLevel[]>()
   const runner: FakeRunner = {
     calls,
+    levels,
     script: () => (async function * () { yield * events })(),
     stream: (call) => { calls.push(call); return runner.script(call) },
     forget: () => {},
     providers: () => [],
-    catalogue: async () => await Promise.resolve(new Map())
+    catalogue: async () => await Promise.resolve(new Map()),
+    effortLevels: async () => await Promise.resolve(levels)
   }
   return runner
 }
@@ -94,14 +100,14 @@ export interface Built {
   readonly runner: FakeRunner
 }
 
-export async function build (over: { connection?: ModelConnection, runner?: FakeRunner, key?: string | null, base?: Fetch, caller?: () => string, thinking?: ThinkingStore, unnamed?: true } = {}): Promise<Built> {
+export async function build (over: { connection?: ModelConnection, runner?: FakeRunner, key?: string | null, base?: Fetch, caller?: () => string, thinking?: ThinkingStore, unnamed?: true, choice?: () => StoredChoice, onEffort?: ModelProviderDeps['onEffort'] } = {}): Promise<Built> {
   const connection = over.connection ?? CONNECTION
   const vault = createCredentialVault({ path: join(mkdtempSync(join(tmpdir(), 'orivon-model-provider-')), 'credentials.json'), storage: createFakeKeyring() })
   if (over.key !== null) await vault.put(connection.id, over.key ?? 'sk-test-key-0123456789')
   const ledger = createCallLedger({ now: () => NOW })
   const health = createModelHealth(() => NOW)
   const runner = over.runner ?? fakeRunner()
-  const deps: ModelProviderDeps = { connection, vault, ledger, health, runner, fetchFor: () => over.base ?? answering(200, '{}'), partiesOf: () => over.unnamed === true ? undefined : ({ caller: over.caller?.() ?? 'https://bisq.eth' }), ...(over.thinking === undefined ? {} : { thinking: over.thinking }), now: () => NOW }
+  const deps: ModelProviderDeps = { connection, vault, ledger, health, runner, fetchFor: () => over.base ?? answering(200, '{}'), partiesOf: () => over.unnamed === true ? undefined : ({ caller: over.caller?.() ?? 'https://bisq.eth' }), ...(over.thinking === undefined ? {} : { thinking: over.thinking }), ...(over.choice === undefined ? {} : { choice: over.choice }), ...(over.onEffort === undefined ? {} : { onEffort: over.onEffort }), now: () => NOW }
   return { provider: createModelProvider(deps), ledger, health, vault, runner }
 }
 

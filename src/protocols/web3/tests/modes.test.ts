@@ -3,6 +3,7 @@ import { encode } from '../abi.js'
 import { fromHex, toHex, utf8 } from '../bytes.js'
 import { Web3Error } from '../errors.js'
 import { readHeaders } from '../headers.js'
+import { LIMITS } from '../limits.js'
 import { decodeBytesAnswer, manualCalldata, readManual } from '../manual.js'
 import { resolveMode } from '../mode.js'
 import { openReader } from '../reader.js'
@@ -105,6 +106,52 @@ describe('manual mode', () => {
     const error = await failure(readManual(openReader(chain, 1), MAIN, '/', null))
     expect(error.code).toBe('reverted')
     expect(error.facts).toMatchObject({ step: 'call', address: MAIN, message: 'nope', offchainLookup: false })
+  })
+})
+
+describe('manual mode: an answer that is not ABI bytes', () => {
+  const call = async (answer: Uint8Array) => {
+    const chain = fakeChain({ contracts: { [MAIN]: withMode('manual', () => answer) } })
+    return await readManual(openReader(chain, 1), MAIN, '/', null)
+  }
+
+  it('is the page as it came, as a Solidity fallback returns it', async () => {
+    const page = await call(utf8('Error: invalid path'))
+    expect(text(page.body)).toBe('Error: invalid path')
+    expect(page.mime).toBe('text/html')
+  })
+
+  it.each([
+    ['a single word that is no offset', fromHex('0x' + word(1))],
+    ['an offset past the answer', fromHex('0x' + word(64) + word(0))],
+    ['a length longer than the answer', fromHex('0x' + word(32) + word(100) + '61'.repeat(4))],
+    ['bytes that are not text', Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)]
+  ] as const)('is the page as it came for %s', async (_label, answer) => {
+    expect((await call(answer)).body).toEqual(answer)
+  })
+
+  it('is still the decoded bytes when the answer is ABI bytes, empty ones included', async () => {
+    expect(text((await call(bytesAnswer('<p>hi'))).body)).toBe('<p>hi')
+    expect((await call(bytesAnswer(''))).body).toEqual(new Uint8Array(0))
+  })
+
+  it('is still an error when the answer is empty', async () => {
+    const error = await failure(call(new Uint8Array(0)))
+    expect(error.code).toBe('bad-answer')
+    expect(error.facts).toMatchObject({ reason: 'empty', step: 'call' })
+  })
+
+  it('is refused past the return limit, whatever it holds, and taken at the limit', async () => {
+    const error = await failure(call(new Uint8Array(LIMITS.returnBytes + 1).fill(0x61)))
+    expect(error.code).toBe('too-large')
+    expect(error.facts).toMatchObject({ what: 'return' })
+    expect((await call(new Uint8Array(LIMITS.returnBytes).fill(0x61))).body).toHaveLength(LIMITS.returnBytes)
+  })
+
+  it('declares the type of its path, as an ABI answer does', async () => {
+    const chain = fakeChain({ contracts: { [MAIN]: withMode('manual', () => utf8('plain words')) } })
+    const page = await readManual(openReader(chain, 1), MAIN, '/note.txt', 'a=1')
+    expect(page).toEqual({ body: utf8('plain words'), mime: 'text/plain' })
   })
 })
 

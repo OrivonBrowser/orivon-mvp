@@ -14,10 +14,12 @@ import { FAILURE_WORDS } from './failure-kinds.js'
 import type { FailureKind } from './failure-kinds.js'
 import { guardedFetch } from './guarded-fetch.js'
 import type { Fetch } from './guarded-fetch.js'
+import { changeChoice, choiceStatusOf, choiceView } from './model-choice.js'
+import type { ChoiceChange, ChoiceOffer, ChoiceStatus, ChoiceView, ChooseResult } from './model-choice.js'
 import type { ConnectionCondition, ConnectionState, ModelHealth } from './model-health.js'
 import { listModels } from './model-lists.js'
 import { createModelProvider, MODEL_CODE } from './model-provider.js'
-import type { Billing, ModelEntry } from './model-types.js'
+import type { Billing, EffortLevel, ModelEntry } from './model-types.js'
 import type { PiRunner } from './pi-bridge.js'
 import { PLAN_ADDRESS, PLAN_KIND, PLAN_MODELS, PLAN_NAME } from './plan-connection.js'
 import type { PlanFlow } from './plan-flow.js'
@@ -104,6 +106,10 @@ export interface ModelStatus {
   readonly siteCalls: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  readonly choice: ChoiceStatus
+  /** For a connection spoken through the Messages route, where an effort may be chosen: the calls that reached the service, by the effort they were asked with (a level, or `none`), and those whose chosen effort was left out because the model that ran does not take it. */
+  readonly efforts?: Readonly<Record<string, number>>
+  readonly effortsDropped?: number
   /** For a connection that signs in: whether the sign-in holds tokens that may still be used. Absent for one that holds a key. */
   readonly signIn?: 'signed-in' | 'signed-out' | 'unknown'
   /** For a connection whose models may be given their own signed thinking back (the Messages route): what a call carried and what is kept. Absent for any other. */
@@ -159,6 +165,13 @@ export interface ModelService {
   refreshDue (): Promise<void>
   /** Removes the connection, its key, its row, its provider and its health and call record. False when it was not there, or when the key or the connection could not be removed from the disk (it is then still listed). */
   remove (id: string): Promise<boolean>
+  /**
+   * What the person may choose for each connection (the models it lists, each with the efforts it takes) and what they chose. Asked of the library's catalogue the
+   * first time, so it is read at the moment of the question and never from a held view.
+   */
+  choices (): Promise<ReadonlyMap<string, ChoiceView>>
+  /** Keeps the person's choice of model and effort for the connection, after checking it against what the connection lists now. A field left out stays; `null` returns it to the default. */
+  choose (id: string, change: ChoiceChange): Promise<ChooseResult>
   /** The condition of the connection that stands behind the registry row `rowId`, or undefined when it works or the row is no connection's. */
   conditionOf (rowId: string): RowCondition | undefined
   /** One entry for each connection, for a bug report. */
@@ -188,15 +201,30 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
   const { store, vault, ledger, health, runner, places } = deps
   const unbind = new Map<string, () => void>()
   const tried = new Map<string, number>()
+  /** What each connection's calls were asked to work at, by level or `none`, and how many chosen efforts were left out. */
+  const efforts = new Map<string, { readonly counts: Record<string, number>, dropped: number }>()
   const thinking = deps.thinking ?? createThinkingStore(deps.now)
 
   function attach (connections: readonly ModelConnection[]): void {
     for (const connection of connections) {
       if (unbind.has(connection.id)) continue
-      places.addProvider(createModelProvider({ connection, models: () => store.get(connection.id)?.models ?? connection.models, vault, ledger, health, runner, ...(deps.plan === undefined ? {} : { plan: deps.plan.sessions }), fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, thinking, now: deps.now }))
+      places.addProvider(createModelProvider({ connection, models: () => store.get(connection.id)?.models ?? connection.models, choice: () => store.get(connection.id) ?? connection, onEffort: (ran, dropped) => countEffort(connection.id, ran, dropped), vault, ledger, health, runner, ...(deps.plan === undefined ? {} : { plan: deps.plan.sessions }), fetchFor: deps.fetchFor, partiesOf: deps.partiesOf, thinking, now: deps.now }))
       unbind.set(connection.id, places.bind(rowIdOf(connection.id), connection.id))
     }
     places.seedRows(connections.map(rowOf))
+  }
+
+  function countEffort (id: string, ran: EffortLevel | undefined, dropped: boolean): void {
+    const held = efforts.get(id) ?? { counts: {}, dropped: 0 }
+    held.counts[ran ?? 'none'] = (held.counts[ran ?? 'none'] ?? 0) + 1
+    if (dropped) held.dropped += 1
+    efforts.set(id, held)
+  }
+
+  /** What the connection's models offer of the choice: its models, each with the efforts the library's catalogue says it takes. The library is asked, so this is read at the moment of the question. */
+  async function offersOf (connection: ModelConnection): Promise<(held: ModelConnection) => readonly ChoiceOffer[]> {
+    const levels = await runner.effortLevels(connection.kind).catch(() => undefined)
+    return (held) => held.models.map(({ id, name }) => ({ id, name, description: '', effortLevels: levels?.get(id) ?? [] }))
   }
 
   function detach (id: string): void {
@@ -210,6 +238,7 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
     ledger.forget(id)
     deps.plan?.sessions.forget(id)
     tried.delete(id)
+    efforts.delete(id)
   }
 
   const planConnections = (): readonly ModelConnection[] => store.list().filter((connection) => connection.kind === PLAN_KIND)
@@ -377,6 +406,33 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
       detach(id)
       return true
     },
+    async choices () {
+      const choices = new Map<string, ChoiceView>()
+      for (const connection of store.list()) {
+        const offered = await offersOf(connection)
+        const held = store.get(connection.id) ?? connection
+        const offers = offered(held)
+        choices.set(connection.id, choiceView(offers, offers[0]?.id ?? '', held))
+      }
+      return choices
+    },
+    async choose (id, change) {
+      const connection = store.get(id)
+      if (connection === undefined) return { ok: false, reason: 'unknown-connection' }
+      const offered = await offersOf(connection)
+      // The connection may have been removed, or its list asked again, while the library was read.
+      const held = store.get(id)
+      if (held === undefined) return { ok: false, reason: 'unknown-connection' }
+      const offers = offered(held)
+      const made = changeChoice(offers, offers[0]?.id ?? '', held, change)
+      if (!made.ok) return made
+      try {
+        store.setChoice(id, made.choice)
+      } catch {
+        return { ok: false, reason: 'not-saved' }
+      }
+      return { ok: true }
+    },
     conditionOf (rowId) {
       const connection = store.list().find((each) => rowIdOf(each.id) === rowId)
       if (connection === undefined) return undefined
@@ -417,6 +473,8 @@ export function createModelService (deps: ModelServiceDeps): ModelService {
           siteCalls: siteOutcomes(mine),
           inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
           outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
+          choice: choiceStatusOf(connection.models, connection),
+          ...(KINDS[connection.kind].api === 'anthropic-messages' ? { efforts: { ...efforts.get(connection.id)?.counts }, effortsDropped: efforts.get(connection.id)?.dropped ?? 0 } : {}),
           ...(connection.kind === PLAN_KIND ? { signIn: deps.plan?.sessions.signInState(connection.id) ?? 'signed-out' } : {}),
           ...(KINDS[connection.kind].api === 'anthropic-messages' ? { thinking: { given, held: thinking.held(connection.id) } } : {})
         }

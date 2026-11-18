@@ -11,17 +11,23 @@
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
 // of its commands, and a program that lists commands is refused and counted; the models an integration is offered are the ones the program itself lists (asked once, with
 // the locked-down flags and no prompt), a call that names none runs with the program's own `default`, and a program that lists none leaves the three aliases it always had;
+// opening the Models page makes the program list its models, and the page can ask again; the model the person chooses for the connection is what a call
+// that names none runs, a call that names one still gets it, and a choice the program no longer lists is not applied and is said not to be listed; the effort
+// the person chooses is the `--effort` the program is started with when the model that runs takes it, and the report says it as a level and a count, never
+// as the id of a model;
 // disconnecting ends every session and removes the row and the provider.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-claude-code-provider.test.ts
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import type { Page } from 'playwright'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import type { LedgerEntry } from '../../src/main/standards/model-providers/call-ledger.js'
 import type { CheckSummary, ClaudeCodeStatus, ClaudeCodeView, ConnectResult } from '../../src/main/standards/claude-code/claude-code-service.js'
 import { detectionArguments } from '../../src/main/standards/claude-code/launch-args.js'
 import type { ClaudeModelList } from '../../src/main/standards/claude-code/model-list.js'
+import type { ModelRowView } from '../../src/main/standards/models-view.js'
 import { CLAUDE_CODE_ID, CLAUDE_API_ORIGIN, CLAUDE_MODELS, DETECT_TIMEOUT_MS } from '../../src/main/standards/claude-code/limits.js'
 import { assertNoElectronSurvivors } from '../support/launch-electron.mjs'
 import { QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
@@ -33,6 +39,7 @@ import { hook as modelsHook } from './model-provider-support.js'
 import { ASK_CODE, launchModels, modelWhen } from './model-support.js'
 import type { ModelRun } from './model-support.js'
 import { seam } from './install-seam-support.js'
+import { listedModels, modelsRequest, openModels, rowListed } from './models-page-support.js'
 import { callCode } from './use-support.js'
 
 const ROW_ID = `builtin:${CLAUDE_CODE_ID}`
@@ -386,6 +393,140 @@ it('[app:claude-code-lists-its-three-aliases-when-the-program-lists-none] a prog
   } finally {
     fixture.configure(MAX_PLAN)
   }
+}, QA_TEST_TIMEOUT_MS)
+
+/** The `--effort` the program was last started with. */
+const lastEffort = (): string | undefined => { const args = fixture.starts().at(-1)?.args ?? []; return args.includes('--effort') ? args[args.indexOf('--effort') + 1] : undefined }
+const choose = async (page: Page, body: Record<string, unknown>): Promise<unknown> => await modelsRequest(page, { type: 'choose', connectionId: CLAUDE_CODE_ID, ...body })
+/** The row of the connection once the page is told what `ok` wants of it: what the program lists reaches it after the program answered. */
+async function rowWhen (page: Page, ok: (row: ModelRowView) => boolean): Promise<ModelRowView> {
+  let row: ModelRowView | undefined
+  const found = await waitFor(async () => { row = await rowListed(page, CLAUDE_CODE_ID); return ok(row) }, 20_000)
+  expect(found, `the row read: ${JSON.stringify(row?.choice)} with ${String(row?.models.length)} models`).toBe(true)
+  return row as ModelRowView
+}
+const withoutModel = (id: string): unknown[] => (RECORDED_MODELS as Array<{ value: string }>).filter((model) => model.value !== id)
+const connectionFile = (): Record<string, unknown> => JSON.parse(readFileSync(join(profileOf(run.app), 'claude-code-connection.json'), 'utf8')) as Record<string, unknown>
+
+it('[app:claude-code-models-page-asks-the-program-for-its-models] opening the Models page makes a connected Claude Code list the models it offers, once, and the row carries each with what the program says of it and the efforts it takes; the page can ask again, and a connection that is not there is told so', async () => {
+  await claudeHook<void>(run.app, 'disconnect')
+  fixture.forget()
+  fixture.configure(MAX_PLAN, { models: RECORDED_MODELS })
+  expect(await claudeHook<ConnectResult>(run.app, 'connect')).toMatchObject({ ok: true })
+  await placeFirst()
+  expect(fixture.asks(), 'connecting asks the program nothing').toHaveLength(0)
+
+  const page = await openModels(run)
+  const row = await rowWhen(page, (each) => each.models.length === 14)
+  expect(fixture.asks(), 'opening the page asked it once').toHaveLength(1)
+  expect(row.models.map((model) => model.id)).toEqual(['default', 'opus', 'claude-fable-5-2', 'sonnet', 'haiku', 'fable', 'claude-haiku-4-5-20251001', 'claude-sonnet-5', 'claude-opus-5', 'claude-fable-5', 'claude-opus-4-8', 'claude-opus-4-7', 'claude-opus-4-6', 'claude-sonnet-4-6'])
+  expect(row.models[0]).toMatchObject({ id: 'default', name: 'Default (recommended)', description: expect.stringMatching(/Best for everyday/), effortLevels: ['low', 'medium', 'high', 'xhigh', 'max'] })
+  expect(row.models.find((model) => model.id === 'claude-haiku-4-5-20251001')?.effortLevels, 'a model that takes no effort offers none').toEqual([])
+  expect(row.models.find((model) => model.id === 'claude-opus-4-6')?.effortLevels, 'one that takes no xhigh does not list it').toEqual(['low', 'medium', 'high', 'max'])
+  expect(row).toMatchObject({ program: { modelsFrom: 'detected' }, choice: { model: null, effort: null, defaultModel: 'default', modelListed: true, effortListed: true } })
+  expect(JSON.stringify(row), 'what the program resolved the default to stays out of the page').not.toMatch(/resolvedModel|claude-opus-5-5/)
+
+  await listedModels(page)
+  expect(fixture.asks(), 'reading the list again asks nothing').toHaveLength(1)
+  expect(await modelsRequest(page, { type: 'detectAgain' })).toEqual({ ok: true })
+  expect(fixture.asks(), 'asking again asks the program again').toHaveLength(2)
+  expect(await gone(fixture.asks()[1]?.pid ?? 0), 'and ends it once it has answered').toBe(true)
+  expect(fixture.starts(), 'no conversation was started to ask').toEqual([])
+  await page.close()
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-model-chosen-is-what-a-call-that-names-none-runs] the model the person chooses for their Claude Code is the one a call that names none starts it with, a call that names a model still gets that one, a model the program does not list is refused, a choice the program stops listing is not applied and the page and the report say so, and clearing it returns to the default', async () => {
+  const page = await openModels(run)
+  await rowWhen(page, (row) => row.models.length === 14)
+  expect(await choose(page, { model: 'gpt-9' })).toMatchObject({ ok: false, reason: 'unknown-model', words: expect.stringMatching(/not on the connection/) })
+  expect(await choose(page, {}), 'nothing to change is no request').toMatchObject({ ok: false, reason: 'invalid-request' })
+  expect(await choose(page, { model: 7 }), 'a model is text').toMatchObject({ ok: false, reason: 'invalid-request' })
+  expect(await choose(page, { connectionId: 'gone', model: 'sonnet' } as Record<string, unknown>)).toMatchObject({ ok: false })
+  expect((await rowListed(page, CLAUDE_CODE_ID)).choice, 'a refusal changes nothing').toMatchObject({ model: null })
+
+  expect(await choose(page, { model: 'claude-opus-4-7' })).toEqual({ ok: true })
+  expect((await rowListed(page, CLAUDE_CODE_ID)).choice).toMatchObject({ model: 'claude-opus-4-7', effort: null, modelListed: true })
+  expect(connectionFile(), 'the choice is kept with the connection and nothing else is added').toMatchObject({ version: 1, model: 'claude-opus-4-7' })
+  expect(Object.keys(connectionFile()).sort()).toEqual(['connectedAt', 'model', 'version'])
+
+  fixture.forget()
+  await run.reset()
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect(lastModel(), 'a call that names none runs the chosen model').toBe('claude-opus-4-7')
+  expect((await calls()).at(-1)).toMatchObject({ provider: CLAUDE_CODE_ID, model: 'claude-opus-4-7', outcome: 'end' })
+  expect((await run.chat(asker, 'script:plain', { model: 'sonnet' })).error).toBeNull()
+  expect(lastModel(), 'a call that names a model keeps it').toBe('sonnet')
+  expect((await status())?.choice).toEqual({ model: 'listed', effort: 'model-default' })
+
+  fixture.configure(MAX_PLAN, { models: withoutModel('claude-opus-4-7') })
+  expect(await modelsRequest(page, { type: 'detectAgain' })).toEqual({ ok: true })
+  const stale = await rowWhen(page, (row) => row.models.length === 13)
+  expect(stale.choice, 'the page is told the choice is not on the list now, and which model runs instead').toMatchObject({ model: 'claude-opus-4-7', modelListed: false, defaultModel: 'default' })
+  expect((await run.chat(asker, 'script:plain')).error, 'a choice the program no longer lists is no error').toBeNull()
+  expect(lastModel(), 'the call runs as if none were chosen').toBe('default')
+  expect((await status())?.choice, 'the report says it is not listed, and not which model').toEqual({ model: 'not-listed', effort: 'model-default' })
+  expect(JSON.stringify(await status())).not.toMatch(/claude-opus-4-7/)
+
+  fixture.configure(MAX_PLAN, { models: RECORDED_MODELS })
+  expect(await modelsRequest(page, { type: 'detectAgain' })).toEqual({ ok: true })
+  await rowWhen(page, (row) => row.models.length === 14 && row.choice.modelListed)
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect(lastModel(), 'listed again, the choice applies again').toBe('claude-opus-4-7')
+
+  expect(await choose(page, { model: null })).toEqual({ ok: true })
+  expect((await rowListed(page, CLAUDE_CODE_ID)).choice).toMatchObject({ model: null, modelListed: true })
+  expect(Object.keys(connectionFile()).sort(), 'the file holds none').toEqual(['connectedAt', 'version'])
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect(lastModel()).toBe('default')
+  expect((await status())?.choice).toEqual({ model: 'none', effort: 'model-default' })
+  await page.close()
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-effort-chosen-reaches-the-program] the effort the person chooses for their Claude Code is the --effort the program is started with when the model that runs takes it, one the model does not take is refused when named and left out when the model changes, and the report says the level and counts the calls by it without naming a model', async () => {
+  const page = await openModels(run)
+  await rowWhen(page, (row) => row.models.length === 14)
+  const before = (await status())?.program
+  expect(await choose(page, { effort: 'turbo' }), 'an effort is a level').toMatchObject({ ok: false, reason: 'invalid-request' })
+  expect(await choose(page, { model: 'claude-haiku-4-5-20251001', effort: 'high' }), 'a model that takes none').toMatchObject({ ok: false, reason: 'no-effort', words: expect.stringMatching(/takes no such effort/) })
+  expect(await choose(page, { model: 'claude-opus-4-6', effort: 'xhigh' }), 'a level the model does not list').toMatchObject({ ok: false, reason: 'no-effort' })
+  expect(await choose(page, { effort: 'xhigh' }), 'the default model takes it').toEqual({ ok: true })
+  expect((await rowListed(page, CLAUDE_CODE_ID)).choice).toMatchObject({ model: null, effort: 'xhigh', effortListed: true })
+  expect(connectionFile()).toMatchObject({ effort: 'xhigh' })
+
+  fixture.forget()
+  await run.reset()
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect(lastModel()).toBe('default')
+  expect(lastEffort(), 'the chosen effort is the one the program is started with').toBe('xhigh')
+  expect((await run.chat(asker, 'script:plain', { model: 'claude-opus-4-7' })).error).toBeNull()
+  expect(lastEffort(), 'a model the call names that takes it').toBe('xhigh')
+  expect((await run.chat(asker, 'script:plain', { model: 'claude-opus-4-6' })).error).toBeNull()
+  expect(lastModel()).toBe('claude-opus-4-6')
+  expect(lastEffort(), 'a model the call names that takes no xhigh runs with its own').toBeUndefined()
+  expect(await status()).toMatchObject({ choice: { model: 'none', effort: 'xhigh' }, program: { efforts: { xhigh: 2, none: (before?.efforts?.['none'] ?? 0) + 1 }, effortsDropped: (before?.effortsDropped ?? 0) + 1 } })
+
+  expect(await choose(page, { model: 'claude-opus-4-6' })).toEqual({ ok: true })
+  expect((await rowListed(page, CLAUDE_CODE_ID)).choice, 'a model that takes none of it leaves the effort out, which is no error').toMatchObject({ model: 'claude-opus-4-6', effort: null })
+  expect(await choose(page, { effort: 'max' })).toEqual({ ok: true })
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect([lastModel(), lastEffort()], 'a call that names none runs the chosen model at the chosen effort').toEqual(['claude-opus-4-6', 'max'])
+  expect(JSON.stringify(await status()), 'the report holds a level and counts, never the model chosen').not.toMatch(/claude-opus-4-6/)
+
+  expect(await choose(page, { model: null, effort: null })).toEqual({ ok: true })
+  expect((await rowListed(page, CLAUDE_CODE_ID)).choice).toMatchObject({ model: null, effort: null })
+  expect(Object.keys(connectionFile()).sort()).toEqual(['connectedAt', 'version'])
+  expect((await run.chat(asker, 'script:plain')).error).toBeNull()
+  expect([lastModel(), lastEffort()], 'cleared, the program decides').toEqual(['default', undefined])
+  expect((await status())?.choice).toEqual({ model: 'none', effort: 'model-default' })
+  expect(await modelsRequest(page, { type: 'choose', connectionId: CLAUDE_CODE_ID, model: 'sonnet' })).toEqual({ ok: true })
+  await claudeHook<void>(run.app, 'disconnect')
+  expect(await modelsRequest(page, { type: 'choose', connectionId: CLAUDE_CODE_ID, effort: 'low' }), 'a connection that is gone cannot be chosen for').toMatchObject({ ok: false, reason: 'unknown-connection' })
+  expect(await modelsRequest(page, { type: 'detectAgain' })).toMatchObject({ ok: false, reason: 'unknown-connection' })
+  fixture.configure(MAX_PLAN, { models: RECORDED_MODELS })
+  expect(await claudeHook<ConnectResult>(run.app, 'connect')).toMatchObject({ ok: true })
+  await placeFirst()
+  expect(connectionFile(), 'a connection made again holds no choice of the one before').not.toHaveProperty('model')
+  await page.close()
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-disconnect-takes-everything-away] disconnecting ends every session, removes the row, the provider, the record and the kept flag, and the next call is answered by the next provider', async () => {

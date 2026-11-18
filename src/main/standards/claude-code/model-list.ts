@@ -66,6 +66,12 @@ export function chosenFrom (list: ClaudeModelList, requested: string | undefined
   return list.models.find((model) => model.entry.id === id)
 }
 
+/** The model a request runs with: the one it names; when it names none, the one the person chose while the list still holds it, else the list's default. Undefined when it names a model the list does not hold. */
+export function runsFrom (list: ClaudeModelList, requested: string | undefined, preferred: string | undefined): ClaudeModel | undefined {
+  if (requested !== undefined) return chosenFrom(list, requested)
+  return chosenFrom(list, preferred !== undefined && list.models.some((model) => model.entry.id === preferred) ? preferred : undefined)
+}
+
 /** `wanted` when `model` lists it, else undefined: an effort a model does not take is never passed to the program. */
 export function effortFor (model: ClaudeModel, wanted: string | undefined): EffortLevel | undefined {
   return model.effortLevels.find((level) => level === wanted)

@@ -35,6 +35,7 @@ let failures: FailureKind[] = []
 /** The models the program lists now, the effort the person chose, and what each call told of the effort it ran with. */
 let list: ClaudeModelList
 let chosenEffort: string | undefined
+let chosenModel: string | undefined
 let efforts: Array<[EffortLevel | undefined, boolean]> = []
 const detected = (): ClaudeModelList => listFrom({ ok: true, models: parseModels(RECORDED_MODELS) }, undefined)
 
@@ -44,12 +45,12 @@ function build (over: { program?: () => Promise<never>, healthNow?: () => number
   programAsked = 0
   failures = []
   manager = createSessionManager({ program: over.program ?? (async () => { programAsked += 1; return run.program }), env: () => ({ HOME: '/home/person', PATH: '/usr/bin' }), workDir: run.workDir, now: Date.now, ...(over.startRefused === undefined ? {} : { onStartRefused: over.startRefused }) })
-  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now, models: async () => list, heldModels: () => list, effort: () => chosenEffort, onEffort: (ran, dropped) => { efforts.push([ran, dropped]) }, onFailure: (kind) => { failures.push(kind) } })
+  provider = createClaudeProvider({ manager, ledger, health, partiesOf: () => ({ caller }), now: Date.now, models: async () => list, heldModels: () => list, model: () => chosenModel, effort: () => chosenEffort, onEffort: (ran, dropped) => { efforts.push([ran, dropped]) }, onFailure: (kind) => { failures.push(kind) } })
 }
 
 const respond = async (req: ReturnType<typeof request>, ctx = context()): Promise<ReturnType<typeof read>> => await read(await provider.call('LLM_0_1', 'respond', [req], ctx))
 
-beforeEach(() => { run = fixtureRun(); caller = 'site:https://one.eth'; list = fallbackList('not-asked'); chosenEffort = undefined; efforts = []; build() })
+beforeEach(() => { run = fixtureRun(); caller = 'site:https://one.eth'; list = fallbackList('not-asked'); chosenEffort = undefined; chosenModel = undefined; efforts = []; build() })
 afterEach(async () => {
   await manager.endAll()
   run.remove()
@@ -183,6 +184,44 @@ describe('the model a request that names none runs with', () => {
     expect((await respond(request([user('hi')], { model: 'claude-opus-4-8' }))).error).toMatchObject({ platformCode: 'model-unavailable' })
     list = detected()
     expect((await respond(request([user('script:plain')], { model: 'claude-opus-4-8' }))).error).toBeUndefined()
+  })
+})
+
+describe('the model a call runs with', () => {
+  const modelOf = (): string | undefined => { const args = run.starts().at(-1)?.args ?? []; return args[args.indexOf('--model') + 1] }
+
+  it('is the one the person chose when the request names none, and the one the request names when it does', async () => {
+    list = detected()
+    chosenModel = 'claude-opus-4-7'
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(modelOf()).toBe('claude-opus-4-7')
+    expect(ledger.entries().at(-1)?.model, 'the record names the model that ran').toBe('claude-opus-4-7')
+    await respond(request([user('script:plain')], { model: 'opus' }))
+    expect(modelOf(), 'a request that names a model still gets it').toBe('opus')
+  })
+
+  it('is the program\'s default when none is chosen or the one chosen is not on the list now, and that is no error', async () => {
+    list = detected()
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(modelOf()).toBe('default')
+    chosenModel = 'claude-withdrawn-1'
+    expect((await respond(unnamed([user('script:plain')]))).error).toBeUndefined()
+    expect(modelOf()).toBe('default')
+    expect(ledger.entries().at(-1)?.model).toBe('default')
+  })
+
+  it('is read again for each call, and the effort is judged on the model that runs', async () => {
+    list = detected()
+    chosenEffort = 'xhigh'
+    chosenModel = 'claude-opus-4-6'
+    await respond(unnamed([user('script:plain')]))
+    expect(modelOf()).toBe('claude-opus-4-6')
+    expect(run.starts().at(-1)?.args, 'a 4.6 model takes no xhigh').not.toContain('--effort')
+    chosenModel = 'claude-opus-4-8'
+    await respond(unnamed([user('script:plain')]))
+    expect(modelOf()).toBe('claude-opus-4-8')
+    expect(run.starts().at(-1)?.args).toContain('--effort')
+    expect(efforts).toEqual([[undefined, true], ['xhigh', false]])
   })
 })
 
