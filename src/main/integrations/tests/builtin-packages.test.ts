@@ -8,7 +8,7 @@ import { builtinEnv } from '../seed-builtins.js'
 
 // Every shape of the build's rows: the link schemes the registry holds a row for besides the routed ones, and the namespaces it holds a resolver for.
 const rows = [
-  ...describeBuiltins({ ...builtinEnv(), linkSchemes: () => ['mailto', 'sms', 'bitcoin', 'magnet'], nameKeys: () => ['.eth', 'onion', 'og'] }),
+  ...describeBuiltins({ ...builtinEnv(), linkSchemes: () => ['mailto', 'sms', 'bitcoin', 'magnet'], nameKeys: () => ['.eth', 'tunnelled', 'og'] }),
   ...describeBuiltins(builtinEnv())
 ]
 const ids = new Set(rows.map((row) => row.id))
