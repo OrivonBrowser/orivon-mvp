@@ -170,7 +170,10 @@ describe.skipIf(!RECORD)('the recording of Gnosis Chain\'s answers', () => {
       const split = await answerEthRpc({ kind: 'eth-rpc', network: 'gnosis', method: 'eth_getLogs', params: [splitFilter] } as never, source)
       if (!split.ok) throw new Error(`the wide log query was refused: ${split.failure} ${split.reason}`)
       expect(split.answeredBy.pieces, 'the wide log query was not checked in two pieces').toBe(2)
-      const splitPieces = Object.keys(execution).filter((key) => key.startsWith('eth_getLogs') && !keysBefore.has(key))
+      // The host asks the servers for the whole range once before it asks the client for any piece, so the recording holds that answer under the request's own key, which is not a piece.
+      const wholeRange = `eth_getLogs ${JSON.stringify([splitFilter])}`
+      expect(Object.keys(execution), 'the servers were asked for the whole range').toContain(wholeRange)
+      const splitPieces = Object.keys(execution).filter((key) => key.startsWith('eth_getLogs') && !keysBefore.has(key) && key !== wholeRange)
       expect(splitPieces, 'the client asked the server for each piece once').toHaveLength(2)
       const expected: Record<string, unknown> = {
         chainId: await ask('eth_chainId', []),
