@@ -10,7 +10,7 @@ import { EgressRefused, allowlisted } from './egress.js'
 import type { WebFetch } from './egress.js'
 import { CALL_DEADLINE_MS, MAX_CALL_LOOKUPS, OFFCHAIN_LOOKUP, callFollowingLookups, revertData } from './lookup-following.js'
 import { ASK_SMALLER_RANGE, HEX_BLOCK_NUMBER, LIGHT_CLIENT_CANNOT_ANSWER, LOG_RANGE_TOO_WIDE, MAX_LOG_BLOCKS, ethRpcRefusal, isProvenMethod } from './eth-rpc-params.js'
-import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, WHOLE_RETRY_MS, namedBlocks, readLogs, rangeTooLarge } from './log-reads.js'
+import { AnswerTooLarge, FIRST_PIECE_BLOCKS, REPLY_MARGIN_MS, TOO_SLOW, WHOLE_RETRY_MS, namedBlocks, readLogs, rangeTooLarge } from './log-reads.js'
 import type { LogReadDeps } from './log-reads.js'
 import { ETH_NETWORKS, MAX_ETH_RESULT_DEPTH, MAX_ETH_RESULT_NODES, clipMessage } from './protocol.js'
 import { displayEndpoint } from './light-client/endpoint-mask.js'
@@ -196,21 +196,26 @@ const monotonicNow = (): number => performance.now()
 const askedAgainAt = new WeakMap<EthSource, number>()
 
 /**
- * What asks the execution servers once for a whole range, for `readLogs`, or nothing while the last such request of this source failed: a server that caps ranges would fail it for each range a
- * page asks. The request ends when the call is cancelled or after `waitMs`, and it is the light client that sends it, through its own failover.
+ * What asks the execution servers once for a whole range, for `readLogs`, or nothing while the last such request of this source was one they cannot answer: a server that caps ranges
+ * would fail it for each range a page asks. The request is the light client's, through its own failover, and is waited on until `waitMs` or the call is cancelled. A wait that
+ * ran out is `TOO_SLOW`: it says nothing of what the servers can answer, so it is not remembered and the pieces, six requests to the same paced server, are not asked in its place.
  */
 function wholeRange (source: EthSource, cancelled: AbortSignal | undefined, now: () => number): LogReadDeps['whole'] {
   if ((askedAgainAt.get(source) ?? Number.NEGATIVE_INFINITY) > now()) return undefined
   return async (filter, from, to, waitMs) => {
+    const timeout = AbortSignal.timeout(waitMs)
     let why: string
     try {
-      const timeout = AbortSignal.timeout(waitMs)
       const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
       const blocks = namedBlocks(await source.provider.request({ method: ASK_LOGS_METHOD, params: [filter], signal }), from, to)
       if (blocks !== undefined) return blocks
       why = 'the list is not one of logs of the range'
     } catch (error) {
       if (cancelled?.aborted === true) return undefined
+      if (timeout.aborted) {
+        console.error('[verifier] no list of logs for a whole range came from the execution servers before the call\'s time ended')
+        return TOO_SLOW
+      }
       why = error instanceof Error ? error.message : String(error)
     }
     askedAgainAt.set(source, now() + WHOLE_RETRY_MS)

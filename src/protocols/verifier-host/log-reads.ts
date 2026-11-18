@@ -17,10 +17,11 @@ export const PIECE_TARGET_MS = 4_000
 export const PIECE_OVERHEAD_MS = 500
 /** What is left of a call's time for its reply to reach the caller. */
 export const REPLY_MARGIN_MS = 3_000
-/** The longest the one request for a whole range is waited on, and never more than half of what the call has left: past it the pieces are asked as before. */
-export const WHOLE_READ_MS = 10_000
 /** How long a source whose request for a whole range failed is not asked for one again, so that a server that caps ranges costs one failure and not one for each range a page asks. */
 export const WHOLE_RETRY_MS = 60_000
+
+/** What `LogReadDeps.whole` gives when the call's time ended while the servers were waited on. */
+export const TOO_SLOW = 'too slow'
 
 /** What `convert` throws when the answer has grown past what a page may be given. */
 export class AnswerTooLarge extends Error {}
@@ -62,10 +63,12 @@ export interface LogReadDeps {
   readonly now: () => number
   readonly cancelled?: AbortSignal
   /**
-   * Asks the execution servers once for the logs of the whole range, without the client, and gives the blocks they say hold one (`namedBlocks`), or `undefined` when they gave no
-   * answer worth using; it never throws for that. `waitMs` is a whole number of milliseconds, as a timeout is. The servers are believed in one thing only, that a block holds no log, which a piece the client relays says no better.
+   * Asks the execution servers once for the logs of the whole range, without the client, and gives the blocks they say hold one (`namedBlocks`); `undefined` when they cannot answer
+   * the range (a refusal that is the same each time), which is read in pieces, or `TOO_SLOW` when they were still waited on as `waitMs` ended: a wait is no reason to ask a paced
+   * server for six requests in place of one. It never throws for either. `waitMs` is a whole number of milliseconds, as a timeout is. The servers are believed in one thing only, that a
+   * block holds no log, which a piece the client relays says no better.
    */
-  readonly whole?: (filter: Record<string, unknown>, from: number, to: number, waitMs: number) => Promise<readonly number[] | undefined>
+  readonly whole?: (filter: Record<string, unknown>, from: number, to: number, waitMs: number) => Promise<readonly number[] | typeof TOO_SLOW | undefined>
 }
 
 export type LogRead =
@@ -99,8 +102,10 @@ export function namedBlocks (answer: unknown, from: number, to: number): readonl
 export async function readLogs (filter: Record<string, unknown>, from: number, to: number, startedAt: number, budgetMs: number, deps: LogReadDeps): Promise<LogRead> {
   const total = to - from + 1
   if (total > FIRST_PIECE_BLOCKS) await deps.ready()
-  const waitMs = Math.floor(Math.min(WHOLE_READ_MS, (budgetMs - (deps.now() - startedAt)) / 2))
-  const named = deps.whole === undefined || total <= FIRST_PIECE_BLOCKS || waitMs <= 0 ? undefined : await deps.whole({ ...filter, fromBlock: quantity(from), toBlock: quantity(to) }, from, to, waitMs)
+  const waitMs = Math.floor(budgetMs - (deps.now() - startedAt))
+  const asked = deps.whole === undefined || total <= FIRST_PIECE_BLOCKS || waitMs <= 0 ? undefined : await deps.whole({ ...filter, fromBlock: quantity(from), toBlock: quantity(to) }, from, to, waitMs)
+  if (asked === TOO_SLOW) return { ok: false, reason: rangeTooSlow() }
+  const named = asked
   if (named?.length === 0) return { ok: true, logs: [], pieces: 1 }
   const logs: unknown[] = []
   let next = from

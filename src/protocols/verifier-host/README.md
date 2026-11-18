@@ -317,7 +317,7 @@ query asks for all of them at once: past about 256 blocks a server's quota of 12
 
 [`readLogs`](log-reads.ts) therefore asks the client for a range of more than `FIRST_PIECE_BLOCKS` in pieces, one after another, each piece the filter with its own `fromBlock` and `toBlock`, so every
 log in the answer is one the client checked against its block. Before the first, the servers are asked once for the whole range (`light-client/DESIGN.md`): no log named is `[]`, and otherwise only the pieces
-that hold a named block are asked of the client; a request that fails leaves the pieces as they were. After each piece `planPiece` reads the pace (the piece's time over its blocks, less `PIECE_OVERHEAD_MS`) and stops, with the range
+that hold a named block are asked of the client; a request they cannot answer leaves the pieces as before, and a wait that runs out refuses the query. After each piece `planPiece` reads the pace (the piece's time over its blocks, less `PIECE_OVERHEAD_MS`) and stops, with the range
 refused, when the time spent plus the blocks left to check at that pace would pass the call's deadline less `REPLY_MARGIN_MS`; otherwise the next piece is the blocks that fit `PIECE_TARGET_MS`, at least
 `MIN_PIECE_BLOCKS`, at most `PIECE_GROWTH` times the last and at most `MAX_PIECE_BLOCKS`. The client is waited for before the first request is timed, so its start is not read as a pace. A range of
 sixteen blocks or fewer, a query by block hash, and a read answered by a test endpoint are one request. Nothing is answered in part: a piece the client refuses refuses the query. The reply says in `answeredBy.pieces` how many there were when it is more than one, and main counts how each log read ended, by chain and without an address, a topic or a range, under `browser.logReads` in a bug report.
@@ -345,9 +345,8 @@ What it costs and what it does, on one connection to the default servers, Linux 
 | 128 blocks of USDT `Transfer` (Ethereum) | error after 34 s | refused in words in 5.6 s |
 
 The price of the pieces is on a wide range with few logs: each waits for the slowest request of its own, so on Gnosis Chain it takes 0.7 to 2.1 s longer, and on Ethereum the difference is inside the servers' own variation.
-The table is of pieces alone, which the single request spares in a stretch no log is named in. A range that is quiet at first and dense after is the limit: its next piece can be as wide as the last four times over, up to 256 blocks,
-and 256 dense blocks take about 97 s on Ethereum, so the call ends at its deadline there. A log left out of an answer is seen by no one, here or in the client, so a server's empty list is believed as a
-piece the client relays is: logs are proven present, never complete.
+The table is of pieces alone; the single request spares a stretch no log is named in. A range that is quiet at first and dense after is the limit: its next piece can be as wide as the last four times over, up to 256 blocks,
+and 256 dense blocks take about 97 s on Ethereum, so the call ends at its deadline there. A log left out of an answer is seen by no one, here or in the client: logs are proven present, never complete.
 
 **A line reaches the step of the call that asked, by the kind and the id of the call.** `call-progress` names `kind` (`code` or
 `gather`) because the Ethereum-node asker and the gather asker count their calls apart, so an id alone is two calls. Each asker keeps the

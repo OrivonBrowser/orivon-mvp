@@ -3,7 +3,7 @@ import type { Hex } from 'viem'
 import { answerEthRpc } from '../eth-rpc.js'
 import type { EthSource } from '../eth-rpc.js'
 import { ASK_LOGS_METHOD } from '../light-client/server-ask.js'
-import { FIRST_PIECE_BLOCKS, PIECE_OVERHEAD_MS, WHOLE_READ_MS, WHOLE_RETRY_MS, namedBlocks, planPiece, readLogs } from '../log-reads.js'
+import { FIRST_PIECE_BLOCKS, PIECE_OVERHEAD_MS, REPLY_MARGIN_MS, WHOLE_RETRY_MS, namedBlocks, planPiece, readLogs } from '../log-reads.js'
 import { ResolutionError } from '../../resolution/records.js'
 import type { EthRpcReply, HostRequest } from '../protocol.js'
 
@@ -253,6 +253,46 @@ describe('a log query over a wide range, asked of the servers once first', () =>
     controller.abort()
     expect(given!.aborted).toBe(true)
   })
+
+  /** A single request that answers nothing until the signal it was given ends, as a server held back by a rate limit does. */
+  const stuck = async (_filter: Record<string, unknown>, signal: AbortSignal | undefined): Promise<unknown> => await new Promise((_resolve, reject) => { signal?.addEventListener('abort', () => { reject(signal.reason) }, { once: true }) })
+
+  it('refuses the query as too slow, and does not read it in pieces, when the single request is still waited on as the call\'s time ends', async () => {
+    const world = chain({ named: [FROM + 300], whole: stuck })
+    const reply = failure(await answerEthRpc(logs(hex(FROM), hex(FROM + 1023), { deadlineMs: REPLY_MARGIN_MS + 60 }), world.source, undefined, world.now))
+    expect(reply.failure).toBe('refused')
+    expect(reply.reason).toMatch(/cannot be checked in time/)
+    expect(world.asks).toHaveLength(1)
+    expect(world.pieces, 'a wait that ran out was made worse by asking the same paced server for six pieces').toEqual([])
+  })
+
+  it('does not remember a wait that ran out: the next range is asked of the servers whole', async () => {
+    const world = chain({ named: [], whole: stuck })
+    const wide = logs(hex(FROM), hex(FROM + 1023), { deadlineMs: REPLY_MARGIN_MS + 60 })
+    await answerEthRpc(wide, world.source, undefined, world.now)
+    await answerEthRpc(wide, world.source, undefined, world.now)
+    expect(world.asks).toHaveLength(2)
+    expect(said.mock.calls.filter((call: unknown[]) => String(call[0]).includes('asked of the light client alone'))).toEqual([])
+  })
+
+  it('waits for the single request for as long as the call has time, and answers what it names', async () => {
+    const world = chain({ named: [], whole: async () => await new Promise((resolve) => setTimeout(() => { resolve([]) }, 150)) })
+    const reply = ok(await answerEthRpc(logs(hex(FROM), hex(FROM + 1023), { deadlineMs: REPLY_MARGIN_MS + 5_000 }), world.source, undefined, world.now))
+    expect(reply.result).toEqual([])
+    expect(world.pieces).toEqual([])
+  })
+
+  it.each([
+    ['a status', 'the execution servers gave no list of logs: answered 403'],
+    ['a JSON-RPC error', 'the execution servers gave no list of logs: a JSON-RPC error']
+  ])('reads in pieces, and remembers it, when the servers answer %s: they cannot answer the range', async (_name, message) => {
+    const world = chain({ named: [FROM + 300], whole: async () => { throw new Error(message) } })
+    const reply = ok(await answerEthRpc(WIDE, world.source, undefined, world.now))
+    expect((reply.result as unknown[])).toHaveLength(1)
+    expect(world.pieces.length).toBeGreaterThan(1)
+    await answerEthRpc(WIDE, world.source, undefined, world.now)
+    expect(world.asks).toHaveLength(1)
+  })
 })
 
 describe('planPiece, given the blocks that will be checked', () => {
@@ -282,21 +322,29 @@ describe('namedBlocks', () => {
 })
 
 describe('readLogs, given the blocks the servers named', () => {
-  const deps = (whole: (waitMs: number) => Promise<readonly number[] | undefined>, request: (filter: Record<string, unknown>) => Promise<unknown> = async () => []) => ({
+  const deps = (whole: (waitMs: number) => Promise<readonly number[] | 'too slow' | undefined>, request: (filter: Record<string, unknown>) => Promise<unknown> = async () => []) => ({
     request, ready: async () => {}, convert: (one: unknown) => one, now: () => 0, whole: async (_filter: Record<string, unknown>, _from: number, _to: number, waitMs: number) => await whole(waitMs)
   })
 
-  it('waits for the servers no longer than the single request is allowed, and half of what the call has left at the most', async () => {
+  it('waits for the servers for all the time the call has left, whatever that is', async () => {
     const waits: number[] = []
-    await readLogs({}, 0, 1023, 0, 27_000, deps(async (waitMs) => { waits.push(waitMs); return [] }))
+    await readLogs({}, 0, 1023, 0, 57_000, deps(async (waitMs) => { waits.push(waitMs); return [] }))
     await readLogs({}, 0, 1023, 0, 6_000, deps(async (waitMs) => { waits.push(waitMs); return [] }))
-    expect(waits).toEqual([WHOLE_READ_MS, 3_000])
+    expect(waits).toEqual([57_000, 6_000])
   })
 
   it('waits a whole number of milliseconds, as a timeout is', async () => {
     const waits: number[] = []
     await readLogs({}, 0, 1023, 0.25, 9_000, { ...deps(async (waitMs) => { waits.push(waitMs); return [] }), now: () => 1_000.4285 })
-    expect(waits).toEqual([3_999])
+    expect(waits).toEqual([7_999])
+  })
+
+  it('refuses the range as too slow, asking the client nothing, when the servers were waited on until the time ran out', async () => {
+    const request = vi.fn(async () => [])
+    const read = await readLogs({}, 0, 1023, 0, 20_000, deps(async () => 'too slow', request))
+    expect(read).toMatchObject({ ok: false })
+    expect(read.ok ? '' : read.reason).toMatch(/cannot be checked in time/)
+    expect(request).not.toHaveBeenCalled()
   })
 
   it('asks no one when the call has no time left for a single request', async () => {

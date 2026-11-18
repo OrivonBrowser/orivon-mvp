@@ -43,6 +43,53 @@ describe('askServersForLogs', () => {
     expect((error as Error).message).toMatch(/^the execution servers gave no list of logs: /)
     expect((error as Error).message).not.toContain('key123')
   })
+
+  describe('when every server has rate limited it', () => {
+    beforeEach(() => { vi.useFakeTimers() })
+    afterEach(() => { vi.useRealTimers() })
+    const limited = (retryAfter?: string): Response => answerWith('slow down', 429, retryAfter === undefined ? {} : { 'retry-after': retryAfter })
+    const sequence = (answers: Array<() => Response>): { fetch: typeof globalThis.fetch, count: () => number } => {
+      let asked = 0
+      return { count: () => asked, fetch: (async () => answers[Math.min(asked++, answers.length - 1)]!()) as never }
+    }
+
+    it('asks again when they say they are ready, and gives the list it is then given', async () => {
+      const { fetch, count } = sequence([() => limited('2'), () => answerWith({ jsonrpc: '2.0', id: 1, result: [LOG] })])
+      const pending = askServersForLogs(fetch as never, 'https://lane.invalid', FILTER, new AbortController().signal)
+      await vi.advanceTimersByTimeAsync(1_900)
+      expect(count()).toBe(1)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(await pending).toEqual([LOG])
+      expect(count()).toBe(2)
+    })
+
+    it('goes on asking for as long as its signal allows, and ends with the signal', async () => {
+      const { fetch, count } = sequence([() => limited()])
+      const controller = new AbortController()
+      const pending = askServersForLogs(fetch as never, 'https://lane.invalid', FILTER, controller.signal).catch((error: unknown) => error as Error)
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(count()).toBeGreaterThan(3)
+      controller.abort()
+      await vi.advanceTimersByTimeAsync(5_000)
+      expect(await pending).toBeInstanceOf(Error)
+      const asked = count()
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(count()).toBe(asked)
+    })
+
+    it('is no list, with nothing waited on, when there is no signal to end the wait', async () => {
+      const { fetch, count } = sequence([() => limited('2')])
+      const error = await askServersForLogs(fetch as never, 'https://lane.invalid', FILTER, undefined).catch((caught: unknown) => caught as Error)
+      expect((error as Error).message).toMatch(/answered 429/)
+      expect(count()).toBe(1)
+    })
+
+    it('does not wait for a refusal that would be the same each time', async () => {
+      const { fetch, count } = sequence([() => answerWith('no', 403)])
+      await expect(askServersForLogs(fetch as never, 'https://lane.invalid', FILTER, new AbortController().signal)).rejects.toThrow(/answered 403/)
+      expect(count()).toBe(1)
+    })
+  })
 })
 
 describe('startHeliosLightClient -- a list of logs asked of the servers', () => {

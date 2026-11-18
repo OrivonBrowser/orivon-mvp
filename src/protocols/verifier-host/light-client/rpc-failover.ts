@@ -79,10 +79,12 @@ function carriesBroadcast (init: RequestInit | undefined): boolean {
   return false
 }
 
+/** Whether an answer is a server's rate limit: back-pressure, to be waited out, and no failure. */
+export const isRateLimit = (response: Response): boolean => response.status === 429 || (response.status === 503 && response.headers.has('retry-after'))
+
 /** What an answer that is no good says of its server, for the endpoint's health: a rate limit, an outage, or a plain miss that cools nothing. */
 function badAnswer (response: Response): GatewayOutcome {
-  const retryAfter = response.headers.get('retry-after')
-  if (response.status === 429 || (response.status === 503 && retryAfter !== null)) return { kind: 'rate-limited', retryAfterMs: retryAfterMs(retryAfter, Date.now()) }
+  if (isRateLimit(response)) return { kind: 'rate-limited', retryAfterMs: retryAfterMs(response.headers.get('retry-after'), Date.now()) }
   return response.status >= 500 ? { kind: 'server-error' } : { kind: 'miss' }
 }
 
