@@ -34,7 +34,7 @@ import { missingProviderQuestion } from '../../src/main/consent/missing-provider
 import { linkPickerQuestion } from '../../src/main/shell/link-picker-question.js'
 import type { ElectronApplication, Locator } from 'playwright'
 import type { Integration } from '../../src/contracts/index.js'
-import { ALL_BUILT_INS, MINE, CODE, FEEDS, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, rowFacts, rowNamed, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, MINE, CODE, FEEDS, FEEDS_PATH, builtIn, describeBuiltIns, installedRow, namesUnder, openIntegrations, redraw, rowFacts, rowNamed, seedInstalled, scrollSidebarTo, servedNamesUnder, turnOff } from '../support/integrations-page-support.js'
 import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import { declarationHashOf } from '../../src/loader/manifest/integrations.js'
 import { serializeBuiltInChoices } from '../../src/main/integrations/entry-codec.js'
@@ -360,13 +360,11 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of the network nodes on the Integrations page', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
-        const page = await openIntegrations(app, chrome, '/type/network-node')
+        const page = await openIntegrations(app, chrome, FEEDS_PATH)
         await rowNamed(page, 'Beta feed').locator('.switch').click()
         check('the second row reads Off', await waitFor(async () => (await rowNamed(page, 'Beta feed').locator('.row-health').textContent()) === 'Off'))
         check('the four rows are in order under the code', (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed', (await namesUnder(page, FEEDS)).join())
         check('the browser\'s Chainlink prices ends the list as a row that serves the code', (await servedNamesUnder(page, FEEDS)).join() === 'Chainlink prices', (await servedNamesUnder(page, FEEDS)).join())
-        // The browser ships rows of its own above these, so the list is scrolled to the group the state is about.
-        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
         await scrollSidebarTo(page)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-network-nodes-${scheme}`, {
@@ -384,13 +382,12 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of a row Orivon turned off on the Integrations page', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
-        const page = await openIntegrations(app, chrome, '/type/network-node')
+        const page = await openIntegrations(app, chrome, FEEDS_PATH)
         await turnOff(app, { 'https://site.example#mine': 'It sent addresses away.', 'builtin:beta-feed': 'Its provider was compromised.' })
         await redraw(page)
         check('the installed row reads why Orivon turned it off', (await rowNamed(page, 'My feed').locator('.row-health').textContent()) === 'Turned off by Orivon: It sent addresses away.')
         check('only the two rows Orivon left on have a switch', (await page.locator('.irow', { hasText: /feed/ }).locator('.switch').count()) === 2)
         check('only the installed row has a Remove', (await page.getByRole('button', { name: /^Remove/ }).count()) === 1)
-        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
         await scrollSidebarTo(page)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-turned-off-${scheme}`, {

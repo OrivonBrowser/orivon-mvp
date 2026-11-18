@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, Snapshot, TypeInfo } from '../types.js'
+import type { IntegrationMark } from '../../../../trust/integration-mark.js'
 import { nodesView } from '../views/nodes.js'
 
 // There is no DOM under vitest: a document that builds elements and text is enough to read the page back.
@@ -197,7 +198,7 @@ describe('a redraw for a change main announced', () => {
   it('draws a verdict that landed on a row of the chosen code where the row stands, and leaves the codes it does not draw alone', () => {
     const root = draw(SNAPSHOT, 'BTC_PRICE_0_1', context(SNAPSHOT))
     expect(root.querySelectorAll('.irow')).toHaveLength(2)
-    const marked: Snapshot = { ...SNAPSHOT, rows: SNAPSHOT.rows.map((each) => each.id === 'ipfs' ? { ...each, mark: { level: 4 } as unknown as IntegrationRow['mark'] } : each) }
+    const marked: Snapshot = { ...SNAPSHOT, rows: SNAPSHOT.rows.map((each) => each.id === 'ipfs' ? { ...each, mark: { level: 4 } as unknown as IntegrationMark } : each) }
     expect(nodesView.remark?.(marked, INFO)).toBe(true)
   })
 

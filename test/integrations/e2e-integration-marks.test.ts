@@ -21,7 +21,7 @@ import type { InstalledExtension } from '../../src/main/extensions/registry.js'
 import { selfSigned } from '../support/self-signed.js'
 import { MARKS_FILE, bucketOf } from '../web3/score-provider-support.js'
 import type { Closable } from './integration-marks-support.js'
-import { BUILT_INS, DESK_ID, DESK_KEY, EXTENSION_VERDICTS, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
+import { BUILT_INS, DESK_ID, FEEDS_PATH, DESK_KEY, EXTENSION_VERDICTS, FIRST_OF_TWO, HEALTH_VERDICTS, LOAD_VERDICTS, NEEDY_ID, PROVIDER_NAME, SECOND_OF_TWO, marksIn, marksOf, seedMarkedProfile, seedNeedyProfile, seedProviderProfile, seedTwoProvidersProfile, startProvider } from './integration-marks-support.js'
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
@@ -35,7 +35,7 @@ it('draws on each row the mark its provider gave it, Web? where none did, and th
   const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1' }, seedProfile: seedMarkedProfile(provider.address) })
   try {
     await describeBuiltIns(app, BUILT_INS)
-    const page = await openIntegrations(app, chrome, '/type/network-node')
+    const page = await openIntegrations(app, chrome, FEEDS_PATH)
     const wearing = async (name: string): Promise<string> => (await marksOf(page, name)).map((mark) => mark.text).join('|')
 
     // The list opens at once with Web? where nothing is settled yet, and the answers land without a reload.
@@ -74,7 +74,7 @@ it('draws the provider\'s own look on the mark and the chip it added, on a row a
   const { app, chrome } = await launchShell({ env: { ORIVON_DEV_ORIGINS: '1', ORIVON_TEST_SCORE_MARKS_DELAY_MS: '0' }, seedProfile: seedMarkedProfile(provider.address) })
   try {
     await describeBuiltIns(app, BUILT_INS)
-    const page = await openIntegrations(app, chrome, '/type/network-node')
+    const page = await openIntegrations(app, chrome, FEEDS_PATH)
     expect(await waitFor(async () => (await marksOf(page, 'Alpha feed'))[0]?.look === 'web3', 15_000)).toBe(true)
 
     // Web3 is restyled by this provider; the evaluation names its mark "audited", which is drawn beside it.
@@ -234,7 +234,7 @@ it('keeps the red "!" of a later provider\'s warning on a row that still reads a
   })
   try {
     await describeBuiltIns(app, BUILT_INS)
-    const page = await openIntegrations(app, chrome, '/type/network-node')
+    const page = await openIntegrations(app, chrome, FEEDS_PATH)
     const asked = (log: readonly string[]): boolean => log.includes(`/score/integration/${bucketOf(DESK_KEY)}.json`)
 
     // The second provider answers at once and the first holds its answer. Until it gives it, no level is known, and the row says it is being asked; the second one's warning stands.

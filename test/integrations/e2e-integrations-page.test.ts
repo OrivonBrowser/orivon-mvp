@@ -16,7 +16,7 @@ import { integrationPrincipal } from '../../src/broker/policy/principal.js'
 import type { Integration } from '../../src/contracts/index.js'
 import { codeGrantStorageFor } from '../../src/broker/grants/node-code-grant-storage.js'
 import { REVOCATION_FORMAT } from '../../src/integrations/revocations.js'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, SITE, backLink, builtIn, countHeld, describeBuiltIns, dragBefore, indexRow, installedRow, namesUnder, openFromIndex, openIntegrations, openPlace, pressArmed, pressRowMenu, redraw, seedInstalled, servedNamesUnder, sidebarDots, turnOff } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, backLink, builtIn, chooseCode, CODE, countHeld, describeBuiltIns, dragBefore, FEEDS, indexRow, installedRow, MINE, namesUnder, openFromIndex, openIntegrations, openPlace, pressArmed, pressRowMenu, redraw, seedInstalled, servedNamesUnder, sidebarDots, SITE, turnOff } from '../support/integrations-page-support.js'
 import { launchShell, startServer, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { delay, waitFor } from '../support/smoke-helpers.mjs'
 
@@ -39,8 +39,8 @@ const withMineGranted = {
   }
 }
 
-/** The place the specs list their built-ins under, which the bare address does not open: it is the index. */
-const NODES = '/type/network-node'
+/** The place the specs list their built-ins under, which the bare address does not open: it is the index. The Nodes page draws one code's providers at a time: the address chooses the feeds' code. */
+const NODES = `/type/network-node?code=${CODE}`
 const indexLabels = async (page: Page): Promise<string[]> => await page.locator('a.index-row .index-label').allTextContents()
 const feedsGroup = (page: Page) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) })
 const positions = async (page: Page): Promise<string[]> => await feedsGroup(page).locator('.irow .row-pos').allTextContents()
@@ -90,22 +90,24 @@ it('lists the types with their counts in the index, and the built-ins of one und
     expect(await row(page, 'Alpha feed').locator('.switch input').getAttribute('aria-label')).toBe('Alpha feed is on')
 
     // A code the browser knows a module for is listed with the rows that serve it, whichever key they are stored under: the Bitcoin node of
-    // BTC_NET_0_1 serves the read-only profile too. Switched off, it stays in the profile's group drawn as off (it serves nothing meanwhile),
-    // and is the one row there again, as it serves, once it is switched on.
+    // BTC_NET_0_1 serves the read-only profile too. Switched off under its own code, it serves nothing, so the profile's code, drawn again, has
+    // no provider; switched on, it is the one row there again.
     const profile = 'Bitcoin network \u00b7 BTC_NET_0_1_READONLY'
     const group = (heading: string | RegExp) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
     const served = group(profile)
     expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
     expect(await namesUnder(page, profile)).toEqual([])
     expect(await served.locator('.empty-key').count()).toBe(0)
+    await chooseCode(page, 'BTC_NET_0_1')
     const nodeSwitch = group(/BTC_NET_0_1$/).locator('.irow', { hasText: 'mempool.space' }).locator('.switch')
     await nodeSwitch.click()
-    expect(await waitFor(async () => (await served.locator('.irow.served-row.off .row-health').textContent()) === 'Off')).toBe(true)
-    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
-    expect(await served.locator('.empty-key').count()).toBe(0)
+    expect(await waitFor(async () => (await group(/BTC_NET_0_1$/).locator('.irow', { hasText: 'mempool.space' }).locator('.row-health').textContent()) === 'Off')).toBe(true)
+    expect(await waitFor(async () => (await servedNamesUnder(page, profile)).length === 0)).toBe(true)
+    expect(await served.locator('.empty-key').count()).toBe(1)
+    await chooseCode(page, 'BTC_NET_0_1')
     await nodeSwitch.click()
-    expect(await waitFor(async () => (await served.locator('.irow.served-row:not(.off)').count()) === 1)).toBe(true)
-    expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
+    expect(await waitFor(async () => (await servedNamesUnder(page, profile)).join() === 'mempool.space (Bitcoin)')).toBe(true)
+    expect(await served.locator('.irow.served-row:not(.off)').count()).toBe(1)
 
     // A built-in's menu names where it can move, and has no Remove.
     expect(await menuOf(page, 'Alpha feed')).toEqual(['Details', 'Move to bottom'])
@@ -131,7 +133,11 @@ it('keeps a copy that serves a group in it when its switch turns it off, drawn a
     const group = (heading: string | RegExp) => page.locator('section.group', { has: page.locator('h3.group-head', { hasText: heading }) })
     const served = group(profile)
     const copy = served.locator('.irow.served-row', { hasText: 'mempool.space' })
-    const home = group(/BTC_NET_0_1$/).locator('.irow', { hasText: 'mempool.space' })
+    // The row is stored under BTC_NET_0_1, whose providers are not drawn while the profile's are: its state is read from the registry.
+    const homeRow = async (): Promise<{ id: string, state: string }> => {
+      const rows = ((await request(page, { type: 'list' })) as { rows: Array<{ id: string, key: string, name: string, state: string }> }).rows
+      return rows.find((each) => each.key === 'BTC_NET_0_1' && each.name.startsWith('mempool.space')) as { id: string, state: string }
+    }
     const onCopySwitch = async (): Promise<boolean> => await copy.locator('.switch input').evaluate((each) => each === document.activeElement)
     expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
 
@@ -144,19 +150,18 @@ it('keeps a copy that serves a group in it when its switch turns it off, drawn a
     expect(await copy.evaluate((each) => each.classList.contains('off'))).toBe(true)
     expect(await copy.locator('.drag-grip').count()).toBe(0)
     expect(await served.locator('.empty-key').count()).toBe(0)
-    // It is the one stored row: the group it is stored under draws it as off too, in its place.
-    expect(await home.locator('.row-health').textContent()).toBe('Off')
-    expect(await home.locator('.switch input').isChecked()).toBe(false)
+    // It is the one stored row: the registry holds it as off under its own key too.
+    expect((await homeRow()).state).toBe('off')
 
     // Switched on again in place, it is the row it was, and the keyboard has not moved.
     await page.keyboard.press('Space')
     // The browser flips the copy's checkbox at once; only the redraw takes the row's off look away, reads it as on and switches the row under its own key on.
-    const redrawnOn = async (): Promise<boolean> => (await copy.locator('.row-health').textContent()) !== 'Off' && !(await copy.evaluate((each) => each.classList.contains('off'))) && await home.locator('.switch input').isChecked()
+    const redrawnOn = async (): Promise<boolean> => (await copy.locator('.row-health').textContent()) !== 'Off' && !(await copy.evaluate((each) => each.classList.contains('off'))) && (await homeRow()).state === 'on'
     expect(await waitFor(redrawnOn)).toBe(true)
     expect(await copy.locator('.switch input').isChecked()).toBe(true)
     expect(await onCopySwitch()).toBe(true)
     expect(await servedNamesUnder(page, profile)).toEqual(['mempool.space (Bitcoin)'])
-    expect(await home.locator('.switch input').isChecked()).toBe(true)
+    expect((await homeRow()).state).toBe('on')
 
     // Off once more, it stays through a change to another row, and is gone when the page is opened again.
     await page.keyboard.press('Space')
@@ -168,12 +173,13 @@ it('keeps a copy that serves a group in it when its switch turns it off, drawn a
     expect(await waitFor(async () => (await served.locator('.empty-key span').textContent()) === 'Nobody provides this yet')).toBe(true)
     expect(await servedNamesUnder(page, profile)).toEqual([])
     expect(await served.getByRole('button', { name: /^Find one/ }).count()).toBe(1)
-    expect(await home.locator('.row-health').textContent()).toBe('Off')
+    expect((await homeRow()).state).toBe('off')
 
-    // Switched on from the group it is stored under, it serves the profile again and is listed; off from there, it stays in the profile's group until that place is left.
-    await home.locator('.switch').click()
+    // Switched on under its own key, it serves the profile again and is listed; off again, it stays in the profile's group until that place is left.
+    const { id } = await homeRow()
+    await request(page, { type: 'setState', id, key: 'BTC_NET_0_1', state: 'on' })
     expect(await waitFor(async () => (await servedNamesUnder(page, profile)).join() === 'mempool.space (Bitcoin)')).toBe(true)
-    await home.locator('.switch').click()
+    await request(page, { type: 'setState', id, key: 'BTC_NET_0_1', state: 'off' })
     expect(await waitFor(async () => (await copy.locator('.row-health').textContent()) === 'Off')).toBe(true)
     await openPlace(page, 'Nodes')
     expect(await waitFor(async () => (await servedNamesUnder(page, profile)).length === 0)).toBe(true)
@@ -248,12 +254,12 @@ it('draws again for a change none of its rows shows, and the rows it already has
       for (const element of document.querySelectorAll<HTMLElement>('.irow')) {
         if (wanted.some((name) => element.textContent?.includes(name) === true)) element.dataset['kept'] = 'yes'
       }
-      document.querySelector('.groups')?.setAttribute('data-drawn', 'before')
+      document.querySelector('.nodes')?.setAttribute('data-drawn', 'before')
     }, names)
     // The Scores switch is on the Scores list: no network node shows it, but main announces its change to the whole section.
     const mixed = ((await request(page, { type: 'list' })) as { scoreMix?: boolean }).scoreMix === true
     expect(await request(page, { type: 'setScoreMix', on: !mixed })).toEqual({ ok: true })
-    expect(await waitFor(async () => await page.locator('.groups').getAttribute('data-drawn') === null)).toBe(true)
+    expect(await waitFor(async () => await page.locator('.nodes').getAttribute('data-drawn') === null)).toBe(true)
     for (const name of names) expect(await row(page, name).getAttribute('data-kept')).toBe('yes')
     expect(await namesUnder(page, FEEDS)).toEqual(names)
     expect(mainOutput(app)).not.toContain('uncaught exception')

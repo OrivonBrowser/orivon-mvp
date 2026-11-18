@@ -14,7 +14,7 @@ import { assertNoElectronSurvivors, closeElectron } from '../support/launch-elec
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { BUILT_INS, DESK_ID, marksOf, seedMarkedProfile, startProvider } from '../integrations/integration-marks-support.js'
+import { BUILT_INS, DESK_ID, FEEDS_PATH, marksOf, seedMarkedProfile, startProvider } from '../integrations/integration-marks-support.js'
 import type { Closable } from '../integrations/integration-marks-support.js'
 import { MARKS_FILE } from '../web3/score-provider-support.js'
 
@@ -44,7 +44,7 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual states of the marks on the rows and the pages of Integrations', async (check) => {
         await describeBuiltIns(app, BUILT_INS)
-        const page = await openIntegrations(app, chrome, '/type/network-node')
+        const page = await openIntegrations(app, chrome, FEEDS_PATH)
         const wearing = async (name: string): Promise<string> => (await marksOf(page, name)).map((mark) => mark.text).join('|')
         check('every row wears the mark its provider gave it', await waitFor(async () => (await wearing('Alpha feed')) === 'Web3|Audited' && (await wearing('Beta feed')) === 'Web2.5' && (await wearing('Gamma feed')) === 'Web2' && (await wearing('Quiet feed')) === 'Web?' && (await wearing('Price desk')) === 'Web2.5', 15_000))
         check('the provider\'s restyle is drawn on the Web3 mark', (await marksOf(page, 'Alpha feed'))[0]?.look === 'web3')

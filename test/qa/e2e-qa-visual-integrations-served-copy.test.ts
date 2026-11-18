@@ -8,7 +8,7 @@
 import { afterAll, expect, it } from 'vitest'
 import type { ElectronApplication } from 'playwright'
 import { runPhase } from '../support/e2e-helpers.js'
-import { ALL_BUILT_INS, CODE, FEEDS, MINE, describeBuiltIns, installedRow, namesUnder, openIntegrations, scrollSidebarTo, seedInstalled, servedNamesUnder } from '../support/integrations-page-support.js'
+import { ALL_BUILT_INS, CODE, FEEDS, FEEDS_PATH, MINE, describeBuiltIns, installedRow, namesUnder, openIntegrations, scrollSidebarTo, seedInstalled, servedNamesUnder } from '../support/integrations-page-support.js'
 import { assertNoElectronSurvivors, closeElectron } from '../support/launch-electron.mjs'
 import { launchShell, QA_TEST_TIMEOUT_MS } from '../support/qa-helpers.js'
 import { captureState, checkState, prepareWindow, type Check, type StateSpec } from '../support/qa-visual.js'
@@ -33,7 +33,7 @@ for (const scheme of SCHEMES) {
     try {
       await runPhase('visual state of a served copy switched off on the Integrations page', async (check) => {
         await describeBuiltIns(app, ALL_BUILT_INS)
-        const page = await openIntegrations(app, chrome, '/type/network-node')
+        const page = await openIntegrations(app, chrome, FEEDS_PATH)
         const copy = page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) }).locator('.irow.served-row')
         await copy.locator('.switch input').focus()
         await page.keyboard.press('Space')
@@ -41,7 +41,6 @@ for (const scheme of SCHEMES) {
         check('it is still the one copy the group lists, after the four rows the person places', (await servedNamesUnder(page, FEEDS)).join() === 'Chainlink prices' && (await namesUnder(page, FEEDS)).join() === 'Alpha feed,Beta feed,Gamma feed,My feed')
         check('the keyboard is still on its switch', await copy.locator('.switch input').evaluate((each) => each === document.activeElement))
         check('the group does not read that nobody provides it', await page.locator('section.group', { has: page.locator('h3.group-head', { hasText: FEEDS }) }).locator('.empty-key').count() === 0)
-        await page.locator('h3.group-head', { hasText: FEEDS }).evaluate((heading) => { heading.scrollIntoView({ block: 'start' }); document.querySelector('.content')?.scrollBy(0, -96) })
         await scrollSidebarTo(page)
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-served-copy-off-${scheme}`, {

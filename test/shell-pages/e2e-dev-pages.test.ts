@@ -13,7 +13,7 @@ import { createServer, type ViteDevServer } from 'vite'
 import { afterAll, beforeAll, expect, it } from 'vitest'
 import { assertNoElectronSurvivors, closeElectron, launchElectron } from '../support/launch-electron.mjs'
 import { HERMETIC_RESOLVER, waitFor } from '../support/smoke-helpers.mjs'
-import { openIntegrations } from '../support/integrations-page-support.js'
+import { chooseCode, openIntegrations } from '../support/integrations-page-support.js'
 import { privacyNotice } from '../../scripts/privacy-notice-plugin.js'
 import { rendererAlias, rendererHmr, rendererHost, rendererRoot } from '../../electron.vite.config.js'
 import { INTERNAL_PAGES, hostOf } from '../../src/main/pages/internal-pages.js'
@@ -182,13 +182,20 @@ it('draws the real mark beside every built-in search engine and network node und
   try {
     for (const place of ['/type/search', '/type/network-node']) {
       const page = await openIntegrations(app, chrome, place)
+      // The Nodes page draws one code's providers at a time beside the list of codes, each line of which wears the mark of the code's first provider.
+      const codes = await page.locator('.code-key').allTextContents()
       const tiles = async (): Promise<Array<{ readonly name: string, readonly drawn: boolean }>> =>
-        await page.locator('.irow').evaluateAll((rows) => rows.map((row) => {
-          const tile = row.querySelector('.row-tile')
-          return { name: row.querySelector('.row-name')?.textContent?.trim() ?? '', drawn: tile instanceof HTMLImageElement && tile.complete && tile.naturalWidth > 0 }
+        await page.locator('.irow, .code-line').evaluateAll((rows) => rows.map((row) => {
+          const tile = row.querySelector('.row-tile, .code-tile')
+          return { name: row.querySelector('.row-name, .code-title')?.textContent?.trim() ?? '', drawn: tile instanceof HTMLImageElement && tile.complete && tile.naturalWidth > 0 }
         }))
-      expect(await waitFor(async () => (await tiles()).every((tile) => tile.drawn), 15_000), `${place}: ${JSON.stringify(await tiles())}`).toBe(true)
-      expect((await tiles()).length, place).toBeGreaterThan(2)
+      const seen: Array<{ readonly name: string, readonly drawn: boolean }> = []
+      for (const code of codes.length === 0 ? [undefined] : codes) {
+        if (code !== undefined) await chooseCode(page, code)
+        expect(await waitFor(async () => (await tiles()).every((tile) => tile.drawn), 15_000), `${place} ${code ?? ''}: ${JSON.stringify(await tiles())}`).toBe(true)
+        seen.push(...await tiles())
+      }
+      expect(seen.length, place).toBeGreaterThan(2)
     }
   } finally {
     await closeElectron(app)

@@ -10,11 +10,13 @@ import { devGrant, grantRequest, manifestOf } from '../support/web3sites-kept-su
 import { launchPhase, startRig } from '../web3/app-update-support.js'
 import type { Rig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
-import { ECHO_NET_SITE, echoNetIntegrations, echoNetSiteFiles } from '../apps/integrations/echo-net-component/site.mjs'
+import { ECHO_NET_CODE, ECHO_NET_SITE, echoNetIntegrations, echoNetSiteFiles } from '../apps/integrations/echo-net-component/site.mjs'
 import { runnerNodeSiteFiles } from '../apps/integrations/runner-node/site.mjs'
 import { seam } from './channel-support.js'
 
 export const NODE_NAME = 'Chain node'
+/** The code the runner site's node answers: the Nodes page draws the providers of one code at a time, so a spec opens it at the node's own. */
+const NODE_CODE = 'ETH_NET_0_1_READONLY'
 /** The component node of the echo site, which asks for Background execution and has no page. */
 export const COMPONENT_NODE_NAME = 'Echo node'
 export const COMPONENT_ORIGIN = `https://${ECHO_NET_SITE}`
@@ -70,7 +72,7 @@ export async function launchRunnerSite (options: { readonly scheme?: 'light' | '
     node: integrationPrincipal(origin, component ? 'echo' : 'node') ?? '',
     nodeName,
     openEntry: async () => {
-      const page = await openIntegrations(running, chrome, '/type/network-node')
+      const page = await openIntegrations(running, chrome, `/type/network-node?code=${encodeURIComponent(component ? ECHO_NET_CODE : NODE_CODE)}`)
       const row = page.locator('.irow', { hasText: nodeName })
       await pressRowMenu(row)
       await page.locator('.row-menu .row-menu-item', { hasText: 'Details' }).click()
