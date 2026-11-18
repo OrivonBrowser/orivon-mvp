@@ -1,14 +1,16 @@
-// The generic list of a type: its name and one line, then the rows of each group under the heading of their key, in
-// the person's order. An ordered group's rows are moved by their grip or by Alt+Up / Alt+Down; a group that can go
-// back to what the browser ships says so under its rows. A row stored under another key that serves the group's code is
-// listed after the group's own rows, as the same row, and stays there drawn as off when its switch turns it off (`keepServed`).
-// Another view for a type replaces this one (`TYPE_VIEWS`).
+// The generic list of a type: the rows of each group under the heading of their key, in the person's order, each group with the
+// PATH strip of what a request does there (`path-model.ts`). The type's own heading is the frame over every view (`views/type-frame.ts`).
+// An ordered group's rows are moved by their grip or by Alt+Up / Alt+Down; a group that can go back to what the browser ships says so
+// under its rows. A row stored under another key that serves the group's code is listed after the group's own rows, as the same row,
+// and stays there drawn as off when its switch turns it off (`keepServed`). Another view for a type replaces this one (`TYPE_VIEWS`).
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
 import { dropIndex, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, runsOf, servedRowsOf } from '../model.js'
+import { pathOfGroup } from '../path-model.js'
 import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, Snapshot, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
 import { endEngineAsk, engineSheet, moveRow } from './engine-sheet.js'
+import { pathStrip } from './path-strip.js'
 import { integrationRow, remark, removeKey } from './row.js'
 import { isArmed, press } from './two-press.js'
 
@@ -147,16 +149,18 @@ function makeMovable (list: HTMLElement, rows: readonly IntegrationRow[], group:
 function groupSection (group: IntegrationGroup, ctx: PageContext, parts: RowParts, kind: string | null = null): HTMLElement {
   const rows = rowsOf(ctx.snapshot, group)
   const served = servedRowsOf(ctx.snapshot, group)
-  const list = h('ul', { className: 'rows', role: 'list' },
+  const list = h('ul', { className: 'rows cards', role: 'list' },
     ...rows.map((row) => rowElement(row, group, rows, ctx, parts)),
     ...served.map((row) => rowElement(row, group, rows, ctx, parts, true)))
   list.setAttribute('aria-label', group.heading ?? 'Integrations')
   if (parts.controlWidth !== undefined) list.style.setProperty('--control-width', `${parts.controlWidth}px`)
   if (group.kind === 'ordered' && rows.length > 1) makeMovable(list, rows, group, ctx)
+  const path = pathOfGroup(ctx.snapshot, group)
   return h('section', { className: 'group' },
     kind === null ? null : h('h3', { className: 'group-head', textContent: kind }),
     group.heading === null ? null : h('h3', { className: 'group-head', textContent: group.heading }),
     group.note === undefined ? null : h('p', { className: 'group-note', textContent: group.note }),
+    path === null ? null : pathStrip(path),
     rows.length === 0 && served.length === 0 ? emptyKey(group, ctx) : list,
     engineSheet(group, ctx),
     group.canGoBack ? h('div', { className: 'group-foot' }, backButton(group, ctx)) : null)
@@ -172,8 +176,6 @@ export function typeList (parts: RowParts = {}): TypeView {
       const groups = groupsOf(ctx.snapshot, info.type)
       const lead = parts.lead?.(ctx) ?? null
       replaceChildren(root,
-        h('h2', { className: 'type-title', textContent: info.label }),
-        h('p', { className: 'type-blurb', textContent: info.blurb }),
         lead,
         groups.length === 0
           ? (lead === null ? h('div', { className: 'empty-state compact' }, h('strong', { textContent: 'Nothing here yet' })) : null)
@@ -189,3 +191,8 @@ export function typeList (parts: RowParts = {}): TypeView {
 }
 
 export const typeListView: TypeView = typeList()
+
+/** Puts `element` first in a type's list: the controls of a page that stand above its groups. */
+export function putFirst (root: HTMLElement, element: HTMLElement): void {
+  root.insertBefore(element, root.children[0] ?? null)
+}

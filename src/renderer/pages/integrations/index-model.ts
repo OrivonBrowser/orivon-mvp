@@ -60,3 +60,17 @@ export function typeFacts (items: ReadonlyArray<IndexItem | 'separator'>): Reado
   }
   return facts
 }
+
+/** What heads a type's list: its name and line, how many integrations it holds (as the index counts them; none for a type whose line has no count) and its glyph. */
+export interface TypeHead {
+  readonly label: string
+  readonly blurb: string
+  readonly count: number | null
+  readonly glyph: IndexItem['icon'] | null
+}
+
+/** The head of the list of `type`, from the registry's line for it, so the number over the list is the number the index shows. */
+export function typeHeadOf (items: ReadonlyArray<IndexItem | 'separator'>, info: { readonly type: IntegrationType, readonly label: string, readonly blurb: string }, snapshot: Snapshot): TypeHead {
+  const line = items.find((item): item is IndexItem => item !== 'separator' && item.place.view === 'type' && item.place.type === info.type)
+  return { label: info.label, blurb: info.blurb, count: line?.count?.(snapshot) ?? null, glyph: line?.icon ?? null }
+}

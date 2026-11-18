@@ -29,7 +29,7 @@ export function unavailableAccount (ctx: PageContext): HTMLElement | null {
       h('span', { className: 'row-origin built-in', textContent: `${BUILT_IN_ACCOUNT.words} · Built in` })),
     h('span', { className: 'row-health' }, h('span', { className: 'dot idle' }), h('span', { textContent: NOT_AVAILABLE_WORDS })))
   return h('section', { className: 'group' },
-    h('ul', { className: 'rows', role: 'list', ariaLabel: 'Accounts' }, row),
+    h('ul', { className: 'rows cards', role: 'list', ariaLabel: 'Accounts' }, row),
     h('p', { className: 'muted unavailable-how', textContent: NOT_AVAILABLE_HOW }))
 }
 
