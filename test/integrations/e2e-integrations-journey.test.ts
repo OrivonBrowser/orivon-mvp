@@ -27,7 +27,7 @@ import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
 import { withDeclaredTree } from '../web3/first-visit-support.js'
 import { readScore } from '../web3/score-provider-support.js'
 import { NODE_ADDRESSES } from '../apps/integrations/eth-node-page/site.mjs'
-import { journeySiteFiles } from '../apps/integrations/journey-site/site.mjs'
+import { JOURNEY_NODE_CODE, journeySiteFiles } from '../apps/integrations/journey-site/site.mjs'
 import { openSite, runCode } from './code-support.js'
 import { bundleDirectory, outcome, rowIds, seam, siteGrants, startInstall } from './install-seam-support.js'
 import { chipGone, chipShows, identifierOf, loadedFromText, namesOfType, PROVIDER_NAME, providerTree, request } from './journey-support.js'
@@ -186,7 +186,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       check(`Health has no card for any of the four (${JSON.stringify(cards)})`, IDS.every((id) => !cards.includes(idOf(id))))
 
       // Each is a row of the page for its type, and the person allows the provider in private windows.
-      check('the node, the resolver and the provider are rows of their types', (await namesOfType(app, chrome, 'network-node')).includes('Journey node') && (await namesOfType(app, chrome, 'name-resolution')).includes('Journey names') && (await namesOfType(app, chrome, 'web3-score')).includes(PROVIDER_NAME))
+      check('the node, the resolver and the provider are rows of their types', (await namesOfType(app, chrome, 'network-node', JOURNEY_NODE_CODE)).includes('Journey node') && (await namesOfType(app, chrome, 'name-resolution')).includes('Journey names') && (await namesOfType(app, chrome, 'web3-score')).includes(PROVIDER_NAME))
       const loading = await openIntegrations(app, chrome, '/loading')
       check('and the source is a row of Loading', await waitFor(async () => (await loading.locator(`.load-order .lo-row[data-id="${idOf('source')}"]`).count()) === 1, 15_000))
       const allowed = await request(loading, { type: 'setPrivateWindows', id: idOf('score'), allowed: true })
@@ -200,7 +200,7 @@ it('one site brings a node, a source, a score provider and a name resolver; they
       const session = await app.evaluate(({ app: electron }) => electron.getPath('userData'))
       check('the window has a copy of its own', session !== profile)
       check(`the copy holds the provider and nothing else of the site (${JSON.stringify(rowIds(session))})`, JSON.stringify(rowIds(session)) === JSON.stringify([idOf('score')]))
-      check('the provider is listed there, the node and the resolver are not', (await namesOfType(app, chrome, 'web3-score')).includes(PROVIDER_NAME) && !(await namesOfType(app, chrome, 'network-node')).includes('Journey node') && !(await namesOfType(app, chrome, 'name-resolution')).includes('Journey names'))
+      check('the provider is listed there, the node and the resolver are not', (await namesOfType(app, chrome, 'web3-score')).includes(PROVIDER_NAME) && !(await namesOfType(app, chrome, 'network-node', JOURNEY_NODE_CODE)).includes('Journey node') && !(await namesOfType(app, chrome, 'name-resolution')).includes('Journey names'))
       await closeElectronApp(app, APP_CLOSE_RACE_MS, { keepProfile: true })
       check('and the profile was not written to', JSON.stringify(filesOf(profile)) === JSON.stringify(before))
 
