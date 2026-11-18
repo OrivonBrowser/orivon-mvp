@@ -1,9 +1,9 @@
 // What the verifier keeps in the profile between runs: the salt the IPFS
 // node's partition keys are made with, the newest
 // checkpoint the light client verified, the highest IPNS sequence seen per
-// key, the highest Swarm feed index seen per feed, and the address scheme each
-// `.eth` name's content was last found under. A missing or corrupt
-// file reads as empty, never as an error.
+// key, the highest Swarm feed index seen per feed, and what each top-level-domain
+// name is shown under: the scheme of the source its records were last tried on. A
+// missing or corrupt file reads as empty, never as an error.
 
 import { randomBytes } from 'node:crypto'
 import { mkdirSync, readFileSync } from 'node:fs'
@@ -12,7 +12,7 @@ import { CID } from 'multiformats/cid'
 import { base36 } from 'multiformats/bases/base36'
 import { writeFileAtomic } from '../../broker/adapters/atomic-write.js'
 import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
-import { MAX_ADDRESS_NAME } from '../../protocols/address.js'
+import { MAX_ADDRESS_NAME, isShownScheme } from '../../protocols/address.js'
 import { CodePartitions } from './code-partitions.js'
 import { FloorFile } from './floor-file.js'
 import { KeyedPrincipals } from './keyed-principals.js'
@@ -58,9 +58,9 @@ function isTopLevelDomainName (key: string): boolean {
   return served !== undefined && served.namespace.startsWith('.') && served.name === key
 }
 
-/** A scheme some built-in protocol serves, and a new one replaces the kept one: a name that moves networks is shown by where it is now. */
-const SERVED_SCHEME = {
-  valid: (value: string): boolean => BUILTIN_ADDRESSES.servesScheme(value),
+/** What a name is shown under (a scheme word, or `PLAIN_ORIGIN`), and a new one replaces the kept one: a name that moves networks is shown by where it is now. */
+const SHOWN_SCHEME = {
+  valid: isShownScheme,
   replaces: (): boolean => true
 }
 
@@ -97,7 +97,7 @@ export class VerifierStore {
     this.dir = dir
     this.sequences = new FloorFile(dir, join(dir, 'ipns-sequences.json'), isIpnsKey, MAX_IPNS_KEYS, 'IPNS sequences')
     this.feeds = new FloorFile(dir, join(dir, 'swarm-feed-indexes.json'), isFeedKey, MAX_FEEDS, 'Swarm feed indexes')
-    this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SERVED_SCHEME)
+    this.nameSchemes = new FloorFile(dir, join(dir, 'name-schemes.json'), isTopLevelDomainName, MAX_NAME_SCHEMES, 'name schemes', SHOWN_SCHEME)
     this.codePartitions = new CodePartitions(dir, () => this.partitionSalt())
     this.keyedPrincipals = new KeyedPrincipals(dir)
   }
@@ -156,7 +156,7 @@ export class VerifierStore {
     return this.nameSchemes.all()
   }
 
-  /** The address scheme the content of a `.eth` name was last found under, from memory once loaded. */
+  /** What a top-level-domain name is shown under (the scheme of the source its records were last tried on, or `PLAIN_ORIGIN`), from memory once loaded; undefined while none is known. */
   nameScheme (name: string): string | undefined {
     return this.nameSchemes.get(name)
   }
@@ -171,7 +171,7 @@ export class VerifierStore {
     return scheme === '' ? this.forgetNameScheme(name) : this.saveNameScheme(name, scheme)
   }
 
-  /** Forgets the scheme kept for one name, so it shows as its plain origin; whether one was kept. The write to disk is debounced. */
+  /** Forgets the scheme kept for one name, so it shows as the bare name; whether one was kept. The write to disk is debounced. */
   forgetNameScheme (name: string): boolean {
     return this.nameSchemes.delete(name)
   }

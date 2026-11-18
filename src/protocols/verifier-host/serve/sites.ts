@@ -108,8 +108,8 @@ export class Sites {
     private readonly now: () => number = Date.now,
     /** The wait for one mount, read when the mount starts: a route's patience follows what it has measured. */
     private readonly timeoutMs: number | (() => number) = MOUNT_TIMEOUT_MS,
-    /** Told which row is about to load a host's records, before any of its content is fetched, whatever partition the mount is for. Not told of a mount the deadline has already failed. */
-    private readonly onRow: (host: string, row: string) => void = () => {},
+    /** Told which row is about to load a host's records, before any of its content is fetched, whatever partition the mount is for, and `undefined` when its name has no records, so no row is tried. Not told of a mount the deadline has already failed. */
+    private readonly onRow: (host: string, row: string | undefined) => void = () => {},
     /**
      * Whether a mounted site must be mounted again for a page load the person starts: one that a yes loaded for one load (the next load
      * asks again), and one that another row than the person's fresh yes served (the load they asked for).
@@ -213,12 +213,12 @@ export class Sites {
   }
 
   /**
-   * Tells the observer which row loads `host`. A page load served from a mount made earlier under another choice tells it too: the same
-   * site can be on another network now, and the address shows where the page is from.
+   * Tells the observer which row loads `host`, or `undefined` when its name has no records, so where its page would live is not known. A page load
+   * served from a mount made earlier under another choice tells it too: the same site can be on another network now, and the address shows where the page is from.
    */
-  private tellRow (host: string, row: string | SiteRecord): void {
-    const source = typeof row === 'string' ? row : row.site.servedFrom?.source
-    if (source === undefined) return
+  private tellRow (host: string, row: string | SiteRecord | undefined): void {
+    const source = typeof row === 'object' ? row.site.servedFrom?.source : row
+    if (source === undefined && row !== undefined) return
     try {
       this.onRow(host, source)
     } catch (error) {
@@ -449,7 +449,10 @@ export class Sites {
       }
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
-      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress, served === undefined ? undefined : { lane: served })
+      const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
+        this.tellRow(host, undefined)
+        throw error
+      })
       stage = 'loading its content'
       const { site, candidates } = await this.registry.walk(resolved.name, resolved.records, {
         order,

@@ -41,8 +41,8 @@ proven answer counts toward the proof of the name (`pointer-chain.ts`). The sele
 **A node main reaches is asked in two steps.** The resolver turns its own CCIP-Read off for such an entry and sends every request with `ccipRead` (`Eip1193Request`): the multicall of all the records with `false`, and, only when that reverted with `OffchainLookup` (selector `0x556f1830`, read by `isOffchainLookup`), each record in a call of its own with `true`. A node follows at most four lookups in one call, and a record can need two, so the call for nine records could need more than it follows. An onchain name still takes one call. The records say `offchain` when a lookup took part, and name the node that answered with `proven: false` unless it is Helios.
 
 **A `.eth` name is shown under the scheme of where its content lives, not ENS's.** The descriptor
-names no scheme: the verifier host reports the scheme of the protocol whose gatherer it chose for the
-name's records, and until this install has learned that the name is shown as its plain origin, with ENS's
+names no scheme: the verifier host reports the scheme of the source it tried for the
+name's records, and until this install has learned that the name is shown bare, with ENS's
 own neutral loading screen ([`../README.md`](../README.md) section Adding a protocol).
 
 **[`resolver.ts`](resolver.ts) proves at the newest verified block, not the finalized one**
