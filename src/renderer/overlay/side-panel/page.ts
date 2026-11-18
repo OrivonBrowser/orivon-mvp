@@ -176,6 +176,9 @@ export const sidePanelPage: OverlayPage = {
       if (shownGuest?.frame !== undefined) {
         frameName.textContent = shownGuest.frame.name
         frameSite.textContent = shownGuest.frame.site
+        // A name or site the strip cuts short is whole in the tooltip.
+        frameName.title = shownGuest.frame.name
+        frameSite.title = shownGuest.frame.site
         const fullWords = shownGuest.full === true ? 'Back to side' : 'Full view'
         fullText.textContent = fullWords
         fullIcon.replaceChildren(shownGuest.full === true ? panelRightIcon() : maximizeIcon())

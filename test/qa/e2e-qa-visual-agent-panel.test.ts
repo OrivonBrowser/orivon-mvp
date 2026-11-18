@@ -67,7 +67,7 @@ for (const scheme of SCHEMES) {
         const overlay: Page = await framedOverlay(running)
         check('the frame names the agent', (await overlay.locator('.sp-frame-name').textContent()) === NAME_A)
         await state(check, running, `agent-panel-open-${scheme}`, {
-          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip, drawn by the browser, holds "${NAME_A}" in bold with the site "agenta.eth" in a dimmer colour under or beside it, and at its right three buttons: a small outlined mode button reading "Manual" with a chevron, "Full view" and a red-outlined "Stop". Under the strip the agent's own page fills the rest of the panel, with the heading "Ask the agent", a line that reads "The agent answered.", a text field and an "Ask" button, in the page's own style. The strip and the page do not overlap, and the page beside the panel is narrower by the panel's width.`,
+          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip, drawn by the browser, holds "${NAME_A}" in bold with the site "agenta.eth" in a dimmer colour under or beside it, and at its right three buttons: a small outlined mode button reading "Manual" with a chevron, an icon button for Full view (a square with corner brackets) and a red-outlined "Stop". Under the strip the agent's own page fills the rest of the panel, with the heading "Ask the agent", a line that reads "The agent answered.", a text field and an "Ask" button, in the page's own style. The strip and the page do not overlap, and the page beside the panel is narrower by the panel's width.`,
           action: `Added ${NAME_A} from agenta.eth and answered Replace; AI agents turned on with the answer, and the panel, opened on the entry, showed the agent's page.`,
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -76,7 +76,7 @@ for (const scheme of SCHEMES) {
         await overlay.locator('.sp-frame-full').click()
         expect(await waitFor(async () => (await sidePanel(running)).guest?.full === true, 20_000)).toBe(true)
         await state(check, running, `agent-panel-full-${scheme}`, {
-          expected: `The panel is much wider: it covers most of the page area from the right edge, leaving a narrow strip of the page at the left. The browser's strip under the header still holds "${NAME_A}", "agenta.eth", the mode button "Manual", a button now reading "Back to side" and the red-outlined "Stop". The agent's page fills the wider body below the strip. There is no resize handle on the panel's left edge, and nothing is cut.`,
+          expected: `The panel is much wider: it covers most of the page area from the right edge, leaving a narrow strip of the page at the left. The browser's strip under the header still holds "${NAME_A}", "agenta.eth", the mode button "Manual", an icon button that now means "Back to side" (a panel with its right part filled) and the red-outlined "Stop". The agent's page fills the wider body below the strip. There is no resize handle on the panel's left edge, and nothing is cut.`,
           action: 'Pressed Full view in the frame.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]

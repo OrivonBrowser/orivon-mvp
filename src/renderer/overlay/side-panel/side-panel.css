@@ -208,7 +208,10 @@ body[data-overlay='side-panel'] .is-dragging { user-select: none; }
 /* ---- The mode control in a guest's frame ---- */
 
 body[data-overlay='side-panel'] .sp { container-type: inline-size; }
-body[data-overlay='side-panel'] .sp-frame-who { flex: 1 1 0; min-width: 56px; }
+/* The name and the site share one line; the site drops to a second line that is clipped when there is no room for at least a few letters of it, so it never shows as a stub. */
+body[data-overlay='side-panel'] .sp-frame-who { flex: 1 1 0; min-width: 56px; flex-wrap: wrap; overflow: hidden; height: 1.4em; line-height: 1.4; align-content: flex-start; }
+body[data-overlay='side-panel'] .sp-frame-name { max-width: 100%; }
+body[data-overlay='side-panel'] .sp-frame-site { flex: 1 1 44px; }
 body[data-overlay='side-panel'] .sp-frame-full-icon { display: none; }
 body[data-overlay='side-panel'] .sp-frame-full-icon svg { width: 14px; height: 14px; }
 
@@ -218,7 +221,7 @@ body[data-overlay='side-panel'] .sp-mode-button {
   gap: 4px;
   flex: 0 1 auto;
   min-width: 0;
-  max-width: 55%;
+  max-width: 62%;
   padding: 2px 6px 2px 8px;
   font-weight: 600;
   color: var(--wink-strong);
@@ -262,9 +265,9 @@ body[data-overlay='side-panel'] .sp-mode-name svg { flex: none; width: 14px; hei
 body[data-overlay='side-panel'] .sp-mode-line { color: var(--wink-dim); font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 body[data-overlay='side-panel'] .sp-mode-item.loose .sp-mode-name { color: var(--wwarn-mark); }
 
-/* A narrow panel keeps the agent's name, the mode and Stop: the site goes, and the full view is its icon. */
-@container (max-width: 340px) {
-  body[data-overlay='side-panel'] .sp-frame-site { display: none; }
+/* Below the width the whole strip needs, the full view is its icon and the gaps close up, which leaves the room to the name, the site and the mode. */
+@container (max-width: 400px) {
+  body[data-overlay='side-panel'] .sp-frame { gap: 6px; }
   body[data-overlay='side-panel'] .sp-frame-full-text { display: none; }
   body[data-overlay='side-panel'] .sp-frame-full-icon { display: inline-flex; }
 }

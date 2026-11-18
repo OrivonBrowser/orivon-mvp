@@ -36,7 +36,7 @@ while nothing answers for it puts the panel back on the last of Orivon's own vie
 A frame may carry a mode control, `modes { current, options[] }` (an option is an id, a label, a line and, for the loosest, `loose`): the panel's page draws a button beside Stop and a menu
 under it from main's words, and the person's pick is the guest action `{ type: 'guest', action: 'mode', mode }`. `asRequest` takes the ids the shown frame offers and drops a request for any
 other, `guestMode` runs the guest's `pickMode` for an id the frame offers and for no other, and `updateFrame(id, frame)` redraws the frame of the guest shown when its owner's state changes
-(the mode, in every window). What a pick means is the guest owner's: the panel knows only the ids.
+(the mode, in every window). What a pick means is the guest owner's: the panel knows only the ids. The strip is one line at every width: below 400 px the full view is its icon, the site drops out of sight when there is no room for it, and the name and the mode label are cut with an ellipsis last, whole in their tooltips.
 
 **Who fills the slot.** The AI agent does, through [`../agent-panel/`](../agent-panel/): its entry, `ai:agent`, shows the agent's panel
 page under a frame, or a notice when no agent is in use or AI agents are off. Extensions do, through [`../extensions/side-panel-runner.ts`](../extensions/side-panel-runner.ts):

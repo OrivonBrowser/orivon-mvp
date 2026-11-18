@@ -38,18 +38,21 @@ async function state (check: Check, app: ElectronApplication, name: string, spec
 }
 
 /** What the strip's mode control shows and whether anything in the strip spills past the panel's edge, read from the page as drawn. */
-async function stripFacts (overlay: Page): Promise<{ label: string, loose: boolean, expanded: string, fits: boolean, detail: string }> {
+async function stripFacts (overlay: Page): Promise<{ label: string, title: string, cut: boolean, loose: boolean, expanded: string, fits: boolean, detail: string }> {
   return await overlay.evaluate(() => {
     const frame = document.querySelector('.sp-frame') as HTMLElement | null
     const button = document.querySelector('.sp-mode-button') as HTMLElement | null
-    if (frame === null || button === null) return { label: '', loose: false, expanded: '', fits: false, detail: 'no frame or no mode button' }
+    if (frame === null || button === null) return { label: '', title: '', cut: false, loose: false, expanded: '', fits: false, detail: 'no frame or no mode button' }
     const box = frame.getBoundingClientRect()
     const spill = Array.from(frame.querySelectorAll('button, .sp-frame-who')).filter((el) => {
       const rect = el.getBoundingClientRect()
       return rect.width > 0 && (rect.left < box.left - 0.5 || rect.right > box.right + 0.5)
     }).map((el) => el.className)
+    const label = button.querySelector('.sp-mode-label') as HTMLElement | null
     return {
-      label: button.querySelector('.sp-mode-label')?.textContent ?? '',
+      label: label?.textContent ?? '',
+      title: button.title,
+      cut: label !== null && label.scrollWidth > label.clientWidth,
       loose: button.classList.contains('loose'),
       expanded: button.getAttribute('aria-expanded') ?? '',
       fits: spill.length === 0 && frame.scrollWidth <= frame.clientWidth + 1,
@@ -86,7 +89,7 @@ for (const scheme of SCHEMES) {
         const manual = await stripFacts(overlay)
         check(`the strip's mode button says Manual, outside the warning tone, and nothing in the strip spills past the panel (${manual.detail})`, manual.label === 'Manual' && !manual.loose && manual.expanded === 'false' && manual.fits)
         await state(check, app, `agent-mode-frame-manual-${scheme}`, {
-          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "Built in" dimmer beside it and, at its right, a small outlined button reading "Manual" with a small chevron pointing down, then "Full view" and a red-outlined "Stop". The "Manual" button is in the panel's ordinary text colour, with no warning colour and no icon. Under the strip the agent's page fills the panel as it does when it has no conversation: the heading "Ask the agent" with its four buttons, a dim line about what to write, a text box and a filled "Send" button. Nothing in the strip overlaps, is cut or is pushed past the panel's right edge.`,
+          expected: `The side panel is open at the right of the window with "AI agent" in its header. Directly under the header a strip drawn by the browser holds "${AGENT_NAME}" in bold with "Built in" dimmer beside it and, at its right, a small outlined button reading "Manual" with a small chevron pointing down, then an icon button for Full view (a square with corner brackets, no words) and a red-outlined "Stop". The "Manual" button is in the panel's ordinary text colour, with no warning colour and no icon. The name and "Built in" are whole. Under the strip the agent's page fills the panel as it does when it has no conversation: the heading "Ask the agent" with its four buttons, a dim line about what to write, a text box and a filled "Send" button. Nothing in the strip overlaps, is cut or is pushed past the panel's right edge.`,
           action: 'Turned AI agents on, opened the agent of the side panel and answered Allow on its first question; the agent starts in Manual.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -119,7 +122,7 @@ for (const scheme of SCHEMES) {
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         check('until the person answers the strip still says Manual and the menu is closed', await modeNow(overlay) === 'manual' && (await stripFacts(overlay)).expanded === 'false')
         await state(check, app, `agent-mode-question-auto-${scheme}`, {
-          expected: `Settings is not shown: the window is a plain page with the side panel open at the right under the header "AI agent", the strip under it still reading "${AGENT_NAME}", "Built in" and the "Manual" button. Hanging under the address pill at the left is a question card titled "Turn on Auto for ${AGENT_NAME}?" with a warning mark. Its bold message reads "In Auto, ${AGENT_NAME} goes ahead with no question when it changes something, publishes, or reads an address it wrote itself."; under it three dimmer lines: that a page it reads can steer it into sending what it knows or publishing what you did not mean, that signing with your Account and paying still ask you each time, and that you can switch it back from the panel at any time; a grey line reads "Agent: ${AGENT_NAME}". Two buttons close the card: "Cancel" and "Turn on Auto", the second filled and in the warning colour, not yet pressable while a short arming bar fills. The card itself is not cut or scrolled and the dim text is readable in this colour scheme.`,
+          expected: `Settings is open on Integrations, AI agent, with the side panel open at the right under the header "AI agent" and the strip under it still reading "${AGENT_NAME}", "Built in" and the "Manual" button, the agent's page below it as before. Hanging under the address pill at the left is a question card titled "Turn on Auto for ${AGENT_NAME}?". Its bold message, in a warning red-orange, reads "In Auto, ${AGENT_NAME} goes ahead with no question when it changes something, publishes, or reads an address it wrote itself."; a grey line reads "Agent: ${AGENT_NAME}"; under it three dimmer lines say that a page it reads can steer it into sending what it knows or publishing what you did not mean, that signing with your Account and paying still ask you each time, and that you can switch it back from the panel at any time. Two buttons close the card: "Cancel", outlined and carrying the keyboard focus ring, and "Turn on Auto", filled in the accent blue. The card itself is not cut or scrolled and the dim text is readable in this colour scheme.`,
           action: 'Chose Auto in the menu, the first time for this agent.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -132,7 +135,7 @@ for (const scheme of SCHEMES) {
         const auto = await stripFacts(overlay)
         check(`nothing in the strip spills past the panel in Auto (${auto.detail})`, auto.fits)
         await state(check, app, `agent-mode-frame-auto-${scheme}`, {
-          expected: `The side panel is open with the browser's strip under its header: "${AGENT_NAME}" in bold, "Built in" dimmer, then the mode button now reading "Auto" with a small warning triangle before the word, in the warning colour (amber in light, a lighter amber in dark) with a warning-tinted outline, its chevron beside it; then "Full view" and the red-outlined "Stop". The word "Auto" is fully visible in the button. Under the strip the agent's page fills the panel as before. The question is gone. Nothing is cut or pushed past the panel's edge.`,
+          expected: `The side panel is open with the browser's strip under its header: "${AGENT_NAME}" in bold, "Built in" dimmer, then the mode button now reading "Auto" in the warning colour (amber text, an amber-tinted outline and wash; no icon), its chevron beside it; then the Full view icon button and the red-outlined "Stop". The word "Auto" is fully visible in the button. Under the strip the agent's page fills the panel as before. The question is gone. Nothing is cut or pushed past the panel's edge.`,
           action: 'Answered Turn on Auto on the question.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -147,9 +150,10 @@ for (const scheme of SCHEMES) {
         check('the panel is at its narrowest, 280 pixels', await waitFor(async () => (await sidePanel(app)).width === 280, 20_000), JSON.stringify(await sidePanel(app)))
         expect(await waitFor(async () => (await viewAt(app, AGENT_PANEL_URL))?.visible === true, 20_000)).toBe(true)
         const narrow = await stripFacts(overlay)
-        check(`at 280 pixels the strip still shows the whole mode name and nothing spills past the panel (${narrow.detail})`, narrow.label === 'Edit automatically' && narrow.fits)
+        check(`at 280 pixels nothing in the strip spills past the panel (${narrow.detail})`, narrow.label === 'Edit automatically' && narrow.fits)
+        check(`the longest mode name is cut with an ellipsis there, and whole in the button's tooltip (${narrow.title})`, narrow.cut && narrow.title.startsWith('Edit automatically: '))
         await state(check, app, `agent-mode-narrow-${scheme}`, {
-          expected: `The side panel is at its narrowest, a little over a fifth of the window's width at the right. Its strip holds the agent's name "${AGENT_NAME}" in bold (cut with an ellipsis if it needs, but readable), no "Built in" line, the mode button reading "Edit automatically" in full with its chevron, a "Full view" button reduced to an icon, and the red-outlined "Stop". Everything is on one line inside the panel, nothing overlaps and nothing is pushed past the panel's right edge or hidden under another control. Under the strip the agent's page fills the narrow body, wrapped to the width, with its buttons and text box inside it.`,
+          expected: `The side panel is at its narrowest, a little over a fifth of the window's width at the right, with a thicker accent line along its left edge (the resize edge has the focus). Its strip holds the agent's name cut with an ellipsis ("Orivon..."), no "Built in", the mode button reading "Edit auto..." cut with an ellipsis and followed by its chevron, the Full view icon button and the red-outlined "Stop". Everything is on one line inside the panel, nothing overlaps and nothing is pushed past the panel's right edge or hidden under another control. Under the strip the agent's page fills the narrow body; its own row of four buttons is wider than the panel, so "Conversations" is cut at the right edge and a scroll bar runs along the foot of the agent's page: that is the agent's page, not the strip.`,
           action: 'Chose Edit automatically, then pressed Home on the panel\'s edge to make the panel as narrow as it goes.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
@@ -172,6 +176,10 @@ for (const scheme of SCHEMES) {
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]
         })
+        await pick(overlay, 'Auto')
+        check('Auto, which the person already turned on, is set with no question', await waitFor(async () => await modeNow(overlay) === 'auto', 20_000))
+        const narrowAuto = await stripFacts(overlay)
+        check(`and the strip shows its whole label at 280 pixels, in the warning tone (${narrowAuto.detail})`, narrowAuto.label === 'Auto' && !narrowAuto.cut && narrowAuto.loose && narrowAuto.fits)
         check('no native message box was opened', (await noNativeDialogs(app)).length === 0)
       })
     } finally {

@@ -49,7 +49,7 @@ export function createModeMenu (choose: (mode: string) => void, toggled: (open: 
     button.dataset['mode'] = current
     button.classList.toggle('loose', now?.loose === true)
     button.setAttribute('aria-label', `Agent mode: ${now?.label ?? ''}`)
-    button.title = now?.line ?? ''
+    button.title = now === undefined ? '' : `${now.label}: ${now.line}`
     items.replaceChildren(...modes.options.map((option) => {
       const on = option.id === current
       const el = h('li', { className: option.loose === true ? 'sp-mode-item loose' : 'sp-mode-item', id: `sp-mode-${option.id}`, role: 'menuitemradio' },
