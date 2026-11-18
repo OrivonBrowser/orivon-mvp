@@ -48,4 +48,13 @@ describe('what a report says of the model connections', () => {
     const readings = modelReadings({ statuses: [status()], connections: [{ id: A }], claude: undefined, group: [{ id: rowIdOf(A), state: 'on' }], keysPersist: true })
     expect(JSON.stringify(readings)).not.toContain(A)
   })
+
+  it('states what the person chose for each connection in fixed words, and never the id of a model', () => {
+    const chosen = status({ choice: { model: 'listed', effort: 'high' }, efforts: { high: 2, none: 1 }, effortsDropped: 1 })
+    const claudeChosen: ClaudeCodeStatus = { ...claude, choice: { model: 'not-listed', effort: 'model-default' } }
+    const readings = modelReadings({ statuses: [chosen, status({ kind: 'ollama', local: true, billing: 'none' })], connections: [{ id: A }, { id: B }], claude: claudeChosen, group: [], keysPersist: true })
+    expect(readings.map((reading) => reading.choice)).toEqual([{ model: 'listed', effort: 'high' }, { model: 'none', effort: 'model-default' }, { model: 'not-listed', effort: 'model-default' }])
+    expect(readings[0]).toMatchObject({ efforts: { high: 2, none: 1 }, effortsDropped: 1 })
+    expect(readings[1]).not.toHaveProperty('efforts')
+  })
 })

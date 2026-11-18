@@ -73,7 +73,7 @@ describe('how a connection is paid', () => {
 
 describe('what a connection offers and used', () => {
   it('names the first three models and counts the rest', () => {
-    const models = (count: number): ModelRowView['models'] => Array.from({ length: count }, (_, at) => ({ id: `m${String(at)}`, name: `Model ${String(at)}` }))
+    const models = (count: number): ModelRowView['models'] => Array.from({ length: count }, (_, at) => ({ id: `m${String(at)}`, name: `Model ${String(at)}`, description: '', effortLevels: [] }))
     expect(modelsWords([])).toBe('No models listed')
     expect(modelsWords(models(2))).toBe('Model 0, Model 1')
     expect(modelsWords(models(3))).toBe('Model 0, Model 1, Model 2')

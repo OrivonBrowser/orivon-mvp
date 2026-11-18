@@ -125,7 +125,7 @@ export function modelsDomain (deps: ModelsDomainDeps): InternalDomain {
         if (models === undefined) return undefined
         const group = modelGroupOf(integrations.entries())
         // Detecting the person's Claude Code models is lazy: opening the page asks the program, and the page is told again when it has answered (`models.changed`), never kept waiting for it.
-        if (claude?.view().connected === true) void claude.models()
+        if (claude?.view().connected === true) void claude.models().catch((error: unknown) => { console.error('[models] asking the program for its models failed:', error) })
         return modelsList({
           group,
           connections: models.connections(),

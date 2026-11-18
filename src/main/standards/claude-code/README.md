@@ -18,8 +18,8 @@ offers the caller's tools. The program is the only one this process starts on a 
 | `cli-events.ts`, `event-queue.ts`, `claude-segment.ts` | the program's stream-json lines into the items, usage and stop of `LLM_0_1`, and its failures into the failure kinds |
 | `conversation.ts` | the signatures that say whether a call continues a session or needs a new one (a picture is told by its bytes), the transcript a new one is started with, and the one place a turn is written to the program, with its pictures |
 | `claude-session.ts`, `session-manager.ts` | one process with its bridge and private folder, and the bound sessions: lease, finish, idle sweep, end all |
-| `claude-provider.ts` | `createClaudeProvider`: the `CodeProvider`, the model and the effort each call runs with, its cancel, its deadline, its health (a spent plan rests) and its record |
-| `claude-code-service.ts`, `connection-flag.ts` | connecting (every check passes first), the kept flag, disconnecting, the program's models and asking again, the row's condition and the reading a bug report states |
+| `claude-provider.ts` | `createClaudeProvider`: the `CodeProvider`, the model a call runs (the one it names, else the person's choice while the program lists it, else the program's `default`) and the effort it is started with, its cancel, its deadline, its health (a spent plan rests) and its record |
+| `claude-code-service.ts`, `connection-flag.ts` | connecting (every check passes first), the kept flag with the person's choice of model and effort, choosing (checked against the program's list), disconnecting, the program's models and asking again, the row's condition and the reading a bug report states |
 
 The wiring that is tied to Electron is [`../install-claude-code.ts`](../install-claude-code.ts) and the test seam [`../../dev/dev-claude-code.ts`](../../dev/dev-claude-code.ts), nothing else.
 
