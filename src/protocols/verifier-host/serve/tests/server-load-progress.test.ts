@@ -173,6 +173,21 @@ describe('the page step of a page load, listed by the server', () => {
     else expect(pageStep(progress)).toMatchObject({ state: 'failed', detail: word })
   })
 
+  it('says the integration could not read the page when a protocol\'s own page answered 502, and keeps the tree\'s word for the verifier\'s 502', async () => {
+    const answering = (status: number): MountedSite => mount({ open: async () => ({ servedPath: '/', size: 4, status, body: (async function * () { yield Buffer.from('nope') })() }) })
+    const refused = loaded(answering(502))
+    records.set('refused.eth', refused.record)
+    expect(await get('refused.eth', DOCUMENT)).toBe(502)
+    await ended(refused.progress)
+    expect(pageStep(refused.progress)).toMatchObject({ state: 'failed', detail: 'The integration could not read this page' })
+    expect(refused.progress.snapshot().ended).toBe('failed')
+    const mismatched = loaded(answering(200))
+    records.set('checked.eth', mismatched.record)
+    expect(await get('checked.eth', { ...DOCUMENT, [EXPECT_LEAF_HEADER]: `sha256:${'0'.repeat(64)}` })).toBe(502)
+    await ended(mismatched.progress)
+    expect(pageStep(mismatched.progress)).toMatchObject({ state: 'failed', detail: 'The file is not the one its tree names' })
+  })
+
   describe('a redirect to a folder that nobody follows', () => {
     afterEach(() => { vi.useRealTimers() })
     const folder = (): ReturnType<typeof loaded> => loaded(mount({ open: async (path) => ({ servedPath: `${path.replace(/\/$/, '')}/index.html`, size: PAGE.length, body: (async function * () { yield PAGE })() }) }))
