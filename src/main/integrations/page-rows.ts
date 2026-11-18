@@ -16,6 +16,8 @@ import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
+import { searchFactsOf } from './builtins/search.js'
+import type { SearchFacts } from './builtins/search.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
 import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations/registry-model.js'
@@ -96,6 +98,8 @@ export interface PageRow {
   readonly blockList?: PageBlockList
   /** An installed Crypto or Address list whose tests at install all passed, with at least one that expected an answer. Set by the domain, not by `pageList`. */
   readonly verified?: true
+  /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
+  readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, drawn as a Web3, Web2.5, Web2 or Web? mark; absent for a row that is no integration's code to judge. Set by the domain (`./integration-marks.ts`), not by `pageList`. */
   readonly mark?: IntegrationMark
 }
@@ -340,6 +344,7 @@ export function pageList (
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
     const note = entry.note ?? accountKeyWords(entry.declaration)
+    const search = searchFactsOf(entry)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
       optional: fact.optional,
@@ -366,6 +371,7 @@ export function pageList (
       ...(turnedOff === undefined ? {} : { turnedOff }),
       ...(note === undefined ? {} : { note }),
       ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}),
+      ...(search === undefined ? {} : { search }),
       ...(uses.length === 0 ? {} : { uses })
     }
   })

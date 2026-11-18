@@ -6,7 +6,7 @@ import { rowsOf, servedRowsOf } from './model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from './types.js'
 
 /** A picture a chip carries when no integration's mark stands for the step. The view draws each by its own icon. */
-export type PathGlyph = 'request' | 'link' | 'done' | 'miss'
+export type PathGlyph = 'request' | 'link' | 'done' | 'miss' | 'search' | 'web3' | 'web2'
 
 /** What stands before a chip's words: the mark of the integration it names, or a glyph of the path's own. */
 export type PathMark =
@@ -150,6 +150,46 @@ export function exclusivePath (cause: PathCause, chosen: IntegrationRow | undefi
   const done = outcome.done(chosen)
   const end: PathChip = { look: 'answer', mark: { kind: 'glyph', glyph: 'done' }, text: done, title: `${chosen.name}: ${done}`, lit: false }
   return pathOf([causeChip(cause, true), stepChip(chosen, 'first', true), end], cause, `${chosen.name}, ${done}`)
+}
+
+/** What the Search page has the person type, to read the path of a search by: one word, so the address it opens is the engine's own with that word in it. */
+export const SEARCH_EXAMPLE = 'uniswap'
+
+/** The engine a mode searches with: a row of the registry, or the person's own address. */
+export type SearchStep = { readonly kind: 'row', readonly row: IntegrationRow } | { readonly kind: 'custom' }
+
+export interface SearchPathInput {
+  readonly mode: 'web3' | 'web2'
+  /** None while no engine of the mode is on. */
+  readonly engine: SearchStep | undefined
+  /** What the engine opens, `%s` where the words go; none while the person's own address cannot be used. */
+  readonly address: string | undefined
+  /** The engine that searches in the place of an address that cannot be used. */
+  readonly instead?: string
+}
+
+export const CUSTOM_ENGINE_WORDS = 'Your search address'
+
+/** The path of an address-bar search: what is typed, the mode, the engine of that mode and the address it opens. */
+export function searchPath (input: SearchPathInput): RequestPath {
+  const mode = input.mode === 'web3' ? 'Web3' : 'Web2'
+  const cause: PathCause = { glyph: 'search', pre: 'You type', text: SEARCH_EXAMPLE, mono: true }
+  const chips: PathChip[] = [causeChip(cause, true), { look: 'first', mark: { kind: 'glyph', glyph: input.mode }, text: mode, title: `Searched on the ${mode}`, lit: true }]
+  const { engine } = input
+  if (engine === undefined) {
+    chips.push(missChip(`No ${mode} engine is on`))
+    return pathOf(chips, cause, `searched on the ${mode}, but no ${mode} engine is on`)
+  }
+  const name = engine.kind === 'row' ? engine.row.name : CUSTOM_ENGINE_WORDS
+  chips.push({ look: 'step', mark: engine.kind === 'row' ? markOf(engine.row) : { kind: 'glyph', glyph: 'link' }, text: name, title: name, lit: true })
+  if (input.address === undefined) {
+    const why = input.instead === undefined ? 'Not set yet' : `Not set yet, so ${input.instead} is used`
+    chips.push(missChip(why))
+    return pathOf(chips, cause, `searched on the ${mode} with ${name}, which is not set yet${input.instead === undefined ? '' : `, so ${input.instead} is used`}`)
+  }
+  const opens = input.address.split('%s').join(SEARCH_EXAMPLE)
+  chips.push({ look: 'answer', mark: { kind: 'glyph', glyph: 'link' }, text: opens, mono: true, title: opens, lit: false })
+  return pathOf(chips, cause, `searched on the ${mode} with ${name}, which opens ${opens}`)
 }
 
 const mono = (text: string): { readonly text: string, readonly mono: true } => ({ text, mono: true })

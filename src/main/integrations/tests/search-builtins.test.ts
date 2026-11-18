@@ -3,8 +3,8 @@ import type { Integration } from '../../../contracts/index.js'
 import { makeDefault, move, setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
-import { SEARCH_ENGINES } from '../../browsing/search-engines.js'
-import { chosenInRegistry, chosenRow, defaultRowId, engineSourceOver, enginesSignature, searchSource, settingsFor, web2EnginesOf, web3EnginesOf } from '../builtins/search.js'
+import { SEARCH_ENGINES, WEB3_SEARCH_ENGINES } from '../../browsing/search-engines.js'
+import { chosenInRegistry, chosenRow, defaultRowId, engineSourceOver, enginesSignature, searchFactsOf, searchSource, settingsFor, web2EnginesOf, web3EnginesOf } from '../builtins/search.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
@@ -100,6 +100,28 @@ describe('the engines a site added', () => {
     expect(enginesSignature(service.entries())).toBe(before)
     service.install(installed(siteSearch(), 'search', SITE))
     expect(enginesSignature(service.entries())).not.toBe(before)
+  })
+})
+
+describe('what the Integrations page is told of a search row', () => {
+  it('names the mode, the id Settings keeps and the address of each engine Orivon ships', () => {
+    const service = open()
+    const facts = (id: string) => searchFactsOf(rowOf(service, id) as IntegrationEntry)
+    expect(facts('builtin:search-web3-explore')).toEqual({ mode: 'web3', engine: 'explore', address: WEB3_SEARCH_ENGINES[0]?.template })
+    for (const engine of SEARCH_ENGINES) expect(facts(`builtin:search-${engine.id}`)).toEqual({ mode: 'web2', engine: engine.id, address: engine.template })
+  })
+
+  it('names a site\'s engine by its own id and the address its declaration gives, and no address once that cannot be searched with', () => {
+    const service = open()
+    service.install(installed(siteSearch(), 'search', SITE))
+    service.install(installed(siteSearch({ id: 'bad', url: 'http://plain.example/?q=%s' }), 'search', SITE))
+    expect(searchFactsOf(rowOf(service, SITE_ENGINE_ID) as IntegrationEntry)).toEqual({ mode: 'web2', engine: SITE_ENGINE_ID, address: 'https://search.example/?q=%s' })
+    expect(searchFactsOf(rowOf(service, `${SITE}#bad`) as IntegrationEntry)).toEqual({ mode: 'web2', engine: `${SITE}#bad` })
+  })
+
+  it('says nothing of a row of another type', () => {
+    const other = open().entries().find((row) => row.type !== 'search') as IntegrationEntry
+    expect(searchFactsOf(other)).toBeUndefined()
   })
 })
 

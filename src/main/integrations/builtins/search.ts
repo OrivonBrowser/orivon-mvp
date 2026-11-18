@@ -30,6 +30,24 @@ const engineIdOf = (row: IntegrationEntry): string => row.builtIn ? row.id.slice
 
 const rowsOn = (entries: readonly IntegrationEntry[]): IntegrationEntry[] => entriesOf(entries, 'search', KEY).filter((row) => row.state === 'on')
 
+/** What the Integrations page knows of a search row: the mode the address bar searches it in, the id Settings keeps for it, and the address it opens (`%s` where the words go) when the row names one it can search with. */
+export interface SearchFacts {
+  readonly mode: 'web3' | 'web2'
+  readonly engine: string
+  readonly address?: string
+}
+
+/** The facts of a search row, or undefined for a row of another type. */
+export function searchFactsOf (row: IntegrationEntry): SearchFacts | undefined {
+  if (row.type !== 'search') return undefined
+  const web3 = isWeb3Row(row)
+  const engine = engineIdOf(row)
+  const address = web3
+    ? WEB3_SEARCH_ENGINES.find((each) => each.id === engine)?.template
+    : row.builtIn ? SEARCH_ENGINES.find((each) => each.id === engine)?.template : installedEngine(row)?.template
+  return { mode: web3 ? 'web3' : 'web2', engine, ...(address === undefined ? {} : { address }) }
+}
+
 /** The Web3 engines whose rows are on, in the person's order. */
 export function web3EnginesOf (entries: readonly IntegrationEntry[]): Web3SearchEngine[] {
   return rowsOn(entries).filter(isWeb3Row).flatMap((row) => WEB3_SEARCH_ENGINES.filter((engine) => engine.id === engineIdOf(row)))

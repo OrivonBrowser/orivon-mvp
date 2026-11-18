@@ -3,6 +3,7 @@
 // from main, so a change to one is made in both.
 import type { IntegrationType } from '../../../contracts/integrations.js'
 import type { NodeKind } from '../../../standards/module-format.js'
+import type { SearchFacts } from '../../../main/integrations/builtins/search.js'
 import type { BudgetRow } from '../../../main/standards/budget-rows.js'
 import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import type { GrantIconKind } from '../shared/grant-icons.js'
@@ -79,6 +80,8 @@ export interface IntegrationRow {
   readonly blockList?: { readonly on: boolean, readonly note?: string }
   /** An installed Crypto or Address list whose tests at install all passed. */
   readonly verified?: true
+  /** What a search engine's row is to the address bar: the mode it searches in, the id Settings keeps for it and the address it opens. Set on a row of the search type only. */
+  readonly search?: SearchFacts
   /** What the Web3 Score providers say of the integration, as the mark its row wears (`src/trust/integration-mark.ts`); absent for a row that is no integration's code to judge. */
   readonly mark?: IntegrationMark
 }
