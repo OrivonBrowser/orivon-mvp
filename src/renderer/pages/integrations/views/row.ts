@@ -1,6 +1,7 @@
-// One row of a group: its grip and place when the group is ordered, who it is and who offered it, how it is doing, and
-// the control the group's kind asks for (a switch, the Default badge or Make default), then a menu. Every control
-// carries a `data-focus` key, so the keyboard comes back to it when the page redraws.
+// One row of a group, a raised card: its grip and place when the group is ordered, the mark of the integration, who it is (its name
+// as a link, with the Web3 mark the providers gave it) and who offered it, how it is doing, and the control the group's kind asks for
+// (a switch, the Default badge or Make default), then a menu. Every control carries a `data-focus` key, so the keyboard comes back to
+// it when the page redraws.
 import { h } from '../../shared/dom.js'
 import { gripIcon, moreIcon } from '../../shared/icons.js'
 import { markChips } from '../../shared/integration-mark-view.js'
@@ -44,7 +45,8 @@ function nameLink (row: IntegrationRow, ctx: PageContext, place: string): HTMLEl
 function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place: string): HTMLElement {
   const origin = row.engine === true ? ENGINE_TAG_WORDS : row.builtIn ? 'Built in' : (row.site ?? '')
   const words = parts.words?.(row)
-  return h('div', { className: 'row-main' }, nameLink(row, ctx, place),
+  return h('div', { className: 'row-main' },
+    h('div', { className: 'row-nameline' }, nameLink(row, ctx, place), markCell(row)),
     // A type that words its rows says its words ahead of the origin, on the one line.
     h('span', { className: row.engine === true ? 'row-origin built-in engine-tag' : row.builtIn ? 'row-origin built-in' : 'row-origin', textContent: words === undefined ? origin : [words, origin].filter((part) => part !== '').join(' · ') }),
     parts.words !== undefined || row.note === undefined ? null : h('span', { className: 'row-note muted', textContent: `· ${row.note}` }),
@@ -54,7 +56,7 @@ function nameCell (row: IntegrationRow, ctx: PageContext, parts: RowParts, place
     blockListCell(row, ctx, place))
 }
 
-/** What the Web3 Score providers say of the integration, between its name and how it is doing; a card of the Health view draws it after the name. */
+/** What the Web3 Score providers say of the integration, on the line of its name; a card of the Health view draws it after the name. */
 export function markCell (row: IntegrationRow): HTMLElement | null {
   const chips = markChips(row.mark)
   return chips.length === 0 ? null : h('span', { className: 'row-marks' }, ...chips)
@@ -63,13 +65,13 @@ export function markCell (row: IntegrationRow): HTMLElement | null {
 /** Draws `row`'s mark on the `li` made for it before, so the row keeps its element while a verdict lands. */
 export function remark (item: HTMLElement, row: IntegrationRow): void {
   const next = markCell(row)
-  const slot = [...item.children].find((child) => child.classList.contains('row-marks'))
-  if (slot !== undefined) {
+  const slot = item.querySelector<HTMLElement>('.row-marks')
+  if (slot !== null) {
     if (next !== null) slot.before(next)
     slot.remove()
     return
   }
-  if (next !== null) [...item.children].find((child) => child.classList.contains('row-health'))?.before(next)
+  if (next !== null) item.querySelector<HTMLElement>('.row-nameline')?.append(next)
 }
 
 /** The characters a status column holds in two lines; a longer reason takes a line of its own under the name (`.row-health.long`). */
@@ -254,7 +256,6 @@ export function integrationRow (row: IntegrationRow, group: IntegrationGroup, ro
     gripCell(row, group, rows, place, served),
     serviceIcon(row.icon, row.name, 'row-tile', 'div', row.iconUrl),
     nameCell(row, ctx, parts, place),
-    markCell(row),
     healthCell(row),
     controls(row, group, rows, ctx, parts, place),
     row.found === undefined ? menuCell(row, group, rows, ctx, place) : ctx.isPrivate ? null : forgetCell(row, row.found.carrier, ctx, place))

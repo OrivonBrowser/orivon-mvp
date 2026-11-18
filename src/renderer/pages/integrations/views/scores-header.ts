@@ -4,7 +4,7 @@ import { h } from '../../shared/dom.js'
 import { MIX_TITLE, mixDetail } from '../model.js'
 import type { PageContext, TypeView } from '../types.js'
 import { command } from './command.js'
-import { typeListView } from './type-list.js'
+import { putFirst, typeListView } from './type-list.js'
 
 const DETAIL_ID = 'mix-detail'
 
@@ -30,7 +30,7 @@ export const scoresView: TypeView = {
   render: (root, info, ctx, place) => {
     typeListView.render(root, info, ctx, place)
     const header = scoresHeader(ctx)
-    if (header !== null) root.querySelector('.type-blurb')?.after(header)
+    if (header !== null) putFirst(root, header)
   },
   ...(typeListView.leave === undefined ? {} : { leave: typeListView.leave }),
   ...(typeListView.remark === undefined ? {} : { remark: typeListView.remark })

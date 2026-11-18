@@ -73,8 +73,11 @@ it('lists the types with their counts in the index, and the built-ins of one und
     await openFromIndex(page, 'Nodes')
     expect(await page.locator('.nav-item.current .nav-label').textContent()).toBe('Integrations')
     expect(await page.locator('.nav-item').filter({ hasText: 'Nodes' }).count()).toBe(0)
-    expect(await page.locator('.integrations-head h2').textContent()).toBe('Integrations')
-    expect(await page.locator('.integrations-head .intro').textContent()).toBe('What your browser uses for each job. Sites ask for these; you choose who answers.')
+    // A type's list is headed by its own frame, so the section's heading is left out above it; the way back names where the person is.
+    expect(await page.locator('.integrations-head').isHidden()).toBe(true)
+    expect(await page.locator('.integrations-body .crumb').textContent()).toBe('Integrations/Nodes')
+    expect(await page.locator('.type-count').textContent()).toBe(String(await countHeld(app, 'network-node')))
+    expect(await page.locator('.type-frame .add-from-site').isVisible()).toBe(true)
     expect(await page.locator('.type-title').textContent()).toBe('Nodes')
     expect(await page.locator('.type-blurb').textContent()).toBe('Nodes reach blockchains, storage networks and price feeds for your sites. They are listed by what they do. The first one that answers is used.')
 
@@ -321,6 +324,10 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     await row(page, 'Alpha feed').locator('.switch').click()
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
     expect(await row(page, 'Alpha feed').evaluate((each) => each.classList.contains('off'))).toBe(true)
+    // The PATH strip over the group reads the same change: Alpha is skipped and Beta answers.
+    const strip = feedsGroup(page).locator('.path-strip')
+    expect(await waitFor(async () => ((await strip.getAttribute('aria-label')) ?? '').endsWith('answered by Beta feed.'))).toBe(true)
+    expect(await strip.locator('.path-chip.skipped').getAttribute('title')).toBe('Alpha feed is off')
     const back = feedsGroup(page).locator('.back-to')
     expect(await back.textContent()).toBe('Back to built-in')
     await back.click()
@@ -329,6 +336,8 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     await back.click()
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Working')).toBe(true)
     expect(await feedsGroup(page).locator('.back-to').count()).toBe(0)
+    expect(await waitFor(async () => ((await strip.getAttribute('aria-label')) ?? '').endsWith('answered by Alpha feed.'))).toBe(true)
+    expect(await strip.locator('.path-chip.skipped').count()).toBe(0)
 
     await openPlace(page, 'Dashboard')
     expect(await page.locator('.type-title').textContent()).toBe('Dashboard')

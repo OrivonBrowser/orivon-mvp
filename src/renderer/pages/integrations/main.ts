@@ -9,7 +9,7 @@ import { h, replaceChildren } from '../shared/dom.js'
 import { chevronLeftIcon } from '../shared/icons.js'
 import { redrawKeepingFocus } from '../shared/keep-focus.js'
 import { backFor, hasOwnTitle, isListPlace } from './back-link.js'
-import { rowFor, typeFacts } from './index-model.js'
+import { rowFor, typeFacts, typeHeadOf } from './index-model.js'
 import { needsAttention, shownWithoutMarks } from './model.js'
 import { infoFor, INDEX, PAGE_VIEWS, viewFor } from './registry.js'
 import { RedrawGate } from './redraw-gate.js'
@@ -23,6 +23,7 @@ import { indexKey } from './views/index-view.js'
 import { integrationSearch } from './views/integration-search.js'
 import { shelfKey } from './views/package-shelf.js'
 import { gridKey } from './views/packages.js'
+import { typeFrame } from './views/type-frame.js'
 import { disarm, onArmChange } from './views/two-press.js'
 
 export const SUBTITLE = 'What your browser uses for each job. Sites ask for these; you choose who answers.'
@@ -42,6 +43,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   const banner = h('div', { className: 'banner info', role: 'status', textContent: PRIVATE_WORDS, hidden: true })
   /** Over every view but Health, which says the same in its first card: the words are main's, with the file and the way out. */
   const blocked = h('div', { className: 'banner error blocked', role: 'alert', hidden: true })
+  /** Over a type's list: its title, count and line, with 'Add from a site...' at the right. */
+  const frame = typeFrame(adding.element)
   /** Over every view but the index: the way back to it. */
   const crumb = h('nav', { className: 'crumb', hidden: true })
   crumb.setAttribute('aria-label', 'Back')
@@ -112,6 +115,15 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     else if (before.view !== 'index' && now.view !== 'index' && (hasOwnTitle(before) || hasOwnTitle(now))) focus(BACK_KEY)
   }
 
+  /** Where the person is, after the link back: "Integrations / Nodes". */
+  function crumbTail (info: TypeInfo): HTMLElement[] {
+    const here = h('span', { className: 'crumb-here', textContent: info.label })
+    here.setAttribute('aria-current', 'page')
+    const sep = h('span', { className: 'crumb-sep', textContent: '/' })
+    sep.setAttribute('aria-hidden', 'true')
+    return [sep, here]
+  }
+
   function context (keepRows: boolean): PageContext {
     return {
       snapshot: state.snapshot,
@@ -147,7 +159,8 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     title.textContent = onIndex ? PLAY_TITLE : 'Integrations'
     title.className = onIndex ? 'pwo-title cond' : ''
     replaceChildren(headText, title, intro, onIndex ? adding.element : null)
-    replaceChildren(headSide, onIndex ? search.element : adding.element)
+    // Over a type's list 'Add from a site...' is in the frame (`views/type-frame.ts`), which takes it when it shows.
+    replaceChildren(headSide, onIndex ? search.element : mode === 'plain' ? adding.element : null)
   }
 
   function draw (): void {
@@ -161,7 +174,9 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     const ctx = context(!rebuildRows)
     rebuildRows = false
     host.attention(needsAttention(state.snapshot))
-    replaceChildren(crumb, current.view === 'index' ? null : backLink(current))
+    const typeInfo = current.view === 'type' ? infoFor(current.type) : undefined
+    frame.show(typeInfo === undefined ? null : typeHeadOf(INDEX, typeInfo, state.snapshot))
+    replaceChildren(crumb, current.view === 'index' ? null : backLink(current), ...(typeInfo === undefined ? [] : crumbTail(typeInfo)))
     crumb.hidden = current.view === 'index'
     banner.hidden = !state.isPrivate
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
@@ -252,7 +267,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
   root.classList.add('integrations-body')
   replaceChildren(root,
     head,
-    h('div', { className: 'pane' }, crumb, notice, blocked, banner, content),
+    h('div', { className: 'pane' }, crumb, notice, blocked, banner, frame.element, content),
     live)
   setHead(drawnPlace())
   void start()

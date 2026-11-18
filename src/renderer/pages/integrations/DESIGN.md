@@ -32,3 +32,27 @@ with a name main would refuse is the index and not a page that asks about nothin
 
 **Removing a Library copy takes nothing from a Web3site that is kept offline.** Such a site keeps its own file, which is a link to the copy, so the
 removal leaves it whole, and the copy is kept again at that site's next load. `library-words.ts` says so above the list.
+
+**A type's page is framed by `main.ts`, not drawn by its view.** The title with its count and glyph, the line under it and 'Add from a site...' are one
+persistent frame (`views/type-frame.ts`) that `main.ts` shows for a type's place, so a draw of the body never moves 'Add from a site...' to a new parent: the
+section keeps that one element across draws and a move would drop the keyboard from it. The count and the glyph are read from the type's line of the index
+(`typeHeadOf` in `index-model.ts`), so the number on the page is the number on the index. The section's own heading is left out over a type, as over Info
+(`hasOwnTitle` in `back-link.ts`): the frame heads the page.
+
+**There is one PATH strip for each group, not one for the page.** A type's list holds a group for each code, name ending, site or scheme, and what happens to a
+request is decided inside one group (the first row that is on answers, or the one row chosen does). `pathOfGroup` in `path-model.ts` builds a path from the group's
+rows (and the rows listed under it from another key), `views/path-strip.ts` draws any path, and a view with a path of its own builds one with `orderedPath` or
+`exclusivePath`. Additive groups have none: every row that is on is available, so nothing is decided. A group with nothing on ends in "no answer"; an AI agent
+that is chosen while the switch for AI agents is off ends in "AI agents are off", because the row is chosen and the request is still not answered.
+
+**The cards are scoped to `.rows.cards`.** `.rows` is also the class of the Libraries list and of the Models page's rows, which keep their own look, so the
+raised-card rows (`type-frame.css`) apply only to a list that asks for them (`typeList` and the unavailable-accounts list); a rule meant for the type pages never
+restyles another page's list.
+
+**The Web3 mark stands beside the name, on the name's line.** `markCell` is drawn by the shared `integration-mark-view.ts` and is not redrawn here; the row puts
+it in the line with the name (`.row-nameline`), so a long name wraps with its mark and the health dot keeps the right edge. `remark` replaces it in place,
+so a mark that arrives after the draw does not redraw the row.
+
+**The link-scheme path says "it asks you where to open it" only for the row named Ask each time.** A scheme can have two built-in rows (the browser's own sheet for
+`bitcoin:` links and the row that asks), and only the second leaves the choice to the person, so the path reads the row's name, a copy of main's `ASK_EACH_TIME`
+that a unit test holds equal.
