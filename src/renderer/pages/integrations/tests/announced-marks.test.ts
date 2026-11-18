@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { FakeNode } from '../../../tests/fake-dom.js'
 import { mountIntegrations } from '../main.js'
-import type { Host, IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
+import type { EntryDetail, Host, IntegrationGroup, IntegrationRow, Snapshot } from '../types.js'
 
 // The Web3 Score verdicts of a page's many rows land one after another for as long as the providers take to answer, and each is a
 // change main announces. There is no DOM under vitest: a document that builds elements and text is enough to see which nodes the page
@@ -28,8 +28,8 @@ function row (id: string, extra: Partial<IntegrationRow> = {}): IntegrationRow {
 const asking = { level: null, why: 'asking' as const }
 const judged = { level: 4 as const, by: 'Attila' }
 
-/** The registry as main lists it now; the page reads it again whenever `announce` is called. */
-function page (initial: Snapshot, place: string) {
+/** The registry as main lists it now; the page reads it again whenever `announce` is called. `answers` is what main says to the requests the registry does not carry. */
+function page (initial: Snapshot, place: string, answers: (command: { type: string }) => unknown = () => ({ ok: false, reason: 'unknown' })) {
   let current = initial
   let rest = place
   const asked: string[] = []
@@ -42,7 +42,7 @@ function page (initial: Snapshot, place: string) {
       asked.push(command.type)
       if (command.type === 'context') return { isPrivate: false, canAddFromSite: false, canFindOne: false, canFindSource: false, canReportProblem: false }
       if (command.type === 'list') return current
-      return { ok: false, reason: 'unknown' }
+      return answers(command)
     },
     onEvent: (listener: (topic: string, payload: unknown) => void) => { listeners.add(listener); return () => { listeners.delete(listener) } }
   }
@@ -133,6 +133,66 @@ describe('a change main announces that only gives rows new marks', () => {
     const [again] = open.root.querySelectorAll('.entry-head')
     expect(again).not.toBe(head)
     expect(markWords(again)[0]).toContain('Attila')
+    open.stop()
+  })
+})
+
+// An Account's own page follows two things the registry does not carry: its detail and how many accounts it lists. A change that only
+// gives rows new marks keeps the page where it stands, and accounts added in the setup sheet change that count with no mark in it.
+describe('the own page of an Account, for a change that only gives rows new marks', () => {
+  const ACCOUNT = 'https://accounts.example#ledger'
+  const account = (extra: Partial<IntegrationRow> = {}): IntegrationRow =>
+    row(ACCOUNT, { key: 'ACCOUNT_0_1', type: 'account', name: 'Ledger', builtIn: false, isDefault: false, ...extra })
+  const detail: EntryDetail = {
+    id: ACCOUNT, name: 'Ledger', type: 'account', builtIn: false, chips: [], about: 'Keeps keys on a device.', provides: [],
+    health: { status: 'working' }, canRestart: false, grants: [], uses: [], usedBy: [], update: { installedAt: 1 },
+    privateWindows: { settable: false, allowed: false, words: '' }, removable: true
+  }
+  /** Main's answers: the detail, and the accounts the Account lists now (`accounts.now`). */
+  const accounts = { now: 0 }
+  const answers = (command: { type: string }): unknown => {
+    if (command.type === 'entry') return { ok: true, entry: detail }
+    if (command.type === 'setup') return { ok: true, accounts: accounts.now }
+    return { ok: false, reason: 'unknown' }
+  }
+  const buttonWords = (open: { readonly root: FakeNode }): string[] =>
+    open.root.querySelectorAll('.btn').map((button) => button.getAttribute('aria-label') ?? '').filter((words) => words.endsWith(': Ledger'))
+  const opened = async (): Promise<ReturnType<typeof page>> => {
+    const open = page(snapshotOf(account(), row('b', { state: 'off', isDefault: false, mark: asking })), `/entry/${encodeURIComponent(ACCOUNT)}`, answers)
+    for (let turn = 0; turn < 3; turn += 1) await open.settle()
+    return open
+  }
+
+  it('asks how many accounts it lists again, and says Open once it lists one', async () => {
+    accounts.now = 0
+    const open = await opened()
+    expect(buttonWords(open)).toEqual(['Set up: Ledger'])
+
+    // Accounts were added in the sheet; the next change main announces is another integration's verdict.
+    accounts.now = 1
+    const before = open.asked.length
+    await open.announce(snapshotOf(account(), row('b', { state: 'off', isDefault: false, mark: judged })))
+    await open.settle()
+    expect(open.asked.slice(before)).toContain('setup')
+    expect(buttonWords(open)).toEqual(['Open: Ledger'])
+    open.stop()
+  })
+
+  it('keeps the nodes of the page when the count is the same', async () => {
+    accounts.now = 1
+    const open = await opened()
+    expect(buttonWords(open)).toEqual(['Open: Ledger'])
+    const [head] = open.root.querySelectorAll('.entry-head')
+    const [button] = open.root.querySelectorAll('.btn').filter((each) => each.getAttribute('aria-label') === 'Open: Ledger')
+    expect(head).toBeDefined()
+    expect(button).toBeDefined()
+
+    const before = open.asked.length
+    await open.announce(snapshotOf(account(), row('b', { state: 'off', isDefault: false, mark: judged })))
+    await open.settle()
+    expect(open.asked.slice(before)).toContain('setup')
+    expect(same(open.root.querySelectorAll('.entry-head'), [head])).toBe(true)
+    expect(same(open.root.querySelectorAll('.btn').filter((each) => each.getAttribute('aria-label') === 'Open: Ledger'), [button])).toBe(true)
     open.stop()
   })
 })

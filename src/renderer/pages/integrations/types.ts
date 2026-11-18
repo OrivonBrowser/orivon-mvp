@@ -286,6 +286,12 @@ export interface EntrySection {
   /** Sections run top to bottom by this number; the first is 10. */
   readonly order: number
   render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
+  /**
+   * A change main announced gave the page's rows no new mark, so the page keeps its nodes and draws nothing again. A section that follows
+   * main data outside the registry and the detail (what `render` asks for through `ctx.request`) asks again here, and may only ask: it
+   * repaints through `ctx.repaint` when the answer differs, never replaces a node under a press.
+   */
+  remark?: (rows: readonly IntegrationRow[], ctx: PageContext) => void
 }
 
 /** What the page that holds this UI gives it: the part of the address after the section's name, where to write it, and a way to light the dot of its line. Settings' `SectionNav` is one. */
