@@ -71,9 +71,13 @@ export interface StoredCall {
   readonly plan?: readonly StoredPlanStep[]
 }
 
-/** One entry of a task: a request to the model, the reasoning it gave and the tool calls it asked for (`thinking` is absent when it gave none), words the person added while the task ran, or a restore of the workspace. */
+/**
+ * One entry of a task: a request to the model, the reasoning it gave and the tool calls it asked for (`thinking` is absent when it gave none; `thoughtUnshared` is
+ * present when the model thought but its connection did not share the words, and never beside `thinking`), words the person added while the task ran, or a restore
+ * of the workspace.
+ */
 export type StoredStep =
-  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number, readonly thinking?: string }
+  | { readonly kind: 'model', readonly text: string, readonly calls: readonly StoredCall[], readonly tokens: number, readonly thinking?: string, readonly thoughtUnshared?: true }
   | { readonly kind: 'steer', readonly text: string }
   /** The person put the agent's workspace back to an earlier checkpoint, and `text` says to which. */
   | { readonly kind: 'restore', readonly text: string }

@@ -70,6 +70,8 @@ type ModelStep = Extract<StoredStep, { kind: 'model' }>
 const textOf = (message: AssistantMessage): string => contentText(message.content.filter((block) => block.type === 'text'), '')
 /** The reasoning of a step, its runs one after another: what the person may read of how the step began, and never part of the step's words or of its answer. */
 const thinkingOf = (message: AssistantMessage): string => message.content.flatMap((block) => block.type === 'thinking' && block.thinking.trim() !== '' ? [block.thinking.trim()] : []).join('\n\n').slice(0, MAX_STEP_THINKING_CHARS)
+/** A thinking block with no text: the model thought and did not share its words (`model-stream.ts`). */
+const isUnsharedThought = (block: AssistantMessage['content'][number]): boolean => block.type === 'thinking' && block.thinking === ''
 const isModel = (step: StoredStep): step is ModelStep => step.kind === 'model'
 
 export function startTask (deps: TaskDeps, prompt: string): RunningTask {
@@ -116,12 +118,13 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     last = message
     live = ''
     const spent = message.usage.input + message.usage.output
-    const empty = message.content.length === 0 && spent === 0
+    const empty = message.content.every(isUnsharedThought) && spent === 0
     if ((message.stopReason === 'error' || message.stopReason === 'aborted') && empty) return
     tokens += spent
     const calls: StoredCall[] = message.content.flatMap((block) => block.type === 'toolCall' ? [{ id: block.id, name: block.name, outcome: 'pending' as const, summary: '' }] : []).slice(0, MAX_CALLS_PER_STEP)
     const thinking = thinkingOf(message)
-    steps.push({ kind: 'model', text: textOf(message).slice(0, MAX_STEP_TEXT_CHARS), calls, tokens: spent, ...(thinking === '' ? {} : { thinking }) })
+    const unshared = thinking === '' && message.content.some(isUnsharedThought)
+    steps.push({ kind: 'model', text: textOf(message).slice(0, MAX_STEP_TEXT_CHARS), calls, tokens: spent, ...(thinking === '' ? {} : { thinking }), ...(unshared ? { thoughtUnshared: true as const } : {}) })
     deps.stepped?.(modelSteps())
     emit()
   }

@@ -84,6 +84,13 @@ describe('what the two pages of the built-in agent say to each other', () => {
       for (const wrong of [7, null, ['I will'], { text: 'I will' }]) expect(thought(wrong), String(wrong)).toBeNull()
     })
 
+    it('is read with the mark of a step whose model did not share its reasoning, and with none: a record kept before the mark existed still reads', () => {
+      const marked = (thoughtUnshared: unknown): unknown => parsed({ ...conversation, tasks: [{ ...task, steps: [{ kind: 'model', text: 'Hi', calls: [], tokens: 1, thoughtUnshared }] }] })
+      expect(marked(true)).toMatchObject({ conversation: { tasks: [{ steps: [{ thoughtUnshared: true }] }] } })
+      expect(marked(undefined)).not.toBeNull()
+      for (const wrong of [false, 1, 'true', null, {}]) expect(marked(wrong), String(wrong)).toBeNull()
+    })
+
     it('is read when it failed, with the way the call to the model ended it or with none, so a task kept before it said why still reads', () => {
       const failed = { ...task, state: 'failed', steps: [] }
       expect(parsed({ ...conversation, tasks: [{ ...failed, error: 'budget' }] })).toMatchObject({ conversation: { tasks: [{ state: 'failed', error: 'budget' }] } })

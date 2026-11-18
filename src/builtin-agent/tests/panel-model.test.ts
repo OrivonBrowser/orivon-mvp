@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
+import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, latestTask, reduce, restoreQuestion, shownItems, shownMessages, taskControl, taskHeading, thinkingKey, usageLine, waiting, workspaceLine, worthShowing } from '../panel-model.js'
 import type { PanelEvent, PanelState, ShownTask } from '../panel-model.js'
 import type { HostMessage } from '../protocol.js'
 import { NO_TASKS } from '../bounds.js'
@@ -366,6 +366,25 @@ describe('what the built-in agent panel shows of the reasoning of a step', () =>
     expect(worthShowing(taskOf('done', [thought('')]))).toBe(false)
     expect(worthShowing(taskOf('done', [plain]))).toBe(false)
     expect(cardOf(taskOf('done', [thought('Considering.')]))?.heading).toBe('Done in 1 step')
+  })
+
+  it('says, for a step whose model did not share it, that it thought and the connection did not share the words, and for no other step', () => {
+    const unshared: StoredStep = { kind: 'model', text: 'Looking.', calls: [], tokens: 10, thoughtUnshared: true }
+    const card = cardOf(taskOf('done', [unshared, call('read_page'), thought('Considering.'), { ...plain, thinking: '' }]))
+    expect(card?.steps.map((step) => step.kind === 'model' ? [step.thinking, step.thoughtUnshared === true] : null)).toEqual([['', true], ['', false], ['Considering.', false], ['', false]])
+    expect(THOUGHT_WORDS).toEqual({ label: 'Thought', note: 'This connection does not share the model\'s reasoning.' })
+  })
+
+  it('shows the words of the reasoning and not the mark when a step has both, which a step does not record', () => {
+    const both = { kind: 'model', text: 'Looking.', calls: [], tokens: 10, thinking: 'Considering.', thoughtUnshared: true } as StoredStep
+    expect(cardOf(taskOf('done', [both, call('read_page')]))?.steps.map((step) => step.kind === 'model' ? [step.thinking, step.thoughtUnshared === true] : null)).toEqual([['Considering.', false], ['', false]])
+  })
+
+  it('is no reason for a card of its own: a plain answer whose model did not share its reasoning has none, as one that gave none, and a task of several steps has the card', () => {
+    const unshared: StoredStep = { kind: 'model', text: 'Looking.', calls: [], tokens: 10, thoughtUnshared: true }
+    expect(worthShowing(taskOf('done', [unshared]))).toBe(false)
+    expect(worthShowing(taskOf('done', [unshared, plain]))).toBe(true)
+    expect(worthShowing(taskOf('done', [{ ...call('read_page'), thoughtUnshared: true }]))).toBe(true)
   })
 
   it('stays open on the card the person opened it on, however often the card is drawn again, and shuts when they shut it', () => {

@@ -188,6 +188,15 @@ describe('the reasoning a record keeps', () => {
     expect(none.steps.every((step) => thinkingOf(step) === undefined)).toBe(true)
   })
 
+  it('leaves the mark of a thought the model did not share on the newest steps with their words, and on no older step', () => {
+    const marked = (n: number): StoredStep => ({ kind: 'model', text: `step ${String(n)}`, tokens: 1, calls: [], thoughtUnshared: true })
+    const given = task('t', 'done', 0, Array.from({ length: MAX_WORDED_STEPS + 5 }, (_, n) => marked(n)))
+    const kept = compactTask(given, MAX_WORDED_STEPS)
+    const markOf = (step: StoredStep | undefined): true | undefined => step?.kind === 'model' ? step.thoughtUnshared : undefined
+    expect(kept.steps.slice(0, 5).map(markOf)).toEqual(Array(5).fill(undefined))
+    expect(kept.steps.slice(5).map(markOf)).toEqual(Array(MAX_WORDED_STEPS).fill(true))
+  })
+
   it('is dropped with the rest of the words from the tasks before the newest when a conversation is full', () => {
     const held = [worstThoughtfulTask('t1', 1, 60), worstThoughtfulTask('t2', 2, 60), worstThoughtfulTask('t3', 3, 60)].reduce(withTask, conversation('a', 1))
     expect(hasRoom(held)).toBe(false)

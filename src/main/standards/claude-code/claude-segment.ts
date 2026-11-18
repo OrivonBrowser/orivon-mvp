@@ -1,10 +1,11 @@
-// Reads one answer of a session as the items of `LLM_0_1`: the program's streamed text becomes text and reasoning items, and the first tool call
+// Reads one answer of a session as the items of `LLM_0_1`: the program's streamed text becomes text and reasoning items (a thinking block it streams with
+// no word in it, as it does when it does not print the model's thinking, becomes one reasoning item with no text), and the first tool call
 // it makes through the bridge (with the others it makes in the same breath) becomes tool-call items and ends the answer with the stop `tool`,
 // the program left waiting. The next call of the conversation answers the waiting calls and reads the rest. A failure is thrown as the kind it is.
 import { failureError } from '../model-providers/failure-kinds.js'
 import type { ModelFinal, ModelItem, StopReason } from '../model-providers/model-types.js'
 import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT } from '../model-providers/stream-mapping.js'
-import { assistantMessage, claudeFailureKind, cliResult, finalUsage, startedMessage, startupProblem, streamedBytes, streamedText } from './cli-events.js'
+import { assistantMessage, claudeFailureKind, cliResult, finalUsage, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText } from './cli-events.js'
 import type { ClaudeSession } from './claude-session.js'
 import { START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
 import type { BridgeCall } from './mcp-bridge.js'
@@ -40,6 +41,8 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
   const streamed = new Set<string>()
   const toolUses = new Set<string>()
   const calls: BridgeCall[] = []
+  /** The thinking blocks of the message being read that are open, by their place in it, each with whether any of its words has streamed. */
+  const thinking = new Map<number, boolean>()
   let message = ''
   let firstCallAt = 0
 
@@ -80,6 +83,7 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
       const begun = startedMessage(event)
       if (begun !== undefined) {
         message = begun.id
+        thinking.clear()
         tally.snapshot(message, begun.usage)
         continue
       }
@@ -88,12 +92,23 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
         if (message !== '') tally.end(message, counted)
         continue
       }
+      const block = streamedBlock(event)
+      if (block !== undefined) {
+        // A model whose thinking the program does not print still opens a thinking block and closes it with no word in it: that is one empty reasoning item, at the block's place.
+        if (block.edge === 'start') { if (block.kind === 'thinking' || block.kind === 'redacted_thinking') thinking.set(block.index, false) }
+        else {
+          const withheld = thinking.get(block.index) === false
+          thinking.delete(block.index)
+          if (withheld) yield { type: 'reasoning', text: '' }
+        }
+      }
       const bytes = streamedBytes(event)
       if (bytes > 0) {
         tally.stream(message, bytes)
         const text = streamedText(event)
         if (text !== undefined) {
           streamed.add(message)
+          if (text.kind === 'reasoning' && thinking.has(text.index)) thinking.set(text.index, true)
           yield * slices(text.kind, text.text)
         }
         if (tally.estimate() >= outputCap) return yield * cutAnswer()

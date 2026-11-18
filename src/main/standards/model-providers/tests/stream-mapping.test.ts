@@ -40,6 +40,42 @@ describe('the items of a stream', () => {
     for (const item of items) expect(itemProblem(item)).toBeUndefined()
   })
 
+  it('is one reasoning item with no text for a thinking block that ends with none of its words streamed, at the block\'s place, and that item is a valid one', async () => {
+    const sent = { type: 'thinking' as const, thinking: '', thinkingSignature: 'sig' }
+    const { items } = await drain(of(
+      { type: 'thinking_start', contentIndex: 0 },
+      { type: 'thinking_delta', contentIndex: 0, delta: '' },
+      { type: 'thinking_end', contentIndex: 0, content: '', partial: { content: [sent] } },
+      { type: 'text_delta', delta: 'Hello' },
+      { type: 'done', reason: 'stop', message: message('stop') }
+    ))
+    expect(items).toEqual([{ type: 'reasoning', text: '' }, { type: 'text', text: 'Hello' }, { type: 'usage', usage: { inputTokens: 10, outputTokens: 4 } }])
+    for (const item of items) expect(itemProblem(item)).toBeUndefined()
+  })
+
+  it('is the same item for a block the library marks redacted, whatever placeholder words it holds, and none is a block with words', async () => {
+    const redacted = { type: 'thinking' as const, thinking: '[Reasoning redacted]', thinkingSignature: 'opaque', redacted: true }
+    const { items } = await drain(of(
+      { type: 'thinking_start', contentIndex: 0 },
+      { type: 'thinking_end', contentIndex: 0, content: redacted.thinking, partial: { content: [redacted] } },
+      { type: 'thinking_start', contentIndex: 1 },
+      { type: 'thinking_delta', contentIndex: 1, delta: 'Real words.' },
+      { type: 'thinking_end', contentIndex: 1, content: 'Real words.', partial: { content: [redacted, { type: 'thinking', thinking: 'Real words.' }] } },
+      { type: 'done', reason: 'stop', message: message('stop') }
+    ))
+    expect(items.filter((item) => item.type === 'reasoning')).toEqual([{ type: 'reasoning', text: '' }, { type: 'reasoning', text: 'Real words.' }])
+  })
+
+  it('leaves a thinking block that holds words it did not stream as it always did, since nothing says its words were withheld', async () => {
+    const held = { type: 'thinking' as const, thinking: 'Words held.' }
+    const { items } = await drain(of(
+      { type: 'thinking_start', contentIndex: 0 },
+      { type: 'thinking_end', contentIndex: 0, content: held.thinking, partial: { content: [held] } },
+      { type: 'done', reason: 'stop', message: message('stop') }
+    ))
+    expect(items.map((item) => item.type)).toEqual(['usage'])
+  })
+
   it.each([['stop', 'end'], ['length', 'length'], ['toolUse', 'end']] as const)('maps the stop %s to %s when no tool call was made', async (stop, expected) => {
     const { final } = await drain(of({ type: 'done', reason: stop, message: message(stop) }))
     expect(final.stopReason).toBe(expected)
