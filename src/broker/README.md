@@ -109,8 +109,8 @@ sender frame; there is no path that reads a principal from a message.
 **A standard the person switched off is served to no holder, read at the one place groups are chosen.** `CreateBrokerOptions.standardSwitch` is main's reading of the
 standard's row in the registry of integrations, taken at every ask. While it is off, `use.ts`'s `pageGroups` returns no group, so for a site, an integration and an
 extension alike the plan reads the code as declined and asks nothing, `handleFor` gives no handle and `authorize` refuses. A caller that holds the grant is refused
-`unavailable` with words naming the switch; any other still gets the uniform `denied`, so no site learns what the person switched off. The ledger is neither read nor
-changed by the switch: a grant waits and serves again when the standard is on. A broker made without a switch (a test's) has every standard on; the shell's is always
+`unavailable` with words naming the switch; any other still gets the uniform `denied`, so no site learns what the person switched off. The switch changes no
+grant: it waits and serves again when the standard is on. A broker made without a switch (a test's) has every standard on; the shell's is always
 given one, and a switch that cannot be read is off. The browser's own code reaches a provider through the router's internal door and meets none of this.
 
 ### `policy/manifest-patterns.ts` must map every declarable capability

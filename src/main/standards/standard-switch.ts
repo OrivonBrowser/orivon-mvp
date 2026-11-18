@@ -10,9 +10,13 @@ import { noteSwitchedOff } from './answer-form-notes.js'
 const defines = (row: IntegrationEntry, moduleCode: string): boolean =>
   row.type === 'standard' && (row.builtIn ? row.id === standardId(moduleCode) : row.declaration?.type === 'standard' && row.declaration.code === moduleCode)
 
-/** Whether a row that defines `moduleCode` is on. A standard no row defines is off, as is one whose row is off, so what cannot be read is never served. */
+/**
+ * Whether the person has `moduleCode`'s standard on. The switch is the state of the row that defines it: on when one is on, off when every one is off. A standard no row
+ * defines yet has no switch to be off: an installed one is defined before its row is written, so that its own tests and the grants it asks for can run.
+ */
 export function standardIsOn (entries: readonly IntegrationEntry[], moduleCode: string): boolean {
-  return entries.some((row) => row.state === 'on' && defines(row, moduleCode))
+  const rows = entries.filter((row) => defines(row, moduleCode))
+  return rows.length === 0 || rows.some((row) => row.state === 'on')
 }
 
 /** The switch the broker is given: the rows are read at every ask, so a switch the person turned counts at once, and a registry that is not up reads as off. */

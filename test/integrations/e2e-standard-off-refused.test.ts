@@ -44,10 +44,20 @@ async function newSite (id: string): Promise<{ site: AppServer, view: Page }> {
   return { site, view: await visit(app, chrome, `${site.origin}/`) }
 }
 
-/** The person's switch on the standard, as the Integrations page sends it. */
-async function switchStandard (settings: Page, state: 'on' | 'off'): Promise<void> {
+/** The person's switch on the standard, as the Integrations page sends it: the page is opened for each press, as the person opens it. */
+async function switchStandard (state: 'on' | 'off'): Promise<void> {
+  const settings = await openIntegrations(app, chrome)
   const answer = await settings.evaluate(async (body) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<{ ok: boolean, reason?: string }> } }).orivonInternal.request('integrations', body), { type: 'setState', id: ROW, key: 'standard', state })
   expect(answer.ok, JSON.stringify(answer)).toBe(true)
+}
+
+/** The same switch through the developer hook, which edits the row as the person's switch does, for a spec that must keep its tab in front. */
+async function switchStandardInPlace (state: 'on' | 'off'): Promise<void> {
+  const done = await app.evaluate((_electron, request) => {
+    const hook = (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean, switchOn: (id: string, key: string) => boolean } }).__orivonDevIntegrations
+    return request.state === 'off' ? hook?.switchOff(request.id, 'standard') : hook?.switchOn(request.id, 'standard')
+  }, { id: ROW, state })
+  expect(done, 'run this against the e2e build (node scripts/build-e2e.mjs)').toBe(true)
 }
 
 /** What a call of the handle the page took earlier came to: the code and the words of the error it rejected with, or `ok`. */
@@ -63,7 +73,7 @@ async function callHeldWords (server: AppServer, view: Page, fn: string): Promis
   }, fn)
 }
 
-it('[app:use-refused-while-standard-off] a standard turned off is refused to a site that holds it and to one that does not, keeps the grant, and serves it again, with no question, when it is turned on', async () => {
+it('[app:use-refused-while-standard-off] a standard turned off refuses a site that holds it, whatever it takes, keeps its grant, and serves it again, with no question, when it is turned on', async () => {
   const { site, view } = await newSite('standard-off')
   const asked = askUseTracked(site, view, [CODE])
   await waitQuestion(app)
@@ -72,30 +82,34 @@ it('[app:use-refused-while-standard-off] a standard turned off is refused to a s
   expect(await callCode(site, view, CODE, 'supported', [])).toEqual({ value: ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1'] })
   await holdHandle(site, view, CODE)
 
-  const settings = await openIntegrations(app, chrome)
-  await switchStandard(settings, 'off')
-
-  // The handle the site took before is refused, and is told why: it holds the grant, so it hears that the standard is off and where the switch is.
+  await switchStandard('off')
+  // The handle the site took before is refused, and it is told why: it holds the grant, so it hears that the standard is off and where the switch is.
   expect(await callHeldWords(site, view, 'supported')).toEqual({ code: 'unavailable', message: WORDS })
   // Asking again draws no question and gives no handle, as for a code the browser does not describe.
   expect(await askUse(site, view, [CODE])).toEqual({ handles: [null] })
   expect(await callCode(site, view, CODE, 'supported', [])).toEqual({ error: 'no-handle' })
   expect(await questionGone(app)).toBe(true)
 
-  // A site that was never allowed the code is told nothing of the switch: it gets no handle and no question, as it did before.
-  const other = await newSite('standard-off-other')
-  expect(await askUse(other.site, other.view, [CODE])).toEqual({ handles: [null] })
-  expect(await questionGone(app)).toBe(true)
-
-  await switchStandard(settings, 'on')
-  // The grant was kept: the handle from before works again, a new ask draws no question, and the site that never held the code is asked as any site is.
+  // The grant was kept: switched on again, the handle from before works, and asking draws no question and gives the handle.
+  await switchStandard('on')
   expect(await callHeldWords(site, view, 'supported')).toBe('ok')
   expect(await askUse(site, view, [CODE])).toMatchObject({ handles: [{ code: CODE, functions: ['supported'] }] })
   expect(await callCode(site, view, CODE, 'supported', [])).toEqual({ value: ['BTC_0_1', 'ETH_0_1', 'NOSTR_0_1'] })
   expect(await questionGone(app)).toBe(true)
-  const again = askUseTracked(other.site, other.view, [CODE])
-  await waitQuestion(app)
-  await answerQuestion(app, 'Not now')
-  expect(await again.outcome).toEqual({ error: 'denied' })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
+
+it('[app:use-refused-while-standard-off] a site that never held the code is asked nothing while the standard is off, is told nothing of the switch, and is asked as any site once it is on', async () => {
+  await switchStandardInPlace('off')
+  const { site, view } = await newSite('standard-off-other')
+  expect(await askUse(site, view, [CODE])).toEqual({ handles: [null] })
+  expect(await callCode(site, view, CODE, 'supported', [])).toEqual({ error: 'no-handle' })
+  expect(await questionGone(app)).toBe(true)
+
+  await switchStandardInPlace('on')
+  const asked = askUseTracked(site, view, [CODE])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Not now')
+  expect(await asked.outcome).toEqual({ error: 'denied' })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)

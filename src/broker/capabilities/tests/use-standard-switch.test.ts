@@ -67,6 +67,17 @@ describe('a standard the person switched off', () => {
     use.authorize(SITE, CODE, 'supported', []).release()
   })
 
+  it('records an answer given after the switch was turned off, which waits for the switch like any held grant', () => {
+    const { use, ledger, off } = build()
+    const plan = use.plan(SITE, [CODE])
+    off.add(CODE)
+    use.grant(SITE, plan, ANSWER)
+    expect(ledger.has(SITE, CODE, 'read')).toBe(true)
+    expect(use.handleFor(SITE, CODE, { provided: true })).toBeNull()
+    off.delete(CODE)
+    expect(use.handleFor(SITE, CODE, { provided: true })?.functions).toEqual(['supported'])
+  })
+
   it('refuses a held grant with `unavailable` and the words, and a caller that holds none with the denial it always had', () => {
     const { use, ledger, off, refused } = build()
     use.grant(SITE, use.plan(SITE, [CODE]), ANSWER)

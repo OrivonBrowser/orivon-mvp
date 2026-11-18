@@ -55,17 +55,19 @@ describe('the switch of a standard, read from its row', () => {
     expect(on.isOn(STORE)).toBe(true)
   })
 
-  it('is off for a standard no row defines and for a registry that is not up, never on by default', () => {
+  it('has no switch to be off for a standard no row defines, and is off for a registry that is not up', () => {
     const service = rig()
-    expect(standardSwitchOf(() => service).isOn('NOT_A_CODE_0_1')).toBe(false)
+    // A module an integration of another type brings (a node defining its own code) has no standard row: nothing the person could have switched off.
+    expect(standardSwitchOf(() => service).isOn('NOT_A_CODE_0_1')).toBe(true)
+    expect(standardIsOn([], CODE)).toBe(true)
     expect(standardSwitchOf(() => undefined).isOn(CODE)).toBe(false)
-    expect(standardIsOn([], CODE)).toBe(false)
   })
 
-  it('counts no row that is not a standard', () => {
+  it('does not take a row that is not a standard for the switch of one', () => {
     const service = rig()
     const rows = service.entries().filter((row) => row.type !== 'standard')
-    expect(standardIsOn(rows, CODE)).toBe(false)
+    expect(rows.length).toBeGreaterThan(0)
+    expect(standardIsOn(rows.map((row) => ({ ...row, state: 'off' as const })), CODE)).toBe(true)
   })
 
   it('reads the registry at every ask, so a switch the person turned counts at once', () => {

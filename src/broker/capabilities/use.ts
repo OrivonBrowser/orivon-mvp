@@ -73,7 +73,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
   /**
    * Whether the person has switched off the standard that defines `code`. Every way a caller reaches a code (the question, the handle, a call, an integration's own call)
    * reads the groups it may use through `pageGroups` or its refusal in `authorizeAs`, so this is the one place the switch is read. A code no module defines is not
-   * turned off, it is unknown. Never kept: the person's next switch counts at once, and the grants held for the standard are neither read nor changed here.
+   * turned off, it is unknown. Never kept: the person's next switch counts at once, and the grants held for the standard are left as they are.
    */
   function turnedOff (code: string): boolean {
     const moduleCode = standards?.lookup(code)?.code
@@ -86,13 +86,18 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     if (moduleCode !== undefined) standardSwitch?.refused?.(moduleCode)
   }
 
-  /** The groups of `code` `principal` may use: not browser-only, not held back from an extension, not of a standard the person switched off, and (when the page narrowed) among `wanted`. */
-  function pageGroups (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
-    if (standards === undefined || parseStandardCode(code) === null || turnedOff(code)) return []
+  /** The groups of `code` `principal` may hold: not browser-only, not held back from an extension, and (when the page narrowed) among `wanted`. A grant is recorded against these, whether or not the person's switch has the standard on, so one given while it is off waits for it. */
+  function groupsOf (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
+    if (standards === undefined || parseStandardCode(code) === null) return []
     const moduleCode = standards.lookup(code)?.code
     const kind = parsePrincipal(principal)?.kind
     const heldBack = moduleCode !== undefined && Object.hasOwn(SITE_OR_INTEGRATION_GROUPS, moduleCode) && kind !== 'site' && kind !== 'integration' ? SITE_OR_INTEGRATION_GROUPS[moduleCode] ?? [] : []
     return standards.groupsFor(code).filter((group) => !standards.isBrowserOnly(code, group) && !heldBack.includes(group) && (wanted === undefined || wanted.includes(group)))
+  }
+
+  /** The groups of `code` `principal` may use now: `groupsOf`, and none while the person has the standard switched off. */
+  function pageGroups (principal: Principal, code: string, wanted?: readonly string[]): readonly string[] {
+    return turnedOff(code) ? [] : groupsOf(principal, code, wanted)
   }
 
   /** After a Not now the whole visit is declined, so every row not granted in full is, known or unknown alike: the plan says nothing about what this browser supports. */
@@ -157,7 +162,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     for (const { code, groups: left, budgets: set, through } of answer.groups) {
       const offered = plan.codes.find((row) => row.code === code)
       if (offered === undefined) continue
-      const allowed = pageGroups(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
+      const allowed = groupsOf(principal, code).filter((group) => left.includes(group) && offered.groups.some((candidate) => candidate.id === group))
       if (allowed.length === 0) continue
       // A number the person set away from the default is a change they made; the default is the browser's choice and counts for nothing, and
       // so does no limit in an answer, which is only what a question starts from for a holder the browser leaves uncapped.
