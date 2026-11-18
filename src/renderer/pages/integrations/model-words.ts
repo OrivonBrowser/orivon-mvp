@@ -52,7 +52,7 @@ export function healthWords (row: Pick<ModelRowView, 'kind' | 'state' | 'words' 
 }
 
 /** The models a connection offers: the first few by name, and how many more. */
-export function modelsWords (models: ModelRowView['models']): string {
+export function modelsWords (models: ReadonlyArray<Pick<ModelRowView['models'][number], 'name'>>): string {
   if (models.length === 0) return 'No models listed'
   const names = models.slice(0, 3).map((model) => model.name)
   const more = models.length - names.length

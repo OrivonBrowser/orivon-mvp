@@ -20,6 +20,11 @@ export interface ModelReading {
   readonly siteCalls?: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** What the person chose for the connection, in fixed words: whether a model is chosen and still on its list (never which), and the effort chosen. */
+  readonly choice: ChoiceReading
+  /** For a connection spoken through the Messages route, where an effort may be chosen: calls by the effort they were asked with (a level, or `none`), and those whose chosen effort was left out because the model that ran does not take it. */
+  readonly efforts?: Readonly<Record<string, number>>
+  readonly effortsDropped?: number
   /** For a connection that signs in: `signed-in`, `signed-out` or `unknown` (not read yet). Absent for one that holds a key. */
   readonly signIn?: string
   /** Its place among every row that answers `LLM_0_1`, from 1 (a call asks the first that is on): why another connection answers instead. */
@@ -32,6 +37,14 @@ export interface ModelReading {
   readonly program?: ProgramReading
   /** For a connection whose models are given their own signed thinking back: how many calls carried it and what is kept. Absent for any other. */
   readonly thinking?: ThinkingReading
+}
+
+/** What the person chose for a connection: never the id of a model, which a caller or a service may have chosen the words of. */
+export interface ChoiceReading {
+  /** `none` when no model is chosen, `listed` when the one chosen is still on the connection's list, `not-listed` when it is not. */
+  readonly model: string
+  /** The effort chosen: a level, or `model-default` when none is. */
+  readonly effort: string
 }
 
 /** What a connection gives back of the thinking its models signed, in counts: never a word of it, a signature, a hash or the key of a conversation. */
@@ -65,7 +78,7 @@ export interface ProgramReading {
   readonly modelsFrom: string
   /** For a fallback, why, as a fixed word; empty otherwise. */
   readonly modelsFallback: string
-  /** The id a call that names no model runs with when the program listed its models; the word `fallback` or `not-asked` otherwise. */
+  /** The id a call that names no model and has none chosen runs with when the program listed its models; the word `fallback` or `not-asked` otherwise. */
   readonly defaultModel: string
   /** Calls that reached the program, by the effort they were started with: a level, or `none`. */
   readonly efforts: Readonly<Record<string, number>>
@@ -92,6 +105,6 @@ function programStated (program: ProgramReading): ProgramReading {
 }
 
 /** One reading as the report states it: every field copied by name, so nothing a reader added beyond the type is carried. */
-export function modelReadingStated ({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, signIn, position, on, keys, program, thinking }: ModelReading): ModelReading {
-  return { kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, ...(thinking === undefined ? {} : { thinking: thinkingStated(thinking) }), ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: programStated(program) }) }
+export function modelReadingStated ({ kind, billing, local, models, state, reason, calls, outcomes, siteCalls, inputTokens, outputTokens, choice, efforts, effortsDropped, signIn, position, on, keys, program, thinking }: ModelReading): ModelReading {
+  return { kind, billing, local, models, state, reason, calls, outcomes: { ...outcomes }, ...(siteCalls === undefined ? {} : { siteCalls: { ...siteCalls } }), inputTokens, outputTokens, choice: { model: choice.model, effort: choice.effort }, ...(efforts === undefined ? {} : { efforts: { ...efforts } }), ...(effortsDropped === undefined ? {} : { effortsDropped }), ...(thinking === undefined ? {} : { thinking: thinkingStated(thinking) }), ...(signIn === undefined ? {} : { signIn }), ...(position === undefined ? {} : { position }), ...(on === undefined ? {} : { on }), ...(keys === undefined ? {} : { keys }), ...(program === undefined ? {} : { program: programStated(program) }) }
 }

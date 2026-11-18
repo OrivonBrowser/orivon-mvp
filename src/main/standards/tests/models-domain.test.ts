@@ -7,6 +7,7 @@ import type { CheckSummary, ClaudeCodeService, ClaudeCodeView } from '../claude-
 import { fallbackList } from '../claude-code/model-list.js'
 import { CLAUDE_CODE_ID } from '../claude-code/limits.js'
 import { rowIdOf } from '../model-providers/connection.js'
+import type { ChoiceView, ChooseResult } from '../model-providers/model-choice.js'
 import type { ConnectionView, ConnectResult, ModelService } from '../model-providers/model-service.js'
 import { PLAN_WORDS } from '../model-providers/plan-words.js'
 import { SIGN_IN_WORDS } from '../model-providers/plan-sign-in.js'
@@ -32,7 +33,7 @@ interface Rig {
   ask: (command: unknown) => Promise<unknown>
 }
 
-function rig (over: { rows?: IntegrationEntry[], connections?: ConnectionView[], noModels?: boolean, noClaude?: boolean, privateSession?: boolean } = {}): Rig {
+function rig (over: { rows?: IntegrationEntry[], connections?: ConnectionView[], noModels?: boolean, noClaude?: boolean, privateSession?: boolean, claudeConnected?: boolean } = {}): Rig {
   let rows = over.rows ?? [row(rowIdOf(A), 0), row(rowIdOf(B), 1), row(rowIdOf(C), 2)]
   const connections = over.connections ?? [connection(A), connection(B), connection(C)]
   const saved: boolean[] = []
@@ -46,17 +47,22 @@ function rig (over: { rows?: IntegrationEntry[], connections?: ConnectionView[],
     refresh: vi.fn(async () => true),
     remove: vi.fn(async () => true),
     usageSince: vi.fn(() => new Map([[A, { calls: 2, inputTokens: 10, outputTokens: 5 }]])),
-    keysPersist: vi.fn(async () => true)
+    keysPersist: vi.fn(async () => true),
+    choices: vi.fn(async (): Promise<ReadonlyMap<string, ChoiceView>> => new Map()),
+    choose: vi.fn(async (): Promise<ChooseResult> => ({ ok: true }))
   }
   const check: CheckSummary = { ok: true, code: 'ok', words: 'Claude Code is ready.', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }
-  const view: ClaudeCodeView = { connected: false, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0, lastCheck: undefined, modelList: fallbackList('not-asked') }
+  const view: ClaudeCodeView = { connected: over.claudeConnected === true, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0, lastCheck: undefined, modelList: fallbackList('not-asked'), choice: {} }
   const claude = {
     view: vi.fn(() => view),
     check: vi.fn(async () => check),
     connect: vi.fn(async (): Promise<unknown> => ({ ok: true, view })),
     disconnect: vi.fn(async () => undefined),
     resume: vi.fn(),
-    usageSince: vi.fn(() => undefined)
+    usageSince: vi.fn(() => undefined),
+    models: vi.fn(async () => view.modelList),
+    detectAgain: vi.fn(async () => view.modelList),
+    choose: vi.fn(async (): Promise<ChooseResult> => ({ ok: true }))
   }
   const integrations: Pick<IntegrationsService, 'entries' | 'change' | 'privateSession'> = {
     privateSession: over.privateSession === true,
@@ -244,6 +250,84 @@ describe('checking, trying again and removing', () => {
   it('refuses a request without an id', async () => {
     const r = rig()
     for (const type of ['check', 'resume', 'remove', 'signInAgain']) expect(await r.ask({ type })).toEqual({ ok: false, reason: 'invalid-request' })
+  })
+})
+
+describe('the models a connection offers and what the person chose', () => {
+  const choiceOf = (over: Partial<ChoiceView> = {}): ChoiceView => ({ models: [{ id: 'big', name: 'Big', description: '', effortLevels: ['low', 'high'] }], defaultModel: 'big', model: null, effort: null, modelListed: true, effortListed: true, ...over })
+
+  it('lists each connection\'s models with the efforts they take, and what was chosen', async () => {
+    const r = rig()
+    r.models.choices.mockResolvedValue(new Map([[A, choiceOf({ model: 'big', effort: 'high' })]]))
+    const list = await r.ask({ type: 'list' }) as ModelsList
+    expect(list.rows.find((each) => each.id === A)).toMatchObject({ models: [{ id: 'big', name: 'Big', description: '', effortLevels: ['low', 'high'] }], choice: { model: 'big', effort: 'high', modelListed: true, effortListed: true, defaultModel: 'big' } })
+    expect(list.rows.find((each) => each.id === B)).toMatchObject({ choice: { model: null, effort: null } })
+  })
+
+  it('makes the person\'s Claude Code detect its models when the page is opened, and does not wait for the program', async () => {
+    const r = rig({ claudeConnected: true })
+    r.claude.models.mockReturnValue(new Promise(() => undefined))
+    await r.ask({ type: 'list' })
+    expect(r.claude.models).toHaveBeenCalledTimes(1)
+    const none = rig()
+    await none.ask({ type: 'list' })
+    expect(none.claude.models, 'nothing is asked of a program that is not connected').not.toHaveBeenCalled()
+  })
+
+  it('keeps the choice of a model and an effort for a connection, and for the person\'s Claude Code through its own service', async () => {
+    const r = rig()
+    expect(await r.ask({ type: 'choose', connectionId: A, model: 'big', effort: 'high' })).toEqual({ ok: true })
+    expect(r.models.choose).toHaveBeenCalledWith(A, { model: 'big', effort: 'high' })
+    expect(await r.ask({ type: 'choose', connectionId: CLAUDE_CODE_ID, effort: null })).toEqual({ ok: true })
+    expect(r.claude.choose).toHaveBeenCalledWith({ effort: null })
+    expect(r.models.choose).toHaveBeenCalledTimes(1)
+    expect(await r.ask({ type: 'choose', connectionId: A, model: null })).toEqual({ ok: true })
+    expect(r.models.choose).toHaveBeenLastCalledWith(A, { model: null })
+  })
+
+  it('says in words why a choice was not kept, and nothing of the service\'s own text', async () => {
+    const r = rig()
+    r.models.choose.mockResolvedValueOnce({ ok: false, reason: 'unknown-model' })
+    expect(await r.ask({ type: 'choose', connectionId: A, model: 'gone' })).toEqual({ ok: false, reason: 'unknown-model', words: 'That model is not on the connection\'s list.' })
+    r.models.choose.mockResolvedValueOnce({ ok: false, reason: 'no-effort' })
+    expect(await r.ask({ type: 'choose', connectionId: A, effort: 'max' })).toMatchObject({ ok: false, reason: 'no-effort', words: expect.stringMatching(/takes no such effort/) })
+    r.claude.choose.mockResolvedValueOnce({ ok: false, reason: 'unknown-connection' })
+    expect(await r.ask({ type: 'choose', connectionId: CLAUDE_CODE_ID, model: 'opus' })).toMatchObject({ ok: false, reason: 'unknown-connection' })
+    r.models.choose.mockResolvedValueOnce({ ok: false, reason: 'not-saved' })
+    expect(await r.ask({ type: 'choose', connectionId: A, model: 'big' })).toMatchObject({ ok: false, reason: 'not-saved' })
+  })
+
+  it('refuses a request whose fields are not what the page sends, before any service is asked', async () => {
+    const r = rig()
+    const bad: unknown[] = [
+      { type: 'choose' },
+      { type: 'choose', connectionId: A },
+      { type: 'choose', model: 'big' },
+      { type: 'choose', connectionId: 7, model: 'big' },
+      { type: 'choose', connectionId: A, model: '' },
+      { type: 'choose', connectionId: A, model: 7 },
+      { type: 'choose', connectionId: A, model: 'm'.repeat(129) },
+      { type: 'choose', connectionId: A, effort: 'turbo' },
+      { type: 'choose', connectionId: A, effort: 3 },
+      { type: 'choose', connectionId: A, effort: 'HIGH' }
+    ]
+    for (const request of bad) expect(await r.ask(request), JSON.stringify(request)).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(r.models.choose).not.toHaveBeenCalled()
+    expect(r.claude.choose).not.toHaveBeenCalled()
+  })
+
+  it('says it is not available for the person\'s Claude Code where there is no such service', async () => {
+    expect(await rig({ noClaude: true }).ask({ type: 'choose', connectionId: CLAUDE_CODE_ID, model: 'opus' })).toMatchObject({ ok: false, reason: 'unavailable' })
+    expect(await rig({ noClaude: true }).ask({ type: 'detectAgain' })).toMatchObject({ ok: false, reason: 'unavailable' })
+  })
+
+  it('asks the program for its models again, and says so when there is no connection to ask for', async () => {
+    const connected = rig({ claudeConnected: true })
+    expect(await connected.ask({ type: 'detectAgain' })).toEqual({ ok: true })
+    expect(connected.claude.detectAgain).toHaveBeenCalledTimes(1)
+    const apart = rig()
+    expect(await apart.ask({ type: 'detectAgain' })).toMatchObject({ ok: false, reason: 'unknown-connection', words: 'That connection is no longer here.' })
+    expect(apart.claude.detectAgain).not.toHaveBeenCalled()
   })
 })
 

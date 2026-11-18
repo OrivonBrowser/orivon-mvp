@@ -28,8 +28,6 @@ let retired: string[]
 let outcome: PreflightResult
 let checks: number
 let service: ClaudeCodeService
-/** The effort the person chose, as the service is told for each call. */
-let chosenEffort: string | undefined
 
 const places = (): ModelPlaces => ({
   addProvider: (provider) => { providers.push(provider) },
@@ -55,8 +53,7 @@ function make (privateSession = false): ClaudeCodeService {
     now: Date.now,
     check: async () => { checks += 1; return outcome },
     env: () => ({}),
-    workDir: run.workDir,
-    effort: () => chosenEffort
+    workDir: run.workDir
   })
 }
 
@@ -68,7 +65,6 @@ beforeEach(() => {
   rows = []
   retired = []
   checks = 0
-  chosenEffort = undefined
   outcome = good(run.program)
   service = make()
 })
@@ -402,12 +398,12 @@ describe('the models of the program', () => {
   it('state the effort each call ran with, and how many were left out because their model does not list it', async () => {
     run.configure({ models: RECORDED_MODELS })
     await service.connect()
-    chosenEffort = 'high'
+    expect(await service.choose({ effort: 'high' })).toEqual({ ok: true })
     await ask('script:plain', { model: 'opus' })
     await ask('script:plain', { model: 'opus' })
     expect(run.starts().at(-1)?.args).toContain('--effort')
     await ask('script:plain', { model: 'claude-haiku-4-5-20251001' })
-    chosenEffort = undefined
+    expect(await service.choose({ effort: null })).toEqual({ ok: true })
     await ask('script:plain', { model: 'opus' })
     expect(service.status()?.program).toMatchObject({ efforts: { high: 2, none: 2 }, effortsDropped: 1 })
     await service.disconnect()

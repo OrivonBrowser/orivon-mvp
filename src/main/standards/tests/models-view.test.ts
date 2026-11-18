@@ -22,7 +22,7 @@ const connection = (id: string, over: Partial<ConnectionView> = {}): ConnectionV
 
 const claudeView = (over: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({
   connected: true, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0,
-  lastCheck: { ok: true, code: 'ok', words: '', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }, modelList: fallbackList('not-asked'), ...over
+  lastCheck: { ok: true, code: 'ok', words: '', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }, modelList: fallbackList('not-asked'), choice: {}, ...over
 })
 
 const input = (over: Partial<ModelsInput> = {}): ModelsInput => ({
