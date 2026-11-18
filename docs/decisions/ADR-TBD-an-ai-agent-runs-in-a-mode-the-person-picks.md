@@ -46,6 +46,12 @@ those sheets still ask. Auto never signs, pays or grants on the person's behalf.
 can steer it to send what it knows or to publish. The browser records the person's yes per agent and keeps it when the
 agent changes mode.
 
+**The person picks the mode in the frame the browser draws around the agent's panel**, beside Stop: a button naming the mode, and a menu of the four with the
+browser's line for each, Auto marked as the loosest. The panel's page only names a mode; main checks the name, asks Auto's first question itself in the window
+the person picked it in (Cancel first and answered by Escape, Turn on Auto guarded against a stray press) and records the yes, so nothing a page says can skip or
+reword it. Every window's frame follows a change made in any other, or by the card that ends Plan mode. A change of mode is counted in the report by where it came
+from (the frame, the Plan card).
+
 The mode is read at each call and at each turn in the line: a switch applies to a call already waiting, and a Stop ends
 the open questions and the plan as before, leaving the mode where it is. A plan the person never saw (accepted by Auto, or
 by Edit automatically because nothing in it asked) is not kept as accepted, so a later switch to Manual asks for it again.
