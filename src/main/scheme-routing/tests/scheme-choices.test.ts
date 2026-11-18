@@ -4,9 +4,10 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { add, setState } from '../../../integrations/registry-edit.js'
 import { declarationHashOf } from '../../../loader/manifest/integrations.js'
-import { withAskEachTime } from '../../integrations/link-scheme-rows.js'
+import { setLinkChoice, withAskEachTime } from '../../integrations/link-scheme-rows.js'
 import { entriesOf } from '../../../integrations/registry-model.js'
-import { askEachTimeId, askEachTimeRow } from '../../integrations/builtins/link-schemes.js'
+import { askEachTimeId, askEachTimeRow, systemRow, systemRowId } from '../../integrations/builtins/link-schemes.js'
+import { linkChoiceCommands } from '../../integrations/link-choice-commands.js'
 import { createIntegrationsService } from '../../integrations/integrations-service.js'
 import type { IntegrationsService } from '../../integrations/integrations-service.js'
 import { SchemeChoices } from '../scheme-choices.js'
@@ -266,5 +267,66 @@ describe('SchemeChoices over the registry', () => {
     for (const scheme of choices.schemesOf(APP)) choices.forget(scheme)
     expect(choices.schemesOf(APP)).toEqual([])
     expect(service.entries().some((row) => row.origin === APP)).toBe(false)
+  })
+})
+
+describe('a choice a private session remembers, and a later choice in its registry', () => {
+  /** A profile that lets the system row into private windows, and the private session opened over it with the choices reading its registry. */
+  function privateSession () {
+    const dir = folder()
+    const profile = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
+    profile.seedBuiltIns([askEachTimeRow('magnet'), systemRow('magnet'), askEachTimeRow('nostr')])
+    expect(profile.setPrivateWindows(systemRowId('magnet'), true).ok).toBe(true)
+    const service = createIntegrationsService({ userData: dir, privateSession: true, log: () => {} })
+    service.seedBuiltIns([askEachTimeRow('magnet'), systemRow('magnet'), askEachTimeRow('nostr')])
+    const choices = new SchemeChoices(null, Date.now, service)
+    const commands = linkChoiceCommands(service, () => false, (scheme) => { choices.supersede(scheme) })
+    return { service, choices, press: (scheme: string, choice: 'ask' | 'system') => commands.handle({ type: 'setLinkChoice', scheme, choice }) }
+  }
+
+  it('gives way when the person chooses not to open through Orivon, the registry being the later word', () => {
+    const { choices, press } = privateSession()
+    choices.set('magnet', APP)
+    choices.set('nostr', APP)
+    expect(press('magnet', 'system')).toEqual({ ok: true })
+    expect(choices.get('magnet')).toBeUndefined()
+    expect(choices.get('nostr')).toBe(APP)
+  })
+
+  it('gives way when the person chooses Ask each time though the registry already said so, which changes no row', () => {
+    const { service, choices, press } = privateSession()
+    choices.set('magnet', APP)
+    const before = JSON.stringify(service.entries())
+    expect(press('magnet', 'ask')).toEqual({ ok: true })
+    expect(JSON.stringify(service.entries())).toBe(before)
+    expect(choices.get('magnet')).toBeUndefined()
+    expect(choices.schemesOf(APP)).toEqual([])
+  })
+
+  it('gives way when any other control moves the active row of the scheme, and not when the change is none of the scheme\'s', () => {
+    const { service, choices } = privateSession()
+    choices.set('magnet', APP)
+    expect(service.change((rows) => setState(rows, { id: askEachTimeId('nostr'), key: 'nostr' }, 'on')).ok).toBe(true)
+    expect(choices.get('magnet')).toBe(APP)
+    expect(service.change((rows) => setLinkChoice(rows, { scheme: 'magnet', choice: 'system' })).ok).toBe(true)
+    expect(choices.get('magnet')).toBeUndefined()
+  })
+
+  it('keeps a choice the person made after the registry\'s, and tells listeners each time one ends', () => {
+    const { choices, press } = privateSession()
+    const heard = vi.fn()
+    choices.onChange(heard)
+    choices.set('magnet', APP)
+    expect(press('magnet', 'system')).toEqual({ ok: true })
+    choices.set('magnet', APP)
+    expect(choices.get('magnet')).toBe(APP)
+    expect(heard).toHaveBeenCalledTimes(3)
+  })
+
+  it('is not told of a choice the registry refused', () => {
+    const { choices, press } = privateSession()
+    choices.set('nostr', APP)
+    expect(press('nostr', 'system')).toEqual({ ok: false, reason: 'private-session' })
+    expect(choices.get('nostr')).toBe(APP)
   })
 })

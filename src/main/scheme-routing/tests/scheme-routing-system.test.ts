@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it } from 'vitest'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
-import { askEachTimeRow, systemRow } from '../../integrations/builtins/link-schemes.js'
+import { askEachTimeRow, systemRow, systemRowId } from '../../integrations/builtins/link-schemes.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import { linkChoiceCommands } from '../../integrations/link-choice-commands.js'
 import { chooseHandler, setLinkChoice } from '../../integrations/link-scheme-rows.js'
 import { seeded } from '../../integrations/tests/support.js'
 import { createAppDirectory } from '../app-directory.js'
@@ -64,5 +69,43 @@ describe('routing.handsToSystem', () => {
     expect(chosen.ok).toBe(true)
     if (chosen.ok) set(chosen.entries)
     expect(routing.handsToSystem?.('magnet')).toBe(false)
+  })
+})
+
+describe('a private window where the person chose an app for a kind of link and then chose otherwise', () => {
+  const dirs: string[] = []
+  afterEach(() => { for (const dir of dirs.splice(0)) rmSync(dir, { recursive: true, force: true }) })
+
+  /** The routing of a private session whose registry lets the system row in, and the Link schemes page's own request. */
+  function privateRouting () {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-private-routing-'))
+    dirs.push(dir)
+    const rows = [askEachTimeRow('magnet'), systemRow('magnet')]
+    const profile = createIntegrationsService({ userData: dir, privateSession: false, log: () => {} })
+    profile.seedBuiltIns(rows)
+    expect(profile.setPrivateWindows(systemRowId('magnet'), true).ok).toBe(true)
+    const service = createIntegrationsService({ userData: dir, privateSession: true, log: () => {} })
+    service.seedBuiltIns(rows)
+    const choices = new SchemeChoices(null, Date.now, service)
+    const { routing } = createSchemeRouting({
+      apps: createAppDirectory(() => undefined), choices, queue: new OpenUrlQueue(), chooseApp: async () => ({ kind: 'cancel' as const }),
+      confirmDefault: async () => true, showApp: () => {}, entries: () => service.entries()
+    })
+    const commands = linkChoiceCommands(service, () => false, (scheme) => { choices.supersede(scheme) })
+    choices.set('magnet', APP)
+    return { routing, press: (choice: 'ask' | 'system') => commands.handle({ type: 'setLinkChoice', scheme: 'magnet', choice }) }
+  }
+  const among = [{ origin: APP, name: 'torrent.example' }]
+
+  it('sends the next link to the app until the person chooses', () => {
+    const { routing } = privateRouting()
+    expect(routing.defaultAmong?.('magnet', among)).toBe(APP)
+  })
+
+  it.each([['ask'], ['system']] as const)('no longer sends it to the app once the person chooses %s', (choice) => {
+    const { routing, press } = privateRouting()
+    expect(press(choice)).toEqual({ ok: true })
+    expect(routing.defaultAmong?.('magnet', among)).toBeUndefined()
+    expect(routing.handsToSystem?.('magnet')).toBe(choice === 'system')
   })
 })

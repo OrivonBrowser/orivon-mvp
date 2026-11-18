@@ -302,6 +302,18 @@ describe('the setLinkChoice request', () => {
     expect(choiceOf(service, 'magnet')).toBe('ask')
   })
 
+  it('tells the browser each scheme whose choice it set, also when the choice was the one already held, and not one it refused', async () => {
+    const service = withTorrent()
+    const told: string[] = []
+    const send = ask(service, { linkChosen: (scheme) => { told.push(scheme) } })
+    expect(await send({ type: 'setLinkChoice', scheme: 'magnet', choice: 'ask' })).toEqual({ ok: true })
+    expect(await send({ type: 'setLinkChoice', scheme: 'magnet', choice: 'system' })).toEqual({ ok: true })
+    expect(await send({ type: 'setLinkChoice', scheme: 'nostr', choice: 'orivon' })).toEqual({ ok: false, reason: 'wrong-state' })
+    expect(await send({ type: 'setLinkChoice', scheme: 'magnet', choice: 'always' })).toEqual({ ok: false, reason: 'invalid-request' })
+    expect(await send({ type: 'setLinkChoice', scheme: 'javascript', choice: 'system' })).toEqual({ ok: false, reason: 'unknown-entry' })
+    expect(told).toEqual(['magnet', 'magnet'])
+  })
+
   it('moves the same active row the make-default control moves', async () => {
     const service = withTorrent()
     const send = ask(service)

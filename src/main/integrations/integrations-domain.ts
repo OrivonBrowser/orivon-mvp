@@ -127,6 +127,8 @@ export interface IntegrationsDomainDeps extends KeptCommandDeps {
   readonly marks?: MarkFacts
   /** The record of the domains found for a proxy or a tunnel integration, which Name resolution lists. Read at each ask: it exists once the browser is ready. Without it the page lists none. */
   readonly found?: () => FoundRecord | undefined
+  /** Told of each scheme whose link choice the person just set on the Link schemes page, so an app this session remembered for it gives way. Without it nothing is told. */
+  readonly linkChosen?: (scheme: string) => void
 }
 
 const INVALID: DomainReply = { ok: false, reason: 'invalid-request' }
@@ -139,7 +141,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const kept = keptCommands(service, deps)
   const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }) })
   const found = foundCommands(service, deps.found ?? (() => undefined))
-  const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined)
+  const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined, deps.linkChosen)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 

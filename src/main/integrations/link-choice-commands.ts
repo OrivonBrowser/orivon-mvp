@@ -21,8 +21,8 @@ export interface LinkChoiceCommands {
   readonly handle: (request: Request) => DomainReply | undefined
 }
 
-/** `turnedOff` says whether Orivon turned a row off: such a row is never chosen to open links. */
-export function linkChoiceCommands (service: Pick<IntegrationsService, 'change' | 'entries'>, turnedOff: (row: IntegrationEntry) => boolean): LinkChoiceCommands {
+/** `turnedOff` says whether Orivon turned a row off: such a row is never chosen to open links. `chosen` is told of each scheme whose choice was just set, also when it was set to what it already was. */
+export function linkChoiceCommands (service: Pick<IntegrationsService, 'change' | 'entries'>, turnedOff: (row: IntegrationEntry) => boolean, chosen?: (scheme: string) => void): LinkChoiceCommands {
   return {
     handle: (request) => {
       if (request.type !== 'setLinkChoice') return undefined
@@ -34,7 +34,9 @@ export function linkChoiceCommands (service: Pick<IntegrationsService, 'change' 
       const named = id === undefined ? undefined : entriesOf(service.entries(), 'link-scheme', scheme).find((row) => row.id === id)
       if (named !== undefined && turnedOff(named)) return TURNED_OFF
       const result = service.change((entries) => setLinkChoice(entries, { scheme, choice, id }, turnedOff))
-      return result.ok ? { ok: true } : { ok: false, reason: result.reason }
+      if (!result.ok) return { ok: false, reason: result.reason }
+      chosen?.(scheme)
+      return { ok: true }
     }
   }
 }
