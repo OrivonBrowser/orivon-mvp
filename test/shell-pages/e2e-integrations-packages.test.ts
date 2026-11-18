@@ -82,6 +82,7 @@ it('shows IPFS on its Info page: its integrations by type each linking to its ow
     expect(await page.locator('.pwo-hmeta code').textContent()).toBe('orivon.ipfs')
     expect(await page.locator('.pwo-origin').textContent()).toBe('Built in')
     expect(await page.locator('.pwo-level').count()).toBe(0)
+    expect(await page.locator('.pwo-hmeta .pwo-wm .web3-mark').count()).toBe(1)
     expect(await page.locator('.integrations-head').isHidden()).toBe(true)
     const play = page.locator('.pwo-hero').getByRole('link', { name: 'Open GUI' })
     expect(await play.getAttribute('href')).toBe('orivon://integrations/GUI/orivon.ipfs')

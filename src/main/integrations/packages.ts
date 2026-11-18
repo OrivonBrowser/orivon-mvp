@@ -7,8 +7,10 @@ import type { IntegrationType } from '../../contracts/index.js'
 import { isVerifiedName } from '../../integrations/package-name.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
+import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { BUILTIN_ORDER, BUILTIN_PACKAGES, STANDARDS_PACKAGE, packagesHolding } from './builtins/packages.js'
 import type { BuiltinPackage } from './builtins/packages.js'
+import { packageMarkOf } from './package-mark.js'
 import { nameOfOrigin } from './package-names.js'
 import type { PackageNames } from './package-names.js'
 import { siteOf } from './page-rows.js'
@@ -38,6 +40,13 @@ export interface PackageCard {
   readonly verified: boolean
   /** The id of the bundled mark a built-in package shows. */
   readonly mark?: string
+  /**
+   * The Web3 mark the card wears beside its name: the mark of the package's weakest integration, from the verdicts the integrations' rows wear, so a package is never
+   * shown safer than its weakest part. A member at Level 1 makes the package Level 1; else a member no provider judged makes it Web?, since it could be at any level;
+   * else it is the lowest judged level. It is that member's mark whole (the provider that judged it, its look, why it is unjudged), and keeps a warning any member
+   * carries. An always-on protocol and a row that is no integration's code (an engine row) are not counted; absent when no member is, or when the verdicts were not given.
+   */
+  readonly levelMark?: IntegrationMark
   /** The `data:` URL of the picture the package's manifest names, once vetted by its content; absent when it names none or the file was refused. */
   readonly picture?: string
   readonly summary?: string
@@ -61,6 +70,8 @@ export interface PackagesInput {
   readonly protocols: readonly Pick<ProtocolDescriptor, 'id' | 'schemes' | 'topLevelDomains'>[]
   /** The vetted picture of an installed package, by its origin. */
   readonly pictures?: ReadonlyMap<string, string>
+  /** The mark a row wears (`integration-marks.ts`); without it no card has a `levelMark`. */
+  readonly markOf?: (entry: IntegrationEntry) => IntegrationMark | undefined
 }
 
 const TYPE_ORDER: ReadonlyMap<IntegrationType, number> = new Map(INTEGRATION_TYPES.map((type, at) => [type, at]))
@@ -88,6 +99,9 @@ function membersOf (rows: readonly IntegrationEntry[], mark: (row: IntegrationEn
   return members
 }
 
+const markOfRows = (rows: readonly IntegrationEntry[], input: PackagesInput): IntegrationMark | undefined =>
+  input.markOf === undefined ? undefined : packageMarkOf(rows, input.markOf)
+
 function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], input: PackagesInput): PackageDetail | undefined {
   const own = new Map<string, number>(each.rows.map((id, at) => [id, at]))
   const ordered = [...rows].sort((a, b) => (own.get(a.id) ?? 0) - (own.get(b.id) ?? 0))
@@ -97,12 +111,14 @@ function builtInCard (each: BuiltinPackage, rows: readonly IntegrationEntry[], i
     ...protocols.map((descriptor): PackageMember => ({ type: 'protocol', name: protocolWords(descriptor), ...(each.mark === undefined ? {} : { mark: each.mark }), alwaysOn: true }))
   ]
   if (members.length === 0) return undefined
+  const levelMark = markOfRows(ordered, input)
   return {
     name: each.name,
     title: each.title,
     builtIn: true,
     verified: false,
     ...(each.mark === undefined ? {} : { mark: each.mark }),
+    ...(levelMark === undefined ? {} : { levelMark }),
     ...(each.summary === undefined ? {} : { summary: each.summary }),
     members: byType(members),
     hasGui: each.gui === true
@@ -150,6 +166,7 @@ function installedPackages (input: PackagesInput): PackageDetail[] {
       const record = input.names.of(origin)
       const info = record?.info
       const picture = input.pictures?.get(origin)
+      const levelMark = markOfRows(rows, input)
       return [{
         name,
         title: record?.title ?? siteOf(origin),
@@ -157,6 +174,7 @@ function installedPackages (input: PackagesInput): PackageDetail[] {
         origin,
         site: siteOf(origin),
         verified: isVerifiedName(name, origin),
+        ...(levelMark === undefined ? {} : { levelMark }),
         ...(picture === undefined ? {} : { picture }),
         ...(info?.picture === undefined ? {} : { hasPicture: true as const }),
         ...(info?.summary === undefined ? {} : { summary: info.summary }),

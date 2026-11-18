@@ -18,6 +18,14 @@ page could not be read, or that was left out by the cap, is said under the list 
 **The Web3 Score level is shown for an installed package only.** A built-in package has no offering origin to rate, so it shows none. An installed one shows
 the level and who judged it that `package` answers for its origin; nothing is worked out here.
 
+**A card wears the Web3 mark of its weakest integration, and the index follows it.** Main works the mark out from the verdicts the rows wear (`levelMark` of a package), so
+the card, the Info page's hero and the rows of the section never disagree; the page only draws it, with the painter every row uses. The cover and the hero are dark in both
+themes, and a stylesheet may place a mark but never recolour it (`web3-marks.css`), so in the light theme the mark stands on a light plate (`card-mark.css`) and in the dark one on
+the cover. The index skips a redraw for a verdict that lands (its tiles show no row's mark), but a card does show one, so `remark` there reads the cards again: when only marks
+changed (`PackagesFeed.marksOnly`) the new marks are shown on the cards that stand (`Shelf.showMarks`), because verdicts land one after another while the page opens and a card
+drawn again under the pointer would cut a press; any other change draws the index again. A new mark does not drop the picture the feed holds for its package. The list of every
+package has no `remark` and is drawn again for every announcement, which reads the cards as well.
+
 **A description and a homepage are text and a plain link.** The description is the site's own words: it is split into paragraphs and set as text, never read as markup.
 The homepage and the origin are links only when they are plain `https` addresses with no credentials; anything else is shown as text.
 
