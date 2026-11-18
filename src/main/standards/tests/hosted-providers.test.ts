@@ -1,3 +1,6 @@
+import { mkdtempSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
 import type { Principal } from '../../../broker/policy/principal.js'
@@ -9,7 +12,8 @@ import type { SubsystemContext } from '../../registry.js'
 import { createHostedProviders, hostedChannelsOf } from '../hosted-providers.js'
 import { setTabTunnelSource } from '../../route/tab-tunnel.js'
 import { createStandardsService } from '../standards-service.js'
-import { seatAgentAsks } from '../../agent-floor/seat.js'
+import { createAgentModeStore } from '../../agent-floor/mode-store.js'
+import { modeOf, seatAgentAsks, seatAgentModes } from '../../agent-floor/seat.js'
 import type { AgentAsks } from '../../agent-floor/gate.js'
 import { agentSwitchChanged, seatAgentSwitch } from '../../integrations/agent-switch.js'
 
@@ -319,6 +323,47 @@ describe('the channel of an AI agent\'s host', () => {
     doc.deliver({ type: 'plan', id: 1, steps: PLAN })
     await vi.waitFor(() => { expect(answersOf(doc.sent)).toHaveLength(1) })
     expect(answersOf(doc.sent)).toEqual([{ type: 'answer', id: 1, ok: false, code: 'denied' }])
+  })
+
+  describe('in the mode the person chose for it', () => {
+    afterEach(() => { seatAgentModes(undefined) })
+
+    const seated = (mode: 'plan' | 'auto'): void => {
+      const store = createAgentModeStore({ path: join(mkdtempSync(join(tmpdir(), 'orivon-hosted-modes-')), 'agent-modes.json'), isAgent: (principal) => principal === AGENT })
+      seatAgentModes(store)
+      expect(store.setMode(AGENT, mode).ok).toBe(true)
+    }
+
+    it('reads the mode at the plan: in Plan the card has the three presses, and the third moves the agent to Edit automatically in the seated store', async () => {
+      const cards: Array<{ mode?: string }> = []
+      seatAgentAsks({ planCard: async (card) => { cards.push(card); return 'go-edits' }, confirm: async () => 'confirm' })
+      seatAgentSwitch({ get: () => true, set: () => {} })
+      const made = setup({ ownerOfPort: AGENT as Principal })
+      expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
+      made.observers[0]?.(AGENT as Principal, made.doc.adapter)
+      seated('plan')
+      made.doc.deliver({ type: 'plan', id: 1, steps: [{ code: 'IPFS_0_1', fn: 'get', why: 'Read' }] })
+      await vi.waitFor(() => { expect(answersOf(made.doc.sent)).toHaveLength(1) })
+      expect(answersOf(made.doc.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: undefined }])
+      expect(cards).toHaveLength(1)
+      expect(cards[0]?.mode).toBe('plan')
+      expect(modeOf(AGENT)).toBe('edits')
+    })
+
+    it('answers a plan in Auto with no card, and leaves the mode as it was', async () => {
+      const cards: unknown[] = []
+      seatAgentAsks({ planCard: async (card) => { cards.push(card); return 'go' }, confirm: async () => 'confirm' })
+      seatAgentSwitch({ get: () => true, set: () => {} })
+      const made = setup({ ownerOfPort: AGENT as Principal })
+      expect(made.service.install(installed(agent, 'ai-agent')).ok).toBe(true)
+      made.observers[0]?.(AGENT as Principal, made.doc.adapter)
+      seated('auto')
+      made.doc.deliver({ type: 'plan', id: 1, steps: PLAN })
+      await vi.waitFor(() => { expect(answersOf(made.doc.sent)).toHaveLength(1) })
+      expect(answersOf(made.doc.sent)).toEqual([{ type: 'answer', id: 1, ok: true, value: undefined }])
+      expect(cards).toEqual([])
+      expect(modeOf(AGENT)).toBe('auto')
+    })
   })
 
   it('refuses a plan from a host whose row is no agent\'s, whatever it says of itself, and asks the person nothing', async () => {

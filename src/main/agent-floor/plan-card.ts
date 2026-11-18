@@ -4,10 +4,13 @@
 import { AGENT_PLAN_LIMITS } from '../../contracts/index.js'
 import type { QuestionSpec } from '../shell/question/question-spec.js'
 import { cleanLine } from '../shell/confirm-sheet/confirm-spec.js'
+import type { AgentMode } from './modes.js'
 
-/** The button numbers. The way out is first, and Escape answers it. */
+/** The button numbers. The way out is first, and Escape answers it: Not now, or Keep planning on the card that ends Plan mode. */
 export const NOT_NOW = 0
 export const GO_AHEAD = 1
+/** The third button, only on the card that ends Plan mode: Go ahead and change what stays on this computer without asking. */
+export const GO_AHEAD_EDITS = 2
 
 export const PLAN_TITLE_END = 'plans these steps'
 export const CHANGED_TITLE_END = 'wants to do something outside its plan'
@@ -26,6 +29,8 @@ export interface CardStep {
   readonly asks: boolean
   /** The step the agent's call added to a plan the person had accepted. */
   readonly added?: true
+  /** Only on the card that ends Plan mode: the step changes nothing outside this computer, so Edit automatically lets it go without asking. */
+  readonly stays?: true
 }
 
 export interface PlanCard {
@@ -33,13 +38,21 @@ export interface PlanCard {
   readonly steps: readonly CardStep[]
   /** The card is for a call outside the accepted plan, not for a plan the agent declared. */
   readonly changed: boolean
+  /** The mode the agent is in when the card is drawn: Plan ends with this card (three answers), Edit automatically words the asking. Left out, or Manual, is the card as it was. */
+  readonly mode?: AgentMode
 }
+
+const PLAN_BUTTONS = ['Keep planning', 'Go ahead, ask each change', 'Go ahead, edit automatically']
+
+const PLAN_MESSAGE = `These are the steps it plans. You are asked again before each step that changes something. The agent's reasons below are its own words, not the browser's.`
+const EDITS_MESSAGE = `These are the steps it plans. You are asked again before each step marked as asking you each time. The others go ahead without asking, because you chose Edit automatically. The agent's reasons below are its own words, not the browser's.`
+const PLANNING_MESSAGE = `These are the steps it plans. Until you answer, the browser refuses every call that would change something. Go ahead, ask each change lets it start and asks you before each step that changes something. Go ahead, edit automatically also lets the steps that stay on this computer go without asking. The agent's reasons below are its own words, not the browser's.`
 
 const AGENT_SAYS = 'The agent says: '
 const NO_REASON = 'The agent gave no reason.'
 
 function stepLines (step: CardStep, index: number): string {
-  const head = `${String(index + 1)}. ${cleanLine(step.words, MAX_WORDS)} (${cleanLine(step.fn, 64)})${step.asks ? ', asks you each time' : ''}${step.added === true ? ', not in the plan before' : ''}`
+  const head = `${String(index + 1)}. ${cleanLine(step.words, MAX_WORDS)} (${cleanLine(step.fn, 64)})${step.asks ? ', asks you each time' : ''}${step.stays === true ? ', stays on this computer' : ''}${step.added === true ? ', not in the plan before' : ''}`
   const why = cleanLine(step.why, AGENT_PLAN_LIMITS.whyChars)
   return `${head}\n    ${why === '' ? NO_REASON : `${AGENT_SAYS}"${why}"`}`
 }
@@ -70,21 +83,27 @@ function stepsFact (steps: number, asking: number): string {
   return `${count}, and ${String(asking)} of them ${asking === 1 ? 'asks' : 'ask'} you each time`
 }
 
+/** The words above the steps: a call outside the plan is the same card in every mode, and a plan is worded for the mode it is put in. */
+function messageOf (card: PlanCard): string {
+  if (card.changed) return `This call is not in the plan you accepted. Go ahead adds it, and you are asked again before it happens. The agent's reasons below are its own words, not the browser's.`
+  if (card.mode === 'plan') return PLANNING_MESSAGE
+  return card.mode === 'edits' ? EDITS_MESSAGE : PLAN_MESSAGE
+}
+
 export function planCardSpec (card: PlanCard): QuestionSpec {
   const agent = cleanLine(card.agent, MAX_NAME)
   const asking = card.steps.filter((step) => step.asks).length
+  const planning = card.mode === 'plan' && !card.changed
   return {
     kind: 'consent',
     warning: asking > 0,
     title: `${agent} ${card.changed ? CHANGED_TITLE_END : PLAN_TITLE_END}`,
-    message: card.changed
-      ? `This call is not in the plan you accepted. Go ahead adds it, and you are asked again before it happens. The agent's reasons below are its own words, not the browser's.`
-      : `These are the steps it plans. You are asked again before each step that changes something. The agent's reasons below are its own words, not the browser's.`,
+    message: messageOf(card),
     detail: detailOf(card.steps),
     facts: [`Agent: ${agent}`, stepsFact(card.steps.length, asking)],
-    buttons: ['Not now', 'Go ahead'],
+    buttons: planning ? PLAN_BUTTONS : ['Not now', 'Go ahead'],
     cancelId: NOT_NOW,
-    guarded: [GO_AHEAD],
+    guarded: planning ? [GO_AHEAD, GO_AHEAD_EDITS] : [GO_AHEAD],
     focus: NOT_NOW
   }
 }
