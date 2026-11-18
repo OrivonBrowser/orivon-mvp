@@ -273,6 +273,7 @@ export function startInternalPages (services: ShellServices, ctx: SubsystemConte
       },
       accountSetup: { accounts: async (id) => await setupAccounts(accountSetup, id), open: (id, caller) => openAccountSetup(accountSetup, caller.contents, id) },
       revocationOf: (entry) => turnedOffReason(integrations, entry),
+      linkChosen: (scheme) => { services.schemeChoices.supersede(scheme) },
       setAside: async (origin) => await setAsideKept(keptSetAsideDeps(ctx), origin, { release: true }),
       iconsOf: async (entries) => await ctx.integrationInstall?.icons.urlsFor(entries) ?? new Map(),
       paymentRules: livePaymentRules,

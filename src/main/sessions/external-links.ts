@@ -128,11 +128,11 @@ export function readableScheme (url: string): string | null {
   return schemeOfLink(url, isWellFormedBitcoinUri)
 }
 
-/** A `mailto:` link that names a file to attach, which some mail programs do from a link: it is never sent on without the question, whatever the scheme is set to. */
+/** A `mailto:` link that names a file for the mail program to read, which some do from a link (`attach` and `attachment` take it as an attachment, `insert` as text for the body): it is never sent on without the question, whatever the scheme is set to. */
 export function attachesAFile (url: string): boolean {
   if (!/^mailto:/iu.test(url)) return false
   try {
-    return /[?&;]attach(?:ment)?\s*=/iu.test(decodeURIComponent(url))
+    return /[?&;](?:attach(?:ment)?|insert)\s*=/iu.test(decodeURIComponent(url))
   } catch {
     return true
   }

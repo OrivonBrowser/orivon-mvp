@@ -45,6 +45,9 @@ export function chosenRow (entries: readonly IntegrationEntry[], scheme: string)
   return entriesOf(entries, TYPE, scheme).find((row) => !row.builtIn && row.state === 'on' && row.origin !== undefined)
 }
 
+/** The id of the row that is active for `scheme`: the app's, the system's, Ask each time, or a built-in's; undefined when none is. */
+export const activeRowIdOf = (entries: readonly IntegrationEntry[], scheme: string): string | undefined => entriesOf(entries, TYPE, scheme).find((row) => row.state === 'on')?.id
+
 /** The origin of the app chosen for `scheme`. */
 export const chosenOrigin = (entries: readonly IntegrationEntry[], scheme: string): string | undefined => chosenRow(entries, scheme)?.origin
 

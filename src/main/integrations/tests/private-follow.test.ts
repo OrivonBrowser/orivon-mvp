@@ -1,17 +1,19 @@
-import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { integrationPrincipal } from '../../../broker/policy/principal.js'
-import type { AccountIntegration } from '../../../contracts/index.js'
+import type { AccountIntegration, Integration } from '../../../contracts/index.js'
 import type { IntegrationGrant } from '../../../integrations/grant-record.js'
+import { engineRowOf } from '../../../integrations/engine-order.js'
+import { move, setState } from '../../../integrations/registry-edit.js'
 import { forgetIntegrationDevicesWhenGrantEnds } from '../../devices/hid-grant-watch.js'
 import { hidGrantEnded, hidPatternsOf } from '../hid-grant.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { followProfile, PRIVATE_SOURCE_FILE, readPrivateSource, writePrivateSource } from '../private-follow.js'
 import { GRANTS_FILE, INSTALLED_FILE, INTEGRATIONS_DIR } from '../stored-file.js'
-import { ORIGIN, grantFor, installed } from './support.js'
+import { ORIGIN, builtIn, grantFor, installed } from './support.js'
 
 const DESCRIPTOR = { algorithm: { mode: 'ecdsa', scheme: 'secp256k1', capabilities: ['sign'] }, key: { keyList: ['m/44\'/60\'/0\'/0/{0-*}'], held: 'device' }, context: { chain: 'ethereum', maxPayloadSize: 4096 } } as AccountIntegration['descriptors'][number]
 const ledger: AccountIntegration = { type: 'account', id: 'ledger', name: 'Ledger', descriptors: [DESCRIPTOR], hid: [{ vendorId: 0x2c97 }] }
@@ -168,5 +170,67 @@ describe('a private session following the profile it was copied from', () => {
     profile.grants.put(record(false))
     follow?.check()
     expect(session.entries().find((entry) => entry.builtIn)?.state).toBe('on')
+  })
+})
+
+describe('a private session whose copy of a search engine outlives the last other one', () => {
+  const MINE = `${ORIGIN}#search`
+  const mine = { type: 'search', id: 'search', name: 'Site search', url: 'https://search.example/?q=%s' } as Integration
+  const ENGINES = ['search-duckduckgo', 'search-brave'] as const
+  const stateOf = (service: IntegrationsService, id: string): string | undefined => service.entries().find((entry) => entry.id === id)?.state
+
+  /** The profile has two shipped Web2 engines and a site's, which it allows in private windows; the session is a copy of it in which the person turned both shipped ones off. */
+  function openWithOnlyMine (): void {
+    profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
+    profile.seedBuiltIns(ENGINES.map((name) => builtIn(name, 'search', 'search')))
+    expect(profile.install(installed(mine, 'search')).ok).toBe(true)
+    expect(profile.setPrivateWindows(MINE, true).ok).toBe(true)
+    mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
+    for (const name of [INSTALLED_FILE, GRANTS_FILE]) if (existsSync(join(from, INTEGRATIONS_DIR, name))) copyFileSync(join(from, INTEGRATIONS_DIR, name), join(into, INTEGRATIONS_DIR, name))
+    writePrivateSource(into, from)
+    session = createIntegrationsService({ userData: into, privateSession: true, log: quiet })
+    session.seedBuiltIns(ENGINES.map((name) => builtIn(name, 'search', 'search')))
+    for (const name of ENGINES) expect(session.change((entries) => setState(entries, { id: `builtin:${name}`, key: 'search' }, 'off')).ok).toBe(true)
+    expect(session.change((entries) => setState(entries, { id: MINE, key: 'search' }, 'off'))).toEqual({ ok: false, reason: 'last-web2-engine' })
+  }
+
+  it.each([
+    ['switches it off', (): void => { expect(profile.change((entries) => setState(entries, { id: MINE, key: 'search' }, 'off')).ok).toBe(true) }],
+    ['uninstalls it', (): void => { expect(profile.uninstall(MINE).ok).toBe(true) }],
+    ['stops allowing it in private windows', (): void => { expect(profile.setPrivateWindows(MINE, false).ok).toBe(true) }]
+  ])('ends the copy when the profile %s, though it is the last Web2 engine on there', (_, change) => {
+    openWithOnlyMine()
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(stateOf(session, MINE)).toBe('on')
+    change()
+    follow?.check()
+    expect(stateOf(session, MINE)).toBe('off')
+  })
+})
+
+describe('a private session whose copy of a name resolver is the only row above an engine row it turned off', () => {
+  const RESOLVER = `${ORIGIN}#names`
+  const names = { type: 'name-resolution', id: 'names', name: 'Names', namespaces: ['*'] } as Integration
+
+  it('ends the copy when the profile removes the resolver, though that leaves the names of the group answered by none', () => {
+    profile = createIntegrationsService({ userData: from, privateSession: false, log: quiet })
+    profile.seedBuiltIns([engineRowOf('*')])
+    expect(profile.install(installed(names, '*')).ok).toBe(true)
+    expect(profile.change((entries) => move(entries, { id: RESOLVER, key: '*' }, 0, { confirmed: true })).ok).toBe(true)
+    expect(profile.setPrivateWindows(RESOLVER, true).ok).toBe(true)
+    mkdirSync(join(into, INTEGRATIONS_DIR), { recursive: true })
+    for (const name of [INSTALLED_FILE, GRANTS_FILE]) if (existsSync(join(from, INTEGRATIONS_DIR, name))) copyFileSync(join(from, INTEGRATIONS_DIR, name), join(into, INTEGRATIONS_DIR, name))
+    writePrivateSource(into, from)
+    session = createIntegrationsService({ userData: into, privateSession: true, log: quiet })
+    session.seedBuiltIns([engineRowOf('*')])
+    expect(session.change((entries) => setState(entries, { id: 'builtin:chromium', key: '*' }, 'off')).ok).toBe(true)
+    expect(session.change((entries) => setState(entries, { id: RESOLVER, key: '*' }, 'off'))).toEqual({ ok: false, reason: 'engine-needed' })
+    const follow = followProfile({ userData: into, integrations: session, log: quiet })
+    follow?.check()
+    expect(session.entries().find((entry) => entry.id === RESOLVER)?.state).toBe('on')
+    expect(profile.uninstall(RESOLVER).ok).toBe(true)
+    follow?.check()
+    expect(session.entries().find((entry) => entry.id === RESOLVER)?.state).toBe('off')
   })
 })

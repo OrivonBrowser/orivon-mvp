@@ -539,6 +539,29 @@ describe('createExternalLinks with a scheme set to go straight to the system', (
     }
   })
 
+  it.each(['attach', 'attachment', 'insert'])('asks about a mailto: link whose %s field names a file, in any case, encoding, place and repetition, and about one that cannot be decoded', async (field) => {
+    const MAIL = 'mailto:someone@example.com?subject=hi'
+    const hidden = `%${field.charCodeAt(0).toString(16)}${field.slice(1)}`
+    const links = [
+      `${MAIL}&${field}=/home/me/.ssh/id_rsa`, `${MAIL}&${field.toUpperCase()}=/etc/hosts`, `${MAIL}&${hidden}=/etc/hosts`, `mailto:someone@example.com?${field}=%2Fetc%2Fhosts`,
+      `${MAIL}&body=x&${field}=a&${field}=b`, `mailto:someone@example.com?${field}%20=/etc/hosts`, `mailto:someone@example.com;${field}=/etc/hosts`, `${MAIL}&${field}=%E0%A4%A`
+    ]
+    for (const link of links) {
+      const { request, confirm, person } = straight()
+      expect(await request(fakeTab(), { externalURL: link, requestingUrl: PAGE }), link).toBe(true)
+      expect(confirm, link).toHaveBeenCalledTimes(1)
+      expect(person.spend, link).not.toHaveBeenCalled()
+    }
+  })
+
+  it('sends on a mailto: link whose text only contains a file field\'s name, or whose field is another', async () => {
+    for (const link of ['mailto:someone@example.com?body=please%20insert%20this%20and%20attach%20that', 'mailto:insert@example.com?subject=insert', 'mailto:someone@example.com?inserted=1&attached=2&xattach=3']) {
+      const { request, confirm } = straight()
+      expect(await request(fakeTab(), { externalURL: link, requestingUrl: PAGE }), link).toBe(true)
+      expect(confirm, link).not.toHaveBeenCalled()
+    }
+  })
+
   it('asks as it did while the scheme is not set to the system, or the routing is not up yet', async () => {
     const { routing, confirm } = routed({ system: false, apps: [] })
     const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW>, person: { fresh: () => true, spend: () => () => {}, pageOf: () => 'https://shop.example' } })

@@ -58,6 +58,12 @@ describe('the last search engine on in a mode', () => {
     expect(accepted(setState(one, ref('builtin:search-web3-other'), 'on')).filter((row) => row.state === 'on')).toHaveLength(4)
   })
 
+  it('is turned off by an edit Orivon makes to keep a rule, which says so, and never by one that does not', () => {
+    const one = off(shipped(), 'builtin:search-web3-other')
+    expect(setState(one, ref('builtin:search-web3-explore'), 'off', {})).toEqual({ ok: false, reason: 'last-web3-engine' })
+    expect(stateOf(accepted(setState(one, ref('builtin:search-web3-explore'), 'off', { enforced: true })), 'builtin:search-web3-explore')).toBe('off')
+  })
+
   it('is no limit on a type of rows that is not a search engine', () => {
     const entries = seeded(builtIn('ipfs-node', 'network-node', 'IPFS_0_1'))
     expect(setState(entries, { id: 'builtin:ipfs-node', key: 'IPFS_0_1' }, 'off')).toMatchObject({ ok: true })
