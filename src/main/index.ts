@@ -60,6 +60,7 @@ import { heldCodeGrants } from './verifier/held-code-grants.js'
 import { heldAccountSpecific } from './wallet/held-account-specific.js'
 import { onAccountSpecificChanged } from './wallet/account-specific-hook.js'
 import { configureUncheckedSource, configureVerifier, ethereumNodesChanged, ethServersChanged, gnosisServersChanged, ipfsSettingsChanged, lightClientSettingChanged, lightClientSwitchedOff, loadOrderChanged, nameResolversChanged, swarmSettingChanged, tunnelDefaultChanged, verifierEthContentCid, verifierEthRpc, verifierIpfsAdd, verifierIpfsFolder, verifierIpfsGet, verifierIpnsGet, verifierIpnsResolve, verifierIpfsImport, verifierIpfsPin, verifierIpfsPins, verifierIpfsPublish, verifierIpfsPublishing, verifierHostAwake, configureIpfsPublishPort, ipfsKeepAnnounced, ipfsNodeKeyStorage, ipfsOpenPort, ipfsPublishPort, ipfsPublishRelaySet, ipfsPublishingNode, codeRetirementsOf, keptByOthersOf, lastingAddresses, verifierNameForget, verifierNamePayTo, verifierNameRecords, verifierRecordFetch, verifierSwarmGet, verifierSwarmFeedGet } from './verifier/verifier-subsystem.js'
+import { followIpfsSettings, ipfsSettingReaders } from './verifier/ipfs-node-settings.js'
 import { createProtocolCap, protocolRowsOfContext } from './verifier/protocol-trust.js'
 import { protocolProviderOf } from './verifier/scheme-claims.js'
 import { nodesRunThroughTunnel } from './verifier/node-route.js'
@@ -373,11 +374,7 @@ export function boot (runtime: Runtime): void {
       gatherSourceOf: (row) => ctx.integrations === undefined ? undefined : gatherSourceFacts(unrevoked(ctx.integrations.entries(), ctx.integrations.revocationOf), row),
       protocolProviderOf: (handle, scheme, scope) => ctx.integrations === undefined ? undefined : protocolProviderOf([ctx.integrations], handle, scheme, scope),
       installedRows: () => ctx.integrations === undefined ? {} : installedRowsOf(ctx.integrations.entries()),
-      ipfsLookupService: () => shell.settings.get('web3.ipfsLookupService'),
-      ipfsPublishRelay: () => shell.settings.get('web3.ipfsPublishRelay'),
-      ipfsKeepAnnounced: () => shell.settings.get('web3.ipfsKeepAnnounced'),
-      ipfsKeepReadNames: () => shell.settings.get('web3.ipfsKeepReadNames'),
-      ipfsOpenPort: () => shell.settings.get('web3.ipfsOpenPort'),
+      ...ipfsSettingReaders(shell.settings),
       swarmNodeEnabled: () => shell.settings.get('web3.swarmNode'),
       nodesFollowTunnel: () => shell.settings.get('network.tunnel.nodes'),
       ethServers: () => ethServers(),
@@ -402,13 +399,9 @@ export function boot (runtime: Runtime): void {
     }
     // Where IPFS is read from, and whether the light client runs, apply at once: the node and the verifier host start again from the new choice.
     if (ctx.integrations !== undefined) watchLoadOrder(ctx.integrations, loadOrderChanged)
+    followIpfsSettings(shell.settings, { publishing, port: ipfsPublishPort, changed: ipfsSettingsChanged })
     shell.settings.onChange(({ key }) => {
-      if (key === 'web3.ipfsLookupService') ipfsSettingsChanged('lookupService')
-      else if (key === 'web3.ipfsPublishRelay') { publishing?.settingsChanged(); ipfsSettingsChanged('relay') }
-      else if (key === 'web3.ipfsKeepAnnounced') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('announce') }
-      else if (key === 'web3.ipfsKeepReadNames') ipfsSettingsChanged('names')
-      else if (key === 'web3.ipfsOpenPort') { publishing?.settingsChanged(); ipfsPublishPort.changed(); ipfsSettingsChanged('port') }
-      else if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
+      if (key === 'web3.lightClient' || key === 'developer.ethTestnets') lightClientSettingChanged()
       // The exact keys: `web3.ethGatewayRedirect` starts with the same letters and has nothing to do with the servers.
       else if (key === 'web3.ethServers' || key === 'web3.ethRpcs' || key === 'web3.ethBeacon') { noteEthServers(); ethServersChanged() }
       else if (key === 'web3.gnosisServers' || key === 'web3.gnosisRpcs' || key === 'web3.gnosisBeacon') { noteGnosisServers(); gnosisServersChanged() }

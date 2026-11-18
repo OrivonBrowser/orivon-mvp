@@ -85,6 +85,7 @@ import { configureNodeRoute } from './node-route.js'
 import { forgetNodeData as forgetNodes } from './forget-node-data.js'
 import { announceServed, noteServesApplied, serveShell } from './shell-serves.js'
 import { followNodes } from './node-notices.js'
+import { createNodeSettingChanges } from './node-setting-changes.js'
 export { configurePinnedRecord } from './pinned-record.js'
 
 let hostThroughTunnel = false
@@ -142,17 +143,8 @@ export function idleHost (): void { supervisor?.idle() }
 /** The routes, published after this subsystem starts: read when the host's config is built. */
 let routesOf: () => RouteService | undefined = () => undefined
 
-/**
- * The browser-wide tunnel setting changed: the host's direct routes and its fetch are decided when it starts (whether a proxy
- * applies is read once, and the front it signs in to is part of its config), so it sleeps and its next request rebuilds them.
- * The local nodes stop with it. Also called when "Use tunnel to run network nodes" flips: they start on the other path.
- */
-export function tunnelDefaultChanged (): void {
-  idleHost()
-  // Also when the host was not running: a node started for an earlier ask keeps dialling until it is stopped, and a held node too: it starts again on the other path.
-  for (const node of NODES.values()) node.recycle()
-  changed()
-}
+/** What a change of the person's about the local nodes does to the nodes and the host (`node-setting-changes.ts`). */
+export const { tunnelDefaultChanged, ipfsSettingsChanged, swarmSettingChanged } = createNodeSettingChanges({ nodes: NODES, ipfsNode, swarmNode, idleHost: () => { idleHost() }, send: (message) => { supervisor?.send(message) }, changed: () => { changed() }, lookupService: () => ipfsLookupServiceChoice(), keepReadNames: ipfsKeepReadNames })
 
 /** Lets the person's setting, and not only the environment, switch the light client off. Read each time the host builds its config and each time a view is drawn, so a change reaches the next start; `lightClientSettingChanged` makes that next start now. */
 export function configureVerifier (options: { lightClientEnabled: () => boolean, windows: () => readonly TabsOfWindow[], servedFromCache: (origin: string) => boolean, siteKeepsData?: (origin: string) => Promise<boolean>, loadOrder?: () => readonly LoadRow[], endpointSources?: () => readonly EndpointSource[], gatherSources?: () => readonly GatherSource[], gatherSourceOf?: SourceOf, protocolProviderOf?: ProtocolProviderOf, installedRows?: () => InstalledRows, ipfsLookupService?: () => boolean, ipfsPublishRelay?: () => string, ipfsKeepAnnounced?: () => boolean, ipfsKeepReadNames?: () => boolean, ipfsOpenPort?: () => boolean, swarmNodeEnabled?: () => boolean, nodesFollowTunnel?: () => boolean, ethServers?: () => EthServers, gnosisServers?: () => EthServers, ethTestnets?: () => boolean }): void {
@@ -197,34 +189,6 @@ export function loadOrderChanged (): void {
   if (nodeRowOff) ipfsNode.reconsider()
   if (installedSources.changed()) idleHost()
   else supervisor?.send({ type: 'load-order', order: hostLoadOrder() })
-  changed()
-}
-
-/**
- * The person changed an IPFS setting: applied at once. The source decides the host's config, so the host sleeps and its next
- * request rebuilds it. The others only decide the node's arguments, so only the node stops (a held one starts again at once),
- * and a running host is told whether a name service may be asked for an IPNS record. `names` is the host's alone (which IPNS names it keeps findable): the node is not stopped for it.
- */
-export function ipfsSettingsChanged (setting: 'source' | 'lookupService' | 'relay' | 'announce' | 'port' | 'names'): void {
-  if (setting === 'names') { supervisor?.send({ type: 'ipfs-keep-names', on: ipfsKeepReadNames() }); return }
-  // The node's controller reads its switch again: a node that must not run is stopped and says why, as the Swarm node does.
-  if (setting === 'source') ipfsNode.reconsider()
-  // Even a node held for what it publishes stops, and starts again with the new arguments.
-  ipfsNode.recycle()
-  if (setting === 'source') idleHost()
-  // A running host asks a name service for an IPNS record only while the lookup service is allowed.
-  else if (setting === 'lookupService') supervisor?.send({ type: 'ipfs-lookup', allowed: ipfsLookupServiceChoice() })
-  changed()
-}
-
-/**
- * The person switched the Swarm node on or off: applied at once. The node's controller reads its switch again (a node that
- * must not run is stopped and says why), and the host sleeps, so nothing it mounted from Swarm outlives a switch-off and its
- * next start asks the node again.
- */
-export function swarmSettingChanged (): void {
-  swarmNode.reconsider()
-  idleHost()
   changed()
 }
 
