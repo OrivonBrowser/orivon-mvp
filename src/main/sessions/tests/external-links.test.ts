@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { BUILTIN_ADDRESSES } from '../../../protocols/builtin.js'
 import { askableScheme, createExternalLinks, isHandableScheme, MAX_ROUTED_URL_LENGTH, readableScheme, type AppLinkOption, type ExternalLinkQuestion, type LinkAnswer, type LinkRouting } from '../external-links.js'
 import { tabPromptState } from '../tab-prompts.js'
@@ -214,10 +214,10 @@ const MAGNET = 'magnet:?xt=urn:btih:0123456789abcdef0123456789abcdef01234567'
 const TORRENT_APP: AppLinkOption = { origin: 'https://torrent.example', name: 'Torrents' }
 const OTHER_APP: AppLinkOption = { origin: 'https://other.example', name: 'Other' }
 
-function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer, builtIn?: boolean, unkept?: string } = {}): {
+function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, answer?: LinkAnswer, builtIn?: boolean, system?: boolean, unkept?: string } = {}): {
   request: ReturnType<typeof createExternalLinks<typeof WINDOW>>
   routing: { [K in keyof LinkRouting<typeof WINDOW>]-?: ReturnType<typeof vi.fn> }
-  confirm: ReturnType<typeof vi.fn>
+  confirm: Mock<() => Promise<boolean>>
 } {
   const routing = {
     appsFor: vi.fn(async () => options.apps ?? [TORRENT_APP]),
@@ -226,7 +226,8 @@ function routed (options: { apps?: readonly AppLinkOption[], fallback?: string, 
     remember: vi.fn((): string | undefined => options.unkept),
     tell: vi.fn(async () => {}),
     open: vi.fn(),
-    builtIn: vi.fn((): boolean => options.builtIn === true)
+    builtIn: vi.fn((): boolean => options.builtIn === true),
+    handsToSystem: vi.fn((): boolean => options.system === true)
   }
   const confirm = vi.fn(async () => true)
   const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW> })
@@ -402,6 +403,152 @@ describe('createExternalLinks with apps that declare the scheme', () => {
     const { request, routing } = routed()
     routing.appsFor.mockRejectedValue(new Error('broker gone'))
     expect(await request(fakeTab(), { externalURL: MAGNET, requestingUrl: PAGE })).toBe(false)
+  })
+})
+
+describe('createExternalLinks with a scheme set to go straight to the system', () => {
+  /** The gate with a person's press that is read and spent as the browser's own input is: one press leads to one link. */
+  function straight (options: { pressed?: boolean, withPress?: boolean, builtIn?: boolean, apps?: readonly AppLinkOption[], offered?: () => Promise<boolean>, page?: string | null } = {}) {
+    const { routing, confirm } = routed({ system: true, apps: options.apps ?? [], builtIn: options.builtIn === true })
+    let pressed = options.pressed ?? true
+    const person = { fresh: vi.fn(() => pressed), spend: vi.fn(() => { pressed = false; return () => { pressed = true } }), pageOf: vi.fn((): string | null => options.page === undefined ? 'https://shop.example' : options.page) }
+    const request = createExternalLinks({
+      windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW>,
+      ...(options.withPress === false ? {} : { person }),
+      ...(options.offered === undefined ? {} : { offered: () => options.offered as () => Promise<boolean> })
+    })
+    return { request, routing, confirm, person, press: () => { pressed = true }, setPressed: (now: boolean) => { pressed = now } }
+  }
+  const from = { externalURL: MAGNET, requestingUrl: PAGE }
+
+  it('hands the link to the system with no question and offers no app, once the person pressed in the page', async () => {
+    const { request, routing, confirm, person } = straight({ apps: [TORRENT_APP, OTHER_APP] })
+    const tab = fakeTab()
+    expect(await request(tab, from)).toBe(true)
+    expect(routing.handsToSystem).toHaveBeenCalledWith('magnet')
+    expect(person.spend).toHaveBeenCalledWith(tab)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(routing.appsFor).not.toHaveBeenCalled()
+    expect(routing.choose).not.toHaveBeenCalled()
+    expect(routing.open).not.toHaveBeenCalled()
+  })
+
+  it('asks the question when no press of the person came first, and reaches the system only if they say yes', async () => {
+    const { request, confirm, person } = straight({ pressed: false })
+    expect(await request(fakeTab(), from)).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(person.spend).not.toHaveBeenCalled()
+    confirm.mockResolvedValueOnce(false)
+    expect(await request(fakeTab(), from)).toBe(false)
+  })
+
+  it('asks the question before the shell can say what a press is', async () => {
+    const { request, confirm } = straight({ withPress: false })
+    expect(await request(fakeTab(), from)).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('spends the press on the link: a second link of one press is asked, and one more link needs a new press', async () => {
+    const { request, confirm, press } = straight()
+    const tab = fakeTab()
+    expect(await request(tab, from)).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    // The page acted again, so the tab may ask again, but that press was spent by the link before it: the person is asked, not bypassed.
+    tab.touch('mouseDown')
+    expect(await request(tab, from)).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    press()
+    tab.touch('mouseDown')
+    expect(await request(tab, from)).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('takes a window.open by the press its opener read, and never reads the tab\'s own press for it', async () => {
+    const { request, confirm, person } = straight()
+    expect(await request(fakeTab(), from, { byPerson: true })).toBe(true)
+    expect(confirm).not.toHaveBeenCalled()
+    expect(await request(fakeTab(), from, { byPerson: false })).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(person.fresh).not.toHaveBeenCalled()
+    expect(person.spend).not.toHaveBeenCalled()
+  })
+
+  it('reaches the system only for a link that passes every check of the question, and asks again about one that is too long to route', async () => {
+    const { request, routing, confirm } = straight()
+    expect(await request(fakeTab(), { externalURL: 'magnet:?xt=urn:btih:nothex', requestingUrl: PAGE })).toBe(false)
+    expect(await request(fakeTab(), { externalURL: 'file:///etc/passwd', requestingUrl: PAGE })).toBe(false)
+    expect(await request(fakeTab(), { externalURL: 'javascript:alert(1)', requestingUrl: PAGE })).toBe(false)
+    expect(routing.handsToSystem).not.toHaveBeenCalled()
+    expect(await request(fakeTab(), { externalURL: `mailto:a@example.com?body=${'x'.repeat(MAX_ROUTED_URL_LENGTH)}`, requestingUrl: PAGE })).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('reaches nothing for a tab the person is not looking at, a page with no origin, or while a question of the tab is open', async () => {
+    const { routing, confirm, person } = straight()
+    const hidden = createExternalLinks({ windowShowing: () => undefined, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW>, person })
+    expect(await hidden(fakeTab(), from)).toBe(false)
+    const { request } = straight()
+    expect(await request(fakeTab(), { externalURL: MAGNET, requestingUrl: 'about:blank' })).toBe(false)
+    const busy = fakeTab()
+    tabPromptState(busy).prompting = true
+    expect(await request(busy, from)).toBe(false)
+    expect(routing.handsToSystem).not.toHaveBeenCalled()
+    expect(person.spend).not.toHaveBeenCalled()
+  })
+
+  it('leaves a built-in that holds the scheme, and a site that serves it for its pages, ahead of the system', async () => {
+    const built = straight({ builtIn: true })
+    expect(await built.request(fakeTab(), from)).toBe(false)
+    expect(built.person.spend).not.toHaveBeenCalled()
+    const offered = straight({ offered: async () => true })
+    expect(await offered.request(fakeTab(), from)).toBe(false)
+    expect(offered.person.spend).not.toHaveBeenCalled()
+  })
+
+  it('reads the press when the link arrives, so one the person made while a site\'s offer was still being looked up does not stand behind it', async () => {
+    let later: (now: boolean) => void = () => {}
+    const { request, confirm, person } = straight({ pressed: false, offered: async () => { later(true); return false } })
+    later = (now) => { person.fresh.mockImplementation(() => now) }
+    expect(await request(fakeTab(), from)).toBe(true)
+    expect(confirm).toHaveBeenCalledTimes(1)
+    expect(person.spend).not.toHaveBeenCalled()
+  })
+
+  it('reaches the system only for a link the tab\'s own page sent: a frame of another site shares the press and is asked', async () => {
+    const framed = straight({ page: 'https://news.example' })
+    expect(await framed.request(fakeTab(), from)).toBe(true)
+    expect(framed.confirm).toHaveBeenCalledTimes(1)
+    expect(framed.person.spend).not.toHaveBeenCalled()
+    const unknown = straight({ page: null })
+    expect(await unknown.request(fakeTab(), from)).toBe(true)
+    expect(unknown.confirm).toHaveBeenCalledTimes(1)
+  })
+
+  it('asks about a mailto: link that names a file to attach, however the name is spelt, and sends any other on', async () => {
+    const MAIL = 'mailto:someone@example.com?subject=hi'
+    for (const link of [`${MAIL}&attach=/home/me/.ssh/id_rsa`, `${MAIL}&ATTACHMENT=/etc/hosts`, `${MAIL}&%61ttach=/etc/hosts`, 'mailto:someone@example.com?attach=%2Fetc%2Fhosts']) {
+      const { request, confirm, person } = straight()
+      expect(await request(fakeTab(), { externalURL: link, requestingUrl: PAGE }), link).toBe(true)
+      expect(confirm, link).toHaveBeenCalledTimes(1)
+      expect(person.spend, link).not.toHaveBeenCalled()
+    }
+    for (const link of [MAIL, 'mailto:someone@example.com?body=attached%20is%20the%20file&cc=a@b.example']) {
+      const { request, confirm } = straight()
+      expect(await request(fakeTab(), { externalURL: link, requestingUrl: PAGE }), link).toBe(true)
+      expect(confirm, link).not.toHaveBeenCalled()
+    }
+  })
+
+  it('asks as it did while the scheme is not set to the system, or the routing is not up yet', async () => {
+    const { routing, confirm } = routed({ system: false, apps: [] })
+    const request = createExternalLinks({ windowShowing: () => WINDOW, confirm, routing: () => routing as unknown as LinkRouting<typeof WINDOW>, person: { fresh: () => true, spend: () => () => {}, pageOf: () => 'https://shop.example' } })
+    expect(await request(fakeTab(), from)).toBe(true)
+    expect(routing.handsToSystem).toHaveBeenCalledWith('magnet')
+    expect(confirm).toHaveBeenCalledTimes(1)
+    const early = vi.fn(async () => false)
+    const before = createExternalLinks({ windowShowing: () => WINDOW, confirm: early, person: { fresh: () => true, spend: () => () => {}, pageOf: () => 'https://shop.example' } })
+    expect(await before(fakeTab(), from)).toBe(false)
+    expect(early).toHaveBeenCalledTimes(1)
   })
 })
 

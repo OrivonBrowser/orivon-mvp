@@ -1,15 +1,16 @@
 // Which app a scheme's links go to, as rows of the registry's 'link-scheme' type. A scheme is an exclusive key: the active
-// row takes the link, and the scheme's first built-in ('Ask each time', or the payment sheet for `bitcoin:`) is active while the person has chosen nobody. An app the person
+// row takes the link, and the scheme's first built-in ('Ask each time', or the payment sheet for `bitcoin:`) is active while the person has chosen nobody. Its
+// other built-in, 'Don't open through Orivon', is active while the person has the links go straight to the system's app. An app the person
 // chose that only lists the scheme in its manifest has a row of its own making, a choice row; an integration the person
 // installed that declares the scheme has the row it was installed with. Pure over the entries: nothing here reads a file
 // or the clock.
 import type { Integration } from '../../contracts/index.js'
 import { add, backToBuiltIn, remove, replaceActive } from '../../integrations/registry-edit.js'
-import type { RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
+import type { NewBuiltIn, RegistryEdit, RegistryReplacement } from '../../integrations/registry-edit.js'
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { CHOICE_ROW_ID_PREFIX, declarationHashOf, readIntegrations } from '../../loader/manifest/integrations.js'
-import { askEachTimeRow } from './builtins/link-schemes.js'
+import { askEachTimeId, askEachTimeRow, systemRow, systemRowId } from './builtins/link-schemes.js'
 
 const TYPE = 'link-scheme'
 const MAX_NAME_LENGTH = 60
@@ -126,6 +127,11 @@ export function withAskEachTime (entries: readonly IntegrationEntry[], scheme: s
   return add(entries, askEachTimeRow(scheme))
 }
 
+/** `entries` with the built-in `row` in its key, added idle when the registry has not got it: a scheme an integration brought stands with one built-in row until the next start gives it both. */
+function withBuiltIn (entries: readonly IntegrationEntry[], row: NewBuiltIn): RegistryEdit {
+  return entriesOf(entries, TYPE, row.key).some((member) => member.id === row.id) ? { ok: true, entries } : add(entries, row)
+}
+
 /** Removes the rows the browser made to remember a choice that is no longer the active one, so they outlive nothing. */
 export function sweepIdleChoices (entries: readonly IntegrationEntry[], scheme: string): RegistryEdit {
   let current = entries
@@ -146,4 +152,63 @@ export function forgetHandler (entries: readonly IntegrationEntry[], scheme: str
   const row = chosenRow(entries, scheme)
   if (row === undefined) return backToBuiltIn(entries, TYPE, scheme)
   return isChoiceRow(row) ? remove(entries, { id: row.id, key: scheme }) : backToBuiltIn(entries, TYPE, scheme)
+}
+
+/**
+ * What a scheme's links do, in the three words the person chooses between: the browser asks which program or app opens each link, an
+ * integration inside Orivon opens it (an app the person chose, an installed row, or the browser's own payment sheet), or the link goes
+ * straight to the system's app. It is read from the active row, so there is no second place to keep it: no active row asks.
+ */
+export type LinkChoice = 'ask' | 'orivon' | 'system'
+
+export const LINK_CHOICES: readonly LinkChoice[] = ['ask', 'orivon', 'system']
+
+/** The choice `scheme` has now. */
+export function linkChoiceOf (entries: readonly IntegrationEntry[], scheme: string): LinkChoice {
+  const active = entriesOf(entries, TYPE, scheme).find((row) => row.state === 'on')
+  if (active === undefined || (active.builtIn && active.id === askEachTimeId(scheme))) return 'ask'
+  return active.builtIn && active.id === systemRowId(scheme) ? 'system' : 'orivon'
+}
+
+/** Whether `row` is one of the two built-in rows that stand for asking and for the system's app, rather than for something inside Orivon that opens links. */
+const isPlainChoiceRow = (row: IntegrationEntry): boolean => row.builtIn && (row.id === askEachTimeId(row.key) || row.id === systemRowId(row.key))
+
+/**
+ * The rows that can open `scheme`'s links inside Orivon: the browser's own built-in (the payment sheet), an integration the person installed,
+ * and the app they chose when it is the active row. A row that is switched off or that Orivon turned off is not one, and neither is the row
+ * made to remember an app that is no longer the active one. None means the choice 'orivon' is unavailable.
+ */
+export function linkOpeners (entries: readonly IntegrationEntry[], scheme: string, revoked: (row: IntegrationEntry) => boolean = () => false): IntegrationEntry[] {
+  return entriesOf(entries, TYPE, scheme).filter((row) => !isPlainChoiceRow(row) && row.state !== 'off' && !revoked(row) && (row.state === 'on' || !isChoiceRow(row)))
+}
+
+/** Makes `ref` the active row of its scheme; the rows made to remember an app that is no longer active go. */
+export function activateLinkRow (entries: readonly IntegrationEntry[], ref: { readonly id: string, readonly key: string }): RegistryReplacement {
+  const replaced = replaceActive(entries, ref)
+  if (!replaced.ok) return replaced
+  const swept = sweepIdleChoices(replaced.entries, ref.key)
+  return swept.ok ? { ...replaced, entries: swept.entries } : swept
+}
+
+/**
+ * Sets what `scheme`'s links do. 'ask' and 'system' make their built-in row the active one, adding it first when the scheme does not hold it yet.
+ * 'orivon' makes the opener `id` the active row, or the first opener when none is named; it is refused (`wrong-state`) when nothing opens the scheme,
+ * and `unknown-entry` when `id` is no opener of it. The scheme must already have a group: a request never makes one.
+ */
+export function setLinkChoice (
+  entries: readonly IntegrationEntry[],
+  request: { readonly scheme: string, readonly choice: LinkChoice, readonly id?: string | undefined },
+  revoked: (row: IntegrationEntry) => boolean = () => false
+): RegistryReplacement {
+  const { scheme, choice, id } = request
+  if (entriesOf(entries, TYPE, scheme).length === 0) return { ok: false, reason: 'unknown-entry' }
+  if (choice === 'orivon') {
+    const openers = linkOpeners(entries, scheme, revoked)
+    if (openers.length === 0) return { ok: false, reason: 'wrong-state' }
+    const target = id === undefined ? openers[0] : openers.find((row) => row.id === id)
+    return target === undefined ? { ok: false, reason: 'unknown-entry' } : activateLinkRow(entries, { id: target.id, key: scheme })
+  }
+  const row = choice === 'ask' ? askEachTimeRow(scheme) : systemRow(scheme)
+  const held = withBuiltIn(entries, row)
+  return held.ok ? activateLinkRow(held.entries, { id: row.id, key: scheme }) : held
 }

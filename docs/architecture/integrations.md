@@ -235,6 +235,12 @@ made only to remember such a choice goes when the choice is taken back, and an i
 idle; taking a choice back activates the scheme's first built-in. For every scheme, an integration added never becomes the active row by arriving: a scheme
 that has no built-in row gets 'Ask each time' when the first app declaring it is added.
 
+What a scheme's links do is one of three choices, read from its active row: 'Ask each time' (the row of that name, or no active row), 'Open
+through Orivon' (any other active row: an app chosen, an installed integration, the payment sheet) and "Don't open through Orivon", the
+scheme's second built-in row, whose links the gate hands straight to the system's app. The page's snapshot carries the choice and the rows that
+can open the scheme on each link-scheme group, and `setLinkChoice` sets it by moving that same active row. The system choice replaces only the
+question: the gate's press, grammar, window and one-at-a-time checks all apply before it, and a built-in that takes the scheme comes first.
+
 Every built-in is an integration like any other and can be replaced, reordered and switched. It can
 be turned off and is never removed. An installed integration runs in a private window only when its
 'Allow in private windows' switch is on; so does an Account, built in or not; any other built-in

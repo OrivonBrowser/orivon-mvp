@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { isPackageName, isReservedPackageName } from '../../../integrations/package-name.js'
+import { SYSTEM_LINK_ROW_PREFIX } from '../../../integrations/registry-model.js'
 import { BUILTIN_PROTOCOLS } from '../../../protocols/builtin.js'
 import { BUILTIN_PACKAGES, STANDARDS_PACKAGE, isNoPackageRow, modelPackageOf, packageNameOfRow, packagesHolding } from '../builtins/packages.js'
 import { describeBuiltins } from '../builtins/index.js'
@@ -20,11 +21,11 @@ describe('the packages this build ships', () => {
     expect(held.filter((row) => row.packages.length === 0 && !isNoPackageRow(rows.find((each) => each.id === row.id) ?? { id: row.id })).map((row) => row.id)).toEqual([])
   })
 
-  it('leave out only the engine rows of the name resolvers, the stand-ins of the load order and the rows that make a link scheme ask each time', () => {
+  it('leave out only the engine rows of the name resolvers, the stand-ins of the load order and the rows that make a link scheme ask each time or send its links to the system', () => {
     const left = rows.filter((row) => packagesHolding(row).length === 0)
     expect(left.length).toBeGreaterThan(0)
     for (const row of left) {
-      expect(row.placeholder === true || row.engine === true || row.id.startsWith('builtin:ask-'), row.id).toBe(true)
+      expect(row.placeholder === true || row.engine === true || row.id.startsWith('builtin:ask-') || row.id.startsWith(SYSTEM_LINK_ROW_PREFIX), row.id).toBe(true)
     }
   })
 

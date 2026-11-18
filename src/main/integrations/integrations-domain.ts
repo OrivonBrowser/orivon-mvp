@@ -34,7 +34,8 @@ import { keptCommands } from './kept-commands.js'
 import { packageCommands } from './package-commands.js'
 import type { PackageFacts } from './package-commands.js'
 import type { KeptCommandDeps } from './kept-commands.js'
-import { forgetHandler, sweepIdleChoices } from './link-scheme-rows.js'
+import { activateLinkRow, forgetHandler } from './link-scheme-rows.js'
+import { linkChoiceCommands } from './link-choice-commands.js'
 import { isVerifiedImplementation } from '../../integrations/grant-record.js'
 import { withMarks } from './integration-marks.js'
 import type { MarkFacts } from './integration-marks.js'
@@ -138,6 +139,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
   const kept = keptCommands(service, deps)
   const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }) })
   const found = foundCommands(service, deps.found ?? (() => undefined))
+  const linkChoices = linkChoiceCommands(service, (row) => deps.revocationOf?.(row) !== undefined)
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })
 
@@ -173,15 +175,8 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
     const row = findEntry(service.entries(), ref)
     if (row === undefined) return reply('unknown-entry')
     if (turnedOff(row)) return TURNED_OFF
-    if (groupOf(row.type, row.key) === 'exclusive') {
-      return change((entries) => {
-        const replaced = replaceActive(entries, ref)
-        if (!replaced.ok || row.type !== 'link-scheme') return replaced
-        // The rows the browser made to remember a choice go once another app is the active one.
-        const swept = sweepIdleChoices(replaced.entries, row.key)
-        return swept.ok ? { ...replaced, entries: swept.entries } : swept
-      })
-    }
+    // The rows the browser made to remember a choice of link scheme go once another app is the active one.
+    if (groupOf(row.type, row.key) === 'exclusive') return change((entries) => row.type === 'link-scheme' ? activateLinkRow(entries, ref) : replaceActive(entries, ref))
     if (DEFAULTED_TYPES.has(row.type)) return change((entries) => makeDefault(entries, ref))
     return reply('no-default')
   }
@@ -488,7 +483,7 @@ export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomai
           return { ok: true }
         }
         default:
-          return await packaged.handle(request) ?? found.handle(request) ?? await kept.handle(request)
+          return await packaged.handle(request) ?? found.handle(request) ?? linkChoices.handle(request) ?? await kept.handle(request)
       }
     }
   }

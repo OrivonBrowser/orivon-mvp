@@ -4,7 +4,7 @@ import type { Integration, IntegrationType } from '../../contracts/index.js'
 import { providesOf } from '../dependency-graph.js'
 import { setState } from '../registry-edit.js'
 import {
-  DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, activeFor, allowedInPrivateWindows, defaultFor, entriesOf,
+  DEFAULTED_TYPES, ENTRY_STATES, GROUP_BY_TYPE, KEY_KIND_BY_TYPE, STATES_BY_GROUP, SYSTEM_LINK_ROW_PREFIX, activeFor, allowedInPrivateWindows, defaultFor, entriesOf,
   agentInUse, findEntry, groupOf, isWidgetKey, keysOf, providersFor, runsHost, scopeOfKey, widgetKey
 } from '../registry-model.js'
 import type { GroupKind, IntegrationEntry } from '../registry-model.js'
@@ -175,6 +175,16 @@ describe('Allow in private windows', () => {
     const [row] = seeded(builtIn('direct', 'payment', 'payment'))
     expect(allowedInPrivateWindows(row!)).toBe(false)
     expect(allowedInPrivateWindows({ ...row!, privateWindows: true })).toBe(false)
+  })
+
+  it('is off for the built-in row that sends a link scheme\'s links to the system\'s app, while the other rows of the scheme are on', () => {
+    const [ask, system, other] = seeded(
+      builtIn('ask-magnet', 'link-scheme', 'magnet'),
+      { ...builtIn('system-magnet', 'link-scheme', 'magnet'), id: `${SYSTEM_LINK_ROW_PREFIX}magnet` },
+      installed({ type: 'link-scheme', id: 'imitation', name: 'Imitation', schemes: ['magnet'] }, 'magnet')
+    )
+    expect([ask, system, other].map((row) => allowedInPrivateWindows(row!))).toEqual([true, false, false])
+    expect(allowedInPrivateWindows({ ...system!, privateWindows: true })).toBe(true)
   })
 
   it('is the person\'s answer once they gave one', () => {
