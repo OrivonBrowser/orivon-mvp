@@ -39,7 +39,18 @@
   .detail-sub { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 22px 0 8px; padding-top: 16px; border-top: 1px dashed var(--pwo-line); }
   .detail-sub h4 { margin: 0; color: var(--pwo-text); font-size: 14px; }
   .detail-sub span { color: var(--pwo-dim); font-size: 13px; }
+  /* A provider's name wraps in the panel instead of being cut: a long one ("THORNode (Nine Realms, Liquify)") is the code's only way to be told apart. */
+  .code-detail .row-name { white-space: normal; overflow-wrap: anywhere; }
   .code-detail .foot { max-width: 68ch; margin: 14px 0 0; color: var(--pwo-dim); font-size: 13px; }
+
+  /* The providers' rows are laid out for the room the panel has, not the window's: beside the list, a panel under about 720 px has no room for a
+     status column and a name side by side, so the status takes a line of its own under the name, as it does in a narrow window (style.css). */
+  .code-detail { container: code-detail / inline-size; }
+  @container code-detail (max-width: 720px) {
+    .code-detail .irow { flex-wrap: wrap; row-gap: 6px; }
+    .code-detail .row-main { flex-basis: 40%; }
+    .code-detail .irow .row-health { flex-basis: 100%; order: 5; padding-left: 4px; }
+  }
 
   @media (max-width: 900px) {
     .nodes-split { grid-template-columns: minmax(0, 1fr); }
