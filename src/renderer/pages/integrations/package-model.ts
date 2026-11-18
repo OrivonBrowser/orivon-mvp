@@ -1,5 +1,6 @@
 // What the index draws of the packages, with no DOM: a card of the shelf (its tint, its words, its pairs of a type's glyph and a mark), and the
 // providers of an index tile (the packages that hold a member of its type). Pure.
+import type { IntegrationMark } from '../../../trust/integration-mark.js'
 import { vettedIcon, serviceMark } from '../shared/service-icon.js'
 import { pathFor } from './router.js'
 import type { Place } from './router.js'
@@ -110,6 +111,8 @@ export interface ShelfCard {
   readonly guiLabel: string
   readonly infoLabel: string
   readonly mark: MarkRef
+  /** What the card wears beside its name: the Web3 mark of its weakest integration, as main sent it (read again where it is drawn). */
+  readonly levelMark?: IntegrationMark
   readonly hasPicture: boolean
   readonly pairs: readonly Pair[]
   readonly morePairs: number
@@ -132,6 +135,7 @@ export function shelfCardOf (card: PackageCard, icons: Readonly<Record<string, s
     guiLabel: `Open GUI of ${card.title}`,
     infoLabel: `Info about ${card.title}`,
     mark: markOf(card, icons),
+    ...(card.levelMark === undefined ? {} : { levelMark: card.levelMark }),
     hasPicture: card.hasPicture === true,
     pairs,
     morePairs: more

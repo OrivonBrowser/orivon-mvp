@@ -1,8 +1,9 @@
 // The capsule card of a package, which the shelf and the list of every package both draw: its field is its picture, or its mark on the package's tint, fading
-// into its name; under the name are the pairs of a type's glyph and a mark, one for each kind of integration the package holds, and below, Open GUI (only for
+// into its name, with the Web3 mark of the package's weakest integration beside the name; under the name are the pairs of a type's glyph and a mark, one for each kind of integration the package holds, and below, Open GUI (only for
 // a package that has a page), Info, and where the package comes from. A card is drawn with no picture; `watchPictures` asks for one when its card comes into view.
 import { h } from '../../shared/dom.js'
 import { badgeCheckIcon } from '../../shared/integration-icons.js'
+import { markChips } from '../../shared/integration-mark-view.js'
 import { playIcon } from '../../shared/icons.js'
 import type { ShelfCard } from '../package-model.js'
 import type { TypeFacts } from '../index-model.js'
@@ -30,6 +31,15 @@ export function verifiedMark (shown = false): HTMLElement {
   return h('span', { className: 'pwo-verified', title: 'The name is this site\'s own' }, badgeCheckIcon(), h('span', { className: shown ? 'pwo-verified-words' : 'visually-hidden', textContent: 'Verified name' }))
 }
 
+/**
+ * The Web3 mark of a package, the one every other row of the section wears (`markChips`), on the plate that keeps its ink readable over the dark cover a card and the Info
+ * page's hero are drawn on. `value` is what main sent, read again by the painter; null when there is no mark to draw.
+ */
+export function levelMarkView (value: unknown): HTMLElement | null {
+  const chips = markChips(value)
+  return chips.length === 0 ? null : h('span', { className: 'pwo-wm' }, ...chips)
+}
+
 function pairView (pair: ShelfCard['pairs'][number], types: ReadonlyMap<IntegrationType, TypeFacts>): HTMLElement {
   const glyph = types.get(pair.type)?.icon()
   glyph?.classList.add('pwo-pg')
@@ -52,7 +62,7 @@ export function cardView (card: ShelfCard, ctx: PageContext, types: ReadonlyMap<
   const art = h('div', { className: 'pwo-art' }, pic,
     h('span', { className: 'pwo-tag cond', textContent: card.countWords }), mark,
     h('div', { className: 'pwo-scrim' }),
-    h('div', { className: 'pwo-cover' }, h('h3', { className: 'pwo-cname', textContent: card.title }), pairs))
+    h('div', { className: 'pwo-cover' }, h('div', { className: 'pwo-cn1' }, h('h3', { className: 'pwo-cname', textContent: card.title }), levelMarkView(card.levelMark)), pairs))
   const gui = card.hasGui
     ? link('pwo-play', card.guiAddress, key(`${card.name}:gui`), playIcon(), 'Open GUI')
     : null

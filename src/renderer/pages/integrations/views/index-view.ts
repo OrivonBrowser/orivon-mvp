@@ -2,7 +2,7 @@
 // the section itself. The registry's lines are `INDEX` (../registry.ts); this file composes what `indexGroups` works out with the shelf and the tiles.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { indexGroups, typeFacts } from '../index-model.js'
-import type { PageView, IndexItem } from '../types.js'
+import type { PageContext, PageView, IndexItem } from '../types.js'
 import { packageShelf } from './package-shelf.js'
 import type { Shelf, ShelfScroll } from './package-shelf.js'
 import { indexKey, typeTiles } from './type-tiles.js'
@@ -13,9 +13,11 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
   const types = typeFacts(items)
   const scroll: ShelfScroll = { left: 0 }
   let shelf: Shelf | undefined
+  let drawnWith: PageContext | undefined
 
   return {
     render: (root, _place, ctx) => {
+      drawnWith = ctx
       shelf?.dispose()
       const groups = indexGroups(items, ctx.snapshot)
       shelf = packageShelf(ctx, types, scroll)
@@ -32,9 +34,14 @@ export function indexView (items: ReadonlyArray<IndexItem | 'separator'>): PageV
     leave: () => {
       shelf?.dispose()
       shelf = undefined
+      drawnWith = undefined
       scroll.left = 0
     },
-    // The tiles and the cards show counts, dots and services' marks, never a row's Web3 mark.
-    remark: () => true
+    // A verdict that lands changes no tile, but it can change the Web3 mark of a card: the cards are read again, and the index draws once more only if one did.
+    remark: () => {
+      const ctx = drawnWith
+      if (ctx !== undefined) void ctx.packages.refresh().then((changed) => { if (changed && drawnWith === ctx) ctx.repaint() })
+      return true
+    }
   }
 }

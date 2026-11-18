@@ -8,6 +8,7 @@ import { isPackageName } from '../../integrations/package-name.js'
 import { PACKAGE_LIMITS } from '../../contracts/index.js'
 import type { ProtocolDescriptor } from '../../protocols/protocol.js'
 import type { LevelFact } from './entry-detail.js'
+import type { MarkFacts } from './integration-marks.js'
 import type { InstalledIcons, PackagePicture } from './installed-icons.js'
 import type { IntegrationsService } from './integrations-service.js'
 import { liveOriginsOf } from './package-names.js'
@@ -28,9 +29,10 @@ export interface PackageFacts {
   readonly candidatesFor?: (name: string) => Promise<readonly OfferedCandidate[]>
 }
 
-/** The facts that are the page's own to give: the Web3 Score of a site, and the icons the sites gave their integrations. */
+/** The facts that are the page's own to give: the Web3 Score of a site, the mark each integration wears (a card wears the weakest of its package's) and the icons the sites gave their integrations. */
 export interface PackageExtras {
   readonly scoreOf?: (origin: string) => Promise<LevelFact | undefined>
+  readonly markOf?: MarkFacts['markOf']
   readonly iconsOf?: (entries: readonly IntegrationEntry[]) => Promise<ReadonlyMap<string, string>>
 }
 
@@ -105,16 +107,17 @@ export function packageCommands (service: Pick<IntegrationsService, 'entries' | 
     return icons === undefined || icons.size === 0 ? undefined : Object.fromEntries(icons)
   }
 
-  /** Every package; `withPictures` false leaves each picture's data out (a card still says it has one), for a shelf that loads them as they come into view. */
-  async function detailsOf (withPictures = true): Promise<readonly PackageDetail[] | undefined> {
+  /** Every package; `withPictures` false leaves each picture's data out (a card still says it has one), for a shelf that loads them as they come into view, and `withMarks` false leaves out the verdicts, for a read that draws no card. */
+  async function detailsOf (withPictures = true, withMarks = true): Promise<readonly PackageDetail[] | undefined> {
     if (facts === undefined) return undefined
     const pictures = withPictures ? await picturesOf() : undefined
-    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }) })
+    const { markOf } = extras
+    return packagesOf({ entries: service.entries(), names: facts.names, protocols: facts.protocols, ...(pictures === undefined ? {} : { pictures }), ...(!withMarks || markOf === undefined ? {} : { markOf }) })
   }
 
   async function pictureReply (request: Request): Promise<PackagePictureReply> {
     if (typeof request.name !== 'string' || request.name.length > PACKAGE_LIMITS.nameLength || !isPackageName(request.name)) return { ok: false, reason: 'invalid-request' }
-    const details = await detailsOf(false)
+    const details = await detailsOf(false, false)
     if (details === undefined) return UNAVAILABLE
     const origin = details.find((each) => each.name === request.name && each.hasPicture === true)?.origin
     if (origin === undefined) return { ok: true }

@@ -136,7 +136,7 @@ const TURNED_OFF: DomainReply = { ok: false, reason: 'turned-off' }
 export function integrationsDomain (deps: IntegrationsDomainDeps): InternalDomain {
   const { service } = deps
   const kept = keptCommands(service, deps)
-  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }) })
+  const packaged = packageCommands(service, deps.packages, { ...(deps.detail?.scoreOf === undefined ? {} : { scoreOf: deps.detail.scoreOf }), ...(deps.marks === undefined ? {} : { markOf: deps.marks.markOf }), ...(deps.iconsOf === undefined ? {} : { iconsOf: deps.iconsOf }) })
   const found = foundCommands(service, deps.found ?? (() => undefined))
   // The reason Orivon turned a row off is the one the list reads, so the page of the row and its line in the list agree.
   const entry = entryCommands(service, deps.detail === undefined ? undefined : { ...deps.detail, ...(deps.revocationOf === undefined ? {} : { revocationOf: deps.revocationOf }) })

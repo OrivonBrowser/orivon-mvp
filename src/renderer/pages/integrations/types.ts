@@ -443,6 +443,8 @@ export interface PackageCard {
   /** The name is the site's own reversed host or under it, and the site is https. */
   readonly verified: boolean
   readonly mark?: string
+  /** The Web3 mark of the package's weakest integration (`levelMark` of `PackageCard` in `src/main/integrations/packages.ts`); absent when none is judged at all. */
+  readonly levelMark?: IntegrationMark
   /** The `data:` URL of the picture the package's manifest names, vetted by main. */
   readonly picture?: string
   readonly summary?: string

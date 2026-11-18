@@ -1,4 +1,4 @@
-// One package's Info page: a hero with its mark or picture, its title, its name, where it comes from and, when its site has one, its Web3 Score; then what it
+// One package's Info page: a hero with its mark or picture, its title, its name, the Web3 mark of its weakest integration (the card's), where it comes from and, when its site has one, its Web3 Score; then what it
 // is (the manifest's own words, as text), what its integrations may do (the grants of all of them, read-only: each integration's own page is where they
 // change), its integrations by type, and at the side its details. The package comes from the `package` request and each integration's grants from its
 // `entry`, asked together; the last answer stays drawn while a change of the registry is read again.
@@ -14,7 +14,7 @@ import { guiAddressOf, markOf, originWords, tintOf } from '../package-model.js'
 import { isCard, vettedIcons } from '../packages-feed.js'
 import type { EntryDetail, IndexItem, IntegrationType, LevelFact, PackageAnswer, PackageDetail, PageContext, PageView, Reply, Snapshot } from '../types.js'
 import { markView } from './mark-view.js'
-import { link, pictureField, verifiedMark } from './package-card.js'
+import { levelMarkView, link, pictureField, verifiedMark } from './package-card.js'
 
 type EntryAnswer = Reply | { readonly ok: true, readonly entry: EntryDetail }
 
@@ -82,6 +82,7 @@ function hero (detail: PackageDetail, level: LevelFact | undefined, icons: Reado
   const picture = vettedIcon(detail.picture)
   const score = level === undefined ? null : levelWords(level)
   const meta = h('div', { className: 'pwo-hmeta' },
+    levelMarkView(detail.levelMark),
     h('code', { className: 'mono', textContent: detail.name }),
     originView(detail),
     score === null ? null : h('span', { className: 'pwo-level', title: 'The Web3 Score of the site that offers this package', textContent: `${score.level} \u00b7 ${score.by}` }))

@@ -68,6 +68,19 @@ describe('the Info page of a package', () => {
     expect(page.root.all('pwo-verified')).toHaveLength(0)
   })
 
+  it('draws the package\'s Web3 mark in the hero as its card does, before its name, and none for a package with none', async () => {
+    const marked = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: { ...IPFS, levelMark: { level: 2, by: 'Attila' } } } }, { node: entry('node') })
+    await loaded(marked)
+    const meta = marked.root.all('pwo-hmeta')[0]
+    expect((meta?.children[0] as Node).className).toBe('pwo-wm')
+    expect(meta?.all('web3-mark').map((mark) => mark.attrs['aria-label'])).toEqual(['Integration level 2 (Web2.5), judged by Attila'])
+    PAGE_VIEWS.package.leave?.()
+    const plain = open('orivon.ipfs', { 'orivon.ipfs': { ok: true, package: IPFS } }, { node: entry('node') })
+    await loaded(plain)
+    expect(plain.root.all('web3-mark')).toHaveLength(0)
+    expect(plain.root.all('pwo-hmeta')[0]?.all('pwo-wm')).toHaveLength(0)
+  })
+
   it('draws the summary and the description as text, one paragraph for each line, and no Open GUI for a package with no page', async () => {
     const page = open('com.example.shelf', { 'com.example.shelf': { ok: true, package: { ...SHELF, summary: 'One shelf' } } }, { finder: entry('finder') })
     await loaded(page)
