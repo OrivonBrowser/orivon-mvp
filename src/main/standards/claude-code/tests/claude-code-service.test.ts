@@ -397,7 +397,7 @@ describe('the models of the program', () => {
     await service.connect()
     await ask('script:plain')
     const status = service.status()
-    expect(status).toMatchObject({ models: 14, program: { modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: { none: 1 }, effortsDropped: 0 } })
+    expect(status).toMatchObject({ models: 14, program: { modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: { none: 1 }, effortsDropped: 0, answersKeptAlive: 0 } })
     expect(JSON.stringify(status)).not.toMatch(/Best for everyday|Efficient for routine|Opus 5\.5|Default \(recommended\)|claude-opus-5-5/)
   })
 
@@ -414,7 +414,7 @@ describe('the models of the program', () => {
     expect(service.status()?.program).toMatchObject({ efforts: { high: 2, none: 2 }, effortsDropped: 1 })
     await service.disconnect()
     await service.connect()
-    expect(service.status()?.program).toMatchObject({ efforts: {}, effortsDropped: 0 })
+    expect(service.status()?.program).toMatchObject({ efforts: {}, effortsDropped: 0, answersKeptAlive: 0 })
   })
 })
 

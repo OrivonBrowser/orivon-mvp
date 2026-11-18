@@ -40,6 +40,8 @@ export interface ClaudeProviderDeps {
   readonly onEffort?: (ran: EffortLevel | undefined, dropped: boolean) => void
   /** Told how every failed call ended, for the count a report states. */
   readonly onFailure?: (kind: FailureKind) => void
+  /** Told once for each answer that was kept going by usage items sent while the program worked and nothing else came (`../model-providers/keep-alive.ts`). */
+  readonly onKeptAlive?: () => void
 }
 
 export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
@@ -87,7 +89,7 @@ export function createClaudeProvider (deps: ClaudeProviderDeps): CodeProvider {
       deps.onEffort?.(effort, wanted !== undefined && effort === undefined)
       const caller = deps.partiesOf(context)?.caller ?? 'unknown'
       lease = await deps.manager.lease(request, entry.id, effort, request.conversationId === undefined ? undefined : keyOf(caller, request.conversationId))
-      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS)
+      const reading = readSegment(lease.session, controller.signal, request.maxOutputTokens ?? DEFAULT_OUTPUT_TOKENS, deps.onKeptAlive === undefined ? {} : { onKept: deps.onKeptAlive })
       for (;;) {
         const step = await reading.next()
         if (step.done === true) {

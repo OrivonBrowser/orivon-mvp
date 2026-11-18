@@ -12,7 +12,8 @@
 // beside its text, as MCP has them; the fixture says each picture it was given (`<picture image/png 12 bytes>`) where the answer names what a tool said or what the user wrote.
 // Which script runs is named by the user's text: `script:plain`, `script:tool`, `script:two-tools`, `script:hang`, `script:plan-limit`,
 // `script:signed-out`, `script:crash`, `script:thinking` (a thinking block whose every piece has no words, as the real program prints it when it does not
-// print the model's thinking, then the answer) and `script:thinking-words` (the same block with words in it); any other text is answered `You said: <text>`.
+// print the model's thinking, then the answer), `script:thinking-words` (the same block with words in it) and `script:thinking-for:<n>` (a piece with no words each
+// second for n seconds, as it prints a long think, then the answer); any other text is answered `You said: <text>`.
 //
 // Started with an inline `--mcp-config` (a JSON text, the one the browser gives the question) and no prompt, it is asked which models it offers: it reads one
 // `control_request` line (`initialize`) and answers by `config.models` (and records the start in the file `config.asks` names, apart from the sessions' `record`):
@@ -123,10 +124,13 @@ function text (id, pieces, index = 0) {
   for (const piece of pieces) emit({ type: 'stream_event', event: { type: 'content_block_delta', index, delta: { type: 'text_delta', text: piece } } })
   emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'text', text: pieces.join('') }], usage: usage(1), stop_reason: null } })
 }
-/** A thinking block: with `words` the model's own, in pieces; with none, two pieces with no words and then the signature, as the real program prints it. */
-function thinking (id, words = ['', '']) {
+/** A thinking block: with `words` the model's own, in pieces, `gapMs` apart; with none, two pieces with no words and then the signature, as the real program prints it. */
+async function thinking (id, words = ['', ''], gapMs = 0) {
   emit({ type: 'stream_event', event: { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '', signature: '' } } })
-  for (const piece of words) emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: piece } } })
+  for (const piece of words) {
+    emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: piece } } })
+    if (gapMs > 0) await new Promise((resolve) => setTimeout(resolve, gapMs))
+  }
   emit({ type: 'stream_event', event: { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'fixture-signature' } } })
   emit({ type: 'assistant', message: { id, role: 'assistant', content: [{ type: 'thinking', thinking: words.join(''), signature: 'fixture-signature' }], usage: usage(1), stop_reason: null } })
   emit({ type: 'stream_event', event: { type: 'content_block_stop', index: 0 } })
@@ -173,7 +177,9 @@ async function answer (prompt, pictures = []) {
     return end(id, 'long')
   }
   if (prompt.includes('script:thinking')) {
-    thinking(id, prompt.includes('script:thinking-words') ? ['I should ', 'greet.'] : undefined)
+    const seconds = /script:thinking-for:(\d+)/.exec(prompt)
+    if (seconds !== null) await thinking(id, Array.from({ length: Number(seconds[1]) }, () => ''), 1000)
+    else await thinking(id, prompt.includes('script:thinking-words') ? ['I should ', 'greet.'] : undefined)
     text(id, ['Hello', ', ', 'world'], 1)
     return end(id, 'Hello, world')
   }

@@ -1,11 +1,14 @@
 // Reads one answer of a session as the items of `LLM_0_1`: the program's streamed text becomes text and reasoning items (a thinking block it streams with
 // no word in it, as it does when it does not print the model's thinking, becomes one reasoning item with no text), and the first tool call
 // it makes through the bridge (with the others it makes in the same breath) becomes tool-call items and ends the answer with the stop `tool`,
-// the program left waiting. The next call of the conversation answers the waiting calls and reads the rest. A failure is thrown as the kind it is.
+// the program left waiting. The next call of the conversation answers the waiting calls and reads the rest. A failure is thrown as the kind it is. While the
+// program thinks with no word shared, or writes a tool call's input, nothing it prints is an item: a usage item goes out now and then in that quiet instead.
 import { failureError } from '../model-providers/failure-kinds.js'
+import { createKeepAlive, keepingAlive } from '../model-providers/keep-alive.js'
+import type { KeepAlive, KeepOptions } from '../model-providers/keep-alive.js'
 import type { ModelFinal, ModelItem, StopReason } from '../model-providers/model-types.js'
 import { MAX_CALL_ARGUMENTS, MAX_ID, MAX_ITEM_TEXT } from '../model-providers/stream-mapping.js'
-import { assistantMessage, claudeFailureKind, cliResult, finalUsage, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText } from './cli-events.js'
+import { assistantMessage, claudeFailureKind, cliResult, finalUsage, progressWithoutItem, startedMessage, startupProblem, streamedBlock, streamedBytes, streamedText } from './cli-events.js'
 import type { ClaudeSession } from './claude-session.js'
 import { START_TIMEOUT_MS, TOOL_BATCH_MS } from './limits.js'
 import type { BridgeCall } from './mcp-bridge.js'
@@ -34,9 +37,15 @@ export type SegmentFinal = ModelFinal & { readonly cut?: true }
  * program cut off in the middle of an answer cannot be resumed. The program takes no cap on its output, so once the answer reaches `outputCap` tokens
  * the read ends it with the stop `length` and `cut`, and the caller ends the session. What a message has written is known at its end; until then the cut
  * is decided by the bytes streamed (`STREAM_BYTES_PER_TOKEN` to a token), while the usage reported, of a cut answer and of one that stops for a tool call
- * before its message ends, counts those bytes one for one, an upper bound on the tokens (`message-tally.ts`).
+ * before its message ends, counts those bytes one for one, an upper bound on the tokens (`message-tally.ts`). The usage items sent for the quiet count what is
+ * sure instead (`MessageTally.known`), so none is above the count the answer ends with.
  */
-export async function * readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number): AsyncGenerator<ModelItem, SegmentFinal> {
+export function readSegment (session: SegmentSession, signal: AbortSignal, outputCap: number, keep: KeepOptions = {}): AsyncGenerator<ModelItem, SegmentFinal> {
+  const alive = createKeepAlive(keep)
+  return keepingAlive(readItems(session, signal, outputCap, alive), alive)
+}
+
+async function * readItems (session: SegmentSession, signal: AbortSignal, outputCap: number, alive: KeepAlive): AsyncGenerator<ModelItem, SegmentFinal> {
   const tally = new MessageTally()
   const streamed = new Set<string>()
   const toolUses = new Set<string>()
@@ -101,6 +110,10 @@ export async function * readSegment (session: SegmentSession, signal: AbortSigna
           thinking.delete(block.index)
           if (withheld) yield { type: 'reasoning', text: '' }
         }
+      }
+      if (progressWithoutItem(event)) {
+        const kept = alive.due(tally.known())
+        if (kept !== undefined) yield kept
       }
       const bytes = streamedBytes(event)
       if (bytes > 0) {

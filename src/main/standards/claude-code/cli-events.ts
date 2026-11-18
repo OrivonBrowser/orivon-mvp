@@ -83,6 +83,17 @@ export function streamedBytes (event: CliEvent): number {
   return typeof written === 'string' ? Buffer.byteLength(written) : 0
 }
 
+/**
+ * Whether a `stream_event` shows the model at work on something that is no item yet: a piece of thinking with no words in it (the program does not print the
+ * thinking and says how long it has gone on in `estimated_tokens`), or a piece of a tool call's input, which is an item only once the call is whole.
+ */
+export function progressWithoutItem (event: CliEvent): boolean {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'content_block_delta' || !isRecord(inner['delta'])) return false
+  const delta = inner['delta']
+  return delta['type'] === 'input_json_delta' || (delta['type'] === 'thinking_delta' && delta['thinking'] === '')
+}
+
 /** The message a `stream_event` starts, if it starts one: its id and the count at its start, which holds every token the model reads for it. */
 export function startedMessage (event: CliEvent): { readonly id: string, readonly usage: MessageUsage } | undefined {
   const inner = event['event']

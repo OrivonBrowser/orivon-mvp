@@ -8,6 +8,8 @@
 // same process; the integration leaving its stream ends the process and the program it started; a spent plan answers `usage-limit` and the call walks on, and
 // the plan rests, starting no program, until the time the Models page names or the person asks again;
 // a picture in a message, or in a tool's result, reaches the program as a picture; a thinking block the program prints with no word of it is one reasoning item with no text;
+// a program that thinks for longer than the interval of the quiet is told to the integration by usage items before the thought ends, and counted in the report once
+// (the think lasts 8 seconds: this shows the item arrives in the quiet, and the router's 60 seconds of idle time are held by `standard-router-keep-alive.test.ts`, with the clock moved);
 // the report's reading and the profile hold no path, token or content; a message that begins with a slash reaches the program as words, never as one
 // of its commands, and a program that lists commands is refused and counted; the models an integration is offered are the ones the program itself lists (asked once, with
 // the locked-down flags and no prompt), a call that names none runs with the program's own `default`, and a program that lists none leaves the three aliases it always had;
@@ -188,6 +190,23 @@ it('[app:claude-code-says-a-thought-it-does-not-share] a thinking block the prog
   expect(joined(worded)).toBe('Hello, world')
   expect(JSON.stringify([withheld, worded, await calls()]), 'no signature and no word of the thinking is in what the record holds').not.toMatch(/fixture-signature/)
   expect(JSON.stringify(await calls()), 'the record holds no word of the thinking').not.toMatch(/I should|greet/)
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:claude-code-keeps-a-long-thought-alive] a program that thinks with no word shared for longer than the interval of the quiet sends the integration a usage item before the thought ends, so the router\'s idle time never runs out on a model at work, the answer is the same as without it, and the report counts the answer once and holds no word of it', async () => {
+  fixture.forget()
+  const before = (await status())?.program.answersKeptAlive ?? 0
+  const long = await run.chat(asker, 'script:thinking-for:8', { conversationId: 'cc-thinking-long' })
+  expect(long.error).toBeNull()
+  const kinds = long.items.map((item) => item.type)
+  expect(kinds.indexOf('usage'), 'the first item is a usage item, sent in the quiet').toBe(0)
+  expect(kinds.indexOf('usage'), 'and it comes before the thought is told').toBeLessThan(kinds.indexOf('reasoning'))
+  expect(joined(long)).toBe('Hello, world')
+  expect(long.final).toMatchObject({ stopReason: 'end' })
+  expect(kinds.at(-1)).toBe('usage')
+  const counts = long.items.flatMap((item) => item.type === 'usage' ? [item['usage'] as { inputTokens: number, outputTokens: number }] : [])
+  expect(counts.every((count, at) => at === 0 || (count.inputTokens >= (counts[at - 1]?.inputTokens ?? 0) && count.outputTokens >= (counts[at - 1]?.outputTokens ?? 0))), 'no count is lower than the one before it').toBe(true)
+  expect((await status())?.program.answersKeptAlive).toBe(before + 1)
+  expect(JSON.stringify(await status()), 'the reading names no word of the answer').not.toMatch(/Hello|thinking-for/)
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:claude-code-slash-commands-never-reach-the-program] a message that begins with a slash, as the first turn or as a later one, is answered as plain words: the program is started with the flag that turns its commands off, is given the text framed, and runs no command', async () => {

@@ -84,6 +84,8 @@ export interface ProgramReading {
   readonly efforts: Readonly<Record<string, number>>
   /** Calls whose chosen effort was left out because their model does not list it. */
   readonly effortsDropped: number
+  /** Answers kept going by usage items sent while the program worked and nothing else came. */
+  readonly answersKeptAlive: number
 }
 
 /** A reading of the program, restated field by field so a reader that knows more cannot put it in a report. */
@@ -100,7 +102,8 @@ function programStated (program: ProgramReading): ProgramReading {
     modelsFallback: program.modelsFallback,
     defaultModel: program.defaultModel,
     efforts: { ...program.efforts },
-    effortsDropped: program.effortsDropped
+    effortsDropped: program.effortsDropped,
+    answersKeptAlive: program.answersKeptAlive
   }
 }
 
