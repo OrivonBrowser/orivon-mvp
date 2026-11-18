@@ -136,3 +136,9 @@ bar always searches with one; the page says the refusal in words (`refusalWords`
 off, the choice is read as the first engine still on (`chosenRow` in main, `engineRowOf` here) and Settings keeps what it held. A site's engine removed while it was the only one on,
 or an engine Orivon turned off, can still leave a mode with none on: main then searches with the first engine Orivon ships, and the PATH names it (`FALLBACK_ENGINE`, a copy
 of main's choice that a unit test holds equal) instead of saying nothing is on.
+
+**An integration's grants are drawn with the site-info popup's rows.** 'What it may do' and 'Uses from your browser' (`views/sections/grants.ts`,
+`use-groups.ts`) build each grant and group with `../shared/grant-rows.ts`, as the popup does for a site: same icon, words, switch, and a chip for a
+High or Severe group. A group the integration cannot do without is labelled Required; one its type could not be given, Off, with no switch main would refuse;
+a turned-off integration shows each group and no switch. A switch sends `setUseGroup` for that group alone, and the page reads the integration
+again after main answers, so a refused switch goes back. A code's chosen provider is under 'Chosen for this integration' (`chosen.ts`).

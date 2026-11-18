@@ -30,7 +30,7 @@ values, from main; a change to one is made in both. The one exception is the mar
 
 ## Design notes
 
-More rationale is in [`DESIGN.md`](DESIGN.md): the packages' places, the Models page's state and choice, and removing a Library copy.
+More rationale is in [`DESIGN.md`](DESIGN.md): the packages' places, the grant rows, the Models page's state and choice, and removing a Library copy.
 
 **The section is mounted into Settings, and Settings owns the page.** `mountIntegrations(root, host)` draws once per visit to
 the section and returns what undoes it (the listener on main's events, the arm timer, the view that was on show). It reads the
@@ -66,12 +66,6 @@ where to turn it on.
 `setGrant`, `setUseGroup`, `setBudget`, `setPrivateWindows`, `restart`, `runner`, `openRunner`, `setup`, `openSetup`, and for the Payments list `paymentRules` and `setPaymentRule`) and main validates each field again and answers
 `{ ok: true }` or a reason; the page decides nothing about what an integration may do. A refusal is put in words by
 `refusalWords`, never shown as a code.
-
-**An integration's grants are drawn with the site-info popup's rows.** 'What it may do' and 'Uses from your browser' (`views/sections/grants.ts`,
-`use-groups.ts`) build each grant and group with `../shared/grant-rows.ts`, as the popup does for a site: same icon, words, switch, and a chip for a
-High or Severe group. A group the integration cannot do without is labelled Required; one its type could not be given, Off, with no switch main would refuse;
-a turned-off integration shows each group and no switch. A switch sends `setUseGroup` for that group alone, and the page reads the integration
-again after main answers, so a refused switch goes back. A code's chosen provider is under 'Chosen for this integration' (`chosen.ts`).
 
 **The daily budget of a metered group is set where the integration is held.** The page of an integration lists the metered groups it
 holds in 'Daily limits' (`views/sections/budgets.ts`): the words main made ("12,000 of 200,000 tokens used today", or "12,000 tokens used today
