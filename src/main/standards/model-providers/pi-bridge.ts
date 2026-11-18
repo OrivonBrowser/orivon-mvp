@@ -9,8 +9,8 @@ import type { ModelConnection } from './connection.js'
 import { KINDS, keyProblem } from './connection-kinds.js'
 import type { ApiShape, ConnectionKind } from './connection-kinds.js'
 import type { Catalogue } from './model-lists.js'
-import { DEFAULT_OUTPUT_TOKENS } from './model-types.js'
-import type { ModelEntry, ModelMessage, ModelRequest } from './model-types.js'
+import { DEFAULT_OUTPUT_TOKENS, EFFORT_LEVELS } from './model-types.js'
+import type { EffortLevel, ModelEntry, ModelMessage, ModelRequest } from './model-types.js'
 import { PLAN_KIND } from './plan-connection.js'
 import { planRequestBody } from './plan-request.js'
 import { finishedTurn, turnHash } from './replay-turns.js'
@@ -51,7 +51,7 @@ const COMPAT: Readonly<Partial<Record<ConnectionKind, object>>> = {
  * What the library knows of the models of the services it has a catalogue for: their windows, output limits, whether they read pictures, and whether it
  * asks them to think adaptively (the model decides how much; there is no budget to give).
  */
-interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[], readonly compat?: { readonly forceAdaptiveThinking?: boolean, readonly supportsMidConvoEffort?: boolean } }
+interface CatalogueModel { readonly id: string, readonly name: string, readonly contextWindow: number, readonly maxTokens: number, readonly input: readonly string[], readonly thinkingLevelMap?: Readonly<Record<string, string | null>>, readonly compat?: { readonly forceAdaptiveThinking?: boolean, readonly supportsMidConvoEffort?: boolean } }
 const CATALOGUES: Readonly<Partial<Record<ConnectionKind, () => Promise<Readonly<Record<string, unknown>>>>>> = {
   openai: async () => (await import('@earendil-works/pi-ai/providers/openai.models')).OPENAI_MODELS,
   anthropic: async () => (await import('@earendil-works/pi-ai/providers/anthropic.models')).ANTHROPIC_MODELS,
@@ -60,7 +60,14 @@ const CATALOGUES: Readonly<Partial<Record<ConnectionKind, () => Promise<Readonly
 }
 const catalogues = new Map<ConnectionKind, Catalogue>()
 const adaptives = new Map<ConnectionKind, ReadonlySet<string>>()
+const efforts = new Map<ConnectionKind, ReadonlyMap<string, readonly EffortLevel[]>>()
 const replays = new Map<ConnectionKind, ReadonlySet<string>>()
+
+/**
+ * The efforts the service takes of a model that thinks adaptively: `low`, `medium`, `high` and `max` of every one, and `xhigh` only where the library's catalogue
+ * maps it natively (the service refuses a level a model does not have). Provisional: the catalogue is the only statement of it this build reads.
+ */
+const effortsOf = (model: CatalogueModel): readonly EffortLevel[] => EFFORT_LEVELS.filter((level) => level !== 'xhigh' || model.thinkingLevelMap?.['xhigh'] === 'xhigh')
 
 /** The library's catalogue of a kind's models, which all call tools; empty for a kind it has none for. Read the first time a kind is asked for. */
 async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
@@ -70,7 +77,9 @@ async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
   const made: Catalogue = new Map(models.map((model) => [model.id, { name: model.name, contextTokens: model.contextWindow, outputTokens: model.maxTokens, tools: true, images: model.input.includes('image') }]))
   catalogues.set(kind, made)
   const messages = KINDS[kind].api === 'anthropic-messages'
-  adaptives.set(kind, new Set(messages ? models.filter((model) => model.compat?.forceAdaptiveThinking === true).map((model) => model.id) : []))
+  const thinking = messages ? models.filter((model) => model.compat?.forceAdaptiveThinking === true) : []
+  adaptives.set(kind, new Set(thinking.map((model) => model.id)))
+  efforts.set(kind, new Map(thinking.map((model) => [model.id, effortsOf(model)])))
   replays.set(kind, new Set(messages ? models.filter((model) => model.compat?.forceAdaptiveThinking === true && model.compat.supportsMidConvoEffort === true).map((model) => model.id) : []))
   return made
 }
@@ -82,6 +91,15 @@ async function catalogueOf (kind: ConnectionKind): Promise<Catalogue> {
 export async function adaptiveModels (kind: ConnectionKind): Promise<ReadonlySet<string>> {
   await catalogueOf(kind)
   return adaptives.get(kind) ?? new Set()
+}
+
+/**
+ * For each of a kind's models that think adaptively, the efforts it takes (`effortsOf`). A model the library's catalogue does not name as one, and every kind not spoken
+ * through the Messages adapter, takes no choice of effort in this build.
+ */
+export async function effortLevelsOf (kind: ConnectionKind): Promise<ReadonlyMap<string, readonly EffortLevel[]>> {
+  await catalogueOf(kind)
+  return efforts.get(kind) ?? new Map()
 }
 
 /**
@@ -99,6 +117,8 @@ export interface PiCall {
   readonly entry: ModelEntry
   readonly apiKey: string
   readonly request: ModelRequest
+  /** The effort the model is asked to work at; only a level `effortLevelsOf` lists for the model, and only a model that thinks adaptively is given one. Absent: the model's own default applies. */
+  readonly effort?: EffortLevel
   readonly fetch: LibraryFetch
   readonly signal: AbortSignal
   /** The turns kept of this call's conversation, when the provider knows whose it is. Absent: nothing is given back and nothing is kept. */
@@ -114,6 +134,8 @@ export interface PiRunner {
   providers (): readonly string[]
   /** The library's catalogue of the kind's models, for the limits a service does not state. */
   catalogue (kind: ConnectionKind): Promise<Catalogue>
+  /** The efforts each of the kind's models takes (`effortLevelsOf`). */
+  effortLevels (kind: ConnectionKind): Promise<ReadonlyMap<string, readonly EffortLevel[]>>
 }
 
 /**
@@ -259,6 +281,7 @@ export function createPiRunner (): PiRunner {
 
   return {
     catalogue: catalogueOf,
+    effortLevels: effortLevelsOf,
     stream: (call) => (async function * () {
       const refused = keyProblem(call.connection.kind, call.apiKey)
       if (refused !== undefined) {
@@ -280,6 +303,8 @@ export function createPiRunner (): PiRunner {
         maxRetries: 0,
         maxTokens,
         ...(model.reasoning ? SUMMARIZED_THINKING : {}),
+        // The model's compat names no `supportsMidConvoEffort`, so the library sends this as the request's `output_config` alone: no per-message effort and no binding controls.
+        ...(model.reasoning && call.effort !== undefined ? { effort: call.effort } : {}),
         ...(call.connection.kind === PLAN_KIND ? { onPayload: planRequestBody } : gives ? { onPayload: bindThinking } : {}),
         ...(call.request.conversationId === undefined || !KINDS[call.connection.kind].cacheHint ? {} : { sessionId: call.request.conversationId })
       })

@@ -61,7 +61,8 @@ while no installed or built-in row serves the scheme.
 
 **First users.** `web3://` (ERC-6860, Ethereum mainnet) is the first built-in row, `builtin:web3`: a page-hosted
 integration bundled with the browser, as the built-in AI agent is, reading Ethereum only through
-`ETH_NET_0_1_READONLY` and following no offchain lookup, as any integration.
+`ETH_NET_0_1_READONLY` and following no offchain lookup, as any integration. In manual mode it shows an answer that is
+not ABI `bytes` as the page as it came, because a Solidity `fallback` returns its data raw and ERC-4804 left it open.
 
 ## How a name is shown
 

@@ -92,6 +92,36 @@ describe('the connections kept', () => {
     expect(connections.get(made.connection.id)?.models).toHaveLength(2)
   })
 
+  it('keeps what the person chose for a connection, replaces it whole, and keeps it when the models are listed again', () => {
+    const connections = store()
+    const made = connections.add(draft())
+    if (!made.ok) throw new Error('refused')
+    let heard = 0
+    connections.onChange(() => { heard += 1 })
+    expect(connections.setChoice(made.connection.id, { model: 'gpt-x', effort: 'high' })).toMatchObject({ model: 'gpt-x', effort: 'high' })
+    expect(store().list()[0]).toMatchObject({ model: 'gpt-x', effort: 'high' })
+    expect(heard, 'listeners are told').toBe(1)
+    connections.setModels(made.connection.id, [model, { ...model, id: 'gpt-y' }])
+    expect(connections.get(made.connection.id)).toMatchObject({ model: 'gpt-x', effort: 'high' })
+    const cleared = connections.setChoice(made.connection.id, { model: 'gpt-y' })
+    expect(cleared).toMatchObject({ model: 'gpt-y' })
+    expect(cleared).not.toHaveProperty('effort')
+    expect(store().list()[0]).not.toHaveProperty('effort')
+    expect(connections.setChoice('model-ffffffffffff', { model: 'gpt-x' })).toBeUndefined()
+    expect(JSON.parse(readFileSync(path, 'utf8')).connections[0]).toMatchObject({ model: 'gpt-y' })
+  })
+
+  it('reads a choice from a file only when it is a short model and a known level, and a connection kept before choices existed as one with none', () => {
+    const made = store().add(draft())
+    if (!made.ok) throw new Error('refused')
+    expect(store().list()[0]).not.toHaveProperty('model')
+    const file = JSON.parse(readFileSync(path, 'utf8')) as { connections: Array<Record<string, unknown>> }
+    writeFileSync(path, JSON.stringify({ version: 1, connections: [{ ...file.connections[0], model: 'm'.repeat(200), effort: 'turbo' }] }))
+    expect(store().list()).toHaveLength(1)
+    expect(store().list()[0]).not.toHaveProperty('model')
+    expect(store().list()[0]).not.toHaveProperty('effort')
+  })
+
   it('keeps a private session in memory and writes no file', () => {
     const connections = store({ privateSession: true })
     expect(connections.add(draft()).ok).toBe(true)

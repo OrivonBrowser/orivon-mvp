@@ -6,17 +6,18 @@ the items of the code, written in a record that holds no content, and tells the 
 
 | File | What it is |
 |---|---|
-| `model-types.ts` | the shapes of a request, an item and the final value, as `src/standards/official/llm-0-1.json` states them |
+| `model-types.ts` | the shapes of a request, an item and the final value, as `src/standards/official/llm-0-1.json` states them, and the reasoning effort levels |
+| `model-choice.ts` | what the person chose for a connection, over the list it offers: the model a call that names none runs, the effort it is asked at, the checks of a change, and the words a report and the page are given (the rules are in `DESIGN.md`) |
 | `request-rules.ts` | the one validator of `respond` requests and items, including what the module cannot state (exactly one payload per part and per item); the scripted model of the test integrations keeps a copy held equal by a test |
 | `failure-kinds.ts` | the failure kinds (auth, usage-limit, rate-limit, too-large, model-unavailable, timeout, connection, rejected, local-address), the map from what a service said to a kind, and the fixed words of each; a failure is `unavailable` with the kind in `platformCode` |
 | `stream-mapping.ts` | the library's stream events into items, the total usage and the stop; cuts what is longer than the code allows and ends a refusal as `refused`, not as a failure |
 | `guarded-fetch.ts` | the `fetch` the library is given: only the connection's own origin, no redirect, and the status and the first bytes of a refusal kept for the failure map; a request that the hosted road refused for where its server is (`../../route/hosted-road.ts`) is kept as `local`, and the failure kind is `local-address` |
-| `pi-bridge.ts` | the one file that imports the library, when a connection is first asked: a provider for each connection through its kind's adapter, the request into the library's conversation, the events out, and its catalogue: limits, and which models think and are given their thinking back (`DESIGN.md`) |
+| `pi-bridge.ts` | the one file that imports the library, when a connection is first asked: a provider for each connection through its kind's adapter, the request into the library's conversation, the events out, and its catalogue: limits, which models think and are given their thinking back, and the efforts each takes (`DESIGN.md`) |
 | `replay-turns.ts`, `thinking-store.ts` | the hash that finds an assistant turn again and what is kept of it; the bounded, memory-only store of the thinking a model signed (`DESIGN.md`) |
-| `model-provider.ts` | `createModelProvider`: the `CodeProvider` of one connection, its cancel, deadline, health and record |
+| `model-provider.ts` | `createModelProvider`: the `CodeProvider` of one connection, the model a call runs (named, else the person's choice, else the first listed) and the effort it is asked at, its cancel, deadline, health and record |
 | `conversation-key.ts` | the key a service is given in place of a conversation id: an HMAC of the caller and the id under this process's 32 random bytes |
 | `connection-kinds.ts` | the kinds of connection (OpenAI, Anthropic, Gemini, xAI, OpenRouter, Ollama, any OpenAI-compatible server, the ChatGPT plan) as one table: address, the library's adapter, how the service lists its models, whether a key or a sign-in is needed, how it is paid |
-| `connection.ts`, `connection-store.ts` | the description of a connection, the check of an address against its kind, and the small per-profile file that keeps the descriptions and the models each lists |
+| `connection.ts`, `connection-store.ts` | the description of a connection, the check of an address against its kind, and the small per-profile file that keeps the descriptions, the models each lists and what the person chose for each |
 | `model-lists.ts` | one service's list of models read into the entries of `models()`: the request each kind makes, the response shapes, the limits and the stated default, and the failure kind of a refused list (also the check of a new connection); an answer is read up to 4 MiB, a local server's answer about one model up to 1 MiB, then cancelled and refused |
 | `credential-vault.ts` | the secrets, encrypted by the system keyring, as ciphertext in a file of their own |
 | `plan-sign-in.ts`, `plan-host-id.ts`, `plan-flow.ts` | the sign-in with ChatGPT: the service's description, the dynamic-client registration, this browser's identity as a key thumbprint, PKCE and the state, the exchange of the code, the identity token's check, the refresh and the revocation; and the flow that opens the page in a tab and reads the code from the tab's own redirect |
@@ -26,7 +27,7 @@ the items of the code, written in a record that holds no content, and tells the 
 | `plan-connection.ts`, `plan-words.ts` | the plan as a connection (its address, name and models) and the sentences the sign-in and the plan's state are shown with, in one place |
 | `call-ledger.ts`, `ledger-file.ts` | the record of calls (caller, connection, model, destination origin, tokens, outcome; the model is an id the connection lists, else `unlisted`), per profile, bounded in size and in age (thirty days, or the person's shorter history retention); and the count of the calls sites made, by outcome, which a report states |
 | `model-health.ts` | each connection's state: connected, needs sign-in, usage limit, failing; a spent plan is paused and asked again only at a spacing or when the person asks |
-| `model-service.ts` | the connections as one service: add (checked first), refresh, remove, list, each one's registry row, and what a bug report says of them |
+| `model-service.ts` | the connections as one service: add (checked first), refresh, remove, list, choose a model and an effort, each one's registry row, and what a bug report says of them |
 
 The connection to the person's own Claude Code is not a connection of this folder: it has no key, no address and no list a service gives, and lives in [`../claude-code/`](../claude-code/README.md), sharing this folder's failure kinds, record and health.
 

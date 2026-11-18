@@ -1,7 +1,8 @@
-// What the Models page of Integrations may ask of the model connections, as one internal-IPC domain: list them in the order they are asked, connect
-// each kind, check, try again, sign in again, move up or down, remove, and the one setting about who pays. The page's requests are data from a
-// document, so every field is checked again here, and a reply carries fixed words, never what a service said. A key passes through `add` and is
-// held by nothing here. Tied to Electron only through the `InternalDomain` type.
+// What the Models page of Integrations may ask of the model connections, as one internal-IPC domain: list them in the order they are asked with the
+// models each offers and what the person chose, connect each kind, check, try again, sign in again, move up or down, choose a model and an effort, ask the
+// person's Claude Code for its models again, remove, and the one setting about who pays. The page's requests are data from a document, so every field is
+// checked again here, and a reply carries fixed words, never what a service said. A key passes through `add` and is held by nothing here. Tied to Electron
+// only through the `InternalDomain` type.
 import { findEntry } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
 import { move } from '../../integrations/registry-edit.js'
@@ -10,8 +11,10 @@ import type { InternalDomain } from '../pages/internal-ipc.js'
 import { CLAUDE_CODE_ID } from './claude-code/limits.js'
 import { CLAUDE_ROW_ID } from './claude-code/claude-code-service.js'
 import type { ClaudeCodeService } from './claude-code/claude-code-service.js'
-import { MAX_NAME, checkBaseUrl, isModelRowId, rowIdOf } from './model-providers/connection.js'
+import { MAX_MODEL_ID, MAX_NAME, checkBaseUrl, isModelRowId, rowIdOf } from './model-providers/connection.js'
 import { MAX_SECRET } from './model-providers/credential-vault.js'
+import { isEffortChange } from './model-providers/model-choice.js'
+import type { ChooseResult } from './model-providers/model-choice.js'
 import { MODEL_CODE } from './model-providers/model-provider.js'
 import type { ConnectResult, ModelService } from './model-providers/model-service.js'
 import { PLAN_WORDS } from './model-providers/plan-words.js'
@@ -58,6 +61,14 @@ const REFUSAL_WORDS: Readonly<Record<string, string>> = {
   'not-removed': 'It could not be removed from this computer, so it is still listed.'
 }
 
+/** What the person is told when their choice of model or effort was not kept. */
+const CHOICE_WORDS: Readonly<Record<string, string>> = {
+  'unknown-connection': 'That connection is no longer here.',
+  'unknown-model': 'That model is not on the connection\'s list.',
+  'no-effort': 'The model that will run takes no such effort.',
+  'not-saved': 'The choice could not be kept.'
+}
+
 const refusal = (reason: string, words?: string): Reply => ({ ok: false, reason, words: words ?? REFUSAL_WORDS[reason] ?? 'It did not work.' })
 
 const sentence = (words: string): string => {
@@ -73,6 +84,8 @@ const addWords = (reason: string, words: string | undefined): string | undefined
 }
 
 const text = (value: unknown, max: number): value is string => typeof value === 'string' && value.length > 0 && value.length <= max
+
+const choiceReply = (result: ChooseResult): Reply => result.ok ? { ok: true } : refusal(result.reason, CHOICE_WORDS[result.reason])
 
 function connectReply (result: ConnectResult): Reply {
   if (result.ok) return { ok: true }
@@ -111,9 +124,12 @@ export function modelsDomain (deps: ModelsDomainDeps): InternalDomain {
       if (request.type === 'list') {
         if (models === undefined) return undefined
         const group = modelGroupOf(integrations.entries())
+        // Detecting the person's Claude Code models is lazy: opening the page asks the program, and the page is told again when it has answered (`models.changed`), never kept waiting for it.
+        if (claude?.view().connected === true) void claude.models().catch((error: unknown) => { console.error('[models] asking the program for its models failed:', error) })
         return modelsList({
           group,
           connections: models.connections(),
+          choices: await models.choices(),
           claude: claude?.view(),
           usage: (id) => id === CLAUDE_CODE_ID ? claude?.usageSince(startOfDay(deps.now())) : models.usageSince(startOfDay(deps.now())).get(id),
           isPrivate: integrations.privateSession,
@@ -173,6 +189,21 @@ export function modelsDomain (deps: ModelsDomainDeps): InternalDomain {
         case 'move': {
           if (!text(request.id, 64) || (request.direction !== 'up' && request.direction !== 'down')) return INVALID
           return nudge(request.id, request.direction)
+        }
+        case 'choose': {
+          const { connectionId, model, effort } = request
+          if (!text(connectionId, 64) || (model !== undefined && model !== null && !text(model, MAX_MODEL_ID)) || !isEffortChange(effort)) return INVALID
+          // Nothing to change is not a request: a field left out stays as it is and `null` returns it to the default.
+          if (model === undefined && effort === undefined) return INVALID
+          const change = { ...(model === undefined ? {} : { model }), ...(effort === undefined ? {} : { effort }) }
+          if (connectionId !== CLAUDE_CODE_ID) return choiceReply(await models.choose(connectionId, change))
+          return claude === undefined ? UNAVAILABLE : choiceReply(await claude.choose(change))
+        }
+        case 'detectAgain': {
+          if (claude === undefined) return UNAVAILABLE
+          if (!claude.view().connected) return refusal('unknown-connection', CHOICE_WORDS['unknown-connection'])
+          await claude.detectAgain()
+          return { ok: true }
         }
         case 'claudeCheck': {
           if (claude === undefined) return UNAVAILABLE

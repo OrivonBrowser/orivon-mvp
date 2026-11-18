@@ -53,6 +53,11 @@ and a `bytes` or `string` costs the words of its length, charged before it is co
 produce more than the answer pays for, and a fixed array whose head cannot fit what is left of the answer is refused before it
 is read, so a type such as `string[65536][65536]` allocates nothing.
 
+**Manual mode takes an answer that is not ABI `bytes` as the page.** ERC-4804 left what a manual-mode contract returns open, and a Solidity
+`fallback` sends its return data raw, so a contract whose `fallback` does `return bytes("...")` answers the text itself. An answer that
+parses as `bytes` is read as one, any other is the page as it came, and an empty one is still a `bad-answer`. Auto mode is the strict read
+ERC-4804 defines, and keeps refusing what is not ABI `bytes`.
+
 **A body in chunks has no size.** The first answer's status and headers are the page's; later chunks add bytes and their own
 next address, nothing else. A body is only measured by walking it, so `read` answers `size: null` for one and `end` says when the
 last chunk is reached. `ChunkedBody` remembers where each chunk starts, walks only as far as a slice needs, serialises slices,

@@ -11,6 +11,8 @@ import { CONNECTION_KINDS, KINDS } from './model-providers/connection-kinds.js'
 import type { ConnectionKind } from './model-providers/connection-kinds.js'
 import { FAILURE_KINDS, FAILURE_WORDS } from './model-providers/failure-kinds.js'
 import type { FailureKind } from './model-providers/failure-kinds.js'
+import { choiceView } from './model-providers/model-choice.js'
+import type { ChoiceView } from './model-providers/model-choice.js'
 import type { ConnectionState } from './model-providers/model-health.js'
 import { MODEL_CODE } from './model-providers/model-provider.js'
 import type { Billing } from './model-providers/model-types.js'
@@ -55,7 +57,10 @@ export interface ModelRowView {
   readonly on: boolean
   /** Its place among every row that answers `LLM_0_1`, from 1; a connection is asked in this order. */
   readonly position: number
-  readonly models: ReadonlyArray<{ readonly id: string, readonly name: string }>
+  /** The models the connection lists now, each with what the program says of it (nothing for a service's model) and the efforts it takes: the person's choice is made from these. */
+  readonly models: ChoiceView['models']
+  /** What the person chose, and whether the connection still offers it: a call that names no model runs `choice.model` while it is listed, and `choice.defaultModel` otherwise. */
+  readonly choice: Omit<ChoiceView, 'models'>
   readonly state: ConnectionState
   /** The failure kind behind a state that is not `connected`, or an empty string. */
   readonly reason: string
@@ -67,8 +72,8 @@ export interface ModelRowView {
   readonly calls: number
   readonly inputTokens: number
   readonly outputTokens: number
-  /** What the person's Claude Code adds: its version and the plan its login names, from the last check. */
-  readonly program?: { readonly version: string, readonly plan: string }
+  /** What the person's Claude Code adds: its version and the plan its login names, from the last check, and where its models come from (`detected`, `fallback` with the reason, or `not-asked` before it was asked). */
+  readonly program?: { readonly version: string, readonly plan: string, readonly modelsFrom: 'detected' | 'fallback' | 'not-asked', readonly modelsFallback: string }
 }
 
 /** A kind the connect sheets offer: a hosted service reached at its own address with a key, or a server of this computer or a home network. */
@@ -111,6 +116,8 @@ export interface ModelsInput {
   /** The rows of the registry that answer `LLM_0_1`, in the person's order. */
   readonly group: readonly Pick<IntegrationEntry, 'id' | 'state'>[]
   readonly connections: readonly ConnectionView[]
+  /** What each connection offers of the choice, by id (`ModelService.choices`); a connection with no entry offers its models with no effort and nothing chosen. */
+  readonly choices?: ReadonlyMap<string, ChoiceView>
   readonly claude: ClaudeCodeView | undefined
   readonly usage: (id: string) => CallUsage | undefined
   readonly isPrivate: boolean
@@ -130,10 +137,14 @@ export function startOfDay (now: number): number {
 /** The rows of the registry that answer `LLM_0_1`, in the person's order. */
 export const modelGroupOf = (entries: readonly IntegrationEntry[]): IntegrationEntry[] => entriesOf(entries, 'network-node', MODEL_CODE)
 
+/** The part of a connection's choice the row states: its models are the row's own. */
+const choiceOf = ({ models: _models, ...choice }: ChoiceView): Omit<ChoiceView, 'models'> => choice
+
 export function modelsList (input: ModelsInput): ModelsList {
   const connected = input.claude?.connected === true
   const byRow = new Map<string, () => Omit<ModelRowView, 'on' | 'position'>>()
   for (const connection of input.connections) {
+    const offered = input.choices?.get(connection.id) ?? choiceView(connection.models.map(({ id, name }) => ({ id, name, description: '', effortLevels: [] })), connection.models[0]?.id ?? '', {})
     byRow.set(rowIdOf(connection.id), () => ({
       id: connection.id,
       kind: connection.kind,
@@ -142,7 +153,8 @@ export function modelsList (input: ModelsInput): ModelsList {
       name: connection.name,
       billing: connection.billing,
       local: connection.local,
-      models: connection.models.map(({ id, name }) => ({ id, name })),
+      models: offered.models,
+      choice: choiceOf(offered),
       state: connection.state,
       reason: connection.reason,
       words: wordsOf(connection.reason),
@@ -156,6 +168,8 @@ export function modelsList (input: ModelsInput): ModelsList {
   }
   const claude = input.claude
   if (claude !== undefined && connected) {
+    const list = claude.modelList
+    const offered = choiceView(list.models.map((model) => ({ id: model.entry.id, name: model.entry.name, description: model.description, effortLevels: model.effortLevels })), list.defaultId, claude.choice)
     byRow.set(claude.rowId, () => ({
       id: CLAUDE_CODE_ID,
       kind: 'claude-code',
@@ -164,7 +178,8 @@ export function modelsList (input: ModelsInput): ModelsList {
       name: 'Claude Code',
       billing: 'subscription',
       local: true,
-      models: claude.modelList.models.map(({ entry }) => ({ id: entry.id, name: entry.name })),
+      models: offered.models,
+      choice: choiceOf(offered),
       state: claude.state,
       reason: claude.reason,
       words: wordsOf(claude.reason),
@@ -173,7 +188,7 @@ export function modelsList (input: ModelsInput): ModelsList {
       calls: input.usage(CLAUDE_CODE_ID)?.calls ?? 0,
       inputTokens: input.usage(CLAUDE_CODE_ID)?.inputTokens ?? 0,
       outputTokens: input.usage(CLAUDE_CODE_ID)?.outputTokens ?? 0,
-      program: { version: claude.lastCheck?.version ?? '', plan: claude.lastCheck?.plan ?? '' }
+      program: { version: claude.lastCheck?.version ?? '', plan: claude.lastCheck?.plan ?? '', modelsFrom: list.source, modelsFallback: list.why }
     }))
   }
   const rows: ModelRowView[] = []

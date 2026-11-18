@@ -204,7 +204,7 @@ describe('what a report may say', () => {
     r.ledger.record({ at: NOW, caller: 'integration:https://bisq.eth#assistant', provider: id, model: 'small', destination: 'https://api.example.test', inputTokens: 10, outputTokens: 3, outcome: 'end' })
     r.health.failed(id, 'usage-limit')
     const [status] = r.service.statuses()
-    expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, siteCalls: { end: 2, 'usage-limit': 1 }, inputTokens: 40, outputTokens: 12 })
+    expect(status).toEqual({ kind: 'openai-compatible', billing: 'per-request', local: false, models: 1, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, siteCalls: { end: 2, 'usage-limit': 1 }, inputTokens: 40, outputTokens: 12, choice: { model: 'none', effort: 'model-default' } })
     const text = JSON.stringify(r.service.statuses())
     for (const secret of [KEY, 'My service', 'api.example.test', 'small', id, 'bisq.eth']) expect(text).not.toContain(secret)
   })
@@ -432,6 +432,131 @@ describe('keeping the lists of models current', () => {
     await r.providers.get(id)?.call('LLM_0_1', 'models', [], context())
     await r.providers.get(id)?.call('LLM_0_1', 'models', [], context())
     expect(asked.urls).toEqual([])
+  })
+})
+
+describe('what the person chose for a connection', () => {
+  const two = (): ReturnType<typeof serving> => serving(() => new Response(JSON.stringify(openaiList('small', 'large')), { status: 200 }))
+  async function chosen (over: Parameters<typeof rig>[0] = {}) {
+    const r = rig({ fetch: two().fetch, ...over })
+    r.runner.levels.set('large', ['low', 'medium', 'high', 'max'])
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    r.service.start()
+    const respond = async (request: Record<string, unknown> = {}) => await read(await r.providers.get(added.connection.id)?.call('LLM_0_1', 'respond', [{ input: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }], ...request }], context({ deadlineAt: Date.now() + 30_000 })))
+    return { r, id: added.connection.id, respond }
+  }
+
+  it('offers each connection its models with the efforts the library says they take, and nothing chosen', async () => {
+    const { r, id } = await chosen()
+    const view = (await r.service.choices()).get(id)
+    expect(view).toMatchObject({ defaultModel: 'small', model: null, effort: null, modelListed: true, effortListed: true })
+    expect(view?.models).toEqual([{ id: 'small', name: 'small', description: '', effortLevels: [] }, { id: 'large', name: 'large', description: '', effortLevels: ['low', 'medium', 'high', 'max'] }])
+  })
+
+  it('keeps a model the connection lists and an effort that model takes, in the file the connection is kept in, and tells a listener', async () => {
+    const { r, id } = await chosen()
+    let heard = 0
+    r.service.onChange(() => { heard += 1 })
+    expect(await r.service.choose(id, { model: 'large', effort: 'max' })).toEqual({ ok: true })
+    expect(heard).toBe(1)
+    expect(JSON.parse(readFileSync(join(r.dir, 'connections.json'), 'utf8')).connections[0]).toMatchObject({ model: 'large', effort: 'max' })
+    expect((await r.service.choices()).get(id)).toMatchObject({ model: 'large', effort: 'max', modelListed: true, effortListed: true })
+    expect(JSON.stringify(readFileSync(join(r.dir, 'connections.json'), 'utf8'))).not.toContain(KEY)
+  })
+
+  it('refuses what the connection does not list or the model does not take, and keeps what was chosen', async () => {
+    const { r, id } = await chosen()
+    await r.service.choose(id, { model: 'large', effort: 'high' })
+    expect(await r.service.choose(id, { model: 'gone' })).toEqual({ ok: false, reason: 'unknown-model' })
+    expect(await r.service.choose(id, { model: 'small', effort: 'high' })).toEqual({ ok: false, reason: 'no-effort' })
+    expect(await r.service.choose(id, { effort: 'xhigh' })).toEqual({ ok: false, reason: 'no-effort' })
+    expect(await r.service.choose('model-ffffffffffff', { model: 'small' })).toEqual({ ok: false, reason: 'unknown-connection' })
+    expect((await r.service.choices()).get(id)).toMatchObject({ model: 'large', effort: 'high' })
+  })
+
+  it('returns to the default with null, and drops an effort the next model does not take when the model changes', async () => {
+    const { r, id } = await chosen()
+    await r.service.choose(id, { model: 'large', effort: 'high' })
+    expect(await r.service.choose(id, { model: 'small' })).toEqual({ ok: true })
+    expect((await r.service.choices()).get(id)).toMatchObject({ model: 'small', effort: null })
+    await r.service.choose(id, { model: 'large', effort: 'low' })
+    expect(await r.service.choose(id, { effort: null })).toEqual({ ok: true })
+    expect(await r.service.choose(id, { model: null })).toEqual({ ok: true })
+    expect((await r.service.choices()).get(id)).toMatchObject({ model: null, effort: null })
+    expect(JSON.parse(readFileSync(join(r.dir, 'connections.json'), 'utf8')).connections[0]).not.toHaveProperty('model')
+  })
+
+  it('runs a call that names no model with the chosen one, and a call that names a model with that one', async () => {
+    const { r, id, respond } = await chosen()
+    await respond()
+    await r.service.choose(id, { model: 'large' })
+    await respond()
+    await respond({ model: 'small' })
+    expect(r.runner.calls.map((call) => call.entry.id)).toEqual(['small', 'large', 'small'])
+  })
+
+  it('asks the library for the chosen effort, and counts the calls by the effort they ran with and those that left it out', async () => {
+    const { r, id, respond } = await chosen()
+    await r.service.choose(id, { model: 'large', effort: 'high' })
+    await respond()
+    await respond()
+    await respond({ model: 'small' })
+    await r.service.choose(id, { effort: null })
+    await respond()
+    expect(r.runner.calls.map((call) => call.effort)).toEqual(['high', 'high', undefined, undefined])
+    expect(r.service.statuses()[0]).toMatchObject({ choice: { model: 'listed', effort: 'model-default' } })
+    // The connection speaks the OpenAI-compatible route, where no effort is chosen: the Messages route's counts are not stated for it.
+    expect(r.service.statuses()[0]).not.toHaveProperty('efforts')
+  })
+
+  it('does not apply a choice the connection no longer lists, says so, and lets the next change forget it', async () => {
+    let answer = (): Response => new Response(JSON.stringify(openaiList('small', 'large')), { status: 200 })
+    const asked = serving(() => answer())
+    const r = rig({ fetch: asked.fetch })
+    r.runner.levels.set('large', ['high'])
+    const added = await r.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    r.service.start()
+    await r.service.choose(added.connection.id, { model: 'large', effort: 'high' })
+    answer = () => new Response(JSON.stringify(openaiList('small')), { status: 200 })
+    expect(await r.service.refresh(added.connection.id)).toBe(true)
+    expect((await r.service.choices()).get(added.connection.id)).toMatchObject({ model: 'large', effort: 'high', modelListed: false })
+    const reply = await read(await r.providers.get(added.connection.id)?.call('LLM_0_1', 'respond', [{ input: [{ role: 'user', parts: [{ type: 'text', text: 'hi' }] }] }], context({ deadlineAt: Date.now() + 30_000 })))
+    expect(reply.error, 'a call is not refused for it').toBeUndefined()
+    expect(r.runner.calls[0]).toMatchObject({ entry: { id: 'small' } })
+    expect(r.runner.calls[0]).not.toHaveProperty('effort')
+    expect(r.service.statuses()[0]).toMatchObject({ choice: { model: 'not-listed', effort: 'high' } })
+    expect(await r.service.choose(added.connection.id, { effort: 'low' }), 'the model that runs now takes no effort').toEqual({ ok: false, reason: 'no-effort' })
+    expect(await r.service.choose(added.connection.id, { effort: null })).toEqual({ ok: true })
+    expect((await r.service.choices()).get(added.connection.id)).toMatchObject({ model: null, effort: null, modelListed: true })
+  })
+
+  it('keeps the choice across a restart, and forgets it with the connection', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orivon-model-choice-'))
+    const first = rig({ dir, fetch: two().fetch })
+    const added = await first.service.add(HOSTED, KEY)
+    if (!added.ok) throw new Error('refused')
+    await first.service.choose(added.connection.id, { model: 'large' })
+    const second = rig({ dir, fetch: two().fetch })
+    expect((await second.service.choices()).get(added.connection.id)).toMatchObject({ model: 'large' })
+    expect(await second.service.remove(added.connection.id)).toBe(true)
+    expect((await second.service.choices()).size).toBe(0)
+  })
+
+  it('keeps the choice in memory alone in a private session', async () => {
+    const { r, id } = await chosen({ privateSession: true })
+    expect(await r.service.choose(id, { model: 'large' })).toEqual({ ok: true })
+    expect(existsSync(join(r.dir, 'connections.json'))).toBe(false)
+    expect((await r.service.choices()).get(id)).toMatchObject({ model: 'large' })
+  })
+
+  it('states in a report whether a model is chosen and listed and which effort, and never the id of the model', async () => {
+    const { r, id } = await chosen()
+    expect(r.service.statuses()[0]?.choice).toEqual({ model: 'none', effort: 'model-default' })
+    await r.service.choose(id, { model: 'large', effort: 'max' })
+    expect(r.service.statuses()[0]?.choice).toEqual({ model: 'listed', effort: 'max' })
+    expect(JSON.stringify(r.service.statuses())).not.toContain('large')
   })
 })
 
