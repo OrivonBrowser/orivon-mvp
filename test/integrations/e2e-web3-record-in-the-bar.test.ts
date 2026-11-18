@@ -218,7 +218,7 @@ it('[app:web3-record-opens-in-the-address-bar] a name whose chosen record is a c
       // ---- 3b. the row was tried, so the bar names its scheme whether or not the contract answers; a name with nothing found is bare ----
       await go(REFUSED)
       const refused = await shownPage(running, chrome, `https://${REFUSED}/`, 60_000)
-      check(`a contract that refuses to say how it answers is a page that says so, in the integration's name (${JSON.stringify(refused)})`, refused !== undefined && refused.text.includes(WEB3_ROW_NAME))
+      check(`a contract that refuses to say how it answers is a page that says so (${JSON.stringify(refused)})`, refused !== undefined && refused.text.includes('The contract refused this request'))
       const refusedBar = await barIs(`web3://${REFUSED}/`)
       check(`and the bar still writes the name under the scheme of the row that read it (${JSON.stringify(refusedBar.shown)})`, refusedBar.ok)
       await go(NOTHING)
