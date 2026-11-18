@@ -23,6 +23,7 @@ import { onTheFlySheetSourceFor } from '../integrations/on-the-fly-sheet-source.
 import { missingProviderSheetFor } from './missing-provider-wiring.js'
 import type { PendingGrantPrompts } from './request-grant.js'
 import { softeningLookupFromContext } from './score-softening.js'
+import { standardOffOf } from '../standards/standard-switch.js'
 import { loadedUnderOrigin, onPlainHttp } from '../verifier/loaded-under-origin.js'
 import { uncheckedSourceNow } from '../verifier/verifier-subsystem.js'
 import { walletConnect } from '../wallet/connect-hook.js'
@@ -39,7 +40,7 @@ export const codeGrantSubsystem: Subsystem = {
     const broker = ctx.broker
     const inTab = inSiteTabOf(ctx)
     // A grant the site holds is asked about again when a page that came over plain HTTP uses it, sheet or none, so this is published before the sheet below can end the setup.
-    publishHeldUse(ctx, createHeldUse({ inTab, onPlainHttp, source: uncheckedSourceNow }))
+    publishHeldUse(ctx, createHeldUse({ inTab, onPlainHttp, source: uncheckedSourceNow, off: standardOffOf(standards.view, () => ctx.integrations) }))
     // Listed fresh on every question, as `request-grant-subsystem.ts` does: a stale list would be the wrong list to show.
     const extensionsOnSite = async (origin: string): Promise<readonly string[]> => {
       const extensions = ctx.extensions

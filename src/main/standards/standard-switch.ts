@@ -2,6 +2,7 @@
 // defines, the row of the integration that brought it for an installed one), and the switch of that row is what the Standards list changes. Plain TypeScript.
 import type { StandardSwitch } from '../../broker/use-contracts.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
+import type { StandardRegistryView } from '../../standards/registry.js'
 import { standardId } from '../integrations/builtins/standards.js'
 import type { IntegrationsService } from '../integrations/integrations-service.js'
 import { noteSwitchedOff } from './answer-form-notes.js'
@@ -27,5 +28,17 @@ export function standardSwitchOf (integrations: () => Pick<IntegrationsService, 
       return held !== undefined && standardIsOn(held.entries(), moduleCode)
     },
     refused: noteSwitchedOff
+  }
+}
+
+/**
+ * Whether the person has switched off the standard that defines `code`, as a page names it (a profile code too), read at every ask. The
+ * readers of main that must not treat a grant of an off standard as serving use this; a code no module defines is not off, it is unknown.
+ */
+export function standardOffOf (view: Pick<StandardRegistryView, 'lookup'>, integrations: () => Pick<IntegrationsService, 'entries'> | undefined): (code: string) => boolean {
+  const on = standardSwitchOf(integrations)
+  return (code) => {
+    const moduleCode = view.lookup(code)?.code
+    return moduleCode !== undefined && !on.isOn(moduleCode)
   }
 }
