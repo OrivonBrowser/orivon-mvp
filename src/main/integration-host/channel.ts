@@ -1,7 +1,7 @@
 // The browser's end of one host's channel: calls to the integration, and the requests it makes back. Who is speaking is the
 // declaration the pool bound the port to, taken from `principal` and never from a message. Nothing here reaches `partiesOf`:
 // the adapter that asks for a call hands in the context the call serves, and the integration is sent its depth and deadline only.
-import { fail, isOrivonErrorLike } from '../../broker/errors.js'
+import { fail } from '../../broker/errors.js'
 import type { Principal } from '../../broker/policy/principal.js'
 import { moduleCodeOf, satisfiesCode } from '../../broker/policy/standard-code.js'
 import { untilEnded } from '../../broker/transport/dispatch/use.js'
@@ -21,7 +21,7 @@ import { withoutCcipRead } from './channel-ccip.js'
 import { createPostingWindow, placesFor } from './channel-lane.js'
 import { linesOf, passLine } from './channel-progress.js'
 import type { CallLines } from './channel-progress.js'
-import { createInboundStream, createOutboundStreams } from './channel-streams.js'
+import { createInboundStream, createOutboundStreams, failureOf } from './channel-streams.js'
 import type { InboundStream, PreparedStream } from './channel-streams.js'
 
 /** Calls to the integration, and requests from it, in flight at once. */
@@ -113,8 +113,6 @@ interface Pending {
   /** Set by `begin`. */
   inbound: InboundStream | undefined
 }
-
-const codeOf = (error: unknown): OrivonErrorCode => isOrivonErrorLike(error) ? error.code : 'unavailable'
 
 export function createChannel (deps: ChannelDeps): IntegrationChannel {
   const { principal, router, doors, declared } = deps
@@ -230,8 +228,8 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
     })()
   }
 
-  function answer (id: number, outcome: { readonly ok: true, readonly value: unknown } | { readonly ok: false, readonly code: OrivonErrorCode }): void {
-    send(outcome.ok ? { type: 'answer', id, ok: true, value: outcome.value } : { type: 'answer', id, ok: false, code: outcome.code })
+  function answer (id: number, outcome: { readonly ok: true, readonly value: unknown } | ReturnType<typeof failureOf>): void {
+    send(outcome.ok ? { type: 'answer', id, ok: true, value: outcome.value } : { type: 'answer', id, ok: false, code: outcome.code, ...(outcome.platformCode === undefined ? {} : { platformCode: outcome.platformCode }) })
   }
 
   /** Whether the entry declares `code` in `uses`, or declares a code that serves it. */
@@ -288,7 +286,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       })
       answer(message.id, { ok: true, value: specs })
     } catch (error) {
-      answer(message.id, { ok: false, code: codeOf(error) })
+      answer(message.id, failureOf(error))
     }
   }
 
@@ -344,7 +342,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       await untilEnded(USE_LIMITS.maxCallMs, [closing.signal], async (signal) => { await door.declare(message.steps, declaresUse, signal) })
       answer(message.id, { ok: true, value: undefined })
     } catch (error) {
-      answer(message.id, { ok: false, code: codeOf(error) })
+      answer(message.id, failureOf(error))
     } finally {
       outbound.delete(message.id)
     }
@@ -376,7 +374,7 @@ export function createChannel (deps: ChannelDeps): IntegrationChannel {
       if (answerRuleBroken(message.code, message.fn, value)) throw fail('invalid', `${message.fn}: the answer must set exactly one of its fields`)
       answer(message.id, { ok: true, value: agentSteps.heard(message, value) })
     } catch (error) {
-      answer(message.id, { ok: false, code: codeOf(error) })
+      answer(message.id, failureOf(error))
     } finally {
       authorization?.release()
       outbound.delete(message.id)
