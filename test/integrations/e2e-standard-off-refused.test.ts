@@ -39,7 +39,7 @@ function seedDesk (dir: string): void {
 let app: ElectronApplication
 let chrome: Page
 const servers: AppServer[] = []
-/** How many sites hold the code now: the Standards list counts them with the desk. */
+/** How many sites hold the code when the Settings step runs: the Standards list counts them with the desk. */
 let sitesHolding = 0
 
 beforeAll(async () => {
@@ -131,48 +131,6 @@ it('[app:use-refused-while-standard-off] a site that never held the code is aske
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await asked.outcome).toEqual({ error: 'denied' })
-  expect(await noNativeDialogs(app)).toEqual([])
-}, QA_TEST_TIMEOUT_MS)
-
-/** What the popup says of the site's one row and of its count on the main page, with the Uses page opened. */
-async function usesAsShown (): Promise<{ summary: string, rows: Awaited<ReturnType<typeof readUses>>, notes: string[], dim: boolean[] }> {
-  const popup = await openSiteInfo(app, chrome)
-  const summary = (await popup.textContent('#uses-summary'))?.trim() ?? ''
-  await popup.click('#uses-summary')
-  await popup.waitForSelector('#uses-list .use-row')
-  const rows = await readUses(popup)
-  const notes = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => row.querySelector('.use-note')?.textContent ?? ''))
-  const dim = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => row.classList.contains('off')))
-  await closeSiteInfo(app, popup)
-  return { summary, rows, notes, dim }
-}
-
-it('[app:use-refused-while-standard-off] the site popup lists a grant of a standard that is off as not serving, and as it was once the switch is on', async () => {
-  const { site, view } = await newSite('standard-off-popup')
-  const asked = askUseTracked(site, view, [CODE])
-  await waitQuestion(app)
-  await answerQuestion(app, 'Allow on this site')
-  expect(await asked.outcome).toMatchObject({ handles: [{ code: CODE, functions: ['supported'] }] })
-  sitesHolding += 1
-
-  const serving = await usesAsShown()
-  expect(serving.summary).toContain('Uses 1 thing')
-  expect(serving.notes).toEqual([''])
-  expect(serving.dim).toEqual([false])
-
-  await switchStandardInPlace('off')
-  const off = await usesAsShown()
-  // The grant is still listed, with its switch on so the person can take it back, but it is drawn as serving nothing and is not counted.
-  expect(off.rows.map((row) => [row.tag, row.on])).toEqual([[CODE, true]])
-  expect(off.notes).toEqual(['Off in Standards'])
-  expect(off.dim).toEqual([true])
-  expect(off.summary).toContain('Uses nothing from your browser')
-
-  await switchStandardInPlace('on')
-  const back = await usesAsShown()
-  expect(back.notes).toEqual([''])
-  expect(back.dim).toEqual([false])
-  expect(back.summary).toContain('Uses 1 thing')
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 
@@ -270,3 +228,44 @@ it('[app:use-refused-while-standard-off] Settings draws a grant of a standard th
   expect((await deskRows(last))[0]).toMatchObject({ dim: false, notes: ['Tells which coins it may offer'] })
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS * 2)
+
+/** What the popup says of the site's one row and of its count on the main page, with the Uses page opened. */
+async function usesAsShown (): Promise<{ summary: string, rows: Awaited<ReturnType<typeof readUses>>, notes: string[], dim: boolean[] }> {
+  const popup = await openSiteInfo(app, chrome)
+  const summary = (await popup.textContent('#uses-summary'))?.trim() ?? ''
+  await popup.click('#uses-summary')
+  await popup.waitForSelector('#uses-list .use-row')
+  const rows = await readUses(popup)
+  const notes = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => row.querySelector('.use-note')?.textContent ?? ''))
+  const dim = await popup.locator('#uses-list .use-row').evaluateAll((list) => list.map((row) => row.classList.contains('off')))
+  await closeSiteInfo(app, popup)
+  return { summary, rows, notes, dim }
+}
+
+it('[app:use-refused-while-standard-off] the site popup lists a grant of a standard that is off as not serving, and as it was once the switch is on', async () => {
+  const { site, view } = await newSite('standard-off-popup')
+  const asked = askUseTracked(site, view, [CODE])
+  await waitQuestion(app)
+  await answerQuestion(app, 'Allow on this site')
+  expect(await asked.outcome).toMatchObject({ handles: [{ code: CODE, functions: ['supported'] }] })
+
+  const serving = await usesAsShown()
+  expect(serving.summary).toContain('Uses 1 thing')
+  expect(serving.notes).toEqual([''])
+  expect(serving.dim).toEqual([false])
+
+  await switchStandardInPlace('off')
+  const off = await usesAsShown()
+  // The grant is still listed, with its switch on so the person can take it back, but it is drawn as serving nothing and is not counted.
+  expect(off.rows.map((row) => [row.tag, row.on])).toEqual([[CODE, true]])
+  expect(off.notes).toEqual(['Off in Standards'])
+  expect(off.dim).toEqual([true])
+  expect(off.summary).toContain('Uses nothing from your browser')
+
+  await switchStandardInPlace('on')
+  const back = await usesAsShown()
+  expect(back.notes).toEqual([''])
+  expect(back.dim).toEqual([false])
+  expect(back.summary).toContain('Uses 1 thing')
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
