@@ -450,7 +450,7 @@ export class Sites {
       stage = 'proving the name'
       const served = lane ?? (toPage?.aborted === true ? 'page' : undefined)
       const resolved = fixed?.names ?? await this.registry.resolve(host, controller.signal, progress, served === undefined ? undefined : { lane: served }).catch((error: unknown) => {
-        this.tellRow(host, undefined)
+        if (!controller.signal.aborted) this.tellRow(host, undefined)
         throw error
       })
       stage = 'loading its content'

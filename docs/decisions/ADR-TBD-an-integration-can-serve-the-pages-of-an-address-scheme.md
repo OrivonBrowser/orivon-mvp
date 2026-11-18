@@ -82,7 +82,7 @@ the site sheet, a page that says "Nothing here"):
 - **Nothing was found, or nothing is known yet**: `<name>/<path>` with no scheme, and `<name>` alone when the path is `/` and no query or hash follows.
   A load whose name has no records (not found, unavailable, no resolver on, the engine's end) makes the host forget what it reported, so the text
   does not keep a scheme the name was found under before. A load that finds records and then stops at a row that asks, at a hold, or at records
-  nothing can load keeps what was reported before.
+  nothing can load keeps what was reported before, as does a load its deadline or the person ended before the name was proved.
 
 The core writes no scheme to do this. The host reports the scheme of each row when it is tried (the empty word forgets, the word `https` stands for "no scheme"),
 main keeps it per name (4096 names, as before), and the address module reads it back and checks only that it is shaped as a scheme and is not one the
