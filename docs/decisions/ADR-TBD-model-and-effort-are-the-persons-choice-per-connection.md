@@ -38,6 +38,12 @@ one reasoning effort. Both are optional and independent: a connection with neith
   page is told the model is not listed. A person who connects again starts with no choice.
 - **Where it is kept.** An API-key connection keeps it in its own record, so removing the connection removes the choice;
   the person's Claude Code keeps it in the file that says the connection exists. A private session keeps it in memory.
+- **What the Models page draws.** On each connected row that lists models: a Model select (Default first, named for the
+  model it stands for, then the models the connection lists, with the program's own description under the one shown) and,
+  while the model that runs takes any, an Effort select ("Model's default" and the levels in order). A Claude Code row also
+  has Detect again. A change sends the field that changed and the row is drawn again from what main holds, so a refusal
+  puts the select back and says main's words beside it. A choice the connection no longer offers is shown as such in the
+  select, with one line that says calls use the default; choosing Default (or an effort, or any model) clears it.
 - **What a report says (`orivon://report`).** Per connection, whether a model is chosen (`none`), and if so whether it is
   still listed (`listed` or `not-listed`), never which one, and the effort chosen as a level or `model-default`; with
   the calls counted by the effort they ran with (a level, or `none`) and how many dropped the chosen effort. A model
