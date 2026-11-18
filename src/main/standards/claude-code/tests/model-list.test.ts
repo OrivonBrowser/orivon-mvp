@@ -4,8 +4,8 @@ import type { Catalogue } from '../../model-providers/model-lists.js'
 import { parseModels } from '../detect-models.js'
 import type { Detection } from '../detect-models.js'
 import { CLAUDE_MODELS, DEFAULT_MODEL_ID, DETECTED_CONTEXT_TOKENS, DETECTED_OUTPUT_TOKENS, DETECT_RETRY_MS } from '../limits.js'
-import { chosenFrom, createModelDetector, defaultIdOf, effortFor, fallbackList, listFrom, modelOf } from '../model-list.js'
-import type { ClaudeModel } from '../model-list.js'
+import { chosenFrom, createModelDetector, defaultIdOf, effortFor, fallbackList, listFrom, modelOf, runsFrom } from '../model-list.js'
+import type { ClaudeModel, ClaudeModelList } from '../model-list.js'
 import type { Program } from '../program-finder.js'
 import { RECORDED_MODELS } from './fixture-support.js'
 
@@ -166,5 +166,20 @@ describe('keeping the answer per program', () => {
   it('lists with the fallback limits when the catalogue cannot be read', async () => {
     const made = createModelDetector({ ask: async () => recorded, catalogue: async () => { throw new Error('no catalogue') }, now: () => 0 })
     expect((await made.list(program())).models[0]?.entry).toMatchObject({ contextTokens: DETECTED_CONTEXT_TOKENS, outputTokens: DETECTED_OUTPUT_TOKENS })
+  })
+})
+
+describe('the model a request runs with', () => {
+  const list = (): ClaudeModelList => listFrom({ ok: true, models: parseModels(RECORDED_MODELS) }, undefined)
+
+  it('is the one it names, then the one the person chose while the list holds it, then the default', () => {
+    expect(runsFrom(list(), 'opus', 'sonnet')?.entry.id).toBe('opus')
+    expect(runsFrom(list(), undefined, 'sonnet')?.entry.id).toBe('sonnet')
+    expect(runsFrom(list(), undefined, 'gone')?.entry.id, 'a choice the list no longer holds is not applied').toBe('default')
+    expect(runsFrom(list(), undefined, undefined)?.entry.id).toBe('default')
+  })
+
+  it('is nothing for a model the request names that the list does not hold, whatever the person chose', () => {
+    expect(runsFrom(list(), 'gpt-9', 'sonnet')).toBeUndefined()
   })
 })

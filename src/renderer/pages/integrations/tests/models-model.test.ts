@@ -7,7 +7,7 @@ import { pathFor, placeFor } from '../router.js'
 const NOW = new Date(2026, 10, 6, 15, 30).getTime()
 
 const row = (id: string, over: Partial<ModelRowView> = {}): ModelRowView => ({
-  id, kind: 'anthropic', kindLabel: 'Anthropic', name: `Name ${id}`, billing: 'per-request', local: false, on: true, position: 1, models: [{ id: 'm', name: 'Model' }], state: 'connected', reason: '', words: '',
+  id, kind: 'anthropic', kindLabel: 'Anthropic', name: `Name ${id}`, billing: 'per-request', local: false, on: true, position: 1, models: [{ id: 'm', name: 'Model', description: '', effortLevels: [] }], choice: { model: null, effort: null, modelListed: true, effortListed: true, defaultModel: '' }, state: 'connected', reason: '', words: '',
   calls: 0, inputTokens: 0, outputTokens: 0, ...over
 })
 

@@ -9,7 +9,7 @@ const NOW = new Date(2026, 10, 6, 15, 30).getTime()
 const at = (hour: number, minute: number, day = 6): number => new Date(2026, 10, day, hour, minute).getTime()
 
 const row = (over: Partial<ModelRowView> = {}): ModelRowView => ({
-  id: 'c1', kind: 'openai-compatible', kindLabel: 'OpenAI-compatible server', name: 'Home server', billing: 'none', local: true, on: true, position: 1, models: [], state: 'connected', reason: '', words: '',
+  id: 'c1', kind: 'openai-compatible', kindLabel: 'OpenAI-compatible server', name: 'Home server', billing: 'none', local: true, on: true, position: 1, models: [], choice: { model: null, effort: null, modelListed: true, effortListed: true, defaultModel: '' }, state: 'connected', reason: '', words: '',
   calls: 0, inputTokens: 0, outputTokens: 0, ...over
 })
 
@@ -66,14 +66,14 @@ describe('how a connection is paid', () => {
   it('puts the kind, the billing and where it runs on one line', () => {
     expect(kindWords(row())).toBe('OpenAI-compatible server · No charge · reached directly on this computer or a home network')
     expect(kindWords(row({ kind: 'anthropic', kindLabel: 'Anthropic', billing: 'per-request', local: false }))).toBe('Anthropic · Per request')
-    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '2.1.0', plan: 'max' } }))).toBe('Your Claude Code · Subscription · version 2.1.0')
-    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '', plan: '' } }))).toBe('Your Claude Code · Subscription · on this computer')
+    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '2.1.0', plan: 'max', modelsFrom: 'detected', modelsFallback: '' } }))).toBe('Your Claude Code · Subscription · version 2.1.0')
+    expect(kindWords(row({ kind: 'claude-code', kindLabel: 'Your Claude Code', billing: 'subscription', program: { version: '', plan: '', modelsFrom: 'not-asked', modelsFallback: '' } }))).toBe('Your Claude Code · Subscription · on this computer')
   })
 })
 
 describe('what a connection offers and used', () => {
   it('names the first three models and counts the rest', () => {
-    const models = (count: number): ModelRowView['models'] => Array.from({ length: count }, (_, at) => ({ id: `m${String(at)}`, name: `Model ${String(at)}` }))
+    const models = (count: number): ModelRowView['models'] => Array.from({ length: count }, (_, at) => ({ id: `m${String(at)}`, name: `Model ${String(at)}`, description: '', effortLevels: [] }))
     expect(modelsWords([])).toBe('No models listed')
     expect(modelsWords(models(2))).toBe('Model 0, Model 1')
     expect(modelsWords(models(3))).toBe('Model 0, Model 1, Model 2')

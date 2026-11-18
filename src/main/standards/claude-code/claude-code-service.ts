@@ -8,6 +8,8 @@ import { rowIdOf } from '../model-providers/connection.js'
 import { siteOutcomes, usageSince } from '../model-providers/call-ledger.js'
 import type { CallLedger, CallUsage } from '../model-providers/call-ledger.js'
 import { failureError } from '../model-providers/failure-kinds.js'
+import { changeChoice, choiceStatusOf } from '../model-providers/model-choice.js'
+import type { ChoiceChange, ChoiceStatus, ChooseResult, StoredChoice } from '../model-providers/model-choice.js'
 import type { ConnectionState, ModelHealth } from '../model-providers/model-health.js'
 import type { Catalogue } from '../model-providers/model-lists.js'
 import type { ModelPlaces, RowCondition } from '../model-providers/model-service.js'
@@ -51,6 +53,8 @@ export interface ClaudeCodeView {
   readonly lastCheck: CheckSummary | undefined
   /** The program's models as last found (or the fallback list before any was), with the id a call that names none runs with. The Models page and the screens that choose a model read it. */
   readonly modelList: ClaudeModelList
+  /** The model and the effort the person chose: a call that names no model runs the model while the list still holds it. */
+  readonly choice: StoredChoice
 }
 
 /** What a bug report says: fixed words and counts, never a path, an account, a token or what was said. */
@@ -68,6 +72,8 @@ export interface ClaudeCodeStatus {
   readonly siteCalls: Readonly<Record<string, number>>
   readonly inputTokens: number
   readonly outputTokens: number
+  /** What the person chose, in fixed words and never the id of a model. */
+  readonly choice: ChoiceStatus
   readonly program: {
     readonly pathKind: string
     readonly version: string
@@ -81,7 +87,7 @@ export interface ClaudeCodeStatus {
     readonly modelsFrom: string
     /** For a fallback, why: a fixed word (`timeout`, `no-answer`, `too-large`, `refused`, `unreadable`, `no-models`, `not-started`, `no-program`). Empty otherwise. */
     readonly modelsFallback: string
-    /** The id a call that names no model runs with when the program listed its models; for the fallback list the word `fallback` (or `not-asked`), since the fallback list is this build's own and its first model is fixed. */
+    /** The id a call that names no model and has none chosen runs with when the program listed its models; for the fallback list the word `fallback` (or `not-asked`), since the fallback list is this build's own and its first model is fixed. */
     readonly defaultModel: string
     /** Calls that reached a program, by the effort they were started with: a level, or `none` when none was passed. */
     readonly efforts: Readonly<Record<string, number>>
@@ -106,8 +112,6 @@ export interface ClaudeCodeServiceDeps {
   readonly workDir: string
   /** The library's limits for the models of the Anthropic service, to bound the models the program lists; without it, or when it cannot be read, each gets the fallback list's figures. */
   readonly catalogue?: () => Promise<Catalogue>
-  /** The reasoning effort the person chose for this connection, read for each call. */
-  readonly effort?: () => string | undefined
 }
 
 export interface ClaudeCodeService {
@@ -123,6 +127,11 @@ export interface ClaudeCodeService {
   models (): Promise<ClaudeModelList>
   /** Drops what is held and asks the program again: the person's "Detect again". */
   detectAgain (): Promise<ClaudeModelList>
+  /**
+   * Keeps the person's choice of model and effort, after checking it against the models the program lists now (it is asked first when nothing is held). A field left out
+   * stays; `null` returns it to the default. Refused when the connection is not made.
+   */
+  choose (change: ChoiceChange): Promise<ChooseResult>
   /** Checks, and only when everything passes keeps the connection. */
   connect (): Promise<ConnectResult>
   /** Ends every session, then removes the provider, the row and everything recorded. */
@@ -164,6 +173,8 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
   const countRefusedSession = (why: string): void => { sessionsRefused[why] = (sessionsRefused[why] ?? 0) + 1 }
   const efforts: Record<string, number> = {}
   let effortsDropped = 0
+  /** What the person chose for the connection: read for each call, kept in the flag's file. */
+  let choice: StoredChoice = {}
   let lastCheck: CheckSummary | undefined
   /** The program the last check found, so that listing the models does not run every check again. */
   let lastProgram: Program | undefined
@@ -227,7 +238,8 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       now: deps.now,
       models,
       heldModels: detector.held,
-      ...(deps.effort === undefined ? {} : { effort: deps.effort }),
+      model: () => choice.model,
+      effort: () => choice.effort,
       onEffort: (ran, dropped) => {
         efforts[ran ?? 'none'] = (efforts[ran ?? 'none'] ?? 0) + 1
         if (dropped) effortsDropped += 1
@@ -248,7 +260,8 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       rowId: CLAUDE_ROW_ID,
       sessions: attached?.manager.open() ?? 0,
       lastCheck,
-      modelList: detector.held()
+      modelList: detector.held(),
+      choice
     }
   }
 
@@ -273,7 +286,10 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
         // No folder yet: nothing was left.
       }
       const at = flag.read()
-      if (at !== undefined) attach(at)
+      if (at !== undefined) {
+        choice = flag.choice()
+        attach(at)
+      }
     },
     view: viewOf,
     check,
@@ -282,12 +298,29 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       detector.forget()
       return await models()
     },
+    async choose (change) {
+      if (attached === undefined) return { ok: false, reason: 'unknown-connection' }
+      const list = await models()
+      // The connection may have been disconnected while the program was asked.
+      if (attached === undefined) return { ok: false, reason: 'unknown-connection' }
+      const made = changeChoice(list.models.map((model) => ({ id: model.entry.id, effortLevels: model.effortLevels })), list.defaultId, choice, change)
+      if (!made.ok) return made
+      try {
+        flag.setChoice(made.choice)
+      } catch {
+        return { ok: false, reason: 'not-saved' }
+      }
+      choice = made.choice
+      changed()
+      return { ok: true }
+    },
     async connect () {
       if (attached !== undefined) return { ok: true, view: viewOf() }
       const summary = await check()
       if (!summary.ok) return { ok: false, code: summary.code, words: summary.words }
       const at = deps.now()
       flag.write(at)
+      choice = {}
       attach(at)
       changed()
       return { ok: true, view: viewOf() }
@@ -303,6 +336,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
       health.forget(CLAUDE_CODE_ID)
       ledger.forget(CLAUDE_CODE_ID)
       flag.clear()
+      choice = {}
       lastCheck = undefined
       lastProgram = undefined
       detector.reset()
@@ -335,6 +369,7 @@ export function createClaudeCodeService (deps: ClaudeCodeServiceDeps): ClaudeCod
         siteCalls: siteOutcomes(mine),
         inputTokens: mine.reduce((sum, entry) => sum + entry.inputTokens, 0),
         outputTokens: mine.reduce((sum, entry) => sum + entry.outputTokens, 0),
+        choice: choiceStatusOf(list.models.map((model) => model.entry), choice),
         program: { pathKind: lastCheck?.pathKind ?? '', version: lastCheck?.version ?? '', login: lastCheck?.code ?? 'not-checked', plan: lastCheck?.plan ?? '', sessions: view.sessions, bridgeRefused: { ...refused }, sessionsRefused: { ...sessionsRefused }, modelsFrom: list.source, modelsFallback: list.why, defaultModel: list.source === 'detected' ? list.defaultId : list.source, efforts: { ...efforts }, effortsDropped }
       }
     },
