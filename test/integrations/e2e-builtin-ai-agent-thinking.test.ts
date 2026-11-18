@@ -2,6 +2,8 @@
 // test/apps/integrations/scripted-model/. The reasoning a step gave is on the task's card under that step, shut under the words "Thinking" until the
 // person opens it, drawn as text and never as markup, and it stays open however often the card is drawn again; it is no part of the step's words or of the
 // answer, and no request to the model carries it; an answer that gave none (empty reasoning) shows nothing; and the conversation keeps it across a restart.
+// A step whose model thought and did not share its words (an empty reasoning item) says so on the card, plainly and with nothing to open, beside the steps that
+// have reasoning to read; a plain answer that was thought about this way gets no card; and the conversation keeps the line across a restart.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-builtin-ai-agent-thinking.test.ts
 import { afterAll, expect, it } from 'vitest'
@@ -33,6 +35,9 @@ const FIRST = ['I should read ', 'the page first.']
 const MARKUP = '<b>Not bold</b> <img src=x onerror=alert(1)> and a <script>window.thought=1</script> tag.'
 const LAST = 'Checking the result against the ask.'
 const ONE = 'A short thought before a plain answer.'
+/** The line a step gets whose model thought and did not share its words: its word, and its note. */
+const THOUGHT = 'Thought'
+const NOTE = 'This connection does not share the model\'s reasoning.'
 
 /** The reasoning, as the text of the disclosure of each step on the last card. */
 const thoughtsOf = async (panel: Page): Promise<string[]> => ((await lastCard(panel))?.steps ?? []).map((step) => step.thinking)
@@ -129,6 +134,66 @@ it('[app:builtin-ai-agent-shows-the-models-thinking-under-each-step] the reasoni
       await openConversation(again, 2)
       await delay(ABSENCE_SETTLE_MS)
       check('and the one that gave empty reasoning still shows no card', (await cardsOf(again)).length === 0 && (await lastAnswer(again)) === 'No thoughts to show.')
+      check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)
+    } finally {
+      await run?.close().catch(() => {})
+    }
+  })
+}, TEST_TIMEOUT_MS)
+
+it('[app:builtin-ai-agent-says-a-step-whose-reasoning-was-not-shared] a step whose model thought and did not share its words (a reasoning item with no text) gets a plain line "Thought" with a dim note on the task card, with nothing to open, beside a step with reasoning to read; a plain answer thought about that way has no card; no request carries the line; the Record view holds none of it; and the conversation keeps it across a restart', async () => {
+  await runPhase('builtin-ai-agent-thought-not-shared', async (record) => {
+    const check = printing(record)
+    let run: ModelRun | undefined
+    try {
+      run = await launchModels()
+      const first = run
+      await stubNativeDialogs(run.app)
+      const userData = profileOf(run.app)
+      const panel = await startAgent(run)
+
+      // ---- 1. a plain answer whose model did not share its thought: the answer is the whole of it, with no card ----
+      await run.reset()
+      await queueScripts(run, [thoughtFinal([''], 'A plain answer.')])
+      await say(panel, 'Answer plainly')
+      check('the answer is written and the box is open for a message again', await waitFor(async () => (await lastAnswer(panel)) === 'A plain answer.' && await panel.locator('#send').isVisible(), 30_000))
+      check('and no card is drawn for it, so no line either', (await cardsOf(panel)).length === 0 && await panel.locator('.step-thought').count() === 0)
+
+      // ---- 2. a task of three steps: the first and the last thought and did not share it, the middle one shared ----
+      await panel.locator('#new').click()
+      await run.reset()
+      await queueScripts(run, [thoughtStep('call-1', [''], 'Reading.'), thoughtStep('call-2', ['Weighing it.'], 'Checking.'), thoughtFinal([''], 'All done.')])
+      await say(panel, 'Read the page and check it')
+      const done = await cardIn(panel, 'done')
+      const lines = done?.steps.map((step) => step.thought === '' ? '-' : `${step.thought}: ${step.thoughtNote}`)
+      check(`the card has the line under the first and the last step and none under the middle one (${JSON.stringify(lines)})`, done?.heading === 'Done in 3 steps' && lines?.join('|') === [`${THOUGHT}: ${NOTE}`, '-', `${THOUGHT}: ${NOTE}`].join('|'))
+      check('the middle step keeps its disclosure, shut, with its reasoning, and the others have none', done?.steps.map((step) => `${step.thinkingLabel}/${step.thinking}`).join('|') === '/|Thinking/Weighing it.|/')
+      check('the line is plain: nothing in it opens, and no disclosure is drawn for it', done?.steps.every((step) => !step.thoughtOpens) === true && await panel.locator('#messages .step-thinking').count() === 1)
+      check('the words of each step are still its own', done?.steps.map((step) => step.text).join('|') === 'Reading.|Checking.|All done.')
+      check('and the answer is the words of the last step alone', await waitFor(async () => (await lastAnswer(panel)) === 'All done.', 20_000))
+
+      const asks = (await modelWhen(run, 'a', (state) => state.requests.length >= 3)).requests
+      check(`the model was asked once per step with no message made of the thought (${JSON.stringify(asks.map((ask) => ask.messages))})`, asks.length === 3 && asks.map((ask) => ask.messages).join() === '1,3,5')
+      check('and no request carries the line or its note', !asks.some((ask) => ask.allText.includes('does not share') || ask.allText.includes(THOUGHT)))
+      await panel.locator('#record-button').click()
+      const recordText = (await panel.locator('#record').textContent()) ?? ''
+      check('the Record view holds none of it', recordText.includes('Step 3') && !recordText.includes('does not share') && !recordText.includes(THOUGHT))
+      await panel.locator('#record-button').click()
+
+      // ---- 3. a restart keeps the line ----
+      await closeElectron(run.app, { keepProfile: true })
+      run = await launchModels({ reuse: userData, rig: first.rig })
+      const back = await reopen(run)
+      check('after the restart the panel opens', back !== null)
+      const again = back as Page
+      await openConversation(again, 0)
+      check('the task the conversation shows still has the line under the same two steps and the reasoning of the other', await waitFor(async () => {
+        const card = await lastCard(again)
+        return card?.state === 'done' && card.steps.map((step) => step.thought === '' ? '-' : step.thoughtNote).join('|') === [NOTE, '-', NOTE].join('|') && card.steps[1]?.thinking === 'Weighing it.' && card.steps.every((step) => !step.thoughtOpens)
+      }, 30_000))
+      await openConversation(again, 1)
+      await delay(ABSENCE_SETTLE_MS)
+      check('and the plain answer still shows no card', (await cardsOf(again)).length === 0 && (await lastAnswer(again)) === 'A plain answer.')
       check('no native message box was opened', (await noNativeDialogs(run.app)).length === 0)
     } finally {
       await run?.close().catch(() => {})

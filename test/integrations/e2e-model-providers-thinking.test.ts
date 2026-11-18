@@ -3,7 +3,8 @@
 // and the summary the fixture streams reaches the integration that asked as `reasoning` items before the text; a model the catalogue does not mark is
 // asked as before, with no thinking in the request and no reasoning in the answer. In a conversation with an id, the signed thinking of a step is given
 // back to the model that wrote it at the next step, and to no other model or conversation; the integration never sees the signature, and orivon://report
-// says, in counts, how many calls gave thinking back beside how each ended and what is kept. (A second caller that writes the
+// says, in counts, how many calls gave thinking back beside how each ended and what is kept. A thinking block the service sends with none of its words, or
+// redacts, reaches the integration as one reasoning item with no text. (A second caller that writes the
 // same id is proven apart in the unit specs: every site this spec opens reaches the model through the one asker integration, which is the caller the router names.)
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-model-providers-thinking.test.ts
@@ -81,6 +82,18 @@ it('[app:model-provider-adaptive-claude-model-asks-to-think-and-its-summary-is-r
 
   expect(JSON.stringify(await calls()), 'the record holds no content, the summary included').not.toContain('Weighing')
   expect((await calls()).at(-1)).toMatchObject({ model: THINKS, outcome: 'end' })
+}, QA_TEST_TIMEOUT_MS)
+
+it('[app:model-provider-thinking-the-service-does-not-send-is-one-reasoning-item-with-no-text] A step of a Claude model whose thinking block comes with none of its words, or redacted, reaches the integration as one reasoning item with no text before the text, and the signature or the opaque payload reaches nobody', async () => {
+  for (const plan of ['thinking-withheld', 'thinking-redacted'] as const) {
+    server.requests.length = 0
+    server.queue(plan)
+    const answer = await run.chat(asker, 'script:plain', { model: THINKS })
+    expect(answer.error, plan).toBeNull()
+    expect(answer.items, plan).toEqual([reasoning(''), text('Hello'), text(', '), text('world'), usage])
+    expect(JSON.stringify(answer), plan).not.toMatch(/fixture-signature|fixture-opaque|redacted/i)
+    expect((await calls()).at(-1), plan).toMatchObject({ model: THINKS, outcome: 'end' })
+  }
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:model-provider-claude-model-without-adaptive-thinking-is-asked-as-before] A Claude model the library does not mark as thinking adaptively is sent with no thinking of any kind, and its answer carries no reasoning items', async () => {

@@ -45,6 +45,8 @@ export function startupProblem (init: CliEvent, expectedTools: ReadonlySet<strin
 export interface StreamedText {
   readonly kind: 'text' | 'reasoning'
   readonly text: string
+  /** The place of the block in its message, or -1 when the event names none. */
+  readonly index: number
 }
 
 /** The text a `stream_event` carries, when it carries any. */
@@ -52,9 +54,24 @@ export function streamedText (event: CliEvent): StreamedText | undefined {
   const inner = event['event']
   if (event['type'] !== 'stream_event' || !isRecord(inner) || inner['type'] !== 'content_block_delta' || !isRecord(inner['delta'])) return undefined
   const delta = inner['delta']
-  if (delta['type'] === 'text_delta' && typeof delta['text'] === 'string') return { kind: 'text', text: delta['text'] }
-  if (delta['type'] === 'thinking_delta' && typeof delta['thinking'] === 'string') return { kind: 'reasoning', text: delta['thinking'] }
+  const index = typeof inner['index'] === 'number' ? inner['index'] : -1
+  if (delta['type'] === 'text_delta' && typeof delta['text'] === 'string') return { kind: 'text', text: delta['text'], index }
+  if (delta['type'] === 'thinking_delta' && typeof delta['thinking'] === 'string') return { kind: 'reasoning', text: delta['thinking'], index }
   return undefined
+}
+
+/** A block of a message starting or ending as the program streams it: its place in the message and, as it starts, its kind (`text`, `thinking`, `tool_use`). */
+export type StreamedBlock =
+  | { readonly edge: 'start', readonly index: number, readonly kind: string }
+  | { readonly edge: 'stop', readonly index: number }
+
+/** The block a `stream_event` starts or ends, when it does either. */
+export function streamedBlock (event: CliEvent): StreamedBlock | undefined {
+  const inner = event['event']
+  if (event['type'] !== 'stream_event' || !isRecord(inner) || typeof inner['index'] !== 'number') return undefined
+  if (inner['type'] === 'content_block_stop') return { edge: 'stop', index: inner['index'] }
+  const block = inner['content_block']
+  return inner['type'] === 'content_block_start' && isRecord(block) && typeof block['type'] === 'string' ? { edge: 'start', index: inner['index'], kind: block['type'] } : undefined
 }
 
 /** The bytes a `stream_event` carries of what the model is writing: text, thinking or the input of a tool call, as the program prints them. */

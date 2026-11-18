@@ -78,7 +78,19 @@ describe('the reasoning of a step', () => {
     expect(message.content).toEqual([{ type: 'thinking', thinking: 'Only thinking.' }])
   })
 
-  it('starts nothing when it is empty, as an answer that hides it gives, or blank before it begins', async () => {
+  it('starts nothing when it is only blank before it begins', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: ' \n' })
+    model.push({ type: 'text', text: 'Hi' })
+    model.finish({ stopReason: 'end' })
+    const message = await final
+    expect(kinds(events)).toEqual(['start', 'text_start', 'text_delta', 'text_end', 'done'])
+    expect(message.content).toEqual([{ type: 'text', text: 'Hi' }])
+  })
+
+  it('with no text, as an answer that does not share it gives, is one block with no words for the step, however many such items come', async () => {
     const model = openModel()
     const { events, final } = begin(model)
     await settled()
@@ -88,8 +100,33 @@ describe('the reasoning of a step', () => {
     model.push({ type: 'reasoning', text: '' })
     model.finish({ stopReason: 'end' })
     const message = await final
-    expect(kinds(events)).toEqual(['start', 'text_start', 'text_delta', 'text_end', 'done'])
-    expect(message.content).toEqual([{ type: 'text', text: 'Hi' }])
+    expect(kinds(events)).toEqual(['start', 'thinking_start', 'thinking_end', 'text_start', 'text_delta', 'text_end', 'done'])
+    expect(message.content).toEqual([{ type: 'thinking', thinking: '' }, { type: 'text', text: 'Hi' }])
+  })
+
+  it('with no text adds nothing to a step that gave words of its reasoning', async () => {
+    const model = openModel()
+    const { events, final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: 'Let me look.' })
+    model.push({ type: 'reasoning', text: '' })
+    model.push({ type: 'text', text: 'Hi' })
+    model.finish({ stopReason: 'end' })
+    const message = await final
+    expect(kinds(events)).toEqual(['start', 'thinking_start', 'thinking_delta', 'thinking_end', 'text_start', 'text_delta', 'text_end', 'done'])
+    expect(message.content).toEqual([{ type: 'thinking', thinking: 'Let me look.' }, { type: 'text', text: 'Hi' }])
+  })
+
+  it('with no text comes before a call as one block, and the step still ends as a call', async () => {
+    const model = openModel()
+    const { final } = begin(model)
+    await settled()
+    model.push({ type: 'reasoning', text: '' })
+    model.push({ type: 'toolCall', id: 'c1', name: 'read_page', arguments: '{}' })
+    model.finish({ stopReason: 'tool' })
+    const message = await final
+    expect(message.content.map((block) => block.type)).toEqual(['thinking', 'toolCall'])
+    expect(message.stopReason).toBe('toolUse')
   })
 
   it('keeps its start up to the bound and ignores the rest, and the step goes on to its words', async () => {
