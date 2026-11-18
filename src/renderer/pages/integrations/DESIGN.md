@@ -56,3 +56,13 @@ so a mark that arrives after the draw does not redraw the row.
 **The link-scheme path says "it asks you where to open it" only for the row named Ask each time.** A scheme can have two built-in rows (the browser's own sheet for
 `bitcoin:` links and the row that asks), and only the second leaves the choice to the person, so the path reads the row's name, a copy of main's `ASK_EACH_TIME`
 that a unit test holds equal.
+
+**The Standards list is one table, and its row for a code reads the code from main.** `views/standards.ts` draws the PATH strip of the first code
+the table shows (`standardPath` in `path-model.ts`), "How it decides", a card for each group of codes, the filter and the table; `standards-model.ts` holds
+what has no DOM (the table from each code to its group, the filter, the sort, what the cards say) and `standards.css` its look. A row has no code of its own
+to read the group from, so `page-rows.ts` sends `code` for a standard's row, the code its declaration defines or, for a built-in, the one its id carries
+(`codeOfStandardId`); the table from code to group lives here and not in main because the groups are how this page lays codes out. An official code the table
+lacks fails its test, and a code outside it falls in Other, so a standard an installed integration defines is listed, not lost. A code is a code and wears no
+Web3 mark. The switch is the one every list has; the row's own page and its package's Info are reached from its code and its Package cell, and a code Orivon
+turned off keeps the two-press Remove beside its switch, so a row that cannot be switched can still be taken away. The order is the group order and then the code
+by code point, not `localeCompare`, so `WEB3_SCORE` stays before `WEB_FETCH`.
