@@ -259,6 +259,8 @@ export function refusalWords (reason: string, detail?: string): string {
     case 'not-switchable': return 'A payment is never available in a private window.'
     case 'needs-confirmation': return 'Confirm the move first: it changes which names the built-in engine answers.'
     case 'engine-needed': return 'Orivon answers every name no other resolver covers, so it stays on while no resolver above it is on.'
+    case 'last-web3-engine': return 'Turn on another Web3 engine first: the address bar always searches with one.'
+    case 'last-web2-engine': return 'Turn on another Web2 engine first: the address bar always searches with one.'
     case 'host-running': return 'It is still running for a site. Close that site and try again.'
     case 'not-saved': return 'That change could not be saved.'
     case 'no-room': return 'Nothing was removed: the list of libraries has no room left to keep safe the copies beside this one. Removing copies this page shows as not in the list may make room. Otherwise close Orivon, move index.json out of the libraries folder of the profile and start it again: the copies stay, and are then listed here as not in the list.'

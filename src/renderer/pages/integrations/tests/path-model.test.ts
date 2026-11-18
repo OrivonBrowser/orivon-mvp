@@ -166,10 +166,15 @@ describe('the path of an address-bar search', () => {
     expect(instead.words).toBe('You type uniswap, searched on the Web2 with Your search address, which is not set yet, so ENGINE is used.')
   })
 
-  it('ends in a miss when no engine of the mode is on', () => {
+  it('names the shipped engine that searches while no engine of the mode is on, and ends in a miss when there is none to name', () => {
     const none = searchPath({ mode: 'web3', engine: undefined, address: undefined })
     expect(read(none.chips)).toEqual(['cause: You type uniswap', 'first: Web3', 'miss: No Web3 engine is on'])
     expect(none.words).toBe('You type uniswap, searched on the Web3, but no Web3 engine is on.')
+    const fallback = row('explore', 0, 'search', 'search', { state: 'off', search: { mode: 'web3', engine: 'explore', address: 'ipfs://x.eth/#/s?q=%s' } })
+    const named = searchPath({ mode: 'web3', engine: undefined, address: undefined, fallback })
+    expect(read(named.chips)).toEqual(['cause: You type uniswap', 'first: Web3', 'step: EXPLORE: none on', 'answer: ipfs://x.eth/#/s?q=uniswap'])
+    expect(named.words).toBe('You type uniswap, searched on the Web3, where no engine is on, so EXPLORE searches and opens ipfs://x.eth/#/s?q=uniswap.')
+    expect(named.chips[2]?.title).toBe('No Web3 engine is on, so EXPLORE searches')
   })
 })
 

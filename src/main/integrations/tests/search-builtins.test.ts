@@ -1,15 +1,17 @@
 import { describe, expect, it } from 'vitest'
+import type { WebContents } from 'electron'
 import type { Integration } from '../../../contracts/index.js'
 import { makeDefault, move, setState } from '../../../integrations/registry-edit.js'
 import type { IntegrationEntry } from '../../../integrations/registry-model.js'
 import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
 import { SEARCH_ENGINES, WEB3_SEARCH_ENGINES } from '../../browsing/search-engines.js'
 import { chosenInRegistry, chosenRow, defaultRowId, engineSourceOver, enginesSignature, searchFactsOf, searchSource, settingsFor, web2EnginesOf, web3EnginesOf } from '../builtins/search.js'
+import { integrationsDomain } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { mirrorBuiltins, seedBuiltins } from '../seed-builtins.js'
 import type { MirrorSources } from '../seed-builtins.js'
-import { installed, profile } from './support.js'
+import { builtIn, installed, profile } from './support.js'
 
 const SITE = 'https://site.example'
 const SITE_ENGINE_ID = `${SITE}#search`
@@ -149,9 +151,11 @@ describe('the row the settings name', () => {
   it('is a choice in the registry only when the default moved off a row that is still open', () => {
     const service = open()
     service.install(installed(siteSearch(), 'search', SITE))
-    const seen = 'builtin:search-web3-explore'
-    expect(chosenInRegistry(service.entries(), seen)).toBeUndefined()
-    const made = makeDefault(service.entries(), { id: SITE_ENGINE_ID, key: 'search' })
+    const seen = 'builtin:search-brave'
+    const brave = makeDefault(service.entries(), { id: seen, key: 'search' })
+    if (!brave.ok) throw new Error(brave.reason)
+    expect(chosenInRegistry(brave.entries, seen)).toBeUndefined()
+    const made = makeDefault(brave.entries, { id: SITE_ENGINE_ID, key: 'search' })
     if (!made.ok) throw new Error(made.reason)
     expect(chosenInRegistry(made.entries, seen)?.id).toBe(SITE_ENGINE_ID)
     expect(chosenInRegistry(made.entries, undefined)).toBeUndefined()
@@ -210,5 +214,61 @@ describe('the default search row, mirrored with the settings', () => {
     mirrorBuiltins(service, { settings: readOnly, extensions: noExtensions })
     service.change((rows) => makeDefault(rows, { id: 'builtin:search-brave', key: 'search' }))
     expect(defaultOf(service)).toBe('builtin:search-web3-explore')
+  })
+})
+
+describe('the last engine of a mode', () => {
+  /** What the Integrations page sends to switch a row, answered by the domain the page asks. */
+  const switching = (service: IntegrationsService) => {
+    const domain = integrationsDomain({ service, modules: [], remove: async () => ({ ok: false, reason: 'unknown' }) })
+    return async (id: string, state: 'on' | 'off'): Promise<unknown> => await domain.handle({ type: 'setState', id, key: 'search', state }, { page: 'settings', contents: {} as WebContents })
+  }
+  const WEB2 = SEARCH_ENGINES.map((engine) => `builtin:search-${engine.id}`)
+
+  it('is not turned off in the Web3, and the row stays on', async () => {
+    const service = open()
+    expect(await switching(service)('builtin:search-web3-explore', 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
+    expect(rowOf(service, 'builtin:search-web3-explore')?.state).toBe('on')
+    expect(web3EnginesOf(service.entries()).map((engine) => engine.id)).toEqual(['explore'])
+  })
+
+  it('is not turned off in the Web2 either, whatever order the others went off in, and the Web3 is left alone', async () => {
+    const service = open()
+    const turn = switching(service)
+    for (const id of [...WEB2.slice(1)].reverse()) expect(await turn(id, 'off')).toEqual({ ok: true })
+    expect(await turn(WEB2[0] as string, 'off')).toEqual({ ok: false, reason: 'last-web2-engine' })
+    expect(web2EnginesOf(service.entries()).map((engine) => engine.id)).toEqual([SEARCH_ENGINES[0]?.id])
+    expect(await turn('builtin:search-web3-explore', 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
+    expect(await turn(WEB2[1] as string, 'on')).toEqual({ ok: true })
+    expect(await turn(WEB2[0] as string, 'off')).toEqual({ ok: true })
+  })
+
+  it('counts a site\'s engine as a Web2 engine that can be the last', async () => {
+    const service = open()
+    service.install(installed(siteSearch(), 'search', SITE))
+    const turn = switching(service)
+    for (const id of WEB2) expect(await turn(id, 'off')).toEqual({ ok: true })
+    expect(await turn(SITE_ENGINE_ID, 'off')).toEqual({ ok: false, reason: 'last-web2-engine' })
+    expect(web2EnginesOf(service.entries()).map((engine) => engine.id)).toEqual([SITE_ENGINE_ID])
+  })
+
+  it('moves the choice of a mode to the first engine on when the chosen one is turned off, and keeps what Settings holds', async () => {
+    const service = open()
+    const choices = { mode: 'web2', web3Engine: 'explore', engine: 'brave' }
+    expect(chosenRow(service.entries(), choices)?.id).toBe('builtin:search-brave')
+    expect(await switching(service)('builtin:search-brave', 'off')).toEqual({ ok: true })
+    expect(chosenRow(service.entries(), choices)?.id).toBe('builtin:search-duckduckgo')
+    expect(await switching(service)('builtin:search-duckduckgo', 'off')).toEqual({ ok: true })
+    expect(chosenRow(service.entries(), choices)?.id).toBe(WEB2[1])
+  })
+
+  it('moves the Web3 choice the same way', async () => {
+    const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+    service.seedBuiltIns([builtIn('search-web3-explore', 'search', 'search'), builtIn('search-web3-other', 'search', 'search'), builtIn('search-duckduckgo', 'search', 'search')])
+    const choices = { mode: 'web3', web3Engine: 'other', engine: 'duckduckgo' }
+    expect(chosenRow(service.entries(), choices)?.id).toBe('builtin:search-web3-other')
+    expect(await switching(service)('builtin:search-web3-other', 'off')).toEqual({ ok: true })
+    expect(chosenRow(service.entries(), choices)?.id).toBe('builtin:search-web3-explore')
+    expect(await switching(service)('builtin:search-web3-explore', 'off')).toEqual({ ok: false, reason: 'last-web3-engine' })
   })
 })

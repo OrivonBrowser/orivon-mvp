@@ -188,6 +188,16 @@ export function engineRowId (key: string): string {
 /** Whether the row stands for the browser's own engine in its group (`IntegrationEntry.engine`), which no integration is. */
 export const isEngineRow = (row: Pick<IntegrationEntry, 'engine'>): boolean => row.engine === true
 
+/** The ids of the search engines the browser ships: the Web3's stand under the first prefix, the Web2's under the second, which the first also begins with. */
+export const WEB3_SEARCH_PREFIX = 'builtin:search-web3-'
+export const WEB2_SEARCH_PREFIX = 'builtin:search-'
+
+/** The mode the address bar searches a search row in: the Web3's built-ins are told by their id, and every other row of the type, shipped or a site's, is a Web2 engine. */
+export function searchModeOf (row: Pick<IntegrationEntry, 'type' | 'builtIn' | 'id'>): 'web3' | 'web2' | undefined {
+  if (row.type !== 'search') return undefined
+  return row.builtIn && row.id.startsWith(WEB3_SEARCH_PREFIX) ? 'web3' : 'web2'
+}
+
 /** Every row of a type in the person's order: for a one-list type (`ONE_LIST_TYPES`) the whole list, across its keys. */
 export function entriesOfType (entries: readonly IntegrationEntry[], type: IntegrationType): IntegrationEntry[] {
   return entries.filter((entry) => entry.type === type).sort((a, b) => a.order - b.order)

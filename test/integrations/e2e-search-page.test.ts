@@ -125,10 +125,22 @@ it('draws the switch and both panels, and a choice made here is the one Settings
   }
 }, QA_TEST_TIMEOUT_MS)
 
+/** What the page says when main refused a change: the red notice above the page. */
+const refusedWith = async (page: Page): Promise<string> => (await page.locator('.banner.error:not(.blocked)').textContent()) ?? ''
+
 it('turns an engine off from its menu and cannot choose it, Settings stops offering it, and turning it on gives it back', async () => {
   const { app, chrome } = await launchShell()
   try {
     const page = await openSearchPage(app, chrome)
+
+    // The only Web3 engine is the last one of its mode: main refuses to turn it off with the words, and the row stays on and chosen.
+    const explore = page.locator('.irow.engine-opt', { hasText: 'Explore' })
+    await pressRowMenu(explore)
+    await page.getByRole('menuitem', { name: 'Turn off' }).click()
+    expect(await waitFor(async () => (await refusedWith(page)) === 'Turn on another Web3 engine first: the address bar always searches with one.')).toBe(true)
+    expect(await engineRadio(page, 'Web3', 'Explore').isDisabled()).toBe(false)
+    expect(await explore.locator('.engine-chip').innerText()).toBe('Default')
+
     const brave = page.locator('.irow.engine-opt', { hasText: 'Brave Search' })
     await pressRowMenu(brave)
     await page.getByRole('menuitem', { name: 'Turn off' }).click()

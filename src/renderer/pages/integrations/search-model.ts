@@ -54,6 +54,9 @@ export function customAddressProblem (text: string): string | null {
   return null
 }
 
+/** The engine each mode searches with while none of its engines is on: the first the browser ships. Copies of main's `WEB3_SEARCH_ENGINES[0]` and `SEARCH_ENGINES[0]`, held equal by a unit test. */
+export const FALLBACK_ENGINE: Readonly<Record<SearchMode, string>> = { web3: 'explore', web2: 'duckduckgo' }
+
 const rowsOfMode = (rows: readonly IntegrationRow[], mode: SearchMode): IntegrationRow[] => rows.filter((row) => row.type === 'search' && row.search?.mode === mode)
 
 /** Whether the engine can be chosen: it is on, and Orivon has not turned it off. */
@@ -64,6 +67,9 @@ export function engineRowOf (rows: readonly IntegrationRow[], mode: SearchMode, 
   const open = rowsOfMode(rows, mode).filter(isOpen)
   return open.find((row) => row.search?.engine === setting) ?? open[0]
 }
+
+/** The row of the engine the address bar searches with while no engine of the mode is on. */
+const fallbackRowOf = (rows: readonly IntegrationRow[], mode: SearchMode): IntegrationRow | undefined => rowsOfMode(rows, mode).find((row) => row.search?.engine === FALLBACK_ENGINE[mode])
 
 /** The scheme and host an address opens, `%s` aside. */
 function placeOf (address: string | undefined): { readonly scheme: string, readonly host: string } | undefined {
@@ -136,17 +142,18 @@ function panelOf (rows: readonly IntegrationRow[], mode: SearchMode, values: Sea
   return { mode, title: `${MODE_NAME[mode]} search`, sub: SUB[mode], used, status: used ? 'Used now' : `Used when you switch to ${MODE_NAME[mode]}`, options }
 }
 
-/** The path of a search with what Settings holds: the engine of the mode in use, and the address it opens. A person's own address that cannot be used leaves the first Web2 engine on to search in its place, as main does. */
+/** The path of a search with what Settings holds: the engine of the mode in use, and the address it opens. A person's own address that cannot be used leaves the first Web2 engine on to search in its place, and a mode with no engine on leaves the shipped one (`FALLBACK_ENGINE`), as main does. */
 function pathOf (rows: readonly IntegrationRow[], values: SearchValues): RequestPath {
   const mode = modeOf(values)
   if (mode === 'web2' && values.engine === CUSTOM_ENGINE) {
     const url = typeof values.customUrl === 'string' ? values.customUrl.trim() : ''
     const usable = url !== '' && customAddressProblem(url) === null
-    const instead = engineRowOf(rows, 'web2', undefined)?.name
+    const instead = (engineRowOf(rows, 'web2', undefined) ?? fallbackRowOf(rows, 'web2'))?.name
     return searchPath({ mode, engine: { kind: 'custom' }, address: usable ? url : undefined, ...(instead === undefined ? {} : { instead }) })
   }
   const row = engineRowOf(rows, mode, mode === 'web3' ? values.web3Engine : values.engine)
-  return searchPath({ mode, engine: row === undefined ? undefined : { kind: 'row', row }, address: row?.search?.address })
+  const fallback = row === undefined ? fallbackRowOf(rows, mode) : undefined
+  return searchPath({ mode, engine: row === undefined ? undefined : { kind: 'row', row }, address: row?.search?.address, ...(fallback === undefined ? {} : { fallback }) })
 }
 
 /** The page for the registry's rows and the settings now. */

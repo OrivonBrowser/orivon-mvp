@@ -76,3 +76,10 @@ that refusal and keeps what was typed. When the address is not usable, main sear
 arrow keys and the whole of the row's width choose it, with the name, the Web3 mark and where it searches beside it. Make default is the radio itself, Turn off
 and Remove (a site's engine only, taken on a second press, as a row of the other lists) are in the menu, and a row Orivon turned off shows Remove on the row.
 An engine that is off cannot be chosen. The rows keep the classes the other lists' rows have, so what reads those rows reads these.
+
+**The last search engine on in a mode cannot be turned off, so the PATH names a fallback only for a state the switch cannot reach.** Main refuses the change in
+`setState` (`src/integrations/registry-edit.ts`: `last-web3-engine`, `last-web2-engine`), the one seam every request that switches a row goes through, because the address
+bar always searches with one; the page says the refusal in words (`refusalWords`) and draws what main holds, so the row stays on. When the chosen engine of a mode is turned
+off, the choice is read as the first engine still on (`chosenRow` in main, `engineRowOf` here) and Settings keeps what it held. A site's engine removed while it was the only one on,
+or an engine Orivon turned off, can still leave a mode with none on: main then searches with the first engine Orivon ships, and the PATH names it (`FALLBACK_ENGINE`, a copy
+of main's choice that a unit test holds equal) instead of saying nothing is on.

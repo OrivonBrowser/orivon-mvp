@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { CUSTOM_SEARCH_ENGINE, SEARCH_ENGINES, WEB3_SEARCH_ENGINES, isValidSearchTemplate } from '../../../../main/browsing/search-engines.js'
 import { searchFactsOf, searchSource } from '../../../../main/integrations/builtins/search.js'
 import { SETTINGS } from '../../../../main/settings/schema.js'
-import { CUSTOM_ENGINE, MODES, SEARCH_KEYS, customAddressProblem, engineProblem, engineRowOf, engineSmall, isOpen, modeOf, searchPage } from '../search-model.js'
+import { CUSTOM_ENGINE, FALLBACK_ENGINE, MODES, SEARCH_KEYS, customAddressProblem, engineProblem, engineRowOf, engineSmall, isOpen, modeOf, searchPage } from '../search-model.js'
 import type { CustomOption, EngineOption, SearchValues } from '../search-model.js'
 import type { IntegrationRow } from '../types.js'
 
@@ -190,15 +190,24 @@ describe('the path of a search', () => {
     expect(read(searchPage(ROWS, values({ mode: 'web2', engine: CUSTOM_ENGINE }))).at(-1)).toBe('miss: Not set yet, so DUCKDUCKGO is used')
   })
 
-  it('ends in the mode when no engine of it is on', () => {
-    const page = searchPage([{ ...EXPLORE, state: 'off' }, DUCK], values())
-    expect(read(page)).toEqual(['cause: You type uniswap', 'first: Web3', 'miss: No Web3 engine is on'])
+  it('names the engine the address bar searches with while no engine of the mode is on, which is the first one Orivon ships', () => {
+    const web3 = searchPage([{ ...EXPLORE, state: 'off' }, DUCK], values())
+    expect(read(web3)).toEqual(['cause: You type uniswap', 'first: Web3', 'step: EXPLORE', 'answer: ipfs://explore.example.eth/#/search?q=uniswap'])
+    expect(web3.panels[0]?.options.some((option) => option.chosen)).toBe(false)
+    expect(read(searchPage([EXPLORE, { ...DUCK, state: 'off' }, { ...BRAVE, state: 'off' }], values({ mode: 'web2' })))).toEqual(['cause: You type uniswap', 'first: Web2', 'step: DUCKDUCKGO', 'answer: https://duckduckgo.com/?q=uniswap'])
+    const own = searchPage([EXPLORE, { ...DUCK, state: 'off' }, { ...BRAVE, state: 'off' }], values({ mode: 'web2', engine: CUSTOM_ENGINE }))
+    expect(read(own).at(-1)).toBe('miss: Not set yet, so DUCKDUCKGO is used')
+  })
+
+  it('says no engine is on only when the engine to name is not among the rows', () => {
+    expect(read(searchPage([{ ...DUCK, state: 'off' }], values()))).toEqual(['cause: You type uniswap', 'first: Web3', 'miss: No Web3 engine is on'])
   })
 })
 
 describe('what the page copies from main', () => {
   it('is the id main keeps for the person\'s own address, the settings main holds, and the facts main sends of each engine it ships', () => {
     expect(CUSTOM_ENGINE).toBe(CUSTOM_SEARCH_ENGINE)
+    expect(FALLBACK_ENGINE).toEqual({ web3: WEB3_SEARCH_ENGINES[0]?.id, web2: SEARCH_ENGINES[0]?.id })
     for (const key of SEARCH_KEYS) expect(Object.hasOwn(SETTINGS, key), key).toBe(true)
     // Every engine row Orivon ships draws a mode, an id Settings keeps and an address a search can go to.
     const shipped = searchSource().map((source) => searchFactsOf({ ...source, state: 'on', order: 0 } as never))
