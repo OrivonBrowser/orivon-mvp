@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { BROWSER_SCOPE, OTHER_NAMES_KEY } from '../../../../integrations/registry-model.js'
 import { ASK_EACH_TIME } from '../../../../main/integrations/builtins/link-schemes.js'
-import { ASK_EACH_TIME_NAME, BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, orderedPath, pathOfGroup } from '../path-model.js'
+import { ASK_EACH_TIME_NAME, BROWSER_TUNNEL_GROUP, NO_ANSWER_WORDS, OTHER_NAMES_GROUP, exclusivePath, loadingPath, orderedPath, pathOfGroup } from '../path-model.js'
 import type { PathChip, PathCause } from '../path-model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from '../types.js'
 
@@ -135,6 +135,28 @@ describe('the path of a group with one row chosen', () => {
     const path = exclusivePath({ glyph: 'request', text: 'You type uniswap' }, row('engine', 0, 'search', 'search'), { done: () => 'it searches' }, snapshot([], []))
     expect(read(path.chips)).toEqual(['cause: You type uniswap', 'first: ENGINE', 'answer: it searches'])
     expect(path.words).toBe('You type uniswap, ENGINE, it searches.')
+  })
+})
+
+describe('the path of a name opened', () => {
+  it('runs through every loader in order, skips one that is off, and ends in the first that is on', () => {
+    const path = loadingPath([{ name: 'First', mode: 'off' }, { name: 'Second', mode: 'on', icon: 'ipfs' }, { name: 'Third', mode: 'on' }])
+    expect(read(path.chips)).toEqual(['cause: You open a name', 'skipped: First: skipped', 'first: Second', 'step: Third', 'answer: loaded by Second'])
+    expect(path.words).toBe('You open a name, loaded by Second.')
+    expect(path.chips[4]?.title).toBe('Loaded by Second')
+    expect(path.chips[2]?.mark).toEqual({ kind: 'row', name: 'Second', icon: 'ipfs' })
+    expect(path.chips.map((chip) => chip.lit)).toEqual([true, true, false, false, false])
+  })
+
+  it('names a loader that asks first, which still loads', () => {
+    expect(read(loadingPath([{ name: 'Gateways', mode: 'ask' }]).chips)).toEqual(['cause: You open a name', 'first: Gateways: asks first', 'answer: loaded by Gateways'])
+  })
+
+  it('says no answer when every loader is off, and when there is none', () => {
+    const off = loadingPath([{ name: 'Only', mode: 'off' }])
+    expect(read(off.chips)).toEqual(['cause: You open a name', 'skipped: Only: skipped', `miss: ${NO_ANSWER_WORDS}`])
+    expect(off.words).toBe('You open a name, no answer.')
+    expect(read(loadingPath([]).chips)).toEqual(['cause: You open a name', `miss: ${NO_ANSWER_WORDS}`])
   })
 })
 

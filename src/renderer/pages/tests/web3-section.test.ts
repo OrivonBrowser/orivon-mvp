@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { web3 } from '../settings/sections/web3.js'
 import { SettingsState } from '../settings/state.js'
-import { ipfsNodeNote, ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-view.js'
+import { ipfsNodeNote, ipfsNodeInUse, loadOrderSummary } from '../shared/load-order-model.js'
 import { DEFAULT_LOAD_ORDER, rowNameOf, setMode, withIpfsSource } from '../../../protocols/resolution/load-order.js'
 import type { LoadRow } from '../../../protocols/resolution/load-order.js'
 import type { OrivonInternal } from '../shared/bridge.js'
-import type { SummaryRow } from '../shared/load-order-view.js'
+import type { SummaryRow } from '../shared/load-order-model.js'
 import type { Row } from '../settings/model.js'
 
 const LINKABLE = 'Every site published from this browser is announced under one node identity, so they can be linked to each other.'

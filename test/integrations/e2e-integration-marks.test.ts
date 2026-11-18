@@ -136,14 +136,14 @@ it('draws on each row of the Loading table the mark its provider gave the source
     expect(await page.locator('.load-order .lo-empty .web3-mark').count()).toBe(0)
     const clear = await page.locator('.load-order .lo-row').evaluateAll((rows) => rows.every((each) => {
       const marks = each.querySelector('.lo-marks')?.getBoundingClientRect()
-      const mode = each.querySelector('.lo-seg')?.getBoundingClientRect()
+      const mode = each.querySelector('.lo-switch')?.getBoundingClientRect()
       const box = each.getBoundingClientRect()
       return marks !== undefined && mode !== undefined && marks.left >= box.left && marks.right <= mode.left && marks.width > 0
     }))
     expect(clear, 'a mark stays whole and ends before the mode').toBe(true)
 
     // A change of mode draws the table again; the mark stays where it was.
-    await row('https').locator('.lo-seg button', { hasText: 'Off' }).click()
+    await row('https').locator('.lo-switch').click()
     expect(await waitFor(async () => await row('https').evaluate((each) => each.classList.contains('off')), 8_000)).toBe(true)
     expect(await wearing('https')).toBe('Web2.5')
     expect(mainOutput(app)).not.toContain('uncaught exception')

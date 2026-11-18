@@ -3,13 +3,13 @@
 @import '../shared/budget-row.css';
 @import '../shared/grant-rows.css';
 @import '../shared/row-menu.css';
-@import '../shared/load-order.css';
 @import './types/extensions/extensions.css';
 @import './play.css';
 @import './type-frame.css';
 @import './card-mark.css';
 @import './entry-page.css';
 @import './scores.css';
+@import './loading.css';
 
 /* Everything below applies inside the Integrations section's body only: Settings draws the same class names (.row-control, .muted, ...) for its own rows. */
 .integrations-body {

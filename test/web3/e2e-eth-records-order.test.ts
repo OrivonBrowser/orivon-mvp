@@ -15,7 +15,7 @@ import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetryi
 import { startFixtureGateway } from '../apps/ipfs-gateway/gateway.mjs'
 import { startSwarmFixture } from '../apps/swarm-gateway/gateway.mjs'
 import { openIntegrations } from '../support/integrations-page-support.js'
-import { savedLoadOrder } from '../support/load-order-support.js'
+import { savedLoadOrder, setLoadRowMode } from '../support/load-order-support.js'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 
@@ -102,7 +102,7 @@ it('[app:eth-name-loads-from-its-records-in-order] [app:eth-name-shown-by-networ
       // The person turns the Site Owner Default row Off in Integrations, under Loading: the next load of the name takes its next record, at the same origin.
       const settings = await openIntegrations(running, started.chrome, '/loading')
       await settings.waitForSelector(ROWS)
-      await settings.locator(`${ROWS}[data-id="owner"] .segmented button`, { hasText: 'Off' }).click()
+      await setLoadRowMode(settings, 'owner', 'off')
       const saved = await waitFor(async () => (await savedOrder(started.app)).includes('owner:off'), 10_000)
       check(`the order is saved with the owner row Off (${await savedOrder(started.app)})`, saved)
       const swarmLoad = await open(started.chrome, 'records swarm: from-ipfs')
