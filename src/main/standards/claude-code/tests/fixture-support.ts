@@ -11,6 +11,12 @@ import type { Program } from '../program-finder.js'
 
 export const FIXTURE = fileURLToPath(new URL('../../../../../test/integrations/claude-code-fixture.mjs', import.meta.url))
 
+/**
+ * The time a test that starts the fixture program is given. Each call starts a Node program, and the first also starts one to be asked which models
+ * it offers: a few hundred milliseconds on an idle machine, and past vitest's 5 s on a loaded one.
+ */
+export const STARTS_PROGRAMS_MS = 30_000
+
 export interface FixtureRun {
   readonly dir: string
   readonly workDir: string

@@ -17,6 +17,10 @@ import { createSessionManager } from '../session-manager.js'
 import type { SessionManager } from '../session-manager.js'
 import { RECORDED_MODELS, TIME_TOOL, alive, assistant, context, fixtureRun, picture, read, request, toolResult, unnamed, until, user, withPictures } from './fixture-support.js'
 import type { FixtureRun } from './fixture-support.js'
+import { STARTS_PROGRAMS_MS } from './fixture-support.js'
+import { vi } from 'vitest'
+
+vi.setConfig({ testTimeout: STARTS_PROGRAMS_MS })
 
 let run: FixtureRun
 let manager: SessionManager

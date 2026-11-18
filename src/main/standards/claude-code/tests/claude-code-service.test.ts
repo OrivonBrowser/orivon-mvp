@@ -19,6 +19,10 @@ import type { ModelRequest } from '../../model-providers/model-types.js'
 import { RECORDED_MODELS, context, read, request, unnamed, user } from './fixture-support.js'
 import { fixtureRun } from './fixture-support.js'
 import type { FixtureRun } from './fixture-support.js'
+import { STARTS_PROGRAMS_MS } from './fixture-support.js'
+import { vi } from 'vitest'
+
+vi.setConfig({ testTimeout: STARTS_PROGRAMS_MS })
 
 let dir: string
 let run: FixtureRun
