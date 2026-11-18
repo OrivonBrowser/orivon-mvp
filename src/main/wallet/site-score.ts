@@ -12,6 +12,10 @@ import type { SiteScore } from './asking-place.js'
  * about or could not be reached for, and when no provider is chosen: a sheet has no place to say a lookup is under way, and a
  * level it cannot stand behind is not drawn. A level this browser observed alone (Level 1, a developer's override) is named
  * with no provider beside it.
+ *
+ * It is the read of the tab at the moment of asking: the first-visit question is never held back for the page to be checked, so
+ * a page still loading through a source nobody rated is drawn at the Level 2 that source lends, as the bar draws it, though
+ * its content is judged higher.
  */
 export function siteScoreOf (trust: SiteTrust | null): SiteScore {
   const shown = web3Score(trust)

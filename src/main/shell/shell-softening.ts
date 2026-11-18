@@ -28,10 +28,6 @@ export interface ShellSofteningDeps {
  * provider. A settled score with no judgement behind it (a provider chosen that answered with nothing, or could not
  * assess the page) is `Not rated`. A lookup under way, one that failed and a profile with no provider chosen draw no
  * badge: `Not rated` says a provider answered, and the shield tells those states apart.
- *
- * It is the shield's read of the tab at the moment of asking, and a question is never held back for the page to be checked: a
- * page still loading through a source nobody rated is drawn at the Level 2 that source lends, as the bar draws it, though its
- * content is judged higher.
  */
 export function badgeOf (score: Web3Score): QuestionBadge | undefined {
   if (score.overridden) return { level: score.level }
