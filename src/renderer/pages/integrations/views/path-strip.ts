@@ -9,12 +9,15 @@ import { serviceIcon } from '../../shared/service-icon.js'
 import { path } from '../../shared/svg-primitives.js'
 import type { PathChip, PathGlyph, PathMark, RequestPath } from '../path-model.js'
 
+const powerIcon = (): SVGSVGElement => icon((el) => { el.append(path('M12 2v10', '2'), path('M18.4 6.6a9 9 0 1 1-12.77.04', '2')) })
+
 const GLYPHS: Readonly<Record<PathGlyph, () => SVGSVGElement>> = {
   request: () => { const globe = globeIcon(); globe.classList.add('icon'); return globe },
   link: linkIcon,
   done: checkIcon,
   miss: closeIcon,
-  shield: shieldTickIcon
+  shield: shieldTickIcon,
+  power: powerIcon
 }
 
 const arrow = (lit: boolean): SVGSVGElement => {

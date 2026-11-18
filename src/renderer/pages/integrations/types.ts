@@ -68,6 +68,8 @@ export interface IntegrationRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name (`pages/shared/service-icon.ts`); never set on an installed row. */
   readonly icon?: string
+  /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
+  readonly code?: string
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration: its switch and Forget act on that record, it has no grip and no page, and its key is the domain. */
   readonly found?: { readonly carrier: FoundCarrier }
   /** The codes the row uses, each with who answers it for the row. Absent for a row that uses none. */

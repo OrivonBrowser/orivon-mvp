@@ -87,3 +87,13 @@ the Settings sidebar and the page's padding take a third of a narrow window. Nod
 (`web3-marks-css.test.ts`), so the plate is a plain element in the page's own colour, not a rule on the mark.
 
 **Loading states its rule and draws a ladder, with the controls the table had.** `views/loading.ts` writes the rule ("First that answers") and draws the PATH strip itself; the frame over it is `main.ts`'s as on every type page, and `loadingHeadOf` gives its count: the loaders a name can fall through, never the owner's default and never a record type nobody gathers yet. The steps are `shared/load-order-view.ts` and `load-order-rows.ts`, and the words they draw come from `load-order-model.ts`, which Settings > Web3 reads as well. The board draws a switch, and a row has three modes, so the mode is two controls: the switch is On or Off, and the Ask first toggle beside the name turns On into Ask while the step is on. The owner's default stays step 1 because the registry orders it with the loaders, yet it is no loader: it has no Ask first, never answers first, and the path leaves it out. An arrow with nowhere to go is a real `disabled` button (the layout audit refuses `aria-disabled` on a button that still takes a click), and the keyboard passes to the arrow beside it when the one it was on turns off. A drag does not scroll the page, so a move across a ladder taller than the window is made with the arrows or Alt+Up / Alt+Down.
+
+**The Standards list is one table, and its row for a code reads the code from main.** `views/standards.ts` draws the PATH strip of the first code
+the table shows (`standardPath` in `path-model.ts`), "How it decides", a card for each group of codes, the filter and the table; `standards-model.ts` holds
+what has no DOM (the table from each code to its group, the filter, the sort, what the cards say) and `standards.css` its look. A row has no code of its own
+to read the group from, so `page-rows.ts` sends `code` for a standard's row, the code its declaration defines or, for a built-in, the one its id carries
+(`codeOfStandardId`); the table from code to group lives here and not in main because the groups are how this page lays codes out. An official code the table
+lacks fails its test, and a code outside it falls in Other, so a standard an installed integration defines is listed, not lost. A code is a code and wears no
+Web3 mark. The switch is the one every list has; the row's own page and its package's Info are reached from its code and its Package cell, and a code Orivon
+turned off keeps the two-press Remove beside its switch, so a row that cannot be switched can still be taken away. The order is the group order and then the code
+by code point, not `localeCompare`, so `WEB3_SCORE` stays before `WEB_FETCH`.
