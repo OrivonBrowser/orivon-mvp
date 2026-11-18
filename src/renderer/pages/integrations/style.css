@@ -6,6 +6,7 @@
 @import '../shared/load-order.css';
 @import './types/extensions/extensions.css';
 @import './play.css';
+@import './entry-page.css';
 
 /* Everything below applies inside the Integrations section's body only: Settings draws the same class names (.row-control, .muted, ...) for its own rows. */
 .integrations-body {
@@ -119,50 +120,7 @@
 
   .empty-key { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; border: 1px dashed var(--wborder); border-radius: var(--wradius); color: var(--wink-dim); font-size: 14px; }
 
-  /* An integration's own page. */
-  .entry-head { display: grid; gap: 12px; margin-bottom: 18px; }
-  .entry-title { display: flex; align-items: center; gap: 14px; }
-  .entry-title .row-tile { width: 44px; height: 44px; font-size: 20px; }
-  .back { justify-self: start; padding-left: 0; }
-  .entry-name { display: grid; gap: 6px; min-width: 0; }
-  .entry-origin { margin: 0; }
   .origin-link { color: var(--waccent-text); }
-  .entry-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .entry-name-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
-  .entry-name-line .type-title { margin: 0; }
-  .entry-head .entry-turned-off { margin-top: 2px; }
-
-  .entry-section { margin-top: 22px; }
-  .entry-section-title { margin-bottom: 8px; color: var(--wink-dim); font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; }
-  .entry-line { margin: 4px 0; font-size: 14px; overflow-wrap: anywhere; }
-  .entry-line.verified { color: var(--wok-text); font-weight: 600; }
-  .entry-line.connection { color: var(--wink-dim); }
-  .entry-label { display: inline-block; min-width: 110px; margin-right: 10px; color: var(--wink-dim); }
-  .entry-health { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-  .entry-health .row-health { flex: 1 1 240px; }
-  .entry-defaults { display: flex; flex-wrap: wrap; gap: 8px; }
-  .entry-list {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-    border: 1px solid var(--wborder);
-    border-radius: var(--wradius);
-    background: var(--wpanel);
-  }
-  .entry-list > li { display: grid; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--wborder); font-size: 14px; }
-  .entry-list > li:first-child { border-top: none; }
-  .entry-list p { margin: 0; }
-  .entry-list > .entry-site { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
-  .entry-list.budgets { gap: 0; }
-  .entry-list > .budget { display: flex; padding: 10px 14px; }
-  /* The rows of what an integration may do and uses are the popup's (../shared/grant-rows.css); what is here is the page around them. */
-  .uses-intro { margin: 0 0 8px; }
-  .chosen-row .uses-warn, .chosen-row .provider-list { flex: 1 0 100%; margin: 0; }
-  .provider-list { display: grid; gap: 8px; padding: 6px 0 2px; }
-  .private-switch { font-size: 14px; font-weight: 600; }
-  .entry-actions { display: flex; flex-wrap: wrap; gap: 10px; }
-  .entry-actions .entry-remove-warning { flex: 1 1 100%; margin: 0; color: var(--wink-dim); }
-  .entry-actions .btn.armed { border-color: var(--wdanger); color: var(--wdanger-text); font-weight: 600; }
 
   /* Health: a card for each integration that is not working. */
   .health-ok { margin-top: 18px; color: var(--wink-dim); font-size: 14px; }

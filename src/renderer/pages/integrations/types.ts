@@ -284,13 +284,17 @@ export interface PageView {
   leave?: () => void
   /** As `TypeView.remark`. */
   remark?: (snapshot: Snapshot) => boolean
+  /** What stands at the right end of the line that holds the link back, over the view; null or absent leaves the line with the link alone. */
+  crumb?: (place: Place, ctx: PageContext) => HTMLElement | null
 }
 
 /** A part of an integration's page. Null leaves it out. */
 export interface EntrySection {
   readonly id: string
   readonly title: string
-  /** Sections run top to bottom by this number; the first is 10. */
+  /** The wide column, or the narrow one beside it (under it on a narrow page). */
+  readonly column: 'main' | 'side'
+  /** Sections run top to bottom by this number inside their column; the first is 10. */
   readonly order: number
   render: (rows: readonly IntegrationRow[], ctx: PageContext, entry: EntryDetail) => HTMLElement | null
 }

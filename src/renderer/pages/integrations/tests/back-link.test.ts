@@ -15,6 +15,6 @@ describe('the link back', () => {
 
   it('names the lists, and the places that draw their own title', () => {
     expect([{ view: 'index' }, { view: 'packages' }, { view: 'package', name: 'a.b' }, { view: 'health' }].map((place) => isListPlace(place as never))).toEqual([true, true, false, false])
-    expect([{ view: 'index' }, { view: 'packages' }, { view: 'package', name: 'a.b' }, { view: 'entry', id: 'x' }].map((place) => hasOwnTitle(place as never))).toEqual([false, true, true, false])
+    expect([{ view: 'index' }, { view: 'packages' }, { view: 'package', name: 'a.b' }, { view: 'entry', id: 'x' }].map((place) => hasOwnTitle(place as never))).toEqual([false, true, true, true])
   })
 })

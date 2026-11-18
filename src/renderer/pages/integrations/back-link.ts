@@ -20,4 +20,4 @@ export function backFor (place: Place, lastList: Place | null): BackLink {
 export const isListPlace = (place: Place): boolean => place.view === 'index' || place.view === 'packages'
 
 /** Whether the place draws its own title, so the section's heading ("Integrations", its line and "Add from a site") is left out above it. */
-export const hasOwnTitle = (place: Place): boolean => place.view === 'packages' || place.view === 'package'
+export const hasOwnTitle = (place: Place): boolean => place.view === 'packages' || place.view === 'package' || place.view === 'entry'

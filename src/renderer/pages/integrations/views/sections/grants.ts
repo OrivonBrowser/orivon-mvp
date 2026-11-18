@@ -5,11 +5,12 @@ import { createSwitch, grantRow, stateBadge } from '../../../shared/grant-rows.j
 import { isGrantIconKind } from '../../../shared/grant-icons.js'
 import type { DetailGrant, EntrySection } from '../../types.js'
 import { command } from '../command.js'
-import { frame } from './frame.js'
+import { frame, popupWell } from './frame.js'
 
 export const grantsSection: EntrySection = {
   id: 'grants',
   title: 'What it may do',
+  column: 'main',
   order: 40,
   render: (_rows, ctx, entry) => {
     if (entry.grants.length === 0) return null
@@ -22,6 +23,6 @@ export const grantsSection: EntrySection = {
       return toggle
     }
     const row = (grant: DetailGrant): HTMLElement => grantRow(isGrantIconKind(grant.icon) ? grant.icon : 'code-network', grant.words, false, control(grant), grant.detail)
-    return frame('grants', 'What it may do', h('ul', { className: 'row-list' }, ...entry.grants.map(row)))
+    return frame('grants', 'What it may do', popupWell(h('ul', { className: 'row-list' }, ...entry.grants.map(row))))
   }
 }

@@ -12,6 +12,7 @@ const DOT_BY_STATUS = { working: 'ok', starting: 'idle', 'needs-setup': 'warn', 
 export const healthSection: EntrySection = {
   id: 'health',
   title: 'Health',
+  column: 'side',
   order: 30,
   render: (rows, ctx, entry) => {
     const { health } = entry

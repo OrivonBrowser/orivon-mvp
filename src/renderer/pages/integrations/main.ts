@@ -161,7 +161,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     const ctx = context(!rebuildRows)
     rebuildRows = false
     host.attention(needsAttention(state.snapshot))
-    replaceChildren(crumb, current.view === 'index' ? null : backLink(current))
+    replaceChildren(crumb, current.view === 'index' ? null : backLink(current), current.view === 'type' ? null : PAGE_VIEWS[current.view].crumb?.(current, ctx))
     crumb.hidden = current.view === 'index'
     banner.hidden = !state.isPrivate
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'
