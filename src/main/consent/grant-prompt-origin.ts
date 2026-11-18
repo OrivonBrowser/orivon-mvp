@@ -16,6 +16,9 @@ import { BUILTIN_ADDRESSES } from '../../protocols/builtin.js'
 // to be unambiguous.
 const ELISION_MARKER = '...'
 
+/** Address text that starts with a scheme. */
+const HAS_SCHEME = /^[a-z][a-z0-9+.-]*:/i
+
 // Always show the last three dot-separated labels of the host -- "the sub
 // domain, the domain name, and the domain name level 1 (the www, the
 // google and the .com)" -- and the whole host when it has three or fewer.
@@ -77,9 +80,11 @@ function matchingPrivateSuffix (labels: readonly string[]): readonly string[] | 
  */
 export function formatOriginForDisplay (servedOrigin: string): string {
   const origin = BUILTIN_ADDRESSES.displayOrigin(servedOrigin)
+  // A name nothing was learned for is shown bare, which is its `https` origin without the scheme.
+  const bare = !HAS_SCHEME.test(origin)
   let parsed: URL
   try {
-    parsed = new URL(origin)
+    parsed = new URL(bare ? `https://${origin}` : origin)
   } catch {
     return origin
   }
@@ -109,5 +114,5 @@ export function formatOriginForDisplay (servedOrigin: string): string {
 
   const tail = labels.slice(-keepCount).join('.')
   const port = parsed.port === '' ? '' : `:${parsed.port}`
-  return `${parsed.protocol}//${ELISION_MARKER}${tail}${port}`
+  return `${bare ? '' : `${parsed.protocol}//`}${ELISION_MARKER}${tail}${port}`
 }

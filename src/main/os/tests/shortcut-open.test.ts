@@ -2,12 +2,16 @@ import { describe, expect, it, vi } from 'vitest'
 import type { ShellWindow } from '../../shell/window-registry.js'
 import { openShortcutSheet, shortcutAddressFor, shortcutHint, SHORTCUT_OVERLAY } from '../shortcut-open.js'
 
-const page = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean } = {}): { isNewTab: boolean, isInternal: boolean, displayUrl: string } => ({ isNewTab: false, isInternal: false, displayUrl, ...over })
+const page = (displayUrl: string, over: { isNewTab?: boolean, isInternal?: boolean, url?: string } = {}): { isNewTab: boolean, isInternal: boolean, displayUrl: string, url: string } => ({ isNewTab: false, isInternal: false, displayUrl, url: displayUrl, ...over })
 
 describe('shortcutAddressFor', () => {
   it('is an http or https page\'s address, normalised', () => {
     expect(shortcutAddressFor(page('https://Example.com'))).toBe('https://example.com/')
     expect(shortcutAddressFor(page('http://127.0.0.1:3000/x'))).toBe('http://127.0.0.1:3000/x')
+  })
+
+  it('is the https address of a name the bar shows with no scheme', () => {
+    expect(shortcutAddressFor(page('vitalik.eth/blog', { url: 'https://vitalik.eth/blog' }))).toBe('https://vitalik.eth/blog')
   })
 
   it('is nothing for a protocol address, a shell page or the new-tab page', () => {

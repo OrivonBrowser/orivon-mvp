@@ -22,7 +22,7 @@ describe('the rows of the sheet', () => {
     expect(body.routes[1]?.broken).toBe('breaks your rule: never custodial')
     expect(body.selected).toBe(body.routes[0]?.id)
     expect(body.canWaive).toBe(true)
-    expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: SITE, scoreLevel: 4 }, verb: 'pay 25.00 USD', code: 'PAY_0_1', confirmLabel: 'Pay with 1', risk: 'medium' })
+    expect(made.opens[0]?.spec).toMatchObject({ asker: { kind: 'site', origin: 'shop.eth', scoreLevel: 4 }, verb: 'pay 25.00 USD', code: 'PAY_0_1', confirmLabel: 'Pay with 1', risk: 'medium' })
     made.opens[0]?.answer('reject')
     await expect(result).resolves.toEqual({ kind: 'closed' })
   })

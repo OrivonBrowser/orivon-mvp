@@ -35,8 +35,8 @@ describe('missingProviderQuestion', () => {
     const spec = missingProviderQuestion(request(), [])
     expect(spec).toMatchObject({
       kind: 'consent',
-      origin: 'https://bisq.eth',
-      title: 'https://bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet.',
+      origin: 'bisq.eth',
+      title: 'bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet.',
       buttons: ['Cancel', 'Continue'],
       cancelId: 0,
       guarded: [1]
