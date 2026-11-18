@@ -36,7 +36,6 @@ const NO_REFRESH: RefreshConnections = async () => {}
 export function createInstallConsentPrompt (softeningFor: SofteningLookup = NO_SOFTENING, extensionsOnSite: ExtensionsOnSite = NO_EXTENSIONS, firstOfProfile: () => boolean = takeFirstPromptNote, keepsOffline: (origin: string) => boolean = () => true, factsOf: FactsOf = NO_FACTS, refreshConnections: RefreshConnections = NO_REFRESH): InstallConsentPrompt {
   return async (origin, manifest, capabilities, caller, codes) => {
     // The rows read who answers each declared code, with how well that provider is connected: rated before they are read, and a rating that fails leaves the row as it stands.
-    // The badge beside the origin is the shield's own read of this tab at this moment (`./score-softening.ts`): the question is never held back for the page to be checked, so a page still loading through a source nobody rated is drawn at the Level 2 that source lends, as the bar draws it.
     const [names, softening] = await Promise.all([extensionsOnSite(origin), softeningFor(origin, true), codes === undefined ? undefined : refreshConnections(codes.codes.map((entry) => entry.code)).catch(() => {})])
     const { level } = softening
     // The tab that reported this hint may already have navigated away, or closed, by the time this runs: never show a question for a page the person is no longer looking at (request-grant.ts's `DialogCaller`).
