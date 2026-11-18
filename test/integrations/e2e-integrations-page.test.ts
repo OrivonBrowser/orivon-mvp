@@ -324,6 +324,10 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     await row(page, 'Alpha feed').locator('.switch').click()
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Off')).toBe(true)
     expect(await row(page, 'Alpha feed').evaluate((each) => each.classList.contains('off'))).toBe(true)
+    // The PATH strip over the group reads the same change: Alpha is skipped and Beta answers.
+    const strip = feedsGroup(page).locator('.path-strip')
+    expect(await waitFor(async () => ((await strip.getAttribute('aria-label')) ?? '').endsWith('answered by Beta feed.'))).toBe(true)
+    expect(await strip.locator('.path-chip.skipped').getAttribute('title')).toBe('Alpha feed is off')
     const back = feedsGroup(page).locator('.back-to')
     expect(await back.textContent()).toBe('Back to built-in')
     await back.click()
@@ -332,6 +336,8 @@ it('switches a row off and on, goes back to the built-in on a second press, and 
     await back.click()
     expect(await waitFor(async () => (await row(page, 'Alpha feed').locator('.row-health').textContent()) === 'Working')).toBe(true)
     expect(await feedsGroup(page).locator('.back-to').count()).toBe(0)
+    expect(await waitFor(async () => ((await strip.getAttribute('aria-label')) ?? '').endsWith('answered by Alpha feed.'))).toBe(true)
+    expect(await strip.locator('.path-chip.skipped').count()).toBe(0)
 
     await openPlace(page, 'Dashboard')
     expect(await page.locator('.type-title').textContent()).toBe('Dashboard')

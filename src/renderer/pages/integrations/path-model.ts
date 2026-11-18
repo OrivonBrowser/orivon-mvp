@@ -174,7 +174,7 @@ function linkSchemeDone (row: IntegrationRow): string {
 const ORDERED_CAUSES: Readonly<Partial<Record<IntegrationType, CauseOf>>> = {
   'network-node': (group) => ({ glyph: 'request', pre: 'A site asks for', ...mono(group.key) }),
   'name-resolution': (group) => group.key === OTHER_NAMES_GROUP
-    ? { glyph: 'request', text: 'You open any other name' }
+    ? { glyph: 'request', pre: 'You open', text: 'any other name' }
     : { glyph: 'request', pre: 'You open a name ending', ...mono(group.key) }
 }
 
@@ -194,11 +194,11 @@ const EXCLUSIVE_WORDS: Readonly<Partial<Record<IntegrationType, ExclusiveWords>>
     done: () => 'it answers'
   },
   dashboard: {
-    cause: () => ({ glyph: 'request', text: 'You open a new tab' }),
+    cause: () => ({ glyph: 'request', pre: 'You open', text: 'a new tab' }),
     done: () => 'the new tab shows it'
   },
   'ai-agent': {
-    cause: () => ({ glyph: 'request', text: 'You ask the AI agent' }),
+    cause: () => ({ glyph: 'request', pre: 'You ask', text: 'the AI agent' }),
     done: () => 'it answers',
     blocked: (snapshot) => snapshot.agentsOn === false ? 'AI agents are off' : undefined
   },
