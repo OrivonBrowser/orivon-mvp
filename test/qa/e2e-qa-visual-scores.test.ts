@@ -87,7 +87,7 @@ for (const scheme of SCHEMES) {
         await page.waitForSelector('.scores-header')
         await page.mouse.move(1230, 420)
         await state(check, app, `integrations-scores-${scheme}`, {
-          expected: 'The Scores page: under the blurb a "Mix several providers" row with its switch on and the line that the first provider that answers sets the level, then the provider list with Orion, Kann and Mira working and Attila off. Under the name of each working provider is a "Use its block list" checkbox, checked, in smaller dim text, apart from the provider\'s on/off switch at the right.',
+          expected: 'The Scores page: under the title with its count and the line, a PATH strip reading "You open a site", then Orion (lit), Kann and Mira, then "shows the mark it gives". Below it two columns. At the left, a "Mix several providers" panel with its switch on and the line that the first provider that answers sets the level, and a "Providers, in the order they are asked" panel with "4 providers" at its right, Orion, Kann and Mira working and Attila off as raised cards. Under the name of each working provider is a "Use its block list" checkbox, checked, in smaller dim text, apart from the provider\'s on/off switch at the right. At the right, a "What you see beside an address" panel with the six marks (Web2, Web2.5 for Level 2, Web2.5 for Level 3, Web3, Web?, Unprotected) each beside what it means.',
           action: 'Opened orivon://settings/integrations on Scores.'
         })
       })

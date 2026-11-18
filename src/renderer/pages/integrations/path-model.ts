@@ -6,7 +6,7 @@ import { rowsOf, servedRowsOf } from './model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from './types.js'
 
 /** A picture a chip carries when no integration's mark stands for the step. The view draws each by its own icon. */
-export type PathGlyph = 'request' | 'link' | 'done' | 'miss'
+export type PathGlyph = 'request' | 'link' | 'done' | 'miss' | 'shield'
 
 /** What stands before a chip's words: the mark of the integration it names, or a glyph of the path's own. */
 export type PathMark =
@@ -229,4 +229,27 @@ export function pathOfGroup (snapshot: Snapshot, group: IntegrationGroup): Reque
     return exclusivePath(words.cause(group), chosenRow(rows), words, snapshot)
   }
   return null
+}
+
+/** What a path ends in when no provider is on to judge the site: the mark an unjudged site reads. */
+export const NO_VERDICT_WORDS = 'no verdict: Web?'
+
+/**
+ * The path of the Scores page: a site is opened, the provider that is on judges it, and the address shows the mark it gives. With
+ * mixing off only the first provider that is on is asked; with it on every provider that is on is, in the person's order, and the first
+ * that answers sets the level. With none on nothing judges the site. The verdict is not the page's to know, so the strip ends in
+ * the words "the mark it gives", never a mark. `rows` are the Web3 Score providers in order; `mixing` is `Snapshot.scoreMix`.
+ */
+export function scoresPath (rows: readonly IntegrationRow[], mixing: boolean): RequestPath {
+  const cause: PathCause = { glyph: 'request', pre: 'You open', text: 'a site' }
+  const asked = rows.filter(isTried)
+  const used = mixing ? asked : asked.slice(0, 1)
+  if (used.length === 0) return pathOf([causeChip(cause, true), missChip(NO_VERDICT_WORDS)], cause, NO_VERDICT_WORDS)
+  const chips: PathChip[] = [causeChip(cause, true), ...used.map((row, at) => stepChip(row, at === 0 ? 'first' : 'step', true))]
+  const shows: PathChip = { look: 'answer', mark: { kind: 'glyph', glyph: 'shield' }, pre: 'shows', text: 'the mark it gives', title: 'The address shows the mark the provider gives', lit: false }
+  const names = used.map((row) => row.name)
+  const outcome = names.length === 1
+    ? `${names[0] ?? ''} judges it and the address shows the mark it gives`
+    : `${names.slice(0, -1).join(', ')} and ${names.at(-1) ?? ''} are asked, and the first that answers sets the mark the address shows`
+  return pathOf([...chips, shows], cause, outcome)
 }
