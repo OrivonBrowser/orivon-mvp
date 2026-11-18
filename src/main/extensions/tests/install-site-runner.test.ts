@@ -44,8 +44,8 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
       const outcome = await installFromSite({ userDataPath, session, prompt: question.prompt }, declared(crx))
       if (!outcome.installed) throw new Error(outcome.reason)
       expect(outcome.entry.id).toBe(crx.id)
-      expect(question.asked.map((description) => description.title)).toEqual(['Add “Carried Blocker” from https://bisq.eth?'])
-      expect(question.asked[0]?.rows?.carried).toBe('Carried by: https://bisq.eth, not from the Chrome Web Store')
+      expect(question.asked.map((description) => description.title)).toEqual(['Add “Carried Blocker” from bisq.eth?'])
+      expect(question.asked[0]?.rows?.carried).toBe('Carried by: bisq.eth, not from the Chrome Web Store')
       expect(loaded.has(crx.id)).toBe(true)
       const [entry] = readRegistry(userDataPath)
       expect(entry?.source).toEqual({ kind: 'site', origin: ORIGIN, declarationId: 'blocker', crxPath: 'blocker.crx', hash: sha256(crx.bytes) })
@@ -111,7 +111,7 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
       const crx = buildCrx(archive.toBuffer(), dev)
       const question = asking(false)
       await installFromSite({ userDataPath: join(root, 'userData'), session, prompt: question.prompt }, declared(crx))
-      expect(question.asked[0]?.title).toBe('Add “Localized Blocker” from https://bisq.eth?')
+      expect(question.asked[0]?.title).toBe('Add “Localized Blocker” from bisq.eth?')
       expect(question.asked[0]?.message).toBe('Blocks things.')
     })
   })
@@ -145,7 +145,7 @@ describe('installFromSite: a copy a site carries, held to the hash its declarati
         const { session } = fakeSession()
         await installFromSite({ userDataPath: join(root, `userData-${String(lines.length)}`), session, prompt: async (description) => { lines.push(description.rows?.score ?? ''); return false } }, declared(crx, score === undefined ? {} : { score }))
       }
-      expect(lines).toEqual(['Web3 Score: L3 (Attila), for the copy bisq.eth carries', 'Web3 Score: not judged, for the copy https://bisq.eth carries'])
+      expect(lines).toEqual(['Web3 Score: L3 (Attila), for the copy bisq.eth carries', 'Web3 Score: not judged, for the copy bisq.eth carries'])
     })
   })
 

@@ -92,7 +92,7 @@ describe('the door the verifier asks a scope\'s row through', () => {
 describe('the sheet', () => {
   it('asks to open the scheme\'s addresses with the integration from the site, only for the pages it opens, with the site\'s score', () => {
     const question = protocolOfferQuestion('fixproto', offer(), ORIGIN)
-    expect(question).toMatchObject({ kind: 'consent', message: 'Open fixproto:// addresses with Fixture protocol from https://fixa.eth?', detail: 'Only for pages opened from https://fixa.eth, while it is open.', origin: 'https://fixa.eth', badge: { level: 2 }, buttons: ['Cancel', 'Open'], cancelId: 0, guarded: [1] })
+    expect(question).toMatchObject({ kind: 'consent', message: 'Open fixproto:// addresses with Fixture protocol from fixa.eth?', detail: 'Only for pages opened from fixa.eth, while it is open.', origin: 'fixa.eth', badge: { level: 2 }, buttons: ['Cancel', 'Open'], cancelId: 0, guarded: [1] })
   })
 
   it('draws no badge when the score is not known, and Not rated when there is none to give', () => {
@@ -173,7 +173,7 @@ describe('a page\'s link to a scheme its site serves for the pages it opens', ()
     expect(opened).toEqual(['https://hello.fixproto.orivon/a'])
     expect(scopes.scopeOfTab(8)?.scheme).toBe('fixproto')
     expect(scopes.scopeOfTab(tab.id)).toBeUndefined()
-    expect(scopes.claims()[0]).toMatchObject({ scheme: 'fixproto', onlyFrom: 'https://fixa.eth', loadingScreen: { title: 'Reading' } })
+    expect(scopes.claims()[0]).toMatchObject({ scheme: 'fixproto', onlyFrom: 'fixa.eth', loadingScreen: { title: 'Reading' } })
     expect(ended).toEqual([ORIGIN])
   })
 

@@ -4,7 +4,7 @@
 // load order: one source per row, a share of the time for each, and a stop
 // where a row asks.
 
-import { ProtocolAddresses } from './address.js'
+import { PLAIN_ORIGIN, ProtocolAddresses } from './address.js'
 import type { Protocol } from './protocol.js'
 import { CHECK_WORDS, GENERIC_YES, ROW_SCHEME, badgeOfType, rowNameOf, rowTypeOf, rowWordsOf } from './resolution/load-order.js'
 import type { InstalledRows, LoadRow } from './resolution/load-order.js'
@@ -180,6 +180,8 @@ export class ProtocolRegistry {
   readonly addresses: ProtocolAddresses
   private readonly resolvers: readonly NameResolver[]
   private readonly sourceByRow: ReadonlyMap<string, DataGatherer>
+  /** The address scheme of what each row serves, for the rows whose source names one. */
+  private readonly schemeByRow: ReadonlyMap<string, string>
   /** The rows installed integrations brought, which the built-in table does not know the type or the name of. */
   private readonly installed: InstalledRows
 
@@ -192,19 +194,30 @@ export class ProtocolRegistry {
     this.addresses = new ProtocolAddresses(protocols.map((p) => p.descriptor))
     this.resolvers = protocols.flatMap((p) => p.resolvers)
     const sources = new Map<string, DataGatherer>()
+    const schemes = new Map<string, string>()
     const installed: Record<string, InstalledRows[string]> = {}
     for (const source of protocols.flatMap((p) => p.sources ?? [])) {
       if (sources.has(source.row)) throw new Error(`two protocols declare the row ${source.row}`)
       sources.set(source.row, source.gatherer)
+      if (source.scheme !== undefined) schemes.set(source.row, source.scheme)
       if (source.installed !== undefined) installed[source.row] = source.installed
     }
     this.sourceByRow = sources
+    this.schemeByRow = schemes
     this.installed = installed
   }
 
   /** The rows installed integrations brought, by id. */
   installedRows (): InstalledRows {
     return this.installed
+  }
+
+  /**
+   * What a name whose records `row` is tried for is shown under: the address scheme its source names, `PLAIN_ORIGIN` for a source that names none (a web server's, an installed
+   * gatherer that declares none), and undefined for a row no source loads through.
+   */
+  shownSchemeOfRow (row: string): string | undefined {
+    return this.sourceByRow.has(row) ? this.schemeByRow.get(row) ?? PLAIN_ORIGIN : undefined
   }
 
   /** The type of record row `row` loads, for a built-in row and for one an installed integration brought. */

@@ -3,7 +3,7 @@ import type { InternalCaller } from '../../pages/internal-ipc.js'
 import { startupDomain } from '../startup-domain.js'
 
 const tab = (displayUrl: string, extra: Record<string, unknown> = {}): Record<string, unknown> =>
-  ({ id: displayUrl, displayUrl, isInternal: false, isNewTab: false, ...extra })
+  ({ id: displayUrl, displayUrl, url: displayUrl, isInternal: false, isNewTab: false, ...extra })
 
 function domain (tabs: Array<Record<string, unknown>>, owns = true) {
   const contents = {}
@@ -41,6 +41,11 @@ describe('startupDomain', () => {
       tab('http://b.example/'), tab('ipfs://bafy/'), tab('https://a.example/')
     ])
     expect(handle({ type: 'currentPages' })).toEqual(['https://a.example/', 'http://b.example/'])
+  })
+
+  it('lists a name the bar shows with no scheme by its https URL, which opens it', () => {
+    const { handle } = domain([tab('vitalik.eth/blog', { url: 'https://vitalik.eth/blog' }), tab('web3://vitalik.eth/', { url: 'https://vitalik.eth/' }), tab('a.example', { url: 'https://a.example/' })])
+    expect(handle({ type: 'currentPages' })).toEqual(['https://vitalik.eth/blog', 'https://a.example/'])
   })
 
   it('lists at most eight', () => {

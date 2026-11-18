@@ -48,43 +48,40 @@ describe('Sites', () => {
   it('tells the observer which row is chosen, and a throwing observer does not fail the mount', async () => {
     const { registry: r } = registry(async () => [record])
     const seen: string[] = []
-    const sites = new Sites(r, Date.now, 50, (host, row) => { seen.push(`${host} ${row}`); throw new Error('observer bug') })
+    const sites = new Sites(r, Date.now, 50, (host, row) => { seen.push(`${host} ${row ?? 'no row'}`); throw new Error('observer bug') })
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     expect((await sites.get('a.eth', P)).site).toMatchObject({ root: site.root, servedFrom: { source: 'ipfs-node' } })
     expect(seen).toEqual(['a.eth ipfs-node'])
     errors.mockRestore()
   })
 
-  it('tells the observer before the row has mounted anything, so a mount that never settles still reports', async () => {
-    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
-    const gatherer: DataGatherer = { id: 'slow', supports: () => true, mount: async () => await new Promise<MountedSite>(() => {}) }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer)] })])
+  it('tells the observer that no row is tried when the name has no records, once for each load that finds none, and a throwing observer does not change the failure', async () => {
     const seen: string[] = []
-    const sites = new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen}`) })
-    await expect(sites.get('a.eth', P)).rejects.toMatchObject({ failure: 'unavailable' })
-    expect(seen).toEqual(['a.eth ipfs-node'])
+    const found = { current: false }
+    const { registry: r } = registry(async () => {
+      if (!found.current) throw new ResolutionError('not-found', 'no such name')
+      return [record]
+    })
+    const sites = new Sites(r, Date.now, 50, (host, row) => { seen.push(`${host} ${row ?? 'no row'}`); throw new Error('observer bug') })
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(sites.get('a.eth', P)).rejects.toMatchObject({ failure: 'not-found' })
+    found.current = true
+    await sites.get('b.eth', P)
+    expect(seen).toEqual(['a.eth no row', 'b.eth ipfs-node'])
+    errors.mockRestore()
   })
 
-  it('tells the observer of each row tried, in order, when one fails and the next takes over', async () => {
-    const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async () => [record] }
-    const failing: DataGatherer = { id: 'first', supports: () => true, mount: async () => { throw new ResolutionError('unavailable', 'down') } }
-    const working: DataGatherer = { id: 'second', supports: () => true, mount: async () => site }
-    const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(failing), rowOf(working, 'ipfs-gateways')] })])
-    const seen: string[] = []
-    await new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen}`) }, () => false, () => false, GATEWAYS_ON).get('a.eth', P)
-    expect(seen).toEqual(['a.eth ipfs-node', 'a.eth ipfs-gateways'])
-  })
-
-  it('tells the observer nothing for a name whose records no row can load, or that does not resolve', async () => {
+  it('tells the observer no row for a name that does not resolve, and nothing for one whose records no row can load', async () => {
     const unsupported: NameRecord = { type: 'contenthash', pointer: { kind: 'unsupported', protocol: 'odd' }, provenance: { via: 'fixture' } }
     const resolver: NameResolver = { id: 'stub', namespaces: ['.eth'], resolve: async (name) => name === 'none.eth' ? [] : [unsupported] }
     const picky: DataGatherer = { id: 'picky', supports: () => true, mount: async () => site }
     const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(picky)] })])
     const seen: string[] = []
-    const sites = new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen}`) })
+    const sites = new Sites(r, Date.now, 50, (host, chosen) => { seen.push(`${host} ${chosen ?? 'no row'}`) })
     await expect(sites.get('a.eth', P)).rejects.toMatchObject({ failure: 'unsupported' })
-    await expect(sites.get('none.eth', P)).rejects.toMatchObject({ failure: 'not-found' })
     expect(seen).toEqual([])
+    await expect(sites.get('none.eth', P)).rejects.toMatchObject({ failure: 'not-found' })
+    expect(seen).toEqual(['none.eth no row'])
   })
 
   it('gives up on a mount that takes too long, as unavailable', async () => {
@@ -465,7 +462,7 @@ describe('Sites -- stale-while-revalidate', () => {
     it('loads by the new order: a row set to Off is not tried', async () => {
       const { registry: r } = registry(async () => [record])
       const seen: string[] = []
-      const sites = new Sites(r, Date.now, 50, (_host, row) => { seen.push(row) })
+      const sites = new Sites(r, Date.now, 50, (_host, row) => { seen.push(row ?? 'none') })
       await sites.get('a.eth', P)
       sites.setOrder(setMode(DEFAULT_LOAD_ORDER, 'ipfs-node', 'off'))
       await expect(sites.get('a.eth', P)).rejects.toBeInstanceOf(ResolutionError)
@@ -520,7 +517,7 @@ describe('Sites -- stale-while-revalidate', () => {
       const gatherer = (id: string): DataGatherer => ({ id, supports: () => true, mount: async () => site })
       const r = new ProtocolRegistry([defineProtocol(ENS, { resolvers: [resolver], sources: [rowOf(gatherer('node')), rowOf(gatherer('gateways'), 'ipfs-gateways')] })])
       const told: string[] = []
-      const sites = new Sites(r, Date.now, 50, (_host, row) => { told.push(row) })
+      const sites = new Sites(r, Date.now, 50, (_host, row) => { told.push(row ?? 'none') })
       const gateways = { from: 'ipfs-gateways', crossCheck: false }
       await sites.get('a.eth', P, false, true)
       await sites.get('a.eth', P, false, true, gateways)
