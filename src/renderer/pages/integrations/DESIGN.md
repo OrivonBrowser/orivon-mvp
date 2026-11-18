@@ -45,6 +45,16 @@ rows (and the rows listed under it from another key), `views/path-strip.ts` draw
 `exclusivePath`. Additive groups have none: every row that is on is available, so nothing is decided. A group with nothing on ends in "no answer"; an AI agent
 that is chosen while the switch for AI agents is off ends in "AI agents are off", because the row is chosen and the request is still not answered.
 
+**The Nodes page chooses a code by its address, and draws that code's providers with the generic list's rows.** The chosen code is the `code` of
+`/type/network-node?code=ETH_PRICE_0_1` (`router.ts`), so a code can be linked and Back returns to the one before; with none, or with one the page does not
+list, it is the first listed. A press on a code moves the address with `navigate(path, true)`, which keeps the page's scroll place and the keyboard on the
+pressed link (a code is a link, so it can be copied); below 900 px the chosen code stands under the list, so the page then brings it into view. Only the
+chosen group's rows are made, through `typeList`'s `GroupLayout`, so every control and redraw rule of the generic list (the grip and Alt+arrows, the sheet
+before the engine, `keepRows`, `remark`) is the same code and `remark` ignores a group it did not draw. What a code is called and what it serves are the
+group's `title` and `serves`, sent by main from the standard module the code belongs to (`moduleWordsOf` in `page-rows.ts`); a code no module of the browser
+holds (an installed one) is named by the code alone and says nothing of what it serves. The head of the chosen code reads "Ether price · ETH_PRICE_0_1" to
+a reader, as the group's heading always did, with the dot hidden from the eye.
+
 **The cards are scoped to `.rows.cards`.** `.rows` is also the class of the Libraries list and of the Models page's rows, which keep their own look, so the
 raised-card rows (`type-frame.css`) apply only to a list that asks for them (`typeList` and the unavailable-accounts list); a rule meant for the type pages never
 restyles another page's list.

@@ -22,10 +22,12 @@ import type { EntryState, GroupKind, IntegrationEntry } from '../../integrations
 import { usesFactsOf } from './uses-facts.js'
 import type { UseVia, UsesSource } from './uses-facts.js'
 
-/** What the page needs of a standard module to head a group: its title, the kind of node it defines, and the codes a node may answer under it. */
+/** What the page needs of a standard module to head a group: its title and words, the kind of node it defines, and the codes a node may answer under it. */
 export interface ModuleFacts {
   readonly code: string
   readonly title: string
+  /** What the code serves, in the module's own words: a group of network nodes says it under its title. */
+  readonly description?: string
   readonly kind: string
   /** The kind of network node the module defines; a module that names none reads as `other`. */
   readonly nodeKind?: NodeKind
@@ -155,6 +157,10 @@ export interface PageGroup {
   readonly backWords: 'Back to built-in' | 'Ask each time'
   /** The kind of node the group's code is, on every group of a network node and on no other: the page draws a heading where it changes. */
   readonly nodeKind?: NodeKind
+  /** What the group's code is called ('Ether price'), on a group of a network node whose module the browser holds: the page names the code by it. */
+  readonly title?: string
+  /** What the group's code serves, in its module's words, on the same groups as `title`. */
+  readonly serves?: string
   /** Set on a group of name resolvers whose names the internet's DNS answers (`.com`, every other name): a move above the engine row needs the person's confirmation (`move`). */
   readonly engineFirst?: true
   /** What the group's heading is followed by, for a scheme whose links never reach an app. Absent for any other group. */
@@ -248,6 +254,14 @@ function nodeKindOf (key: string, modules: readonly ModuleFacts[]): NodeKind {
   return modules.find((module) => module.code === code)?.nodeKind ?? 'other'
 }
 
+/** The title and the words of the module a code belongs to; none for a code no module of the browser defines (an installed code). */
+function moduleWordsOf (key: string, modules: readonly ModuleFacts[]): { readonly title?: string, readonly serves?: string } {
+  const code = moduleCodeOf(key)
+  const module = modules.find((each) => each.code === code)
+  if (module === undefined) return {}
+  return { title: module.title, ...(module.description === undefined || module.description === '' ? {} : { serves: module.description }) }
+}
+
 /**
  * `groups` with the groups of network nodes put under their kinds, in the order of `NODE_KINDS` and, inside a kind, in
  * the order they had. Every other group keeps its place: a group of a network node takes the place of another one.
@@ -313,7 +327,7 @@ function groupOf (entries: readonly IntegrationEntry[], type: IntegrationType, k
     servedBy: servedBy.map(({ id, key: storedKey }) => ({ id, key: storedKey })),
     canGoBack,
     backWords: asks ? 'Ask each time' : 'Back to built-in',
-    ...(type === 'network-node' ? { nodeKind: nodeKindOf(key, modules) } : {}),
+    ...(type === 'network-node' ? { nodeKind: nodeKindOf(key, modules), ...moduleWordsOf(key, modules) } : {}),
     ...(type === 'name-resolution' && isEngineFirstNamespace(key) ? { engineFirst: true as const } : {}),
     ...(type === 'link-scheme' && claimed.has(key) ? { note: CLAIMED_SCHEME_NOTE } : {})
   }
