@@ -32,12 +32,13 @@ const TORRENT: Integration = { type: 'link-scheme', id: 'torrent', name: 'Torren
 const APP_SCRIPT = 'window.__links = []\norivon.app.onOpenUrl(function (url) { window.__links.push(url) })\n'
 const APP_PAGE = '<!doctype html><title>torrent</title><body>torrent<script src="/app.js"></script></body>'
 const SITE_PAGE = `<!doctype html><title>links</title><body>
-<a id="magnet" href="${MAGNET}">magnet</a><a id="mail" href="${MAILTO}">mail</a>
+<a id="magnet" href="${MAGNET}">magnet</a>
 <button id="open" onclick="window.open('${MAGNET}')">open</button>
+<button id="openmail" onclick="window.open('${MAILTO}')">mail</button>
 <button id="twice" onclick="window.open('${MAGNET}'); setTimeout(function () { window.open('${MAGNET_AGAIN}') }, 700)">twice</button>
 </body>`
-// What a page does with no press at all: it sends the tab to the link as soon as it loads.
-const AUTO_PAGE = `<!doctype html><title>auto</title><body>auto<script>location.href = '${MAGNET}'</script></body>`
+// What a page does with no press at all: it sends the tab to the link by itself once it has loaded.
+const AUTO_PAGE = `<!doctype html><title>auto</title><body>auto<script>setTimeout(function () { location.href = '${MAGNET}' }, 500)</script></body>`
 
 let torrent: AppServer
 let site: AppServer
@@ -69,6 +70,14 @@ async function choiceOf (page: Page, scheme: string): Promise<{ current: string,
   return list.groups.find((group) => group.type === 'link-scheme' && group.key === scheme)?.linkChoice
 }
 
+/** What a question that should not have been asked says, answered with Cancel so the run goes on; empty when none is open. */
+const strayOf = (app: ElectronApplication) => async (): Promise<string> => {
+  if (await questionGone(app)) return ''
+  const said = JSON.stringify(await readQuestion(await waitQuestion(app)))
+  await answerQuestion(app, 'Cancel')
+  return said
+}
+
 async function launch (): Promise<{ app: ElectronApplication, chrome: Page, launched: () => string }> {
   const openers = stubOpeners(scratch)
   const { app, chrome } = await launchShell(OPENERS_ON_PATH ? { env: { PATH: `${openers.dir}${delimiter}${process.env['PATH'] ?? ''}` } } : {})
@@ -79,8 +88,12 @@ async function launch (): Promise<{ app: ElectronApplication, chrome: Page, laun
 
 it('[app:scheme-link-system-choice-skips-the-question] a scheme set to Don\'t open through Orivon sends a link the person pressed straight to the system\'s app, and a link no press led to still asks', async () => {
   const { app, chrome, launched } = await launch()
+  const stray = strayOf(app)
   try {
     await runPhase('the system choice', async (check) => {
+      // The site first: Settings then opens in a tab of its own, and so does the page that loads the link by itself.
+      const siteView = await visit(app, chrome, `${site.origin}/`)
+      const siteTab = (await tabIds(chrome))[0]
       const settings = await openIntegrations(app, chrome, '/type/link-scheme')
       check('every scheme starts by asking each time, but bitcoin: which the payment sheet opens', (await Promise.all(['magnet', 'nostr', 'mailto', 'bitcoin'].map(async (scheme) => (await choiceOf(settings, scheme))?.current))).join('|') === 'ask|ask|ask|orivon')
       check('the choice is set', (await send(settings, { type: 'setLinkChoice', scheme: 'magnet', choice: 'system' })).ok && (await choiceOf(settings, 'magnet'))?.current === 'system')
@@ -96,27 +109,40 @@ it('[app:scheme-link-system-choice-skips-the-question] a scheme set to Don\'t op
       await delay(ABSENCE_SETTLE_MS)
       check('and Cancel hands it to nobody', (await openedBySystem(app)).length === 0 && launched() === '' && await questionGone(app))
 
-      const siteView = await visit(app, chrome, `${site.origin}/`)
-      const siteTab = (await tabIds(chrome))[0]
+      await backToSite(chrome, siteView, siteTab)
+      /** A real click on `selector` of the site, with what the page looked like when it could not be made. */
+      const press = async (selector: string): Promise<void> => {
+        try {
+          await siteView.click(selector, { timeout: 8000 })
+        } catch (error) {
+          const seen = await siteView.evaluate((css) => { const box = document.querySelector(css)?.getBoundingClientRect(); return { state: document.visibilityState, box: box === undefined ? null : [box.x, box.y, box.width, box.height], inner: [innerWidth, innerHeight] } }, selector).catch(() => 'unreadable')
+          check(`the page was pressed at ${selector}`, false, `${String(error).split('\n')[0] ?? ''} ${JSON.stringify(seen)} ${await stray()}`)
+        }
+      }
 
       // A window.open from a real press: the system's app is given exactly that link, and nothing asks.
-      await siteView.click('#open')
-      check('a window.open after a press goes to the system with no question', await waitFor(async () => (await openedBySystem(app)).length === 1) && (await openedBySystem(app))[0] === MAGNET && await questionGone(app), JSON.stringify(await openedBySystem(app)))
+      await press('#open')
+      const handed = await waitFor(async () => (await openedBySystem(app)).length === 1 || !(await questionGone(app)))
+      const strayed = await stray()
+      check('a window.open after a press goes to the system with no question', handed && (await openedBySystem(app))[0] === MAGNET && strayed === '', `${JSON.stringify(await openedBySystem(app))} ${strayed}`)
 
       // A real click on the link itself: observed where a program on PATH can stand in for the system.
       if (OPENERS_ON_PATH) {
         await backToSite(chrome, siteView, siteTab)
-        await siteView.click('#magnet')
+        await press('#magnet')
         check('a clicked link goes to the system with no question', await waitFor(() => launched().includes(MAGNET)) && await questionGone(app), launched())
-        await backToSite(chrome, siteView, siteTab)
-        await siteView.click('#mail')
-        check('a clicked mailto: link goes to the system with no question', await waitFor(() => launched().includes(MAILTO)) && await questionGone(app), launched())
       }
+
+      // mailto: has the same choices, and a window.open of it is seen on every system.
+      const afterMagnets = (await openedBySystem(app)).length
+      await backToSite(chrome, siteView, siteTab)
+      await press('#openmail')
+      check('a mailto: link a page opens after a press goes to the system with no question', await waitFor(async () => (await openedBySystem(app)).length === afterMagnets + 1) && (await openedBySystem(app)).at(-1) === MAILTO && await questionGone(app), JSON.stringify(await openedBySystem(app)))
 
       // One press is one link: the second open of the same press goes nowhere and asks nothing.
       const before = (await openedBySystem(app)).length
       await backToSite(chrome, siteView, siteTab)
-      await siteView.click('#twice')
+      await press('#twice')
       check('the first open of a press goes to the system', await waitFor(async () => (await openedBySystem(app)).length === before + 1) && (await openedBySystem(app)).at(-1) === MAGNET, JSON.stringify(await openedBySystem(app)))
       await delay(ABSENCE_SETTLE_MS + 700)
       check('the second open of the same press reaches nothing and asks nothing', (await openedBySystem(app)).length === before + 1 && await questionGone(app), JSON.stringify(await openedBySystem(app)))
@@ -134,6 +160,9 @@ it('[app:scheme-link-choices-ask-orivon-or-system] Ask each time asks, Open thro
     await runPhase('the three choices', async (check) => {
       await grantApp(app, torrent.origin, { ...appManifest('choices-torrent', { fs: { quotaBytes: 1024 }, protocols: ['magnet'] }), name: 'Torrent' }, [{ capability: 'fs', patterns: [] }])
       await installRow(app, installedRow(TORRENT, 'magnet', torrent.origin))
+      // The site first: Settings then opens in a tab of its own, and stays there for the requests.
+      const siteView = await visit(app, chrome, `${site.origin}/`)
+      const siteTab = (await tabIds(chrome))[0]
       const settings = await openIntegrations(app, chrome, '/type/link-scheme')
 
       const group = await choiceOf(settings, 'magnet')
@@ -143,15 +172,14 @@ it('[app:scheme-link-choices-ask-orivon-or-system] Ask each time asks, Open thro
       check('a request that is not one of the three choices is refused', (await send(settings, { type: 'setLinkChoice', scheme: 'magnet', choice: 'always' })).reason === 'invalid-request')
       check('a scheme the gate never hands on has no choice to set', (await send(settings, { type: 'setLinkChoice', scheme: 'javascript', choice: 'system' })).reason === 'unknown-entry')
 
-      const siteView = await visit(app, chrome, `${site.origin}/`)
-      const siteTab = (await tabIds(chrome))[0]
+      await backToSite(chrome, siteView, siteTab)
 
       // Ask each time: the question names the site's integration beside the system's app.
       await siteView.click('#open')
       const asking = await waitQuestion(app)
       await asking.waitForSelector('.q:not(.arming)')
       const said = await readQuestion(asking)
-      check('Ask each time asks, offering the integration beside the system\'s app', [...said.buttons, ...said.options].some((label) => /Torrent/.test(label)), JSON.stringify(said))
+      check('Ask each time asks, offering the integration beside the system\'s app', said.buttons.some((label) => label.startsWith('Open in ')) && said.buttons.includes('Open with your system\'s app') && /calls itself "Torrent"/.test(said.detail), JSON.stringify(said))
       await answerQuestion(app, 'Cancel')
       await delay(ABSENCE_SETTLE_MS)
       check('and Cancel hands it to nobody', (await openedBySystem(app)).length === 0 && launched() === '')
