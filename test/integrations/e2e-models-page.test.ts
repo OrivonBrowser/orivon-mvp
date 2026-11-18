@@ -333,7 +333,9 @@ it('[app:models-page-chooses-a-model-and-an-effort-for-an-api-key] a connected k
   await modelSelectOf(page, ANTHROPIC).selectOption({ label: 'Default (Claude Fixture)' })
   expect(await waitFor(async () => (await choiceOf(id)).model === null), 'Default returns the choice to none').toBe(true)
   expect(await effortSelectOf(page, ANTHROPIC).count()).toBe(0)
-  expect(profileFile(profileOf(run.app), 'model-connections.json')).not.toMatch(/"model":\s*"claude-/)
+  const kept = (JSON.parse(profileFile(profileOf(run.app), 'model-connections.json')) as { connections: Array<{ id: string, model?: string, effort?: string }> }).connections.find((each) => each.id === id)
+  expect(kept?.model, 'nothing of the choice is kept').toBeUndefined()
+  expect(kept?.effort).toBeUndefined()
 }, QA_TEST_TIMEOUT_MS)
 
 it('[app:models-page-shows-what-main-refused-beside-the-choice] a choice main refuses is not kept, the select goes back to what main holds, and the words main fixed are said beside the controls until the next choice', async () => {
