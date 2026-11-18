@@ -2,6 +2,8 @@
 // offers), and which rows a new list changes, so a connection whose health changed redraws its row and no other. A view model is made of
 // known fields alone: whatever else a reply carried never reaches a row.
 import type { ModelRowView, ModelsList } from '../../../main/standards/models-view.js'
+import { choiceOf } from './models-choice.js'
+import type { ChoiceModel } from './models-choice.js'
 import { BILLING_WORDS, ROW_BUTTONS, healthWords, kindWords, modelsWords, removeWords, usageWords } from './model-words.js'
 import type { Tone } from './model-words.js'
 
@@ -23,6 +25,8 @@ export interface RowModel {
   readonly canDown: boolean
   /** The buttons beside the health, in the order they are drawn; Remove is always last. */
   readonly actions: ReadonlyArray<{ readonly action: RowAction, readonly label: string }>
+  /** The model and the effort the person may choose on this row, or none when it is not connected or lists no model. */
+  readonly choice: ChoiceModel | null
   /** The sentence of the question that asks before Remove: what it drops. */
   readonly removeWords: string
   readonly removeLabel: string
@@ -58,6 +62,7 @@ export function rowModel (row: ModelRowView, index: number, total: number, now: 
     canUp: index > 0,
     canDown: index < total - 1,
     actions: actionsOf(row, now),
+    choice: choiceOf(row),
     removeWords: removeWords(row),
     removeLabel: row.kind === 'claude-code' ? ROW_BUTTONS.disconnect : ROW_BUTTONS.remove
   }
