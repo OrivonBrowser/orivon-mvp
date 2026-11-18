@@ -14,6 +14,7 @@ allowed from a normal window.
 |---|---|
 | `agent-page.ts` | Pure: which agent a window offers (`chosenAgent`), the state of the entry (`agentStateOf`: ready, off, unavailable, none) and the address of the panel page |
 | `agent-notices.ts` | Pure: the sentence and the link of each notice the entry shows |
+| `agent-modes.ts` | Starts the store of each agent's mode over the registry, forgets the entry of an agent that is removed, and reads each agent's mode for the report. No Electron import |
 | `agent-work.ts` | Pure over its dependencies: ends everything an agent is doing, for Stop and for the switch turned off, and remembers how it last ended; at a quit it answers the agents' calls `closed` and nothing more |
 | `agent-entry.ts` | The entry's id and title, which the chrome's state and the panel both name |
 | `agent-panel.ts` | One panel per window: starts the host, creates the panel view, hands it to the side panel as a guest, ends it |

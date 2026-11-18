@@ -5,7 +5,7 @@
 import type { X11Reading } from '../graphics/x11-vulkan.js'
 import type { AgentModelCall } from './agent-model-calls.js'
 import { agentSummary } from './agent-summary.js'
-import type { AgentAsksReading } from './agent-summary.js'
+import type { AgentAsksReading, AgentModeReading } from './agent-summary.js'
 import { SETTINGS } from '../settings/schema.js'
 import type { SettingKey } from '../settings/schema.js'
 import { modelReadingStated } from './model-reading.js'
@@ -240,6 +240,8 @@ export interface AgentReading {
   readonly builtIn?: BuiltInAgentReading
   /** How the questions the browser asked the person about an agent's plans and calls ended: counts by section, never a call, an argument or a word the agent wrote. */
   readonly asks?: AgentAsksReading
+  /** The mode each AI agent installed is in (Manual, Edit automatically, Plan or Auto), by the id its declaration gives it. */
+  readonly modes?: readonly AgentModeReading[]
 }
 
 export interface DiagnosticsFacts {
