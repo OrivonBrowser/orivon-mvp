@@ -64,3 +64,17 @@ so a mark that arrives after the draw does not redraw the row.
 **The link-scheme path says "it asks you where to open it" only for the row named Ask each time.** A scheme can have two built-in rows (the browser's own sheet for
 `bitcoin:` links and the row that asks), and only the second leaves the choice to the person, so the path reads the row's name, a copy of main's `ASK_EACH_TIME`
 that a unit test holds equal.
+
+**An integration's page draws its own title, and the link to its type stands in the line of the link back.** Like the Info page it has a hero, so `hasOwnTitle` leaves the section's heading out
+above it. "All integrations of this kind" is a view's own link, which the section puts at the right end of the line that holds the link back (`PageView.crumb`), so the two stand on one line
+and the page needs no knowledge of how the section lays out its top. It leads to Loading for the data-gathering rows and is left out for a type the page hides.
+
+**The package an integration is part of is read with the packages the index draws.** `entry` does not say it, and the `packages` read already names each member by registry id, so the page asks
+the shared feed (`ctx.packages`) when it asks for the detail, and draws again only when what the feed holds changed. The package's picture is asked for once, when the hero is drawn without it, and
+put where the field stands when it arrives. An integration that no package lists has no chip and takes its colour from its own id.
+
+**The cards stand in two columns that `EntrySection.column` names, and the wide one is a grid of two only when the page is wide.** The page's own width decides it (a container query), not the window's, because
+the Settings sidebar and the page's padding take a third of a narrow window. Node runner and Set up stand under Health, Updates and Private windows under Used by, and the choice made for the integration and its daily limits span the wide column's full width, under the cards they belong to.
+
+**The Web3 mark stands on a plate in the hero.** The mark is drawn for the page's surface and the hero is dark in both themes, and a sheet may place a mark but never restyle it
+(`web3-marks-css.test.ts`), so the plate is a plain element in the page's own colour, not a rule on the mark.

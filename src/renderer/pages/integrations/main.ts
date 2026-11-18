@@ -176,7 +176,7 @@ export function mountIntegrations (root: HTMLElement, host: Host): () => void {
     host.attention(needsAttention(state.snapshot))
     const typeInfo = current.view === 'type' ? infoFor(current.type) : undefined
     frame.show(typeInfo === undefined ? null : typeHeadOf(INDEX, typeInfo, state.snapshot))
-    replaceChildren(crumb, current.view === 'index' ? null : backLink(current), ...(typeInfo === undefined ? [] : crumbTail(typeInfo)))
+    replaceChildren(crumb, current.view === 'index' ? null : backLink(current), ...(typeInfo === undefined ? [] : crumbTail(typeInfo)), current.view === 'type' ? null : PAGE_VIEWS[current.view].crumb?.(current, ctx))
     crumb.hidden = current.view === 'index'
     banner.hidden = !state.isPrivate
     blocked.hidden = state.snapshot.blocked === undefined || current.view === 'health'

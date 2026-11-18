@@ -1,55 +1,21 @@
-// An integration's own page: who it is and who offered it, then the sections features add through the registry. The rows
-// are the ones the integration has, one for each code, namespace or scheme it answers; everything else is the detail main
-// sends for it. The detail is asked for again whenever the registry changes, and the last one stays drawn meanwhile.
+// An integration's own page: a hero (who it is, who offered it, the package it is part of), then the cards features add through the registry, in two
+// columns: the wide one (what it is, may do and uses) and the narrow one beside it (how it is doing, who uses it, what can be done to it). The rows are
+// the ones the integration has, one for each code, namespace or scheme it answers; everything else is the detail main sends for it. The detail is asked
+// for again whenever the registry changes, and the last one stays drawn meanwhile.
 import { h, replaceChildren } from '../../shared/dom.js'
-import { markChips } from '../../shared/integration-mark-view.js'
-import { serviceIcon } from '../../shared/service-icon.js'
-import { scoreWords } from '../entry-words.js'
-import { healthWords } from '../model.js'
+import { typeFacts } from '../index-model.js'
+import { kindPlace, packageOf } from '../entry-page-model.js'
 import { pathFor } from '../router.js'
-import type { EntryDetail, EntrySection, IntegrationRow, PageContext, PageView, Reply, Snapshot } from '../types.js'
+import type { EntryDetail, EntrySection, IndexItem, IntegrationRow, PageContext, PageView, Reply, Snapshot } from '../types.js'
+import { entryHero, kindLink } from './entry-hero.js'
 
 type Answer = Reply | { readonly ok: true, readonly entry: EntryDetail }
 
 /** The marks the integration's rows wear, as one string: the page shows only these of what the Web3 Score providers say. */
 const marksOf = (rows: readonly IntegrationRow[]): string => JSON.stringify(rows.map((row) => row.mark))
 
-function chips (detail: EntryDetail): HTMLElement {
-  return h('div', { className: 'entry-chips' },
-    ...detail.chips.map((chip) => h('span', { className: 'badge', textContent: chip })),
-    detail.score === undefined ? null : h('span', { className: 'badge', textContent: scoreWords(detail.score) }),
-    detail.verification?.verified === true ? h('span', { className: 'badge ok verified-chip', textContent: 'Verified implementation' }) : null)
-}
-
-function origin (first: IntegrationRow, detail: EntryDetail | null): HTMLElement {
-  if (first.builtIn) return h('p', { className: 'muted entry-origin', textContent: 'Built in' })
-  const host = detail?.site ?? first.site ?? 'a site'
-  const address = detail?.origin
-  return h('p', { className: 'muted entry-origin' }, 'From ',
-    address === undefined ? host : h('a', { className: 'origin-link', href: address, textContent: host }))
-}
-
-function header (first: IntegrationRow, detail: EntryDetail | null, ctx: PageContext): HTMLElement {
-  const back = pathFor({ view: 'type', type: first.type })
-  return h('header', { className: 'entry-head' },
-    h('a', {
-      className: 'link-btn back',
-      href: back,
-      textContent: 'All integrations of this kind',
-      onclick: (event: MouseEvent) => { event.preventDefault(); ctx.navigate(back) }
-    }),
-    h('div', { className: 'entry-title' },
-      serviceIcon(first.icon, first.name, 'row-tile', 'div', first.iconUrl),
-      h('div', { className: 'entry-name' },
-        // What the Web3 Score providers say of the integration, beside its name; the offering site's own score is a chip below.
-        h('div', { className: 'entry-name-line' }, h('h2', { className: 'type-title', textContent: first.name }), ...markChips(first.mark)),
-        origin(first, detail),
-        detail === null ? h('p', { className: 'muted', textContent: healthWords(first.health) }) : chips(detail))),
-    detail?.turnedOffByOrivon === undefined ? null
-      : h('div', { className: 'banner entry-turned-off', role: 'status', textContent: `Turned off by Orivon: ${detail.turnedOffByOrivon}` }))
-}
-
-export function entryView (sections: readonly EntrySection[]): PageView {
+export function entryView (sections: readonly EntrySection[], items: ReadonlyArray<IndexItem | 'separator'>): PageView {
+  const types = typeFacts(items)
   let latest = 0
   /** The detail last drawn, and the snapshot it was asked against: the same snapshot needs no new ask. */
   let held: { readonly id: string, readonly snapshot: Snapshot, readonly entry: EntryDetail | null } | null = null
@@ -60,6 +26,8 @@ export function entryView (sections: readonly EntrySection[]): PageView {
   function load (id: string, ctx: PageContext): void {
     const turn = ++latest
     const asked = ctx.snapshot
+    // The package that holds the integration is read with the packages the index draws; a change of what they hold draws the page again.
+    void ctx.packages.refresh().then((changed) => { if (changed && turn === latest) ctx.repaint() })
     void ctx.request<Answer | undefined>('entry', { id }).then((answer) => {
       if (turn !== latest) return
       const entry = answer !== undefined && answer.ok && 'entry' in answer ? answer.entry : null
@@ -67,6 +35,18 @@ export function entryView (sections: readonly EntrySection[]): PageView {
       held = { id, snapshot: asked, entry }
       if (!same) ctx.repaint()
     })
+  }
+
+  /** The cards of one column, in the registry's order, leaving out each that has nothing to say. */
+  const column = (which: EntrySection['column'], rows: readonly IntegrationRow[], ctx: PageContext, detail: EntryDetail): HTMLElement[] =>
+    sections.filter((section) => section.column === which).flatMap((section) => section.render(rows, ctx, detail) ?? [])
+
+  function body (rows: readonly IntegrationRow[], ctx: PageContext, detail: EntryDetail): HTMLElement {
+    const main = column('main', rows, ctx, detail)
+    const side = column('side', rows, ctx, detail)
+    return h('div', { className: 'pwe-cols' },
+      main.length === 0 ? null : h('div', { className: 'pwe-main' }, h('div', { className: 'pwe-grid' }, ...main)),
+      side.length === 0 ? null : h('aside', { className: 'pwe-side' }, ...side))
   }
 
   return {
@@ -84,8 +64,12 @@ export function entryView (sections: readonly EntrySection[]): PageView {
       if (current === null || current.snapshot !== ctx.snapshot) load(place.id, ctx)
       const detail = current?.entry ?? null
       drawn = { id: place.id, ctx, marks: marksOf(rows) }
-      replaceChildren(root, header(first, detail, ctx),
-        ...(detail === null ? [] : sections.map((section) => section.render(rows, ctx, detail))))
+      const card = packageOf(ctx.packages.cards, place.id)
+      replaceChildren(root, h('div', { className: 'pwe-page' },
+        entryHero(first, detail, card, ctx),
+        detail?.turnedOffByOrivon === undefined ? null
+          : h('div', { className: 'banner entry-turned-off', role: 'status', textContent: `Turned off by Orivon: ${detail.turnedOffByOrivon}` }),
+        detail === null ? null : body(rows, ctx, detail)))
     },
     // A verdict for another integration changes nothing here. One for this integration is drawn again, which also asks for its detail again.
     // Nothing else in the registry changed either, but main's detail can have (a site's score, a grant), so it is asked for and drawn only if it did.
@@ -94,6 +78,11 @@ export function entryView (sections: readonly EntrySection[]): PageView {
       if (page === null || marksOf(snapshot.rows.filter((row) => row.id === page.id)) !== page.marks) return false
       load(page.id, page.ctx)
       return true
+    },
+    crumb: (place, ctx) => {
+      const type = place.view === 'entry' ? ctx.snapshot.rows.find((row) => row.id === place.id)?.type : undefined
+      const kind = type === undefined ? undefined : kindPlace(type, types)
+      return kindLink(kind === undefined ? undefined : pathFor(kind), type === undefined ? undefined : types.get(type)?.icon(), ctx)
     },
     leave: () => { held = null; drawn = null; latest += 1 }
   }

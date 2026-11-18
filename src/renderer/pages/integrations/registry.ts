@@ -130,7 +130,7 @@ type OtherView = Exclude<Place['view'], 'type'>
 /** The views that are not a type's list. */
 export const PAGE_VIEWS: Readonly<Record<OtherView, PageView>> = {
   index: indexView(INDEX),
-  entry: entryView(sortedSections),
+  entry: entryView(sortedSections, INDEX),
   packages: packagesView(INDEX),
   package: packageInfoView(INDEX),
   health: healthView,

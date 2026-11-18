@@ -7,6 +7,7 @@ import { frame, line } from './frame.js'
 export const setupSection: EntrySection = {
   id: 'setup',
   title: 'Set up',
+  column: 'side',
   order: 36,
   render: (rows, ctx) => {
     const first = rows[0]

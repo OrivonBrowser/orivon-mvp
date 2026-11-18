@@ -22,6 +22,7 @@ function ask (id: string, ctx: PageContext): void {
 export const runnerSection: EntrySection = {
   id: 'runner',
   title: 'Node runner',
+  column: 'side',
   order: 35,
   render: (rows, ctx) => {
     const first = rows[0]
