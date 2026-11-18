@@ -5,6 +5,7 @@ import { dirname } from 'node:path'
 import { writeFileAtomic } from '../../../broker/adapters/atomic-write.js'
 import { MAX_CONNECTIONS, connectionOf, modelsOf, newConnectionId } from './connection.js'
 import type { ModelConnection, NewConnection } from './connection.js'
+import type { StoredChoice } from './model-choice.js'
 import type { ModelEntry } from './model-types.js'
 
 const FILE_VERSION = 1
@@ -18,6 +19,8 @@ export interface ConnectionStore {
   add (input: NewConnection): { readonly ok: true, readonly connection: ModelConnection } | { readonly ok: false, readonly reason: ConnectionRefusal }
   /** Keeps the models the service listed now, and when. Returns the connection as it is now, or undefined when there is none or the list is not one. */
   setModels (id: string, models: readonly ModelEntry[]): ModelConnection | undefined
+  /** Keeps what the person chose for the connection, replacing the choice held (a field left out is the default again). Returns the connection as it is now, or undefined when there is none. */
+  setChoice (id: string, choice: StoredChoice): ModelConnection | undefined
   /** Forgets a connection. False when there was none. */
   remove (id: string): boolean
   /** Told after every change. Returns the removal. */
@@ -83,6 +86,21 @@ export function createConnectionStore (options: ConnectionStoreOptions): Connect
       const kept = modelsOf(models)
       if (held === undefined || kept === undefined) return undefined
       const next: ModelConnection = { ...held, models: kept, refreshedAt: options.now() }
+      connections = before.map((connection) => connection === held ? next : connection)
+      try {
+        save()
+      } catch (error) {
+        connections = before
+        throw error
+      }
+      return next
+    },
+    setChoice (id, choice) {
+      const before = connections
+      const held = before.find((connection) => connection.id === id)
+      if (held === undefined) return undefined
+      const { model: _model, effort: _effort, ...rest } = held
+      const next: ModelConnection = { ...rest, ...(choice.model === undefined ? {} : { model: choice.model }), ...(choice.effort === undefined ? {} : { effort: choice.effort }) }
       connections = before.map((connection) => connection === held ? next : connection)
       try {
         save()

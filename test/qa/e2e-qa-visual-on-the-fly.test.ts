@@ -75,7 +75,7 @@ for (const scheme of SCHEMES) {
         const fit = await panelFits(panel)
         check('the card sits inside its view, uncut and unscrolled', fit.fits, fit.detail)
         await state(check, app, `missing-provider-sheet-site-own-${scheme}`, {
-          expected: 'A question panel floats under the address pill. Its heading reads "https://bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." and under it three radio rows: "Use the site\'s own Atlas price feed" first, with the dim line "runs only inside bisq.eth · Score L3" under it and a small shield at the right in the colour of its level, then "Look for one in Explore" with its dim line and "Not now". The first row is the one filled and outlined with the faint accent wash; Not now is not selected. Cancel and Continue sit at the bottom. Nothing is cut or scrolled.',
+          expected: 'A question panel floats under the address pill. Its heading reads "bisq.eth needs Bitcoin network (BTC_NET_0_1). Your browser has none yet." and under it three radio rows: "Use the site\'s own Atlas price feed" first, with the dim line "runs only inside bisq.eth · Score L3" under it and a small shield at the right in the colour of its level, then "Look for one in Explore" with its dim line and "Not now". The first row is the one filled and outlined with the faint accent wash; Not now is not selected. Cancel and Continue sit at the bottom. Nothing is cut or scrolled.',
           action: 'Asked the panel the question the missing-provider sheet draws when the site brings an integration of its own for the code, through the test hook.',
           pointer: 'keep',
           ignore: [FIXTURE_ADDRESS]

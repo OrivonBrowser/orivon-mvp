@@ -80,7 +80,8 @@ describe('what the route is sent', () => {
       })(),
       forget: () => undefined,
       providers: () => [],
-      catalogue: async () => new Map()
+      catalogue: async () => new Map(),
+      effortLevels: async () => new Map()
     }
     const r = await rig(runner)
     await respond(r)
@@ -323,7 +324,8 @@ describe('the output limit of a request, which the route does not take', () => {
       })(),
       forget: () => undefined,
       providers: () => [],
-      catalogue: async () => new Map()
+      catalogue: async () => new Map(),
+      effortLevels: async () => new Map()
     }
     return { runner, seen }
   }
@@ -370,7 +372,8 @@ describe('the output limit of a request, which the route does not take', () => {
       })(),
       forget: () => undefined,
       providers: () => [],
-      catalogue: async () => new Map()
+      catalogue: async () => new Map(),
+      effortLevels: async () => new Map()
     }
     const r = await rig(runner)
     const answer = await respond(r, ask('What time is it?', { maxOutputTokens: 10 }))

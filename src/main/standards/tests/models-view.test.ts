@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import { CLAUDE_ROW_ID } from '../claude-code/claude-code-service.js'
 import type { ClaudeCodeView } from '../claude-code/claude-code-service.js'
+import { listFrom, fallbackList } from '../claude-code/model-list.js'
 import { CLAUDE_CODE_ID } from '../claude-code/limits.js'
 import type { CallUsage } from '../model-providers/call-ledger.js'
 import { MAX_CONNECTIONS, rowIdOf } from '../model-providers/connection.js'
 import { CONNECTION_KINDS } from '../model-providers/connection-kinds.js'
 import { FAILURE_WORDS } from '../model-providers/failure-kinds.js'
 import type { ConnectionView } from '../model-providers/model-service.js'
+import { choiceView } from '../model-providers/model-choice.js'
+import type { ChoiceView } from '../model-providers/model-choice.js'
 import { KIND_CHOICES, modelsList, startOfDay } from '../models-view.js'
 import type { ModelsInput } from '../models-view.js'
 
@@ -21,7 +24,7 @@ const connection = (id: string, over: Partial<ConnectionView> = {}): ConnectionV
 
 const claudeView = (over: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({
   connected: true, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0,
-  lastCheck: { ok: true, code: 'ok', words: '', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }, ...over
+  lastCheck: { ok: true, code: 'ok', words: '', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }, modelList: fallbackList('not-asked'), choice: {}, ...over
 })
 
 const input = (over: Partial<ModelsInput> = {}): ModelsInput => ({
@@ -109,10 +112,19 @@ describe('the person\'s own Claude Code', () => {
     const connected = modelsList(input({ group, connections: [connection(A)], claude: claudeView() }))
     expect(connected.claudeConnected).toBe(true)
     expect(connected.rows.map((row) => row.id)).toEqual([A, CLAUDE_CODE_ID])
-    expect(connected.rows[1]).toMatchObject({ kind: 'claude-code', billing: 'subscription', local: true, position: 2, program: { version: '2.1.296', plan: 'max' } })
+    expect(connected.rows[1]).toMatchObject({ kind: 'claude-code', billing: 'subscription', local: true, position: 2, program: { version: '2.1.296', plan: 'max', modelsFrom: 'not-asked', modelsFallback: '' } })
     const apart = modelsList(input({ group: [{ id: rowIdOf(A), state: 'on' }], connections: [connection(A)], claude: claudeView({ connected: false }) }))
     expect(apart.claudeConnected).toBe(false)
     expect(apart.rows.map((row) => row.id)).toEqual([A])
+  })
+
+  it('lists the models the program listed, with what it says of each and the efforts each takes, or its fallback list before it was asked', () => {
+    const listed = listFrom({ ok: true, models: [{ id: 'default', name: 'Default (recommended)', description: 'Best for everyday', resolvedModel: 'claude-opus-5-5', effortLevels: ['low', 'high'] }, { id: 'claude-opus-4-8', name: 'Opus 4.8', description: '', resolvedModel: '', effortLevels: [] }] }, undefined)
+    const detected = modelsList(input({ group, connections: [connection(A)], claude: claudeView({ modelList: listed }) }))
+    expect(detected.rows[1]?.models).toEqual([{ id: 'default', name: 'Default (recommended)', description: 'Best for everyday', effortLevels: ['low', 'high'] }, { id: 'claude-opus-4-8', name: 'Opus 4.8', description: '', effortLevels: [] }])
+    expect(JSON.stringify(detected.rows[1]), 'the model the id stands for today is the program\'s to say').not.toMatch(/claude-opus-5-5/)
+    expect(detected.rows[1]?.program).toEqual({ version: '2.1.296', plan: 'max', modelsFrom: 'detected', modelsFallback: '' })
+    expect(modelsList(input({ group, connections: [connection(A)], claude: claudeView() })).rows[1]?.models.map((model) => model.id)).toEqual(['sonnet', 'opus', 'haiku'])
   })
 
   it('takes the place it has in the registry and counts its own calls', () => {
@@ -126,13 +138,43 @@ describe('the person\'s own Claude Code', () => {
   })
 })
 
+describe('what the person chose', () => {
+  const offers = (id: string, ...levels: Array<'low' | 'high'>): ChoiceView => choiceView([{ id: 'big', name: 'Big', description: '', effortLevels: levels }, { id: 'small', name: 'Small', description: '', effortLevels: [] }], 'big', id === '' ? {} : { model: id, ...(levels.length === 0 ? {} : { effort: levels[0] as 'low' }) })
+
+  it('is stated for a connection beside the models it chose from, with the models the service listed and the efforts the library says they take', () => {
+    const [first, second] = modelsList(input({ choices: new Map([[A, offers('big', 'low', 'high')]]) })).rows
+    expect(first?.models).toEqual([{ id: 'big', name: 'Big', description: '', effortLevels: ['low', 'high'] }, { id: 'small', name: 'Small', description: '', effortLevels: [] }])
+    expect(first?.choice).toEqual({ defaultModel: 'big', model: 'big', effort: 'low', modelListed: true, effortListed: true })
+    expect(second?.choice, 'a connection the library was not asked about offers its models with no effort and nothing chosen').toEqual({ defaultModel: 'small', model: null, effort: null, modelListed: true, effortListed: true })
+    expect(second?.models).toEqual([{ id: 'small', name: 'Small', description: '', effortLevels: [] }])
+  })
+
+  it('says when the model chosen is no longer listed, or the effort is not one the model that runs takes', () => {
+    const gone = choiceView([{ id: 'big', name: 'Big', description: '', effortLevels: ['low'] }], 'big', { model: 'withdrawn', effort: 'low' })
+    const none = choiceView([{ id: 'plain', name: 'Plain', description: '', effortLevels: [] }], 'plain', { effort: 'high' })
+    const rows = modelsList(input({ choices: new Map([[A, gone], [B, none]]) })).rows
+    expect(rows[0]?.choice).toMatchObject({ model: 'withdrawn', modelListed: false, effortListed: true })
+    expect(rows[1]?.choice).toMatchObject({ model: null, effort: 'high', modelListed: true, effortListed: false })
+  })
+
+  it('is stated for the person\'s Claude Code from its own list: the default the program names, the model chosen, and whether the program still lists it', () => {
+    const listed = listFrom({ ok: true, models: [{ id: 'default', name: 'Default', description: 'Best', resolvedModel: 'x', effortLevels: ['low', 'high'] }, { id: 'opus', name: 'Opus', description: '', resolvedModel: 'y', effortLevels: ['low'] }] }, undefined)
+    const group = [{ id: rowIdOf(A), state: 'on' as const }, { id: CLAUDE_ROW_ID, state: 'on' as const }]
+    const row = (choice: ClaudeCodeView['choice']) => modelsList(input({ group, connections: [connection(A)], claude: claudeView({ modelList: listed, choice }) })).rows[1]
+    expect(row({})?.choice).toEqual({ defaultModel: 'default', model: null, effort: null, modelListed: true, effortListed: true })
+    expect(row({ model: 'opus', effort: 'low' })?.choice).toEqual({ defaultModel: 'default', model: 'opus', effort: 'low', modelListed: true, effortListed: true })
+    expect(row({ model: 'opus', effort: 'high' })?.choice).toMatchObject({ effortListed: false })
+    expect(row({ model: 'gone' })?.choice).toMatchObject({ model: 'gone', modelListed: false })
+  })
+})
+
 describe('what the page may be told', () => {
   it('holds no key, token, address, prompt or answer, whatever else the services know of a connection', () => {
     const wide = { ...connection(A), baseUrl: 'http://192.168.1.20:11434', key: 'sk-secret-0123456789', access: 'access-token', prompt: 'my private prompt' } as ConnectionView
     const claude = { ...claudeView(), path: '/home/person/.local/bin/claude', email: 'person@example.test', token: 'claude-token' } as ClaudeCodeView
     const list = modelsList(input({ connections: [wide], claude, group: [{ id: rowIdOf(A), state: 'on' }, { id: CLAUDE_ROW_ID, state: 'on' }] }))
     expect(JSON.stringify(list)).not.toMatch(/192\.168|sk-secret|access-token|private prompt|\/home\/person|example\.test|claude-token/)
-    expect(Object.keys(list.rows[0] ?? {}).sort()).toEqual(['billing', 'calls', 'icon', 'id', 'inputTokens', 'kind', 'kindLabel', 'local', 'models', 'name', 'on', 'outputTokens', 'position', 'reason', 'state', 'words'])
+    expect(Object.keys(list.rows[0] ?? {}).sort()).toEqual(['billing', 'calls', 'choice', 'icon', 'id', 'inputTokens', 'kind', 'kindLabel', 'local', 'models', 'name', 'on', 'outputTokens', 'position', 'reason', 'state', 'words'])
   })
 
   it('offers each way of connecting what the service can make: keys for hosted services, an address for servers, and nothing for the plan', () => {

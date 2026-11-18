@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ResolutionError } from '../resolution/records.js'
 import type { NameRecord } from '../resolution/records.js'
 import type { NameResolver, Namespace } from '../resolution/providers.js'
+import { PLAIN_ORIGIN } from '../address.js'
 import { defineProtocol } from '../protocol.js'
 import { ProtocolRegistry } from '../registry.js'
 
@@ -160,5 +161,29 @@ describe('ProtocolRegistry, for an address scheme', () => {
     expect(registryOf([plain, upper]).canonicalName('foo', 'Abc')).toBe('ABC')
     expect(registryOf([plain]).canonicalName('foo', 'Abc')).toBe('abc')
     expect(() => registryOf([plain]).canonicalName('bar', 'abc')).toThrow(ResolutionError)
+  })
+})
+
+describe('ProtocolRegistry.shownSchemeOfRow', () => {
+  const gatherer = { id: 'g', supports: () => true, mount: async () => { throw new Error('not used') } }
+  const registry = new ProtocolRegistry([
+    defineProtocol({ id: 'ipfs', schemes: ['ipfs'], topLevelDomains: [] }, { sources: [{ row: 'ipfs-node', gatherer }] }),
+    defineProtocol({ id: 'web', schemes: [], topLevelDomains: ['eth'] }, { sources: [{ row: 'https', gatherer }, { row: 'http', gatherer }] }),
+    defineProtocol({ id: 'rows', schemes: ['bzz'], topLevelDomains: [] }, { sources: [{ row: 'swarm-node', gatherer, scheme: 'bzzx' }] })
+  ])
+
+  it('is the scheme the source of the row names, whatever the row is called', () => {
+    expect(registry.shownSchemeOfRow('ipfs-node')).toBe('ipfs')
+    expect(registry.shownSchemeOfRow('swarm-node')).toBe('bzzx')
+  })
+
+  it('is the plain origin for a source that names none', () => {
+    expect(registry.shownSchemeOfRow('https')).toBe(PLAIN_ORIGIN)
+    expect(registry.shownSchemeOfRow('http')).toBe(PLAIN_ORIGIN)
+  })
+
+  it('is undefined for a row no source loads through', () => {
+    expect(registry.shownSchemeOfRow('ipfs-gateways')).toBeUndefined()
+    expect(registry.shownSchemeOfRow('nothing')).toBeUndefined()
   })
 })

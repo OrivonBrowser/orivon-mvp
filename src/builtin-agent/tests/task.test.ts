@@ -65,6 +65,38 @@ describe('a task that answers in one step', () => {
   })
 })
 
+describe('a step that thought and whose connection did not share the words', () => {
+  it('is recorded with the mark and no reasoning, and a step with words of its reasoning keeps those and no mark', async () => {
+    const run = begin([{ thought: '', calls: [{ id: 'c1', name: 'noop' }], usage: { input: 10, output: 5 } }, { thought: 'Weighing it.', text: ['Done.'] }], { tools: [fakeTool('noop', 'ok').tool] })
+    const result = await run.task.done
+    expect(modelSteps(result.task)).toEqual([
+      { kind: 'model', text: '', calls: [{ id: 'c1', name: 'noop', outcome: 'ok', summary: 'ok' }], tokens: 15, thoughtUnshared: true },
+      { kind: 'model', text: 'Done.', calls: [], tokens: 15, thinking: 'Weighing it.' }
+    ])
+  })
+
+  it('is no more than the words of its answer for a step that gave no thought at all', async () => {
+    const run = begin([{ text: ['The answer.'] }])
+    const result = await run.task.done
+    expect(modelSteps(result.task)).toEqual([{ kind: 'model', text: 'The answer.', calls: [], tokens: 15 }])
+  })
+
+  it('does not make a step of a request that failed before anything came but the mark', async () => {
+    const run = begin([{ thought: '', fail: 'unavailable', usage: { input: 0, output: 0 } }])
+    const result = await run.task.done
+    expect(result.task.state).toBe('failed')
+    expect(modelSteps(result.task)).toEqual([])
+  })
+
+  it('is carried through the record of a task that goes on to other steps, with the call that followed it', async () => {
+    const run = begin([{ thought: '', text: ['Reading.'], calls: [{ id: 'c1', name: 'noop' }] }, { text: ['Done.'] }], { tools: [fakeTool('noop', 'ok').tool] })
+    const result = await run.task.done
+    const last = run.records.filter((record) => record.steps.length === 1).at(-1)
+    expect(last?.steps[0]).toMatchObject({ kind: 'model', text: 'Reading.', thoughtUnshared: true, calls: [{ id: 'c1', outcome: 'ok' }] })
+    expect(result.task.steps).toHaveLength(2)
+  })
+})
+
 describe('a task of several steps', () => {
   it('runs a tool the model asked for, reads its result at the next step, and shows each step', async () => {
     const reader = fakeTool('read_page', 'The page says hello.')
@@ -420,6 +452,17 @@ describe('a task that fails', () => {
     const result = await begin([{ text: ['Half'], fail: 'timeout' }]).task.done
     expect(result).toMatchObject({ stopReason: 'failed', error: 'timeout', answer: { text: 'Half', cut: true } })
     expect(result.task).toMatchObject({ state: 'failed', error: 'timeout' })
+  })
+
+  it('keeps how the call ended it, `budget` apart from every other limit, and no word an error carried', async () => {
+    for (const code of ['budget', 'limit', 'denied', 'timeout', 'invalid']) {
+      const result = await begin([{ fail: code }]).task.done
+      expect(result, code).toMatchObject({ error: code, stopReason: 'failed' })
+      expect(result.task, code).toMatchObject({ state: 'failed', error: code })
+    }
+    const unknown = await begin([{ fail: 'sk-secret words of a provider' }]).task.done
+    expect(unknown.task.error).toBe('unavailable')
+    expect(JSON.stringify(unknown.task)).not.toContain('secret')
   })
 
   it('does not count a request that failed before it began as a step', async () => {

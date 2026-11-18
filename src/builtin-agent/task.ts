@@ -6,8 +6,8 @@ import type { AgentEvent, AgentMessage, AgentTool, StreamFn } from '@earendil-wo
 import { contentText } from '@earendil-works/pi-ai'
 import type { AssistantMessage } from '@earendil-works/pi-ai'
 import { INSTRUCTIONS } from './answer.js'
-import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, MAX_STEP_THINKING_CHARS, isOpen } from './bounds.js'
-import type { StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
+import { MAX_CALL_SUMMARY_CHARS, MAX_STEP_TEXT_CHARS, MAX_STEP_THINKING_CHARS, isFailureEnd, isOpen } from './bounds.js'
+import type { FailureEnd, StoredCall, StoredMessage, StoredStep, StoredTask, TaskState } from './bounds.js'
 import { MAX_CALLS_PER_STEP, endWords, limitReached } from './budget.js'
 import type { LimitHit } from './budget.js'
 import { boundContext } from './context.js'
@@ -43,8 +43,8 @@ export interface TaskResult {
   readonly answer: { readonly text: string, readonly cut: boolean } | null
   /** How the last request ended, or why the task did: `end`, `length`, `refused`, `cancelled`, `failed`, `step-limit` or `token-limit`. */
   readonly stopReason: string
-  /** The code of the error that ended a failed task. */
-  readonly error?: string
+  /** How the call to the model that ended a failed task ended it (`FAILURE_ENDS`). */
+  readonly error?: FailureEnd
   /** Words the person added that no step read, because the task had already ended. */
   readonly unread: readonly string[]
 }
@@ -70,6 +70,8 @@ type ModelStep = Extract<StoredStep, { kind: 'model' }>
 const textOf = (message: AssistantMessage): string => contentText(message.content.filter((block) => block.type === 'text'), '')
 /** The reasoning of a step, its runs one after another: what the person may read of how the step began, and never part of the step's words or of its answer. */
 const thinkingOf = (message: AssistantMessage): string => message.content.flatMap((block) => block.type === 'thinking' && block.thinking.trim() !== '' ? [block.thinking.trim()] : []).join('\n\n').slice(0, MAX_STEP_THINKING_CHARS)
+/** A thinking block with no text: the model thought and did not share its words (`model-stream.ts`). */
+const isUnsharedThought = (block: AssistantMessage['content'][number]): boolean => block.type === 'thinking' && block.thinking === ''
 const isModel = (step: StoredStep): step is ModelStep => step.kind === 'model'
 
 export function startTask (deps: TaskDeps, prompt: string): RunningTask {
@@ -116,12 +118,13 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     last = message
     live = ''
     const spent = message.usage.input + message.usage.output
-    const empty = message.content.length === 0 && spent === 0
+    const empty = message.content.every(isUnsharedThought) && spent === 0
     if ((message.stopReason === 'error' || message.stopReason === 'aborted') && empty) return
     tokens += spent
     const calls: StoredCall[] = message.content.flatMap((block) => block.type === 'toolCall' ? [{ id: block.id, name: block.name, outcome: 'pending' as const, summary: '' }] : []).slice(0, MAX_CALLS_PER_STEP)
     const thinking = thinkingOf(message)
-    steps.push({ kind: 'model', text: textOf(message).slice(0, MAX_STEP_TEXT_CHARS), calls, tokens: spent, ...(thinking === '' ? {} : { thinking }) })
+    const unshared = thinking === '' && message.content.some(isUnsharedThought)
+    steps.push({ kind: 'model', text: textOf(message).slice(0, MAX_STEP_TEXT_CHARS), calls, tokens: spent, ...(thinking === '' ? {} : { thinking }), ...(unshared ? { thoughtUnshared: true as const } : {}) })
     deps.stepped?.(modelSteps())
     emit()
   }
@@ -168,12 +171,12 @@ export function startTask (deps: TaskDeps, prompt: string): RunningTask {
     }
   })
 
-  const ending = (): { state: TaskState, error?: string } => {
+  const ending = (): { state: TaskState, error?: FailureEnd } => {
     if (stopRequested) return { state: 'stopped' }
     if (limit !== null) return { state: limit }
     if (last?.stopReason === 'aborted') return { state: 'stopped' }
     if (last?.stopReason === 'error') {
-      const code = last.errorMessage ?? 'unavailable'
+      const code = isFailureEnd(last.errorMessage) ? last.errorMessage : 'unavailable'
       // The browser ending the agent's calls (its Stop, or the switch for AI agents) is a stop, not a fault.
       return code === 'closed' ? { state: 'stopped' } : { state: 'failed', error: code }
     }

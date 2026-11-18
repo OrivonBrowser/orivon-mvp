@@ -39,16 +39,18 @@ function config (overrides: Partial<HostConfig> = {}): HostConfig {
 }
 
 /** A host whose resolvers answer from `answers` (a handle's answer, or an error code) and whose calls are listed. */
-async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Record<string, unknown> = { r1: SAID, r2: SAID }): Promise<{ readonly host: RunningHost, readonly calls: Array<Extract<FromHost, { type: 'code-call' }>> }> {
+async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Record<string, unknown> = { r1: SAID, r2: SAID }): Promise<{ readonly host: RunningHost, readonly calls: Array<Extract<FromHost, { type: 'code-call' }>>, readonly schemes: Array<Extract<FromHost, { type: 'name-scheme' }>> }> {
   const gateways = fakeGateways(dag.blocks)
   const serve = async (url: string, init?: RequestInit): Promise<Response> => await gateways.fetch(url, { headers: (init?.headers ?? {}) as Record<string, string>, signal: init?.signal ?? new AbortController().signal })
   const calls: Array<Extract<FromHost, { type: 'code-call' }>> = []
+  const schemes: Array<Extract<FromHost, { type: 'name-scheme' }>> = []
   let started: RunningHost | undefined
   const deps: HostDeps = {
     fetch: serve,
     routedFetch: () => serve,
     resolveHost: async () => { throw new Error('no name is resolved in this test') },
     post: (message) => {
+      if (message.type === 'name-scheme') schemes.push(message)
       if (message.type !== 'code-call' || !message.code.startsWith('NAMES_')) return
       calls.push(message)
       const answer = answers[message.provider]
@@ -63,7 +65,7 @@ async function hostWith (configOverrides: Partial<HostConfig> = {}, answers: Rec
   const host = await startHost(config(configOverrides), deps)
   started = host
   running.push(host)
-  return { host, calls }
+  return { host, calls, schemes }
 }
 
 async function get (running: Pick<RunningHost, 'port' | 'routePorts'>, host: string, tunnel?: TunnelRoute, partition = `https://${host}`): Promise<{ readonly status: number, readonly body: string }> {
@@ -159,30 +161,35 @@ describe('a name of an installed resolver\'s namespace', () => {
 })
 
 describe('the not-found page of a name that loaded before', () => {
-  const NOT_HERE = '<code>https://site.fixturens</code>'
-  const AS_ON_IPFS = '<code>ipfs://site.fixturens</code>'
+  const BARE = '<code>site.fixturens</code>'
 
-  it('spells the name as the address bar does once its content came from IPFS, and as its origin before any did', async () => {
-    const { host } = await hostWith()
+  it('spells the name bare once nothing is found for it, whatever its content came from before, and says so to main', async () => {
+    const { host, schemes } = await hostWith()
     host.nameResolvers([])
-    expect((await get(host, 'site.fixturens')).body).toContain(NOT_HERE)
+    expect((await get(host, 'site.fixturens')).body).toContain(BARE)
+    expect(schemes).toEqual([])
     host.nameResolvers([ENTRY])
     expect((await get(host, 'site.fixturens')).status).toBe(200)
+    expect(schemes).toEqual([{ type: 'name-scheme', host: 'site.fixturens', scheme: 'ipfs' }])
     host.nameResolvers([])
-    expect((await get(host, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+    const gone = (await get(host, 'site.fixturens')).body
+    expect(gone).toContain(BARE)
+    expect(gone).not.toContain('ipfs://')
+    expect(schemes.at(-1)).toEqual({ type: 'name-scheme', host: 'site.fixturens', scheme: '' })
   })
 
-  it('spells a name an earlier run loaded the same way, from what main stored', async () => {
-    const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
-    expect((await get(host, 'site.fixturens')).body).toContain(AS_ON_IPFS)
+  it('forgets what an earlier run stored for it, since nothing is found for it now', async () => {
+    const { host, schemes } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
+    expect((await get(host, 'site.fixturens')).body).toContain(BARE)
+    expect(schemes).toEqual([{ type: 'name-scheme', host: 'site.fixturens', scheme: '' }])
   })
 
-  it('goes back to the origin when main forgets the names, and ignores a scheme no protocol serves', async () => {
+  it('goes back to the bare name when main forgets the names, and ignores a word that is no scheme', async () => {
     const { host } = await hostWith({ nameSchemes: { 'site.fixturens': 'ipfs' }, nameResolvers: [] })
     host.nameSchemes({})
-    expect((await get(host, 'site.fixturens')).body).toContain(NOT_HERE)
-    host.nameSchemes({ 'site.fixturens': 'gopher' })
-    expect((await get(host, 'site.fixturens')).body).toContain(NOT_HERE)
+    expect((await get(host, 'site.fixturens')).body).toContain(BARE)
+    host.nameSchemes({ 'site.fixturens': 'Not A Scheme' })
+    expect((await get(host, 'site.fixturens')).body).toContain(BARE)
   })
 })
 

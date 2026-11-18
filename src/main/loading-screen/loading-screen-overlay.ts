@@ -104,9 +104,9 @@ function followsLoad (steps: LoadSteps, since: { readonly cutoff: number | undef
   return since.cutoff === undefined || steps.startedAt >= since.cutoff || steps.ended === undefined || (steps.ended === 'loaded' && steps.startedAt === since.from)
 }
 
-/** The site an ask shows, as the person reads its address: the scheme and the name, not the path. The endpoint a typed address leaves from and the origin it redirects to read the same. */
+/** The site an ask shows, as the person reads its address: the scheme and the name, or the bare name, not the path. The endpoint a typed address leaves from and the origin it redirects to read the same. */
 function siteOf (ask: Ask): string | undefined {
-  return /^[a-z][a-z0-9+.-]*:\/\/[^/?#]+/i.exec(BUILTIN_ADDRESSES.displayUrl(ask.url))?.[0].toLowerCase()
+  return BUILTIN_ADDRESSES.shownSite(ask.url)
 }
 
 export const loadingScreenOverlay: OverlayDef = {

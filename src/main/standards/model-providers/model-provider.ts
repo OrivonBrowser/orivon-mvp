@@ -13,13 +13,15 @@ import type { CredentialVault } from './credential-vault.js'
 import { classifyFailure, failureError, failureKindOf } from './failure-kinds.js'
 import { guardedFetch } from './guarded-fetch.js'
 import type { Fetch } from './guarded-fetch.js'
+import { effortOn } from './model-choice.js'
+import type { StoredChoice } from './model-choice.js'
 import type { ModelHealth } from './model-health.js'
 import { PLAN_ADDED_TOKENS } from './plan-connection.js'
 import { renewingFetch } from './plan-fetch.js'
 import { createOutputCut, cutUsage } from './plan-output.js'
 import type { PlanSessions } from './plan-sessions.js'
 import { ADDED_TOKENS, DEFAULT_OUTPUT_TOKENS } from './model-types.js'
-import type { ModelEntry, ModelFinal, ModelItem, ModelRequest } from './model-types.js'
+import type { EffortLevel, ModelEntry, ModelFinal, ModelItem, ModelRequest } from './model-types.js'
 import type { PiRunner } from './pi-bridge.js'
 import { capabilityProblem, itemProblem, requestProblem } from './request-rules.js'
 import { PiStreamFailure, mapPiEvents } from './stream-mapping.js'
@@ -45,6 +47,10 @@ export interface ModelProviderDeps {
   readonly partiesOf: (context: ProviderContext) => ServedParties | undefined
   /** Where the thinking a model signed is kept for the next call of the same conversation. Absent: none is, and none is given back. */
   readonly thinking?: ThinkingStore
+  /** What the person chose for the connection, read for each call: the model a request that names none runs, and the effort a model that takes one is asked to work at. */
+  readonly choice?: () => StoredChoice
+  /** Told what effort a call ran with (none when it asked for none), and whether the one chosen was left out because the model that ran does not take it. */
+  readonly onEffort?: (ran: EffortLevel | undefined, dropped: boolean) => void
   readonly now: () => number
 }
 
@@ -71,8 +77,14 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
     throw failureError('auth')
   }
 
-  /** The model the connection lists that the request names, or its first when the request names none. */
-  const listedFor = (request: ModelRequest): ModelEntry | undefined => listed().find((model) => model.id === (request.model ?? listed()[0]?.id))
+  /** The model the person chose, while the connection still lists it. A choice it no longer lists is not applied. */
+  const chosenModel = (): string | undefined => {
+    const chosen = deps.choice?.().model
+    return chosen !== undefined && listed().some((model) => model.id === chosen) ? chosen : undefined
+  }
+
+  /** The model the connection lists that the request names; for a request that names none, the one the person chose, or the connection's first. */
+  const listedFor = (request: ModelRequest): ModelEntry | undefined => listed().find((model) => model.id === (request.model ?? chosenModel() ?? listed()[0]?.id))
 
   function entryFor (request: ModelRequest): ModelEntry {
     const entry = listedFor(request)
@@ -117,6 +129,10 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
         outcome = 'invalid'
         throw fail('invalid', unfit)
       }
+      const wanted = deps.choice?.().effort
+      const levels = (await deps.runner.effortLevels(connection.kind).catch(() => undefined))?.get(entry.id)
+      const effort = effortOn(levels === undefined ? undefined : { id: entry.id, effortLevels: levels }, wanted)
+      deps.onEffort?.(effort, wanted !== undefined && effort === undefined)
       const apiKey = await keyFor()
       // The service is given a key of the caller in place of the id the caller wrote (`conversation-key.ts`).
       const asked = request.conversationId === undefined ? request : { ...request, conversationId: keyOf(caller ?? 'unknown', request.conversationId) }
@@ -124,7 +140,7 @@ export function createModelProvider (deps: ModelProviderDeps): CodeProvider {
       const scope = deps.thinking === undefined || caller === undefined || asked.conversationId === undefined ? undefined : deps.thinking.scope({ connection: connection.id, model: entry.id, conversation: asked.conversationId, key: apiKey })
       // Each turn found is one the call gives back; the record holds that count beside how the call ended, so a report can tell a call that carried thinking from one that did not.
       const turns = scope === undefined ? undefined : { find: (hash: string) => { const found = scope.find(hash); if (found !== undefined) given += 1; return found }, keep: scope.keep }
-      mapped = mapPiEvents(deps.runner.stream({ connection: { ...connection, models: listed() }, entry, apiKey, request: asked, fetch: guard.fetch, signal: controller.signal, ...(turns === undefined ? {} : { turns }) }), controller.signal)
+      mapped = mapPiEvents(deps.runner.stream({ connection: { ...connection, models: listed() }, entry, apiKey, request: asked, fetch: guard.fetch, signal: controller.signal, ...(effort === undefined ? {} : { effort }), ...(turns === undefined ? {} : { turns }) }), controller.signal)
       for (;;) {
         const step = await mapped.next()
         if (step.done === true) {

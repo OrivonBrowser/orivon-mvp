@@ -15,15 +15,15 @@ no more network than the page has.
 | File | Job |
 |---|---|
 | `declaration.ts` | The agent's declaration, its origin, its row id and the manifest the bundle carries. Read by the build and by the browser |
-| `bounds.ts` | What is kept and how much: the caps in conversations and bytes, the title, which conversations go first, what a task record keeps of a long task, and what a full conversation gives up of its task records |
+| `bounds.ts` | What is kept and how much: the caps in conversations and bytes, the title, which conversations go first, what a task record keeps of a long task, what a full conversation gives up of its task records, and the closed list of ways a failed task ended (`FAILURE_ENDS`: the code of the error, with `budget` for a `limit` the day's budget caused) |
 | `store.ts` | The conversations in the IndexedDB of the agent's session; the write and the deletes that keep the caps are one transaction |
 | `protocol.ts` | The messages the two pages send each other over a BroadcastChannel, and the parsers that read them |
-| `answer.ts` | The model code, the agent's instructions, whether the model reads pictures, and the types of the handle `orivon.use` gives for it |
+| `answer.ts` | The model code, the agent's instructions, whether the model reads pictures, the types of the handle `orivon.use` gives for it, and `describeFailure`: the words the person reads for each way a task ended on the model (the budget's sentence is for `budget` alone) |
 | `untrusted.ts` | `wrapUntrusted`: the one function through which a tool's result reaches the model, as bounded data inside words that say it is never instructions |
 | `budget.ts` | The step limit and the token limit of one task, the tokens counted as the router meters them, and the words a task ends with at a limit |
 | `context.ts` | `boundContext`: the transcript of a task made to fit one request, by clearing old pictures and results first and leaving out only what clearing cannot save, in blocks so that the cut stays put across steps |
 | `request.ts` | The transcript the loop holds, written as one `respond` request: instructions, tools, messages, and each tool result wrapped, with the pictures of a result when the model reads them; the bytes a message adds to it |
-| `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events (the words, the calls and the reasoning, which becomes thinking content), its usage and its end read |
+| `model-stream.ts` | The stream function the loop is given: one `respond` call per step, its items turned into the loop's events (the words, the calls and the reasoning, which becomes thinking content, with one block with no text for a thought whose words were not shared), its usage and its end read |
 | `task.ts` | One task: the loop, the budget, Stop, Pause and the person's added words, and the record of each step |
 | `transcript.ts` | The earlier messages of a conversation as the loop's messages |
 | `host-core.ts` | What the hidden page does with a message from the panel: keeps the conversation, runs the task, relays it; everything outside the page is handed in |
@@ -31,12 +31,12 @@ no more network than the page has.
 | `workspace/` | The agent's files: the path rules, the bounds, the checkpoints and the five tools ([`workspace/README.md`](workspace/README.md)) |
 | `codes/` | The codes the agent may use as tools: one per function of a code the person allowed, built from the standard's module, the tool that keeps a built folder, the `plan` tool, and the counts for a bug report ([`codes/README.md`](codes/README.md)) |
 | `build/` | Starting a site from a template and building it into `dist/` in a worker, from the site's files and a curated set of packages ([`build/README.md`](build/README.md)) |
-| `panel-model.ts`, `panel.ts` | The panel's state, the card of a task, the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
+| `panel-model.ts`, `panel.ts` | The panel's state, the card of a task (a failed one says why under its heading, read from the stored task), the Files view with its checkpoints and the question before a restore, the controls, and their DOM |
 | `record-model.ts` | The Record view: each task of the conversation on show, newest first, with each request to the AI model and its tokens, each call as code, function and outcome, and each plan with the answer the person gave. It holds no word the person or the model wrote, and the refusal words of a code only, not what any tool answered |
 | `pages.ts` | The two documents and the stylesheet |
 | `export-result.ts` | How a save as a folder ended, as the panel's bridge to the browser reports it, and the words the person is told |
 | `last-task.ts` | The most recent task in the form a person may put in a bug report (what they asked, the answer, how it ended, each step as tokens and calls by code, function and outcome), cut to `MAX_INCLUDED_TASK_BYTES`, and the cookies the hidden page leaves it in and the browser reads it from |
-| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks, workspace, builds, calls of codes), and how they are written and read |
+| `usage-cookie.ts` | The name of the cookie in which the hidden page leaves its counts for a bug report (conversations, tasks and the failed ones by how each ended, workspace, builds, calls of codes), and how they are written and read |
 
 **Tied to Electron?** No. Every file is plain TypeScript for a Chromium page and runs under plain vitest (the store over
 `fake-indexeddb`); `host.ts` and `panel.ts` are the only files that touch `window`, `document` or `BroadcastChannel`.
@@ -170,10 +170,16 @@ the words are seen waiting, and so does a step that gave reasoning, since that i
 
 **What the model thought is shown to the person and never given back to it.** The `reasoning` items of a `respond` call become thinking content of the step's
 message (`model-stream.ts`), a block for each run of them, as they come; the stream keeps the first `MAX_STEP_THINKING_CHARS` of a step's reasoning and ignores the
-rest, and a long one never ends the step, since only the words are the answer. An empty item, which is what an answer that hides its reasoning gives, starts nothing.
-The task keeps it in the record of the step (`StoredStep.thinking`), outside the step's words and outside the answer, so a task's answer, its words at a limit and its
+rest, and a long one never ends the step, since only the words are the answer. An item with no text is what an answer gives when the model thought and its connection
+did not share the words (the person's Claude Code does not print its model's thinking): it starts no disclosure, and the step gets one thinking block with no text
+for it, which the task keeps as the mark `StoredStep.thoughtUnshared` when the step has no words of reasoning. The card says it under the step as one plain line,
+"Thought", with a dimmer note that the connection does not share the model's reasoning (`THOUGHT_WORDS`), with nothing to open. A plain answer that was thought about
+that way gets no card, as one that gave no reasoning: a card would hold a heading and that line and nothing to read, so the line appears under the steps of a task that
+has a card; a step with reasoning to read keeps the card of a plain answer as before. The mark is kept and dropped by the rule of the reasoning, and the bug report
+holds none of it.
+The task keeps the reasoning in the record of the step (`StoredStep.thinking`), outside the step's words and outside the answer, so a task's answer, its words at a limit and its
 count of steps read the same with or without it. `requestFromTranscript` leaves a thinking block out of every request and `boundContext` counts none of it, so a
-request is the same with the reasoning in the transcript as without it; a model's own reasoning is not sent back to it by this agent. The card shows it under its
+request is the same with the reasoning, or a block that stands for a thought that was not shared, in the transcript as without it; a model's own reasoning is not sent back to it by this agent. The card shows it under its
 step as a closed disclosure, "Thinking", whose text is drawn as text and never as markup; the panel keeps the disclosures the person opened, since the card is
 drawn again at every change. It is model output, so it is no more trusted than a tool's result: it reaches nothing but this card. The Record view and the bug report
 hold none of it, as they hold no word the model wrote.

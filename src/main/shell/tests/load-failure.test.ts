@@ -13,7 +13,13 @@ function watched () {
   return {
     wc, changed,
     start: (over: Record<string, unknown> = {}) => contents.emit('did-start-navigation', { isMainFrame: true, isSameDocument: false, ...over }),
-    fail: (code = -105, isMainFrame = true) => contents.emit('did-fail-load', {}, code, 'ERR', 'https://down.example/', isMainFrame, 1, 1),
+    /** A load that failed before its page showed: Electron emits both events, in this order, for the error page it commits. */
+    fail: (code = -105, isMainFrame = true) => {
+      contents.emit('did-fail-provisional-load', {}, code, 'ERR', 'https://down.example/', isMainFrame, 1, 1)
+      if (code !== -3) contents.emit('did-fail-load', {}, code, 'ERR', 'https://down.example/', isMainFrame, 1, 1)
+    },
+    /** A page that showed and then lost its connection: `did-fail-load` alone. */
+    cut: () => contents.emit('did-fail-load', {}, -354, '', 'https://ok.example/', true, 1, 1),
     navigated: () => contents.emit('did-navigate', {}, 'https://ok.example/')
   }
 }
@@ -67,6 +73,15 @@ describe('loadFailed', () => {
     expect(changed).toHaveBeenCalledTimes(2)
   })
 
+  it('stays false for a page that showed and then lost its connection before the rest of it arrived', () => {
+    const { wc, start, navigated, cut, changed } = watched()
+    start()
+    navigated()
+    cut()
+    expect(loadFailed(wc)).toBe(false)
+    expect(changed).not.toHaveBeenCalled()
+  })
+
   it('stays true when the next navigation fails as well', () => {
     const { wc, start, fail, navigated } = watched()
     start()
@@ -84,7 +99,7 @@ describe('the log line of a failed load', () => {
     const contents = new EventEmitter()
     watchLoadFailure(contents as unknown as WebContents, () => {})
 
-    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox?token=s3cret', true, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox?token=s3cret', true, 1, 1)
 
     expect(warn.mock.calls).toEqual([['[orivon][load] ERR_NAME_NOT_RESOLVED (-105) for https://down.example']])
   })
@@ -94,7 +109,7 @@ describe('the log line of a failed load', () => {
     const contents = new EventEmitter()
     watchLoadFailure(contents as unknown as WebContents, () => {}, () => true)
 
-    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox', true, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://down.example/inbox', true, 1, 1)
 
     expect(warn.mock.calls).toEqual([['[orivon][load] ERR_NAME_NOT_RESOLVED (-105) for (private window)']])
   })
@@ -104,8 +119,8 @@ describe('the log line of a failed load', () => {
     const contents = new EventEmitter()
     watchLoadFailure(contents as unknown as WebContents, () => {})
 
-    contents.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://a.example/', true, 1, 1)
-    contents.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ad.example/', false, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -3, 'ERR_ABORTED', 'https://a.example/', true, 1, 1)
+    contents.emit('did-fail-provisional-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ad.example/', false, 1, 1)
 
     expect(warn).not.toHaveBeenCalled()
   })

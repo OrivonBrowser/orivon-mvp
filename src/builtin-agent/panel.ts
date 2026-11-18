@@ -3,8 +3,8 @@
 // conversation of its own and reaches nothing else.
 import { MAX_MESSAGE_CHARS } from './bounds.js'
 import { exportWords, parseExportResult } from './export-result.js'
-import { CALL_WORDS, INITIAL, checkpointChanges, checkpointTitle, compactedWords, kib, reduce, restoreQuestion, shownItems, taskControl, thinkingKey, usageLine, waiting, workspaceLine } from './panel-model.js'
-import type { PanelEvent, PanelState, ShownTask } from './panel-model.js'
+import { CALL_WORDS, INITIAL, THOUGHT_WORDS, checkpointChanges, checkpointTitle, compactedWords, kib, reduce, restoreQuestion, shownItems, taskControl, thinkingKey, usageLine, waiting, workspaceLine } from './panel-model.js'
+import type { PanelEvent, PanelState, ShownStep, ShownTask } from './panel-model.js'
 import { CHANNEL, parseHostMessage } from './protocol.js'
 import { recordOf, recordTitle } from './record-model.js'
 import type { RecordCall, RecordTask } from './record-model.js'
@@ -76,6 +76,19 @@ function drawThinking (key: string, thinking: string): HTMLElement {
   return disclosure
 }
 
+/** The line of a step whose reasoning the model did not share: said, and nothing to open. */
+function drawThought (): HTMLElement {
+  const line = element('span', 'step-thought', '')
+  line.append(element('span', 'step-thought-label', THOUGHT_WORDS.label), element('span', 'step-thought-note', THOUGHT_WORDS.note))
+  return line
+}
+
+/** What a step says of its model's reasoning, drawn under the step's label: the disclosure when there is reasoning to read, the line when it was not shared, else nothing. */
+function drawReasoning (key: string, step: ShownStep): HTMLElement[] {
+  if (step.kind !== 'model') return []
+  return step.thinking !== '' ? [drawThinking(key, step.thinking)] : step.thoughtUnshared === true ? [drawThought()] : []
+}
+
 function drawTask (task: ShownTask): HTMLElement {
   const item = element('li', 'task', '')
   item.dataset.state = task.state
@@ -83,7 +96,7 @@ function drawTask (task: ShownTask): HTMLElement {
   for (const [at, step] of task.steps.entries()) {
     const row = element('li', 'step', '')
     row.dataset.kind = step.kind
-    row.append(element('span', 'step-label', step.label), ...(step.kind === 'model' && step.thinking !== '' ? [drawThinking(thinkingKey(task.id, at), step.thinking)] : []), ...(step.text === '' ? [] : [element('span', 'step-text', step.text)]))
+    row.append(element('span', 'step-label', step.label), ...drawReasoning(thinkingKey(task.id, at), step), ...(step.text === '' ? [] : [element('span', 'step-text', step.text)]))
     if (step.kind === 'model' && step.calls.length > 0) {
       const calls = element('ul', 'calls', '')
       for (const call of step.calls) {
@@ -96,7 +109,7 @@ function drawTask (task: ShownTask): HTMLElement {
     }
     steps.append(row)
   }
-  item.append(element('span', 'task-heading', task.heading), element('span', 'task-tokens', task.tokens), ...(task.compacted === 0 ? [] : [element('span', 'task-kept', compactedWords(task.compacted))]), steps)
+  item.append(element('span', 'task-heading', task.heading), ...(task.failure === null ? [] : [element('span', 'task-failure', task.failure)]), element('span', 'task-tokens', task.tokens), ...(task.compacted === 0 ? [] : [element('span', 'task-kept', compactedWords(task.compacted))]), steps)
   if (task.unread > 0) item.append(element('span', 'task-wait', `${String(task.unread)} of your messages will be read at the next step.`))
   return item
 }

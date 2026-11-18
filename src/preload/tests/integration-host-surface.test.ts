@@ -365,6 +365,15 @@ describe('a request the document makes', () => {
     expect(port.sent[1]).toEqual({ type: 'call-code', id: 2, code: CODE, fn: 'chainId', args: [] })
   })
 
+  it('rejects with the budget reason when the browser refused the call for a spent budget', async () => {
+    const runtime = createHostRuntime({ [CODE]: ['chainId'] })
+    const port = end()
+    runtime.accept(port)
+    const asked = runtime.bridge.callCode(CODE, 'chainId', [], undefined)
+    port.arrive({ type: 'answer', id: 1, ok: false, code: 'limit', platformCode: 'budget' })
+    await expect(asked).rejects.toEqual({ name: 'OrivonError', message: 'the browser refused the request', code: 'limit', platformCode: 'budget' })
+  })
+
   it('is held until the port arrives', async () => {
     const runtime = createHostRuntime({ [CODE]: ['chainId'] })
     const asked = runtime.bridge.callCode(CODE, 'chainId', [], undefined)

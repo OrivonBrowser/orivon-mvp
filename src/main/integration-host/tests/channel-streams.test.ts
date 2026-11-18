@@ -6,7 +6,10 @@ import { streamModuleJson } from '../../../standards/tests/module-fixture.js'
 import type { ToIntegration } from '../../../integrations/host-protocol.js'
 import type { InboundCall } from '../channel.js'
 import { MAX_IN_FLIGHT } from '../channel.js'
+import { fail } from '../../../broker/errors.js'
+import { BUDGET_REASON } from '../../../contracts/index.js'
 import { OTHER_LANE_WINDOW, PAGE_LANE_ROOM } from '../channel-lane.js'
+import { failureOf } from '../channel-streams.js'
 import { NET, NODE, SITE, callsOf, rig } from './channel-fakes.js'
 import type { Rig } from './channel-fakes.js'
 
@@ -289,5 +292,15 @@ describe('a call the document makes for a stream', () => {
     callCode(r, { id: MAX_IN_FLIGHT + 2 })
     await settle()
     expect(r.sent.filter((message) => message.type === 'answer')).toHaveLength(1)
+  })
+})
+
+describe('how a failure is told to the document', () => {
+  it('carries the budget reason for the limit that is a spent daily budget, and for no other', () => {
+    expect(failureOf(fail('limit', 'the daily budget for this is spent', undefined, BUDGET_REASON))).toEqual({ ok: false, code: 'limit', platformCode: BUDGET_REASON })
+    expect(failureOf(fail('limit', 'too many calls'))).toEqual({ ok: false, code: 'limit' })
+    expect(failureOf(fail('limit', 'the engine said so', undefined, 'ENOSPC'))).toEqual({ ok: false, code: 'limit' })
+    expect(failureOf(fail('timeout', 'slow', undefined, BUDGET_REASON))).toEqual({ ok: false, code: 'timeout' })
+    expect(failureOf(new Error('not an Orivon error'))).toEqual({ ok: false, code: 'unavailable' })
   })
 })

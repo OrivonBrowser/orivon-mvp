@@ -66,8 +66,26 @@ describe('the words of a failure', () => {
     const record = wordsFor(new Web3Error('bad-answer', { reason: 'node', step: 'name' }))
     expect(record).toBe('The record of this name is not something web3:// can read.')
     expect(wordsFor(new Web3Error('bad-answer', { reason: 'contentcontract', step: 'name' }))).toBe(record)
-    expect(wordsFor(new Web3Error('bad-answer', { reason: 'node', step: 'call' }))).toContain('contract or the node')
     expect(problemOf(new Web3Error('bad-answer', { reason: 'node', step: 'name' }))).toBe('refused')
+  })
+
+  it('says the Ethereum node when the node answered in a form web3:// cannot read, and the contract when the contract did', () => {
+    const node = wordsFor(new Web3Error('bad-answer', { reason: 'node', step: 'call' }))
+    expect(node).toBe('An Ethereum node answered in a form web3:// cannot read.')
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'node', step: 'block' }))).toBe(node)
+    const contract = wordsFor(new Web3Error('bad-answer', { reason: 'abi', step: 'call' }))
+    expect(contract).toBe('This contract answered, but not in a form web3:// reads.')
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'empty', step: 'call' }))).toBe(contract)
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'abi', step: 'request' }))).toBe(contract)
+    expect(new Set([node, contract]).size).toBe(2)
+  })
+
+  it('keeps the words of a name step and of an EthStorage mismatch, and a general sentence for every other bad answer', () => {
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'abi', step: 'name' }))).toBe('The record of this name is not something web3:// can read.')
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'ethstorage-mismatch', step: 'ethstorage' }))).toContain('EthStorage gave bytes that are not the ones Ethereum holds')
+    const general = wordsFor(new Web3Error('bad-answer', { reason: 'chunk-changed', step: 'chunk' }))
+    expect(general).toBe('The contract or the node answered with something web3:// cannot read.')
+    expect(wordsFor(new Web3Error('bad-answer', { reason: 'resolve-mode', step: 'mode' }))).toBe(general)
   })
 
   it('says each bound that can be passed, the JSON of a returns= attribute among them', () => {

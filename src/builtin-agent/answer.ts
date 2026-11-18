@@ -94,12 +94,17 @@ export async function readsPictures (model: ModelHandle): Promise<boolean> {
   }
 }
 
-/** What the person is told when the model could not answer, by the code the browser gave. */
+/**
+ * What the person is told when the model could not go on, by how the call ended (`FAILURE_ENDS`). The budget's sentence is only for `budget`: any other `limit` is
+ * the browser holding calls back, which the agent cannot tell apart further, so its sentence is true of each of them.
+ */
 export function describeFailure (code: string): string {
   switch (code) {
     case 'denied': return 'The agent is not allowed to use your AI model. You can allow it on orivon://integrations.'
-    case 'limit': return 'The budget your AI model may spend for the agent is used up.'
+    case 'budget': return 'The budget your AI model may spend for the agent is used up.'
+    case 'limit': return 'The browser held back the agent\'s calls to your AI model: too many at once, or one too large. Trying again can work.'
     case 'timeout': return 'Your AI model took too long to answer.'
+    case 'invalid': return 'A request to your AI model, or its answer, was not in a form the browser accepts.'
     default: return 'Your AI model did not answer.'
   }
 }

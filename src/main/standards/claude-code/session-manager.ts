@@ -9,6 +9,7 @@ import { ClaudeSession, openSession } from './claude-session.js'
 import type { OpenParams } from './claude-session.js'
 import { answerSignature, fingerprintOf, picturesOf, replayOf, signaturesOf, startsWith, textOf, turnOf, userLine } from './conversation.js'
 import { MAX_SESSIONS, SESSION_IDLE_MS } from './limits.js'
+import type { EffortLevel } from './limits.js'
 import type { Program } from './program-finder.js'
 import type { ModelItem } from '../model-providers/model-types.js'
 
@@ -30,8 +31,8 @@ export interface Lease {
 }
 
 export interface SessionManager {
-  /** The session the next answer to `request` is read from, ready to read it. */
-  lease (request: ModelRequest, model: string, key: string | undefined): Promise<Lease>
+  /** The session the next answer to `request` is read from, ready to read it. A session runs with one model and one effort: a call that differs in either is answered by another. */
+  lease (request: ModelRequest, model: string, effort: EffortLevel | undefined, key: string | undefined): Promise<Lease>
   /** The answer was read to its end: the session is kept (a conversation with an id) or ended. */
   finish (lease: Lease, items: readonly ModelItem[], keep: boolean): Promise<void>
   /** The answer failed or was cancelled: the session is ended. */
@@ -87,9 +88,9 @@ export function createSessionManager (deps: ManagerDeps): SessionManager {
   }
 
   return {
-    async lease (request, model, key) {
+    async lease (request, model, effort, key) {
       const signatures = signaturesOf(request.input)
-      const fingerprint = fingerprintOf(model, request.instructions, request.tools ?? [])
+      const fingerprint = fingerprintOf(model, effort, request.instructions, request.tools ?? [])
       const kept = key === undefined ? undefined : byKey.get(key)
       if (kept !== undefined) {
         if (kept.busy) throw failureError('rate-limit')
@@ -108,6 +109,7 @@ export function createSessionManager (deps: ManagerDeps): SessionManager {
         key: key ?? '',
         fingerprint,
         model,
+        ...(effort === undefined ? {} : { effort }),
         instructions: request.instructions,
         tools: request.tools ?? [],
         now: deps.now,

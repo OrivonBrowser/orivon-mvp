@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Locator, Page } from 'playwright'
 import { expect } from 'vitest'
+import type { ModelsReply } from '../../src/main/standards/models-domain.js'
+import type { ModelRowView, ModelsList } from '../../src/main/standards/models-view.js'
 import { openIntegrations } from '../support/integrations-page-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
 import type { ModelRun } from './model-support.js'
@@ -15,6 +17,19 @@ export async function openModels (run: ModelRun): Promise<Page> {
   await page.waitForSelector('.models .models-add button')
   await page.waitForSelector('.models .empty-state:not([hidden]), .models .model-row')
   return page
+}
+
+/** A request of the `models` domain sent through the page's own channel to main, as the page sends it, and what main answered. */
+export async function modelsRequest<T = ModelsReply> (page: Page, body: Record<string, unknown>): Promise<T> {
+  return await page.evaluate(async (command) => await (window as unknown as { orivonInternal: { request: (domain: string, command: unknown) => Promise<unknown> } }).orivonInternal.request('models', command), body) as T
+}
+
+/** The list the page is told now, and the row of one connection in it. */
+export const listedModels = async (page: Page): Promise<ModelsList> => await modelsRequest<ModelsList>(page, { type: 'list' })
+export async function rowListed (page: Page, id: string): Promise<ModelRowView> {
+  const row = (await listedModels(page)).rows.find((each) => each.id === id)
+  if (row === undefined) throw new Error(`the list holds no connection ${id}`)
+  return row
 }
 
 export const rowOf = (page: Page, name: string): Locator => page.locator('.model-row', { hasText: name })
@@ -69,3 +84,15 @@ export function fallbackOnDisk (profile: string): boolean {
     return false
   }
 }
+
+/** The select of a row that chooses the model, and the one that chooses the effort: found by their labels, as a screen reader finds them. */
+export const modelSelectOf = (page: Page, name: string): Locator => rowOf(page, name).getByLabel('Model', { exact: true })
+export const effortSelectOf = (page: Page, name: string): Locator => rowOf(page, name).getByLabel('Effort', { exact: true })
+
+/** What a select offers, in order, and the option it shows. */
+export const optionsOf = async (select: Locator): Promise<string[]> => await select.locator('option').allTextContents()
+export const shownIn = async (select: Locator): Promise<string> => await select.evaluate((element: HTMLSelectElement) => element.selectedOptions[0]?.textContent ?? '')
+
+/** The line a row says under its choice (a description, or what is gone) and the one that says what main refused. */
+export const choiceNotes = async (page: Page, name: string): Promise<string[]> => await rowOf(page, name).locator('.model-choice-note').allTextContents()
+export const refusalOf = async (page: Page, name: string): Promise<string> => (await rowOf(page, name).locator('.model-choice-refusal').textContent().catch(() => '')) ?? ''

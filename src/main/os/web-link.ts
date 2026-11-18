@@ -7,6 +7,8 @@ import { dnsName } from '../../protocols/resolution/dns-name.js'
 
 const ADDRESS = /^([A-Za-z][A-Za-z0-9+.-]*):\/\/([^/?#]*)([^?#]*)(\?[^#]*)?(#.*)?$/
 const CONTROL_OR_SPACE = /[\s\u0000-\u001f\u007f]/
+/** A name with no scheme and the path after it, which is how the bar writes a top-level-domain name nothing is known about: at least two labels, no port and no user. */
+const BARE_NAME = /^[^\s/?#:@]+(?:\.[^\s/?#:@]+)+(?:[/?#]|$)/
 /** A label of a host: what a subdomain gateway can carry, so a longer CID or key has no such link. */
 const MAX_LABEL = 63
 
@@ -46,6 +48,12 @@ function keyLabel (name: string): string | undefined {
   return key !== undefined && key.length <= MAX_LABEL ? key : undefined
 }
 
+/** The link of a bare name read as the `https` address it opens: only a `.eth` name has one, since another name opens nowhere but in Orivon. */
+function webLinkOfBareName (text: string): string | undefined {
+  const link = webLinkFor(`https://${text}`)
+  return link === `https://${text}` ? undefined : link
+}
+
 /**
  * The https address that opens `address` in any browser, or undefined when it has none: a `.eth` name through
  * `eth.limo`, an IPFS or IPNS content address through `dweb.link`, and a web address as it is. Orivon's own pages,
@@ -55,7 +63,7 @@ export function webLinkFor (address: string): string | undefined {
   const text = address.trim()
   if (text === '' || CONTROL_OR_SPACE.test(text)) return undefined
   const match = ADDRESS.exec(text)
-  if (match === null) return undefined
+  if (match === null) return BARE_NAME.test(text) ? webLinkOfBareName(text) : undefined
   const [, rawScheme = '', host = '', path = '', query = '', fragment = ''] = match
   const scheme = rawScheme.toLowerCase()
   if (scheme === 'http' || scheme === 'https') {

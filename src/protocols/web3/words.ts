@@ -60,7 +60,10 @@ export function wordsFor (error: Web3Error): string {
       return error.facts['offchainLookup'] === true ? 'This asked for an offchain lookup, which web3:// does not follow.' : 'The contract refused this request.'
     case 'bad-answer':
       if (reason === 'ethstorage-mismatch') return 'EthStorage gave bytes that are not the ones Ethereum holds a hash for, so none of them were used.'
-      return error.facts['step'] === 'name' ? 'The record of this name is not something web3:// can read.' : 'The contract or the node answered with something web3:// cannot read.'
+      if (error.facts['step'] === 'name') return 'The record of this name is not something web3:// can read.'
+      if (reason === 'node') return 'An Ethereum node answered in a form web3:// cannot read.'
+      if (reason === 'abi' || reason === 'empty') return 'This contract answered, but not in a form web3:// reads.'
+      return 'The contract or the node answered with something web3:// cannot read.'
     case 'too-large':
       return TOO_LARGE[String(error.facts['what'])] ?? 'The answer is larger than web3:// reads.'
     case 'unsupported-encoding':

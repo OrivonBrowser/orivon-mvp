@@ -4,6 +4,8 @@ import { randomBytes } from 'node:crypto'
 import { isLocalLiteral } from '../../../protocols/verifier-host/light-client/endpoint-mask.js'
 import { CONNECTION_KINDS, KINDS } from './connection-kinds.js'
 import type { ConnectionKind } from './connection-kinds.js'
+import { storedChoiceOf } from './model-choice.js'
+import type { StoredChoice } from './model-choice.js'
 import type { Billing, ModelEntry } from './model-types.js'
 
 export { CONNECTION_KINDS } from './connection-kinds.js'
@@ -15,7 +17,10 @@ export const MAX_NAME = 80
 const BILLINGS: readonly Billing[] = ['subscription', 'per-request', 'none']
 const CONNECTION_ID = /^model-[a-f0-9]{12}$/
 
-export interface ModelConnection {
+/** The longest id of a model the service lists, and so of the one the person chose. */
+export const MAX_MODEL_ID = 128
+
+export interface ModelConnection extends StoredChoice {
   /** `model-` and twelve hex digits; also the id of its provider and, after `builtin:`, of its row. */
   readonly id: string
   readonly kind: ConnectionKind
@@ -108,7 +113,7 @@ function modelOf (value: unknown): ModelEntry | undefined {
   const raw = value as Record<string, unknown>
   const contextTokens = integer(raw.contextTokens, 1, 100_000_000)
   const outputTokens = integer(raw.outputTokens, 1, 10_000_000)
-  if (typeof raw.id !== 'string' || raw.id === '' || raw.id.length > 128 || typeof raw.name !== 'string' || raw.name === '' || raw.name.length > 128) return undefined
+  if (typeof raw.id !== 'string' || raw.id === '' || raw.id.length > MAX_MODEL_ID || typeof raw.name !== 'string' || raw.name === '' || raw.name.length > 128) return undefined
   if (contextTokens === undefined || outputTokens === undefined || typeof raw.tools !== 'boolean' || typeof raw.images !== 'boolean') return undefined
   return { id: raw.id, name: raw.name, contextTokens, outputTokens, tools: raw.tools, images: raw.images }
 }
@@ -136,5 +141,5 @@ export function connectionOf (value: unknown): ModelConnection | undefined {
   if (fixed !== undefined && address.url !== fixed) return undefined
   if (raw.billing !== billingFor(kind, address.local)) return undefined
   const refreshedAt = typeof raw.refreshedAt === 'number' && Number.isFinite(raw.refreshedAt) ? raw.refreshedAt : raw.addedAt
-  return { id: raw.id, kind, name: raw.name, baseUrl: address.url, billing: raw.billing as Billing, models, addedAt: raw.addedAt, refreshedAt }
+  return { id: raw.id, kind, name: raw.name, baseUrl: address.url, billing: raw.billing as Billing, models, addedAt: raw.addedAt, refreshedAt, ...storedChoiceOf(raw, MAX_MODEL_ID) }
 }

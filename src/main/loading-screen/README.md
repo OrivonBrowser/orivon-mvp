@@ -52,8 +52,8 @@ reload that follows stays off until the new page is ready.
 **A first visit's sheet words the cover under it.** `{ url, text: { title, detail, busy } }` is shown as given, for an address no protocol has a
 screen for, and `claim.ts` keeps the protocol's own screen off that tab while the sheet is up ([`../app-setup/`](../app-setup/README.md)).
 
-**A scheme learned while it shows words it again.** A `.eth` name is shown as its plain origin, with ENS's
-neutral title, until the verifier host reports which network its records point to, which it does before it
+**A scheme learned while it shows words it again.** A `.eth` name is shown bare, with ENS's
+neutral title, until the verifier host reports the source it tries for its records, before it
 fetches any content. The overlay keeps the last address it was shown and, on `onNameSchemeChange`, sends the page a
 new view: title and address from the protocol of the learned scheme, or only the address when a caller brought its own words.
 

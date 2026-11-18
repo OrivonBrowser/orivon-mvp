@@ -44,8 +44,8 @@ export interface DecodeJob {
   readonly payload: Uint8Array
 }
 
-/** Runs `job` and answers the cleaned facts, or why there are none. Never throws. */
-export async function runDecode (job: DecodeJob, deadlineMs: number = DECODE_DEADLINE_MS): Promise<DecodeAnswer> {
+/** Runs `job` and answers the cleaned facts, or why there are none. Never throws. A caller that is not the browser's decoder host (a test) may name other bounds. */
+export async function runDecode (job: DecodeJob, deadlineMs: number = DECODE_DEADLINE_MS, startGuardMs: number = START_GUARD_MS): Promise<DecodeAnswer> {
   const limits = checkWasmLimits(job.module)
   if (!limits.ok) return { ok: false, reason: 'invalid' }
   return await new Promise<DecodeAnswer>((resolve) => {
@@ -67,7 +67,7 @@ export async function runDecode (job: DecodeJob, deadlineMs: number = DECODE_DEA
       void worker.terminate()
       resolve(answer)
     }
-    const guard = setTimeout(() => { settle({ ok: false, reason: 'busy' }) }, START_GUARD_MS)
+    const guard = setTimeout(() => { settle({ ok: false, reason: 'busy' }) }, startGuardMs)
     worker.on('online', () => {
       clearTimeout(guard)
       deadline = setTimeout(() => { settle({ ok: false, reason: 'timeout' }) }, deadlineMs)

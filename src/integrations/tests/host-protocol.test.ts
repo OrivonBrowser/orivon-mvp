@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { FORBIDDEN_FIELDS, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
+import { BUDGET_REASON } from '../../contracts/index.js'
+import { FORBIDDEN_FIELDS, budgetReasonOf, parseFromIntegration, parseToIntegration, replyCodeOf } from '../host-protocol.js'
 
 const CODE = 'ETH_NET_0_1_READONLY'
 
@@ -167,5 +168,30 @@ describe('the messages of a stream', () => {
     expect(parseToIntegration({ type: 'step', id: 3, ok: true, value: 1 })).toMatchObject({ ok: false, id: 3 })
     expect(parseToIntegration({ type: 'step', id: 3, ok: true, done: true, origin: 'https://x.test' })).toMatchObject({ ok: false })
     expect(parseToIntegration({ type: 'step', ok: true, done: false })).toMatchObject({ ok: false })
+  })
+})
+
+describe('the reason a limit was reached', () => {
+  it('is carried to the document for the spent budget only, with a failed answer or a failed step', () => {
+    for (const type of ['answer', 'step'] as const) {
+      expect(parseToIntegration({ type, id: 3, ok: false, code: 'limit', platformCode: BUDGET_REASON })).toEqual({ ok: true, message: { type, id: 3, ok: false, code: 'limit', platformCode: BUDGET_REASON } })
+      expect(parseToIntegration({ type, id: 3, ok: false, code: 'limit' }), `${type} with no reason`).toEqual({ ok: true, message: { type, id: 3, ok: false, code: 'limit' } })
+    }
+  })
+
+  it('refuses a platformCode that is not the budget\'s, one with another code, and one on a success', () => {
+    for (const type of ['answer', 'step'] as const) {
+      expect(parseToIntegration({ type, id: 3, ok: false, code: 'limit', platformCode: 'EADDRINUSE' }), `${type}: another detail`).toMatchObject({ ok: false, id: 3 })
+      expect(parseToIntegration({ type, id: 3, ok: false, code: 'timeout', platformCode: BUDGET_REASON }), `${type}: another code`).toMatchObject({ ok: false, id: 3 })
+    }
+    expect(parseToIntegration({ type: 'answer', id: 3, ok: true, value: 1, platformCode: BUDGET_REASON })).toMatchObject({ ok: false, id: 3 })
+    expect(parseToIntegration({ type: 'step', id: 3, ok: true, done: false, value: 1, platformCode: BUDGET_REASON })).toMatchObject({ ok: false, id: 3 })
+  })
+
+  it('is told of a refusal only when it is a limit whose engine detail is the budget\'s', () => {
+    expect(budgetReasonOf('limit', BUDGET_REASON)).toEqual({ platformCode: BUDGET_REASON })
+    expect(budgetReasonOf('limit', undefined)).toEqual({})
+    expect(budgetReasonOf('limit', 'ENOSPC')).toEqual({})
+    expect(budgetReasonOf('denied', BUDGET_REASON)).toEqual({})
   })
 })

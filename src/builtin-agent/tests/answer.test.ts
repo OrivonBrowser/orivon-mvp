@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { FAILURE_ENDS } from '../bounds.js'
 import { AGENT_NAME } from '../declaration.js'
 import { CHECK_INSTRUCTIONS, INSTRUCTIONS, MAX_CONTEXT_MESSAGES, MODEL_CODE, PLAN_INSTRUCTIONS, describeFailure, instructionsFor, readsPictures } from '../answer.js'
 import type { ModelHandle } from '../answer.js'
@@ -102,9 +103,21 @@ describe('what the built-in agent tells the model and the person', () => {
 
   it('says in words why a model did not answer', () => {
     expect(describeFailure('denied')).toContain('not allowed')
-    expect(describeFailure('limit')).toContain('budget')
+    expect(describeFailure('budget')).toBe('The budget your AI model may spend for the agent is used up.')
     expect(describeFailure('timeout')).toContain('too long')
+    expect(describeFailure('invalid')).toContain('not in a form the browser accepts')
     expect(describeFailure('anything')).toContain('did not answer')
+  })
+
+  it('says the budget is used up for the budget only, and that the browser held calls back for every other limit', () => {
+    expect(describeFailure('limit')).not.toContain('budget')
+    expect(describeFailure('limit')).toBe('The browser held back the agent\'s calls to your AI model: too many at once, or one too large. Trying again can work.')
+    expect(describeFailure('budget')).not.toBe(describeFailure('limit'))
+  })
+
+  it('gives every way a call can end a sentence of its own or the one that says the model did not answer, and never words an error carried', () => {
+    for (const end of FAILURE_ENDS) expect(describeFailure(end), end).toMatch(/\.$/)
+    for (const end of ['revoked', 'unreachable', 'reset', 'notFound', 'exists', 'internal', 'unavailable'] as const) expect(describeFailure(end), end).toBe('Your AI model did not answer.')
   })
 })
 

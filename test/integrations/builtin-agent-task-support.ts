@@ -1,11 +1,12 @@
 // What the specs of the built-in agent's tasks share: the scripts the scripted model is queued with, the task cards the panel draws read back
 // through the page, and the first run that gets the agent allowed and its panel open.
 import type { Page } from 'playwright'
-import { AGENT_PANEL_URL, connected, pressAgentSwitch } from './builtin-agent-support.js'
+import { AGENT_PANEL_URL, AGENT_ROW, connected, pressAgentSwitch } from './builtin-agent-support.js'
 import { panelPage, toggleAgent } from './ai-agent-panel-support.js'
 import { storedSetting } from './ai-agent-support.js'
 import { principalOf, seam } from './model-support.js'
 import type { ModelRun } from './model-support.js'
+import { entryPath, openIntegrations } from '../support/integrations-page-support.js'
 import { answerQuestion, readSwitches, switchRow, waitQuestion } from '../support/question-support.js'
 import { profileOf } from '../web3/app-update-support.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
@@ -72,6 +73,8 @@ export async function queueScripts (run: ModelRun, scripts: readonly Script[]): 
 export interface Card {
   readonly state: string
   readonly heading: string
+  /** The words under the heading that say why a failed task could not go on, or ''. */
+  readonly failure: string
   readonly tokens: string
   readonly wait: string
   /** The line that says how many of the first steps keep no words, or ''. */
@@ -86,6 +89,12 @@ export interface Card {
     readonly thinkingLabel: string
     /** Whether that disclosure is open, or null when the step shows none. */
     readonly thinkingOpen: boolean | null
+    /** The word of the line that says the model thought and did not share its words, or '' when the step has none. */
+    readonly thought: string
+    /** The note on that line, or ''. */
+    readonly thoughtNote: string
+    /** Whether the line holds anything the person could open: a disclosure, a summary or a button. */
+    readonly thoughtOpens: boolean
     readonly calls: readonly string[]
   }>
 }
@@ -95,6 +104,7 @@ export const cardsOf = async (panel: Page): Promise<Card[]> =>
   await panel.locator('#messages .task').evaluateAll((items) => items.map((item) => ({
     state: (item as HTMLElement).dataset.state ?? '',
     heading: item.querySelector('.task-heading')?.textContent ?? '',
+    failure: item.querySelector('.task-failure')?.textContent ?? '',
     tokens: item.querySelector('.task-tokens')?.textContent ?? '',
     wait: item.querySelector('.task-wait')?.textContent ?? '',
     kept: item.querySelector('.task-kept')?.textContent ?? '',
@@ -105,6 +115,9 @@ export const cardsOf = async (panel: Page): Promise<Card[]> =>
       thinking: step.querySelector(':scope > .step-thinking > .step-thinking-text')?.textContent ?? '',
       thinkingLabel: step.querySelector(':scope > .step-thinking > summary')?.textContent ?? '',
       thinkingOpen: (step.querySelector(':scope > .step-thinking') as HTMLDetailsElement | null)?.open ?? null,
+      thought: step.querySelector(':scope > .step-thought > .step-thought-label')?.textContent ?? '',
+      thoughtNote: step.querySelector(':scope > .step-thought > .step-thought-note')?.textContent ?? '',
+      thoughtOpens: step.querySelector(':scope > .step-thought details, :scope > .step-thought summary, :scope > .step-thought button, :scope > details.step-thought') !== null,
       calls: [...step.querySelectorAll('.call')].map((call) => `${call.querySelector('.call-name')?.textContent ?? ''} ${call.querySelector('.call-summary')?.textContent ?? ''}`.trim())
     }))
   })))
@@ -133,4 +146,25 @@ export async function startAgent (run: ModelRun): Promise<Page> {
   const panel = await panelPage(run.app, AGENT_PANEL_URL)
   if (!(await connected(panel))) throw new Error('the panel did not connect')
   return panel
+}
+
+/** The agent's daily limit row on its entry in Integrations. */
+export const LIMIT_ROW = '#section-budgets li.budget'
+
+/** The agent's entry in Integrations, loaded afresh so that it draws the day's use as it stands. */
+export async function openLimitPage (run: ModelRun): Promise<Page> {
+  const page = await openIntegrations(run.app, run.chrome, entryPath(AGENT_ROW))
+  await page.reload()
+  await page.waitForLoadState('load')
+  await page.locator(LIMIT_ROW).waitFor()
+  return page
+}
+
+/** Sets the day's limit of tokens on the entry, or takes it off with an empty box. */
+export async function setDailyLimit (page: Page, text: string): Promise<void> {
+  const row = page.locator(LIMIT_ROW)
+  await row.locator('.budget-input').fill(text)
+  const set = row.getByRole('button', { name: /^Set the daily limit/ })
+  await waitFor(async () => await set.isEnabled())
+  await set.click()
 }

@@ -159,6 +159,15 @@ describe('buildDiagnostics', () => {
     expect(none.browser.aiAgent.builtIn?.tasks).toBeNull()
   })
 
+  it('states the failed tasks by how each ended, the budget apart from every other limit, only for the endings a task can have and only when it happened', () => {
+    const counts = { done: 3, stopped: 1, paused: 0, stepLimit: 1, tokenLimit: 0, failed: 4, running: 0, steps: 14, tokens: 5200 }
+    const failures = { budget: 1, limit: 2, timeout: 1, denied: 0, 'https://evil.example/?d=secret': 9, unavailable: -1 }
+    const builtIn = { bundle: 'matched' as const, bundleHash: 'sha256:abc', conversations: 2, storageBytes: 900, tasks: { ...counts, failures }, workspace: null, builds: null, codes: null, exports: { saved: 0, cancelled: 0, refused: 0, failed: 0 } }
+    const report = buildDiagnostics({ ...FACTS, browser: { ...FACTS.browser, aiAgent: { ...FACTS.browser.aiAgent, builtIn } } })
+    expect(report.browser.aiAgent.builtIn?.tasks).toEqual({ ...counts, failures: { budget: 1, limit: 2, timeout: 1 } })
+    expect(JSON.stringify(report.browser.aiAgent)).not.toContain('evil.example')
+  })
+
   it('states the workspace of the built-in agent and how its saves as a folder ended as counts, and never a path or a word of a file', () => {
     const call = (ok: number, error: number): { ok: number, error: number, path: string } => ({ ok, error, path: 'index.html' })
     const workspace = { files: 4, bytes: 5120, checkpoints: 3, restores: 1, calls: { list_files: call(2, 0), read_file: call(5, 1), write_file: call(6, 2), edit_file: call(3, 4), search_files: call(7, 8) }, lastFile: 'index.html' }
@@ -245,56 +254,65 @@ describe('buildDiagnostics', () => {
   })
 
   it('states each model connection by its kind, how it is paid, its state and the counts of its calls, and nothing that names it', () => {
-    const reading = { kind: 'anthropic', billing: 'subscription', local: false, models: 7, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, inputTokens: 120, outputTokens: 40 }
+    const reading = { kind: 'anthropic', billing: 'subscription', local: false, models: 7, state: 'usage-limit', reason: 'usage-limit', calls: 4, outcomes: { end: 3, 'usage-limit': 1 }, inputTokens: 120, outputTokens: 40, choice: { model: 'none', effort: 'default' } }
     const wider = { ...reading, name: 'My plan', baseUrl: 'https://api.example.test/v1', key: 'sk-secret' }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens'])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'choice'])
     expect(JSON.stringify(stated)).not.toMatch(/My plan|example\.test|sk-secret/)
   })
 
   it('states how the calls of sites ended by fixed words and counts, and copies nothing else of them', () => {
-    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 5, outcomes: { end: 4, auth: 1 }, siteCalls: { end: 3 }, inputTokens: 120, outputTokens: 40 }
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 5, outcomes: { end: 4, auth: 1 }, siteCalls: { end: 3 }, inputTokens: 120, outputTokens: 40, choice: { model: 'none', effort: 'default' } }
     const wider = { ...reading, siteCalls: { end: 3 }, sites: ['https://bisq.eth'], modelsAsked: ['gpt-5'] }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'siteCalls', 'inputTokens', 'outputTokens'])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'siteCalls', 'inputTokens', 'outputTokens', 'choice'])
     expect(JSON.stringify(stated)).not.toMatch(/bisq\.eth|gpt-5/)
   })
 
   it('states how many turns of thinking calls gave back by how each ended, and what is kept, as counts, and copies nothing else of it', () => {
-    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 2, state: 'connected', reason: '', calls: 3, outcomes: { end: 1, server: 2 }, inputTokens: 120, outputTokens: 40, thinking: { given: { end: { calls: 1, turns: 0 }, server: { calls: 2, turns: 14 } }, held: { conversations: 1, turns: 7, bytes: 4096 } } }
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 2, state: 'connected', reason: '', calls: 3, outcomes: { end: 1, server: 2 }, inputTokens: 120, outputTokens: 40, choice: { model: 'none', effort: 'default' }, thinking: { given: { end: { calls: 1, turns: 0 }, server: { calls: 2, turns: 14 } }, held: { conversations: 1, turns: 7, bytes: 4096 } } }
     const wider = { ...reading, thinking: { given: { end: { calls: 1, turns: 0, text: 'what it weighed' }, server: { calls: 2, turns: 14, signature: 'sig' } }, held: { conversations: 1, turns: 7, bytes: 4096, hashes: ['h'], keys: ['k'] }, signatures: ['sig'] } }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'thinking'])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'choice', 'thinking'])
     expect(JSON.stringify(stated)).not.toMatch(/weighed|sig|hashes|keys/)
   })
 
   it('states where a connection stands in the order, whether its row is on and whether its key outlives this run, and copies no other field', () => {
-    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, position: 2, on: false, keys: 'this-run' }
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 7, state: 'connected', reason: '', calls: 0, outcomes: {}, inputTokens: 0, outputTokens: 0, choice: { model: 'none', effort: 'default' }, position: 2, on: false, keys: 'this-run' }
     const wider = { ...reading, id: 'conn-1', name: 'My plan', order: 4 }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'position', 'on', 'keys'])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'choice', 'position', 'on', 'keys'])
     expect(JSON.stringify(stated)).not.toMatch(/conn-1|My plan/)
   })
 
   it('states whether a connection that signs in holds a sign-in, and never what the sign-in holds', () => {
-    const reading = { kind: 'chatgpt-plan', billing: 'subscription', local: false, models: 3, state: 'needs-sign-in', reason: 'auth', calls: 2, outcomes: { end: 1, auth: 1 }, inputTokens: 20, outputTokens: 8, signIn: 'signed-out' }
+    const reading = { kind: 'chatgpt-plan', billing: 'subscription', local: false, models: 3, state: 'needs-sign-in', reason: 'auth', calls: 2, outcomes: { end: 1, auth: 1 }, inputTokens: 20, outputTokens: 8, choice: { model: 'none', effort: 'default' }, signIn: 'signed-out' }
     const wider = { ...reading, access: 'access-token-value', refresh: 'refresh-token-value', clientId: 'oaiapp_x', hostId: 'urn:host', code: 'code-value' }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
     expect(JSON.stringify(stated)).not.toMatch(/token-value|oaiapp_x|urn:host|code-value/)
   })
 
+  it('states what the person chose for a connection as fixed words and a level, with the efforts asked of it, and never the id of a model', () => {
+    const reading = { kind: 'anthropic', billing: 'per-request', local: false, models: 2, state: 'connected', reason: '', calls: 3, outcomes: { end: 3 }, inputTokens: 120, outputTokens: 40, choice: { model: 'not-listed', effort: 'high' }, efforts: { high: 2, none: 1 }, effortsDropped: 1 }
+    const wider = { ...reading, choice: { ...reading.choice, id: 'claude-opus-4-8' } }
+    const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
+    expect(stated).toEqual([reading])
+    expect(Object.keys(stated[0] ?? {})).toEqual(['kind', 'billing', 'local', 'models', 'state', 'reason', 'calls', 'outcomes', 'inputTokens', 'outputTokens', 'choice', 'efforts', 'effortsDropped'])
+    expect(JSON.stringify(stated)).not.toMatch(/claude-opus/)
+  })
+
   it('states the program behind a connection that runs one by its kind of place, its version, its login and counts, and copies nothing else of it', () => {
-    const program = { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 1, bridgeRefused: { origin: 2 }, sessionsRefused: { 'not-yours': 1, 'slash-commands-listed': 2 } }
-    const reading = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, inputTokens: 90, outputTokens: 30, program }
+    const program = { pathKind: 'home-install', version: '2.1.296', login: 'ok', plan: 'max', sessions: 1, bridgeRefused: { origin: 2 }, sessionsRefused: { 'not-yours': 1, 'slash-commands-listed': 2 }, modelsFrom: 'fallback', modelsFallback: 'timeout', defaultModel: 'fallback', efforts: { high: 2, none: 1 }, effortsDropped: 1, answersKeptAlive: 3, apiRetries: 4, apiRetriesBy: { overloaded: 3, rate_limit: 1 } }
+    const reading = { kind: 'claude-code', billing: 'subscription', local: true, models: 3, state: 'connected', reason: '', calls: 2, outcomes: { end: 2 }, inputTokens: 90, outputTokens: 30, choice: { model: 'none', effort: 'default' }, program }
     const wider = { ...reading, program: { ...program, path: '/home/person/.local/bin/claude', email: 'person@example.test', token: 'abc123' } }
     const stated = buildDiagnostics({ ...FACTS, models: [wider] }).models
     expect(stated).toEqual([reading])
-    expect(Object.keys(stated[0]?.program ?? {})).toEqual(['pathKind', 'version', 'login', 'plan', 'sessions', 'bridgeRefused', 'sessionsRefused'])
+    expect(Object.keys(stated[0]?.program ?? {})).toEqual(['pathKind', 'version', 'login', 'plan', 'sessions', 'bridgeRefused', 'sessionsRefused', 'modelsFrom', 'modelsFallback', 'defaultModel', 'efforts', 'effortsDropped', 'answersKeptAlive', 'apiRetries', 'apiRetriesBy'])
     expect(JSON.stringify(stated)).not.toMatch(/person|example\.test|abc123/)
   })
 

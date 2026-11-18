@@ -126,7 +126,8 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 .task[data-state="step-limit"], .task[data-state="token-limit"], .task[data-state="failed"] { border-left-color: var(--limit); }
 .task-heading { display: block; font-weight: 600; }
 .task-tokens, .task-wait, .task-kept, .step-label, .call-summary { color: var(--muted); font-size: 12px; }
-.task-kept { display: block; }
+.task-kept, .task-failure { display: block; }
+.task-failure { overflow-wrap: anywhere; }
 .task-steps { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .step-label { display: block; }
 .step-text, .call-summary { white-space: pre-wrap; overflow-wrap: anywhere; display: block; }
@@ -134,6 +135,8 @@ button[type="submit"] { background: var(--accent); color: var(--accent-fg); bord
 .step-thinking-label { color: var(--muted); font-size: 12px; cursor: pointer; width: fit-content; }
 .step-thinking-label:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .step-thinking-text { display: block; margin: 2px 0 2px 4px; padding-left: 8px; border-left: 2px solid var(--line); color: var(--muted); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.step-thought { display: block; margin: 2px 0 4px; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.step-thought-note { margin-left: 6px; font-style: italic; }
 .step[data-kind="steer"] .step-text { font-style: italic; }
 .calls { list-style: none; margin: 2px 0 0; padding: 0 0 0 12px; }
 .call[data-outcome="error"] .call-name, .call[data-outcome="declined"] .call-name { color: var(--danger); }

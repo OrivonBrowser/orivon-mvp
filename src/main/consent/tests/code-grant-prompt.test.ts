@@ -37,8 +37,8 @@ describe('createCodeGrantPrompt: the question', () => {
     expect(askQuestion.mock.calls[0]?.[0]).toEqual({ contents })
     expect(specOf()).toMatchObject({
       kind: 'consent',
-      origin: 'https://bisq.eth',
-      title: 'https://bisq.eth wants to use your Ethereum network',
+      origin: 'bisq.eth',
+      title: 'bisq.eth wants to use your Ethereum network',
       buttons: ['Not now', 'Only this time', 'Allow on this site'],
       cancelId: 0,
       guarded: [1, 2],
@@ -75,7 +75,7 @@ describe('createCodeGrantPrompt: the question', () => {
     await createCodeGrantPrompt({ factsOf, softeningFor: answering({ level: 4, badge: { level: 4, by: 'Attila' } }) })(ORIGIN, plan([['sign', 8], ['read', 2]]), caller(), signal())
 
     expect(specOf().choices?.map((choice) => choice.risk)).toEqual(['medium', 'low'])
-    expect(specOf().facts?.[0]).toBe('Shown as Medium because Attila rates https://bisq.eth Level 4.')
+    expect(specOf().facts?.[0]).toBe('Shown as Medium because Attila rates bisq.eth Level 4.')
   })
 
   it('makes both granting buttons double presses while a high row is on, and single presses once it is switched off', async () => {

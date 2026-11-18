@@ -10,14 +10,18 @@ export function installHostApi (bridge: HostBridge, target: { orivonIntegration?
   const revive = (error: unknown, fallback = 'unavailable'): Error => {
     let code = fallback
     let message = 'the browser could not do this'
+    let platformCode: string | undefined
     try {
-      const candidate = error as { code?: unknown, message?: unknown } | null
+      const candidate = error as { code?: unknown, message?: unknown, platformCode?: unknown } | null
       if (typeof candidate?.code === 'string') code = candidate.code
       if (typeof candidate?.message === 'string') message = candidate.message
+      if (typeof candidate?.platformCode === 'string') platformCode = candidate.platformCode
     } catch { /* a getter that throws leaves the fallback */ }
-    const revived = new Error(message) as Error & { code: string }
+    const revived = new Error(message) as Error & { code: string, platformCode?: string }
     revived.name = 'OrivonError'
     revived.code = code
+    // The one `platformCode` the browser sends is the spent budget's, which a page may rely on.
+    if (platformCode !== undefined) revived.platformCode = platformCode
     return revived
   }
   const invalid = (message: string): Error => revive({ code: 'invalid', message })
