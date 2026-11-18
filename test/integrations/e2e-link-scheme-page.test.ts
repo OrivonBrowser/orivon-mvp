@@ -54,7 +54,7 @@ it('the Link schemes page lists every scheme with its choice, makes each choice 
       const nostr = await showScheme(page, 'nostr')
       check('the address names the scheme pressed', await waitFor(() => page.url().includes('scheme=nostr')), page.url())
       const nostrOpen = choiceRadio(nostr, 'nostr', 'Open through Orivon')
-      check('Open through Orivon is disabled for nostr: and says no integration opens it yet', await nostrOpen.getAttribute('aria-disabled') === 'true' && (await nostr.textContent() ?? '').includes('No integration opens nostr: links yet'))
+      check('Open through Orivon is disabled for nostr: and says no integration opens it yet', await nostrOpen.isDisabled() && (await nostr.textContent() ?? '').includes('No integration opens nostr: links yet'))
       check('with Add from a site... in its place', await nostr.getByRole('button', { name: 'Add from a site\u2026' }).isVisible())
       await nostrOpen.click({ force: true })
       check('pressing it sends nothing', (await linkChoiceOf(page, 'nostr'))?.current === 'ask' && await choiceInUse(nostr) === 'Ask each time')

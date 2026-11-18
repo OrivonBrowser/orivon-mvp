@@ -210,7 +210,7 @@ describe('a scheme nothing opens', () => {
   it('disables Open through Orivon, says no integration opens it yet, and offers Add from a site', () => {
     const { root } = draw(snapshotOf(), 'nostr')
     const open = radios(root)[1] as FakeNode
-    expect(open.attrs.get('aria-disabled')).toBe('true')
+    expect((open as unknown as { disabled: boolean }).disabled).toBe(true)
     expect(open.attrs.get('aria-label')).toBe('Open through Orivon for nostr:, not available yet')
     expect(open.querySelector('.ls-ox')?.kids[1]?.textContent).toBe('No integration opens nostr: links yet')
     expect(cards(root)[1]?.classes.has('dis')).toBe(true)

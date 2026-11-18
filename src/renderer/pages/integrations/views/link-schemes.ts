@@ -156,7 +156,8 @@ function optionView (snapshot: Snapshot, line: SchemeLine, options: readonly Cho
     option.isDefault ? h('span', { className: 'ls-chip', textContent: 'Default' }) : null)
   radio.setAttribute('role', 'radio')
   radio.setAttribute('aria-checked', String(option.checked))
-  radio.setAttribute('aria-disabled', String(option.disabled))
+  // A choice nothing can carry out is a disabled button, which a click cannot reach, and its words say why.
+  radio.disabled = option.disabled
   radio.setAttribute('aria-label', optionLabel(line.label, option))
   radio.setAttribute('aria-describedby', wordsId)
   radio.tabIndex = at === tabbable ? 0 : -1
