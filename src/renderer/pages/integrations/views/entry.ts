@@ -88,11 +88,15 @@ export function entryView (sections: readonly EntrySection[]): PageView {
         ...(detail === null ? [] : sections.map((section) => section.render(rows, ctx, detail))))
     },
     // A verdict for another integration changes nothing here. One for this integration is drawn again, which also asks for its detail again.
-    // Nothing else in the registry changed either, but main's detail can have (a site's score, a grant), so it is asked for and drawn only if it did.
+    // Nothing else in the registry changed either, but main's detail can have (a site's score, a grant), so it is asked for and drawn only if it did;
+    // so is whatever a section follows outside the registry and the detail (`EntrySection.remark`).
     remark: (snapshot) => {
       const page = drawn
-      if (page === null || marksOf(snapshot.rows.filter((row) => row.id === page.id)) !== page.marks) return false
+      if (page === null) return false
+      const rows = snapshot.rows.filter((row) => row.id === page.id)
+      if (marksOf(rows) !== page.marks) return false
       load(page.id, page.ctx)
+      for (const section of sections) section.remark?.(rows, page.ctx)
       return true
     },
     leave: () => { held = null; drawn = null; latest += 1 }
