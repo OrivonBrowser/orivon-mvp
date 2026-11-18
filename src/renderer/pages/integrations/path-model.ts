@@ -6,7 +6,7 @@ import { rowsOf, servedRowsOf } from './model.js'
 import type { IntegrationGroup, IntegrationRow, IntegrationType, Snapshot } from './types.js'
 
 /** A picture a chip carries when no integration's mark stands for the step. The view draws each by its own icon. */
-export type PathGlyph = 'request' | 'link' | 'done' | 'miss'
+export type PathGlyph = 'request' | 'link' | 'done' | 'miss' | 'power'
 
 /** What stands before a chip's words: the mark of the integration it names, or a glyph of the path's own. */
 export type PathMark =
@@ -153,6 +153,20 @@ export function exclusivePath (cause: PathCause, chosen: IntegrationRow | undefi
 }
 
 const mono = (text: string): { readonly text: string, readonly mono: true } => ({ text, mono: true })
+
+/**
+ * The path of a standard's code, which a switch turns on or off: the cause, the switch, and whether the code can be asked for. A
+ * standard defines a code without answering it, so the end of its path says the code can be asked for, never that anything answered.
+ */
+export function standardPath (code: string, on: boolean): RequestPath {
+  const cause: PathCause = { glyph: 'request', pre: 'A site asks for', ...mono(code) }
+  const state = on ? 'on' : 'off'
+  const step: PathChip = { look: on ? 'first' : 'skipped', mark: { kind: 'glyph', glyph: 'power' }, text: state, title: `${code} is ${state}`, lit: on }
+  const end: PathChip = on
+    ? { look: 'answer', mark: { kind: 'glyph', glyph: 'done' }, text: 'can be asked for', title: `${code} can be asked for`, lit: false }
+    : missChip('refused')
+  return pathOf([causeChip(cause, true), step, end], cause, on ? 'it is on, so it can be asked for' : 'it is off, so the request is refused')
+}
 
 /** The host of a site's address, as a person reads it; the address itself when it is not one. */
 function siteOf (origin: string): string {

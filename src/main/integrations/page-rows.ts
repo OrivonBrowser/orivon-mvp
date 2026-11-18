@@ -15,6 +15,7 @@ import { RECORD_TYPES } from '../../standards/record-types/index.js'
 import type { IntegrationMark } from '../../trust/integration-mark.js'
 import { accountKeyWords } from './account-words.js'
 import { loadsFromSource } from './builtins/loading.js'
+import { codeOfStandardId } from './builtins/standards.js'
 import { askEachTimeId } from './builtins/link-schemes.js'
 import type { IntegrationHealth } from '../../integrations/health.js'
 import { BROWSER_SCOPE, DEFAULTED_TYPES, KEY_KIND_BY_TYPE, OTHER_NAMES_KEY, entriesOf, allowedInPrivateWindows, groupOf as kindOf } from '../../integrations/registry-model.js'
@@ -88,6 +89,8 @@ export interface PageRow {
   readonly note?: string
   /** The id of the bundled mark a built-in shows beside its name; never set on an installed row. */
   readonly icon?: string
+  /** The code a standard's row defines (`ETH_NET_0_1`); set on the rows of the standard type only. */
+  readonly code?: string
   /** Set on the engine row of a group made for a domain found for a proxy or a tunnel integration (`found-rows.ts`). It has no grip and no page, and its switch and Forget act on the record of found domains, not on the registry. */
   readonly found?: { readonly carrier: PageFoundCarrier }
   /** The codes the row uses, each with who answers it for the row; absent for a row that uses none. */
@@ -234,6 +237,12 @@ export function siteOf (origin: string): string {
   }
 }
 
+/** The code a standard's row defines: the one its declaration names, or the one a built-in standard's id carries. */
+function standardCodeOf (entry: IntegrationEntry): string | undefined {
+  if (entry.type !== 'standard') return undefined
+  return entry.declaration?.type === 'standard' ? entry.declaration.code : codeOfStandardId(entry.id)
+}
+
 /** The module a code belongs to: the code without its profile. */
 function moduleCodeOf (key: string): string | undefined {
   const parsed = parseStandardCode(key)
@@ -340,6 +349,7 @@ export function pageList (
     const health = healthOf(entry)
     const turnedOff = turnedOffOf(entry)
     const note = entry.note ?? accountKeyWords(entry.declaration)
+    const code = standardCodeOf(entry)
     const uses = entry.type === 'extension' ? [] : usesFactsOf(entry, entries, usesSource.grantOf(entry), usesSource.browser).map((fact): PageUse => ({
       code: fact.code,
       optional: fact.optional,
@@ -366,6 +376,7 @@ export function pageList (
       ...(turnedOff === undefined ? {} : { turnedOff }),
       ...(note === undefined ? {} : { note }),
       ...(entry.builtIn && entry.icon !== undefined ? { icon: entry.icon } : {}),
+      ...(code === undefined ? {} : { code }),
       ...(uses.length === 0 ? {} : { uses })
     }
   })

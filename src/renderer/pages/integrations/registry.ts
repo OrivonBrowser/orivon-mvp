@@ -33,6 +33,7 @@ import { cryptoView } from './views/crypto.js'
 import { dashboardView } from './views/dashboard.js'
 import { librariesView } from './views/libraries.js'
 import { scoresView } from './views/scores-header.js'
+import { standardsView } from './views/standards.js'
 import { runnerSection } from './views/sections/runner.js'
 import { setupSection } from './views/sections/setup.js'
 import { typeListView } from './views/type-list.js'
@@ -101,6 +102,7 @@ export const TYPE_VIEWS: Readonly<Partial<Record<IntegrationType, TypeView>>> = 
   dashboard: dashboardView,
   'ai-agent': aiAgentView,
   extension: extensionsView,
+  standard: standardsView(),
   account: accountsView,
   crypto: cryptoView,
   'address-list': addressListsView

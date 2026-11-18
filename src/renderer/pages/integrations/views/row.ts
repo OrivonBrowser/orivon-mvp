@@ -162,7 +162,7 @@ export function defaultButton (row: IntegrationRow, ctx: PageContext, place: str
 }
 
 /** The way out of a row Orivon turned off, on the row itself: Remove, then the second press. */
-function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
+export function removeCell (row: IntegrationRow, ctx: PageContext, place: string): HTMLElement {
   const armed = isArmed(removeKey(row))
   const button = h('button', {
     className: armed ? 'btn danger small armed' : 'btn danger small',
