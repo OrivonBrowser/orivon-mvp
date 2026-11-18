@@ -24,6 +24,7 @@ import { heldNodePorts, verifierPorts } from '../../main/verifier/loopback-port.
 import { ownLoopbackPortCheck } from './own-loopback-ports.js'
 import { integrationLoopbackAllowed } from '../../main/route/integration-test-seam.js'
 import { liveRegistry } from '../../main/standards/live-registry.js'
+import { standardSwitchOf } from '../../main/standards/standard-switch.js'
 import { createWebContextHost } from '../../main/sessions/web-context-host.js'
 import { createElectronKeychain } from '../../main/keyring/electron-keychain.js'
 import { noteReusedRequestId } from '../../main/diagnostics/request-id-notes.js'
@@ -138,6 +139,8 @@ export const brokerIpcSubsystem: Subsystem = {
       meterStorage: meterStorageFor(ctx.app.getPath('userData'), ctx.privateSession),
       // The standards a page may ask for with orivon.use: the read side of the process's one registry, never the registry itself.
       standards: liveRegistry().view,
+      // The person's switch on each standard (Settings > Integrations > Standards): a standard that is off is asked for by no caller, and a grant held for it waits. A lazy read of `ctx.integrations`, and a registry that is not up reads as off.
+      standardSwitch: standardSwitchOf(() => ctx.integrations),
       // orivon.fs.userSelected's real OS picker (L5-userselected), worded and
       // parented as `./picker-dialog.ts`'s own doc explains.
       pickPath: createPickPath(),

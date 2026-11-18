@@ -1,0 +1,80 @@
+import { describe, expect, it } from 'vitest'
+import type { Integration } from '../../../contracts/index.js'
+import { setState } from '../../../integrations/registry-edit.js'
+import { OFFICIAL_MODULES } from '../../../standards/official/index.js'
+import { createIntegrationsService } from '../../integrations/integrations-service.js'
+import type { IntegrationsService } from '../../integrations/integrations-service.js'
+import { seedBuiltins } from '../../integrations/seed-builtins.js'
+import { installed, profile } from '../../integrations/tests/support.js'
+import { standardId } from '../../integrations/builtins/standards.js'
+import { standardIsOn, standardSwitchOf } from '../standard-switch.js'
+
+const CODE = 'ETH_NET_0_1'
+const STORE = 'STORE_0_1@shop.example'
+const STORE_ORIGIN = 'https://shop.example'
+const store: Integration = { type: 'standard', id: 'store', name: 'Store', code: STORE, module: 'store.json', hash: 'ee'.repeat(32) }
+
+function rig (): IntegrationsService {
+  const service = createIntegrationsService({ userData: profile(), privateSession: false, log: () => {} })
+  seedBuiltins(service, { modules: OFFICIAL_MODULES })
+  return service
+}
+
+const switchRow = (service: IntegrationsService, id: string, state: 'on' | 'off'): void => {
+  expect(service.change((rows) => setState(rows, { id, key: 'standard' }, state)).ok).toBe(true)
+}
+
+describe('the switch of a standard, read from its row', () => {
+  it('is on for every standard Orivon defines as the build ships them, so a build asks nothing it did not ask before', () => {
+    const service = rig()
+    for (const module of OFFICIAL_MODULES) expect(standardIsOn(service.entries(), module.code), module.code).toBe(true)
+    expect(service.entries().filter((row) => row.type === 'standard' && row.state !== 'on')).toEqual([])
+  })
+
+  it('goes off with the row and on with it again, and moves no other standard', () => {
+    const service = rig()
+    const on = standardSwitchOf(() => service)
+    switchRow(service, standardId(CODE), 'off')
+    expect(on.isOn(CODE)).toBe(false)
+    expect(on.isOn('NAMES_0_1')).toBe(true)
+    switchRow(service, standardId(CODE), 'on')
+    expect(on.isOn(CODE)).toBe(true)
+  })
+
+  it('reads the row of an installed standard by the code it declares, off with its own switch', () => {
+    const service = rig()
+    expect(service.install(installed(store, 'standard', STORE_ORIGIN)).ok).toBe(true)
+    const on = standardSwitchOf(() => service)
+    expect(on.isOn(STORE)).toBe(true)
+    const row = service.entries().find((entry) => entry.type === 'standard' && !entry.builtIn)
+    expect(row?.id).toBe(`${STORE_ORIGIN}#store`)
+    switchRow(service, `${STORE_ORIGIN}#store`, 'off')
+    expect(on.isOn(STORE)).toBe(false)
+    expect(on.isOn(CODE)).toBe(true)
+    switchRow(service, `${STORE_ORIGIN}#store`, 'on')
+    expect(on.isOn(STORE)).toBe(true)
+  })
+
+  it('is off for a standard no row defines and for a registry that is not up, never on by default', () => {
+    const service = rig()
+    expect(standardSwitchOf(() => service).isOn('NOT_A_CODE_0_1')).toBe(false)
+    expect(standardSwitchOf(() => undefined).isOn(CODE)).toBe(false)
+    expect(standardIsOn([], CODE)).toBe(false)
+  })
+
+  it('counts no row that is not a standard', () => {
+    const service = rig()
+    const rows = service.entries().filter((row) => row.type !== 'standard')
+    expect(standardIsOn(rows, CODE)).toBe(false)
+  })
+
+  it('reads the registry at every ask, so a switch the person turned counts at once', () => {
+    const service = rig()
+    let reads = 0
+    const on = standardSwitchOf(() => { reads += 1; return service })
+    on.isOn(CODE)
+    switchRow(service, standardId(CODE), 'off')
+    expect(on.isOn(CODE)).toBe(false)
+    expect(reads).toBe(2)
+  })
+})
