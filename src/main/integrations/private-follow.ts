@@ -69,7 +69,8 @@ export function followProfile (options: PrivateFollowOptions): PrivateFollow | u
   const switchOff = (rows: readonly IntegrationEntry[]): void => {
     for (const row of rows) {
       if (row.state === 'off') continue
-      const result = integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off'))
+      // A copy ends with its source even when it is the last search engine on in its mode here: the rule that one stays on is the person's, and this edit is not.
+      const result = integrations.change((entries) => setState(entries, { id: row.id, key: row.key }, 'off', { enforced: true }))
       if (!result.ok) log(`[private] ${row.id} could not be switched off here when its source was: ${result.reason}`)
     }
   }
