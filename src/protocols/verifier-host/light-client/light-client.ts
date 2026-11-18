@@ -21,6 +21,7 @@ import type { ClientLane } from './lane-names.js'
 import { DIRECT_LIGHT_CLIENT_PACE } from '../pace.js'
 import type { LightClientPace } from '../pace.js'
 import { failoverRpc } from './rpc-failover.js'
+import { ASK_LOGS_METHOD, askServersForLogs } from './server-ask.js'
 import { SEND_METHOD, createSingleSend } from './single-send.js'
 import { BLOCK_ROOT_PATTERN } from '../protocol.js'
 import type { FromHost, LightClientConfig, LightClientState, TunnelRoute } from '../protocol.js'
@@ -440,6 +441,8 @@ export function startHeliosLightClient (config: LightClientConfig, fetch: WebFet
         const now = state
         if (client === undefined || now.state !== 'synced') throw new ResolutionError('not-synced', notSyncedReason(now))
         if (args.method === SEND_METHOD) return await broadcast.send((args.params as readonly [Hex])[0])
+        // One list of logs from the servers, with no check: the host decides what to ask the client from it (`../log-reads.ts`). `viaExecution` is read now, since it is replaced when the servers in use change.
+        if (args.method === ASK_LOGS_METHOD) return await askServersForLogs(lane.viaExecution, names.execution, (args.params as readonly [unknown])[0], args.signal)
         const watch = troubles.watch()
         try {
           return await client.request(args)

@@ -12,7 +12,7 @@ import { DIRECT_LIGHT_CLIENT_PACE } from '../../pace.js'
 import type { EthSource } from '../../eth-rpc.js'
 import type { EthRpcReply, FromHost } from '../../protocol.js'
 import type { LightClient } from '../../service.js'
-import { BUILD_REQUIRED, GnosisReplay, NO_BUILD, gnosisBuild, loadAnswers } from '../../../../../test/support/gnosis-replay-support.ts'
+import { BUILD_REQUIRED, GnosisReplay, NO_BUILD, executionKey, gnosisBuild, loadAnswers } from '../../../../../test/support/gnosis-replay-support.ts'
 import type { RecordedAnswers } from '../../../../../test/support/gnosis-replay-support.ts'
 import { TAMPER_VECTORS, readRequest, tamper } from '../../../../../test/support/gnosis-tamper-vectors.ts'
 import type { ReadName } from '../../../../../test/support/gnosis-tamper-vectors.ts'
@@ -77,7 +77,8 @@ describe.skipIf(build === undefined)('Gnosis Chain\'s light client over answers 
       const reply = await ask(name, answers)
       expect(reply, name).toMatchObject({ ok: true, result: answers.reads.expected[name], ...(name === 'getLogsSplit' && { answeredBy: { pieces: 2 } }) })
     }
-    // A query over more blocks than the host asks the client for at once is asked piece by piece, and the client is asked for each piece.
+    // A query over more blocks than the host asks the client for at once is asked of the servers once for the whole range, and then of the client piece by piece, for each piece that holds a log.
+    expect(replay.served, 'the whole range was asked of the servers').toContain(`POST ${executionKey(JSON.stringify({ method: 'eth_getLogs', params: [answers.reads.splitLogFilter] }))}`)
     for (const key of answers.reads.splitPieces) expect(replay.served, 'a piece was asked of the servers').toContain(`POST ${key}`)
     expect(replay.missed).toEqual([])
     expect(replay.served.length).toBeGreaterThan(10)
