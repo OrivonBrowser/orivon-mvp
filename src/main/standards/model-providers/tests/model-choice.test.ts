@@ -102,7 +102,7 @@ describe('what the page and a report are told', () => {
     expect(modelStateOf(models, {})).toBe('none')
     expect(modelStateOf(models, { model: 'older' })).toBe('listed')
     expect(modelStateOf(models, { model: 'gone' })).toBe('not-listed')
-    expect(choiceStatusOf(models, {})).toEqual({ model: 'none', effort: 'model-default' })
+    expect(choiceStatusOf(models, {})).toEqual({ model: 'none', effort: 'default' })
     expect(choiceStatusOf(models, { model: 'older', effort: 'max' })).toEqual({ model: 'listed', effort: 'max' })
     expect(JSON.stringify(choiceStatusOf(models, { model: 'older' }))).not.toContain('older')
   })

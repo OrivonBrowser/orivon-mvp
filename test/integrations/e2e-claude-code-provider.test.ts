@@ -475,7 +475,7 @@ it('[app:claude-code-model-chosen-is-what-a-call-that-names-none-runs] the model
   expect((await calls()).at(-1)).toMatchObject({ provider: CLAUDE_CODE_ID, model: 'claude-opus-4-7', outcome: 'end' })
   expect((await run.chat(asker, 'script:plain', { model: 'sonnet' })).error).toBeNull()
   expect(lastModel(), 'a call that names a model keeps it').toBe('sonnet')
-  expect((await status())?.choice).toEqual({ model: 'listed', effort: 'model-default' })
+  expect((await status())?.choice).toEqual({ model: 'listed', effort: 'default' })
 
   fixture.configure(MAX_PLAN, { models: withoutModel('claude-opus-4-7') })
   expect(await modelsRequest(page, { type: 'detectAgain' })).toEqual({ ok: true })
@@ -483,7 +483,7 @@ it('[app:claude-code-model-chosen-is-what-a-call-that-names-none-runs] the model
   expect(stale.choice, 'the page is told the choice is not on the list now, and which model runs instead').toMatchObject({ model: 'claude-opus-4-7', modelListed: false, defaultModel: 'default' })
   expect((await run.chat(asker, 'script:plain')).error, 'a choice the program no longer lists is no error').toBeNull()
   expect(lastModel(), 'the call runs as if none were chosen').toBe('default')
-  expect((await status())?.choice, 'the report says it is not listed, and not which model').toEqual({ model: 'not-listed', effort: 'model-default' })
+  expect((await status())?.choice, 'the report says it is not listed, and not which model').toEqual({ model: 'not-listed', effort: 'default' })
   expect(JSON.stringify(await status())).not.toMatch(/claude-opus-4-7/)
 
   fixture.configure(MAX_PLAN, { models: RECORDED_MODELS })
@@ -497,7 +497,7 @@ it('[app:claude-code-model-chosen-is-what-a-call-that-names-none-runs] the model
   expect(Object.keys(connectionFile()).sort(), 'the file holds none').toEqual(['connectedAt', 'version'])
   expect((await run.chat(asker, 'script:plain')).error).toBeNull()
   expect(lastModel()).toBe('default')
-  expect((await status())?.choice).toEqual({ model: 'none', effort: 'model-default' })
+  expect((await status())?.choice).toEqual({ model: 'none', effort: 'default' })
   await page.close()
 }, QA_TEST_TIMEOUT_MS)
 
@@ -536,7 +536,7 @@ it('[app:claude-code-effort-chosen-reaches-the-program] the effort the person ch
   expect(Object.keys(connectionFile()).sort()).toEqual(['connectedAt', 'version'])
   expect((await run.chat(asker, 'script:plain')).error).toBeNull()
   expect([lastModel(), lastEffort()], 'cleared, the program decides').toEqual(['default', undefined])
-  expect((await status())?.choice).toEqual({ model: 'none', effort: 'model-default' })
+  expect((await status())?.choice).toEqual({ model: 'none', effort: 'default' })
   expect(await modelsRequest(page, { type: 'choose', connectionId: CLAUDE_CODE_ID, model: 'sonnet' })).toEqual({ ok: true })
   await claudeHook<void>(run.app, 'disconnect')
   expect(await modelsRequest(page, { type: 'choose', connectionId: CLAUDE_CODE_ID, effort: 'low' }), 'a connection that is gone cannot be chosen for').toMatchObject({ ok: false, reason: 'unknown-connection' })

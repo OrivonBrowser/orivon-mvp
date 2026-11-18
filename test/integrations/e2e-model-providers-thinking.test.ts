@@ -270,6 +270,6 @@ it('[app:model-provider-model-and-effort-chosen-are-what-a-call-runs] The model 
   expect((await run.chat(asker, 'script:plain')).error).toBeNull()
   expect(server.requests[0], 'cleared, the first model the connection lists').toMatchObject({ model: THINKS })
   expect(sent().output_config, 'and the model keeps its own effort').toBeUndefined()
-  expect((await statusOf())?.choice).toEqual({ model: 'none', effort: 'model-default' })
+  expect((await statusOf())?.choice).toEqual({ model: 'none', effort: 'default' })
   await page.close()
 }, QA_TEST_TIMEOUT_MS)

@@ -496,7 +496,7 @@ describe('what the person chose for the connection', () => {
     run.configure({ models: RECORDED_MODELS })
     await service.connect()
     await service.models()
-    expect(service.status()?.choice).toEqual({ model: 'none', effort: 'model-default' })
+    expect(service.status()?.choice).toEqual({ model: 'none', effort: 'default' })
     await service.choose({ model: 'claude-opus-4-7', effort: 'max' })
     expect(service.status()?.choice).toEqual({ model: 'listed', effort: 'max' })
     expect(JSON.stringify(service.status())).not.toMatch(/claude-opus-4-7/)

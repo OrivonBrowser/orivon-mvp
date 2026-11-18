@@ -43,7 +43,7 @@ export interface ModelReading {
 export interface ChoiceReading {
   /** `none` when no model is chosen, `listed` when the one chosen is still on the connection's list, `not-listed` when it is not. */
   readonly model: string
-  /** The effort chosen: a level, or `model-default` when none is. */
+  /** The effort chosen: a level, or `default` when none is. */
   readonly effort: string
 }
 
