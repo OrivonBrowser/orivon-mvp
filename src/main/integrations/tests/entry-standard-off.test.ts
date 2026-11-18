@@ -30,7 +30,8 @@ describe('the uses of an integration whose standard is off', () => {
 
   it('marks nothing while no switch is read, and nothing once the standard is on again', async () => {
     const rig = assistantRig(['spend'])
-    expect(markedOf(await entryOf(rig, [TOKENS], { standardOff: undefined }))).toEqual([[CHAIN, undefined], [TOKENS, undefined], [KEYS, undefined]])
+    const unread = await entryCommands(rig.service, rig.facts, () => {}).entry(AGENT_ID) as Extract<DetailReply, { entry: unknown }>
+    expect(markedOf(unread.entry)).toEqual([[CHAIN, undefined], [TOKENS, undefined], [KEYS, undefined]])
     expect(markedOf(await entryOf(rig, []))).toEqual([[CHAIN, undefined], [TOKENS, undefined], [KEYS, undefined]])
   })
 
