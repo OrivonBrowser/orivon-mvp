@@ -37,8 +37,8 @@ if (SCHEMES.length === 0 || SCHEMES.length !== requested.length) {
 
 afterAll(async () => { expect(await assertNoElectronSurvivors()).toEqual([]) })
 
-async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec): Promise<void> {
-  await prepareWindow(app)
+async function state (check: Check, app: ElectronApplication, name: string, spec: StateSpec, size?: { width: number, height: number }): Promise<void> {
+  await prepareWindow(app, size)
   checkState(check, await captureState(app, name, spec))
 }
 
@@ -90,6 +90,18 @@ for (const scheme of SCHEMES) {
           expected: 'The Scores page: under the title with its count and the line, a PATH strip reading "You open a site", then Orion (lit), Kann and Mira, then "shows the mark it gives". Below it two columns. At the left, a "Mix several providers" panel with its switch on and the line that the first provider that answers sets the level, and a "Providers, in the order they are asked" panel with "4 providers" at its right, Orion, Kann and Mira working and Attila off as raised cards. Under the name of each working provider is a "Use its block list" checkbox, checked, in smaller dim text, apart from the provider\'s on/off switch at the right. At the right, a "What you see beside an address" panel with the six marks (Web2, Web2.5 for Level 2, Web2.5 for Level 3, Web3, Web?, Unprotected) each beside what it means.',
           action: 'Opened orivon://settings/integrations on Scores.'
         })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, document.querySelector('.content')?.scrollHeight ?? 0) })
+        await page.mouse.move(1230, 420)
+        await state(check, app, `integrations-scores-end-${scheme}`, {
+          expected: 'The end of the Scores page. At the left, under the foot of the "Mix several providers" panel, the "Providers, in the order they are asked" panel with "4 providers" at its right and four raised cards: Orion, Kann and Mira working, each with its switch on and a checked "Use its block list", then Attila off with its switch off. Under the cards a "Back to built-in" link and, in dim text, the line that providers are asked from the top and how to move one. At the right, the "What you see beside an address" panel ending with the red "Unprotected" mark and its line.',
+          action: 'Scrolled the Scores page to its end.'
+        })
+        await page.evaluate(() => { document.querySelector('.content')?.scrollTo(0, 0) })
+        await page.mouse.move(690, 8)
+        await state(check, app, `integrations-scores-narrow-${scheme}`, {
+          expected: 'The Scores page at 700 by 800, in one column under the Settings strip: the title SCORES with its count and glyph and "Add from a site..." at its right, the line under it, the PATH strip wrapped onto two lines ("You open a site", Orion lit, Kann and Mira on the first, "shows the mark it gives" on the second), the "Mix several providers" panel with its switch at the right, and the top of the providers panel with "4 providers" at its right. Nothing is cut or overlaps.',
+          action: 'Shrank the window to 700 by 800 with the Scores page open.'
+        }, { width: 700, height: 800 })
       })
     } finally {
       await closeElectron(app)

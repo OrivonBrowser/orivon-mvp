@@ -28,10 +28,16 @@
   .scores-sub span { color: var(--pwo-dim); font-size: 13px; }
   .scores-list .group { margin-top: 0; }
   .scores-list .empty-state { margin: 0; }
-  .scores-providers .rows.cards > .irow { flex-wrap: wrap; row-gap: 6px; }
-  .scores-providers .row-main { flex-basis: 40%; }
-  .scores-providers .row-health { flex: 0 1 auto; }
+  /* The rows keep one line while the panel has the room: the section's own rule that wraps a row at 1100 px follows the window, and the panel is a column of it. */
+  .scores-providers .rows.cards > .irow { flex-wrap: nowrap; }
+  .scores-providers .row-main { flex: 1 1 0; }
+  .scores-providers .row-health { flex: 0 0 auto; order: 0; padding-left: 0; }
   .scores-providers .row-control { min-width: 0; }
+  @container pwo-scores (max-width: 560px) {
+    .scores-providers .rows.cards > .irow { flex-wrap: wrap; row-gap: 6px; }
+    .scores-providers .row-main { flex-basis: 40%; }
+    .scores-providers .row-health { flex-basis: 100%; order: 5; padding-left: 4px; }
+  }
   .scores-foot { max-width: 68ch; margin: 14px 0 0; color: var(--pwo-dim); font-size: 13px; }
 
   /* What each mark means: the mark and its level at the left, the words at the right. */
