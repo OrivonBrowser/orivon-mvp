@@ -202,10 +202,10 @@ const askedAgainAt = new WeakMap<EthSource, number>()
 function wholeRange (source: EthSource, cancelled: AbortSignal | undefined, now: () => number): LogReadDeps['whole'] {
   if ((askedAgainAt.get(source) ?? Number.NEGATIVE_INFINITY) > now()) return undefined
   return async (filter, from, to, waitMs) => {
-    const timeout = AbortSignal.timeout(waitMs)
-    const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
     let why: string
     try {
+      const timeout = AbortSignal.timeout(waitMs)
+      const signal = cancelled === undefined ? timeout : AbortSignal.any([cancelled, timeout])
       const blocks = namedBlocks(await source.provider.request({ method: ASK_LOGS_METHOD, params: [filter], signal }), from, to)
       if (blocks !== undefined) return blocks
       why = 'the list is not one of logs of the range'

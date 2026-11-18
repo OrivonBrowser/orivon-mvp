@@ -208,6 +208,13 @@ describe('a log query over a wide range, asked of the servers once first', () =>
     expect(world.asks).toEqual([])
   })
 
+  it('gives the request a whole number of milliseconds to end in, whatever the clock reads', async () => {
+    const world = chain({ named: [] })
+    let reads = 0
+    expect(ok(await answerEthRpc(logs(hex(FROM), hex(FROM + 1023), { deadlineMs: 12_000 }), world.source, undefined, () => world.now() + 0.4285 * reads++)).result).toEqual([])
+    expect(world.asks).toHaveLength(1)
+  })
+
   it('is asked after the client is ready, as Helios checks the head it has proved before it relays any answer', async () => {
     const seen: string[] = []
     const world = chain({ named: [] })
@@ -284,6 +291,12 @@ describe('readLogs, given the blocks the servers named', () => {
     await readLogs({}, 0, 1023, 0, 27_000, deps(async (waitMs) => { waits.push(waitMs); return [] }))
     await readLogs({}, 0, 1023, 0, 6_000, deps(async (waitMs) => { waits.push(waitMs); return [] }))
     expect(waits).toEqual([WHOLE_READ_MS, 3_000])
+  })
+
+  it('waits a whole number of milliseconds, as a timeout is', async () => {
+    const waits: number[] = []
+    await readLogs({}, 0, 1023, 0.25, 9_000, { ...deps(async (waitMs) => { waits.push(waitMs); return [] }), now: () => 1_000.4285 })
+    expect(waits).toEqual([3_999])
   })
 
   it('asks no one when the call has no time left for a single request', async () => {

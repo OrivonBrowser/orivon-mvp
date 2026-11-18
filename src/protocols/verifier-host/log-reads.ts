@@ -63,7 +63,7 @@ export interface LogReadDeps {
   readonly cancelled?: AbortSignal
   /**
    * Asks the execution servers once for the logs of the whole range, without the client, and gives the blocks they say hold one (`namedBlocks`), or `undefined` when they gave no
-   * answer worth using; it never throws for that. The servers are believed in one thing only, that a block holds no log, which a piece the client relays says no better.
+   * answer worth using; it never throws for that. `waitMs` is a whole number of milliseconds, as a timeout is. The servers are believed in one thing only, that a block holds no log, which a piece the client relays says no better.
    */
   readonly whole?: (filter: Record<string, unknown>, from: number, to: number, waitMs: number) => Promise<readonly number[] | undefined>
 }
@@ -99,7 +99,7 @@ export function namedBlocks (answer: unknown, from: number, to: number): readonl
 export async function readLogs (filter: Record<string, unknown>, from: number, to: number, startedAt: number, budgetMs: number, deps: LogReadDeps): Promise<LogRead> {
   const total = to - from + 1
   if (total > FIRST_PIECE_BLOCKS) await deps.ready()
-  const waitMs = Math.min(WHOLE_READ_MS, (budgetMs - (deps.now() - startedAt)) / 2)
+  const waitMs = Math.floor(Math.min(WHOLE_READ_MS, (budgetMs - (deps.now() - startedAt)) / 2))
   const named = deps.whole === undefined || total <= FIRST_PIECE_BLOCKS || waitMs <= 0 ? undefined : await deps.whole({ ...filter, fromBlock: quantity(from), toBlock: quantity(to) }, from, to, waitMs)
   if (named?.length === 0) return { ok: true, logs: [], pieces: 1 }
   const logs: unknown[] = []
