@@ -46,6 +46,12 @@ those sheets still ask. Auto never signs, pays or grants on the person's behalf.
 can steer it to send what it knows or to publish. The browser records the person's yes per agent and keeps it when the
 agent changes mode.
 
+**The person picks the mode in the frame the browser draws around the agent's panel**, beside Stop: a button naming the mode, and a menu of the four with the
+browser's line for each, Auto marked as the loosest. The panel's page only names a mode; main checks the name, asks Auto's first question itself in the window
+the person picked it in (Cancel first and answered by Escape, Turn on Auto guarded against a stray press) and records the yes, so nothing a page says can skip or
+reword it. Every window's frame follows a change made in any other, or by the card that ends Plan mode. A change of mode is counted in the report by where it came
+from (the frame, the Plan card).
+
 **The agent reads its mode and nothing more.** `window.orivonIntegration.agent.mode()` answers `manual`, `edits`, `plan` or
 `auto`: the mode the browser holds for that agent now, read from the seat for the host's own principal at each call. It sits
 beside `agent.plan`, only in the host of an AI agent (a request from any other host is refused `denied` and counts against it),
