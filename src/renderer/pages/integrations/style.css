@@ -9,6 +9,7 @@
 @import './type-frame.css';
 @import './card-mark.css';
 @import './entry-page.css';
+@import './scores.css';
 
 /* Everything below applies inside the Integrations section's body only: Settings draws the same class names (.row-control, .muted, ...) for its own rows. */
 .integrations-body {

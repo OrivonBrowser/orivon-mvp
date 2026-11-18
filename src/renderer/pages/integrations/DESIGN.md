@@ -53,6 +53,13 @@ rows (and the rows listed under it from another key), `views/path-strip.ts` draw
 `exclusivePath`. Additive groups have none: every row that is on is available, so nothing is decided. A group with nothing on ends in "no answer"; an AI agent
 that is chosen while the switch for AI agents is off ends in "AI agents are off", because the row is chosen and the request is still not answered.
 
+**The Scores page has one PATH strip for the type, and it ends in no mark.** The providers are one group asked in order, and the path of a site is the same for
+every site: it opens, the provider that is on judges it (every provider that is on, while mixing is on, the first that answers setting the level), and the address
+shows the mark it gives. `scoresPath` in `path-model.ts` builds it from the rows and `Snapshot.scoreMix`. The page cannot know a site's level, so the strip ends in
+the words "the mark it gives", and with no provider on in "only Orivon's own checks, up to Level 2" (Orivon checks Levels 1 and 2 itself; 3 and 4 need a provider); no site, level or count is ever drawn as a sample. The line "Blocked 3 requests" under a
+provider's block list is not drawn: the browser counts what the lists cancelled for each page, never for each provider, so the row keeps the note main sends (how many
+rules the list holds). The words of the legend of marks are shared with the Web3 Score card (`../shared/web3-level-legend.ts`), so the two cannot drift.
+
 **The cards are scoped to `.rows.cards`.** `.rows` is also the class of the Libraries list and of the Models page's rows, which keep their own look, so the
 raised-card rows (`type-frame.css`) apply only to a list that asks for them (`typeList` and the unavailable-accounts list); a rule meant for the type pages never
 restyles another page's list.

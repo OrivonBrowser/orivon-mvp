@@ -4,7 +4,7 @@
 import { h } from '../../shared/dom.js'
 import { globeIcon } from '../../shared/globe-icon.js'
 import { checkIcon, closeIcon, icon } from '../../shared/icons.js'
-import { linkIcon } from '../../shared/integration-icons.js'
+import { linkIcon, shieldTickIcon } from '../../shared/integration-icons.js'
 import { serviceIcon } from '../../shared/service-icon.js'
 import { path } from '../../shared/svg-primitives.js'
 import type { PathChip, PathGlyph, PathMark, RequestPath } from '../path-model.js'
@@ -13,7 +13,8 @@ const GLYPHS: Readonly<Record<PathGlyph, () => SVGSVGElement>> = {
   request: () => { const globe = globeIcon(); globe.classList.add('icon'); return globe },
   link: linkIcon,
   done: checkIcon,
-  miss: closeIcon
+  miss: closeIcon,
+  shield: shieldTickIcon
 }
 
 const arrow = (lit: boolean): SVGSVGElement => {
