@@ -89,6 +89,12 @@ export interface Card {
     readonly thinkingLabel: string
     /** Whether that disclosure is open, or null when the step shows none. */
     readonly thinkingOpen: boolean | null
+    /** The word of the line that says the model thought and did not share its words, or '' when the step has none. */
+    readonly thought: string
+    /** The note on that line, or ''. */
+    readonly thoughtNote: string
+    /** Whether the line holds anything the person could open: a disclosure, a summary or a button. */
+    readonly thoughtOpens: boolean
     readonly calls: readonly string[]
   }>
 }
@@ -109,6 +115,9 @@ export const cardsOf = async (panel: Page): Promise<Card[]> =>
       thinking: step.querySelector(':scope > .step-thinking > .step-thinking-text')?.textContent ?? '',
       thinkingLabel: step.querySelector(':scope > .step-thinking > summary')?.textContent ?? '',
       thinkingOpen: (step.querySelector(':scope > .step-thinking') as HTMLDetailsElement | null)?.open ?? null,
+      thought: step.querySelector(':scope > .step-thought > .step-thought-label')?.textContent ?? '',
+      thoughtNote: step.querySelector(':scope > .step-thought > .step-thought-note')?.textContent ?? '',
+      thoughtOpens: step.querySelector(':scope > .step-thought details, :scope > .step-thought summary, :scope > .step-thought button, :scope > details.step-thought') !== null,
       calls: [...step.querySelectorAll('.call')].map((call) => `${call.querySelector('.call-name')?.textContent ?? ''} ${call.querySelector('.call-summary')?.textContent ?? ''}`.trim())
     }))
   })))
