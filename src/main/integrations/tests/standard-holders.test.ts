@@ -9,7 +9,7 @@ import { integrationsDomain } from '../integrations-domain.js'
 import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import type { PageList } from '../page-rows.js'
-import { holdersOf, withStandardHolders } from '../standard-holders.js'
+import { holdersFactsOf, holdersOf, withStandardHolders } from '../standard-holders.js'
 import type { HolderCodes, HoldersFacts } from '../standard-holders.js'
 import { seedBuiltins } from '../seed-builtins.js'
 import { profile } from './support.js'
@@ -35,6 +35,31 @@ describe('who holds a grant of a standard', () => {
     expect(holdersOf(READ, [site(IPFS), integration('MYSTERY_0_1')], moduleOf)).toBeUndefined()
     expect(holdersOf('NAMES_0_1', [site(READ)], moduleOf)).toBeUndefined()
     expect(holdersOf(READ, [], moduleOf)).toBeUndefined()
+  })
+})
+
+describe('who is read as holding a grant', () => {
+  const sources = (over: Partial<Parameters<typeof holdersFactsOf>[0]> = {}): Parameters<typeof holdersFactsOf>[0] => ({
+    origins: () => ['https://a.example', 'https://b.example'],
+    siteCodes: (origin) => origin === 'https://a.example' ? [READ] : [],
+    integrationUses: () => [[{ code: READ, groups: ['read'] }], [{ code: READ, groups: [] }, { code: IPFS, groups: ['pin'] }]],
+    moduleOf,
+    ...over
+  })
+
+  it('reads a site by the codes the broker lists for it and an integration by the groups its grant record holds', () => {
+    const facts = holdersFactsOf(sources())
+    expect(facts.held()).toEqual([site(READ), site(), integration(READ), integration(IPFS)])
+    expect(holdersOf(READ, facts.held(), facts.moduleOf)).toEqual({ sites: 1, integrations: 1 })
+    expect(holdersOf(IPFS, facts.held(), facts.moduleOf)).toEqual({ sites: 0, integrations: 1 })
+  })
+
+  it('reads the records at every ask, so a grant taken back is not held at the next one', () => {
+    let uses: Array<Array<{ code: string, groups: string[] }>> = [[{ code: READ, groups: ['read'] }]]
+    const facts = holdersFactsOf(sources({ origins: () => [], integrationUses: () => uses }))
+    expect(holdersOf(READ, facts.held(), facts.moduleOf)).toEqual({ sites: 0, integrations: 1 })
+    uses = [[{ code: READ, groups: [] }]]
+    expect(holdersOf(READ, facts.held(), facts.moduleOf)).toBeUndefined()
   })
 })
 

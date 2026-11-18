@@ -16,6 +16,7 @@ import { detailFactsOf } from './detail-facts.js'
 import type { IntegrationsDomainDeps } from './integrations-domain.js'
 import { needsKeptFiles } from './kept-files.js'
 import { defaultHealth } from './page-rows.js'
+import { holdersFactsOf } from './standard-holders.js'
 
 /** What the packages read of the running browser: the names the sites hold, the protocols it serves and the pictures, each read when the page asks, as the install is published once the pages start. */
 export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDomainDeps['packages']> {
@@ -27,21 +28,14 @@ export function packageFacts (ctx: SubsystemContext): NonNullable<IntegrationsDo
   }
 }
 
-/** Who holds a code grant now: each registered site that does and each installed integration, read when the Standards list asks, since the broker is published after the pages start. */
+/** Who holds a code grant now: each site the broker knows and each integration with a grant record, read when the Standards list asks, since the broker is published after the pages start. */
 function holdersFacts (ctx: SubsystemContext, standards: NonNullable<SubsystemContext['standards']>): NonNullable<IntegrationsDomainDeps['standardHolders']> {
-  return {
-    held: () => {
-      const use = ctx.broker?.use
-      const registered = ctx.broker?.app.registeredOriginsSync() ?? []
-      if (use === undefined) return []
-      const principals = new Set((ctx.integrations?.entries() ?? []).flatMap((entry) => entry.principal === undefined ? [] : [entry.principal]))
-      return [
-        ...registered.filter((origin) => use.hasGrantsSync(origin)).map((origin) => ({ kind: 'site' as const, codes: use.granted(origin).map((grant) => grant.code) })),
-        ...[...principals].map((principal) => ({ kind: 'integration' as const, codes: use.granted(principal).map((grant) => grant.code) }))
-      ]
-    },
+  return holdersFactsOf({
+    origins: () => ctx.broker?.app.registeredOriginsSync() ?? [],
+    siteCodes: (origin) => ctx.broker?.use.hasGrantsSync(origin) === true ? ctx.broker.use.granted(origin).map((grant) => grant.code) : [],
+    integrationUses: () => ctx.integrations?.grants.list().map((grant) => grant.uses) ?? [],
     moduleOf: (code) => standards.view.lookup(code)?.code
-  }
+  })
 }
 
 export function detailDeps (ctx: SubsystemContext): Pick<IntegrationsDomainDeps, 'detail' | 'packages' | 'standardHolders'> {

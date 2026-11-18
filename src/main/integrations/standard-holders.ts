@@ -17,6 +17,28 @@ export interface HoldersFacts {
   readonly moduleOf: (code: string) => string | undefined
 }
 
+/** What the holders are read from: each of them as the browser keeps it, a site by its origin in the broker's ledger and an integration by its grant record. */
+export interface HoldersSources {
+  /** The origins of the sites the browser knows. */
+  readonly origins: () => readonly string[]
+  /** The codes a site holds at least one group of. */
+  readonly siteCodes: (origin: string) => readonly string[]
+  /** What each integration with a grant record was given, by code. */
+  readonly integrationUses: () => ReadonlyArray<ReadonlyArray<{ readonly code: string, readonly groups: readonly string[] }>>
+  readonly moduleOf: HoldersFacts['moduleOf']
+}
+
+/** `HoldersFacts` over the browser's records: a site counts only while it holds a group, an integration only for a code it was given a group of. */
+export function holdersFactsOf (sources: HoldersSources): HoldersFacts {
+  return {
+    held: () => [
+      ...sources.origins().map((origin) => ({ kind: 'site' as const, codes: sources.siteCodes(origin) })),
+      ...sources.integrationUses().map((uses) => ({ kind: 'integration' as const, codes: uses.filter((use) => use.groups.length > 0).map((use) => use.code) }))
+    ],
+    moduleOf: sources.moduleOf
+  }
+}
+
 /** The holders of the standard `moduleCode`, or undefined when none holds a grant of it. */
 export function holdersOf (moduleCode: string, held: readonly HolderCodes[], moduleOf: HoldersFacts['moduleOf']): StandardHolders | undefined {
   const of = (kind: HolderCodes['kind']): number => held.filter((holder) => holder.kind === kind && holder.codes.some((code) => moduleOf(code) === moduleCode)).length

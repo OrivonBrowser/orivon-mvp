@@ -153,6 +153,7 @@ it('[app:use-refused-while-standard-off] the site popup lists a grant of a stand
   await waitQuestion(app)
   await answerQuestion(app, 'Allow on this site')
   expect(await asked.outcome).toMatchObject({ handles: [{ code: CODE, functions: ['supported'] }] })
+  sitesHolding += 1
 
   const serving = await usesAsShown()
   expect(serving.summary).toContain('Uses 1 thing')
@@ -205,6 +206,12 @@ async function openStandards (): Promise<Page> {
   return page
 }
 
+/** Waits for the line under the standard's row to be `words` (null for none), and reads it once more so a failure names what it was. */
+async function expectHeldLine (page: Page, words: string | null): Promise<void> {
+  await waitFor(async () => (await heldLine(page)) === words)
+  expect(await heldLine(page)).toBe(words)
+}
+
 const pressStandard = async (page: Page, on: boolean): Promise<void> => {
   await standardRow(page).locator('.switch input').evaluate((input) => { (input as HTMLInputElement).click() })
   expect(await waitFor(async () => (await standardRow(page).locator('.std-hl').textContent()) === (on ? 'On' : 'Off'))).toBe(true)
@@ -228,7 +235,7 @@ it('[app:use-refused-while-standard-off] Settings draws a grant of a standard th
 
   // Off, by the person's switch in the list: the line says who the switch stopped, the desk and each site that holds the code.
   await pressStandard(list, false)
-  expect(await waitFor(async () => (await heldLine(list)) === holders(1))).toBe(true)
+  await expectHeldLine(list, holders(1))
   expect(await standardRow(list).locator('.std-cd').textContent()).toBe(CODE)
 
   // The desk's page: its grant is kept, so its switch is on and can take it back, but the row is dim and says why, under the reason it uses the code.
@@ -240,21 +247,22 @@ it('[app:use-refused-while-standard-off] Settings draws a grant of a standard th
   await off.locator('#section-uses .use-row .switch').click()
   expect(await waitFor(async () => (await deskRows(off))[0]?.on === false)).toBe(true)
   expect((await deskRows(off))[0]).toMatchObject({ dim: true, notes: ['Tells which coins it may offer'] })
-  expect(await openStandards().then(heldLine)).toBe(holders(0))
+  await expectHeldLine(await openStandards(), holders(0))
 
   // Giving it again while the standard is off is refused, in words, and the switch goes back off: nothing is given that serves nothing.
   const again = await openIntegrations(app, chrome, entryPath(DESK_ID))
   await again.waitForSelector('#section-uses .use-row')
   await again.locator('#section-uses .use-row .switch').click()
-  await again.locator('.banner.error[role="alert"]:not([hidden])').waitFor()
-  expect(await again.locator('.banner.error[role="alert"]').textContent()).toBe('The standard of this code is off in Standards. Turn it on there first: nothing is given while it is off.')
+  const notice = again.locator('.banner.error[role="alert"]:not([hidden])')
+  await notice.waitFor()
+  expect(await notice.textContent()).toBe('The standard of this code is off in Standards. Turn it on there first: nothing is given while it is off.')
   expect(await waitFor(async () => (await deskRows(again))[0]?.on === false)).toBe(true)
-  expect(await openStandards().then(heldLine)).toBe(holders(0))
+  await expectHeldLine(await openStandards(), holders(0))
 
   // On again: the list's line goes, and the desk may be given the grant, which is then drawn as any serving row.
   const back = await openStandards()
   await pressStandard(back, true)
-  expect(await waitFor(async () => (await heldLine(back)) === null)).toBe(true)
+  await expectHeldLine(back, null)
   const last = await openIntegrations(app, chrome, entryPath(DESK_ID))
   await last.waitForSelector('#section-uses .use-row')
   await last.locator('#section-uses .use-row .switch').click()
