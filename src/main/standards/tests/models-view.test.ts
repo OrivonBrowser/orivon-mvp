@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CLAUDE_ROW_ID } from '../claude-code/claude-code-service.js'
 import type { ClaudeCodeView } from '../claude-code/claude-code-service.js'
+import { listFrom, fallbackList } from '../claude-code/model-list.js'
 import { CLAUDE_CODE_ID } from '../claude-code/limits.js'
 import type { CallUsage } from '../model-providers/call-ledger.js'
 import { MAX_CONNECTIONS, rowIdOf } from '../model-providers/connection.js'
@@ -21,7 +22,7 @@ const connection = (id: string, over: Partial<ConnectionView> = {}): ConnectionV
 
 const claudeView = (over: Partial<ClaudeCodeView> = {}): ClaudeCodeView => ({
   connected: true, state: 'connected', reason: '', rowId: CLAUDE_ROW_ID, sessions: 0,
-  lastCheck: { ok: true, code: 'ok', words: '', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }, ...over
+  lastCheck: { ok: true, code: 'ok', words: '', pathKind: 'home-install', version: '2.1.296', plan: 'max', at: NOW }, modelList: fallbackList('not-asked'), ...over
 })
 
 const input = (over: Partial<ModelsInput> = {}): ModelsInput => ({
@@ -113,6 +114,14 @@ describe('the person\'s own Claude Code', () => {
     const apart = modelsList(input({ group: [{ id: rowIdOf(A), state: 'on' }], connections: [connection(A)], claude: claudeView({ connected: false }) }))
     expect(apart.claudeConnected).toBe(false)
     expect(apart.rows.map((row) => row.id)).toEqual([A])
+  })
+
+  it('lists the models the program listed, by id and name, or its fallback list before it was asked', () => {
+    const listed = listFrom({ ok: true, models: [{ id: 'default', name: 'Default (recommended)', description: 'Best for everyday', resolvedModel: 'claude-opus-5-5', effortLevels: ['low', 'high'] }, { id: 'claude-opus-4-8', name: 'Opus 4.8', description: '', resolvedModel: '', effortLevels: [] }] }, undefined)
+    const detected = modelsList(input({ group, connections: [connection(A)], claude: claudeView({ modelList: listed }) }))
+    expect(detected.rows[1]?.models).toEqual([{ id: 'default', name: 'Default (recommended)' }, { id: 'claude-opus-4-8', name: 'Opus 4.8' }])
+    expect(JSON.stringify(detected.rows[1])).not.toMatch(/Best for everyday|claude-opus-5-5/)
+    expect(modelsList(input({ group, connections: [connection(A)], claude: claudeView() })).rows[1]?.models.map((model) => model.id)).toEqual(['sonnet', 'opus', 'haiku'])
   })
 
   it('takes the place it has in the registry and counts its own calls', () => {

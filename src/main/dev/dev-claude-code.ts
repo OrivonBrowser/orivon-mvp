@@ -3,6 +3,7 @@
 // ordinary build: the same flag and reasoning as ./dev-grant.ts, so an environment variable alone changes nothing in a shipped browser.
 // scripts/check-dev-grant-absent.mjs looks for `__orivonDevClaudeCode` and `ORIVON_TEST_CLAUDE_CODE`.
 import type { ClaudeCodeService, ClaudeCodeStatus, ClaudeCodeView, CheckSummary, ConnectResult } from '../standards/claude-code/claude-code-service.js'
+import type { ClaudeModelList } from '../standards/claude-code/model-list.js'
 import type { ProgramCandidate } from '../standards/claude-code/program-finder.js'
 
 declare const __ORIVON_DEV_GRANT_ENABLED__: boolean | undefined
@@ -15,6 +16,10 @@ export interface DevClaudeCodeHook {
   /** The person asking a spent plan again before the time the page names. */
   resume: () => void
   view: () => ClaudeCodeView
+  /** The program's models as the service keeps them, asking the program when none are held. */
+  models: () => Promise<ClaudeModelList>
+  /** The person's "Detect again": drops what is held and asks the program again. */
+  detectAgain: () => Promise<ClaudeModelList>
   status: () => ClaudeCodeStatus | undefined
   /** Ends every session without disconnecting: the browser closing. */
   endAll: () => Promise<void>
@@ -51,6 +56,8 @@ export function exposeClaudeCodeForTests (service: ClaudeCodeService): void {
     check: async () => await service.check(),
     resume: () => { service.resume() },
     view: () => service.view(),
+    models: async () => await service.models(),
+    detectAgain: async () => await service.detectAgain(),
     status: () => service.status(),
     endAll: async () => { await service.endAll() }
   }

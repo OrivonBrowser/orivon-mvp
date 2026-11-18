@@ -1,3 +1,4 @@
+// test:changed reads test/integrations/claude-code-models-answer.json
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,7 +14,8 @@ import { createConnectionFlag } from '../connection-flag.js'
 import { CLAUDE_CODE_ID } from '../limits.js'
 import type { PreflightResult } from '../preflight.js'
 import type { Program } from '../program-finder.js'
-import { context, read, request, user } from './fixture-support.js'
+import type { ModelRequest } from '../../model-providers/model-types.js'
+import { RECORDED_MODELS, context, read, request, unnamed, user } from './fixture-support.js'
 import { fixtureRun } from './fixture-support.js'
 import type { FixtureRun } from './fixture-support.js'
 
@@ -26,6 +28,8 @@ let retired: string[]
 let outcome: PreflightResult
 let checks: number
 let service: ClaudeCodeService
+/** The effort the person chose, as the service is told for each call. */
+let chosenEffort: string | undefined
 
 const places = (): ModelPlaces => ({
   addProvider: (provider) => { providers.push(provider) },
@@ -51,7 +55,8 @@ function make (privateSession = false): ClaudeCodeService {
     now: Date.now,
     check: async () => { checks += 1; return outcome },
     env: () => ({}),
-    workDir: run.workDir
+    workDir: run.workDir,
+    effort: () => chosenEffort
   })
 }
 
@@ -63,6 +68,7 @@ beforeEach(() => {
   rows = []
   retired = []
   checks = 0
+  chosenEffort = undefined
   outcome = good(run.program)
   service = make()
 })
@@ -284,5 +290,128 @@ describe('what the Models page is told of the connection', () => {
     await atItsLimit()
     expect(service.usageSince(0)).toMatchObject({ calls: 1 })
     expect(service.usageSince(Date.now() + 60_000)).toBeUndefined()
+  })
+})
+
+describe('the models of the program', () => {
+  const ask = async (text: string, over: Partial<ModelRequest> = {}): Promise<Awaited<ReturnType<typeof read>>> => await read(await providers[0]?.call('LLM_0_1', 'respond', [(over.model === undefined ? unnamed : request)([user(text)], over)], context()))
+  const modelOfStart = (at = -1): string | undefined => { const args = run.starts().at(at)?.args ?? []; return args[args.indexOf('--model') + 1] }
+
+  it('are the fallback list, not asked, until the program is asked', async () => {
+    await service.connect()
+    expect(service.view().modelList).toMatchObject({ source: 'not-asked', defaultId: 'sonnet' })
+    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'not-asked', modelsFallback: '', defaultModel: 'not-asked' } })
+    expect(run.asks()).toEqual([])
+  })
+
+  it('are asked of the program once, kept for its path and version, and listed by the provider as the program lists them', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    let told = 0
+    service.onChange(() => { told += 1 })
+    const first = await service.models()
+    expect(first).toMatchObject({ source: 'detected', why: '', defaultId: 'default' })
+    expect(first.models).toHaveLength(14)
+    expect(told, 'the screens that show them are told').toBeGreaterThan(0)
+    expect(await service.models()).toBe(first)
+    expect(run.asks(), 'asked once, with the program the last check found').toHaveLength(1)
+    expect(checks, 'no other check was made to find the program').toBe(1)
+    expect(service.view().modelList).toBe(first)
+    expect((await providers[0]?.call('LLM_0_1', 'models', [], context()) as Array<{ id: string }>).map((model) => model.id)).toEqual(first.models.map((model) => model.entry.id))
+    expect(run.asks()).toHaveLength(1)
+  })
+
+  it('start a call that names none with the program\'s own `default`, and a call that names one with that one', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+    expect(modelOfStart()).toBe('default')
+    expect((await ask('script:plain', { model: 'claude-opus-4-7' })).final).toMatchObject({ stopReason: 'end' })
+    expect(modelOfStart()).toBe('claude-opus-4-7')
+    expect(run.asks(), 'asked for the first call and not again').toHaveLength(1)
+  })
+
+  it('are the fallback list when the program does not take the question, and a call that names none runs with `sonnet`', async () => {
+    await service.connect()
+    expect((await ask('script:plain')).final).toMatchObject({ stopReason: 'end' })
+    expect(modelOfStart()).toBe('sonnet')
+    expect(service.view().modelList).toMatchObject({ source: 'fallback', why: 'refused' })
+    expect(service.status()).toMatchObject({ models: 3, program: { modelsFrom: 'fallback', modelsFallback: 'refused', defaultModel: 'fallback' } })
+    expect(run.asks()).toHaveLength(1)
+    await ask('script:plain')
+    expect(run.asks(), 'a program that gave no list is not asked for every call').toHaveLength(1)
+  })
+
+  it('are asked again for a new version of the program, and not for the same one', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.models()
+    await service.check()
+    await service.models()
+    expect(run.asks()).toHaveLength(1)
+    outcome = good({ ...run.program, version: '2.1.400' })
+    await service.check()
+    await service.models()
+    expect(run.asks()).toHaveLength(2)
+  })
+
+  it('are asked again when the person says detect again, which shows what the program lists now', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    const first = await service.models()
+    run.configure({ models: RECORDED_MODELS.slice(0, 3) })
+    expect(await service.models(), 'held until asked again').toBe(first)
+    const again = await service.detectAgain()
+    expect(again.models.map((model) => model.entry.id)).toEqual(['default', 'opus', 'claude-fable-5-2'])
+    expect(run.asks()).toHaveLength(2)
+    expect(service.view().modelList).toBe(again)
+  })
+
+  it('are the fallback list for a program that cannot be found, and that is not held: the next listing looks for it again', async () => {
+    outcome = { ok: false, code: 'not-found', words: 'Claude Code was not found.', kind: 'connection' }
+    expect(await service.models()).toMatchObject({ source: 'fallback', why: 'no-program', defaultId: 'sonnet' })
+    outcome = good(run.program)
+    run.configure({ models: RECORDED_MODELS })
+    expect(await service.models()).toMatchObject({ source: 'detected' })
+    expect(run.asks()).toHaveLength(1)
+  })
+
+  it('go back to not asked when the person disconnects', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await service.models()
+    await service.disconnect()
+    expect(service.view().modelList.source).toBe('not-asked')
+    await service.connect()
+    expect(service.view().modelList.source).toBe('not-asked')
+    await service.models()
+    expect(run.asks(), 'asked again').toHaveLength(2)
+    await service.disconnect()
+    expect(service.status()).toBeUndefined()
+  })
+
+  it('are stated for a bug report by where they come from, why they fell back, their count and the id a call that names none runs with, and by no word of what the program said', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    await ask('script:plain')
+    const status = service.status()
+    expect(status).toMatchObject({ models: 14, program: { modelsFrom: 'detected', modelsFallback: '', defaultModel: 'default', efforts: { none: 1 }, effortsDropped: 0 } })
+    expect(JSON.stringify(status)).not.toMatch(/Best for everyday|Efficient for routine|Opus 5\.5|Default \(recommended\)|claude-opus-5-5/)
+  })
+
+  it('state the effort each call ran with, and how many were left out because their model does not list it', async () => {
+    run.configure({ models: RECORDED_MODELS })
+    await service.connect()
+    chosenEffort = 'high'
+    await ask('script:plain', { model: 'opus' })
+    await ask('script:plain', { model: 'opus' })
+    expect(run.starts().at(-1)?.args).toContain('--effort')
+    await ask('script:plain', { model: 'claude-haiku-4-5-20251001' })
+    chosenEffort = undefined
+    await ask('script:plain', { model: 'opus' })
+    expect(service.status()?.program).toMatchObject({ efforts: { high: 2, none: 2 }, effortsDropped: 1 })
+    await service.disconnect()
+    await service.connect()
+    expect(service.status()?.program).toMatchObject({ efforts: {}, effortsDropped: 0 })
   })
 })

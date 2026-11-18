@@ -3,7 +3,7 @@
 // key, a token, an address, a prompt or an answer: it is the shape the page may be told, and a test holds every field of it to that.
 import { entriesOf } from '../../integrations/registry-model.js'
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import { CLAUDE_CODE_ID, CLAUDE_MODELS } from './claude-code/limits.js'
+import { CLAUDE_CODE_ID } from './claude-code/limits.js'
 import type { ClaudeCodeView } from './claude-code/claude-code-service.js'
 import type { CallUsage } from './model-providers/call-ledger.js'
 import { MAX_CONNECTIONS, rowIdOf } from './model-providers/connection.js'
@@ -164,7 +164,7 @@ export function modelsList (input: ModelsInput): ModelsList {
       name: 'Claude Code',
       billing: 'subscription',
       local: true,
-      models: CLAUDE_MODELS.map(({ id, name }) => ({ id, name })),
+      models: claude.modelList.models.map(({ entry }) => ({ id: entry.id, name: entry.name })),
       state: claude.state,
       reason: claude.reason,
       words: wordsOf(claude.reason),

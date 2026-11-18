@@ -115,7 +115,7 @@ export function installModels (ctx: SubsystemContext, standards: StandardsServic
   setTimeout(refresh, REFRESH_FIRST_MS).unref()
   setInterval(refresh, REFRESH_CHECK_MS).unref()
   standards.allowPerRequestFallback(inputs.fallbackToPerRequest)
-  const claude = installClaudeCode(ctx, standards, bind, ledger)
+  const claude = installClaudeCode(ctx, standards, bind, ledger, async () => await runner.catalogue('anthropic'))
   // The reader is synchronous and the keyring is asked once: until it has answered, a report states nothing of whether keys outlive the run.
   let keysPersist: boolean | undefined
   void service.keysPersist().then((persists) => { keysPersist = persists }, () => undefined)

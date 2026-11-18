@@ -21,6 +21,8 @@ export interface FixtureRun {
   starts (): Array<{ pid: number, args: string[], envNames: string[], cwd: string, configMode: number, instructionsFile: string | null, instructions: string | null, instructionsMode: number | null, bridge: { url: string, authorized: boolean } }>
   /** Each user turn the fixture read, whether it began with a slash (what the real program would run as a command), and the pictures it held (only when it held any). */
   turns (): Array<{ pid: number, text: string, command: boolean, pictures?: Array<{ mediaType: string, bytes: number }> }>
+  /** What each start of the fixture as the program that is asked which models it offers recorded of itself (the question's flags, the names of its environment, its folder). */
+  asks (): Array<{ pid: number, args: string[], envNames: string[], cwd: string }>
   /** The id of the process the fixture's `script:hang` left running, if any. */
   grandchild (): number | undefined
   remove (): void
@@ -34,10 +36,12 @@ export function fixtureRun (config: Record<string, unknown> = {}): FixtureRun {
   const record = join(dir, 'record.jsonl')
   const turns = join(dir, 'turns.jsonl')
   const grandchildFile = join(dir, 'grandchild')
-  const write = (over: Record<string, unknown>): void => { writeFileSync(configPath, JSON.stringify({ record, turns, grandchildFile, ...over })) }
+  const asks = join(dir, 'asks.jsonl')
+  const write = (over: Record<string, unknown>): void => { writeFileSync(configPath, JSON.stringify({ record, turns, grandchildFile, asks, ...over })) }
   write(config)
   appendFileSync(record, '')
   appendFileSync(turns, '')
+  appendFileSync(asks, '')
   return {
     dir,
     workDir,
@@ -45,6 +49,7 @@ export function fixtureRun (config: Record<string, unknown> = {}): FixtureRun {
     configure: write,
     starts: () => readFileSync(record, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line)),
     turns: () => readFileSync(turns, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line)),
+    asks: () => readFileSync(asks, 'utf8').split('\n').filter((line) => line !== '').map((line) => JSON.parse(line)),
     grandchild: () => { try { return Number(readFileSync(grandchildFile, 'utf8')) } catch { return undefined } },
     remove: () => { rmSync(dir, { recursive: true, force: true }) }
   }
@@ -59,6 +64,8 @@ export const withPictures = (message: ModelMessage, ...pictures: ModelMessage['p
 
 export const TIME_TOOL = { name: 'get_time', description: 'Tells the time.', parameters: '{"type":"object","properties":{"query":{"type":"string"}}}' }
 export const request = (input: ModelMessage[], over: Partial<ModelRequest> = {}): ModelRequest => ({ model: 'haiku', instructions: 'Answer briefly.', input, ...over })
+/** A request that names no model: the provider's own choice answers it. */
+export const unnamed = (input: ModelMessage[], over: Partial<ModelRequest> = {}): ModelRequest => ({ instructions: 'Answer briefly.', input, ...over })
 
 export const context = (signal: AbortSignal = new AbortController().signal, deadlineMs = 30_000): ProviderContext => ({ depth: 0, deadlineAt: Date.now() + deadlineMs, signal })
 
@@ -100,3 +107,6 @@ export async function until (condition: () => boolean, timeoutMs = 10_000): Prom
   }
   return condition()
 }
+
+/** What the program answered to the question of which models it offers, in the shape the real one was recorded giving (`test/integrations/claude-code-models-answer.json`): fourteen models, one of them `default`. */
+export const RECORDED_MODELS: unknown[] = (JSON.parse(readFileSync(fileURLToPath(new URL('../../../../../test/integrations/claude-code-models-answer.json', import.meta.url)), 'utf8')) as { response: { response: { models: unknown[] } } }).response.response.models

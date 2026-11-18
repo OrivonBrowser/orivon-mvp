@@ -2,7 +2,7 @@
 // (its place among the rows that answer `LLM_0_1`, whether its row is on, whether its key outlives this run). Fixed words and counts, never a name, an
 // address, a key or what was asked. Plain TypeScript over what the services and the registry say.
 import type { IntegrationEntry } from '../../integrations/registry-model.js'
-import type { ModelReading } from '../diagnostics/diagnostics-facts.js'
+import type { ModelReading } from '../diagnostics/model-reading.js'
 import type { ClaudeCodeStatus } from './claude-code/claude-code-service.js'
 import { CLAUDE_ROW_ID } from './claude-code/claude-code-service.js'
 import { rowIdOf } from './model-providers/connection.js'

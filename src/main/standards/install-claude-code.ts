@@ -17,6 +17,7 @@ import { diskProbe } from './claude-code/managed-policy.js'
 import { preflight } from './claude-code/preflight.js'
 import { runProgram } from './claude-code/run-program.js'
 import type { CallLedger } from './model-providers/call-ledger.js'
+import type { Catalogue } from './model-providers/model-lists.js'
 import { createModelHealth } from './model-providers/model-health.js'
 import type { ModelPlaces } from './model-providers/model-service.js'
 import type { StandardsService } from './standards-service.js'
@@ -30,10 +31,10 @@ const userName = (): string => {
 }
 
 /**
- * Makes the Claude connection of this process and publishes it. `bind` makes its provider the one that answers for its registry row. Throws when the
- * registry has not started.
+ * Makes the Claude connection of this process and publishes it. `bind` makes its provider the one that answers for its registry row, and `catalogue` reads the
+ * library's limits for the models of the Anthropic service, which bound the models the program lists. Throws when the registry has not started.
  */
-export function installClaudeCode (ctx: SubsystemContext, standards: StandardsService, bind: ModelPlaces['bind'], ledger: CallLedger): ClaudeCodeService {
+export function installClaudeCode (ctx: SubsystemContext, standards: StandardsService, bind: ModelPlaces['bind'], ledger: CallLedger, catalogue: () => Promise<Catalogue>): ClaudeCodeService {
   const integrations = ctx.integrations
   if (integrations === undefined) throw new Error('the registry of integrations has not started')
   const folder = join(ctx.app.getPath('userData'), 'claude-code')
@@ -55,7 +56,8 @@ export function installClaudeCode (ctx: SubsystemContext, standards: StandardsSe
     now: Date.now,
     check: async () => await preflight({ platform: process.platform, env: process.env, home: homedir(), user: userName(), run: runProgram, probe: diskProbe, cwd: idle, ...(candidates === undefined ? {} : { candidates }) }),
     env: () => childEnvironment(process.env),
-    workDir: folder
+    workDir: folder,
+    catalogue
   })
   service.start()
   setInterval(() => { void service.sweep().catch((error: unknown) => { console.error('[claude-code] ending idle sessions failed:', error) }) }, SWEEP_MS).unref()

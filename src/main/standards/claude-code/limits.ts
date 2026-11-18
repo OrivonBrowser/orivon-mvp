@@ -56,9 +56,30 @@ export const DEFAULT_INSTRUCTIONS = 'You are a helpful assistant.'
 /** Where a login by the plan sends its requests; Orivon does not see them, and records this as the call's destination. */
 export const CLAUDE_API_ORIGIN = 'https://api.anthropic.com'
 
-/** The models the program is asked for by alias. The program has no flag that caps an answer, so the output bound is the program's own. Each reads pictures: a user turn carries them as content blocks of its input, and a tool's result as image items of the bridge's reply. */
+/** The id of the model the program itself picks for the person's account: a request that names no model is run with it when the program lists it. */
+export const DEFAULT_MODEL_ID = 'default'
+
+/** The reasoning efforts the program takes (`--effort`), lowest first. A model lists the ones it takes. */
+export const EFFORT_LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type EffortLevel = typeof EFFORT_LEVELS[number]
+
+/** How long the program is given to say which models it offers, and the most of its output that is read while it does. It answers in well under a second and its whole answer is a few kilobytes. */
+export const DETECT_TIMEOUT_MS = 8 * 1000
+export const DETECT_MAX_BYTES = 1024 * 1024
+/** How long a program that gave no list is left alone before the next listing asks it again: a listing is asked for often, and each ask is a process. A person's "Detect again" asks at once. */
+export const DETECT_RETRY_MS = 5 * 60 * 1000
+/** The most models, and the longest id, name, description and resolved name, that are kept of what the program lists. */
+export const MAX_DETECTED_MODELS = 64
+export const MAX_MODEL_ID_CHARS = 64
+export const MAX_MODEL_NAME_CHARS = 64
+export const MAX_MODEL_DESCRIPTION_CHARS = 240
+/** What a detected model is given when the library's catalogue does not know the model it resolves to: the figures of the fallback list. */
+export const DETECTED_CONTEXT_TOKENS = 200_000
+export const DETECTED_OUTPUT_TOKENS = 32_000
+
+/** The models offered when the program did not list its own (it does not take the question, or did not answer in time): its three aliases, each a family's newest. The program has no flag that caps an answer, so the output bound is the program's own. Each reads pictures: a user turn carries them as content blocks of its input, and a tool's result as image items of the bridge's reply. */
 export const CLAUDE_MODELS: readonly ModelEntry[] = [
-  { id: 'sonnet', name: 'Claude Sonnet', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true },
-  { id: 'opus', name: 'Claude Opus', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true },
-  { id: 'haiku', name: 'Claude Haiku', contextTokens: 200_000, outputTokens: 32_000, tools: true, images: true }
+  { id: 'sonnet', name: 'Claude Sonnet', contextTokens: DETECTED_CONTEXT_TOKENS, outputTokens: DETECTED_OUTPUT_TOKENS, tools: true, images: true },
+  { id: 'opus', name: 'Claude Opus', contextTokens: DETECTED_CONTEXT_TOKENS, outputTokens: DETECTED_OUTPUT_TOKENS, tools: true, images: true },
+  { id: 'haiku', name: 'Claude Haiku', contextTokens: DETECTED_CONTEXT_TOKENS, outputTokens: DETECTED_OUTPUT_TOKENS, tools: true, images: true }
 ]
