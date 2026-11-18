@@ -3,12 +3,13 @@
 // a change made elsewhere. It follows `models.changed` itself and draws again only the rows whose words changed.
 import { h, replaceChildren } from '../../shared/dom.js'
 import { redrawKeepingFocus } from '../../shared/keep-focus.js'
-import { FALLBACK_TITLE, FALLBACK_WORDS, MODELS_BLURB, NO_MODELS_HOW, NO_MODELS_TITLE, OTHERS_WORDS, PRIVATE_WORDS, movedWords, refusedWords } from '../model-words.js'
+import { CHOICE_WORDS, FALLBACK_TITLE, FALLBACK_WORDS, MODELS_BLURB, NO_MODELS_HOW, NO_MODELS_TITLE, OTHERS_WORDS, PRIVATE_WORDS, movedWords, refusedWords } from '../model-words.js'
 import { ModelsClient } from '../models-client.js'
 import type { ModelsList } from '../models-client.js'
 import { diffRows, rowModels } from '../models-model.js'
 import type { RowAction, RowModel } from '../models-model.js'
 import type { PageView } from '../types.js'
+import type { ChoiceChange } from './model-choice.js'
 import { modelRow } from './model-rows.js'
 import type { RowHandlers } from './model-rows.js'
 import { claudeSheet, keySheet, localSheet, planSheet } from './model-sheets.js'
@@ -29,6 +30,14 @@ export class ModelsPane {
   private readonly drawn = new Map<string, { readonly signature: string, readonly element: HTMLElement }>()
   private readonly asking = new Set<string>()
   private readonly busy = new Set<string>()
+  /** The connections whose program is being asked for its models again. */
+  private readonly detecting = new Set<string>()
+  /** What main refused the last choice of a connection with, until the next choice. */
+  private readonly refusals = new Map<string, string>()
+  /** The choices being sent for a connection, one after the other, so that the last change made is the one main holds. */
+  private readonly choosing = new Map<string, Promise<void>>()
+  /** How many choices of a connection main has answered: each one draws the row again from the list, even when the list is as it was, so a select the person changed and main refused goes back to what main holds. */
+  private readonly answered = new Map<string, number>()
   private readonly head = h('div', { className: 'models-head' })
   private readonly buttons = h('div', { className: 'models-add', role: 'group' })
   private readonly notice = h('div', { className: 'banner info', role: 'status', hidden: true })
@@ -148,7 +157,11 @@ export class ModelsPane {
     act: (id, action) => { void this.act(id, action) },
     ask: (id) => { this.asking.add(id); this.render(); this.focusOn(`model:${id}:keep`, true) },
     cancel: (id) => { this.asking.delete(id); this.render(); this.focusOn(`model:${id}:remove`, false) },
-    remove: (id) => { void this.remove(id) }
+    remove: (id) => { void this.remove(id) },
+    choose: (id, change) => { void this.choose(id, change) },
+    detect: (id) => { void this.detect(id) },
+    detecting: (id) => this.detecting.has(id),
+    refusal: (id) => this.refusals.get(id) ?? ''
   }
 
   /** Runs one request for a row: its buttons wait, the row is drawn again from the answer, and a refusal is said in words. */
@@ -181,13 +194,40 @@ export class ModelsPane {
     if (await this.request(id, 'remove', {})) this.say(`Removed ${name}.`, 'ok')
   }
 
+  /** Sends one change of the choice of a connection after the ones sent before it. The row is drawn again from the list that follows, whatever main answered. */
+  private choose (id: string, change: ChoiceChange): Promise<void> {
+    const sent = (this.choosing.get(id) ?? Promise.resolve()).then(async () => {
+      this.refusals.delete(id)
+      const reply = await this.client.send('choose', { ...change, connectionId: id }).catch(() => undefined)
+      if (reply?.ok !== true) this.refusals.set(id, refusedWords(reply))
+      this.answered.set(id, (this.answered.get(id) ?? 0) + 1)
+      await this.load()
+    })
+    this.choosing.set(id, sent)
+    return sent.finally(() => { if (this.choosing.get(id) === sent) this.choosing.delete(id) })
+  }
+
+  /** Asks the person's Claude Code for its models again; the button waits, and the list that follows says what it answered. */
+  private async detect (id: string): Promise<void> {
+    if (this.detecting.has(id)) return
+    this.detecting.add(id)
+    this.refusals.delete(id)
+    this.render()
+    const reply = await this.client.send('detectAgain').catch(() => undefined)
+    this.detecting.delete(id)
+    if (reply?.ok === true) this.live.textContent = CHOICE_WORDS.detected
+    else this.refusals.set(id, refusedWords(reply))
+    await this.load()
+    this.focusOn(`model:${id}:detect`, false)
+  }
+
   /** Puts the keyboard on a control of the page: the safe answer of a question, scrolled into view, or the button that asked it. */
   private focusOn (key: string, scroll: boolean): void {
     this.element.querySelector<HTMLElement>(`[data-focus="${CSS.escape(key)}"]`)?.focus({ preventScroll: !scroll })
   }
 
   private signatureOf (model: RowModel): string {
-    return `${model.signature}|${this.asking.has(model.id) ? 'asking' : ''}|${this.busy.has(model.id) ? 'busy' : ''}`
+    return `${model.signature}|${this.asking.has(model.id) ? 'asking' : ''}|${this.busy.has(model.id) ? 'busy' : ''}|${this.detecting.has(model.id) ? 'detecting' : ''}|${this.refusals.get(model.id) ?? ''}|${String(this.answered.get(model.id) ?? 0)}`
   }
 
   /** Draws what the list says: only the rows whose words changed are made again. */
@@ -203,7 +243,7 @@ export class ModelsPane {
         ...(list.canClaude && !list.claudeConnected ? [this.addButton('claude', 'Connect your Claude Code', full)] : []))
       const models = rowModels(list, Date.now())
       const diff = diffRows(new Map([...this.drawn].map(([id, entry]) => [id, entry.signature])), models.map((model) => ({ id: model.id, signature: this.signatureOf(model) })))
-      for (const id of diff.gone) { this.drawn.get(id)?.element.remove(); this.drawn.delete(id); this.asking.delete(id); this.busy.delete(id) }
+      for (const id of diff.gone) { this.drawn.get(id)?.element.remove(); this.drawn.delete(id); this.asking.delete(id); this.busy.delete(id); this.detecting.delete(id); this.refusals.delete(id); this.answered.delete(id) }
       models.forEach((model, at) => {
         let entry = this.drawn.get(model.id)
         if (diff.make.includes(model.id)) {

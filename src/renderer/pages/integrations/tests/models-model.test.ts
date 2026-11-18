@@ -91,7 +91,7 @@ describe('what a row model holds', () => {
     const model = rowModel(wide, 0, 1, NOW)
     const text = JSON.stringify(model)
     for (const secret of ['sk-secret', 'tok-secret', 'private prompt', 'private answer', '192.168']) expect(text).not.toContain(secret)
-    expect(Object.keys(model).sort()).toEqual(['actions', 'billing', 'billingDetail', 'canDown', 'canUp', 'health', 'icon', 'id', 'kindLine', 'models', 'position', 'removeLabel', 'removeWords', 'signature', 'title', 'usage'])
+    expect(Object.keys(model).sort()).toEqual(['actions', 'billing', 'billingDetail', 'canDown', 'canUp', 'choice', 'health', 'icon', 'id', 'kindLine', 'models', 'position', 'removeLabel', 'removeWords', 'signature', 'title', 'usage'])
   })
 
   it('says the billing in words', () => {
@@ -110,5 +110,30 @@ describe('the Models row of the index', () => {
     expect(PAGE_VIEWS['models']).toBeDefined()
     expect(pathFor({ view: 'models' })).toBe('/integrations/models')
     expect(placeFor('/integrations/models').place).toEqual({ view: 'models' })
+  })
+})
+
+describe('the choice of a model and an effort on a row', () => {
+  const listed = [{ id: 'a', name: 'Model A', description: '', effortLevels: ['low', 'high'] as const }, { id: 'b', name: 'Model B', description: '', effortLevels: [] }]
+  const withModels = (over: Partial<ModelRowView['choice']> = {}, row2: Partial<ModelRowView> = {}): ModelRowView =>
+    row('a', { models: listed.map((each) => ({ ...each, effortLevels: [...each.effortLevels] })), choice: { model: null, effort: null, modelListed: true, effortListed: true, defaultModel: 'a', ...over }, ...row2 })
+
+  it('is offered to a connected row that lists models, and to none that is failing', () => {
+    expect(rowModel(withModels(), 0, 1, NOW).choice).not.toBeNull()
+    expect(rowModel(withModels({}, { state: 'failing', reason: 'connection' }), 0, 1, NOW).choice).toBeNull()
+  })
+
+  it('draws the row again when the choice changed, and not when nothing did', () => {
+    const before = rowModels({ rows: [withModels()] }, NOW)
+    const drawn = new Map(before.map((model) => [model.id, model.signature]))
+    expect(diffRows(drawn, rowModels({ rows: [withModels()] }, NOW)).make).toEqual([])
+    expect(diffRows(drawn, rowModels({ rows: [withModels({ model: 'b' })] }, NOW)).make).toEqual(['a'])
+    expect(diffRows(drawn, rowModels({ rows: [withModels({ effort: 'high' })] }, NOW)).make).toEqual(['a'])
+  })
+
+  it('draws the row again when the models it lists changed', () => {
+    const drawn = new Map(rowModels({ rows: [withModels()] }, NOW).map((model) => [model.id, model.signature]))
+    const fewer = withModels({}, { models: [{ id: 'a', name: 'Model A', description: '', effortLevels: [] }] })
+    expect(diffRows(drawn, rowModels({ rows: [fewer] }, NOW)).make).toEqual(['a'])
   })
 })

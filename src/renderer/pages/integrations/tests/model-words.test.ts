@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { ModelRowView } from '../../../../main/standards/models-view.js'
 import {
-  BILLING_WORDS, CLAUDE_SHEET, FALLBACK_WORDS, KEY_SHEET, LOCAL_SHEET, PLAN_SHEET, claudeFoundWords, clockWords, countWords, healthWords, kindWords, modelsWords, movedWords,
+  BILLING_WORDS, CHOICE_WORDS, CLAUDE_SHEET, EFFORT_WORDS, FALLBACK_WORDS, KEY_SHEET, LOCAL_SHEET, PLAN_SHEET, choiceGroupWords, claudeFoundWords, clockWords, countWords, defaultModelWords, healthWords, kindWords, modelsWords, movedWords,
   refusedWords, removeWords, usageWords
 } from '../model-words.js'
 
@@ -143,5 +143,29 @@ describe('a move and a refusal', () => {
     expect(refusedWords({ reason: 'invalid-request' })).toMatch(/not a request/)
     expect(refusedWords({ reason: 'x' })).toBe('It did not work.')
     expect(refusedWords(undefined)).toBe('Nothing answered. Try again.')
+  })
+})
+
+describe('the words of the choice of a model and an effort', () => {
+  it('names each level of effort, lowest first', () => {
+    expect(Object.entries(EFFORT_WORDS)).toEqual([['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['xhigh', 'Extra high'], ['max', 'Max']])
+  })
+
+  it('says a higher effort thinks longer and uses more of the plan or key, and what each gone choice means', () => {
+    expect(CHOICE_WORDS.effortHelp).toBe('A higher effort thinks longer and uses more of the plan or key.')
+    expect(CHOICE_WORDS.modelStale).toMatch(/no longer offered.*default/)
+    expect(CHOICE_WORDS.effortStale).toMatch(/not offered.*default/)
+  })
+
+  it('words the first option of the model list: Default, and the model it stands for unless that is itself called Default', () => {
+    expect(defaultModelWords('Opus 5.5')).toBe('Default (Opus 5.5)')
+    expect(defaultModelWords('Default (recommended)')).toBe('Default (recommended)')
+    expect(defaultModelWords('default')).toBe('default')
+    expect(defaultModelWords('Defaulted model')).toBe('Default (Defaulted model)')
+    expect(defaultModelWords('  ')).toBe('Default')
+  })
+
+  it('names the group of a row’s selects for a screen reader', () => {
+    expect(choiceGroupWords('Claude Code')).toBe('Model and effort for Claude Code')
   })
 })
