@@ -5,6 +5,7 @@
 // own network, and nothing of the page's address can be judged from here. This judges the proxy's host with the fence every address of a read passes, and a
 // read is refused before any request when one is inside. Electron-free: the answer and the resolver are handed in by `install-web-fetch.ts`.
 import { checkUrl, type FenceHost } from '../../../protocols/verifier-host/url-fence.js'
+import { isFoundName, type IsFoundName } from '../../route/found-names.js'
 
 /**
  * `server`: the response comes from the page's own server, whose address is judged. `proxied`: it comes from a proxy on a public host, whose network is
@@ -38,9 +39,13 @@ export function parseProxyAnswer (answer: string): readonly ProxyEntry[] {
   })
 }
 
-/** Whether the fence refuses the host of a proxy: this computer, a local network, or a name that resolves to either, to nothing, or not at all. The port is the proxy's own. */
-async function isInside (host: string | undefined, resolveHost: ProxyResolver): Promise<boolean> {
-  if (host === undefined) return true
+/**
+ * Whether the fence refuses the host of a proxy: this computer, a local network, or a name that resolves to either, to nothing, or not at all. The port is the proxy's own.
+ * A host under a domain found for a proxy is refused unasked: only its carrier looks such a name up, and Chromium's launch rules refuse the lookup only for a domain found
+ * before the browser started, so the resolver handed in would put the name to DNS for any other.
+ */
+async function isInside (host: string | undefined, resolveHost: ProxyResolver, found: IsFoundName): Promise<boolean> {
+  if (host === undefined || found(host)) return true
   try {
     const check = await checkUrl(`https://${host.includes(':') ? `[${host}]` : host}/`, { resolveHost }, { scheme: 'https', ports: ['443'] })
     return !check.ok
@@ -54,13 +59,13 @@ async function isInside (host: string | undefined, resolveHost: ProxyResolver): 
  * the session moves to the next entry when one does not answer, so a read that depends on which of them is up is refused when any is inside. A list whose first
  * entry is `DIRECT` is the server's road, the one the session uses unless that connection fails.
  */
-export async function roadOf (answer: string | undefined, resolveHost: ProxyResolver, open = false): Promise<ReadRoad> {
+export async function roadOf (answer: string | undefined, resolveHost: ProxyResolver, open = false, found: IsFoundName = isFoundName): Promise<ReadRoad> {
   const entries = answer === undefined ? [] : parseProxyAnswer(answer)
   const proxies = entries.filter((entry): entry is Extract<ProxyEntry, { direct: false }> => !entry.direct)
   if (proxies.length === 0) return 'server'
   if (open) return 'unjudged'
   for (const proxy of proxies) {
-    if (await isInside(proxy.host, resolveHost)) return 'inside-proxy'
+    if (await isInside(proxy.host, resolveHost, found)) return 'inside-proxy'
   }
   return entries[0]?.direct === true ? 'server' : 'proxied'
 }

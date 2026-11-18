@@ -12,12 +12,12 @@ afterEach(() => { routeNothing() })
 type Values = Record<string, string | boolean>
 const DEFAULTS: Values = { 'privacy.cookies': 'all', 'privacy.doNotTrack': false, 'privacy.httpsOnly': false }
 
-function rig (values: Values = {}, isDevHost: (host: string) => boolean = () => false) {
+function rig (values: Values = {}, isDevHost: (host: string) => boolean = () => false, isFoundHost: (host: string) => boolean = () => false) {
   const current: Values = { ...DEFAULTS, ...values }
   const settings: NetSettings = { get: (key) => current[key] ?? false }
   const loopDetected = vi.fn()
   const exemptions = createHttpsExemptions()
-  const handlers = createNetHandlers({ settings, exemptions, tracker: createUpgradeTracker(), isDevHost, loopDetected })
+  const handlers = createNetHandlers({ settings, exemptions, tracker: createUpgradeTracker(), isDevHost, isFoundHost, loopDetected })
   return { handlers, current, loopDetected, exemptions }
 }
 
@@ -119,6 +119,15 @@ describe('HTTPS-only', () => {
     expect(handlers.beforeRequest(request('http://kept.example/'), blank)).toBe(blank)
     expect(handlers.beforeRequest(request('http://dev.example/'), blank)).toBe(blank)
     expect(handlers.beforeRequest(request('http://other.example/'), blank)).not.toBe(blank)
+  })
+
+  it('leaves a name under a found domain on http, as it asks the record at each request', () => {
+    let found = true
+    const { handlers } = rig(on, undefined, (host) => found && host.endsWith('.tunnelled'))
+    expect(handlers.beforeRequest(request('http://shop.tunnelled/'), blank)).toBe(blank)
+    expect(handlers.beforeRequest(request('http://shop.example/'), blank)).not.toBe(blank)
+    found = false
+    expect(handlers.beforeRequest(request('http://shop.tunnelled/'), blank)).toEqual({ redirectURL: 'https://shop.tunnelled/' })
   })
 
   it('cancels the second upgrade of one address within five seconds and says so', () => {

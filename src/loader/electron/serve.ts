@@ -45,7 +45,7 @@ import type { LibrarySource } from '../serve/library-route.js'
 import { cspHeaderValue } from '../serve/csp.js'
 import type { CspOptions } from '../serve/csp.js'
 import { nodeReachDial } from '../reach/reach.js'
-import { reachIntegrationHost, reachIntegrationOf, reachRouteOf } from './reach-route.js'
+import { reachFoundNameOf, reachIntegrationHost, reachIntegrationOf, reachRouteOf } from './reach-route.js'
 import { createRedirectChains } from '../reach/redirects.js'
 import { createReachSlotPool } from '../reach/slots.js'
 import type { ReachSlotPool } from '../reach/slots.js'
@@ -208,9 +208,9 @@ export async function liveCspHeaderFor (broker: Broker, origin: string, options:
   return cspHeaderValue(await grantedConnectPatternsFor(broker, origin), await secureHeaderPatternsFor(broker, origin), { ...options, ownListenerMedia, appFiles })
 }
 
-/** The dial of `origin`'s third-party reach: through its route when it has one, and a host on the integration path only through the opener of its route. */
+/** The dial of `origin`'s third-party reach: through its route when it has one, a host on the integration path only through the opener of its route, and a name under a found domain only when that route is the domain's carrier. */
 function reachDialFor (origin: string): ReachDial {
-  return nodeReachDial({ routeProvider: reachRouteOf(origin), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin) })
+  return nodeReachDial({ routeProvider: reachRouteOf(origin), integrationHost: reachIntegrationHost, integrationRoute: reachIntegrationOf(origin), foundName: reachFoundNameOf(origin) })
 }
 
 /**
@@ -231,7 +231,8 @@ function reachDialFor (origin: string): ReachDial {
  *
  * A granted host is still refused while a system proxy applies and the app is not routed: this path dials with
  * Node, which never sees the proxy (T20). The question is the broker's own, the one `orivon.net` asks, except for a host on the
- * integration path, which is asked about at the dial, about the address the name chain gave.
+ * integration path, which is asked about at the dial, about the address the name chain gave. A name under a found domain is asked about as
+ * a placeholder address (`system-proxy.ts`), and the dial refuses it unless the app's route carries it.
  */
 function authoriseReachFor (broker: Broker, origin: string): AuthoriseReach {
   return async (host, port) => {

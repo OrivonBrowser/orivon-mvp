@@ -42,6 +42,11 @@ export interface ReachDialOptions {
   readonly integrationHost?: (host: string) => boolean
   /** Read for every request to a host `integrationHost` names: a way to open a stream to it over this app's route, unresolved here. Undefined while main has given none, which fails the request. */
   readonly integrationRoute?: () => Pick<RouteProvider, 'connect'> | undefined
+  /**
+   * Read for every request, so for every hop of a redirect, before the route is read or anything is asked: whether `host` is a name that only another route may look up, because its domain is found for a
+   * carrier this app's route is not, or switched off. Such a name is looked up by no one here and fails as a name no resolver holds does, which tells the app nothing of which domains are found.
+   */
+  readonly foundName?: (host: string) => boolean
 }
 
 /**
@@ -148,6 +153,11 @@ async function readCappedBody (request: Request): Promise<Buffer | null> {
   return Buffer.concat(chunks)
 }
 
+/** What Node says of a name no resolver holds, which is what an app is told of a name that is refused here. */
+function unresolved (host: string): Error {
+  return Object.assign(new Error(`getaddrinfo ENOTFOUND ${host}`), { code: 'ENOTFOUND', syscall: 'getaddrinfo', hostname: host })
+}
+
 function routedConnection (provider: Pick<RouteProvider, 'connect'>, host: string, port: number, ca: ReachDialOptions['ca'], signal: AbortSignal): NonNullable<ClientRequestArgs['createConnection']> {
   return (_options, callback) => {
     provider.connect(host, port, signal).then((carrier) => {
@@ -183,14 +193,16 @@ function routedConnection (provider: Pick<RouteProvider, 'connect'>, host: strin
 export function nodeReachDial (options: ReachDialOptions = {}): ReachDial {
   const idleTimeoutMs = options.idleTimeoutMs ?? REACH_IDLE_TIMEOUT_MS
   return async (request, host, port) => {
+    // Judged first, and the route read in the same step, so the carrier judged is the one the request goes by. A domain switched off is on the integration path too: it is refused here, in the same words as any found name.
+    if (options.foundName?.(host) === true) throw unresolved(host)
     const onIntegrationPath = options.integrationHost?.(host) === true
     const integrationRoute = onIntegrationPath ? options.integrationRoute?.() : undefined
     if (onIntegrationPath && integrationRoute === undefined) throw new Error('a name on the integration path is looked up by no one here, and no front carries it')
+    const provider = integrationRoute ?? options.routeProvider?.()
     const url = new URL(request.url)
     const body = await readCappedBody(request)
     const bodyLength = body?.length ?? 0
 
-    const provider = integrationRoute ?? options.routeProvider?.()
     const abandoned = new AbortController()
     const res = await new Promise<IncomingMessage>((resolve, reject) => {
       const req = httpsRequest({

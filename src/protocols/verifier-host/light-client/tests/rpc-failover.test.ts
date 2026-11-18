@@ -116,6 +116,18 @@ const stalled = async (): Promise<Response> => new Response(new ReadableStream<U
 const tick = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 5)) }
 const result = async (response: Response): Promise<unknown> => ((await response.json()) as { result?: unknown }).result
 
+afterEach(() => { vi.useRealTimers() })
+
+/** Lets fake time run while `promise` is pending, so a wait of seconds takes none: for a test that has called `vi.useFakeTimers()`. */
+async function ticking<T> (promise: Promise<T>): Promise<T> {
+  let outcome: { readonly value: T } | { readonly error: unknown } | undefined
+  promise.then((value) => { outcome = { value } }, (error: unknown) => { outcome = { error } })
+  for (let step = 0; outcome === undefined && step < 3_000; step++) await vi.advanceTimersByTimeAsync(50)
+  if (outcome === undefined) throw new Error('still pending after 150 s of fake time')
+  if ('error' in outcome) throw outcome.error
+  return outcome.value
+}
+
 type Answer = (signal: AbortSignal | null | undefined) => Promise<Response>
 
 function servers (answers: Record<string, Answer>): { fetch: WebFetch, asked: string[], signals: Map<string, AbortSignal>, problems: Map<string, string | undefined>, note: (endpoint: string, problem: string | undefined) => void, cooled: Array<[string, string, number]>, onCooling: (endpoint: string, why: string, forMs: number) => void } {
@@ -339,7 +351,7 @@ describe('failoverRpc -- servers that failed are asked last', () => {
   it('still asks every server, in the order given, when all are set aside', async () => {
     let recovered = false
     const s = servers({ [A]: busy(), [B]: async () => recovered ? ok() : await busy()() })
-    const failover = failoverRpc([A, B], s.fetch, s.note, HEDGED, s.onCooling)
+    const failover = failoverRpc([A, B], s.fetch, s.note, { ...HEDGED, rateLimitPatienceMs: 0 }, s.onCooling)
     expect((await failover(A, request)).status).toBe(429)
     expect(s.cooled.map(([endpoint]) => endpoint)).toEqual([A, B])
     s.asked.length = 0
@@ -349,8 +361,6 @@ describe('failoverRpc -- servers that failed are asked last', () => {
   })
 
   describe('as time passes', () => {
-    afterEach(() => { vi.useRealTimers() })
-
     it('asks a server first again once its cooldown has ended', async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       let up = false
@@ -382,22 +392,25 @@ describe('failoverRpc -- a second pass when the first got no usable answer', () 
   const okAnswer = async (): Promise<Response> => ok()
 
   it('asks the servers once more when one answered an error and the others were rate limited or unreachable, and returns the good answer', async () => {
+    vi.useFakeTimers()
     const s = servers({ [A]: firstThen(proofWindow4444, okAnswer), [B]: busy, [C]: refused })
-    const response = await failoverRpc([A, B, C], s.fetch, s.note, AGAIN)(A, request)
+    const response = await ticking(failoverRpc([A, B, C], s.fetch, s.note, AGAIN)(A, request))
     expect(await result(response)).toBe('0x1')
     expect(s.asked).toEqual([A, B, C, A])
   })
 
   it('asks a server that was set aside in the first pass after the others in the second', async () => {
-    const s = servers({ [A]: firstThen(busy, okAnswer), [B]: firstThen(proofWindow4444, okAnswer), [C]: refused })
+    const down = async (): Promise<Response> => new Response('down', { status: 503 })
+    const s = servers({ [A]: firstThen(down, okAnswer), [B]: firstThen(proofWindow4444, okAnswer), [C]: refused })
     const response = await failoverRpc([A, B, C], s.fetch, s.note, AGAIN)(A, request)
     expect(await result(response)).toBe('0x1')
     expect(s.asked).toEqual([A, B, C, B])
   })
 
   it('asks the servers once more after a rate limit or a server error alone', async () => {
+    vi.useFakeTimers()
     const s = servers({ [A]: firstThen(busy, okAnswer), [B]: async () => new Response('down', { status: 503 }) })
-    expect(await result(await failoverRpc([A, B], s.fetch, s.note, AGAIN)(A, request))).toBe('0x1')
+    expect(await result(await ticking(failoverRpc([A, B], s.fetch, s.note, AGAIN)(A, request)))).toBe('0x1')
     expect(s.asked).toEqual([A, B, A])
   })
 
@@ -437,6 +450,112 @@ describe('failoverRpc -- a second pass when the first got no usable answer', () 
     expect((await outcome as Error).message).toBe('cancelled by the light client')
     await tick()
     expect(s.asked).toEqual([A, B])
+  })
+})
+
+describe('failoverRpc -- a rate limit is back-pressure, not a failure', () => {
+  /** Cloudflare's own answer to a client over its rate: a 429 that says it may ask again at once. */
+  const limited = async (): Promise<Response> => new Response('error code: 1015', { status: 429, headers: { 'retry-after': '0' } })
+  const archive = async (): Promise<Response> => new Response('Forbidden', { status: 403 })
+  const okAnswer = async (): Promise<Response> => ok()
+  const AGAIN = { hedgeAfterMs: 20, attemptTimeoutMs: 5_000, againAfterMs: 10 }
+  /** Answers `first` for its first `times` calls and `then` after. */
+  const for_ = (times: number, first: Answer, then: Answer): Answer => {
+    let calls = 0
+    return async (signal) => await (++calls <= times ? first : then)(signal)
+  }
+
+  it('cools a server that rate limits with a Retry-After of 0, says so, and asks it last', async () => {
+    vi.useFakeTimers()
+    const s = servers({ [A]: limited, [B]: okAnswer })
+    const failover = failoverRpc([A, B], s.fetch, s.note, AGAIN, s.onCooling)
+    expect(await result(await failover(A, request))).toBe('0x1')
+    expect(s.cooled.map(([endpoint, why]) => [endpoint, why])).toEqual([[A, 'was rate limited']])
+    expect(s.cooled[0]?.[2]).toBeGreaterThan(900)
+    expect(s.cooled[0]?.[2]).toBeLessThanOrEqual(1_000)
+    s.asked.length = 0
+    expect(await result(await failover(A, request))).toBe('0x1')
+    expect(s.asked).toEqual([B])
+  })
+
+  it('waits until the rate-limited server is ready and asks again, instead of failing, when every other server refuses', async () => {
+    vi.useFakeTimers()
+    const s = servers({ [A]: for_(2, limited, okAnswer), [B]: archive })
+    const startedAt = Date.now()
+    const response = await ticking(failoverRpc([A, B], s.fetch, s.note, AGAIN)(A, request))
+    expect(await result(response)).toBe('0x1')
+    expect(s.asked).toEqual([A, B, A, B, A])
+    // The server's own backoff: 1 s after its first rate limit, 2 s after its second.
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(3_000)
+    expect(Date.now() - startedAt).toBeLessThan(3_500)
+  })
+
+  it('gives up, answering as it always did, when the patience it was given is spent', async () => {
+    vi.useFakeTimers()
+    const s = servers({ [A]: limited, [B]: archive })
+    const startedAt = Date.now()
+    const response = await ticking(failoverRpc([A, B], s.fetch, s.note, { ...AGAIN, rateLimitPatienceMs: 2_500 })(A, request))
+    expect(response.status).toBe(403)
+    // One wait of 1 s fits; the next, of 2 s, would end after the patience.
+    expect(s.asked).toEqual([A, B, A, B])
+    expect(Date.now() - startedAt).toBeLessThan(2_500)
+  })
+
+  it('ends with the caller when its signal fires while it waits, and asks nothing more', async () => {
+    vi.useFakeTimers()
+    const s = servers({ [A]: limited, [B]: archive })
+    const cancel = new AbortController()
+    setTimeout(() => { cancel.abort(new Error('the deadline of the call')) }, 500)
+    await expect(ticking(failoverRpc([A, B], s.fetch, s.note, AGAIN)(A, { ...request, signal: cancel.signal }))).rejects.toThrow('the deadline of the call')
+    expect(s.asked).toEqual([A, B])
+  })
+
+  it('does not wait on a refusal that is the same every time: a status, or an error inside an answer', async () => {
+    vi.useFakeTimers()
+    const startedAt = Date.now()
+    const status = servers({ [A]: archive, [B]: async () => new Response('gone', { status: 404 }) })
+    expect((await ticking(failoverRpc([A, B], status.fetch, status.note, AGAIN)(A, request))).status).toBe(404)
+    expect(status.asked).toEqual([A, B])
+    const refused = servers({ [A]: archive, [B]: async () => proofWindow() })
+    expect(await (await ticking(failoverRpc([A, B], refused.fetch, refused.note, AGAIN)(A, request))).json()).toMatchObject({ error: { code: -32602 } })
+    // The one more pass an error answer has always earned, and no wait for a server that never rate limited.
+    expect(refused.asked).toEqual([A, B, A, B])
+    expect(Date.now() - startedAt).toBeLessThan(500)
+  })
+
+  it('never sends a broadcast twice, whatever the first server answered', async () => {
+    vi.useFakeTimers()
+    const SEND = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_sendRawTransaction', params: ['0x02ab'] })
+    const s = servers({ [A]: limited, [B]: okAnswer })
+    const response = await ticking(failoverRpc([A, B], s.fetch, s.note, AGAIN)(A, { method: 'POST', body: SEND }))
+    expect(response.status).toBe(429)
+    expect(s.asked).toEqual([A])
+  })
+
+  it('asks a server that rate limited by fewer requests at once, and every request still gets its answer', async () => {
+    vi.useFakeTimers()
+    let calls = 0
+    let inFlight = 0
+    let peak = 0
+    const server: Answer = async () => {
+      if (++calls === 1) return await limited()
+      peak = Math.max(peak, ++inFlight)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      inFlight--
+      return ok()
+    }
+    const s = servers({ [A]: server })
+    const failover = failoverRpc([A], s.fetch, s.note, AGAIN)
+    // Four at once, the first of them rate limited: the server is then asked by two at a time, growing back by one for every two good answers.
+    const first = Array.from({ length: 4 }, () => failover(A, request))
+    await vi.advanceTimersByTimeAsync(100)
+    const burst = Array.from({ length: 10 }, () => failover(A, request))
+    await vi.advanceTimersByTimeAsync(10)
+    expect(inFlight).toBeGreaterThan(0)
+    expect(inFlight).toBeLessThanOrEqual(3)
+    const answered = await ticking(Promise.all([...first, ...burst]))
+    expect(await Promise.all(answered.map(result))).toEqual(Array.from({ length: 14 }, () => '0x1'))
+    expect(peak).toBeLessThan(10)
   })
 })
 

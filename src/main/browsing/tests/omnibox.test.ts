@@ -121,33 +121,42 @@ describe('parseOmniboxInput', () => {
       })
     })
 
-    // An onion service serves plain http on port 80 and Tor encrypts the connection, so a schemeless onion name opens over http.
-    const ONION = 'orivonexampleonionaddresssentunresolvedtotheproxyxxxxxxx.onion'
+    // No public certificate can cover a name outside the root zone, so a schemeless name under a domain found for a proxy opens over http.
+    const FOUND = 'orivonexamplenameasktotheproxyxxxxxxxxxxxxxxxxxxxxxxx.tunnelled'
+    const underFound = (host: string): boolean => host.endsWith('.tunnelled')
+    const parseFound = (text: string): ReturnType<typeof parseOmniboxInput> => parseOmniboxInput(text, undefined, undefined, underFound)
 
-    it('a bare onion name defaults to http', () => {
-      expect(parseOmniboxInput(ONION)).toEqual({ kind: 'url', url: `http://${ONION}/` })
+    it('a bare name under a found domain defaults to http', () => {
+      expect(parseFound(FOUND)).toEqual({ kind: 'url', url: `http://${FOUND}/` })
     })
 
-    it('an onion name with a path, query or fragment defaults to http and keeps them', () => {
-      expect(parseOmniboxInput(`${ONION}/wiki/Main?x=1#top`)).toEqual({ kind: 'url', url: `http://${ONION}/wiki/Main?x=1#top` })
+    it('a name under a found domain with a path, query or fragment defaults to http and keeps them', () => {
+      expect(parseFound(`${FOUND}/wiki/Main?x=1#top`)).toEqual({ kind: 'url', url: `http://${FOUND}/wiki/Main?x=1#top` })
     })
 
-    it('an onion name in capitals defaults to http, as the parser spells the host', () => {
-      expect(parseOmniboxInput(ONION.toUpperCase())).toEqual({ kind: 'url', url: `http://${ONION}/` })
-      expect(parseOmniboxInput(`${ONION.toUpperCase()}/Page`)).toEqual({ kind: 'url', url: `http://${ONION}/Page` })
+    it('a name under a found domain in capitals defaults to http, as the parser spells the host', () => {
+      expect(parseFound(FOUND.toUpperCase())).toEqual({ kind: 'url', url: `http://${FOUND}/` })
+      expect(parseFound(`${FOUND.toUpperCase()}/Page`)).toEqual({ kind: 'url', url: `http://${FOUND}/Page` })
     })
 
-    it('an onion name that names a port keeps it over http', () => {
-      expect(parseOmniboxInput(`${ONION}:8080/x`)).toEqual({ kind: 'url', url: `http://${ONION}:8080/x` })
+    it('a name under a found domain that names a port keeps it over http', () => {
+      expect(parseFound(`${FOUND}:8080/x`)).toEqual({ kind: 'url', url: `http://${FOUND}:8080/x` })
     })
 
-    it('an explicit https scheme on an onion name is kept, not downgraded', () => {
-      expect(parseOmniboxInput(`https://${ONION}`)).toEqual({ kind: 'url', url: `https://${ONION}/` })
+    it('an explicit https scheme on a name under a found domain is kept, not downgraded', () => {
+      expect(parseFound(`https://${FOUND}`)).toEqual({ kind: 'url', url: `https://${FOUND}/` })
     })
 
-    it('a path ending in .onion does not affect an ordinary domain\'s https default', () => {
-      expect(parseOmniboxInput('example.com/x.onion')).toEqual({ kind: 'url', url: 'https://example.com/x.onion' })
-      expect(parseOmniboxInput('onion.example.com')).toEqual({ kind: 'url', url: 'https://onion.example.com/' })
+    it('the host is what the found domain is asked about, never the path or the port', () => {
+      const asked: string[] = []
+      parseOmniboxInput(`${FOUND}:8080/x.eth?q=1`, undefined, undefined, (host) => { asked.push(host); return false })
+      expect(asked).toEqual([FOUND])
+    })
+
+    it('a path ending in a found domain does not affect an ordinary domain\'s https default, nor does one with none found', () => {
+      expect(parseFound('example.com/x.tunnelled')).toEqual({ kind: 'url', url: 'https://example.com/x.tunnelled' })
+      expect(parseFound('tunnelled.example.com')).toEqual({ kind: 'url', url: 'https://tunnelled.example.com/' })
+      expect(parseOmniboxInput(FOUND)).toEqual({ kind: 'url', url: `https://${FOUND}/` })
     })
 
     // The check is on the HOST portion only -- a path segment that happens

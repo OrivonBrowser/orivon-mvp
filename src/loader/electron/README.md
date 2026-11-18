@@ -1,16 +1,16 @@
 # `src/loader/electron/`: the Electron-specific machinery
 
-**What lives here.** `fetch.ts` (`Fetch` over Electron `net`, with the redirect rule; while the whole browser is on the tunnel it resolves no name here and signs in to the tunnel's front; while the name relay runs it re-checks a name against the relay's lookup, never this computer's resolver), `request-fetch.ts` (a `fetch` over `net.request` that answers a proxy's challenge itself, which `net.fetch` cannot do for a request without web contents),
-`resolve.ts` (DNS through `net.resolveHost`, or the name relay's lookup while it runs, as `fetch.ts`'s re-check before each asset), `serve.ts` (registers `protocol.handle` and
+**What lives here.** `fetch.ts` (`Fetch` over Electron `net`, with the redirect rule; while the whole browser is on the tunnel it resolves no name here and signs in to the tunnel's front; while the name relay runs it re-checks a name against the relay's lookup, never this computer's resolver; a name under a found domain is refused before the resolver or the relay's lookup is asked), `request-fetch.ts` (a `fetch` over `net.request` that answers a proxy's challenge itself, which `net.fetch` cannot do for a request without web contents),
+`resolve.ts` (DNS through `net.resolveHost`, or the name relay's lookup while it runs, as `fetch.ts`'s re-check before each asset; a name under a found domain is refused before either is asked), `serve.ts` (registers `protocol.handle` and
 `restorePinnedServing`), `page-load-marks.ts` (notes the main-frame loads and redirects of every tab, from its navigation events), `app-partitions.ts` (which origins have a session of their own, the handler each is answered with, and the preparers that finish
 a session before an app is served from it), `unchecked-answers.ts` (the origins a page was answered for with a file the verifier did not say it checked, which the verifier's choice-workers read at the next change of source), `carry-page.ts` (the empty document every served origin answers, which the storage carry opens in
 the old session and the shared one) and `reach-route.ts` (the route of an app's third-party reach, and the hosts it never dials, each supplied by
-main).
+main: `setReachFoundNames` is given the judgement of main's found-domain record, `reachFoundNameOf` its answer for an app's origin, a name found for a carrier the app's route is not, or switched off).
 
 **What it depends on.** `electron`, [`../../contracts/`](../../contracts/),
 [`../cache/`](../cache/), [`../serve/`](../serve/), [`../reach/`](../reach/) and
 [`../fetch/`](../fetch/) (the `verifier-origin.ts` exception, `fetch/budget.ts`'s type) and
-[`../../main/route/verifier-name-guard.ts`](../../main/route/verifier-name-guard.ts) (`fetch.ts` asks whether the session's proxy would carry a name the verifier serves before it fetches it) and [`../../main/route/own-read-decision.ts`](../../main/route/own-read-decision.ts) (and has the name's front decide it before the read is given its headers, so the read carries the own-read mark).
+[`../../main/route/found-names.ts`](../../main/route/found-names.ts) (`fetch.ts` and `resolve.ts` ask whether a name is under a found domain, and the words of the refusal), [`../../main/route/verifier-name-guard.ts`](../../main/route/verifier-name-guard.ts) (`fetch.ts` asks whether the session's proxy would carry a name the verifier serves before it fetches it) and [`../../main/route/own-read-decision.ts`](../../main/route/own-read-decision.ts) (and has the name's front decide it before the read is given its headers, so the read carries the own-read mark).
 
 **What it must never import.** [`../../shim/`](../../shim/), as the parent README says. This is
 the one folder in this directory that imports `electron`, and all of it is tied to Electron.

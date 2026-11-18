@@ -19,8 +19,8 @@ describe('installedNamesDescriptor', () => {
   })
 
   it('drops a reserved or malformed entry on its own and keeps the rest', () => {
-    const descriptor = installedNamesDescriptor(['.localhost', '.sol', '.123', '.a.b', 'sol', '.-x', '.SOL', '', '.onion', '.orivon', '.bonk'])
-    expect(namespacesOf(descriptor ?? { id: 'x', schemes: [], topLevelDomains: [] })).toEqual(['.sol', '.bonk'])
+    const descriptor = installedNamesDescriptor(['.localhost', '.sol', '.123', '.a.b', 'sol', '.-x', '.SOL', '', '.tunnelled', '.orivon', '.bonk'])
+    expect(namespacesOf(descriptor ?? { id: 'x', schemes: [], topLevelDomains: [] })).toEqual(['.sol', '.tunnelled', '.bonk'])
   })
 
   it('names a namespace once however often it is listed', () => {
@@ -44,7 +44,7 @@ describe('the special-use names', () => {
     expect(() => describeProtocol({ id: 'p', schemes: [], topLevelDomains: [ADDRESS_SUFFIX] })).toThrow(/reserved/)
   })
 
-  it.each(['alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localdomain', 'localhost', 'onion', 'test', 'lan', 'home', 'corp', 'mail', 'intranet', 'private'])('refuses .%s to a protocol', (domain) => {
+  it.each(['alt', 'arpa', 'example', 'internal', 'invalid', 'local', 'localdomain', 'localhost', 'test', 'lan', 'home', 'corp', 'mail', 'intranet', 'private'])('refuses .%s to a protocol', (domain) => {
     expect(() => describeProtocol({ id: 'p', schemes: [], topLevelDomains: [domain] })).toThrow(/reserved/)
   })
 })

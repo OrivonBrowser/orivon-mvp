@@ -39,6 +39,16 @@ describe('the order subsystems start in', () => {
     expect(at('nameRouterSubsystem')).toBeGreaterThan(at('integrationsSubsystem'))
   })
 
+  it('opens the record of found domains between the registry it reads and the name router it feeds', () => {
+    expect(at('foundDomainsSubsystem')).toBeGreaterThan(at('integrationsSubsystem'))
+    expect(at('foundDomainsSubsystem')).toBeLessThan(at('nameRouterSubsystem'))
+  })
+
+  it('records the domains a proxy resolves below the routes it asks how a session leaves and the record it writes', () => {
+    expect(at('foundDiscoverySubsystem')).toBeGreaterThan(at('routeSubsystem'))
+    expect(at('foundDiscoverySubsystem')).toBeGreaterThan(at('foundDomainsSubsystem'))
+  })
+
   it('feeds the name router before anything that applies a route, starts the verifier host or serves an app allowed before a restart again reads it: each asks which path a name takes, and an unfed router answers the engine\'s for every name', () => {
     for (const reader of ['permissionGateSubsystem', 'verifierSubsystem', 'nameOutcomeSubsystem', 'routeSubsystem', 'extensionsSubsystem', 'loaderSubsystem', 'appInstallSubsystem']) {
       expect(at(reader), reader).toBeGreaterThan(-1)

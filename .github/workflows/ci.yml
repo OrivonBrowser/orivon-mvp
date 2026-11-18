@@ -140,6 +140,10 @@ jobs:
       - name: No native message box outside the files that may open one, and no OS notification
         run: npm run check:native-dialogs
 
+      # A proxy or tunnel integration is found to resolve a domain DNS does not serve: no rule of the core names one.
+      - name: No top-level domain a carrier resolves itself is named in src or test
+        run: npm run check:no-domain-rules
+
       # The tunnel holds only if no path to the network is added around it unnoticed: docs/architecture/egress.md lists each one.
       - name: Every path to the network is listed in the egress table
         run: npm run check:egress

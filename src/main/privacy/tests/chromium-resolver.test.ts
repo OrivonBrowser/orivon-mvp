@@ -80,18 +80,26 @@ describe('chromiumResolvers: the broker\'s names resolved by Chromium', () => {
   })
 })
 
-describe('chromiumResolvers: an onion name', () => {
-  it('is refused before Chromium is asked, so no resolver hears of it', async () => {
+describe('chromiumResolvers: a name under a found domain', () => {
+  const found = (host: string): boolean => host.toLowerCase().replace(/\.$/, '').endsWith('.tunnelled')
+
+  it('is refused before Chromium is asked, so no resolver hears of it, in the words of a name that does not resolve', async () => {
     const asked: string[] = []
-    const { resolveHost, resolveLookup } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '127.0.0.1', family: 'ipv4' }] } })
-    for (const name of ['abc.onion', 'ABC.ONION.']) {
-      await expect(resolveHost(name), name).rejects.toMatchObject({ code: 'unreachable', message: expect.stringContaining('opens only through a Tor tunnel') })
-      await expect(resolveLookup(name), name).rejects.toMatchObject({ code: 'unreachable' })
+    const { resolveHost, resolveLookup } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '127.0.0.1', family: 'ipv4' }] } }, { found })
+    for (const name of ['shop.tunnelled', 'SHOP.TUNNELLED.']) {
+      await expect(resolveHost(name), name).rejects.toMatchObject({ code: 'unreachable', message: `could not resolve ${name}`, platformCode: 'net::ERR_NAME_NOT_RESOLVED' })
+      await expect(resolveLookup(name), name).rejects.toMatchObject({ code: 'unreachable', message: `could not resolve ${name}` })
     }
     expect(asked).toEqual([])
   })
-})
 
+  it('leaves every other name to Chromium', async () => {
+    const asked: string[] = []
+    const { resolveHost } = chromiumResolvers(async (host) => { asked.push(host); return { endpoints: [{ address: '93.184.216.34', family: 'ipv4' }] } }, { found })
+    expect(await resolveHost('shop.tunnelled.example')).toEqual(['93.184.216.34'])
+    expect(asked).toEqual(['shop.tunnelled.example'])
+  })
+})
 
 // A name under a domain the router puts on the integration path is dialled by a front, never by an app's own connection from here, and Chromium
 // would look it up in DNS (or in the Secure DNS provider's) and tell it which site an app means. The refusal says what a name that does not
@@ -184,13 +192,38 @@ describe('chromiumResolvers: the line a refused name leaves in the log', () => {
     expect(lines.join('\n').toLowerCase()).not.toContain('secret-site')
   })
 
-  it('is no line for a name that is looked up, a name that does not resolve or an onion name', async () => {
+  it('is one line for a name under a found domain, never naming the name, counted apart from the verifier\'s', async () => {
+    onPath()
+    const lines: string[] = []
+    const found = (host: string): boolean => host.endsWith('.tunnelled')
+    const { resolveHost, resolveLookup } = chromiumResolvers(answers, { found, log: (line) => { lines.push(line) } })
+    await resolveHost('secret-site.tunnelled').catch(() => undefined)
+    await resolveLookup('secret-site.tunnelled').catch(() => undefined)
+    await resolveHost(`secret-site.${LIVE}`).catch(() => undefined)
+    const unfound = '[net] refused to look up a name under a found domain, for a call of an app, and answered it as a name that does not resolve'
+    const served = '[net] refused to look up a name the verifier serves, for a call of an app, and answered it as a name that does not resolve'
+    expect(lines).toEqual([unfound, unfound, served])
+    expect(lines.join('\n').toLowerCase()).not.toContain('secret-site')
+  })
+
+  it('is at most five lines a minute for found names too, and the rest are counted once the minute ends', async () => {
+    const lines: string[] = []
+    let now = 0
+    const timers: Array<() => void> = []
+    const { resolveHost } = chromiumResolvers(answers, { found: () => true, log: (line) => { lines.push(line) }, clock: { now: () => now, setTimer: (callback) => { timers.push(callback); return undefined } } })
+    for (let call = 0; call < 8; call++) await resolveHost('site.tunnelled').catch(() => undefined)
+    expect(lines).toHaveLength(5)
+    now = 60_000
+    for (const timer of timers) timer()
+    expect(lines[5]).toBe('[net] 3 more names under found domains were refused to calls of apps in the last minute')
+  })
+
+  it('is no line for a name that is looked up or a name that does not resolve', async () => {
     onPath()
     const lines: string[] = []
     const { resolveHost } = chromiumResolvers(async (host) => host === 'gone.example' ? await Promise.reject(new Error('net::ERR_NAME_NOT_RESOLVED')) : await answers(), { log: (line) => { lines.push(line) } })
     await resolveHost('example.com')
     await resolveHost('gone.example').catch(() => undefined)
-    await resolveHost('abc.onion').catch(() => undefined)
     expect(lines).toEqual([])
   })
 

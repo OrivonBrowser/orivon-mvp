@@ -9,6 +9,7 @@ import { net } from 'electron'
 import type { App } from 'electron'
 import type { ShellInstaller } from '../shell/shell-installers.js'
 import { isDevEthName } from '../dev/eth-resolver.js'
+import { isFoundHost } from '../route/found-domains-subsystem.js'
 import { requestSlot } from '../overlays/tab-slots.js'
 import { handlerWhileNeeded } from '../sessions/handler-while-needed.js'
 import { webRequestOwnerFor } from '../sessions/web-request-owner.js'
@@ -61,6 +62,7 @@ export const installPrivacyNet: ShellInstaller = {
       exemptions: httpsState.exemptions,
       tracker,
       isDevHost: isDevEthName,
+      isFoundHost,
       loopDetected: (contents, from) => {
         try { sheets.show(contents, { from, host: new URL(from).hostname }) } catch (error) { console.error('[privacy] could not show the secure-connection warning:', error) }
       }

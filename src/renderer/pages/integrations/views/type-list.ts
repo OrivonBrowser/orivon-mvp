@@ -6,7 +6,7 @@
 import { h, replaceChildren } from '../../shared/dom.js'
 import { installListDrag } from '../../shared/drag-list.js'
 import { dropIndex, groupsOf, movedWords, nudgedIndex, placeKey, rowSignature, rowsOf, runsOf, servedRowsOf } from '../model.js'
-import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, TypeInfo, TypeView } from '../types.js'
+import type { IntegrationGroup, IntegrationRow, PageContext, RowParts, Snapshot, TypeInfo, TypeView } from '../types.js'
 import { command } from './command.js'
 import { endEngineAsk, engineSheet, moveRow } from './engine-sheet.js'
 import { integrationRow, remark, removeKey } from './row.js'
@@ -15,8 +15,11 @@ import { isArmed, press } from './two-press.js'
 /** The drags installed by the last draw; a draw ends them before it replaces their rows. */
 let drags: Array<() => void> = []
 
-/** The element each row of the last draw has, by the place it is drawn at, with what it was made from (`rowSignature`) and the mark it wears. */
-interface KeptRow { readonly signature: string, readonly mark: string, readonly element: HTMLElement }
+/**
+ * The element each row of the last draw has, by the place it is drawn at, with what it was made from (`rowSignature`) and the mark it
+ * wears. A row made by a type's own parts has no signature: it is never taken into the next draw, but its mark is still drawn on it.
+ */
+interface KeptRow { readonly signature: string | null, readonly mark: string, readonly element: HTMLElement }
 let kept = new Map<string, KeptRow>()
 /** What the draw in progress may keep: the last draw's rows when this draw is for a change main announced, none otherwise. */
 let keepable = new Map<string, KeptRow>()
@@ -31,15 +34,38 @@ function endDrags (): void {
  * but its mark changed, else a new one. A row with parts of its own is made again every time, for those read more than the row.
  */
 function rowElement (row: IntegrationRow, group: IntegrationGroup, rows: readonly IntegrationRow[], ctx: PageContext, parts: RowParts, served = false): HTMLElement {
-  if (parts.words !== undefined || parts.control !== undefined) return integrationRow(row, group, rows, ctx, parts, served)
   const place = placeKey(row, group)
-  const signature = rowSignature(row, group, rows, served, ctx.isPrivate, isArmed(removeKey(row)))
   const mark = JSON.stringify(row.mark) ?? ''
+  if (parts.words !== undefined || parts.control !== undefined) {
+    const own = integrationRow(row, group, rows, ctx, parts, served)
+    kept.set(place, { signature: null, mark, element: own })
+    return own
+  }
+  const signature = rowSignature(row, group, rows, served, ctx.isPrivate, isArmed(removeKey(row)))
   const before = keepable.get(place)
   const element = before?.signature === signature ? before.element : integrationRow(row, group, rows, ctx, parts, served)
   if (before?.signature === signature && before.mark !== mark) remark(element, row)
   kept.set(place, { signature, mark, element })
   return element
+}
+
+/**
+ * Draws the marks `snapshot` gives on the row elements of the last draw, where they stand. False when a row it lists has no element
+ * there, which the page answers by drawing the list again.
+ */
+function remarkKept (snapshot: Snapshot, info: TypeInfo): boolean {
+  for (const group of groupsOf(snapshot, info.type)) {
+    for (const row of [...rowsOf(snapshot, group), ...servedRowsOf(snapshot, group)]) {
+      const place = placeKey(row, group)
+      const held = kept.get(place)
+      if (held === undefined) return false
+      const mark = JSON.stringify(row.mark) ?? ''
+      if (held.mark === mark) continue
+      remark(held.element, row)
+      kept.set(place, { ...held, mark })
+    }
+  }
+  return true
 }
 
 const backKey = (group: IntegrationGroup): string => `back:${group.type}\n${group.key}`
@@ -157,7 +183,8 @@ export function typeList (parts: RowParts = {}): TypeView {
       endDrags()
       endEngineAsk()
       kept = new Map()
-    }
+    },
+    remark: remarkKept
   }
 }
 

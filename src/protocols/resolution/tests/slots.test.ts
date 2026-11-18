@@ -9,6 +9,8 @@ function deferred<T> (): { promise: Promise<T>, resolve: (value: T) => void } {
   return { promise, resolve }
 }
 
+const settle = async (): Promise<void> => { await new Promise((resolve) => setTimeout(resolve, 0)) }
+
 describe('Slots', () => {
   it('runs up to the limit at once, and queues the rest', async () => {
     const slots = new Slots(2)
@@ -42,6 +44,30 @@ describe('Slots', () => {
     }
     await Promise.all(Array.from({ length: 20 }, async () => await slots.run(task)))
     expect(peak).toBeLessThanOrEqual(3)
+  })
+
+  it('lets queued callers in at once when the limit is raised, and keeps running tasks when it is lowered', async () => {
+    const slots = new Slots(3)
+    const gates = Array.from({ length: 6 }, () => deferred<void>())
+    const started: number[] = []
+    const runs = gates.map((gate, i) => slots.run(async () => { started.push(i); await gate.promise }))
+    await settle()
+    expect(started).toEqual([0, 1, 2])
+
+    slots.setLimit(1)
+    gates[0]!.resolve()
+    gates[1]!.resolve()
+    await settle()
+    expect(started).toEqual([0, 1, 2])
+    gates[2]!.resolve()
+    await settle()
+    expect(started).toEqual([0, 1, 2, 3])
+
+    slots.setLimit(Infinity)
+    await settle()
+    expect(started).toEqual([0, 1, 2, 3, 4, 5])
+    for (const gate of gates) gate.resolve()
+    await Promise.all(runs)
   })
 
   it('hands a freed slot to the longest-waiting caller first', async () => {

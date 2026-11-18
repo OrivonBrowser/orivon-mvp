@@ -1,16 +1,17 @@
 // The opener behind the name relay's listener (`front.ts`'s `open`): for a target it asks the system which proxy applies, looks
-// the name up through that proxy, and opens the upstream to an address. An onion name is refused before anything is asked, a
+// the name up through that proxy, and opens the upstream to an address. A name under a found domain is refused before anything is asked, a
 // name on the integration path goes to the integration opener (and is refused where there is none), a lookup never leaves outside the proxy that carries the connection, and a `DIRECT` after a proxy is never taken. It
 // returns the stream paused, or rejects with a `RelayRefusal`. `createRelayCarrier` is the road alone, with none of those
 // refusals, for a front that has decided already (the name front's dials). Electron-free over the calls it is handed.
 
 import { isIP } from 'node:net'
 import type { Socket } from 'node:net'
-import { isOnionHost, ONION_NEEDS_TOR } from '../../../broker/route/onion.js'
 import { NAME_ROUTER } from '../../../protocols/name-router.js'
 import type { NameRouter } from '../../../protocols/name-router.js'
 import type { RoutePace } from '../../../protocols/route-pace.js'
 import { dialledAddresses, urlAboutAddress } from '../front-addresses.js'
+import { FOUND_NAME_REFUSED, isFoundName } from '../found-names.js'
+import type { IsFoundName } from '../found-names.js'
 import { forwardedStream, ROUTED_NAME_NOT_CARRIED } from '../front.js'
 import type { ForwardJudge, FrontTarget } from '../front.js'
 import type { AskLimit } from '../ask-limit.js'
@@ -64,6 +65,8 @@ export interface RelayOpenerDeps {
   readonly directAddresses?: DirectAddresses
   readonly failures: RelayFailures
   readonly maxOpen?: number
+  /** Whether a host is a name under a domain found for a proxy or a tunnel integration, which only its carrier looks up: the browser's record unless given. */
+  readonly found?: IsFoundName
   /** Where a host on the integration path goes. Left out, such a host is refused. */
   readonly integration?: RelayIntegration
   /** Hands a name to the proxy as a name instead of looking it up, for a host the person's order sent to the engine. `lookup` and `drop` are never called then. */
@@ -365,9 +368,10 @@ export function createRelayCarrier (deps: RelayOpenerDeps): RelayCarrier {
 
 export function createRelayOpener (deps: RelayOpenerDeps): (target: FrontTarget) => Promise<Socket> {
   const carry = roadOf(deps)
+  const found = deps.found ?? isFoundName
   const router = deps.integration?.router ?? NAME_ROUTER
   const open = bounded(deps, async (target: FrontTarget, _options: undefined) => {
-    if (isOnionHost(target.host)) throw new RelayRefusal('refused', 403, ONION_NEEDS_TOR)
+    if (found(target.host)) throw new RelayRefusal('refused', 403, FOUND_NAME_REFUSED)
     const { integration } = deps
     // A host on the integration path goes where the chain says, and nowhere else: the relay's own road carries only what the chain gives it.
     if (router.pathOf(target.host) === 'integration') {

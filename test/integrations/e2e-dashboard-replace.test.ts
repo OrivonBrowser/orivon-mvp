@@ -16,7 +16,7 @@ import { assertNoElectronSurvivors, closeElectron, DEFAULT_ACTION_TIMEOUT_MS } f
 import { delay, findChrome, waitFor } from '../support/smoke-helpers.mjs'
 import { ADDRESS_BAR_STABLE_TIMEOUT_MS, APP_CLOSE_RACE_MS, clickAddressBarRetrying, evaluateInShowing, runPhase } from '../support/e2e-helpers.js'
 import { runCommand } from '../support/auth-support.js'
-import { announceRegistryChange, openIntegrations } from '../support/integrations-page-support.js'
+import { builtIn, CODE, describeBuiltIns, openIntegrations } from '../support/integrations-page-support.js'
 import { launchShell } from '../support/qa-helpers.js'
 import { answerQuestion, noNativeDialogs, readQuestion, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchPhase, profileOf, startRig } from '../web3/app-update-support.js'
@@ -130,9 +130,9 @@ it('[app:dashboard-integration-gets-no-newtab-bridge] [app:integration-list-0-1-
       check('Orivon\'s own is the one in use', await radios.first().isChecked())
       const row = page.locator('.dashboard-choice-row', { hasText: 'Fixture dashboard' })
       await row.locator('input').check()
-      // The registry can change while the person chooses (a score answers, a health read ends): main announces it and the page draws again, so the pick and Use come through that draw.
+      // The registry can change while the person chooses (a health read ends, a row is added): main announces it and the page draws again, so the pick and Use come through that draw. A verdict that only changes a mark draws no row again, so a row added is the change here.
       const drawnBefore = await row.locator('input').elementHandle()
-      await announceRegistryChange(app)
+      await describeBuiltIns(app, [builtIn('Announced feed', 'network-node', CODE)])
       expect(await waitFor(() => drawnBefore!.evaluate((node) => !node.isConnected), 20_000)).toBe(true)
       const useButton = page.locator('[data-focus="dashboard:use"]')
       const afterDraw = { picked: await row.locator('input').isChecked(), useEnabled: await useButton.isEnabled() }

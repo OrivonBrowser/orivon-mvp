@@ -2,11 +2,12 @@
 // isolation user name and the host's secret as the password. The host may not be running yet, or may have restarted
 // on another port, so each use asks for its address first; a Nym that cannot run is a refusal, never a direct dial.
 
-import { isOnionHost, ONION_NEEDS_TOR } from '../../broker/route/onion.js'
 import { createSocks5Provider } from '../../broker/route/socks5.js'
 import { fail } from '../../broker/errors.js'
 import type { RouteProvider } from '../../broker/route/provider.js'
 import type { RouteTarget } from '../../broker/route/table.js'
+import { isFoundName } from './found-names.js'
+import type { IsFoundName } from './found-names.js'
 import type { NymEndpoint } from './nym-subsystem.js'
 
 /**
@@ -30,7 +31,12 @@ export const NYM_CONNECT_TIMEOUT_MS = 100_000
  */
 export const NYM_DIAL_BUDGET_MS = 110_000
 
-export function createNymProvider (nym: { ensure: () => Promise<NymEndpoint> }, userId: string): RouteProvider {
+/**
+ * Nym is no carrier of a domain found for a proxy or a tunnel integration, so a name under one is refused before the tunnel is asked for, in the words of a name that does not
+ * resolve: the call says nothing of which domains the person's proxy resolves. `found` is the browser's record unless given.
+ */
+export function createNymProvider (nym: { ensure: () => Promise<NymEndpoint> }, userId: string, found: IsFoundName = isFoundName): RouteProvider {
+  const refuse = (host: string): void => { if (found(host)) throw fail('unreachable', `could not resolve ${host}`) }
   const through = async (): Promise<RouteProvider> => {
     let where: NymEndpoint
     try {
@@ -44,7 +50,7 @@ export function createNymProvider (nym: { ensure: () => Promise<NymEndpoint> }, 
     dialBudgetMs: NYM_DIAL_BUDGET_MS,
     connect: async (host, port, signal) => {
       // Before the tunnel is asked for: its own lookup would send the name to a public resolver.
-      if (isOnionHost(host)) throw fail('unreachable', ONION_NEEDS_TOR)
+      refuse(host)
       return await (await through()).connect(host, port, signal)
     },
     udp: async (signal) => {
@@ -52,7 +58,7 @@ export function createNymProvider (nym: { ensure: () => Promise<NymEndpoint> }, 
       if (provider.udp === undefined) throw fail('denied', 'Nym carries no datagrams')
       const channel = await provider.udp(signal)
       return { ...channel, send: async (datagram) => {
-        if (isOnionHost(datagram.host)) throw fail('unreachable', ONION_NEEDS_TOR)
+        refuse(datagram.host)
         await channel.send(datagram)
       } }
     }

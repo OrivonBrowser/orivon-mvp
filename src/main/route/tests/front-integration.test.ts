@@ -157,15 +157,29 @@ describe('a front that cannot carry a host on the integration path', () => {
     expect(asked).toEqual(['plain.test:443'])
   })
 
-  it('leaves an onion name to the route though every name is on the path: the chain is never asked for a hidden service, and a tunnel that speaks to Tor still carries it', async () => {
+  it('carries a name under a found domain through the route though a group of every name puts the rest on the path: the chain is never asked about it', async () => {
     const asked: string[] = []
     let opened = 0
+    const router = new NameRouter()
+    router.setGroups([
+      { key: '*', rows: [{ kind: 'integration', id: 'resolver', state: 'on' }] },
+      { key: '.tunnelled', rows: [{ kind: 'engine', id: 'found:.tunnelled', state: 'on' }] }
+    ])
+    const foundPath = { pathOf: (host: string): NamePath => router.pathOf(host) }
+    const withOption = await frontWith({ ...foundPath, integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking(asked))
+    expect((await connectThrough(withOption, 'shop.tunnelled:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+    expect((await connectThrough(withOption, 'a.b.TUNNELLED:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+    expect({ opened, asked }).toEqual({ opened: 0, asked: ['shop.tunnelled:443', 'a.b.TUNNELLED:443'] })
+    const bare = await frontWith(foundPath, providerAsking(asked))
+    expect((await connectThrough(bare, 'shop.tunnelled:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+  })
+
+  it('looks a name up like any name on the route when no domain is found for it: a group of every name decides it', async () => {
+    const opened: string[] = []
     const everyName = { pathOf: (): NamePath => 'integration' } as const
-    const bare = await frontWith(everyName, providerAsking(asked))
-    expect((await connectThrough(bare, 'abcdefghijklmnop.onion:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
-    const withOption = await frontWith({ ...everyName, integration: async () => { opened += 1; throw new Error('unused') } }, providerAsking(asked))
-    expect((await connectThrough(withOption, 'abcdefghijklmnop.onion:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
-    expect({ opened, asked }).toEqual({ opened: 0, asked: ['abcdefghijklmnop.onion:443', 'abcdefghijklmnop.onion:443'] })
+    const withOption = await frontWith({ ...everyName, integration: async (target) => { opened.push(target.host); throw new Error('unused') } }, providerAsking([]))
+    expect((await connectThrough(withOption, 'shop.tunnelled:443')).status).toBe('HTTP/1.1 502 Bad Gateway')
+    expect(opened).toEqual(['shop.tunnelled'])
   })
 })
 

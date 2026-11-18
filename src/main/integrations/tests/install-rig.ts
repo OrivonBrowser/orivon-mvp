@@ -27,6 +27,7 @@ import { createIntegrationsService } from '../integrations-service.js'
 import type { IntegrationsService } from '../integrations-service.js'
 import { createPackageNames } from '../package-names.js'
 import type { PackageNames } from '../package-names.js'
+import type { NodeHosting } from '../node-hosting.js'
 import { profile } from './support.js'
 
 export { ORIGIN }
@@ -103,6 +104,11 @@ export interface Rig {
 const canonical = (origin: string): string => {
   if (origin.includes('#') || origin.startsWith('integration:') || origin.startsWith('internal:')) throw fail('internal', 'not an origin')
   return origin
+}
+
+/** A host whose page refuses every call as the standard says to refuse a bad argument, which is what an install test needs of a page it asks nothing else of. */
+export const refusingNodes: NodeHosting = {
+  start: async () => ({ ok: true, invokeFor: () => async () => { throw Object.assign(new Error('invalid'), { code: 'invalid' }) }, end: async () => undefined })
 }
 
 export const pressed = (response: number, chosen?: readonly string[]): QuestionResult =>

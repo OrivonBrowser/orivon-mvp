@@ -23,6 +23,7 @@ import { holdForVerifier } from '../verifier/verifier-access.js'
 import { reserveWebRequest } from '../sessions/web-request-owner.js'
 import { holdUntilSessionSet } from '../route/session-hold.js'
 import { refuseWhenProxySees } from '../route/verifier-name-guard.js'
+import { FOUND_NAME_REFUSED, isFoundName } from '../route/found-names.js'
 import { relayLookup } from '../route/name-relay/pinned-endpoint.js'
 import { EMBED_EVENT_CHANNEL } from '../channels.js'
 import type { EmbedDownload, EmbedPopup } from '../../contracts/index.js'
@@ -39,6 +40,22 @@ const PARTITION_HEADER = 'x-orivon-partition'
 export interface EmbedHost {
   /** The app origin that shows guest `webContentsId`, or undefined for anything that is not a live guest. */
   ownerOf(webContentsId: number): string | undefined
+}
+
+/**
+ * Whether a request of the embed session is cancelled before anything is looked up for it, because its name is under a found domain (`../route/found-domain-fence.ts`) that the
+ * session does not go through the carrier of. This session sets its own request listener, which the web-request owner's fence never reaches, so main composes it, where the
+ * route accessors are. A host handed none refuses every such name.
+ */
+export type FoundNameFence = (session: Session, request: { readonly url: string, readonly resourceType: string, readonly webContentsId?: number | undefined }) => boolean | Promise<boolean>
+
+/** The browser's own record, with no session a carrier. */
+const REFUSES_EVERY_FOUND_NAME: FoundNameFence = (_session, request) => {
+  try {
+    return isFoundName(new URL(request.url).hostname)
+  } catch {
+    return false
+  }
 }
 
 /** The app origin of the tab a `<webview>` is attaching inside, from the tab's own top frame, never from anything the page sent. */
@@ -76,6 +93,8 @@ function resolveViaSession (embedSession: Session): (host: string, url: string) 
   return async (host, url) => {
     // A name on the integration path is dialled by a front, which judges its addresses: no lookup is made for it here, so the guest is refused.
     refuseIntegrationHost(host)
+    // A name under a found domain is looked up by its carrier alone, which the check of a "*" grant is not: no lookup is made for it here either.
+    if (isFoundName(host)) throw new Error(FOUND_NAME_REFUSED)
     const relay = relayLookup()
     if (relay !== undefined) return await relay(host, url)
     const resolved = await embedSession.resolveHost(host)
@@ -98,7 +117,7 @@ interface AppNotifier {
  * listener, except for devices: its device handler answers from the origin
  * alone, so a shown page at the app's origin would be given a device a tab was.
  */
-function configureEmbedSession (embedSession: Session, appOrigin: string, broker: Broker, notify: AppNotifier, isRouted: (appOrigin: string) => boolean): void {
+function configureEmbedSession (embedSession: Session, appOrigin: string, broker: Broker, notify: AppNotifier, isRouted: (appOrigin: string) => boolean, foundNameFence: FoundNameFence): void {
   embedSession.setDevicePermissionHandler(() => false)
   embedSession.on('will-download', (event, item, guest) => {
     // The item is gone from the next tick once cancelled: read it first.
@@ -113,7 +132,8 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
   embedSession.webRequest.onBeforeRequest((details, callback) => {
     // This session registers its own listener, which a second one would replace, so it waits here for the network service's
     // settings after a restart (sessions/README.md) and for its own first proxy setting (route/session-hold.ts): before the guard, which looks a named host up.
-    holdWhileNetworkServiceRestarts().then(async () => { await holdUntilSessionSet(embedSession) }).then(async () => await guestRequestAllowed(
+    // A name under a found domain this session does not carry is cancelled once the session is pointed and before the guard, whatever the grant says.
+    holdWhileNetworkServiceRestarts().then(async () => { await holdUntilSessionSet(embedSession) }).then(async () => !(await foundNameFence(embedSession, details)) && await guestRequestAllowed(
       details.url,
       details.resourceType,
       broker.embed.originsSync(appOrigin),
@@ -161,7 +181,7 @@ function configureEmbedSession (embedSession: Session, appOrigin: string, broker
 }
 
 /** Installs the host: `will-attach-webview` and `did-attach-webview` on every WebContents from now on. */
-export function installEmbedHost (broker: Broker, preloadPath = join(import.meta.dirname, '../preload/embed.js'), isRouted: (appOrigin: string) => boolean = () => false): EmbedHost {
+export function installEmbedHost (broker: Broker, preloadPath = join(import.meta.dirname, '../preload/embed.js'), isRouted: (appOrigin: string) => boolean = () => false, foundNameFence: FoundNameFence = REFUSES_EVERY_FOUND_NAME): EmbedHost {
   const owners = new Map<number, string>()
   const guests = new Map<number, WebContents>()
   /** Guest id -> the page that holds its `<webview>`, where a notice for the guest is sent, and how many more this second. */
@@ -190,7 +210,7 @@ export function installEmbedHost (broker: Broker, preloadPath = join(import.meta
       configured.add(partition)
       const embedSession = electronSession.fromPartition(partition)
       embedSessionOrigins.set(embedSession, appOrigin)
-      configureEmbedSession(embedSession, appOrigin, broker, notify, isRouted)
+      configureEmbedSession(embedSession, appOrigin, broker, notify, isRouted, foundNameFence)
     }
     return partition
   }

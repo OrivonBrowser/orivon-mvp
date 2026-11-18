@@ -57,6 +57,11 @@ describe('startHeliosLightClient -- servers the person named', () => {
   const failed = async (client: LightClient): Promise<void> => {
     await vi.waitFor(() => { if (client.status().state !== 'failed') throw new Error('not failed yet') }, { timeout: 5_000 })
   }
+  /** For a start whose servers rate limit: each request waits them out before it fails, which fake time passes at once. */
+  const failedLate = async (client: LightClient): Promise<void> => {
+    for (let second = 0; second < 60 && client.status().state !== 'failed'; second++) await vi.advanceTimersByTimeAsync(1_000)
+    await failed(client)
+  }
   const rpc = '{"jsonrpc":"2.0","id":1,"method":"eth_getProof","params":[]}'
   type Names = { executionRpc: string, consensusRpc: string }
   const heliosNames = (): Names => (vi.mocked(createHeliosProvider).mock.calls as unknown as Array<[Names]>)[0]![0]
@@ -102,7 +107,7 @@ describe('startHeliosLightClient -- servers the person named', () => {
       return new Response('no', { status: url === A ? 401 : 429 })
     }
     const client = startHeliosLightClient(OWN, fetch as never, () => {})
-    await failed(client)
+    await failedLate(client)
     const status = client.status()
     expect(status).toMatchObject({ state: 'failed', reason: 'mainnet.infura.io/•••• answered 401; b.rpc answered 429 (error sending request for url (https://mainnet.infura.io/••••/): status 401)', ownServersFailed: true })
     expect(JSON.stringify(status)).not.toContain(KEY)
@@ -137,6 +142,27 @@ describe('startHeliosLightClient -- servers the person named', () => {
     }
   })
 
+  it('marks a read that failed with what each server answered while it was tried: a status or a code, masked, and nothing a server said', async () => {
+    const helios = fakeHelios()
+    const head = helios.request
+    helios.request = async (args) => {
+      if (args.method !== 'eth_getLogs') return await head(args)
+      await globalThis.fetch(new Request(heliosNames().executionRpc, { method: 'POST', body: rpc })).catch(() => {})
+      throw new Error('server returned an error response: error code -32602: Archive requests require a personal token')
+    }
+    vi.mocked(createHeliosProvider).mockResolvedValue(helios as never)
+    const fetch = async (url: string, init?: RequestInit): Promise<Response> => {
+      if (String(init?.body).includes('eth_chainId')) return answerWith('0x1')
+      if (url === A) return new Response(`Forbidden, key ${KEY}`, { status: 403 })
+      throw Object.assign(new Error(`connect ECONNREFUSED ${url}`), { code: 'ECONNREFUSED' })
+    }
+    const client = startHeliosLightClient(OWN, fetch as never, () => {})
+    await synced(client)
+    const failure = await client.provider.request({ method: 'eth_getLogs', params: [{}] }).catch((error: unknown) => error as { serverTroubles?: string })
+    expect((failure as { serverTroubles?: string }).serverTroubles).toBe('b.rpc could not be reached (ECONNREFUSED); mainnet.infura.io/•••• answered 403')
+    expect(JSON.stringify((failure as { serverTroubles?: string }).serverTroubles)).not.toContain(KEY)
+  })
+
   it('says only why, when the one execution server in use cannot be reached, since there are no others to ask first', async () => {
     vi.mocked(createHeliosProvider).mockResolvedValue(fakeHelios() as never)
     const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -164,7 +190,7 @@ describe('startHeliosLightClient -- servers the person named', () => {
       return new Response('no', { status: 429 })
     }
     const client = startHeliosLightClient(OWN, fetch as never, () => {})
-    await failed(client)
+    await failedLate(client)
     const status = client.status()
     expect(status).toMatchObject({ state: 'failed', reason: 'b.rpc answered 429 (error sending request for url (https://b.rpc/): status 429)' })
     expect(JSON.stringify(status)).not.toContain('infura')
@@ -180,7 +206,7 @@ describe('startHeliosLightClient -- servers the person named', () => {
     }) as never)
     const fetch = async (_url: string, init?: RequestInit): Promise<Response> => String(init?.body).includes('eth_chainId') ? answerWith('0x1') : new Response('no', { status: 429 })
     const client = startHeliosLightClient(OWN, fetch as never, () => {})
-    await failed(client)
+    await failedLate(client)
     expect(client.status()).toMatchObject({ state: 'failed', reason: 'mainnet.infura.io/•••• answered 429; b.rpc answered 429 (error sending request: status 429)' })
     await vi.advanceTimersByTimeAsync(5_000 + 100)
     await vi.waitFor(() => { if (attempts < 2 || client.status().state !== 'failed') throw new Error('not failed a second time yet') }, { timeout: 5_000 })
@@ -250,7 +276,7 @@ describe('startHeliosLightClient -- servers the person named', () => {
 
     it('does not blame the person when only their beacon server is theirs and Orivon\'s execution servers are the ones in trouble', async () => {
       const client = troubleOf({ ...CONFIG, executionRpcs: ['https://eth.drpc.example', 'https://mev.example'], consensusRpc: OWN.consensusRpc, ownServers: { execution: false, consensus: true } }, 'error sending request: status 429', refuse)
-      await failed(client)
+      await failedLate(client)
       expect(client.status()).toMatchObject({ state: 'failed', reason: 'error sending request: status 429' })
       expect(client.status()).not.toHaveProperty('ownServersFailed')
     })

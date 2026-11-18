@@ -1,12 +1,12 @@
 // What a bridge does with a host, which is the only thing it decides: a host on the integration path goes to the name chain's opener, any other
-// goes to the road the computer's own setting gives it, an onion address and a name Orivon opens itself are refused, and a proxy that asks for a
+// goes to the road the computer's own setting gives it, a name under a found domain and a name Orivon opens itself are refused, and a proxy that asks for a
 // sign-in is told to the one that switches the sessions back.
 
 import type { Socket } from 'node:net'
 import { describe, expect, it } from 'vitest'
-import { ONION_NEEDS_TOR } from '../../../../broker/route/onion.js'
 import type { NamePath } from '../../../../protocols/name-router.js'
 import { FrontRefusal } from '../../front.js'
+import { FOUND_NAME_REFUSED } from '../../found-names.js'
 import type { ForwardJudge, FrontTarget } from '../../front.js'
 import { RelayRefusal } from '../../name-relay/relay-failures.js'
 import type { RefusalWord } from '../../name-relay/relay-failures.js'
@@ -32,7 +32,8 @@ function rig (options: { ordinary?: (target: FrontTarget, forwarded: ForwardJudg
     signIn: () => { counted.push('sign-in') }
   }
   const open = createBridgeOpener({
-    pathOf: (host): NamePath => host.endsWith('.orv') || host.endsWith('.onion') ? 'integration' : 'engine',
+    pathOf: (host): NamePath => host.endsWith('.orv') || host.endsWith('.tunnelled') ? 'integration' : 'engine',
+    found: (host) => host.toLowerCase().replace(/\.$/, '').endsWith('.tunnelled'),
     integration: async (target) => { calls.push({ road: 'integration', host: target.host }); return await (options.integration ?? (async () => SOCKET))(target) },
     ordinary: async (target, forwarded) => { calls.push({ road: 'ordinary', host: target.host }); return await (options.ordinary ?? (async () => SOCKET))(target, forwarded) },
     onSignIn: (connectionBased) => { signedIn.push(connectionBased) },
@@ -76,13 +77,15 @@ describe('the road a bridge gives each host', () => {
     expect({ calls, counted, signedIn }).toEqual({ calls: [], counted: [], signedIn: [] })
   })
 
-  it('refuses an onion address before the table or the road is asked, even where the table puts it on the integration path', async () => {
+  it('refuses a name under a found domain before the table or the road is asked, even where the table puts it on the integration path', async () => {
     const { open, calls, counted } = rig()
-    const refusal = await refusalOf(open(targetOf('hidden.onion')))
-    expect(refusal.status).toBe(403)
-    expect(refusal.reason).toBe(ONION_NEEDS_TOR)
+    for (const host of ['hidden.tunnelled', 'HIDDEN.Tunnelled.']) {
+      const refusal = await refusalOf(open(targetOf(host)))
+      expect(refusal.status).toBe(403)
+      expect(refusal.reason).toBe(FOUND_NAME_REFUSED)
+    }
     expect(calls).toEqual([])
-    expect(counted).toEqual(['refused refused'])
+    expect(counted).toEqual(['refused refused', 'refused refused'])
   })
 
   it('refuses a target whose URL names no host', async () => {

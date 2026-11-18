@@ -3,7 +3,7 @@ import { EgressRefused, allowlisted, guardedCcipRequest, isInternetHost } from '
 import { RedirectRefused } from '../../gateways/gateways.js'
 import type { CcipDeps, WebFetch } from '../egress.js'
 import type { DirectFetch } from '../direct-fetch.js'
-import { routeDomains, routeNothing } from '../../tests/name-router.test-helpers.js'
+import { routeDomains, routeFound, routeNothing } from '../../tests/name-router.test-helpers.js'
 
 beforeEach(() => { routeDomains('eth') })
 afterEach(() => { routeNothing() })
@@ -114,11 +114,12 @@ describe('guardedCcipRequest', () => {
     expect(fetch.calls).toEqual([])
   })
 
-  it('refuses an onion name without resolving it', async () => {
+  it('refuses a name under a domain found for a proxy without resolving it', async () => {
+    routeFound('tunnelled')
     const fetch = recordingDirect(() => json({ data: '0xfeed' }))
     const asked: string[] = []
     const resolving: CcipDeps = { directFetch: fetch, fetch: NO_FETCH, resolveHost: async (host) => { asked.push(host); return ['93.184.216.34'] }, direct: true }
-    await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://abc.onion/{data}'] }, resolving)).rejects.toThrow(/no offchain gateway answered/)
+    await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: ['https://abc.tunnelled/{data}'] }, resolving)).rejects.toThrow(/no offchain gateway answered/)
     expect(asked).toEqual([])
     expect(fetch.calls).toEqual([])
   })
@@ -239,9 +240,10 @@ describe('guardedCcipRequest, through the tunnel (farEnd)', () => {
     expect(fetch.calls).toEqual([])
   })
 
-  it('refuses an onion name, which no resolver is asked about, here or at the far end', async () => {
+  it('refuses a name under a domain found for a proxy, which no resolver is asked about, here or at the far end', async () => {
+    routeFound('tunnelled')
     const fetch = recording(() => json({ data: '0xfeed' }))
-    for (const url of ['https://abc.onion/{data}', 'https://ABC.onion./{data}']) {
+    for (const url of ['https://abc.tunnelled/{data}', 'https://ABC.tunnelled./{data}']) {
       await expect(guardedCcipRequest({ data: DATA, sender: SENDER, urls: [url] }, tunnelled(fetch)), url).rejects.toThrow(/no offchain gateway answered/)
     }
     expect(fetch.calls).toEqual([])

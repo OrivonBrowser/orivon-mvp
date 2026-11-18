@@ -69,6 +69,16 @@ describe('the log line of a read that failed', () => {
     ])
   })
 
+  it('names each execution server\'s trouble, a rate limit first, ahead of the words of the last refusal Helios reports', async () => {
+    const words = 'server returned an error response: error code -32602: Archive requests require a personal token'
+    const servers = 'rpc.mevblocker.io answered 429; eth.drpc.org could not be reached (ERR_CONNECTION_REFUSED); ethereum-rpc.publicnode.com answered 403'
+    const error = Object.assign(new Error(words), { serverTroubles: servers })
+    const reply = await answerEthRpc({ kind: 'eth-rpc', method: 'eth_getLogs', params: [{ fromBlock: '0x10', toBlock: '0x12' }] }, failing(error))
+    // What the page is told is what it always was.
+    expect(reply).toMatchObject({ ok: false, failure: 'unavailable', reason: words })
+    expect(lines()).toEqual([`[verifier] an Ethereum read (eth_getLogs) failed: unavailable: ${servers} (${words})`])
+  })
+
   it('says nothing of a call that reverts: that is the contract\'s answer', async () => {
     expect(await answerEthRpc(call(REVERTING_CALL), fixtureChain())).toMatchObject({ ok: false, failure: 'reverted' })
     expect(await answerEthRpc(call(REVERTING_CALL, { ccipRead: false }), fixtureChain())).toMatchObject({ failure: 'reverted' })
