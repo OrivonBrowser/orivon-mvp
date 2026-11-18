@@ -130,6 +130,14 @@ export interface AgentPlanStep {
   readonly why: string
 }
 
+/**
+ * The ways the person can put an AI agent, each a choice of how much the browser asks about the agent's calls. Only the person chooses one, in the
+ * browser's own interface; the agent reads it with `OrivonAgentHost.mode` and can never set it.
+ */
+export const AGENT_MODES = ['manual', 'edits', 'plan', 'auto'] as const
+
+export type AgentMode = typeof AGENT_MODES[number]
+
 /** What only an AI agent's host is handed. */
 export interface OrivonAgentHost {
   /**
@@ -143,10 +151,31 @@ export interface OrivonAgentHost {
    * A call of a function that writes or spends, or that reaches an Account, goes through only if it is in the plan the person has accepted
    * and the plan has not ended: a call outside it makes the browser draw a card for the changed plan first, and its refusal reaches the
    * agent as `'denied'`, which says no more than that the person did not allow it. A plan ends when the agent declares another, when the person
-   * stops the agent and after a time the browser fixes. A call that writes or spends is also confirmed by the person each time, never for the
-   * session; the browser's question shows the facts of the call, and beside them this step's `why`.
+   * stops the agent and after a time the browser fixes. In `'manual'` mode a call that writes or spends is also confirmed by the person each time,
+   * never for the session; the browser's question shows the facts of the call, and beside them this step's `why`. The other modes answer some of
+   * these questions themselves (see `mode`); none answers the Account's or a payment's own sheet.
+   *
+   * In `'plan'` mode every plan ends with a card that has three presses. Go ahead, ask each change and Go ahead, edit automatically resolve, and
+   * the agent is in `'manual'` or `'edits'` mode from then on; Keep planning rejects `'denied'` and the agent stays in `'plan'` mode.
    */
   plan(steps: readonly AgentPlanStep[]): Promise<void>
+
+  /**
+   * The mode the person has put this agent in, as it is now. It can change between two calls, because the person can change it at any time and a
+   * press on the Go ahead of a plan card in `'plan'` mode changes it too, so an agent reads it again at the start of each piece of work and never
+   * keeps what it read. Nothing here sets a mode, and no call of the agent does. What each means for the agent:
+   * - `'manual'`: a plan is declared before a call that writes or spends, and each such call is confirmed by the person one by one. The default.
+   * - `'edits'`: a call whose effect stays on this computer goes ahead with no question and no plan. A call that sends something out, signs with an
+   *   Account or pays still needs a plan and the person's confirmation each time.
+   * - `'plan'`: the agent may read and look. Every call that would change something is refused `'denied'` with no question to the person, so none
+   *   should be tried. The agent ends by telling the person its plan in words and declaring it with `plan`; the person approves it, which lets the
+   *   same task go on in `'manual'` or `'edits'` mode, or asks for more planning.
+   * - `'auto'`: the browser asks none of its own questions about the agent's calls, so they all go ahead. The Account's and the payment's own sheets
+   *   still ask, and the agent acts only on what the person asked.
+   *
+   * Rejects `'denied'` once the agent has been switched off.
+   */
+  mode(): Promise<AgentMode>
 }
 
 /**

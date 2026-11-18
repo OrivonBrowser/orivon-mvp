@@ -46,6 +46,19 @@ those sheets still ask. Auto never signs, pays or grants on the person's behalf.
 can steer it to send what it knows or to publish. The browser records the person's yes per agent and keeps it when the
 agent changes mode.
 
+**The agent reads its mode and nothing more.** `window.orivonIntegration.agent.mode()` answers `manual`, `edits`, `plan` or
+`auto`: the mode the browser holds for that agent now, read from the seat for the host's own principal at each call. It sits
+beside `agent.plan`, only in the host of an AI agent (a request from any other host is refused `denied` and counts against it),
+and takes no argument that matters: nothing in `agent` sets a mode. The contract says in the browser's words what each mode
+means and that the mode can change between two calls, so an agent reads it again at the start of each piece of work. The
+built-in agent does so before each request to its model (`src/builtin-agent/modes.ts`): it tells the model its mode in the
+instructions and on each tool whose calls ask, by the same rule the gate answers a call with
+([`src/standards/agent-modes.ts`](../../src/standards/agent-modes.ts)), so the words and the questions cannot disagree; the
+tools it offers do not change with the mode. After Go ahead on a Plan card, the plan tool's answer tells the model the plan
+was approved and the mode it is in now, so the same task carries it out; Keep planning tells it the person wants more
+planning and the mode is still Plan. A call the browser refuses in Plan mode is told to the model as the mode's refusal and
+not as the person's no. The task record keeps how many requests ran in each mode, as counts, and the report's last task says them.
+
 The mode is read at each call and at each turn in the line: a switch applies to a call already waiting, and a Stop ends
 the open questions and the plan as before, leaving the mode where it is. A plan the person never saw (accepted by Auto, or
 by Edit automatically because nothing in it asked) is not kept as accepted, so a later switch to Manual asks for it again.
@@ -99,17 +112,19 @@ because the person who picks it cannot see in advance what a page will tell the 
 - An agent in Auto can keep and publish files and send transactions that need no sheet of their own without any question;
   the panel and the report say which mode it is in, and the person is the one who put it there.
 - Plan mode adds a path where a call is refused before it is asked about: the agent's instructions must say so, or it
-  loops on `denied`. That teaching is the agent's own change (the mode it can read).
-- A new mode, or a new effect, must be placed in the table in `src/main/agent-floor/modes.ts`; a test holds every cell, so
-  a call is never left to a default by accident.
+  loops on `denied`. An agent learns its mode from `agent.mode()`; an installed agent that never reads it gets the refusals
+  as `denied` and no more, which is what a refusal always was.
+- A new mode, or a new effect, must be placed in the table in `src/standards/agent-modes.ts`; a test holds every cell, so
+  a call is never left to a default by accident, and the built-in agent's words about its tools follow the same table.
 - The report gains fixed words and counts. A test holds it to naming no address, argument or function.
 - The person who switches mode while a question is open is not interrupted: the question is answered as drawn, and the next
   call meets the new mode.
 
 ## Reversibility
 
-- **Cost to reverse:** cheap. Nothing leaves the browser; the file is one small record an older build ignores and
-  reads as Manual, and the contracts are untouched.
+- **Cost to reverse:** cheap for the modes: nothing leaves the browser, and the file is one small record an older build
+  ignores and reads as Manual. The contract gains one optional, read-only member, `agent.mode`; an agent that calls it
+  would break in a build without it, so it stays once an agent has shipped against it.
 - **What would make us revisit:** a section whose calls tire the person even in Edit automatically (the effect rule would
   need a finer line); an effect that is `local` and still harmful in the person's view; or a reported case where a page
   steered an agent in Auto to do something the first question did not name.

@@ -2,11 +2,14 @@
 // and the reads call these, and the shell draws the words from here. A mode is the person's choice, kept per agent; nothing the agent says sets it.
 // It never removes a question every caller gets (the Account's and the payment's own sheets, a provider's own question, granting a group): those are
 // outside this folder, and an agent call that reaches them is asked there whatever the mode.
-import type { AgentFloor } from '../../standards/floors.js'
+import { AGENT_MODES } from '../../contracts/index.js'
+import type { AgentMode } from '../../contracts/index.js'
+import { callVerdict, staysHere } from '../../standards/agent-modes.js'
+import type { CallVerdict } from '../../standards/agent-modes.js'
 
-export const AGENT_MODES = ['manual', 'edits', 'plan', 'auto'] as const
-
-export type AgentMode = typeof AGENT_MODES[number]
+// The modes and the rule that says what each does to a call are shared with the built-in agent, which tells its model the same: contracts/ names the modes, standards/ holds the rule.
+export { AGENT_MODES, callVerdict, staysHere }
+export type { AgentMode, CallVerdict }
 
 /** The mode of an agent the person never chose one for, and of every agent when no store of modes is seated. */
 export const DEFAULT_AGENT_MODE: AgentMode = 'manual'
@@ -25,32 +28,6 @@ export const MODE_WORDS: Readonly<Record<AgentMode, ModeWords>> = Object.freeze(
   plan: { label: 'Plan', line: 'Reads and plans only. Every change is refused until you approve its plan.' },
   auto: { label: 'Auto', line: 'Asks nothing of its own. Signing and paying still use your Account and payment sheets.' }
 })
-
-/**
- * What a call of an AI agent gets: `go` (no question), `ask` (the question the floor names: the plan card for a call outside the plan, and for a
- * `gate` floor the confirmation sheet) or `refuse` (denied at once, with no question and no place in the line).
- */
-export type CallVerdict = 'go' | 'ask' | 'refuse'
-
-/** The effects that change nothing outside this computer. Any other effect, and any a newer module adds, leaves it. */
-const STAYS_HERE: readonly string[] = ['none', 'local']
-
-/** Whether a function with this effect keeps what it does on this computer: Edit automatically lets such a call go. */
-export const staysHere = (effect: string): boolean => STAYS_HERE.includes(effect)
-
-/**
- * What a call of floor `floor` and effect `effect` gets in `mode`. A `free` call is the grant's alone, in every mode. In Auto an `own-sheet` call goes
- * past the agent floor and the Account's or the payment's own sheet, which every caller gets, still asks.
- */
-export function callVerdict (mode: AgentMode, floor: AgentFloor, effect: string): CallVerdict {
-  if (floor === 'free') return 'go'
-  switch (mode) {
-    case 'manual': return 'ask'
-    case 'edits': return floor === 'gate' && staysHere(effect) ? 'go' : 'ask'
-    case 'plan': return 'refuse'
-    case 'auto': return 'go'
-  }
-}
 
 /**
  * Whether a declared plan is put to the person as a card, given what each of its steps gets in `mode`: Plan always (the card is how the plan ends), Auto

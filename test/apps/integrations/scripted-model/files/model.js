@@ -103,6 +103,7 @@
       lastFull: texts(last).join('').slice(0, 4000),
       allText: request.input.map((message) => texts(message).join('')).join('\n').slice(0, 20000),
       tools: (request.tools ?? []).map((tool) => tool.name),
+      toolEnds: Object.fromEntries((request.tools ?? []).map((tool) => [tool.name, String(tool.description ?? '').slice(-400)])),
       images: request.input.reduce((count, message) => count + message.parts.filter((part) => part.type === 'image').length, 0),
       instructions: request.instructions === undefined ? 0 : request.instructions.length,
       instructionsFull: request.instructions === undefined ? '' : request.instructions.slice(0, 8000),

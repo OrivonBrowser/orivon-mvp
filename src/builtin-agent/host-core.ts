@@ -2,6 +2,7 @@
 // AI model, relay the words as they are written and the steps as they are taken, and obey Stop, Pause and the person's added words. Everything
 // outside the page is handed in, so the tests drive it with a store and a model of their own.
 import type { AgentTool } from '@earendil-works/pi-agent-core'
+import type { AgentMode } from '../contracts/index.js'
 import { describeFailure, instructionsFor, readsPictures } from './answer.js'
 import type { ModelHandle } from './answer.js'
 import { MAX_CONVERSATIONS, MAX_STORED_BYTES, hasRoom, makeRoom, titleOf, withTask } from './bounds.js'
@@ -10,6 +11,8 @@ import { outputLimit } from './budget.js'
 import type { CodeAccess } from './codes/access.js'
 import { CHECK_SITE_TOOL } from './codes/check-site.js'
 import { PLAN_TOOL } from './codes/plan-tool.js'
+import { FALLBACK_MODE, isAgentMode } from './modes.js'
+import type { ModeSource } from './modes.js'
 import { respondStreamFn } from './model-stream.js'
 import type { HostMessage, PanelMessage } from './protocol.js'
 import type { ConversationStore } from './store.js'
@@ -35,6 +38,8 @@ export interface HostDeps {
   readonly codes?: CodeAccess
   /** The agent's workspace: its files, and the checkpoints the person can restore. Without it the agent has no files. */
   readonly workspace?: WorkspaceStore
+  /** The mode the person has put the agent in (`orivonIntegration.agent.mode`), read at the start of each request. Without it, or when it fails, the agent is told Manual. */
+  readonly mode?: () => Promise<AgentMode>
   /** Bundles the site in a folder of the workspace. Without it, or without a workspace, the agent has no tools that make a site. */
   readonly build?: BuildClient
 }
@@ -147,13 +152,23 @@ export function createAgentHost (deps: HostDeps): AgentHost {
     const own = workspace === undefined ? [] : [...createWorkspaceTools(workspace, scope), ...deps.build === undefined ? [] : createBuildTools(workspace, scope, deps.build)]
     const [made, images] = await Promise.all([deps.codes?.tools().catch(() => undefined), readsPictures(model)])
     const ofCodes = made?.tools ?? []
+    const planned = ofCodes.some((tool) => tool.name === PLAN_TOOL)
+    const checks = ofCodes.some((tool) => tool.name === CHECK_SITE_TOOL)
+    const readMode = deps.mode
+    const modes: ModeSource | undefined = readMode === undefined ? undefined : {
+      // A host that gives no mode, a failure and an answer that is none of the four all leave the agent told Manual, which says the most about what is asked.
+      read: async () => { const mode: unknown = await readMode().catch(() => undefined); return isAgentMode(mode) ? mode : FALLBACK_MODE },
+      instructions: (mode) => instructionsFor({ planned, checks, notAllowed: made?.notAllowed ?? [], off: made?.off ?? [], mode }),
+      asks: made?.asks ?? new Map()
+    }
     const task = startTask({
       id: started.id,
       after: started.after,
       history: conversation.messages.slice(0, -1),
       streamFn: respondStreamFn({ model, conversationId: conversation.id, outputLimit: () => outputLimit(turn.task?.tokens() ?? 0), images }),
       images,
-      instructions: instructionsFor({ planned: ofCodes.some((tool) => tool.name === PLAN_TOOL), checks: ofCodes.some((tool) => tool.name === CHECK_SITE_TOOL), notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
+      instructions: instructionsFor({ planned, checks, notAllowed: made?.notAllowed ?? [], off: made?.off ?? [] }),
+      ...(modes === undefined ? {} : { modes }),
       tools: [...own, ...ofCodes, ...deps.tools?.() ?? []],
       stepped: (number) => { step = number },
       now: deps.now,

@@ -122,6 +122,7 @@ export function createHostedProviders (ctx: SubsystemContext, standards: Standar
     accountDoor,
     agent: (principal) => gate.isAgent(principal)
       ? {
+          mode: () => modeOf(principal),
           declare: async (steps, declaresUse, signal) => { await gate.declare(principal, steps, declaresUse, signal) },
           admit: async (call) => { await gate.admit({ principal, ...call }) },
           reads: async (call) => { await agentReads()?.admitCall(principal, call) },

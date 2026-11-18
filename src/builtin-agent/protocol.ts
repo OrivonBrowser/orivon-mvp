@@ -100,7 +100,7 @@ const isStep = (value: unknown): boolean => {
 const isTask = (value: unknown): value is { readonly state: TaskState } =>
   isRecord(value) && typeof value.id === 'string' && typeof value.after === 'number' && STATES.includes(value.state as string) && typeof value.startedAt === 'number' &&
   typeof value.tokens === 'number' && Array.isArray(value.steps) && value.steps.every(isStep) && (value.compacted === undefined || isCount(value.compacted)) &&
-  (value.error === undefined || typeof value.error === 'string')
+  (value.error === undefined || typeof value.error === 'string') && (value.modes === undefined || isRecord(value.modes))
 
 const isConversation = (value: unknown): value is StoredConversation =>
   isRecord(value) && typeof value.id === 'string' && typeof value.title === 'string' && typeof value.createdAt === 'number' &&

@@ -11,7 +11,7 @@ calls the same group keeps the rules it has, so nothing here touches a call whos
 | `gate.ts` | Pure over its dependencies: `declare` (the plan), `admit` (a call), `end` (Stop). Asks one question at a time per agent, refuses past four waiting, and turns every no into the same `denied` |
 | `plan.ts` | Pure: reads a declared plan (`readPlan`), keeps the accepted one per agent, says which call it covers and when it ends (`PLAN_VALID_MS`) |
 | `plan-card.ts` | Pure: the card drawn for a plan, or for a call outside the plan, as a question the shell draws; the card that ends Plan mode has three presses |
-| `modes.ts` | Pure: the four modes (`manual`, `edits`, `plan`, `auto`), their words, and the table of what each does to a call (`callVerdict`), to a plan card (`planCardShown`) and to a composed read (`composedReadAsks`) |
+| `modes.ts` | Pure: the four modes (`manual`, `edits`, `plan`, `auto`), their words, and the table of what each does to a plan card (`planCardShown`) and to a composed read (`composedReadAsks`); what each does to a call (`callVerdict`) is [`../../standards/agent-modes.ts`](../../standards/agent-modes.ts), which the built-in agent reads to word its tools, re-exported here |
 | `mode-store.ts` | Each agent's mode, by principal, kept in the profile (`agent-modes.json`), bounded and validated; Manual for anything it cannot read |
 | `agent-confirm.ts` | Pure: the confirmation sheet for one call, with the decoder's facts or the arguments in the shape language's words, and the agent's reason apart |
 | `counts.ts` | Pure: how the questions ended, by section, and what each mode answered itself, for `orivon://report`. Counts only |
@@ -29,9 +29,9 @@ call's arguments is [`../../standards/decoders/call-payloads.ts`](../../standard
 
 **Where a call is stopped.** In the integration host's channel ([`../integration-host/channel.ts`](../integration-host/channel.ts)),
 between the broker's grant check and the router, for plain calls, streams and the Account's door alike. The router has no
-confirmation of its own and is not the place: a call reaches it only after the person pressed. `agent.plan` is a member of
+confirmation of its own and is not the place: a call reaches it only after the person pressed. `agent.plan` and `agent.mode` (which only reads the seat's mode for the host's own principal) are members of
 `window.orivonIntegration` that only an agent's host has (`INTEGRATION_HOST_AGENT_ARGUMENT`, set from the registry row), and a
-plan from any other host is refused and counts against that host.
+plan or a mode request from any other host is refused and counts against that host.
 
 **What an agent reads.** Reading an address is not a write and has no floor, but an address is also what an agent can send out: one its
 model wrote can carry what it has read. A read of a web page, a content id or a Swarm reference by an agent therefore waits at the same door as the

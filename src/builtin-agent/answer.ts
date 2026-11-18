@@ -1,8 +1,10 @@
 // What the built-in agent asks the person's AI model, and what the code answers. The request is built from the task's transcript (request.ts) and
 // the answer is read as a stream of events (model-stream.ts); this file holds what both share: the code, the instructions and the shapes.
 
+import type { AgentMode } from '../contracts/index.js'
 import type { OffGroup } from './codes/access.js'
 import { AGENT_NAME } from './declaration.js'
+import { MODE_INSTRUCTIONS, modeInstructions } from './modes.js'
 
 export const MODEL_CODE = 'LLM_0_1'
 
@@ -20,8 +22,8 @@ export const INSTRUCTIONS = 'You are the assistant built into the Orivon browser
 export const CHECK_INSTRUCTIONS = 'When a site builds, call check_site, which runs it and gives you a short report and a picture. Read every error, console error and failed load in the report, and look at the picture against what the person asked. Fix what is wrong, build, and check again until the check is clean. ' +
   'Never say that a site works unless a check of it came back clean, and say what the check could not see: clicking and typing, and anything that needs the network, which the check does not have.'
 
-/** Added when the agent is given tools made from codes: what the plan is for. The browser, not this text, decides which call needs the person's yes. */
-export const PLAN_INSTRUCTIONS = 'Some of your tools call a standard of the browser: their names read CODE__function. Before a call that writes, spends or reaches an Account, declare your plan with the plan tool: list each such call with its code, its function and why you need it. The person reads the plan and decides, and each call that writes or spends is then also confirmed by the person one by one. If the person does not allow a plan, do not make those calls: go on without them, or say what you could not do.'
+/** Added when the agent is given tools made from codes, in Manual: what the plan is for. The browser, not this text, decides which call needs the person's yes. The other modes say theirs (modes.ts). */
+export const PLAN_INSTRUCTIONS = MODE_INSTRUCTIONS.manual
 
 /** Added when a group is off: which, in the code's own words, and where the person turns it on. The model is told no more of why. */
 function offInstructions (off: readonly OffGroup[]): string {
@@ -30,10 +32,13 @@ function offInstructions (off: readonly OffGroup[]): string {
     `If the person asks for what one of them does, do not try another way: say which group is off, in these words, and that the person turns it on in the entry of ${AGENT_NAME} under Integrations in Settings.`
 }
 
-/** The instructions of a task: the standing ones, the check's when there is a tool that runs a site, the plan's when there is a plan tool, the codes the person has not allowed named, and the groups that are off named in the browser's own words, with nothing about why. */
-export function instructionsFor (options: { readonly planned: boolean, readonly notAllowed: readonly string[], readonly off: readonly OffGroup[], readonly checks?: boolean }): string {
+/**
+ * The instructions of a request: the standing ones, the check's when there is a tool that runs a site, the plan's for `mode` (Manual when none is given) when
+ * there is a plan tool, the codes the person has not allowed named, and the groups that are off named in the browser's own words, with nothing about why.
+ */
+export function instructionsFor (options: { readonly planned: boolean, readonly notAllowed: readonly string[], readonly off: readonly OffGroup[], readonly checks?: boolean, readonly mode?: AgentMode }): string {
   const refused = options.notAllowed.length === 0 ? '' : ` You are not allowed to use ${options.notAllowed.join(', ')}, and you have no tool for ${options.notAllowed.length === 1 ? 'it' : 'them'}; do not try to reach what ${options.notAllowed.length === 1 ? 'it gives' : 'they give'} any other way.`
-  return `${INSTRUCTIONS}${options.checks === true ? ` ${CHECK_INSTRUCTIONS}` : ''}${options.planned ? ` ${PLAN_INSTRUCTIONS}` : ''}${refused}${offInstructions(options.off)}`
+  return `${INSTRUCTIONS}${options.checks === true ? ` ${CHECK_INSTRUCTIONS}` : ''}${options.planned ? ` ${modeInstructions(options.mode ?? 'manual')}` : ''}${refused}${offInstructions(options.off)}`
 }
 
 /** The newest stored messages a task starts from; the code allows 1024 in all, and a task adds its own. */

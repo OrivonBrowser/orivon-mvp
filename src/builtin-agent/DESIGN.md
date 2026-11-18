@@ -1,0 +1,58 @@
+# Design notes: the built-in agent
+
+Why the code here has its shape. Read it only when changing one of these decisions; [README.md](README.md) is the map.
+
+**A request carries a bounded part of the transcript, and the bound is made, not assumed.** The loop keeps every message of a task,
+and a task of many steps would outgrow what a `respond` call may carry (one MiB) and what the model's window takes. `boundContext`
+(`context.ts`) is the loop's `transformContext`: each request is made of the transcript cut to `MAX_CONTEXT_BYTES`, counting the
+instructions and the tool definitions, and to the most messages a request may hold. It acts only when the transcript is over, and
+works from the oldest: the results of earlier steps are replaced by a note that says the result was cleared and the tool can be
+called again (a result shorter than the note stays); then the long text arguments of earlier calls, such as the text of a file the
+agent wrote, are replaced by a note of their size; then the oldest messages of the conversation before the task are left out; and
+only then whole earlier steps, each call with its result. The system message, the message that starts the task, every word the person
+added and the newest step with its results are never touched, so the transcript stays valid (a result is never without its call, nor a
+call without its result) and the person's words are never lost; what is left after that is the newest step at its largest, eight
+results at their bound, beside the person's first message, and `context.test.ts` proves that this fits with room for the instructions
+and the tools. The loop's own transcript is not changed, so nothing is lost from the record, and the workspace holds what the agent
+wrote: it is told in its instructions that an old result may be cleared and that it can read again. The bound is provisional: a recorded
+site build, with the tokens each step used, settles it.
+
+**A picture is a result's largest part, so it is counted apart and cleared first.** A result may carry a picture, which a request carries as an image
+part when the first model the browser lists reads pictures (`readsPictures`, from `models()`) and as a one-line note when it does not, since a request that
+holds an image for a model that reads none is refused. The words of the transcript stay within `MAX_CONTEXT_BYTES`; the request as a whole, with its
+pictures counted by the length of their base64 text, stays within `MAX_REQUEST_BYTES`, under the one MiB a `respond` call may carry. A cut clears every
+picture of an earlier result before it touches anything else, since a picture of a site goes stale as soon as the site is fixed, and the note that replaces it
+says to call the tool again. Pictures are cleared only at a cut and never at another step, so the cut stays where it is across steps: a clear anywhere else
+would change an earlier message and end a Claude Code session. A task that looks at a site after every step cuts about as often as one that never does, apart
+from a look at every step, which `context-stability.test.ts` measures. The stored task and the Record keep the line the tool gave the card, never a byte
+of a picture.
+
+**The cut stays where it is across steps, so the cache of a provider and a Claude Code session last.** A cut that took just what a
+request needed would move one more old result at every step past the bound, and a provider's prompt cache misses from the first
+message that changes, while the Claude Code route continues its program only when a call begins with every message the session
+already holds, and ends it otherwise. `boundContext` therefore replays the transcript one request at a time, as the loop made them, and
+cuts only a request that is over the bound, taking it down to `LOW_WATER` (0.6) of the room that the messages it never cuts leave (the
+system message, the first message of the task, the person's words, the newest step). Cuts only move forward, so the request of the next
+step is this one with the new messages after it, until the bytes added have used that room again: two cuts are more than 0.4 of the
+room apart. A task of the usual steps (a few KB of results each) cuts once in about eight steps, not at every step past the bound
+(`context-stability.test.ts` proves the count for five kinds of task). A step larger than that room, such as eight results at their bound, which
+is over half of a request, cuts at every step: nothing keeps it stable.
+
+**The limits are provisional, and a limit is checked before a step begins, never inside one.** `MAX_TASK_STEPS` is 100 and
+`MAX_TASK_TOKENS` is 3,000,000: a site is built in tens of steps, and every step carries the transcript so far, so the tokens are
+the input and output of each request added up and a full request is on the order of 100,000 of them. A recorded real site build, with
+its steps and the tokens of each, would settle both numbers. `MAX_OUTPUT_TOKENS` is the same kind of figure, 32,000 for one step: the
+cut counts what the model thinks as well as what it writes, and a step that thinks and then writes a whole file needs room for both. The
+loop asks `limitReached` when another step would follow, so no step starts past a limit, and `outputLimit` shrinks the output a step may
+ask for to what the token limit has left. The tokens are the `inputTokens` and `outputTokens` of the final value of each `respond`
+call, the figures the router meters, so the task's count and the budget's agree whenever a call ends in a value. A call the browser
+cuts off, or one that fails, may have been metered for more than the task counted; that call ends the task, so the difference is at
+most one step. The words a limit ends a task with list the last ten steps and say how many came before. A task of the most steps keeps a step each
+in its record, never a step fewer, but only the newest `MAX_WORDED_STEPS` keep their words: an older step keeps the names and outcomes of its calls and its
+tokens (`compactTask`), and the task says how many of its first steps this is done to (`StoredTask.compacted`), as the card of the task says to the person. A
+record is then about 40 KB for steps of a couple of calls with short summaries and at most about 150 KiB when every step stores the most words and eight
+calls with the longest names and summaries, where it would be 450 KiB; the reasoning of a step (`MAX_STEP_THINKING_CHARS`) is kept and dropped by the same rule, and
+adds up to 40 KB to that, about 190 KiB in all. Each write of the task goes through `withTask`, so a task that is still running stays
+that small. A conversation that its tasks fill gives them up (`makeRoom`) before it stops taking new messages at `MAX_CONVERSATION_BYTES`.
+
+**The mode is read at the start of each request and never kept, and a mode changes the words, never the tools.** The person can change the mode at any moment, and a press on Go ahead on a Plan card changes it in the middle of a task, so a mode read when the task began would tell the model something false by the next step. `transformContext` (`task.ts`) therefore reads it before each request and rewrites the leading message of that request alone (`inMode` in `modes.ts`): the instructions of the mode, and a line on each tool whose calls ask something. The transcript the loop keeps is not rewritten, so the next request can be made in another mode, and the tool list, its order and its names are the transcript's own: a mode that added or removed a tool would change what the model believes it can do. The line on a tool comes from `callVerdict` (`../standards/agent-modes.ts`), the rule the browser's gate answers the same call with, so what the model is told and what the person is asked cannot drift apart; a tool says it asks only where the browser will ask. A read that fails, or answers none of the four, leaves the agent told Manual, the mode that asks the most. A call the browser refuses in Plan mode is told to the model as the mode's refusal, not as the person's no (`refusedByMode` in `codes/results.ts`): the person was not asked, and a model told otherwise would conclude the person had refused the plan. The task keeps how many requests ran in each mode as counts (`StoredTask.modes`) and nothing else, so a report can say what the agent was told without saying what was asked.

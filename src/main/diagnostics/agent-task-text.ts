@@ -2,6 +2,8 @@
 // line so that nothing the person or the agent wrote can pass for the marks, and never more than `MAX_INCLUDED_TASK_BYTES`.
 import { MAX_INCLUDED_TASK_BYTES, cutChars } from '../../builtin-agent/last-task.js'
 import type { LastTask, LastTaskCall } from '../../builtin-agent/last-task.js'
+import { AGENT_MODES } from '../../contracts/index.js'
+import { MODE_WORDS } from '../agent-floor/modes.js'
 
 export const TASK_BEGIN = '--- AI agent task, included by you ---'
 export const TASK_END = '--- end of the AI agent task ---'
@@ -39,11 +41,18 @@ function prepared (task: LastTask, redact: (text: string) => string): LastTask {
   }
 }
 
+/** The requests of the task by the mode each ran in, in the person's words for the mode: `Requests by mode: Manual 2, Plan 1.`, or nothing when the agent was not told. */
+function modeLine (task: LastTask): string[] {
+  const parts = AGENT_MODES.flatMap((mode) => task.modes?.[mode] === undefined ? [] : [`${MODE_WORDS[mode].label} ${String(task.modes[mode])}`])
+  return parts.length === 0 ? [] : [`Requests by mode: ${parts.join(', ')}.`]
+}
+
 function render (task: LastTask, cap: number): string {
   const steps = task.steps.map((step, index) => `${String(index + 1)}. ${String(step.tokens)} tokens; ${step.calls.length === 0 ? 'no calls' : step.calls.map((call) => `${call.label}: ${CALL_WORDS[call.outcome]}`).join('; ')}`)
   return [
     TASK_BEGIN,
     `The task ${task.state === 'running' || task.state === 'paused' ? 'was' : 'ended'}: ${ENDED[task.state]}, ${String(task.tokens)} tokens in ${String(task.steps.length)} ${task.steps.length === 1 ? 'step' : 'steps'}.`,
+    ...modeLine(task),
     'You asked:',
     quoted(task.message, cap),
     'The agent answered:',

@@ -1,7 +1,10 @@
 // What comes back from a call of a code, as the words the model is handed and the words the person's task card shows. Both are built here from the
 // call's value or from the code it ended with, and neither holds a word the browser wrote in a message: a message may carry what a page said.
 import { AGENT_PLAN_LIMITS } from '../../contracts/index.js'
+import type { AgentMode } from '../../contracts/index.js'
+import { callVerdict } from '../../standards/agent-modes.js'
 import type { StoredPlanStep } from '../bounds.js'
+import type { ToolAsks } from '../modes.js'
 import { MAX_TOOL_NAME_CHARS } from './names.js'
 
 /**
@@ -92,6 +95,13 @@ export const REFUSED_CARD = 'refused: the person did not allow it'
 
 const DENIED = 'The call was refused: the person did not allow it. Do not make it again; go on without it, or tell the person what you could not do.'
 
+/** A call refused by the mode and not by the person: Plan mode refuses every call that would change something, with no question. It is not the person's no, so it is not `declined`. */
+export const PLAN_MODE_REFUSAL: Refusal = {
+  outcome: 'denied',
+  words: 'The call was refused: you are in Plan mode, which only reads and looks, so nothing that changes something is allowed and the person was not asked. Do not make it again. Finish your plan, tell the person the plan in words and declare it with the plan tool.',
+  card: 'refused: Plan mode'
+}
+
 /** What a call that rejected with `error` tells the model: the code it ended with in words, and never more than the person said. */
 export function refusalOf (error: unknown): Refusal {
   const code = typeof error === 'object' && error !== null && typeof (error as { code?: unknown }).code === 'string' ? (error as { code: string }).code : ''
@@ -106,4 +116,14 @@ export function refusalOf (error: unknown): Refusal {
     case 'limit': return { outcome: 'failed', words: 'The call failed: a limit was reached, such as too many calls at once or a budget that is used up. Try again later.', card: 'failed: a limit was reached' }
     default: return { outcome: 'failed', words: 'The call failed.', card: 'failed' }
   }
+}
+
+/**
+ * The refusal of a call that rejected `denied`, when it is the mode that refused it: in Plan mode a call that would change something is refused at once with no
+ * question, so for a tool that asks something a `denied` is the mode's and not the person's answer.
+ */
+export async function refusedByMode (error: unknown, asks: ToolAsks | undefined, mode: (() => Promise<AgentMode>) | undefined): Promise<Refusal | undefined> {
+  if (asks === undefined || mode === undefined || typeof error !== 'object' || error === null || (error as { code?: unknown }).code !== 'denied') return undefined
+  const now = await mode().catch(() => undefined)
+  return now !== undefined && callVerdict(now, asks.floor, asks.effect) === 'refuse' ? PLAN_MODE_REFUSAL : undefined
 }
