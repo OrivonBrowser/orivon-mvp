@@ -1,0 +1,8 @@
+/* The bubble after an install: the package's picture, what happened, and the two places to go. A single row, so the view stays short. */
+
+body[data-overlay='install-bubble'] .install-bubble { display: flex; align-items: center; gap: 10px; padding: 12px 14px; }
+body[data-overlay='install-bubble'] .ib-tile { flex: none; width: 32px; height: 32px; border-radius: 8px; object-fit: contain; }
+body[data-overlay='install-bubble'] .ib-tile.letter-tile { font-size: 15px; }
+body[data-overlay='install-bubble'] .ib-text { flex: 1 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-weight: 600; }
+body[data-overlay='install-bubble'] .ib-name { font-weight: 600; }
+body[data-overlay='install-bubble'] .ib-actions { display: inline-flex; flex: none; gap: 6px; }

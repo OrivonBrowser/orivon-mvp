@@ -219,6 +219,10 @@ export interface Capabilities {
   readonly secrets?: SecretsCapability
   /** What the Web3 Score providers the person has on say about other sites (ADR-0058). Presence-only, like `media`. */
   readonly trust?: TrustCapability
+  /** Which packages and integrations are installed in this browser (`OrivonIntegrations`, `installed.ts`). `list: true` is the only value the loader accepts, like `trust`. */
+  readonly integrations?: IntegrationsCapability
+  /** This computer's id for this site alone (`OrivonApp.clientId`, `app.ts`). `id: true` is the only value the loader accepts, like `trust`. */
+  readonly install?: InstallCapability
   /** USB HID devices, bounded by filters; each device is still asked (ADR-0068). See `devices.ts`. */
   readonly devices?: DevicesCapability
   /**
@@ -440,6 +444,8 @@ export interface ClipboardCapability {
 export interface SecretsCapability {}
 
 export interface TrustCapability { readonly score?: true }
+export interface IntegrationsCapability { readonly list?: true }
+export interface InstallCapability { readonly id?: true }
 
 /**
  * One capability actually granted to one origin.
@@ -486,5 +492,7 @@ export type CapabilityKind =
   | 'clipboard.read'
   | 'secrets'
   | 'trust.score'
+  | 'integrations.list'
+  | 'install.id'
   /** One HID device filter per pattern, in `devices.ts`'s canonical string (ADR-0068). */
   | 'devices.hid'

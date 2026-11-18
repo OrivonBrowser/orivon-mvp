@@ -412,8 +412,11 @@ export function isHostReplyValue<K extends HostRequest['kind']> (kind: K, value:
     case 'eth-rpc': return isEthRpcReply(value)
     case 'ipfs-get': return isCodeReply(value, isServedFile)
     case 'swarm-get': return isCodeReply(value, isFileBytes)
+    case 'swarm-feed-get': return isCodeReply(value, isFileBytes)
     case 'record-fetch': return isCodeReply(value, isFetched)
     case 'ipfs-folder': return isCodeReply(value, isFolder)
+    case 'ipns-get': return isCodeReply(value, isServedFile)
+    case 'ipns-resolve': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']) && (reply['sequence'] === undefined || isCount(reply['sequence'])))
     case 'ipfs-add': return isCodeReply(value, (reply) => typeof reply['cid'] === 'string' && CID_TEXT.test(reply['cid']))
     case 'ipfs-import': return isCodeReply(value, (reply) => isImported(reply['imported']))
     case 'ipfs-pin': return isCodeReply(value, (reply) => isPin(reply['pin']))
@@ -446,6 +449,7 @@ export function isFromHost (message: unknown): message is FromHost {
     case 'checkpoint': return typeof message['root'] === 'string' && BLOCK_ROOT_PATTERN.test(message['root']) && typeof message['timestamp'] === 'number'
     case 'ipns-sequence': return typeof message['key'] === 'string' && isDecimal(message['sequence'])
     case 'node-wanted': return typeof message['node'] === 'string'
+    case 'names-kept': return isCount(message['count'])
     case 'shell-serves-applied': return isCount(message['seq'])
     case 'node-traffic': return typeof message['node'] === 'string' && isCount(message['active']) && isCount(message['bytes'])
     case 'swarm-feed-index': return typeof message['feed'] === 'string' && isDecimal(message['index'])

@@ -38,6 +38,9 @@ let publishRelay: () => string = () => ''
 /** Whether the person keeps published sites announced. Set once the settings are read; until then it is on, the setting's default. */
 let keepAnnounced: () => boolean = () => true
 
+/** Whether the person lets the browser's IPFS node keep the IPNS names pages read findable. Set once the settings are read; until then it is on, the setting's default. */
+let keepReadNames: () => boolean = () => true
+
 /** Whether the person lets the router be asked to forward a port for a published site. Set once the settings are read; until then it is on, the setting's default. */
 let openPort: () => boolean = () => true
 
@@ -45,10 +48,11 @@ let openPort: () => boolean = () => true
 let readFromNode: () => boolean = () => true
 let gatewaysOn: () => boolean = () => false
 
-export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean, openPort?: () => boolean }): void {
+export function configureIpfsNode (options: { lookupService: () => boolean, readFromNode: () => boolean, gatewaysOn: () => boolean, publishRelay?: () => string, keepAnnounced?: () => boolean, keepReadNames?: () => boolean, openPort?: () => boolean }): void {
   lookupServiceAllowed = options.lookupService
   if (options.publishRelay !== undefined) publishRelay = options.publishRelay
   if (options.keepAnnounced !== undefined) keepAnnounced = options.keepAnnounced
+  if (options.keepReadNames !== undefined) keepReadNames = options.keepReadNames
   if (options.openPort !== undefined) openPort = options.openPort
   readFromNode = options.readFromNode
   gatewaysOn = options.gatewaysOn
@@ -186,6 +190,11 @@ export const ipfsPublishingNode = {
 /** Whether the person keeps published sites announced: with it off the node is started without publishing, and nothing is announced or renewed. */
 export function ipfsKeepAnnounced (): boolean {
   return keepAnnounced()
+}
+
+/** Whether the host keeps the IPNS names pages read findable: told to a host at its start and when the person moves the switch. */
+export function ipfsKeepReadNames (): boolean {
+  return keepReadNames()
 }
 
 /** The node's trustless-gateway endpoint the IPFS protocol reads from. */

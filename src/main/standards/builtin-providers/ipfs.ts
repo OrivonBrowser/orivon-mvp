@@ -1,4 +1,4 @@
-// IPFS_0_1 and IPFS_0_2 answered by the IPFS node Orivon ships, in the space of the caller that asked. Keeping files (add, pin,
+// IPFS_0_1, IPFS_0_2 and IPFS_0_3 answered by the IPFS node Orivon ships, in the space of the caller that asked. Keeping files (add, pin,
 // unpin, pins) and importing a folder is answered `unavailable` wherever the node does not keep them: the host says so, this
 // provider passes it on. A pin's size is 0 when the node does not report one. Showing a kept folder in a preview tab is the
 // browser's alone and not asked of this provider (`./ipfs-preview.ts`).
@@ -16,6 +16,16 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
   async function read (args: readonly unknown[], caller: string, ms: number, origin: string | undefined, signal: AbortSignal, sender: number | undefined): Promise<Uint8Array> {
     const reply = await verifier.verifierIpfsGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, ms, origin, signal, sender)
     return reply.ok ? reply.bytes : failedWith(codeFailureCode(reply.failure))
+  }
+
+  /** The content an IPNS name points at now: the bytes of one file of it, or its content id and the sequence of the record that names it. The host proves the record again for each call. */
+  async function readName (fn: string, args: readonly unknown[], caller: string, ms: number, origin: string | undefined, signal: AbortSignal, sender: number | undefined): Promise<unknown> {
+    if (fn === 'nameGet') {
+      const reply = await verifier.verifierIpnsGet(caller, args[0] as string, args[1] as string | undefined, MAX_READ_BYTES, ms, origin, signal, sender)
+      return reply.ok ? reply.bytes : failedWith(codeFailureCode(reply.failure))
+    }
+    const reply = await verifier.verifierIpnsResolve(caller, args[0] as string, ms, origin, signal, sender)
+    return reply.ok ? { cid: reply.cid, ...(reply.sequence !== undefined && { sequence: reply.sequence }) } : failedWith(codeFailureCode(reply.failure))
   }
 
   /** The three steps of a folder's import, kept by the caller's own id; the CAR goes to the node only when every declared byte is here and its header names one root. */
@@ -50,7 +60,7 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
     id: IPFS_PROVIDER_ID,
     name: "Orivon's IPFS node",
     where: 'this computer',
-    codes: ['IPFS_0_1', 'IPFS_0_2'],
+    codes: ['IPFS_0_1', 'IPFS_0_2', 'IPFS_0_3'],
     async call (code, fn, args, context) {
       const parties = servedForHost(env, context)
       const { caller, sender } = parties
@@ -82,8 +92,12 @@ export function createIpfsProvider (verifier: BuiltinVerifier, env: BuiltinEnvir
           const reply = await verifier.verifierIpfsPins(caller, ms, origin, context.signal, sender)
           return reply.ok ? reply.pins.map((pin) => pin.cid) : failedWith(codeFailureCode(reply.failure))
         }
+        case 'nameGet': case 'resolve': {
+          if (code !== 'IPFS_0_3') throw fail('unavailable', 'no provider can answer this call now')
+          return await readName(fn, args, caller, ms, origin, context.signal, sender)
+        }
         case 'importBegin': case 'importChunk': case 'importEnd': {
-          if (code !== 'IPFS_0_2') throw fail('unavailable', 'no provider can answer this call now')
+          if (code !== 'IPFS_0_2' && code !== 'IPFS_0_3') throw fail('unavailable', 'no provider can answer this call now')
           return await importFolder(fn, args, caller, ms, origin, context.signal, sender)
         }
         default: throw fail('unavailable', 'no provider can answer this call now')

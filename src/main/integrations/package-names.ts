@@ -26,6 +26,8 @@ const VERSION = 1
 const LIST_KEY = 'packages'
 /** The longest `Manifest.name` the loader reads. */
 const MAX_TITLE = 200
+/** The longest manifest `version` a record keeps. */
+const MAX_VERSION = 64
 const AREA = 'package-names'
 
 /** What one origin offers as a package, as the manifest it served said so when the person added it or updated it. */
@@ -35,6 +37,10 @@ export interface PackageRecord {
   /** The manifest's own name for the package: self-asserted, so a page shows it as claimed. */
   readonly title: string
   readonly info?: PackageInfo
+  /** The origin of the page that asked for the version this record describes, when a page did: the one page that may ask for its next version. */
+  readonly askedBy?: string
+  /** The manifest's `version` when the record was kept: what an update from a page says it moves on from. */
+  readonly version?: string
 }
 
 export interface PackageNames {
@@ -45,9 +51,10 @@ export interface PackageNames {
   /** The record of `origin`. */
   readonly of: (origin: string) => PackageRecord | undefined
   /**
-   * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. Returns what puts the
-   * list back as it was, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is not one a package may
-   * have, or another origin that holds something has its name.
+   * Keeps `record` as the one of its origin, in place of the name the origin had, and drops the records of origins `live` says hold nothing. An origin that holds
+   * something keeps the page that asked for its version (`askedBy`) and the version it was then: whoever asks for the same address later takes neither over.
+   * Returns what puts the list back as it was, or undefined when nothing was kept: the file cannot be used or written, this is a private session, the record is
+   * not one a package may have, or another origin that holds something has its name.
    */
   readonly keep: (record: PackageRecord, live: (origin: string) => boolean) => (() => void) | undefined
 }
@@ -71,6 +78,12 @@ function infoOf (value: unknown): { readonly ok: boolean, readonly info?: Packag
   }
 }
 
+/** `record` as it is kept beside `held`, the record the same origin holds now: the page that asked for the held version stays the one that asked, and one that asks later gains no claim. */
+function asHeld (record: PackageRecord, held: PackageRecord | undefined): PackageRecord {
+  if (held === undefined) return record
+  return { origin: record.origin, name: record.name, title: record.title, ...(record.info === undefined ? {} : { info: record.info }), ...(held.askedBy === undefined ? {} : { askedBy: held.askedBy }), ...(held.version === undefined ? {} : { version: held.version }) }
+}
+
 /** The record an entry of the file says, or undefined when it is not one a package may have. */
 function readRecord (value: unknown): PackageRecord | undefined {
   if (!isRecord(value)) return undefined
@@ -79,7 +92,11 @@ function readRecord (value: unknown): PackageRecord | undefined {
   if (typeof name !== 'string' || !isPackageName(name) || isReservedPackageName(name)) return undefined
   if (typeof title !== 'string' || title.length === 0 || title.length > MAX_TITLE) return undefined
   const info = infoOf(value.info)
-  return info.ok ? { origin, name, title, ...(info.info === undefined ? {} : { info: info.info }) } : undefined
+  const { askedBy } = value
+  if (askedBy !== undefined && (typeof askedBy !== 'string' || originFromUrl(askedBy) !== askedBy)) return undefined
+  const { version } = value
+  if (version !== undefined && (typeof version !== 'string' || version.length === 0 || version.length > MAX_VERSION)) return undefined
+  return info.ok ? { origin, name, title, ...(info.info === undefined ? {} : { info: info.info }), ...(askedBy === undefined ? {} : { askedBy }), ...(version === undefined ? {} : { version }) } : undefined
 }
 
 interface Opened {
@@ -141,7 +158,7 @@ export function createPackageNames (options: PackageNamesOptions): PackageNames 
     of: (origin) => held.find((record) => record.origin === origin),
     keep: (record, live) => {
       if (!usable || !writable) return undefined
-      const checked = readRecord(record)
+      const checked = readRecord(asHeld(record, live(record.origin) ? held.find((other) => other.origin === record.origin) : undefined))
       if (checked === undefined || held.some((other) => other.origin !== checked.origin && other.name === checked.name && live(other.origin))) return undefined
       const before = held
       if (!save([...held.filter((other) => other.origin !== checked.origin && live(other.origin)), checked])) return undefined
@@ -157,7 +174,7 @@ export interface LiveOrigins {
   readonly list: () => readonly string[]
 }
 
-const originOfRow = (entry: IntegrationEntry): string | undefined => entry.builtIn || entry.widget !== undefined ? undefined : entry.origin ?? entry.carrier?.origin
+export const originOfRow = (entry: IntegrationEntry): string | undefined => entry.builtIn || entry.widget !== undefined ? undefined : entry.origin ?? entry.carrier?.origin
 
 export function liveOriginsOf (integrations: Pick<IntegrationsService, 'entries' | 'holdsUnreadable'>): LiveOrigins {
   const origins = (): readonly string[] => [...new Set(integrations.entries().flatMap((entry) => originOfRow(entry) ?? []))]

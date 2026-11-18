@@ -35,12 +35,18 @@ const FORGED = new Set(['SignatureVerificationError', 'InvalidEmbeddedPublicKeyE
 export interface SequenceStore {
   highest: (key: string) => bigint | undefined
   record: (key: string, sequence: bigint) => void
+  /** Called with each record a lookup returns, checked: for a holder that wants the signed bytes (to keep the name findable) and not only the sequence. */
+  seen?: (record: VerifiedIpnsRecord) => void
 }
 
 export interface VerifiedIpnsRecord {
   readonly key: string
   readonly sequence: bigint
   readonly value: string
+  /** The record as its key signed it, which the checks above passed. */
+  readonly bytes: Uint8Array
+  /** When the record ends, in ms since the epoch. */
+  readonly validUntil: number
 }
 
 /** A w3name-style service's answer: `/name/<key>` returns JSON whose
@@ -144,7 +150,7 @@ export async function resolveIpnsKey (
     if (floor !== undefined && record.sequence < floor) {
       return { kind: 'failed', retryable: false, reason: `${source} offered sequence ${String(record.sequence)}, older than ${String(floor)} seen before` }
     }
-    return { kind: 'verified', value: { key, sequence: record.sequence, value: record.value } }
+    return { kind: 'verified', value: { key, sequence: record.sequence, value: record.value, bytes, validUntil: Date.parse(record.validity) } }
   }
 
   // Raced like a block, so a gateway that hangs costs the hedge delay, not its whole timeout.
@@ -160,6 +166,7 @@ export async function resolveIpnsKey (
   if (result.kind === 'fatal') throw result.error
   if (result.kind === 'verified') {
     sequences.record(key, result.value.sequence)
+    sequences.seen?.(result.value)
     return result.value
   }
   const rolledBack = floor !== undefined && result.reasons.some((r) => r.includes('older than'))

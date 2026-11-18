@@ -1,0 +1,1382 @@
+{
+  "format": "orivon-standard/1",
+  "code": "IPFS_0_3",
+  "kind": "network-node",
+  "nodeKind": "network",
+  "title": "IPFS",
+  "waitWords": "your IPFS node",
+  "description": "Read files from IPFS and from the content an IPNS name points at, keep files and whole folders on this computer through the IPFS node, look at a kept folder as a page and at how it runs, and publish it to the IPFS network under a lasting address.",
+  "groups": {
+    "read": {
+      "words": "Read files from IPFS",
+      "risk": 2,
+      "section": "read",
+      "learns": "the content ids, IPNS names and paths the site asks for; peers can see which content is fetched and which names are looked up",
+      "privacy": "which content and names you can reach, and how fast"
+    },
+    "store": {
+      "words": "Keep files on this computer through IPFS",
+      "risk": 4,
+      "section": "write",
+      "learns": "the files the site adds and the folders it imports, and the content ids it keeps, held in that site's own space on this computer and never announced to peers",
+      "privacy": "that you keep these files, and how much space they take"
+    },
+    "preview": {
+      "words": "Show you a preview of a site it keeps on this computer",
+      "risk": 2,
+      "section": "read",
+      "learns": "nothing: the browser alone answers this group, and a preview reads only files the site already keeps, in that site's own space on this computer",
+      "privacy": "that a preview of a folder it keeps opened on this computer, and nothing of what you do in it",
+      "coreAnswered": true
+    },
+    "inspect": {
+      "words": "Look at how a site it keeps or builds on this computer runs: what it shows and the errors it reports",
+      "risk": 2,
+      "section": "read",
+      "learns": "what a folder the site kept, or handed in as a CAR, shows when it runs: its visible text, a picture of it and its errors; the browser alone answers, with no network, and keeps nothing it is handed in",
+      "privacy": "that a folder it keeps or hands in was run on this computer, and nothing of what you do in it",
+      "coreAnswered": true
+    },
+    "publish": {
+      "words": "Publish files from this computer to the IPFS network",
+      "risk": 6,
+      "section": "write",
+      "learns": "which folders the site announces and when, and the files it keeps, held in that site's own space on this computer; it never learns of another site's folders",
+      "privacy": "that this computer serves these files to the relay you set and to the peers that fetch them; an announce cannot be taken back",
+      "coreAnswered": true
+    },
+    "address": {
+      "words": "Keep a lasting IPFS address for your site, valid for up to a year",
+      "risk": 6,
+      "section": "write",
+      "learns": "the keys the site makes, the names they publish, the folder each points at and how long its record is valid; a node that missed a newer record is served the older one until it ends, up to a year",
+      "privacy": "that this computer publishes records under these names to the relay you set and to peers; a record can be replaced, never taken back, and a peer holding a long one cannot know it was replaced",
+      "coreAnswered": true
+    }
+  },
+  "functions": {
+    "get": {
+      "group": "read",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 30000,
+      "effect": "network"
+    },
+    "stat": {
+      "group": "read",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "size": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "kind": {
+            "kind": "enum",
+            "values": [
+              "file",
+              "directory"
+            ]
+          }
+        }
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "nameGet": {
+      "group": "read",
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        },
+        {
+          "name": "path",
+          "type": {
+            "kind": "string",
+            "maxLength": 1024
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "bytes",
+        "maxBytes": 4194304
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "resolve": {
+      "group": "read",
+      "args": [
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 128
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          },
+          "sequence": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        },
+        "optional": [
+          "sequence"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "add": {
+      "group": "store",
+      "args": [
+        {
+          "name": "bytes",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 1048576
+          }
+        },
+        {
+          "name": "name",
+          "type": {
+            "kind": "string",
+            "maxLength": 255
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "pin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "unpin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "pins": {
+      "group": "store",
+      "args": [],
+      "result": {
+        "kind": "array",
+        "items": {
+          "kind": "string",
+          "maxLength": 200
+        },
+        "maxItems": 4096
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "importBegin": {
+      "group": "store",
+      "args": [
+        {
+          "name": "importId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "totalBytes",
+          "type": {
+            "kind": "integer",
+            "min": 1,
+            "max": 33554432
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "chunkBytes": {
+            "kind": "integer",
+            "min": 1,
+            "max": 983040
+          }
+        }
+      },
+      "deadlineMs": 10000,
+      "effect": "local"
+    },
+    "importChunk": {
+      "group": "store",
+      "args": [
+        {
+          "name": "importId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "bytes",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 983040
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "received": {
+            "kind": "integer",
+            "min": 0,
+            "max": 33554432
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "importEnd": {
+      "group": "store",
+      "args": [
+        {
+          "name": "importId",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "cid": {
+            "kind": "string",
+            "maxLength": 200
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 33554432
+          }
+        }
+      },
+      "deadlineMs": 60000,
+      "effect": "local"
+    },
+    "previewOpen": {
+      "group": "preview",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 15000,
+      "effect": "local"
+    },
+    "previewInspect": {
+      "group": "inspect",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "path": {
+                "kind": "string",
+                "maxLength": 1024
+              },
+              "width": {
+                "kind": "integer",
+                "min": 320,
+                "max": 1920
+              },
+              "height": {
+                "kind": "integer",
+                "min": 200,
+                "max": 1440
+              },
+              "fullPage": {
+                "kind": "boolean"
+              },
+              "settleMs": {
+                "kind": "integer",
+                "min": 0,
+                "max": 5000
+              }
+            },
+            "optional": [
+              "path",
+              "width",
+              "height",
+              "fullPage",
+              "settleMs"
+            ]
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "status": {
+            "kind": "enum",
+            "values": [
+              "loaded",
+              "failed",
+              "timeout",
+              "crashed"
+            ]
+          },
+          "title": {
+            "kind": "string",
+            "maxLength": 300
+          },
+          "errors": {
+            "kind": "array",
+            "maxItems": 20,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "message": {
+                  "kind": "string",
+                  "maxLength": 500
+                },
+                "source": {
+                  "kind": "string",
+                  "maxLength": 200
+                },
+                "line": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                }
+              }
+            }
+          },
+          "console": {
+            "kind": "array",
+            "maxItems": 30,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "level": {
+                  "kind": "enum",
+                  "values": [
+                    "warning",
+                    "error"
+                  ]
+                },
+                "message": {
+                  "kind": "string",
+                  "maxLength": 500
+                },
+                "source": {
+                  "kind": "string",
+                  "maxLength": 200
+                },
+                "line": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                }
+              }
+            }
+          },
+          "loads": {
+            "kind": "array",
+            "maxItems": 30,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "path": {
+                  "kind": "string",
+                  "maxLength": 300
+                },
+                "reason": {
+                  "kind": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "omitted": {
+            "kind": "integer",
+            "min": 0,
+            "max": 65536
+          },
+          "text": {
+            "kind": "string",
+            "maxLength": 16384
+          },
+          "textCut": {
+            "kind": "boolean"
+          },
+          "screenshot": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          },
+          "mediaType": {
+            "kind": "enum",
+            "values": [
+              "image/png",
+              "image/jpeg"
+            ]
+          },
+          "width": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2048
+          },
+          "height": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2048
+          },
+          "cut": {
+            "kind": "boolean"
+          }
+        },
+        "optional": [
+          "screenshot",
+          "mediaType",
+          "width",
+          "height",
+          "cut"
+        ]
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "previewInspectFolder": {
+      "group": "inspect",
+      "args": [
+        {
+          "name": "car",
+          "type": {
+            "kind": "bytes",
+            "maxBytes": 983040
+          }
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "path": {
+                "kind": "string",
+                "maxLength": 1024
+              },
+              "width": {
+                "kind": "integer",
+                "min": 320,
+                "max": 1920
+              },
+              "height": {
+                "kind": "integer",
+                "min": 200,
+                "max": 1440
+              },
+              "fullPage": {
+                "kind": "boolean"
+              },
+              "settleMs": {
+                "kind": "integer",
+                "min": 0,
+                "max": 5000
+              }
+            },
+            "optional": [
+              "path",
+              "width",
+              "height",
+              "fullPage",
+              "settleMs"
+            ]
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "status": {
+            "kind": "enum",
+            "values": [
+              "loaded",
+              "failed",
+              "timeout",
+              "crashed"
+            ]
+          },
+          "title": {
+            "kind": "string",
+            "maxLength": 300
+          },
+          "errors": {
+            "kind": "array",
+            "maxItems": 20,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "message": {
+                  "kind": "string",
+                  "maxLength": 500
+                },
+                "source": {
+                  "kind": "string",
+                  "maxLength": 200
+                },
+                "line": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                }
+              }
+            }
+          },
+          "console": {
+            "kind": "array",
+            "maxItems": 30,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "level": {
+                  "kind": "enum",
+                  "values": [
+                    "warning",
+                    "error"
+                  ]
+                },
+                "message": {
+                  "kind": "string",
+                  "maxLength": 500
+                },
+                "source": {
+                  "kind": "string",
+                  "maxLength": 200
+                },
+                "line": {
+                  "kind": "integer",
+                  "min": 0,
+                  "max": 1000000000
+                }
+              }
+            }
+          },
+          "loads": {
+            "kind": "array",
+            "maxItems": 30,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "path": {
+                  "kind": "string",
+                  "maxLength": 300
+                },
+                "reason": {
+                  "kind": "string",
+                  "maxLength": 200
+                }
+              }
+            }
+          },
+          "omitted": {
+            "kind": "integer",
+            "min": 0,
+            "max": 65536
+          },
+          "text": {
+            "kind": "string",
+            "maxLength": 16384
+          },
+          "textCut": {
+            "kind": "boolean"
+          },
+          "screenshot": {
+            "kind": "bytes",
+            "maxBytes": 262144
+          },
+          "mediaType": {
+            "kind": "enum",
+            "values": [
+              "image/png",
+              "image/jpeg"
+            ]
+          },
+          "width": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2048
+          },
+          "height": {
+            "kind": "integer",
+            "min": 1,
+            "max": 2048
+          },
+          "cut": {
+            "kind": "boolean"
+          }
+        },
+        "optional": [
+          "screenshot",
+          "mediaType",
+          "width",
+          "height",
+          "cut"
+        ]
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "provide": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "ok",
+              "exclude",
+              "ask-agent",
+              "dismissed",
+              "declined",
+              "unscanned"
+            ]
+          },
+          "blocks": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "bytes": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "paths": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          },
+          "kinds": {
+            "kind": "array",
+            "items": {
+              "kind": "enum",
+              "values": [
+                "secret",
+                "location",
+                "image-metadata",
+                "source-map",
+                "other-server",
+                "limit",
+                "unreadable"
+              ]
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "invalid",
+              "not-kept",
+              "unavailable",
+              "cancelled"
+            ]
+          }
+        },
+        "optional": [
+          "blocks",
+          "bytes",
+          "paths",
+          "kinds",
+          "reason"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    },
+    "unprovide": {
+      "group": "publish",
+      "args": [
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        }
+      ],
+      "result": {
+        "kind": "boolean"
+      },
+      "deadlineMs": 15000,
+      "effect": "network"
+    },
+    "published": {
+      "group": "publish",
+      "args": [],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "relay": {
+            "kind": "enum",
+            "values": [
+              "none",
+              "set"
+            ]
+          },
+          "reachable": {
+            "kind": "boolean"
+          },
+          "reach": {
+            "kind": "enum",
+            "values": [
+              "direct",
+              "punch",
+              "relay",
+              "checking",
+              "unreachable",
+              "off"
+            ]
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "no-port-mapping",
+              "router-not-public",
+              "blocked",
+              "tunnel",
+              "no-public-relay",
+              "symmetric-nat"
+            ]
+          },
+          "sites": {
+            "kind": "array",
+            "maxItems": 256,
+            "items": {
+              "kind": "object",
+              "fields": {
+                "cid": {
+                  "kind": "string",
+                  "maxLength": 200
+                },
+                "held": {
+                  "kind": "enum",
+                  "values": [
+                    "this-computer"
+                  ]
+                },
+                "announced": {
+                  "kind": "enum",
+                  "values": [
+                    "no",
+                    "pending",
+                    "yes"
+                  ]
+                },
+                "names": {
+                  "kind": "array",
+                  "items": {
+                    "kind": "string",
+                    "maxLength": 100
+                  },
+                  "maxItems": 16
+                },
+                "pin": {
+                  "kind": "object",
+                  "fields": {
+                    "state": {
+                      "kind": "enum",
+                      "values": [
+                        "none",
+                        "queued",
+                        "pinning",
+                        "pinned",
+                        "failed",
+                        "unknown"
+                      ]
+                    },
+                    "reason": {
+                      "kind": "string",
+                      "maxLength": 200
+                    }
+                  },
+                  "optional": [
+                    "reason"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "optional": [
+          "reason"
+        ]
+      },
+      "deadlineMs": 15000,
+      "effect": "local"
+    },
+    "keyCreate": {
+      "group": "address",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "label": {
+            "kind": "string",
+            "maxLength": 64
+          },
+          "name": {
+            "kind": "string",
+            "maxLength": 100
+          }
+        }
+      },
+      "deadlineMs": 30000,
+      "effect": "local"
+    },
+    "namePublish": {
+      "group": "address",
+      "args": [
+        {
+          "name": "label",
+          "type": {
+            "kind": "string",
+            "maxLength": 64
+          }
+        },
+        {
+          "name": "cid",
+          "type": {
+            "kind": "string",
+            "maxLength": 200
+          }
+        },
+        {
+          "name": "options",
+          "type": {
+            "kind": "object",
+            "fields": {
+              "lifetime": {
+                "kind": "integer",
+                "min": 1,
+                "max": 31536000
+              }
+            },
+            "optional": [
+              "lifetime"
+            ]
+          },
+          "optional": true
+        }
+      ],
+      "result": {
+        "kind": "object",
+        "fields": {
+          "verdict": {
+            "kind": "enum",
+            "values": [
+              "ok",
+              "exclude",
+              "ask-agent",
+              "dismissed",
+              "declined",
+              "unscanned"
+            ]
+          },
+          "name": {
+            "kind": "string",
+            "maxLength": 100
+          },
+          "sequence": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "peers": {
+            "kind": "integer",
+            "min": 0,
+            "max": 9007199254740991
+          },
+          "paths": {
+            "kind": "array",
+            "items": {
+              "kind": "string",
+              "maxLength": 1024
+            },
+            "maxItems": 100
+          },
+          "kinds": {
+            "kind": "array",
+            "items": {
+              "kind": "enum",
+              "values": [
+                "secret",
+                "location",
+                "image-metadata",
+                "source-map",
+                "other-server",
+                "limit",
+                "unreadable"
+              ]
+            },
+            "maxItems": 8
+          },
+          "reason": {
+            "kind": "enum",
+            "values": [
+              "invalid",
+              "not-kept",
+              "unavailable",
+              "cancelled"
+            ]
+          }
+        },
+        "optional": [
+          "name",
+          "sequence",
+          "peers",
+          "paths",
+          "kinds",
+          "reason"
+        ]
+      },
+      "deadlineMs": 60000,
+      "effect": "network"
+    }
+  },
+  "decoder": {
+    "kind": "builtin",
+    "id": "ipfs-store"
+  },
+  "behaviour": {
+    "text": "IPFS_0_2's functions, meaning the same, and a read of an IPNS name. get answers the bytes of the file the content id and optional path name, at most 4 MiB, checked against it (a larger file is limit). stat answers its size and kind. nameGet answers the bytes of the file the IPNS name and optional path name, at most 4 MiB, from the content the name's newest record points at; resolve answers that content's id (cid) and the record's sequence, which it leaves out when it is past 2^53, and reads no block. A name is an IPNS key in the base36 spelling the node and the address bar write; a DNS name, a content id and any other spelling are invalid. Both prove the name again at each call as the address bar proves ipns://<key>: the record's signature and validity are checked, a record with a lower sequence than one already seen for the key is never used, and a file's blocks are checked against their content ids. A name no source has a good record for is unavailable, and so is one whose newest record is expired, forged or older than one seen before; a file not in the content is unavailable and a larger one is limit. Read the files of one version together by resolve and then get of the cid, since the name may move between two calls. add stores bytes (at most 1 MiB with the name) in the site's own space and answers their content id; pin fetches every block of a content id into it, keeps them pinned and answers the bytes held; unpin releases them; pins lists the pinned content ids. importBegin, importChunk, importEnd, previewOpen, previewInspect, previewInspectFolder, provide, unprovide, published, keyCreate and namePublish behave as IPFS_0_2 says, with the same groups, answers, refusals and limits. namePublish also takes options with a lifetime, in whole seconds from 1 to 31536000 (a year), for how long the record it makes stays valid: 48 hours without one, and a value outside the range is invalid. A lifetime the node cannot make is unavailable, and the record is still replaceable but not revocable: a node that holds it and never saw a newer one serves the older until it ends.",
+    "vectors": [
+      {
+        "fn": "get",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "stat",
+        "args": [
+          "bafybeiczsscdsbs7ffqz55asqdf3smv6klcw3gofszvwlyarci47bgf354"
+        ],
+        "expect": {
+          "kind": "shape"
+        },
+        "live": true
+      },
+      {
+        "fn": "nameGet",
+        "args": [
+          "not a key"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "resolve",
+        "args": [
+          "example.com"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "pins",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-big",
+          33554433
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-over",
+          4
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-over",
+          "0102030405"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "limit"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-over"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-unopened"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-bad",
+          5
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-bad",
+          "0102030405"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-bad"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-noroot",
+          101
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-noroot",
+          "3aa265726f6f747381d82a582500015512202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b98246776657273696f6e012901551220486ea46224d1bb4fb680f34f7c9ad96a8f24ec88be73ea8e5a6c65260e9cb8a7776f726c64"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-noroot"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "importBegin",
+        "args": [
+          "conformance-good",
+          101
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importChunk",
+        "args": [
+          "conformance-good",
+          "3aa265726f6f747381d82a582500015512202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b98246776657273696f6e0129015512202cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b982468656c6c6f"
+        ],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "importEnd",
+        "args": [
+          "conformance-good"
+        ],
+        "expect": {
+          "kind": "equals",
+          "value": {
+            "cid": "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
+            "bytes": 5
+          }
+        }
+      },
+      {
+        "fn": "previewOpen",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "previewInspect",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "previewInspectFolder",
+        "args": [
+          "0102030405"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "provide",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "unprovide",
+        "args": [
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "published",
+        "args": [],
+        "expect": {
+          "kind": "shape"
+        }
+      },
+      {
+        "fn": "keyCreate",
+        "args": [
+          "not a label!"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "namePublish",
+        "args": [
+          "not a label!",
+          "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "namePublish",
+        "args": [
+          "site",
+          "not a content id"
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      },
+      {
+        "fn": "namePublish",
+        "args": [
+          "site",
+          "bafkreibm6jg3ux5qumhcn2b3flc3tyu6dmlb4xa7u5bf44yegnrjhc4yeq",
+          {
+            "lifetime": 31536001
+          }
+        ],
+        "expect": {
+          "kind": "error",
+          "code": "invalid"
+        }
+      }
+    ]
+  }
+}

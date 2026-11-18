@@ -13,6 +13,7 @@ import { createIPNSRecord, marshalIPNSRecord } from 'ipns'
 import { base36 } from 'multiformats/bases/base36'
 import { CID } from 'multiformats/cid'
 import { sha256 } from 'multiformats/hashes/sha2'
+import { createNameRoutes } from './name-routes.mjs'
 
 const HOST = '127.0.0.1'
 /** The address a provided root says it can be fetched from, as the node names one (a circuit through the relay the person set). */
@@ -88,7 +89,7 @@ async function readCar (bytes) {
 
 /**
  * @param {Record<string, Record<string, string | Uint8Array> | string>} sites site name -> path -> content (text, or bytes for a binary file); a string is a site whose root is that one file
- * @param {{ network?: ReturnType<typeof createFixtureNetwork>, importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, keysLocked?: boolean, reachable?: boolean, punch?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `provide`/`ipns` in `features` answer the node's announce and name routes (with both, `/health` also says `sealed-keys`, as a node that publishes does; the key routes need `x-orivon-keys`, the scope the keys are kept under, which is not the cache partition; `GET /orivon/publishing` counts what it holds), and `network` is where an announce and a name go (see `createFixtureNetwork`); `keysLocked`: every key route answers `503 {"error":"keys-locked"}` and `/orivon/publishing` says `locked`, as a node whose key file was sealed by another secret does; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `reachable`: what `GET /orivon/provided` says of being dialled (a node on a shared network is reached); `punch`: the word a node started with `--punch-port` gives there (`checking`, `ready`, `symmetric-nat` or `no-public-relay`), and with it `GET /orivon/publishing` carries the counts of hole punching, none for a node that does not punch; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
+ * @param {{ network?: ReturnType<typeof createFixtureNetwork>, importCapBytes?: number, dnslinks?: Record<string, string>, ipnsKeys?: string[], blockDelayMs?: number, linkBytesPerSecond?: number, hang?: boolean, features?: string, keysLocked?: boolean, reachable?: boolean, punch?: string, tls?: { cert: string, key: string } }} [options] `features`: what `GET /health` advertises in `x-orivon-node-features` (`add,pin` for a node that can add and keep content; unset, for a node without those features, none), and with `add`, `pin` or `car` the node's `/orivon/*` requests are answered (`car` imports a CAR whole, over `importCapBytes` bytes of blocks it answers 507); `provide`/`ipns` in `features` answer the node's announce and name routes (with both, `/health` also says `sealed-keys`, as a node that publishes does; the key routes need `x-orivon-keys`, the scope the keys are kept under, which is not the cache partition; `GET /orivon/publishing` counts what it holds; `ipns-lifetime` makes a published record valid for the `lifetimeSeconds` the request names, and `ipns-put` answers the routes that keep a record somebody else signed, see `name-routes.mjs`), and `network` is where an announce, a name and a put go (see `createFixtureNetwork`); `keysLocked`: every key route answers `503 {"error":"keys-locked"}` and `/orivon/publishing` says `locked`, as a node whose key file was sealed by another secret does; `dnslinks`: DNS name -> the site whose root its DNSLink names; `ipnsKeys`: sites to publish under a fresh signed IPNS key each (`keys` names them); `blockDelayMs`: how long each block answer waits, as a slow gateway's do; `linkBytesPerSecond`: a link of that speed shared by every block answer, so each is sent only after the ones before it, as one slow connection would; `reachable`: what `GET /orivon/provided` says of being dialled (a node on a shared network is reached); `punch`: the word a node started with `--punch-port` gives there (`checking`, `ready`, `symmetric-nat` or `no-public-relay`), and with it `GET /orivon/publishing` carries the counts of hole punching, none for a node that does not punch; `hang`: answer nothing at all, as a dead gateway behind a proxy does; `tls`: serve over HTTPS with this certificate and key (`url` then starts with `https://`), as a gateway an installed integration names must be
  */
 export async function startFixtureGateway (sites, options = {}) {
   /** @type {Map<string, Uint8Array>} */
@@ -137,6 +138,7 @@ export async function startFixtureGateway (sites, options = {}) {
   /** The head of every request, in order: what a test reads to see which headers a kind of request carries. */
   const calls = []
   const { network } = options
+  const names = createNameRoutes({ network })
   /** What `GET /orivon/provided` says of being dialled: a node on a shared network is reached, unless a suite says otherwise. */
   let reachable = options.reachable ?? network !== undefined
   /** What a node started with `--punch-port` says of punching: `off` for one that was not. */
@@ -187,6 +189,12 @@ export async function startFixtureGateway (sites, options = {}) {
       return
     }
     // The key routes work on the scope and need no partition to list or make a key; naming one points it at a root pinned in the partition.
+    // `ipns-put` keeps records somebody else signed: no key scope and no partition, as the node's own route takes none.
+    if (features.includes('ipns-put') && /^\/orivon\/ipns\/(put|kept)(\/|$)/.test(url.pathname)) {
+      const sent = []
+      for await (const chunk of req) sent.push(chunk)
+      if (await names.answer(req, url, Buffer.concat(sent), json)) return
+    }
     const keyRoute = url.pathname.startsWith('/orivon/ipns/')
     if (!keyRoute || url.pathname === '/orivon/ipns/publish') {
       if (typeof partition !== 'string' || partition === '') { res.writeHead(400).end('no partition'); return }
@@ -304,18 +312,20 @@ export async function startFixtureGateway (sites, options = {}) {
       return
     }
     if (url.pathname === '/orivon/ipns/publish' && req.method === 'POST' && features.includes('ipns')) {
-      const { label, cid: asked } = JSON.parse(body.toString('utf8'))
+      const { label, cid: asked, lifetimeSeconds } = JSON.parse(body.toString('utf8'))
       const row = scopeKeys.get(scope)?.get(label)
       const cid = CID.parse(asked).toString()
       if (row === undefined) { res.writeHead(404).end('no such key'); return }
       if (!kept.has(cid)) { res.writeHead(404).end('not pinned'); return }
       if (network === undefined) { res.writeHead(504).end('no peer took the record'); return }
       const sequence = (row.sequence ?? 0) + 1
-      const record = marshalIPNSRecord(await createIPNSRecord(row.key, `/ipfs/${cid}`, BigInt(sequence), 60 * 60 * 1000))
+      // A node with `ipns-lifetime` makes the record valid as long as it was asked; one without ignores the field, as a node of an older build does.
+      const lifetimeMs = features.includes('ipns-lifetime') && Number.isSafeInteger(lifetimeSeconds) ? lifetimeSeconds * 1000 : 60 * 60 * 1000
+      const record = marshalIPNSRecord(await createIPNSRecord(row.key, `/ipfs/${cid}`, BigInt(sequence), lifetimeMs))
       ipnsRecords.set(row.name, record)
       network.records.set(row.name, record)
       Object.assign(row, { cid, sequence, published: Date.now() })
-      json(200, { name: row.name, cid, sequence, validUntil: Date.now() + 60 * 60 * 1000, peers: 1 })
+      json(200, { name: row.name, cid, sequence, validUntil: Math.floor((Date.now() + lifetimeMs) / 1000), peers: 1 })
       return
     }
     res.writeHead(404).end('no such request')
@@ -396,12 +406,15 @@ export async function startFixtureGateway (sites, options = {}) {
     /** How many requests the node has been sent for `path` since it started (of `method` alone when given): what a test reads to see that the browser asked, or did not. */
     countOf: (path, method) => calls.filter((call) => call.path === path && (method === undefined || call.method === method)).length,
     /** Publishes a newer record for the key that names `site`, pointing at `target`'s root: the name is republished, as every update of a published app is. */
-    republish: async (site, target) => {
+    republish: async (site, target, lifetimeMs = 60 * 60 * 1000) => {
       const state = ipnsState.get(site)
       if (state === undefined) throw new Error(`${site} has no IPNS key`)
       state.sequence += 1n
-      ipnsRecords.set(state.name, marshalIPNSRecord(await createIPNSRecord(state.key, `/ipfs/${roots[target]}`, state.sequence, 60 * 60 * 1000)))
+      ipnsRecords.set(state.name, marshalIPNSRecord(await createIPNSRecord(state.key, `/ipfs/${roots[target]}`, state.sequence, lifetimeMs)))
     },
+    /** The records another party signed that the node keeps (`ipns-put`), by name, and every put it took in order: what a test reads to see a record was kept and put again. */
+    kept: names.kept,
+    puts: names.puts,
     /** The next `/orivon/add` answers `cid` whatever bytes it was given. */
     lieOnNextAdd: (cid) => { nextAddLie = cid },
     /** From now on `GET /orivon/provided` says whether peers can reach the node, as one behind a router with no open port says not. */

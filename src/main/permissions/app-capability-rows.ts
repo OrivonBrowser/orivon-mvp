@@ -32,6 +32,8 @@ const CAPABILITY_NAMES: Readonly<Record<CapabilityKind, string>> = {
   'clipboard.read': 'Read your clipboard',
   secrets: 'Encrypt its own data with a key your system keyring protects',
   'trust.score': 'See what your Web3 Score provider says about other sites',
+  'integrations.list': 'See which integrations you have installed',
+  'install.id': 'Recognise this computer on this site',
   'devices.hid': 'Use devices you approve'
 }
 

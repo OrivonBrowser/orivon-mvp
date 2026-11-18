@@ -1,4 +1,13 @@
-/** What a double-press button reports to main about the pointer or focus being on it. */
+// Shared by the question panel and the install sheet: the page's half of "a guarded button answers only once the pointer or the keyboard's focus has
+// arrived on it after the guard". Main arms the button on a report of an arrival and decides everything else.
+
+/** What a press on a guarded button that is not armed is answered with: `twice` for a button that takes two presses. */
+export const arrivalHint = (twice: boolean): string => `Move the pointer off the button and back onto it (or Tab away and back), then press it${twice ? ' twice' : ''}.`
+
+/** What a double-press button says once it has been pressed and waits for the second press. */
+export const AGAIN_LABEL = 'Press again'
+
+/** What a guarded button reports to main about the pointer or focus being on it. */
 export interface ArrivalPorts {
   /** Names the arrival or the departure to main. */
   send: (type: 'enter' | 'leave') => void

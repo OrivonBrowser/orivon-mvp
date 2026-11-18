@@ -135,6 +135,18 @@ export function describeCapabilityGrant (capability: CapabilityKind, patterns: r
         message: 'See what your Web3 Score provider says about other sites',
         explanation: 'The Web3 Score providers you have on in Integrations are asked about sites this Web3site names. They see which group of sites each one falls in, as when Orivon checks a site for you. With none on, nothing is asked.'
       }
+    case 'integrations.list':
+      return {
+        warning: false,
+        message: 'See which integrations you have installed',
+        explanation: 'This site can read, for each package of integrations installed in this browser (the built-in ones included), its name, its exact version and the site it came from. Two sites given this can tell, from the list, that they see the same person.'
+      }
+    case 'install.id':
+      return {
+        warning: false,
+        message: 'Recognise this computer on this site',
+        explanation: 'This site gets an id for this computer that no other site is given. It is the same in every profile on this computer, and clearing site data does not change it. It exists only while usage statistics are on; with them off the site gets nothing.'
+      }
     case 'devices.hid':
       return describeDevicesGrant(capability, patterns)
     case 'media.camera':

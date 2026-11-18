@@ -87,7 +87,8 @@ it('[app:ipfs-pinning-service-connect] keeps a service only after it accepts the
   const file = readFileSync(credentialsFile(), 'utf8')
   for (const secret of [service.token, '127.0.0.1', port]) expect(file).not.toContain(secret)
   expect(await page.content()).not.toContain(service.token)
-  expect(await page.evaluate(() => [...document.querySelectorAll('input')].map((input) => input.value).join(''))).toBe('')
+  // Every field a person types into is empty; a switch's value is the fixed 'on' and holds nothing typed.
+  expect(await page.evaluate(() => [...document.querySelectorAll('input:not([type=checkbox]):not([type=radio])')].map((input) => (input as HTMLInputElement).value).join(''))).toBe('')
 
   // A new visit finds it kept, and Forget takes it away from the page and the file.
   const again = await openSection()

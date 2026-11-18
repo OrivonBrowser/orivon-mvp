@@ -25,6 +25,8 @@ const KINDS: Record<CapabilityKind, true> = {
   'clipboard.read': true,
   secrets: true,
   'trust.score': true,
+  'integrations.list': true,
+  'install.id': true,
   'devices.hid': true
 }
 const ALL_KINDS = Object.keys(KINDS) as CapabilityKind[]
@@ -54,6 +56,15 @@ describe('capabilityRisk', () => {
   it('keeps media, the clipboard, the trust score and the app\'s own folder below the broad risk', () => {
     for (const kind of ['fs', 'trust.score', 'media.camera', 'media.microphone', 'media.screen', 'clipboard.read'] as const) {
       expect(capabilityRisk(kind, []), kind).toBeLessThan(BROAD_RISK)
+    }
+  })
+
+  it('rates the reads of the browser\'s own facts, the installed list and the id for a site, medium whatever they name', () => {
+    for (const kind of ['integrations.list', 'install.id'] as const) {
+      for (const patterns of [[], ['*'], ['example.com:443']]) {
+        expect(capabilityRisk(kind, patterns), kind).toBe(5)
+        expect(isBroadRisk(capabilityRisk(kind, patterns)), kind).toBe(false)
+      }
     }
   })
 

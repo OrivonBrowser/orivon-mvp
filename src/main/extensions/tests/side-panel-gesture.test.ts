@@ -78,13 +78,14 @@ describe('the gesture a click in a page gives', () => {
     expect(gesture.available(tab as never, true, ID)).toBe(false)
   })
 
-  it.each(['mouseDown', 'pointerDown', 'touchStart', 'keyDown', 'rawKeyDown'])('is given by %s', (type) => {
+  // A touch or a pen counts when it is lifted, as in Chromium: one that turns into a scroll has pressed nothing.
+  it.each(['mouseDown', 'pointerUp', 'touchEnd', 'keyDown', 'rawKeyDown'])('is given by %s', (type) => {
     const { gesture, tab } = tabSetup()
     tab.press(type)
     expect(gesture.available(tab as never, true, ID)).toBe(true)
   })
 
-  it.each(['mouseMove', 'mouseUp', 'mouseWheel', 'keyUp', 'char'])('is not given by %s', (type) => {
+  it.each(['mouseMove', 'mouseUp', 'mouseWheel', 'keyUp', 'char', 'pointerDown', 'touchStart'])('is not given by %s', (type) => {
     const { gesture, tab } = tabSetup()
     tab.press(type)
     expect(gesture.available(tab as never, true, ID)).toBe(false)

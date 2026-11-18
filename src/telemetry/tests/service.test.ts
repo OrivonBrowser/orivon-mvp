@@ -41,6 +41,7 @@ describe('TelemetryService', () => {
       version: '0.1.0',
       country: () => 'IT',
       flavour: () => flavour,
+      packages: () => [],
       machineReaders: { platform: 'linux', readFile: async () => { machineReads += 1; return MACHINE }, run: async () => undefined },
       randomId: () => 'cd'.repeat(16),
       clock: () => now,
@@ -242,6 +243,26 @@ describe('TelemetryService', () => {
     now += 60 * SEC
     await service.checkpointTick(focused, true)
     expect(totalsFor(store.getAccountingState(), 'shell', '2026-10').activeSec).toBe(counted)
+  })
+
+  it('gives its install ID to a reader only while an acceptance is live, and reads no machine before one', async () => {
+    expect(await service.liveInstallId()).toBeUndefined()
+    await service.setOn(false, 'welcome')
+    expect(await service.liveInstallId()).toBeUndefined()
+    expect(machineReads).toBe(0)
+
+    await acceptAndSettle()
+    expect(await service.liveInstallId()).toBe(deriveInstallId(MACHINE))
+
+    await service.setOn(false, 'settings')
+    expect(await service.liveInstallId()).toBeUndefined()
+  })
+
+  it('stops giving its install ID when another profile withdraws the acceptance', async () => {
+    await acceptAndSettle()
+    expect(await service.liveInstallId()).toBe(deriveInstallId(MACHINE))
+    await new SystemStore(join(dir, 'home')).writeConsent({ state: 'declined', atMs: now, noticeVersion: NOTICE_VERSION, source: 'settings', everAccepted: true })
+    expect(await service.liveInstallId()).toBeUndefined()
   })
 
   it('reads a choice another profile made, at the next tick', async () => {

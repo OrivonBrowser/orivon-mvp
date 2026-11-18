@@ -29,6 +29,7 @@ export interface OrivonApp {
   onOpenUrl(listener: (url: string) => void): () => void
   requestSchemeHandler(scheme: string): Promise<boolean>
   isSchemeHandler(scheme: string): Promise<boolean>
+  clientId(): Promise<string>
 }
 export interface CapabilityRequest {
   readonly capability: string
@@ -49,6 +50,7 @@ import type {
   WebContext
 } from './handles.js'
 import type { OrivonApp, OrivonSite } from './app.js'
+import type { OrivonIntegrations } from './installed.js'
 import type { ConnectOptions, SecureConnectOptions } from './net-options.js'
 import type { OrivonPay } from './pay.js'
 import type { OrivonTrust } from './trust.js'
@@ -64,6 +66,7 @@ export interface Orivon {
   readonly web: OrivonWeb
   readonly secrets: OrivonSecrets
   readonly trust: OrivonTrust
+  readonly integrations: OrivonIntegrations
   readonly use: OrivonUse
   readonly pay: OrivonPay
 }
@@ -290,6 +293,8 @@ export type {
   ClipboardCapability,
   SecretsCapability,
   TrustCapability,
+  IntegrationsCapability,
+  InstallCapability,
   Grant,
   GrantId,
   CapabilityKind,
@@ -353,6 +358,7 @@ export type {
 } from './capability-api.js'
 export type { OrivonApp, OrivonSite, CapabilityRequest } from './app.js'
 export type { OrivonTrust, WebsiteScore } from './trust.js'
+export type { InstallOutcome, InstallRequest, InstalledPackage, OrivonIntegrations } from './installed.js'
 export type {
   OrivonMarkAttributes,
   MarkId,
@@ -423,6 +429,28 @@ export {
   CREDIT_COALESCE_BYTES, DATAGRAM_CREDIT_COALESCE, DROP_REPORT_MS,
   WRITE_HEARTBEAT_MS, WRITE_SILENCE_TIMEOUT_MS
 } from './ipc.js'
+== installed.ts
+import type { IntegrationType } from './integrations.js'
+export interface InstalledPackage {
+  readonly package: string
+  readonly name: string
+  readonly version?: string
+  readonly sha256?: string
+  readonly types: readonly IntegrationType[]
+  readonly members: number
+  readonly source?: string
+  readonly builtIn: boolean
+}
+export interface InstallRequest {
+  readonly address: string
+  readonly sha256: string
+  readonly package?: string
+}
+export type InstallOutcome = 'installed' | 'updated' | 'cancelled' | 'refused'
+export interface OrivonIntegrations {
+  installed(): Promise<readonly InstalledPackage[]>
+  install(request: InstallRequest): Promise<InstallOutcome>
+}
 == integration-host.ts
 import type { OrivonNet } from './capability-api.js'
 import type { StandardCode, OrivonUse } from './standards.js'
@@ -875,6 +903,8 @@ export interface Capabilities {
   readonly clipboard?: ClipboardCapability
   readonly secrets?: SecretsCapability
   readonly trust?: TrustCapability
+  readonly integrations?: IntegrationsCapability
+  readonly install?: InstallCapability
   readonly devices?: DevicesCapability
   readonly protocols?: readonly string[]
 }
@@ -919,6 +949,8 @@ export interface ClipboardCapability {
 }
 export interface SecretsCapability {}
 export interface TrustCapability { readonly score?: true }
+export interface IntegrationsCapability { readonly list?: true }
+export interface InstallCapability { readonly id?: true }
 export interface Grant {
   readonly id: GrantId
   readonly origin: string
@@ -944,6 +976,8 @@ export type CapabilityKind =
   | 'clipboard.read'
   | 'secrets'
   | 'trust.score'
+  | 'integrations.list'
+  | 'install.id'
   | 'devices.hid'
 == mark.ts
 export interface OrivonMarkAttributes {

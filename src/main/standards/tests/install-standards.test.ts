@@ -79,6 +79,9 @@ function setup (score: PageScoreLookup['websiteScore'] = async () => ({ provider
     verifierIpfsPublish: vi.fn(async () => unavailable),
     verifierIpfsImport: vi.fn(async () => unavailable),
     verifierSwarmGet: vi.fn(async () => unavailable),
+    verifierIpnsGet: vi.fn(async () => unavailable),
+    verifierIpnsResolve: vi.fn(async () => unavailable),
+    verifierSwarmFeedGet: vi.fn(async () => unavailable),
     verifierRecordFetch: vi.fn(async () => ({ ok: true as const, bytes: new Uint8Array([9]), identity: `arw:${'A'.repeat(43)}` }))
   }
   const lookup = vi.fn(score)
