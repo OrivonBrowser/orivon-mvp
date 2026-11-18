@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { MAIN, OTHER, autoContract, bytesAnswer, manualContract, reasonRevert, resourceContract, text } from '../../protocols/web3/tests/synthetic.test-helpers.js'
+import { MAIN, OTHER, autoContract, bytesAnswer, manualContract, reasonRevert, resourceContract, text, withMode } from '../../protocols/web3/tests/synthetic.test-helpers.js'
 import { MAX_MOUNTS, createWeb3Row } from '../row.js'
 import { contextOver, fakeEthereum } from './fake-ethereum.js'
 import type { FakeEthereumOptions } from './fake-ethereum.js'
@@ -201,6 +201,24 @@ describe('read', () => {
     const answer = await made.read(made.id, '/', '', 3, 4)
     expect(text(answer.bytes)).toBe('defg')
     expect(answer.end).toBe(false)
+  })
+
+  it('serves the raw answer of a manual-mode contract as the page, as a Solidity fallback returns it', async () => {
+    const raw = new TextEncoder().encode('Error: invalid path')
+    const made = await mounted(MAIN, { contracts: { [MAIN]: withMode('manual', (data) => data.length === 1 ? raw : bytesAnswer('abi page')) } })
+    const answer = await made.read(made.id, '/')
+    expect(answer.status).toBe(200)
+    expect(text(answer.bytes)).toBe('Error: invalid path')
+    expect(answer).toMatchObject({ size: raw.length, end: true })
+    expect(answer.headers).toEqual([{ name: 'content-type', value: 'text/html' }])
+    expect(text((await made.read(made.id, '/other')).bytes)).toBe('abi page')
+  })
+
+  it('serves a manual-mode answer that is empty as a page that says the contract answered in a form web3:// does not read', async () => {
+    const made = await mounted(MAIN, { contracts: { [MAIN]: withMode('manual', () => new Uint8Array(0)) } })
+    const answer = await made.read(made.id, '/')
+    expect(answer.status).toBe(502)
+    expect(text(answer.bytes)).toBe('This contract answered, but not in a form web3:// reads.')
   })
 
   it('serves a contract that reverts as a page that says so, with a status the browser lets through', async () => {
