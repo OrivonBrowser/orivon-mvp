@@ -34,11 +34,25 @@ function fieldsOf (text: string, name: string): string[] {
 const isComment = (line: string): boolean => /^\s*(\/\*\*|\*|\/\/)/.test(line)
 
 describe('loading a folder as an integration cannot be asked for from outside', () => {
-  it('is imported by no file of the browser yet: the runner is built only where a later step hands it the install\'s own parts', () => {
+  it('is imported by exactly two files of the browser: the install\'s subsystem, which builds the runner, and the commands, which hold its type', () => {
     const files = ['src/main', 'src/preload', 'src/renderer', 'src/shared', 'src/shim', 'src/broker', 'src/contracts'].flatMap(sourcesUnder)
     expect(files.length).toBeGreaterThan(500)
     const importers = files.filter((path) => !path.startsWith('src/main/unpacked/') && /from '[^']*\/unpacked\//.test(readFileSync(join(ROOT, path), 'utf8')))
-    expect(importers).toEqual([])
+    expect(importers).toEqual(['src/main/install/integration-install-subsystem.ts', 'src/main/integrations/unpacked-commands.ts'])
+  })
+
+  it('has the commands import it for types only, so a request can reach a runner that was built elsewhere and never build one', () => {
+    const imports = readFileSync(join(ROOT, 'src/main/integrations/unpacked-commands.ts'), 'utf8').split('\n').filter((line) => /from '[^']*\/unpacked\//.test(line))
+    expect(imports.length).toBeGreaterThan(0)
+    expect(imports.filter((line) => !line.startsWith('import type '))).toEqual([])
+  })
+
+  it('has the domain of the Integrations page reach the folders only through the commands file, and the page\'s own files hold no runner', () => {
+    const domain = readFileSync(join(ROOT, 'src/main/integrations/integrations-domain.ts'), 'utf8').split('\n').filter((line) => /unpacked/i.test(line) && !isComment(line))
+    expect(domain.length).toBeGreaterThan(0)
+    expect(domain.filter((line) => !/unpackedCommands|UnpackedCommandDeps|unpacked-commands|unpacked\.(decorate|handle)/.test(line))).toEqual([])
+    const runner = ['src/main/integrations', 'src/main/pages'].flatMap(sourcesUnder).filter((path) => NAMES_THE_FOLDER_RUNNER.test(readFileSync(join(ROOT, path), 'utf8')) && path !== 'src/main/integrations/unpacked-commands.ts')
+    expect(runner).toEqual([])
   })
 
   it('is named by no file a request travels through into the install, apart from the plan\'s refusal of a folder\'s origin', () => {

@@ -310,6 +310,22 @@ describe('Allow in private windows', () => {
   })
 })
 
+describe('the site on the page of an integration', () => {
+  const origin = unpackedOrigin(slugOf('/home/dev/my-names', 'ab'.repeat(32)))
+
+  it('is the folder an unpacked integration was loaded from, and Unpacked alone once no folder is known for it', () => {
+    const all = seeded(installed(NODE, READ, origin))
+    const grant = grantFor(NODE, origin)
+    expect(detailOf(all, `${origin}#mine`, grant, { folderName: (each) => each === origin ? 'my-names' : undefined }).site).toBe('Unpacked · my-names')
+    expect(detailOf(all, `${origin}#mine`, grant, { folderName: () => undefined }).site).toBe('Unpacked')
+    expect(detailOf(all, `${origin}#mine`, grant).site).toBe('Unpacked')
+  })
+
+  it('is the host of a site for an integration a site offered', () => {
+    expect(detailOf(seeded(installed(NODE, READ)), `${ORIGIN}#mine`, grantFor(NODE, ORIGIN), { folderName: () => 'my-names' }).site).toBe(new URL(ORIGIN).hostname)
+  })
+})
+
 describe('the page of a widget', () => {
   it('names it a widget of its site, not the page a new tab opens, and says what it does in a private window', () => {
     const row = widgetRow()

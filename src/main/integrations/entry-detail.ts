@@ -23,6 +23,7 @@ import { typeWords } from './install-refusals.js'
 import { KEPT_REMOVE_WARNING } from './kept-words.js'
 import { NAME_CALLS_GRANT_ID, nameCallsRow } from './name-call-words.js'
 import { siteOf } from './page-rows.js'
+import { unpackedSite } from './unpacked-words.js'
 import { groupRowsOf } from './use-groups.js'
 import type { UseGroupRow, UseGroupSettings } from './use-groups.js'
 import { usesFactsOf } from './uses-facts.js'
@@ -75,6 +76,8 @@ export interface DetailFacts {
   readonly updateHeldBack?: (origin: string) => string | undefined
   /** Whether a record this version of Orivon cannot read says it runs from the files of the site `origin`, which removing an integration of the site does not free, and adding `declaration` again needs files of the site. */
   readonly keptFiles?: (origin: string, declaration: Integration) => boolean
+  /** The name of the folder an unpacked origin is served from, for the line that says where the integration came from; absent, the line says Unpacked alone. */
+  readonly folderName?: (origin: string) => string | undefined
 }
 
 export interface DetailProvides {
@@ -363,7 +366,7 @@ export function entryDetail (request: DetailRequest): EntryDetail | undefined {
     name: listedName(first, all),
     type: first.type,
     builtIn: first.builtIn,
-    ...(first.origin === undefined ? {} : { origin: first.origin, site: siteOf(first.origin) }),
+    ...(first.origin === undefined ? {} : { origin: first.origin, site: isUnpackedOrigin(first.origin) ? unpackedSite(facts.folderName?.(first.origin)) : siteOf(first.origin) }),
     chips: first.widget === undefined ? [capitalised(typeWords(first.type)), ...codes.slice(0, 3)] : ['Widget'],
     ...(resolved.score === undefined ? {} : { score: resolved.score }),
     about: first.widget === undefined ? ABOUT[first.type] : WIDGET_ABOUT,

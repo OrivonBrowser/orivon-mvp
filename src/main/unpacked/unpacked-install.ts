@@ -45,6 +45,8 @@ export interface LastOutcome {
   readonly at: number
   /** The hash of the folder's listed files when it was tried; absent when the folder could not be read. */
   readonly bundleHash?: string
+  /** The id of the note a refused try left for the report (`problemReportPath`), when diagnostics took it. */
+  readonly problem?: string
 }
 
 export type FolderOutcome =
@@ -89,6 +91,8 @@ export interface UnpackedInstall {
   readonly remove: (origin: string, caller?: DialogCaller, signal?: AbortSignal) => Promise<RemoveFolderResult>
   /** The folders loaded, with the state each is in now: the folder is read and hashed again. */
   readonly list: () => Promise<readonly FolderCard[]>
+  /** The folders written down, with no folder read: what a row's site and a count need at every look at the list. */
+  readonly folders: () => readonly { readonly origin: string, readonly path: string }[]
   readonly lastOutcome: (origin: string) => LastOutcome | undefined
 }
 
@@ -97,8 +101,8 @@ type Read = Extract<FolderRead, { readonly ok: true }>
 const AREA = 'integration'
 
 /** What a report says of a folder that was not loaded: the words are the install's own, and the folder's path stays in the detail, which only the log line carries. */
-function noteRefused (path: string, code: string, words: string, detail: string | undefined): void {
-  noteProblem({ area: AREA, code: `unpacked-refused:${code}`.slice(0, 64), summary: `An unpacked integration was not loaded: ${words}`, detail: `${path}: ${words}${detail === undefined ? '' : ` (${detail})`}` })
+function noteRefused (path: string, code: string, words: string, detail: string | undefined): string | undefined {
+  return noteProblem({ area: AREA, code: `unpacked-refused:${code}`.slice(0, 64), summary: `An unpacked integration was not loaded: ${words}`, detail: `${path}: ${words}${detail === undefined ? '' : ` (${detail})`}` })
 }
 
 export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInstall {
@@ -113,8 +117,8 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
 
   /** A refused try: remembered for the card and noted for the report. */
   function refuse (path: string, origin: string | undefined, code: string, words: string, detail: string | undefined, bundleHash?: string): FolderOutcome {
-    if (origin !== undefined) note(origin, { kind: 'refused', words, ...(detail === undefined ? {} : { detail }), ...(bundleHash === undefined ? {} : { bundleHash }) })
-    noteRefused(path, code, words, detail)
+    const problem = noteRefused(path, code, words, detail)
+    if (origin !== undefined) note(origin, { kind: 'refused', words, ...(detail === undefined ? {} : { detail }), ...(bundleHash === undefined ? {} : { bundleHash }), ...(problem === undefined ? {} : { problem }) })
     return { outcome: 'refused', origin, words, ...(detail === undefined ? {} : { detail }) }
   }
 
@@ -217,6 +221,7 @@ export function createUnpackedInstall (deps: UnpackedInstallDeps): UnpackedInsta
       return { ok: true }
     },
     list: async () => await Promise.all(store.list().map(async (folder) => await cardOf(folder.path, folder.origin, folder.bundleHash, folder.addedAt))),
+    folders: () => store.list().map((folder) => ({ origin: folder.origin, path: folder.path })),
     lastOutcome: (origin) => outcomes.get(origin)
   }
 }

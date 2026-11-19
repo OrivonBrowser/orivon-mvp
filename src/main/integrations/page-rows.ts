@@ -205,6 +205,8 @@ export interface PageList {
   readonly copies?: readonly SetAsideCopyFacts[]
   /** How many older copies the list leaves out. */
   readonly copiesMore?: number
+  /** Whether integrations may be loaded from a folder, and how many folders are loaded; absent when this build has no switch. Set by the domain, not by `pageList`. */
+  readonly unpacked?: { readonly on: boolean, readonly count: number }
 }
 
 export interface KeptSiteFacts {
