@@ -4,7 +4,8 @@
 // `setState` the Integrations page sends over the `integrations` domain. The site info popup lists the grant while the switch is off as a row that serves
 // nothing, "Off in Standards", and counts it for nothing on its main page. Settings says the same: the page of an integration that holds the grant draws its row
 // dim with those words, its switch still on to take the grant back and refused when it would give one, and the Standards list says under the row of the standard
-// how many sites and integrations the switch stopped.
+// how many sites and integrations the switch stopped. The score a site reads with `orivon.trust` is the same standard's function: while Web3 Score is off a site that holds
+// `trust.score` is refused with the same words, and a site that holds nothing is denied as it always is.
 //
 //   node scripts/build-e2e.mjs && node scripts/run-headless.mjs npx vitest run --config test/vitest.e2e.config.ts test/integrations/e2e-standard-off-refused.test.ts
 import { afterAll, beforeAll, expect, it } from 'vitest'
@@ -17,12 +18,13 @@ import { CODE as FEED, SITE as DESK_SITE, entryPath, installedRow, openIntegrati
 import { answerQuestion, noNativeDialogs, questionGone, stubNativeDialogs, waitQuestion } from '../support/question-support.js'
 import { launchShell, QA_TEST_TIMEOUT_MS, visit } from '../support/qa-helpers.js'
 import { waitFor } from '../support/smoke-helpers.mjs'
-import { pageCall } from '../app-behaviours/app-behaviour-support.js'
+import { appManifest, grantApp, pageCall } from '../app-behaviours/app-behaviour-support.js'
 import { askUse, askUseTracked, callCode, closeSiteInfo, holdHandle, openSiteInfo, readUses, registerBareSite, startAppServer } from './use-support.js'
 import type { AppServer } from './use-support.js'
 
 const CODE = 'CRYPTO_ACCESS_0_1'
 const ROW = `builtin:std-${CODE}`
+const SCORE_ROW = 'builtin:std-WEB3_SCORE_0_1'
 /** What a holder of the grant is told while the switch is off: the standard is unavailable, and where the person turns it on. */
 const WORDS = 'this standard is turned off in Settings > Integrations > Standards'
 
@@ -71,11 +73,11 @@ async function switchStandard (state: 'on' | 'off'): Promise<void> {
 }
 
 /** The same switch through the developer hook, which edits the row as the person's switch does, for a spec that must keep its tab in front. */
-async function switchStandardInPlace (state: 'on' | 'off'): Promise<void> {
+async function switchStandardInPlace (state: 'on' | 'off', id = ROW): Promise<void> {
   const done = await app.evaluate((_electron, request) => {
     const hook = (globalThis as unknown as { __orivonDevIntegrations?: { switchOff: (id: string, key: string) => boolean, switchOn: (id: string, key: string) => boolean } }).__orivonDevIntegrations
     return request.state === 'off' ? hook?.switchOff(request.id, 'standard') : hook?.switchOn(request.id, 'standard')
-  }, { id: ROW, state })
+  }, { id, state })
   expect(done, 'run this against the e2e build (node scripts/build-e2e.mjs)').toBe(true)
 }
 
@@ -131,6 +133,45 @@ it('[app:use-refused-while-standard-off] a site that never held the code is aske
   await waitQuestion(app)
   await answerQuestion(app, 'Not now')
   expect(await asked.outcome).toEqual({ error: 'denied' })
+  expect(await noNativeDialogs(app)).toEqual([])
+}, QA_TEST_TIMEOUT_MS)
+
+/** What `orivon.trust.websiteScore` and `orivon.trust.mark` came to for a subject that names nothing: the lookup answers at once with no level, so no network is asked. */
+async function trustOutcomes (server: AppServer, view: Page): Promise<Array<{ ok: true } | { ok: false, code: string, message: string }>> {
+  return await pageCall(server, view, async () => {
+    const trust = (window as unknown as { orivon: { trust: { websiteScore: (address: string) => Promise<unknown>, mark: (of: string) => Promise<unknown> } } }).orivon.trust
+    const outcomes: Array<{ ok: true } | { ok: false, code: string, message: string }> = []
+    for (const ask of [async () => await trust.websiteScore('nothing here'), async () => await trust.mark('nothing here')]) {
+      try {
+        await ask()
+        outcomes.push({ ok: true })
+      } catch (error) {
+        outcomes.push({ ok: false, code: (error as { code?: string }).code ?? '', message: (error as { message?: string }).message ?? String(error) })
+      }
+    }
+    return outcomes
+  })
+}
+
+it('[app:use-refused-while-standard-off] orivon.trust.websiteScore and orivon.trust.mark of a site that holds trust.score are refused with the words while Web3 Score is off, a site that holds none is denied as always, and the grant serves again when the switch is on', async () => {
+  const holder = await startAppServer()
+  servers.push(holder)
+  await grantApp(app, holder.origin, appManifest('standard-off-score', { trust: { score: true } }), [{ capability: 'trust.score', patterns: [] }])
+  const holderView = await visit(app, chrome, `${holder.origin}/`)
+  const { site: bare, view: bareView } = await newSite('standard-off-score-bare')
+  const answered = [{ ok: true }, { ok: true }]
+  const denied = [{ ok: false, code: 'denied', message: expect.any(String) }, { ok: false, code: 'denied', message: expect.any(String) }]
+  expect(await trustOutcomes(holder, holderView)).toEqual(answered)
+  expect(await trustOutcomes(bare, bareView)).toEqual(denied)
+
+  await switchStandardInPlace('off', SCORE_ROW)
+  // The holder hears that the standard is off and where the switch is; the site that never held trust.score is refused as it was with the switch on.
+  expect(await trustOutcomes(holder, holderView)).toEqual([{ ok: false, code: 'unavailable', message: WORDS }, { ok: false, code: 'unavailable', message: WORDS }])
+  expect(await trustOutcomes(bare, bareView)).toEqual(denied)
+
+  await switchStandardInPlace('on', SCORE_ROW)
+  expect(await trustOutcomes(holder, holderView)).toEqual(answered)
+  expect(await questionGone(app)).toBe(true)
   expect(await noNativeDialogs(app)).toEqual([])
 }, QA_TEST_TIMEOUT_MS)
 

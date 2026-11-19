@@ -381,4 +381,15 @@ export interface BrokerUseMethods {
   authorizePrincipal (principal: Principal, code: string, fn: string, args: readonly unknown[], chainRoot?: string): UseAuthorization
   /** Whether a result has the shape the module declared. */
   checkResult (code: string, fn: string, value: unknown): boolean
+  /**
+   * Whether the person has switched off the standard that defines `code`, read at every ask: the one read of the switch, for a door that serves a
+   * code without `authorize` (the score a site reads with `trust.score`, the Account's door of an integration a site runs for itself). A code no module
+   * defines is not off. Main's alone: it tells a page nothing.
+   */
+  standardOff (code: string): boolean
+  /**
+   * Refuses `unavailable`, with the words of the switch and the report told, while `standardOff(code)`; nothing otherwise. For a door that has already
+   * decided the caller holds the right to the code, so that only a holder is told why it waits: any other caller must be refused `denied` before this.
+   */
+  requireStandardOn (code: string): void
 }

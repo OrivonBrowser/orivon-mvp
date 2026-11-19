@@ -13,8 +13,8 @@ import { siteClassOfLevel } from '../../trust/site-class.js'
 import { neutralMark } from '../browsing/page-mark.js'
 import type { MarkWhy, PageMark } from '../browsing/page-mark.js'
 
-/** Why an element is neutral for a reason the lookup did not find: it has no grant, or is past a bound. For the report. */
-export type NeutralReason = Exclude<MarkWhy, 'judged'> | 'no-grant' | 'over-cap' | 'over-allowance'
+/** Why an element is neutral for a reason the lookup did not find: it has no grant, the person switched Web3 Score's standard off, or it is past a bound. For the report. */
+export type NeutralReason = Exclude<MarkWhy, 'judged'> | 'no-grant' | 'standard-off' | 'over-cap' | 'over-allowance'
 
 /** What main settled for one element: the lookup's answer, or the bound that kept it from asking. */
 export type MarkOutcome = { readonly kind: 'asked', readonly page: PageMark } | { readonly kind: 'neutral', readonly reason: NeutralReason }
@@ -23,7 +23,7 @@ export const neutralOutcome = (reason: NeutralReason): MarkOutcome => ({ kind: '
 export const askedOutcome = (page: PageMark): MarkOutcome => ({ kind: 'asked', page })
 
 /** The page the outcome stands for: a neutral outcome is a neutral lookup answer that carries no warning. */
-export const pageOf = (outcome: MarkOutcome): PageMark => outcome.kind === 'asked' ? outcome.page : neutralMark(outcome.reason === 'no-grant' || outcome.reason === 'over-cap' || outcome.reason === 'over-allowance' ? 'not-judged' : outcome.reason)
+export const pageOf = (outcome: MarkOutcome): PageMark => outcome.kind === 'asked' ? outcome.page : neutralMark(outcome.reason === 'no-grant' || outcome.reason === 'standard-off' || outcome.reason === 'over-cap' || outcome.reason === 'over-allowance' ? 'not-judged' : outcome.reason)
 
 export const reasonOf = (outcome: MarkOutcome): NeutralReason | undefined =>
   outcome.kind === 'neutral' ? outcome.reason : outcome.page.why === 'judged' ? undefined : outcome.page.why

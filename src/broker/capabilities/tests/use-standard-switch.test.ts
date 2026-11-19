@@ -148,10 +148,41 @@ describe('a standard the person switched off', () => {
     expect(refused).toEqual([CODE, CODE])
   })
 
+  it('gives a door that serves a code without a grant of the ledger the one read of the switch: off by the standard, refused with the words, and the report told', () => {
+    const { use, off, refused } = build()
+    expect(use.standardOff(CODE)).toBe(false)
+    expect(() => { use.requireStandardOn(CODE) }).not.toThrow()
+    expect(refused).toEqual([])
+
+    off.add(CODE)
+    expect(use.standardOff(CODE)).toBe(true)
+    // A code of the same standard is off through whichever name a caller uses, and another standard is not.
+    expect(use.standardOff(OTHER_CODE)).toBe(false)
+    let caught: unknown
+    try { use.requireStandardOn(CODE) } catch (error) { caught = error }
+    expect(caught).toMatchObject({ code: 'unavailable', message: STANDARD_OFF_WORDS })
+    expect(refused).toEqual([CODE])
+    // Reading the switch is no refusal: only an ask that was refused is told to the report.
+    use.standardOff(CODE)
+    expect(refused).toEqual([CODE])
+
+    off.delete(CODE)
+    expect(use.standardOff(CODE)).toBe(false)
+    expect(() => { use.requireStandardOn(CODE) }).not.toThrow()
+  })
+
+  it('reads a code no module defines as not off, for a door as for a page', () => {
+    const { use, refused } = build(new Set(['ETH_NET_0_1']))
+    expect(use.standardOff('NOT_A_CODE_0_1')).toBe(false)
+    expect(() => { use.requireStandardOn('NOT_A_CODE_0_1') }).not.toThrow()
+    expect(refused).toEqual([])
+  })
+
   it('serves as before in a broker that was given no switch', () => {
     const ledger = new CodeGrantLedger({ now: () => 1000 })
     const use = createUseCapability({ ledger, standards: createOfficialRegistry(), now: () => 1000, canonical })
     use.grant(SITE, use.plan(SITE, [CODE]), ANSWER)
     use.authorize(SITE, CODE, 'supported', []).release()
+    expect(use.standardOff(CODE)).toBe(false)
   })
 })

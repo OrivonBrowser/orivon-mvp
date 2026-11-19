@@ -382,7 +382,15 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
 
     authorizePrincipal: (principal, code, fn, args, chainRoot) => authorizeAs(integrationOnly(principal), code, fn, args, chainRoot),
 
-    checkResult: (code, fn, value) => standards?.checkResult(code, fn, value).ok === true
+    checkResult: (code, fn, value) => standards?.checkResult(code, fn, value).ok === true,
+
+    standardOff: (code) => turnedOff(code),
+
+    requireStandardOn (code) {
+      if (!turnedOff(code)) return
+      noteRefused(code)
+      throw fail('unavailable', STANDARD_OFF_WORDS)
+    }
   }
 
   function handleOf (principal: Principal, code: string, { provided, groups }: { readonly provided: boolean, readonly groups?: readonly string[] }): CodeHandleSpec | null {
@@ -406,10 +414,7 @@ export function createUseCapability ({ ledger, standards, standardSwitch, now, c
     const spec = standards.lookup(code)?.functions
     const group = spec !== undefined && Object.hasOwn(spec, fn) ? spec[fn]?.group : undefined
     // A caller that holds the grant is told why it waits; any other is denied as it always was, so no site learns which standards the person switched off.
-    if (group !== undefined && turnedOff(code) && ledger.has(principal, code, group)) {
-      noteRefused(code)
-      throw fail('unavailable', STANDARD_OFF_WORDS)
-    }
+    if (group !== undefined && ledger.has(principal, code, group)) methods.requireStandardOn(code)
     if (group === undefined || !pageGroups(principal, code).includes(group) || !standards.functionsFor(code, [group]).includes(fn) || !ledger.has(principal, code, group)) throw denied()
     const shape = standards.checkCall(code, fn, args)
     if (!shape.ok) throw fail('invalid', `${fn}: ${shape.reason}`)
