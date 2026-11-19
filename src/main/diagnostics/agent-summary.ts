@@ -2,8 +2,8 @@
 // browser asked the person about an agent's plans and calls are counts by section, and its model calls counts by kind, model and ending: never a call, an
 // argument, an address or a word the person or the agent wrote. The mode each agent is in is one of four fixed words.
 import { SECTIONS } from '../../standards/floors.js'
-import { AGENT_MODES, isAgentMode, MODE_ORIGINS } from '../agent-floor/modes.js'
-import type { AgentMode, ModeOrigin } from '../agent-floor/modes.js'
+import { AGENT_MODES, AUTO_ANSWERS, isAgentMode, MODE_ORIGINS } from '../agent-floor/modes.js'
+import type { AgentMode, AutoAnswer, ModeOrigin } from '../agent-floor/modes.js'
 import { modelCallsStated } from './agent-model-calls.js'
 import { builtInStated } from './builtin-agent-reading.js'
 import type { AgentReading } from './diagnostics-facts.js'
@@ -38,6 +38,8 @@ export interface AgentAsksReading {
   readonly byMode?: Readonly<Partial<Record<AgentMode, AgentModeOutcomes>>>
   /** How many times the person changed an agent's mode, by where the change came from (`frame`: the picker in the panel's frame; `plan-card`: the press on the card that ends Plan mode). */
   readonly modeChanges?: Readonly<Partial<Record<ModeOrigin, number>>>
+  /** How many times Auto answered each of the browser's other questions about an agent's call with no question: `website-read`, `ipfs-publish`, `swarm-publish`, `swarm-feed`, `scan-to-agent`. */
+  readonly autoAnswers?: Readonly<Partial<Record<AutoAnswer, number>>>
 }
 
 /** The outcomes of one kind of question as counts by the name of a section and nothing else: a reader that put any other key or value in its place is dropped. */
@@ -90,6 +92,16 @@ function modeChangesStated (changes: NonNullable<AgentAsksReading['modeChanges']
   return kept
 }
 
+/** The questions Auto answered by their five fixed words, each a count above zero: a word a reader invented is dropped. */
+function autoAnswersStated (answers: NonNullable<AgentAsksReading['autoAnswers']>): NonNullable<AgentAsksReading['autoAnswers']> {
+  const kept: Partial<Record<AutoAnswer, number>> = {}
+  for (const question of AUTO_ANSWERS) {
+    const count = answers[question]
+    if (typeof count === 'number' && Number.isFinite(count) && count > 0) kept[question] = count
+  }
+  return kept
+}
+
 const AGENT_ID = /^[a-z0-9][a-z0-9._-]{0,63}$/
 
 /** The most agents a report states a mode for. */
@@ -111,6 +123,6 @@ export function agentSummary (reading: AgentReading): AgentReading {
     ...(modelCalls === undefined ? {} : { modelCalls: modelCallsStated(modelCalls) }),
     ...(builtIn === undefined ? {} : { builtIn: builtInStated(builtIn) }),
     ...(modes === undefined ? {} : { modes: modesStated(modes) }),
-    ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }), ...(asks.byMode === undefined ? {} : { byMode: byModeStated(asks.byMode) }), ...(asks.modeChanges === undefined ? {} : { modeChanges: modeChangesStated(asks.modeChanges) }) } })
+    ...(asks === undefined ? {} : { asks: { plan: askOutcomesOf(asks.plan), confirm: askOutcomesOf(asks.confirm), ...(asks.read === undefined ? {} : { read: readAsksOf(asks.read) }), ...(asks.byMode === undefined ? {} : { byMode: byModeStated(asks.byMode) }), ...(asks.modeChanges === undefined ? {} : { modeChanges: modeChangesStated(asks.modeChanges) }), ...(asks.autoAnswers === undefined ? {} : { autoAnswers: autoAnswersStated(asks.autoAnswers) }) } })
   }
 }

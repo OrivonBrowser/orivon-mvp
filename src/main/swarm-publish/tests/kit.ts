@@ -2,6 +2,7 @@
 // fake keyring. Each test builds its own, so nothing is shared between them.
 
 import { expect, vi } from 'vitest'
+import type { AnsweredByMode } from '../../../standards/agent-modes.js'
 import { feedUpdateAddress } from '../../../protocols/swarm/chunk.js'
 import type { SignedUpdate } from '../../../protocols/swarm/feed-update.js'
 import type { Stamp } from '../../../protocols/swarm-node/storage-plan.js'
@@ -133,6 +134,8 @@ export interface Kit {
   ownWords: string | undefined
   retirements: number
   askBefore: boolean
+  /** What the person's mode answers in the person's place: nothing by default. */
+  answeredBy: AnsweredByMode | undefined
   /** Runs when a sheet is put to the person, before it is answered. */
   onAsk: ((spec: QuestionSpec) => void) | undefined
   /** A sheet that cannot be shown: the question rejects. */
@@ -169,6 +172,7 @@ export function kit (options: KitOptions = {}): Kit {
     ownWords: undefined,
     retirements: 0,
     askBefore: true,
+    answeredBy: undefined,
     onAsk: undefined,
     askFails: false
   }
@@ -192,6 +196,7 @@ export function kit (options: KitOptions = {}): Kit {
     },
     feeds, jobs, yes, stats,
     get askBeforeUpload () { return state.askBefore },
+    answeredByMode: (caller, question) => state.answeredBy?.(caller, question) ?? false,
     retirementsOf: () => state.retirements,
     now: () => clock.now
   }

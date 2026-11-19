@@ -5,6 +5,7 @@
 
 import type { QuestionResult, QuestionSpec } from '../shell/question/question-spec.js'
 import { canonicalCid } from '../../protocols/ipfs/names.js'
+import type { AnsweredByMode } from '../../standards/agent-modes.js'
 import type { VerifierRequests } from '../verifier/verifier-requests.js'
 import { MAX_SCAN_MS } from './limits.js'
 import { AnswerBook } from './answers.js'
@@ -51,6 +52,11 @@ export interface PublishGateDeps {
   readonly now?: () => number
   /** How many times a partition of `caller` has been retired, as a Delete of the site does: an answer given before that is asked for again. Zero without it. */
   readonly retirementsOf?: (caller: string) => number
+  /**
+   * Whether the person's mode answers the sheet of what the scan found with Ask the agent, so it is not asked: the findings go back to the agent, nothing is
+   * published and nothing is kept of the answer. Never answers Publish anyway. Asked only where the sheet would be drawn; absent, none is answered.
+   */
+  readonly answeredByMode?: AnsweredByMode
 }
 
 const EXCLUDE_LIMIT = 100
@@ -101,6 +107,8 @@ export function createPublishGate (deps: PublishGateDeps): PublishGate {
     }
     const warnings = findings.filter((finding) => finding.severity === 'warn')
     if (!findings.some((finding) => finding.severity === 'block')) return { ok: true, via: 'clean', warnings }
+    // Publishing what the scan found cannot be taken back and nobody was asked, so the mode's answer is the one that publishes nothing. It is not kept: the same folder asks in Manual.
+    if (deps.answeredByMode?.(caller, 'scan-to-agent') === true) return { ok: false, answer: 'ask-agent', findings }
     const reply = await deps.ask(context.sender, sheetOf(findings, context.origin), signal).catch((): QuestionResult => ({ response: ASK_THE_AGENT, checkboxChecked: false }))
     if (reply.clicked !== true) {
       stats.answered('dismissed')
