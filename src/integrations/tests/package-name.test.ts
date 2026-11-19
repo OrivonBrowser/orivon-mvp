@@ -93,6 +93,22 @@ describe('reversedHost', () => {
     expect(new Set(names).size).toBe(names.length)
   })
 
+  it('gives two origins of one host and one port number the same name when only the scheme differs, so the holder of the name refuses the other', () => {
+    const twins: Array<[string, string]> = [
+      ['http://example.com:8443', 'https://example.com:8443'],
+      ['http://127.0.0.1:44601', 'https://127.0.0.1:44601'],
+      ['https://127.0.0.1', 'http://127.0.0.1:443'],
+      ['http://127.0.0.1', 'https://127.0.0.1:80'],
+      ['https://localhost', 'http://localhost:443'],
+      ['http://example.com', 'https://example.com']
+    ]
+    for (const [first, second] of twins) {
+      expect(reversedHost(first), first).toBe(reversedHost(second))
+      expect(reversedHost(first), first).toBeDefined()
+      expect(holdsName(first, second), `${first} then ${second}`).toBe(false)
+    }
+  })
+
   it('never spells a name that a website could reverse to, because a host does not end in a number', () => {
     for (const origin of ['http://127.0.0.1:8080', 'https://example.com:8443', 'https://localhost', 'http://[::1]:1']) {
       expect(reversedHost(origin)).toMatch(/^[0-9]+\./)
