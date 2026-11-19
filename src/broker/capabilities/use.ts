@@ -275,7 +275,7 @@ export function createUseCapability ({ ledger, standards, now, canonical: canoni
       const row = ledger.get(caller, code, group)
       const counted = moduleOf(code)
       if (row === undefined || counted === undefined) return undefined
-      return spentSite(caller, counted, group, root === caller ? undefined : root, row.dailyBudget ?? DEFAULT_DAILY_BUDGET)
+      return spentSite(caller, counted, group, root === caller ? undefined : root, budgetOfGrant(row))
     },
     unrefuse (caller, code, group) {
       const counted = moduleOf(code)
